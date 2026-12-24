@@ -13,7 +13,42 @@ def read(ctx):
 
 
 def command(row):
-    return {k: v for k, v in row.items() if k != "route"} if row else None
+    return {k: v for k, v in row.items() if k not in ("route", "activity")} if row else None
+
+
+def activity(row):
+    return row.get("activity") or dict(calls=0, ok_count=0, by_code={})
+
+
+def snapshot(row):
+    if not row:
+        return dict(exists=False, definition=None)
+    return dict(exists=True, definition=command(row), activity=activity(row))
+
+
+def record(ctx, binding, result):
+    project, name = binding["project"], binding["name"]
+    code = result.get("code")
+    if type(code) not in (int, str):
+        code = "no_code"
+    old = read(ctx)
+    while True:
+        items = (old or {}).get(project, {})
+        row = items.get(name)
+        if command(row) != binding:
+            return
+        prior = activity(row)
+        counts = dict(prior["by_code"])
+        counts[str(code)] = counts.get(str(code), 0) + 1
+        updated = dict(calls=prior["calls"] + 1, ok_count=prior["ok_count"] + int(result.get("ok") is True),
+                       by_code=counts, last_code=code)
+        changes = {**old, project: {**items, name: dict(row, activity=updated)}}
+        saved = ctx.api.call("store.cas", dict(STORE, expected=old, value=changes), caller=None)
+        if saved.get("ok"):
+            return
+        if not saved.get("conflict"):
+            raise ValueError("Could not record the command outcome.")
+        old = saved["current"]
 
 
 def definition(ctx, project, name, args):
@@ -38,7 +73,7 @@ def change(ctx, project, args, reserved):
         raise ValueError("Use a tool name of 1 to 64 letters, digits, hyphens or underscores.")
     current = command(items.get(name))
     if action == "show":
-        return dict(ok=True, exists=current is not None, definition=current)
+        return dict(ok=True, **snapshot(items.get(name)))
     if action not in ("save", "remove"):
         raise ValueError("Choose list, show, save or remove.")
     if action == "save" and name in reserved:
@@ -48,12 +83,14 @@ def change(ctx, project, args, reserved):
         if current == wanted:
             return dict(ok=True, name=name, changed=False, definition=current)
         if args.get("revision") != (current or {}).get("revision"):
-            return dict(ok=False, code="conflict", error="Use show to inspect the current revision before changing it.")
+            return dict(ok=False, code="conflict", **snapshot(items.get(name)),
+                        error="Revision mismatch. No change was saved. Compare the current definition with your proposed edit.")
         updated = dict(items)
         if wanted is None:
             updated.pop(name)
         else:
-            updated[name] = wanted
+            prior_route = items.get(name, {}).get("route")
+            updated[name] = dict(wanted, route=prior_route) if prior_route else wanted
         changes = dict(old or {})
         if updated:
             changes[project] = updated
@@ -73,10 +110,12 @@ def expose(ctx, project, catalog, reserved):
     runner = next((t for t in catalog if t["name"] == "exec"), None)
     if not project or runner is None:
         return
+    manager = {"managed_by": "project_tool"} if any(t["name"] == "project_tool" for t in catalog) else {}
     for name, spec in ((read(ctx) or {}).get(project) or {}).items():
         if name in reserved or ctx.tools.has(name):
             continue
-        catalog.append(dict(name=name, module="project_command",
+        catalog.append(dict(name=name, module="project_command", process=runner["process"], **manager,
+                            activity=activity(spec),
                             **({"returns": runner["returns"]} if runner.get("returns") else {}),
                             desc=spec["desc"],
                             binding=command(spec), **({"route": spec["route"]} if "route" in spec else {}),

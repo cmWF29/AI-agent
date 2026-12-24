@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from unittest.mock import AsyncMock, patch
 
-from ai_new.modules.agent.todos.private import _recall, _tool_labels
+from ai_new.modules.agent.todos.private import _execute, _recall, _tool_labels
 from ai_new.modules.agent_common.codec.private import _codec
 from ._prompt_fixture import bind_case
 from .test_session_ownership import context
@@ -49,21 +49,50 @@ class ToolRetrievalTest(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("label_error", trace)
         return trace
 
+    async def test_explicit_search_includes_active_controls_without_granting_them(self):
+        async def search(catalog, query):
+            session = dict(controls=_execute.controls_for(catalog), catalog=catalog, practice_id=1, search_id=1)
+            frame = dict(available={})
+            with patch.object(_tool_labels, "record_search",
+                              side_effect=lambda ctx, s, t, n, i: dict(method=t["method"], matches=t["ranking"][:3])):
+                result = await _execute.search(self.ctx, frame, session, dict(collection="tools", query=query), "1/0")
+            self.assertFalse(frame["available"].keys() & session["controls"].keys())
+            return result
+
+        catalog = {"exec": dict(name="exec", params=[], desc="Run a program.")}
+        for name in ("publish", "todo", "memory", "exec"):
+            result = await search(catalog, name)
+            self.assertIn("exact ID · " + name, result)
+        self.assertEqual(self.sent, [])
+        await search(catalog, "deliver a file")
+        self.assertTrue(any(text.startswith("publish") for text in self.sent))
+        result = await search({}, "publish")
+        self.assertNotIn("· publish", result)
+        self.assertNotIn("exact ID", result)
+
+    async def test_direct_tool_can_win_even_as_the_only_candidate(self):
+        runner = dict(name="exec", module="fixture", desc="Read a literal excerpt.", params=[])
+        for catalog in ({"exec": runner}, {"exec": runner, "other": dict(runner, name="other", desc="Other")}):
+            items, trace = await _recall.suggest_tools(self.ctx, catalog, "literal excerpt", dict(practice_id=1))
+            self.assertEqual(items[0], runner)
+            self.assertEqual(trace["selected"][0], "exec")
+            self.assertEqual(sum(item["name"] == "exec" for item in items), 1)
+
     async def test_parameter_edits_reindex_only_the_changed_document(self):
         fixed = dict(name="count", module="fixture", desc="Count records.", params=[])
         runner = dict(name="exec", module="fixture", desc="Always offered.", params=[])
         tools = self.tool, fixed, runner
         initial = await self.lookup(*tools)
-        self.assertEqual(initial["cache"]["indexed"], 2)
-        self.assertEqual(initial["selected"], ["inspect", "count"])
-        self.assertEqual((await self.lookup(*tools))["cache"]["hits"], 2)
+        self.assertEqual(initial["cache"]["indexed"], 3)
+        self.assertEqual(initial["selected"], ["inspect", "count", "exec"])
+        self.assertEqual((await self.lookup(*tools))["cache"]["hits"], 3)
         self.tool["params"][1]["desc"] = "Regular expression."
         changed = await self.lookup(*tools)
         self.assertEqual(changed["cache"]["indexed"], 1)
-        self.assertEqual(changed["cache"]["hits"], 1)
-        self.assertEqual(changed["selected"], ["count", "inspect"])
+        self.assertEqual(changed["cache"]["hits"], 2)
+        self.assertEqual(changed["selected"], ["count", "exec", "inspect"])
         self.assertIn("Regular expression.", self.sent[-1])
-        self.assertNotIn("Always offered.", "".join(self.sent))
+        self.assertIn("Always offered.", "".join(self.sent))
         self.tool["params"][0]["variants"]["lookup"] = self.tool["params"][0]["variants"].pop("find")
         self.assertEqual((await self.lookup(*tools))["cache"]["indexed"], 1)
         self.assertIn("lookup", self.sent[-1])

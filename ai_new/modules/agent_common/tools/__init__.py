@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import platform
+import re
 
 from .private import _registry, _pure, _commands
 
@@ -21,7 +22,7 @@ def setup(ctx):
                      module="tools", internal=True)
     ctx.api.register("tools.pick", _route_pick,
                      "List available built-in and project tools subject to project exclusions.", module="tools")
-    ctx.tools.install("agent_common/tools", exec=_tool_exec, project_tool=_project_tool)
+    ctx.tools.install("agent_common/tools", exec=_tool_exec, fetch_url=_fetch_url, project_tool=_project_tool)
     return ctx.tools
 
 
@@ -31,6 +32,8 @@ def _exec_cwd(ctx, raw, session):
     project = session.get("project") or ""
     if not project:
         return {"ok": True, "cwd": raw or "", "ensure": False}
+    if raw in (".", "./"):
+        raw = ""
     ws = ctx.api.call("projects.workspace", {
         "id": project, "ticket": session.get("ticket") or "",
         "cwd": raw or ""}, caller=None)
@@ -48,8 +51,7 @@ def _exec_cwd(ctx, raw, session):
     if not ws.get("cwd_allowed") or ws.get("cwd_other_ticket"):
         tpl = _msg_tpl(ctx).get("cwd_outside") or ""
         return {"ok": False, "code": "cwd_outside",
-                "error": tpl.format(path=ws.get("cwd") or raw) if tpl else
-                (ws.get("cwd") or raw)}
+                "error": tpl.format(path=raw) if tpl else raw}
     return {"ok": True, "cwd": ws.get("cwd") or raw, "ensure": False,
             "sandbox": ws.get("sandbox") or {"engine": "path"}}
 
@@ -94,6 +96,19 @@ async def _tool_exec(ctx, args, session=None):
         "timeout": (args or {}).get("timeout") or 300}, caller=None)
 
 
+async def _fetch_url(ctx, args, session=None):
+    if session and "catalog" in session and "exec" not in session["catalog"]:
+        return dict(ok=False, code="no_tool", error=_msg_tpl(ctx)["tool_disabled"].format(name="exec"))
+    url = args.get("url")
+    if (set(args) != {"url"} or not isinstance(url, str)
+            or not re.fullmatch(r"https?://[^/?#\s\x00-\x1f][^\s\x00-\x1f]*", url, re.IGNORECASE)):
+        return dict(ok=False, code="bad_request", error=_msg_tpl(ctx)["invalid_url"])
+    argv = ["curl", "--disable", "--globoff", "--proto", "=http,https",
+            "--proto-redir", "=http,https", "--fail", "--silent", "--show-error",
+            "--location", "--", url]
+    return await _tool_exec(ctx, {"argv": argv}, session)
+
+
 async def execute(ctx, name, args, session=None):
     """Run a tool and leave persistence to the caller."""
     return await ctx.tools.execute(name, args, session=session)
@@ -109,7 +124,9 @@ def _exclusions(ctx, project):
         return []
     row = ctx.api.call("store.read", {"module": "agent/projects", "path": project + ".yaml"}, caller=None)
     disabled = ctx.api.call("projects.override_parts", {"rec": row.get("value")}, caller=None)["tools"]
-    return [*disabled, "exec"] if "shell" in disabled and "exec" not in disabled else disabled
+    if "shell" in disabled or "exec" in disabled:
+        return [*disabled, "exec", "project_tool", "fetch_url"]
+    return disabled
 
 
 def _project_tool(ctx, args, session=None):
@@ -133,13 +150,15 @@ def _route_pick(ctx, payload):
     session = payload.get("session")
     builtin = ctx.tools.list_tools(session) if session is not None else ctx.tools.list_tools()
     disabled_names = _exclusions(ctx, payload.get("project"))
-    if "exec" in disabled_names:
-        disabled_names = [*disabled_names, "project_tool"]
     reserved = set(disabled_names) | _commands.RESERVED
     picked = _pure.pickp({"items": builtin, "disabled": disabled_names})
     for item in picked["items"]:
         if item["name"] == "exec":
             item["host"] = platform.system()
+            if session and session.get("project") and session.get("ticket"):
+                location = _exec_cwd(ctx, "", session)
+                if location.get("ok") and location.get("cwd"):
+                    item["workspace"] = (location.get("sandbox") or {}).get("cwd") or location["cwd"]
     _commands.expose(ctx, payload.get("project"), picked["items"], reserved)
     return picked
 
@@ -165,7 +184,12 @@ async def _route_execute(ctx, payload):
         if not isinstance(extra, list) or not all(isinstance(x, str) for x in extra):
             return _argv_shape_error(ctx, args)
         args["argv"] = current["argv"] + extra
-        name, payload = "exec", dict(payload, name="exec", args=args)
+        result = await ctx.tools.execute("exec", args, session=session)
+        try:
+            _commands.record(ctx, current, result)
+        except Exception:
+            return dict(result, activity_warning="This execution result could not be recorded in project history.")
+        return result
     if not ctx.tools.has(name):
         raise ctx.ApiError("No registered tool named " + str(name), code="no_tool", status=404)
     return await ctx.tools.execute(name, payload.get("args"), session=session,

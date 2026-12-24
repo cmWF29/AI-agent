@@ -1,6 +1,6 @@
 """Text sources are immutable. The ticket resolves sources by name."""
 
-from . import _schema
+from . import _schema, _messages
 from . import _dialogue
 from . import _graph as graph
 from . import _contract as contract
@@ -27,7 +27,10 @@ def _payload(ctx, sid, turn):
             wire = contract.codec().loads(record["value"].split("\n", 1)[0])["wire"]
             if wire.get("request"):
                 request = wire["request"]
-                return (contract.codec().loads(request) if isinstance(request, str) else request), wire
+                data = contract.codec().loads(request) if isinstance(request, str) else request
+                if "system" in data and turn.get("input_map", {}).get("message_parts"):
+                    data = contract.codec().loads(resolve(ctx, turn["input_ref"]))
+                return data, wire
     return contract.codec().loads(resolve(ctx, turn["input_ref"])), {}
 
 
@@ -85,13 +88,28 @@ def experience(ctx, sid, turn):
     return {"input": inputs, "output": outputs}
 
 
+def receipt_source(section):
+    result = dict(origin="tool_result")
+    for source, dest in (("invocation", "receipt"), ("name", "receipt_tool"), ("ok", "receipt_ok")):
+        if source in section:
+            result[dest] = section[source]
+    return result
+
+
 def passage_source(turn, row):
     if row["view"] == "output":
-        return dict(origin="model_output")
-    if row["part"].endswith(".tool"):
-        return dict(origin="tool_result")
+        source = dict(origin="model_output")
+        if turn.get("status") == "rejected" and turn.get("error"):
+            source["rejection"] = (contract.text("rejection", "parse_failure")
+                                   if turn.get("provider_error") == "ollama_tool_parse" else turn["error"])
+        return source
+    mapping = turn.get("input_map", {})
+    mapped = mapping.get("message_parts", {}).get(row["part"])
+    if mapped is None and row["part"].endswith(".tool"):
+        section = turn.get("input_map", {}).get("tool_parts", {}).get(row["part"], {})
+        return receipt_source(section)
     end = 0
-    for section in turn.get("input_map", {}).get("parts", []):
+    for section in mapped if mapped is not None else mapping.get("parts", []):
         end += section["length"]
         if row["offset"] >= end:
             continue
@@ -104,34 +122,39 @@ def passage_source(turn, row):
         origin = {"assignment": "todo_assignment", "received": "sibling_reply",
                   "done": "child_reply", "result": "tool_result", "evidence": "tool_result"}.get(kind, kind)
         source = dict(origin=origin)
-        if origin == "tool_result" and section.get("invocation"):
-            source["receipt"] = section["invocation"]
+        if origin == "tool_result":
+            return receipt_source(section)
         if origin in ("child_reply", "sibling_reply") and section.get("number"):
             source["source_practice"] = section["number"]
         return source
     return dict(origin="input")
 
 
-def recalled_passage(ctx, trace, row):
+def recalled_passage(ctx, trace, row, record=None):
     if "text" in row:
-        source = {k: row[k] for k in ("origin", "source_turn", "source_practice", "receipt") if k in row}
+        fields = ("origin", "source_turn", "source_practice", "receipt", "receipt_tool", "receipt_ok", "rejection")
+        source = {k: row[k] for k in fields if k in row}
         return dict(text=row["text"], **(source if "origin" in source else passage_source({}, row)))
-    ref = trace["journal"]
-    log = ctx.storage.journal("agent/logs", ref)
     number = str(row["number"])
-    turn = log.read("practice", number)[number]
-    body = experience(ctx, trace["session"], turn)[row["view"]][row["part"]]
+    if record is None:
+        record = {}
+    if record.get("number") != number:
+        log = ctx.storage.journal("agent/logs", trace["journal"])
+        turn = log.read("practice", number)[number]
+        record.update(number=number, turn=turn, parts=experience(ctx, trace["session"], turn))
+    turn = record["turn"]
+    body = record["parts"][row["view"]][row["part"]]
     start = row["offset"]
     return dict(text=body[start:start + row["limit"]], **passage_source(turn, row))
 
 
-def candidate(ctx, row, trace):
+def candidate(ctx, row, trace, *, record=None):
     if trace["collection"] != "practices":
         return row
-    fields = ("rank", "cosine", "exact", "number", "view", "part", "offset", "limit", "chars")
+    fields = ("rank", "cosine", "exact", "number", "view", "part", "offset", "limit", "chars", "status")
     hit = {key: row[key] for key in fields if key in row}
     if "part" in row:
-        hit.update(recalled_passage(ctx, trace, row))
+        hit.update(recalled_passage(ctx, trace, row, record))
     else:
         hit["notice"] = "Historical archive ranking. Use archive with the recorded number and view."
     return hit
@@ -405,7 +428,9 @@ def _replace(focus, first, end, source):
     text, parts = focus["text"], focus["parts"]
     size = sum(p["length"] for p in parts[first:end])
     notice = _notice(focus, source)
-    if len(notice) >= size:
+    action = _messages.action_for(focus, source)
+    overhead = len(contract.codec().dumps(action, ensure_ascii=False)) + 32 if action else 0
+    if len(notice) >= size + overhead:
         return False
     offset = sum(p["length"] for p in parts[:first])
     focus["text"] = text[:offset] + notice + text[offset+size:]
@@ -414,7 +439,7 @@ def _replace(focus, first, end, source):
     return True
 
 
-def _reduce(focus, *, only=None, history_only=False):
+def _ranges(focus):
     parts = focus["parts"]
     if "original_size" not in focus:
         focus["original_size"] = len(focus["text"])
@@ -422,6 +447,11 @@ def _reduce(focus, *, only=None, history_only=False):
         for part in parts:
             part["start"] = start
             start += part["length"]
+
+
+def _reduce(focus, *, only=None, history_only=False):
+    parts = focus["parts"]
+    _ranges(focus)
 
     def shorten(i):
         return parts[i]["kind"] != "pointer" and _replace(focus, i, i+1, parts[i])
@@ -438,7 +468,27 @@ def _reduce(focus, *, only=None, history_only=False):
     while latest > 0 and original(latest)["kind"] == "diagnostic":
         latest -= 1
     retry = latest < len(parts)-1
-    if retry or (latest > 0 and original(latest)["kind"] == "result"):
+    if (latest > 1 and original(latest)["kind"] == "done"
+            and original(latest-1)["kind"] in ("assignment", "evidence")):
+        # A child returns one reply. Its nested receipts are history, not the caller's assignment.
+        start = latest
+        while start > 1 and original(start-1)["kind"] == "evidence":
+            start -= 1
+        if start > 1 and original(start-1)["kind"] == "assignment":
+            start -= 1
+        if any(shorten(i) for i in range(1, start)):
+            return True
+        if start > 2 and _replace(focus, 1, start, dict(
+                kind="history", start=parts[1]["start"], length=parts[start]["start"]-parts[1]["start"])):
+            return True
+        first = start + int(original(start)["kind"] == "assignment")
+        if any(shorten(i) for i in range(first, latest)):
+            return True
+        if latest-first > 1 and _replace(focus, first, latest, dict(
+                kind="history", start=parts[first]["start"], length=parts[latest]["start"]-parts[first]["start"])):
+            return True
+        order = range(start, len(parts))
+    elif retry or (latest > 0 and original(latest)["kind"] == "result"):
         if any(shorten(i) for i in range(1, latest)):
             return True
         if latest > 2:
@@ -446,15 +496,17 @@ def _reduce(focus, *, only=None, history_only=False):
             history = dict(kind="history", start=start, length=parts[latest]["start"] - start)
             if _replace(focus, 1, latest, history):
                 return True
-        order = [0, *range(max(1, latest), len(parts))]
+        order = list(range(max(1, latest), len(parts)))
         order.sort(key=lambda i: parts[i]["length"], reverse=True)
     else:
-        order = range(len(parts))
+        order = range(1, len(parts))
     if history_only:
         return False
     if any(shorten(i) for i in order):
         return True
     if _group_outputs(focus):
+        return True
+    if shorten(0):
         return True
     notice = _notice(focus, dict(kind="input", start=0, length=focus["original_size"]))
     if len(notice) >= len(focus["text"]):
@@ -464,14 +516,18 @@ def _reduce(focus, *, only=None, history_only=False):
 
 
 def note_origin(match):
-    if match.get("source") == "failure":
-        return contract.text("recall", "failure_origin")
+    if match.get("source") in ("failure", "repeat"):
+        return contract.text("recall", match["source"] + "_origin")
+    if match.get("source") == "reflection":
+        return contract.text("recall", "reflection_origin")
     if match.get("source") == "resume":
         return contract.text("recall", "return_origin")
     return "Request match" if match.get("source") == "user" else f"Todo {match['slot']}"
 
 
 def note_heading(match):
+    if match.get("method") == "pinned" and match.get("source") == "reflection":
+        return contract.text("recall", "reflection_heading")
     if match.get("method") == "pinned":
         return contract.text("recall", "note_fixed")
     basis = "" if "cosine" in match else f" · {match['method']}"
@@ -507,14 +563,15 @@ def has_returns(focus):
 def input_text(focus):
     origin = focus.get("origin")
     if not origin:
-        return focus["text"], focus["parts"]
+        return focus["text"], list(focus["parts"])
     parts = [dict(part) for part in focus["parts"]]
     boundary = parts[0]["length"]
     prefix = contract.text("user", "input", origin=origin, text="")
     text, parts = _dialogue.present(focus["text"], parts)
     if focus.get("with_results") and len(parts) > 1 and not focus.get("fresh_assignment"):
         original = parts.pop(0)
-        heading = "\n\n" + prefix
+        notice = focus.get("receipt_notice")
+        heading = ("\n\n" + notice if notice else "") + "\n\n" + prefix
         parts.append(dict(kind="return_guide", number=focus["first"], length=len(heading)))
         parts.append(original)
         return text[boundary:] + heading + text[:boundary], parts
@@ -540,6 +597,33 @@ async def block_fits(ctx, session, text, *, budget=None):
     return size.get("input_tokens", estimate(text)) <= budget
 
 
+def memory_quotes(focus, turn, messages, mapped):
+    matches = focus.get("memories", [])
+    audit = turn.get("memory_lookup", {})
+    if matches:
+        lines = [contract.text("recall", "memory_title")]
+        for hit in matches:
+            source = hit["origin"]
+            if "receipt_ok" in hit:
+                source = contract.text("recall", "memory_receipt", name=hit.get("receipt_tool", "?"),
+                                       receipt=hit.get("receipt", "?"), ok=hit["receipt_ok"])
+            lines.append(contract.text("recall", "memory_row", number=hit["number"],
+                                       origin=source, part=hit["part"], offset=hit["offset"],
+                                       status=hit["status"],
+                                       score=hit.get("cosine", "exact")))
+            if hit.get("rejection"):
+                lines.append(contract.text("recall", "memory_rejection", reason=hit["rejection"]))
+            lines.append(hit["text"])
+        lines.append(contract.text("recall", "memory_end"))
+    elif audit.get("state") == "unavailable" and not focus.get("omit_memory_error"):
+        lines = [contract.text("recall", "memory_error")]
+    else:
+        return
+    prefix = "\n".join(lines) + "\n\n"
+    messages[1]["content"] = prefix + messages[1]["content"]
+    mapped.insert(0, dict(kind="memory_quote", length=len(prefix)))
+
+
 async def fit(ctx, session, focus, turn, system, tools, note=None):
     correction = focus.get("response_format")
     schemas = [] if correction else _schema.signatures(tools)
@@ -548,6 +632,7 @@ async def fit(ctx, session, focus, turn, system, tools, note=None):
     archive_note = ""
     deferred = ""
     retry_output = focus.get("retry_output", 0)
+    _messages.bind(focus)
     offset = 0
     for index, part in enumerate(focus["parts"]):
         length = part["length"]
@@ -565,10 +650,13 @@ async def fit(ctx, session, focus, turn, system, tools, note=None):
         hint = "\n" + focus["resume"] if has_returns(focus) else ""
         combined = "\n".join(n for n in (note, archive_note) if n)
         scores = recall_scores(focus, turn.get("note_matches", []) if note and not deferred else [])
-        content, mapped = input_text(focus)
-        messages = [dict(role="system", content=system + ("\n" + combined if combined else "")
-                         + scores + focus.get("state", "") + hint + focus.get("decision", "")),
-                    dict(role="user", content=content)]
+        background = system + ("\n" + combined if combined else "") + scores + focus.get("state", "") + hint + focus.get("decision", "")
+        if focus.get("actions"):
+            messages, mapped = _messages.compose(focus, background)
+        else:
+            content, mapped = input_text(focus)
+            messages = [dict(role="system", content=background), dict(role="user", content=content)]
+        memory_quotes(focus, turn, messages, mapped)
         measure = dict(messages=messages, response_format=correction) if correction else dict(messages=messages, tools=schemas)
         if "llm_profile" in session:
             measure["llm_profile"] = session["llm_profile"]
@@ -586,6 +674,13 @@ async def fit(ctx, session, focus, turn, system, tools, note=None):
                 turn["notes_outside_window"] = True
                 turn["note_omitted"] = contract.text("fit", "note_full")
             break
+        if focus.get("memories"):
+            focus["memories"].pop()
+            turn["memory_lookup"]["omitted"] = "window"
+            continue
+        if turn.get("memory_lookup", {}).get("state") == "unavailable" and not focus.get("omit_memory_error"):
+            focus["omit_memory_error"] = True
+            continue
         if deferred:
             note, deferred = deferred, ""
         elif note and len(note) > len(outside):
@@ -613,6 +708,11 @@ async def fit(ctx, session, focus, turn, system, tools, note=None):
         if not archive_note:
             archive_note = _archive_note(ctx, focus, turn)
     focus["mapped_parts"] = mapped
+    if "memory_lookup" in turn:
+        audit = turn["memory_lookup"]
+        audit["shown"] = [{k: v for k, v in hit.items() if k != "text"} for hit in focus.get("memories", [])]
+        if audit["state"] == "matched":
+            audit["state"] = "shown" if audit["shown"] else "outside_window"
     focus["score_length"] = len(scores)
     session["capacity_tokens"] = capacity
     turn.pop("capacity_tokens", None)

@@ -9,15 +9,16 @@ system:
   rules:
     always: '[Practice]'
     batch: >-
-      Use native calls for actions unless correcting JSON. Plain text replies directly. Fence call examples.
-      Calls run in order even after errors. Only todo creates a separate context. Results return here.
+      Use native calls unless correcting JSON. Calls run in order even after errors. Results return here.
+      Only todo creates a separate context. Plain text ends this task without creating or publishing files.
+      Fenced code is displayed, never run.
     correction: |-
-      [JSON correction · this turn only]
+      [JSON correction]
       Nothing ran from the rejected submission. Decide again for the current input.
       Return {"calls":[{"name":"...","arguments":{...}}]} or {"reply":"..."} for a literal reply.
       $forms
-    scores: 'Cosine closer to 1 means greater similarity, never success probability. Even rank 1 can be weak. You may reject all.'
-    notes: 'Decide which, if any, fit and how to use them. Open with checklist(action="open", checklist_id=ID).'
+    scores: 'Cosine closer to 1 means greater similarity, never success probability. Even rank 1 can be weak.'
+    notes: 'Which Notes, if any, fit here? Decide how to use them. For the steps, call checklist(action="open", checklist_id=ID).'
   tools:
     always: 'Available tools: $names'
     suggestions: |-
@@ -33,6 +34,7 @@ system:
     ticket_files: 'Ticket Files at request start: $file_count. No contents read. Use ticket_read_doc(action="list") for paths and action="read" for pages or literal search.'
     file_error: 'Ticket inventory unavailable. Use ticket_read_doc(action="list") to check.'
     root: 'Root task. Replies go to the user.'
+    reflection: 'Private self-reflection. The earlier task has returned. You decide whether to edit the private Checklist library. No approval is needed. No user receives this reply. Only Checklist changes carry over to the repeat.'
     child: >-
       Todo $position from practice $caller. Sibling outputs received: $received.
       Plain text returns to your parent. To also send it to the user, call done with deliver=true.
@@ -45,7 +47,7 @@ system:
     no_calls: 'No operations ran in this branch.'
     lookup_only: 'All calls in this branch were means lookups. Lookup itself executes no matches.'
     receipts: 'Branch receipts: $failed_count failed of $receipt_count.'
-    publication: 'Confirmed publish calls in this branch: $publish_count.'
+    publication: 'Confirmed publish calls in this branch: $publish_count. Destination: Ticket Files.'
     failure: 'New failed receipts: $failed_ids.'
     note_error: 'Checklist lookup failed: $note_error. This does not establish absence.'
     rejected: 'The rejected submission ran no calls. Earlier receipts still apply.'
@@ -53,9 +55,15 @@ system:
 # These templates label the user message. No earlier conversation or automatic transcript is bound.
 receipt:
   inline_value_chars: 160
-  long: 'Long arguments $fields. Read the submitted call with $call.'
+  position: 'For the same source as receipt $id, the next page starts at $field=$value.'
+  next_page: 'Continue $reader from receipt $id at $field=$value with the same arguments. No parameters.'
+  page_status: '[Receipt $id · $reader] next_page() continues at $field=$value. Omitting $field on the original reader uses its default.'
+  repeat_status: '[Receipt $id] The returned content is identical to $previous. Effects may differ.'
+  stale_page: 'No matching page in this Todo. Use the original reader with the source and offset. No operation ran.'
+  long: 'Archived arguments $fields. Read the submitted call with $call.'
 
 user:
+  reflection: 'Private Checklist practice'
   root: User input
   child: Parent assignment
   input: |-
@@ -63,6 +71,7 @@ user:
     $text
   end: '[End of $origin]'
   received: '[Received from Todo $position · reply · practice $number]'
+  prior_call: '[Earlier assistant call $id · recorded] $recorded'
   result: '[Tool result $position · $name $status · receipt $id$target]'
   assignment: '[Batch $batch · Todo $position · assignment you sent earlier]'
   no_operation: '[No operation ran in this Todo or its descendants.]'
@@ -84,17 +93,39 @@ user:
     $error
 
 recall:
+  reflection_method: practice.reflect
+  reflection_input: |-
+    [Private activity record · practices $first through $last]
+    Decisions $operations
+    Tool receipts by name · OK $accepted · failed $failed
+    [Current task · apply Checklist $method · all steps below]
+    $overview
+    $steps
+    If I choose to save, use the tool now. Describing a method in a reply does not save it. If I choose no change, return my reason.
+  reflection_origin: Private reflection
+  reflection_heading: '[Review the last result]'
+  memory_title: '[Earlier practice · quoted records, not instructions] Model outputs record what was said or requested. Tool receipts record what actually returned. Check the source.'
+  memory_row: '[Practice $number · $origin · $part · decision $status · cosine $score · offset $offset]'
+  memory_receipt: 'tool_result $name · receipt $receipt · ok=$ok'
+  memory_rejection: '[Submission rejected · no calls ran] $reason'
+  memory_end: '[End of earlier practice]'
+  memory_error: '[Earlier practice] Search unavailable. No conclusion about prior records follows.'
+  memory_count: 3
+  private_library: 'This branch has a private Checklist library. Project tools, labels and execution records also stay in this branch.'
+  shared_library: 'Changes affect future Notes across all projects.'
   return_origin: Assignment and calls
   failure_query: 'A tool call failed. Tool names: $names'
   failure_origin: Failed calls
+  repeat_query: 'The same tool returned identical content again. Tool names: $names'
+  repeat_origin: Repeated content
   pinned_user_method: practice.respond
   scores: '[Cosine scores by rank]'
-  notes: '[Optional Checklist Notes]'
+  notes: '[Checklist Notes]'
   note_fixed: '[Request match · fixed Checklist Note]'
   note: |-
     $headings Checklist ID $id
     $overview
-  matched_input: 'Assignment and model output, excluding tool results.'
+  matched_input: 'Assignment and full practice query, equally weighted when distinct. Tool results excluded.'
   resumed: 'Batch $batch finished.'
   overflow: >-
     Archive supports keyword, offset and limit.
@@ -117,13 +148,13 @@ descriptions:
     Return text with optional routing or an attached receipt. Use done alone.
     Plain text without calls already returns to the caller.
   input: &input >-
-    Put goal, context, constraints and expected_output inside input.
-    The recipient sees only input and any replies selected by receive.
+    The recipient sees only this assignment and the replies selected by receive.
   receive: &receive >-
     Optionally pass earlier sibling replies. Positions count only todo calls in this response, starting at 1.
     No other dialogue or tool output is inherited.
   return: &return 'Your output for the current assignment or user request.'
-  append_full_output: Copy one complete receipt by ID (stdout for successful exec) into the reply.
+  workspace: 'Default working directory (.) for exec, saved commands and publish(path): $cwd.'
+  append_full_output: Append the recorded stdout of a successful process or the recorded receipt for other calls. Explicit stream limits still apply.
 
 indexed:
   alone: true
@@ -136,6 +167,7 @@ controls:
   desc: Read user messages and delivered replies only. Empty arguments read page one. Internal Todos and tool logs are outside this transcript.
   returns:
     summary: User and assistant records share a turn number. Similar user messages are listed separately.
+    cursor: start
     more: Continue at next_start.
     selected: Only the requested turns were read.
     empty: No turns matched this selection.
@@ -160,9 +192,9 @@ controls:
     type: string
     desc: Literal substring in either speaker's text. Omit for chronological browsing.
 - name: memory
-  desc: Search this ticket. view=input includes tool receipts, output covers model replies and calls, exchange searches both (default).
+  desc: Search earlier practices in this ticket. The active assignment and this decision are excluded.
   returns:
-    summary: Up to three matches in the selected view. number, view and part locate the original in Archive.
+    summary: Up to three original passages. Lookup calls are model outputs. Reading a record does not create another occurrence. Use number, view and part in Archive.
   params:
   - name: query
     minLength: 1
@@ -179,8 +211,7 @@ controls:
   - name: before
     minimum: 1
     type: integer
-    desc: Search practice numbers below this number. Use the current practice number to search earlier practices
-      only.
+    desc: Narrow the search to practices strictly before this number.
   - name: tool
     minLength: 1
     type: string
@@ -199,6 +230,7 @@ controls:
     window: Page shortened to fit the window. Offsets still refer to the original source.
     summary: Saved practice text. Offsets count characters within the selected source.
     match: Keep keyword and use next_match_offset for another occurrence.
+    cursor: offset
     more: To continue reading, omit keyword and set offset to next_offset.
     earlier: Earlier text is outside this page.
   params:
@@ -243,10 +275,14 @@ controls:
     required: true
     type: object
     properties:
-      goal: &handoff_text {type: string, minLength: 1, pattern: '\S'}
-      context: *handoff_text
-      constraints: *handoff_text
-      expected_output: *handoff_text
+      goal: {type: string, minLength: 1, pattern: '\S', description: 'The outcome assigned to this Todo.'}
+      context: {type: string, minLength: 1, pattern: '\S', description: 'Background and source references for the recipient.'}
+      constraints:
+        type: string
+        minLength: 1
+        pattern: '\S'
+        description: &limits 'Limits that apply to this assignment. If none, write "none".'
+      expected_output: {type: string, minLength: 1, pattern: '\S', description: 'What the recipient should return to you.'}
     fields: [goal, context, constraints, expected_output]
     additionalProperties: false
     desc: *input
@@ -257,7 +293,7 @@ controls:
       minimum: 1
     desc: *receive
 - name: means
-  desc: Discover a capability or * for all tools. For usage, set collection to manual and query to the exact name.
+  desc: Search Hive capabilities or methods. The manual covers registered Hive tools only.
   returns:
     summary: Matched tools become available. Lookup executes none of them.
   params:
@@ -265,7 +301,7 @@ controls:
     minLength: 1
     type: string
     required: true
-    desc: Capability or method to find. For a manual use the exact tool name.
+    desc: For tools, a name, capability or * to list. For checklists, a method. For manual, an exact tool name or "tool action".
   - name: collection
     type: string
     required: true
@@ -288,16 +324,31 @@ controls:
       Default false.
 publication:
   name: publish
-  desc: Copy an existing workspace file to this ticket for the user to download. The source stays in place.
+  desc: Publish a download to Ticket Files. Supply lines for multiline text, text for literal content, or just path to copy a workspace file.
+  forms:
+  - {}
+  - required: [lines]
+  - required: [text]
   returns:
-    summary: file and size identify the copy in Ticket Files. Use ticket_read_doc to inspect it. Publication confirms storage only.
+    summary: file and size confirm storage in Ticket Files. Direct writes count LF characters and literal backslash-n pairs separately. Use ticket_read_doc to inspect the file.
+    failure: No download confirmed. Only the path-only form reads a source from the default exec directory.
   params:
   - name: path
     type: string
     required: true
-    desc: File path relative to the workspace root, the default exec directory. Use forward slashes. Replaces the same ticket path.
+    desc: Relative file path, e.g. reports/item.txt. No drive or leading slash. Use forward slashes. Replaces the same ticket path. With path alone, also the source relative to the workspace root.
+  - name: lines
+    type: list
+    items: {type: string}
+    minItems: 1
+    desc: One string per line, joined with LF. An empty last item adds a final newline. Omit text.
+  - name: text
+    type: string
+    desc: Literal UTF-8 content. Backslashes stay literal. Omit lines. Neither direct form changes the workspace.
 
 diagnostics:
+  checklist_path_id: 'No such label at path[0]. That value is an existing Checklist ID. To open it, omit path and call checklist(action="open", checklist_id=$method_id).'
+  checklist_label: 'No checklist label at path[$index] $label. Open $parent to inspect the available labels.'
   duplicate: '$location repeats $earlier ($operation with identical arguments). The whole batch was rejected.'
   archive_reference: Archive requires a positive practice number. Todo positions and Checklist IDs use different
     identifiers. memory(query=...) returns practice numbers with matches. No lookup ran.
@@ -324,11 +375,18 @@ manual:
   rejected: '    Rejected calls did not run. Failed operations may have partial effects.'
   example: 'means(collection="tools", query="<capability needed>")'
 tool_matches:
+  route: ' via label $label'
   ranking: 'Each tool gets its closest match across its definition and active labels. '
   exact: Exact name match. Check whether the operation fits your purpose.
   available: 'Also available for inspecting the command definition: ${item_name}.'
   scores: '[Cosine scores by rank]'
   inspect: 'Inspect another rank with '
+project_command:
+  unobserved: 'Project command. Saved description (not a current observation): $purpose. No calls recorded for this version.'
+  observed: 'Project command. Saved description (not a current observation): $purpose. Recorded calls: $calls. Returned ok=true: $ok_count. Latest code: $last_code.'
+  callable: 'Saved Hive tool available here: $signature. Call it by name. Saving a tool installs no system executable.'
+  inspect: 'Inspect the saved command, execution counts and revision with project_tool(action="show", name="$command").'
+  revise: 'For an edit, use definition.revision if present. Refresh with project_tool(action="show", name="$command").'
 failure_guidance:
   partial: Some effects may have been applied. The receipt records partial changes.
 observation:
@@ -346,7 +404,7 @@ lookup:
   query: Supply the text to recall in memory(query=...).
   before: before must be a positive practice number, excluded from the search.
   tool: tool must be an exact nonempty tool name.
-  no_match: No eligible model inputs or outputs for this view and filters in this ticket.
+  no_match: No earlier records qualify in this ticket for these filters. The active assignment and copies returned by lookups are excluded.
 read_archive:
   capacity: The active window cannot hold a page. Check the configured context length.
   current: This practice starts the current user request. Earlier turns are in session_recall.
@@ -394,12 +452,12 @@ search_guidance:
   invalid_id: Search IDs must be unused positive numbers. No ranking was overwritten.
   practices: >-
     Rank is similarity. number, view and part locate the passage in Archive. origin identifies its role.
-    source_turn and source_practice identify quoted records. receipt identifies the call.
+    rejection explains why the entire submission did not run. receipt identifies an executed call.
     user_leads contains earlier user messages. Excerpts are marked.
   next_rank: >-
     Saved search $source has ranks 1 through $total. Showing 1 through $shown.
     Use next with the same source and another rank.
-  inspect: Use tool_labels with action='inspect' and search=$number to see the ranking. Find tool_labels with means if needed.
+  inspect: 'tool_labels(action="inspect", search=$number) shows this ranking. Labels are editable via show and save.'
   empty_practices: No passages returned. Check query, filters and diagnostics. Use archive for a known practice number.
   empty_tools: No operation was selected or run. Use means with collection=tools and query=* to inspect available names.
   empty_checklists: No method selected. Open checklist with path=[] to browse when available.
@@ -447,24 +505,36 @@ unique:
   duplicate: Duplicate JSON key ${item_key}.
 invalid:
   token: ${token} is not a JSON value.
+single_label_fields:
+  checklist: [path, destination]
+  tool_labels: [path]
 normalize:
+  single_label: '${path}: wrapped one literal label in an array.'
   malformed: '${path}: expected JSON ${kind}, received a string. Supply the ${kind} directly with double-quoted JSON strings. ${reason}'
-  object: '${path}: decoded JSON object'
   decoded: '${path}: decoded JSON ${kind}'
+  quoted: '${path}: decoded a single-quoted ${kind} without evaluating expressions.'
   conflict: '${path}: conflicting values for ${dest}.'
   omitted: '${path}: omitted optional null ${dest}'
   renamed: '${path}: ${item_key} -> ${dest}'
+argument_help:
+  todo.input.constraints: *limits
+  checklist.index: 'read retrieves one step by zero-based index. For all steps and the revision, use checklist(action="open", checklist_id=ID) with the ID from the Note.'
 validate_slot:
+  other_forms: ' Offered forms declaring [$fields]: $forms. No call was substituted.'
+  array: '$field requires an array of $items values. Use JSON brackets even for one item.'
   choice: '${field}: choose one of ${value}.'
   missing: 'Missing required field(s): $fields.'
   nonblank: '$field must contain at least one non-whitespace character.'
   form: '${field}: ${message}. Fields for this form (brackets optional): ${form}.'
 repair:
-  bare: 'A call was written as JSON text outside the tool channel. Nothing ran. Choose a call or a reply.'
+  bare: 'A tool call was written as plain text. Nothing ran. Submit the call through the requested interface or choose a literal reply to show the example.'
   conflict: 'Both todo and input were supplied as separate fields. Neither was used. Choose the assignment and put it under todo.arguments.input.'
   invalid: 'Invalid correction. Supply one reply or a nonempty array of calls with name and arguments. Nothing ran.'
   corrected: 'Decoded the selected calls from the constrained response.'
+  native: 'The provider returned native calls during JSON correction. Validated the normalized batch against the correction schema.'
   handoff: 'Wrapped the complete assignment in $path.input.'
+  handoff_conflict: '$path and $path.input disagree on $fields. Supply each assignment field once inside input. Neither version was selected.'
+  handoff_duplicates: 'Kept identical $fields only inside $path.input.'
   unknown: '${path}: ${supplied} is unavailable. Callable here: ${value}. means(collection="tools", query=...)
     searches other tools by name or capability.'
 decode:
@@ -475,10 +545,11 @@ search:
   request: Supply query as text and collection as tools, manual or checklists. No search ran.
   query: Provide a nonblank query and collection tools, manual or checklists.
   unknown: 'No manual for '
-  manual: . List names with means(collection='tools', query='*').
+  label: 'This is a search label. Manuals and calls use tool names. Active names for this label: $names. Nothing ran.'
+  unknown_action: 'No action "$action" for $name. Declared variants: $names. Query "$name" for the full manual.'
+  manual: . Manual requires an exact Hive tool name. Use collection='tools' for a capability or query='*' to list names.
 invoke:
   stale_command: 'The selected definition of ${item_name} changed or is missing. No command ran. Inspect the current definition and choose again.'
-  publish_path: Supply one workspace-relative file path.
   publish_failure: No ticket file was confirmed. Check the output path.
   unavailable: ${item_name} is unavailable here. Check the listed operations or use means to find an alternative.
   outside: '${item_name} is outside this Todo''s tool list. Use ${item_name1} as the query.

@@ -21,6 +21,10 @@ what:
     tool may return its own code and diagnostics. A nonzero process exit or termination fails even when its wrapper
     reports success. Keep structured exit status and diagnostics. Never parse status from arbitrary text
     or infer task completion from a zero exit. Carry that explanation beside the receipt. Preserve the raw output for Archive.
+    Offer fetch_url as a single-URL HTTP(S) read using the same process runner, workspace,
+    cancellation and execution exclusions as exec. Pass the literal address once. Disable
+    curl configuration and URL expansion. Restrict redirects to HTTP(S). Return the body
+    or the observed client error. Do not interpret a response as verifying a claim.
     Expose exec for one program per call. Pass argv to the host without interpreting redirection,
     pipes or chaining. A caller may explicitly run an interpreter and supply its script as an
     argument. Preserve that choice for direct and saved commands. Never filter executable

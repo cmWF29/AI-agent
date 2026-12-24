@@ -5,6 +5,7 @@ routes:
       project: str
       ticket: str
       path: str
+      text: str?
     out: OutputFile
   store.exists:
     in:

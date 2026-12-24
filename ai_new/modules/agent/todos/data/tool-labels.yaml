@@ -1,11 +1,12 @@
 tools:
   exec:
-    signature: 69708f6678d057af83c1148930c0f913b38b51bb8cc8818c095651a493c338e5
+    signature: d290747b96238a0e160c4fea3ea67efbfed22599c5fd70a50bebd19e8fa37dbb
     labels:
     - exec
     path: []
     paths:
     - - Inspect a local directory or actual file contents
+    - - Download a remote file from a website into the workspace using a command
     - - Run a temporary script and observe exit status and stderr
     - - Check headers, installed commands and the working directory
     - - Write a file in the workspace and prepare it for download
@@ -17,8 +18,20 @@ tools:
     - - Edit files and run a program in the project workspace
     ticket: null
     author: teacher
+  fetch_url:
+    signature: 3e13202419e18025e96e0993e5f455c167610d99cc95b997d962c75d38082ed6
+    labels: [fetch_url]
+    path: []
+    paths:
+    - - Open a web link or fetch the contents of an HTTP or HTTPS URL
+    - - Verify claims against the original online documentation or reference manual
+    - - Read a public web page and check what the source actually says
+    - - Visit a website and quote a passage from the linked document
+    - - Access an external source to verify the contents of a saved summary
+    ticket: null
+    author: teacher
   checklist:
-    signature: 73f4022d9f9da7206dd1159436d74f502268f142953d975f54680a331675e8b5
+    signature: c6bdc5fc864df638111e031ce74ec9fc86f0a67d26152b255fd5ef53487572af
     labels:
     - checklist
     path: []
@@ -56,6 +69,10 @@ tools:
     path: []
     paths:
     - - Save a verified script as a reusable project command
+    - - Create a reusable project tool
+    - - Register a callable function backed by a local program
+    - - Which shared tools are installed for this project?
+    - - Replace a saved command after its invocation fails
     - - Inspect custom utilities defined in this workspace
     - - Change the definition of an existing project capability
     - - Reuse a working procedure in future tasks with different inputs
@@ -67,7 +84,7 @@ tools:
     - - List custom commands available in this project
     author: teacher
     ticket: null
-    signature: d01aef35be11705a2819b0c10514fbd2f4639b75a61690baf4d63b6cc3268e57
+    signature: 51a0abde624d3c77e3a09b2f5a0b0eedcbd9dd80e5b7cdedf957a8e8068c8074
   ticket_close:
     labels: []
     path: []
@@ -139,4 +156,4 @@ tools:
     - - Update search routes for a callable capability
     author: teacher
     ticket: null
-    signature: e5c3238b1381a49a6c0b1b6e7586f95ada2c9a1de29a776272b9974e42423868
+    signature: 9b3ebead3e9a2708aa2c2b50889b4d8881e13cb9a47162e41bf0afe63a7764a6

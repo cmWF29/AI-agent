@@ -119,7 +119,7 @@ function messageRows(d,list,system){
         const k=input.findIndex((a,j)=>j>=cursor&&m.role===a.role&&(!m.tool_call_id||a.tool_call_id===m.tool_call_id));
         if(k>=0)cursor=k+1;
         const src=o.messages?.[k]||{};
-        const plain=typeof m.content==="string"&&Object.keys(m).every(key=>["role","content","tool_call_id"].includes(key));
+        const plain=typeof m.content==="string"&&Object.keys(m).every(key=>["role","content","tool_call_id","tool_name"].includes(key));
         const text=plain?m.content:m;
         if(m.role==="system")return systemRows(d,text,path);
         if(m.role==="user"&&k===1&&plain&&o.parts?.length&&text===input[k].content){
@@ -132,10 +132,12 @@ function messageRows(d,list,system){
                     input:part.number?"Todo input":"User input",
                     evidence:part.name?"Execution receipt · "+part.name:"No operation ran",
                     previous_user:"Previous user input · historical only",
+                    memory_quote:"Memory · earlier practice",
                     proposal:"Proposed Todo "+(part.slot+1),
                     proposed_done:"Proposed Done · pending review",
                     rejected_output:"Rejected submission · not executed",
                     diagnostic:"Rejected response",
+                    prior_call:"Earlier assistant call · "+part.invocation,
                     return_guide:"Hive · return guidance",
                     response_format:"Hive response format",
                     pointer:"Archived input",
@@ -146,7 +148,7 @@ function messageRows(d,list,system){
                 };
                 const label=fromRound(part.number)+(labels[part.kind]||part.kind);
                 const back=part.number&&part.number!==d.practice_id?jump(part.number,"Source"):"";
-                const style=part.kind==="input"?"user":part.kind==="result"&&!part.ok?"bad":part.kind==="result"&&part.name==="memory"?"recall":"result";
+                const style=part.kind==="input"?"user":part.kind==="result"&&!part.ok?"bad":part.kind==="memory_quote"||part.kind==="result"&&part.name==="memory"?"recall":"result";
                 const text='<div class="value" dir="auto">'+esc(content).replaceAll("\r","&#13;")+'</div>';
                 return fold(label,"",text+back,"piece "+style,(part.kind==="input"||part.kind==="previous_user"||part===latest)&&content.length<=1600);
             });
@@ -177,7 +179,7 @@ function messageRows(d,list,system){
         }
         if(m.role==="tool"){
             const call=byId.get(m.tool_call_id);
-            const name=call?.name||src.operation||m.name||"Tool";
+            const name=call?.name||src.operation||m.tool_name||m.name||"Tool";
             const label=src.returned?"Child result":src.error?"Hive error":name+" result";
             const at=src.returned||call?.number||src.number;
             const link=call?" for messages["+call.index+"]":"";
@@ -569,6 +571,9 @@ function roundView(d,t){
         const body=json(wire.request);
         const tag=wires.length>1?" · "+(i+1)+" of "+wires.length:"";
         html+='<h2 data-anchor="input">'+icon("down")+'Model input'+tag+'</h2>';
+        if(body?.options && body?.messages && (body.tools || body.format)){
+            html+='<button class="compareOpen" data-compare="'+i+'">Compare prompts'+icon("forward")+'</button>';
+        }
         if(body?.messages)html+=inputView(d,body);
         else if(wire.request)html+=piece("Request","",wire.request);
         else if(d.input?.messages?.length)html+=inputView(d,d.input);
@@ -653,6 +658,10 @@ async function inspect(number,update=false){
     const open=[...$("trace").querySelectorAll("details")].map(el=>el.open);
     const top=$("trace").scrollTop;
     $("trace").innerHTML=roundView(r.detail,t);
+    for(const button of $("trace").querySelectorAll("[data-compare]")){
+        const ticket=state.id;
+        button.onclick=handle(()=>comparePrompts(ticket,r.detail,Number(button.dataset.compare)));
+    }
     [...$("trace").querySelectorAll("details")].forEach((el,i)=>{if(i<open.length)el.open=open[i];});
     $("trace").scrollTop=top;
     if(t.status!=="doing")lastDetail=key;

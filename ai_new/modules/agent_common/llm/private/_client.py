@@ -57,7 +57,7 @@ def messages_payload(payload, decode, thinking=None):
     return data
 
 
-def _sanitize(messages):
+def _sanitize(messages, local=False):
     out = []
     if not isinstance(messages, (list, tuple)):
         return None
@@ -72,6 +72,8 @@ def _sanitize(messages):
         elif item["role"] == "tool":
             item["content"] = m.get("content") or ""
             item["tool_call_id"] = m.get("tool_call_id") or ""
+            if local and m.get("tool_name"):
+                item["tool_name"] = m["tool_name"]
         else:
             item["content"] = m.get("content") or ""
         out.append(item)
@@ -90,7 +92,7 @@ def encode(base_url=None, api_key=None, model=None, messages=None,
     base = (base_url or "").rstrip("/")
     if not base:
         return {"ok": False, "error": "Configure the model base_url.", "code": "llm_not_configured"}
-    clean = _sanitize(messages or [])
+    clean = _sanitize(messages or [], is_ollama(base, ollama_ports))
     if clean is None:
         return {"ok": False, "error": "Expected an array of message objects.",
                 "code": "bad_messages"}

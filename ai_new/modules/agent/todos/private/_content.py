@@ -19,6 +19,8 @@ def values(value):
 
 
 def operation(item):
+    if item.get("continued_from"):
+        return "next_page"
     return join((item.get("name"), values(item.get("arguments"))))
 
 
@@ -96,13 +98,6 @@ def result(name, body):
         if name == "means":
             return join((values(data.get("error")), values(data.get("discoverable")),
                          values(data.get("available")), values(data.get("matches"))))
-        if name == "memory" and isinstance(data.get("matches"), list):
-            return join([*(values(hit.get("text")) for hit in data["matches"] if isinstance(hit, dict)),
-                         *(row["user"] for row in data.get("user_leads", []))])
-        if name == "context" and isinstance(data.get("match"), dict):
-            return values(data["match"].get("text"))
-        if name == "archive" and "text" in data:
-            return values(data["text"])
     return values(data)
 
 
@@ -112,7 +107,7 @@ def sections(text, parts):
         end = start + part["length"]
         kind = part["kind"]
         hidden_receipt = kind == "evidence" and (not part.get("name") or part.get("archived"))
-        if not hidden_receipt and kind not in ("pointer", "return_guide", "diagnostic", "previous_user"):
+        if not hidden_receipt and kind not in ("pointer", "return_guide", "prior_call", "diagnostic", "previous_user", "memory_quote"):
             raw = text[start:end]
             left = part.get("prefix", 0)
             right = len(raw) - part.get("suffix", 0)
@@ -133,16 +128,20 @@ def sections(text, parts):
         start = end
 
 
-def receipt_text(name, raw):
-    if name == "session_recall":
-        try:
-            data = contract.codec().loads(raw)
-        except (ValueError, RecursionError):
-            return raw
-        if isinstance(data, dict) and isinstance(data.get("matches"), list):
-            return join(join([row.get("user"), *(reply["text"] for reply in row.get("replies", []))])
-                        for row in [*data["matches"], *data.get("user_leads", [])])
-    return result(name, raw)
+def replayed_input(turn, part):
+    if part.get("speaker"):
+        return True
+    previous = turn.get("previous_in_frame")
+    kind = part["kind"]
+    if kind in ("input", "received"):
+        return bool(previous) or turn.get("input_kind") in ("resume", "retry")
+    if previous and part.get("number") and part["number"] < previous:
+        return True
+    if kind not in ("result", "evidence") or part.get("ok") is False:
+        return False
+    if part["name"] in ("memory", "session_recall", "archive"):
+        return True
+    return part["name"] == "context" and part.get("arguments", {}).get("action") in ("match", "read")
 
 
 def assignment_text(part, raw):
@@ -185,22 +184,29 @@ def tool_input(text, parts, calls, *, resolve=None):
 
 def memory_parts(turn, side, key, text):
     if side == "input":
-        if key.endswith(".user"):
-            parts = turn.get("input_map", {}).get("parts") or [dict(kind="input", length=len(text))]
+        mapping = turn.get("input_map", {})
+        mapped = mapping.get("message_parts", {}).get(key)
+        if mapped is not None or key.endswith(".user"):
+            parts = mapped if mapped is not None else mapping.get("parts") or [dict(kind="input", length=len(text))]
             for part, start, raw in sections(text, parts):
-                if not raw:
+                if not raw or replayed_input(turn, part):
                     continue
-                if part.get("speaker"):
-                    yield start, raw, raw
-                elif part["kind"] in ("result", "evidence"):
+                if part["kind"] in ("result", "evidence"):
                     name = part["name"]
                     if name == "means" and not raw.lstrip().startswith("{"):
                         continue
-                    yield start, raw, join((operation(part), values(part.get("offered")), receipt_text(name, raw)))
+                    yield start, raw, join((operation(part), values(part.get("offered")), result(name, raw)))
                 else:
-                    yield start, raw, assignment_text(part, raw)
+                    if part["kind"] in ("done", "received") and part.get("authored_chars") is not None:
+                        raw = raw[:part["authored_chars"]]
+                    if raw:
+                        yield start, raw, assignment_text(part, raw)
         elif key.endswith(".tool"):
-            yield 0, text, result("", text)
+            section = turn.get("input_map", {}).get("tool_parts", {}).get(key)
+            if section:
+                yield from memory_parts(dict(turn, input_map={"parts": [section]}), "input", "messages.1.user", text)
+            else:
+                yield 0, text, result("", text)
         return
     if turn.get("operation") == "text":
         yield 0, text, text

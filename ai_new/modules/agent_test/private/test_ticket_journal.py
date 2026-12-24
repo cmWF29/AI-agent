@@ -98,7 +98,7 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
             overhead = self.schema_tokens if p.get("tools") else 0
             return dict(ok=True, exact=True, capacity=self.limit, input_tokens=overhead + len(json.dumps(p["messages"])) // 3)
         self.assertEqual(route, "llm.chat")
-        self.prompts.append(p["messages"][1]["content"])
+        self.prompts.append("".join(m["content"] or "" for m in p["messages"][1:]))
         step = next(self.answers)
         reply = step if isinstance(step, dict) and "finish" in step else native_reply(step)
         return dict(reply, wire=dict(request=self.prompts[-1], response=json.dumps(reply)))
@@ -216,6 +216,26 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn('"result":1', self.prompts[-1])
         self.assertEqual(self.rec["practices"][-1]["window"]["removed"], 1)
 
+    async def test_child_receipt_pressure_preserves_the_root_goal_and_paired_return(self):
+        self.limit = 16384
+        self.schema_tokens = 3100
+        task = self.rec["meta"]["request"] = "Produce both files and publish them.".ljust(200, "a")
+        self.results = [f"observation-{i} " + "x" * 4000 for i in range(36)]
+        calls = [("exec", dict(argv=[str(i)])) for i in range(36)]
+        await self.simulate(self.direct(*calls[:3]), self.todo("Create both requested files"),
+                            self.direct(*calls[3:]), self.done("child report"), self.done("returned"))
+        current = self.prompts[-1]
+        self.assertIn(task, current)
+        self.assertIn("child report", current)
+        turn = self.rec["practices"][-1]
+        mapping = turn["input_map"]["message_parts"]
+        self.assertTrue(any(k.endswith(".tool") and any(p["kind"] == "done" for p in parts)
+                            for k, parts in mapping.items()))
+        self.assertGreater(turn["window"]["removed"], 0)
+        raw = _execute.window.resolve(self.ctx, self.rec["sources"]["input/5"])
+        for index in range(36):
+            self.assertIn(f"observation-{index} ", raw)
+
     async def test_truncated_call_retains_assignment_rejection_and_latest_receipt(self):
         self.limit = 16384
         self.schema_tokens = 5000
@@ -235,7 +255,8 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Latest command did not run", message)
         self.assertIn("exec failed · receipt 20/18", message)
         self.assertIn(self.rec["practices"][-2]["error"], message)
-        self.assertEqual(sum(p["length"] for p in retry["input_map"]["parts"]), len(message))
+        sections = retry["input_map"]["message_parts"].values()
+        self.assertEqual(sum(p["length"] for section in sections for p in section), len(message))
         raw = _execute.window.resolve(self.ctx, self.rec["sources"]["input/22"])
         pointer = next(p for p in retry["input_map"]["parts"] if p["kind"] == "pointer")
         start = pointer["start"]
@@ -271,7 +292,7 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn(self.rec["practices"][-2]["error"], user)
         self.assertNotIn(large, user)
         self.assertIn("Rejected submission from practice 2", user)
-        parts = retry["input_map"]["parts"]
+        parts = [p for section in retry["input_map"]["message_parts"].values() for p in section]
         self.assertEqual(len(user), sum(p["length"] for p in parts))
         pointer, = [p for p in parts if p["kind"] == "pointer"]
         self.assertTrue(pointer["original"]["submitted"])

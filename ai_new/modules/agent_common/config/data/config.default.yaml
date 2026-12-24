@@ -61,6 +61,7 @@ tickets:
     root: projects
 exec:
   error_chars: 400
+  windows_checkpoint_runtime: {}
 todos:
   embedding_timeout: 60
 projects:

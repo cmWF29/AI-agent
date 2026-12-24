@@ -29,6 +29,7 @@ llm:
         end: '<|tool_call_end|>'
         error: 'Unmatched tool terminator in the reply. No calls ran. Use a native call for an operation or plain text for a reply.'
       keep_alive: -1
+      input_estimator: o200k_base
       context_length: 16384
       num_batch: 704
       timeout: 300

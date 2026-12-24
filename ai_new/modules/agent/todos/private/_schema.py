@@ -1,11 +1,13 @@
 """Compile the same operation forms for model transport, validation and human-readable usage."""
 from copy import deepcopy
 
+from . import _contract as contract
+
 
 def field(param):
     kind = param.get("type", "string")
     prop = {"type": "array" if kind == "list" else kind}
-    for key in ("enum", "minLength", "minimum", "minItems", "items"):
+    for key in ("enum", "minLength", "minimum", "minItems", "items", "pattern"):
         if key in param:
             prop[key] = deepcopy(param[key])
     if "variants" in param:
@@ -87,6 +89,13 @@ def synopsis(spec, action=None):
 
 def description(spec):
     desc = spec.get("desc", "")
+    if spec.get("module") == "project_command" and "activity" in spec:
+        stats = spec["activity"]
+        key = "observed" if stats["calls"] else "unobserved"
+        guide = contract.text("project_command", "callable", signature=" | ".join(synopsis(spec)))
+        return guide + " " + contract.text("project_command", key, purpose=contract.codec().dumps(desc, ensure_ascii=False), **stats)
+    if spec.get("workspace"):
+        desc += " " + contract.text("descriptions", "workspace", cwd=spec["workspace"])
     return f"[{spec['host']}] {desc}" if spec.get("host") else desc
 
 
@@ -100,6 +109,12 @@ def correction(tools):
     calls = dict(type="array", minItems=1, items=dict(anyOf=choices))
     schema = dict(anyOf=[_record(calls=calls), _record(reply=dict(type="string", minLength=1))])
     return dict(type="json_schema", json_schema=dict(name="decision", strict=True, schema=schema))
+
+
+def correction_tools(schema):
+    choices = schema["anyOf"][0]["properties"]["calls"]["items"]["anyOf"]
+    return [dict(function=dict(name=c["properties"]["name"]["enum"][0],
+                               parameters=c["properties"]["arguments"])) for c in choices]
 
 
 def signatures(tools):

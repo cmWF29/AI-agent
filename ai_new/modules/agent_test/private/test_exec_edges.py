@@ -78,6 +78,7 @@ class Ctx:
     def __init__(self, runtime=None):
         self.runtime = runtime if runtime is not None else Runtime()
         self.api = Api()
+        self.storage = mock.Mock(checkpoint_root=mock.Mock(return_value=None))
 
 
 class BwrapEdgeTest(unittest.TestCase):
@@ -90,6 +91,17 @@ class BwrapEdgeTest(unittest.TestCase):
 
 
 class RouteTest(unittest.TestCase):
+    def test_mounted_process_reports_the_visible_directory_even_when_missing(self):
+        sandbox = dict(engine="bwrap", cwd="/workspace")
+        with mock.patch.object(r.os, "name", "posix"), mock.patch.object(r, "_bwrap_command", return_value=(["bwrap"], None)), \
+                mock.patch.object(asyncio, "create_subprocess_exec", return_value=Proc()):
+            for exists in (True, False):
+                with mock.patch.object(r.os.path, "isdir", return_value=exists):
+                    result = asyncio.run(_route_run(Ctx(), dict(argv=["example"], cwd="/backing", sandbox=sandbox)))
+                self.assertEqual(result["ok"], exists, result)
+                self.assertEqual(result["cwd"], "/workspace")
+                self.assertNotIn("/backing", str(result))
+
     def test_partial_read_failure_does_not_become_a_successful_receipt(self):
         proc = Proc(out=[b"partial\n"], read_exc=OSError("pipe error"))
         with mock.patch.object(asyncio, "create_subprocess_exec", return_value=proc):

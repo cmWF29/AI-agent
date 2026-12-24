@@ -203,6 +203,17 @@ class LlmTest(unittest.TestCase):
     def ctx(self):
         return Ctx()
 
+    def test_replay_refuses_model_or_setting_drift_before_inference(self):
+        ctx = self.ctx()
+        ctx.cfg["llm"].update(profiles={"pc": dict(base_url="http://localhost:11435/v1", model="recorded")},
+                              ollama_reasoning_effort={"recorded": True})
+        args = dict(llm_profile="pc", messages=[dict(role="user", content="Hello")],
+                    tools=[dict(type="function", function=dict(name="test", parameters={}))])
+        body = llm._encode_call(ctx, args, True)["payload"]
+        for patch in (dict(think=False), dict(model="other"), dict(options={}), dict(messages=[])):
+            with self.assertRaisesRegex(ApiError, "differ"):
+                asyncio.run(llm._route_chat(ctx, dict(args, replay_request=dict(body, **patch))))
+
     def test_ticket_profiles_keep_credentials_and_windows_separate(self):
         ctx = self.ctx()
         cfg = ctx.cfg["llm"]
@@ -251,6 +262,30 @@ class LlmTest(unittest.TestCase):
                     dict(choices=[dict(delta=dict(arguments="b"))]), dict(choices=[], usage={}, delta={})):
             self.assertFalse(_client.decode_sse([first, bad, last])["ok"])
 
+    def test_local_proxy_counts_compact_tools_and_messages_without_inference(self):
+        ctx = self.ctx()
+        ctx.cfg["llm"].update(model="fixture", input_estimator="o200k_base", context_length=16384)
+        ctx.oss_encoding = mock.Mock(return_value=None)
+        ctx.codec = json
+        payload = dict(messages=[dict(role="user", content="hello")], tools=[dict(name="sample")])
+        fallback = asyncio.run(llm._input_size(ctx, payload))
+        self.assertFalse(fallback["exact"])
+        self.assertNotIn("input_tokens", fallback)
+        vocab = mock.Mock()
+        vocab.encode_ordinary.side_effect = lambda text: list(text)
+        ctx.oss_encoding.return_value = vocab
+        size = asyncio.run(llm._input_size(ctx, payload))
+        self.assertFalse(size["exact"])
+        self.assertIn("proxy", size["method"])
+        self.assertEqual(size["capacity"], 16384)
+        self.assertEqual(vocab.encode_ordinary.call_args_list, [mock.call("hello"), mock.call('[{"name":"sample"}]')])
+        self.assertGreater(size["input_tokens"], 5 + len('[{"name":"sample"}]'))
+        payload["messages"].append(dict(role="assistant", content="", tool_calls=[
+            dict(id="a1", function=dict(name="example", arguments=dict(value="A" * 1024)))]))
+        payload["messages"].append(dict(role="tool", tool_call_id="a1", content=""))
+        native = asyncio.run(llm._input_size(ctx, payload))
+        self.assertGreater(native["input_tokens"], size["input_tokens"] + 1024)
+
     def test_oss_input_measurement_counts_content_without_an_inference_request(self):
         ctx = self.ctx()
         ctx.cfg["llm"].update(model="fixture", input_tokenizer="o200k_base", context_length=16384)
@@ -281,6 +316,28 @@ class LlmTest(unittest.TestCase):
         self.assertEqual((body["think"], body["options"]["num_ctx"]), ("low", 16384))
         self.assertNotIn("format", body)
         self.assertNotIn("tool_choice", body)
+
+    def test_completed_calls_keep_their_ids_and_arguments_on_each_transport(self):
+        ctx = self.ctx()
+        args = dict(text="Line 1\nLine 2", value=4)
+        fn = dict(name="example", arguments=args)
+        call = dict(type="function", id="c1", function=fn)
+        messages = [dict(role="system", content="Background"), dict(role="user", content="Read."),
+                    dict(role="assistant", content="Check", tool_calls=[call]),
+                    dict(role="tool", content="full body", tool_call_id="c1", tool_name="example")]
+        tools = [dict(type="function", function=dict(name="example", parameters=dict(type="object")))]
+        def send(base):
+            ctx.cfg["llm"].update(base_url=base, api_key="test", model="fixture", context_length=16384)
+            return llm._encode_call(ctx, dict(messages=messages, tools=tools), True)["payload"]["messages"]
+        native = send("http://localhost:11435/v1")
+        self.assertEqual(native, messages)
+        generic = send("https://example.invalid/v1")
+        self.assertEqual(json.loads(generic[2]["tool_calls"][0]["function"]["arguments"]), args)
+        self.assertEqual(generic[3], dict(role="tool", content="full body", tool_call_id="c1"))
+        remote = send(_client.DEEPSEEK)
+        self.assertEqual(remote[1]["content"][-1], dict(type="tool_use", id="c1", name="example", input=args))
+        self.assertEqual(remote[2]["content"][0], dict(type="tool_result", tool_use_id="c1", content="full body"))
+        self.assertEqual(fn["arguments"], args)
 
     def test_ollama_structured_output_keeps_thinking_and_original_messages(self):
         ctx = self.ctx()

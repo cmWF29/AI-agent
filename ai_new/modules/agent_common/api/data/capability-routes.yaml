@@ -1,6 +1,24 @@
 comment: Internal calls made by aggregate capabilities, in addition to demand steps. Platform capabilities
   alone may import their native dependencies.
 capabilities:
+  todos.fork:
+    calls:
+    - exec.run
+    - clock.now
+    - codec.digest
+    - codec.json_decode
+    - codec.json_encode
+    - codec.nonce
+    - config.get
+    - llm.chat
+    - llm.input_size
+    - net.request
+    - store.read
+    - store.read_text
+    - tickets.record_path
+  todos.compare:
+    calls:
+    - llm.chat
   todos.replay:
     calls:
     - codec.digest

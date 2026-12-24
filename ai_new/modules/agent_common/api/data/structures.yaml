@@ -102,6 +102,7 @@ structures:
     ticket_closed: bool?
     blocked: map?
   Frame:
+    submissions: FrameSubmission[]?
     local_owner: int?
     local_groups: LocalGroup[]?
     conversation_index: ConversationIndex?
@@ -129,11 +130,17 @@ structures:
     count: int
     turns: map[]
     error: str?
+  FrameSubmission:
+    number: int
+    ids: str[]
+    content: str
+    assignments: map[]
   LocalGroup:
     calls: Operation[]
   Operation:
     name: str
     arguments: map
+    continued_from: str?
   Effect:
     kind: str
     module: str?
@@ -215,6 +222,68 @@ structures:
     caller: int?
     operation: str?
     returned: int?
+  ForkReceipt:
+    continued_from: str?
+    repeat_of: str?
+    cursor: PageCursor?
+    invocation: str
+    name: str
+    arguments: map
+    ok: bool
+    header: str
+    text: str
+  ForkFile:
+    path: str
+    size: int
+    sha256: str
+    content: str
+  ForkStep:
+    phase: str?
+    next_phase: str?
+    memory_lookup: map?
+    notes: map[]?
+    files: ForkFile[]?
+    rebuilt: bool?
+    layout: str?
+    layout_reason: str?
+    state: str
+    page_from: str?
+    cursor: str?
+    revision: int?
+    step: int?
+    number: int?
+    depth: int?
+    path: str?
+    next_path: str?
+    request: map?
+    inference: InferenceStats?
+    note_omitted: bool?
+    text: str?
+    finish: str?
+    usage: map?
+    calls: map[]?
+    receipts: ForkReceipt[]?
+    operation: str?
+    diagnostic: str?
+    repairs: str[]?
+    returned: bool?
+    delivered: bool?
+    output: str?
+  PromptEdit:
+    message: int?
+    tool: str?
+    parameter: str[]?
+    original: str
+    text: str
+  PromptSample:
+    verdict: str
+    text: str
+    finish: str
+    calls: map[]
+    repairs: str[]
+    diagnostic: str?
+    usage: map?
+    inference: InferenceStats?
   TurnDetail:
     detail: map
   Message:
@@ -223,6 +292,7 @@ structures:
     name: str?
     tool_calls: map[]?
     tool_call_id: str?
+    tool_name: str?
     reasoning_content: str?
   InferenceStats:
     think: bool|str?
@@ -250,6 +320,7 @@ structures:
     template: str
   Process:
     ok: bool
+    activity_warning: str?
     code: int|str
     out: str
     err: str
@@ -283,12 +354,16 @@ structures:
     catalog: map?
     invocation_id: str?
     search_id: int?
-    suggested: list?
+    offered: str[]?
     offered_by_lookup: value?
     search_source: value?
     capacity_tokens: int?
   Tool:
     name: str
+    process: bool?
+    managed_by: str?
+    workspace: str?
+    activity: ProjectToolActivity?
     desc: str
     host: str?
     module: str
@@ -297,11 +372,20 @@ structures:
     returns: ToolReturns?
     binding: map?
     route: map?
+  ProjectToolActivity:
+    calls: int
+    ok_count: int
+    by_code: map
+    last_code: int|str?
   ToolReturns:
+    failure: str?
+    cursor: str?
     matched: str?
     unmatched: str?
     summary: str
     list: str?
+    open: str?
+    save: str?
     read: str?
     missing: str?
     more: str?
@@ -313,6 +397,8 @@ structures:
     host: str?
   OutputFile:
     content: str
+    workspace: str?
+    path: str?
   Error:
     ok: bool
     code: str|int?
@@ -329,6 +415,7 @@ structures:
     input: map
   CommandReceipt:
     ok: bool
+    activity: ProjectToolActivity?
     name: str?
     changed: bool?
     definition: map?
@@ -462,6 +549,7 @@ structures:
     note_error: bool?
     child: bool?
     root: bool?
+    reflection: bool?
     required: bool?
     receipts: bool?
     no_calls: bool?
@@ -503,7 +591,20 @@ structures:
     input: str
     tools: Operation[]?
     receive: int[]?
+  PageCursor:
+    signature: str
+    field: str
+    value: int
+  ProjectCommandRef:
+    name: str
+    revision: str
   ToolResult:
+    command_ref: ProjectCommandRef?
+    process: bool?
+    page_reader: bool?
+    continued_from: str?
+    cursor: PageCursor?
+    repeat_of: str?
     elapsed_ms: int?
     after_children: int?
     name: str

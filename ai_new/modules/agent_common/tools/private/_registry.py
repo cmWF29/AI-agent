@@ -65,7 +65,8 @@ class ToolRegistry:
             {"name": t["name"], "desc": t["desc"], "module": t["module"],
              "params": t["params"],
              "returns": t["returns"], "kinds": t["kinds"], "deps": t["deps"],
-             "builtin": t["builtin"], **({"result_reader": t["result_reader"]} if t["result_reader"] else {})}
+             "builtin": t["builtin"], **({"process": True} if t["process"] else {}),
+             **({"result_reader": t["result_reader"]} if t["result_reader"] else {})}
             for t in sorted(self._tools.values(), key=lambda x: x["name"])
             if t["builtin"] and (session is None or not t["available"] or t["available"](session))
         ]

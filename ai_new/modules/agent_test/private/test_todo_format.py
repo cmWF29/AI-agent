@@ -34,6 +34,111 @@ class TodoFormatTest(unittest.TestCase):
         _execute.interpret(None, rec, turn, result, self.response)
         return turn
 
+    def test_corrective_response_may_contain_a_single_unambiguous_native_batch(self):
+        def decide(calls, text=""):
+            answer = dict(content=text, finish="stop", tool_calls=[dict(function=c) for c in calls])
+            return _format.decision(answer, self.response, dict(decision_mode="json_schema"))
+        first = dict(name="memory", arguments=dict(query="a"))
+        second = dict(name="memory", arguments=dict(query="b"))
+        self.assertEqual(decide([first, second]), ([first, second], None))
+        with self.assertRaises(_graph.Gap):
+            decide([first], '{"reply":"another decision"}')
+        with self.assertRaises(_graph.Gap):
+            decide([first, dict(name="unavailable", arguments={})])
+
+    def test_single_quoted_array_is_repaired_before_both_correction_channels_are_checked(self):
+        tools = _schema.signatures([dict(name="exec", params=[
+            dict(name="argv", type="array", items=dict(type="string"), required=True)])])
+        value = r"""['sh', '-c', 'cat << \'EOF\'\n"quoted"\nEOF', "don't", 'C:\\data\\test']"""
+        expected = ["sh", "-c", "cat << 'EOF'\n\"quoted\"\nEOF", "don't", r"C:\data\test"]
+        op = dict(name="exec", arguments=dict(argv=value))
+        native = dict(finish="stop", tool_calls=[dict(function=op, id="original")], content="")
+        text = dict(finish="stop", content=json.dumps(dict(calls=[op])))
+        for result in (native, text):
+            turn = dict(decision_mode="json_schema")
+            with patch.object(_format, "_check_correction", wraps=_format._check_correction) as check:
+                operations, reply = _format.decision(result, tools, turn)
+            self.assertIsNone(reply)
+            self.assertEqual(operations, [dict(name="exec", arguments=dict(argv=expected))])
+            check.assert_called_once_with({"calls": operations}, tools)
+            self.assertIn("single-quoted", turn["format_repairs"][0])
+            self.assertEqual(len(turn["format_repairs"]), 2)
+            self.assertEqual(op["arguments"]["argv"], value)
+        self.assertEqual(self.parse(dict(name="memory", arguments=dict(query=value)))[0]["arguments"]["query"], value)
+
+    def test_one_literal_label_survives_native_and_corrected_batches_without_splitting(self):
+        from _prompt_fixture import MODULES, load
+        builtins = load(MODULES / "agent/todos/data/builtins.yaml")
+        tools = _schema.signatures([dict(name="checklist", **builtins["checklist"])])
+        args = dict(action="save", path="one / label", step="Inspect", overview="Review")
+        op = dict(name="checklist", arguments=args)
+        native = dict(finish="stop", content="", tool_calls=[dict(function=op)])
+        text = dict(finish="stop", content=json.dumps(dict(calls=[op])))
+        for mode, result in (("native", native), ("json_schema", native), ("json_schema", text)):
+            turn = dict(decision_mode=mode)
+            items, reply = _format.decision(result, tools, turn)
+            self.assertIsNone(reply)
+            self.assertEqual(items, [dict(name="checklist", arguments=dict(args, path=["one / label"]))])
+            self.assertEqual(args["path"], "one / label")
+            self.assertIn("literal label", turn["format_repairs"][0])
+        for path in ("[broken", "", "   ", False, 1, ["valid", 1]):
+            bad = dict(op, arguments=dict(args, path=path))
+            with self.assertRaises(_graph.Gap):
+                _format.parse_native([dict(function=op), dict(function=bad)], tools, {})
+        other = _schema.signatures([dict(name="exec", params=[
+            dict(name="argv", type="array", items=dict(type="string"), required=True)])])
+        with self.assertRaisesRegex(_graph.Gap, "array of string"):
+            _format.parse_native([dict(function=dict(name="exec", arguments=dict(argv="a b")))], other, {})
+
+    def test_duplicate_handoff_fields_require_exact_agreement(self):
+        value = assignment("Inspect")
+        op = dict(name="todo", arguments=dict(input=value, **value))
+        turn = {}
+        self.assertEqual(self.parse(op, turn=turn), [dict(name="todo", arguments=dict(input=value))])
+        self.assertIn("identical", turn["format_repairs"][0])
+        op["arguments"]["constraints"] = value["constraints"] + " "
+        with self.assertRaisesRegex(_graph.Gap, "disagree on constraints"):
+            self.parse(op)
+
+    def test_invalid_corrections_keep_the_schema_for_both_channels(self):
+        bad = dict(name="memory", arguments=dict(query=42))
+        for response in (dict(content=json.dumps(dict(calls=[bad]))),
+                         dict(content="", tool_calls=[dict(function=bad)]),
+                         dict(content="malformed"), dict(content="reply", tool_calls=[dict(function=bad)])):
+            turn = dict(practice_id=2, messages=[response], decision_mode="json_schema")
+            with self.assertRaises(_graph.Gap) as error:
+                _format.decision(dict(response, finish="stop"), self.response, turn)
+            self.assertTrue(_execute.rejection(turn, str(error.exception))["schema_retry"])
+
+    def test_quoted_containers_do_not_evaluate_or_guess(self):
+        tools = _schema.signatures([dict(name="example", params=[
+            dict(name="items", type="array", required=True, items=dict(type="string"))])])
+        for bad in ("['a' 'b']", "['a',", "['a', f'x']", "['a', 3]", "['a'] + ['b']",
+                    r"['unterminated\']", "['a', open('file')]", "['a',]", "['abc'] # suffix"):
+            result = dict(finish="stop", content="", tool_calls=[
+                dict(function=dict(name="example", arguments=dict(items=["valid"]))),
+                dict(function=dict(name="example", arguments=dict(items=bad)))])
+            with self.assertRaises(_graph.Gap, msg=bad):
+                _format.decision(result, tools, dict(decision_mode="json_schema"))
+        for args in ("{'query':'a', 'query':'b'}", "{'Query':'a','query':'b'}", "{'query': 'x' * 3}"):
+            with self.assertRaises(_graph.Gap):
+                self.parse(dict(name="memory", arguments=args))
+
+    def test_empty_and_tool_shaped_text_request_a_decision_without_running_it(self):
+        for text in ("", "  ", "todo(input={'goal': 'demo'})", '<tool_call>{"action":"save"}</tool_call>'):
+            frame = _frames.create(dict(input="practice", tools=[]))
+            rec = dict(stack=[frame], meta=dict(successful=[]), messages=[])
+            turn = self.submit(rec, 1, text)
+            self.assertEqual(turn["operation"], "rejected")
+            self.assertTrue(frame["diagnostic"]["schema_retry"])
+            self.assertEqual((frame["tools"], rec["messages"]), ([], []))
+            literal = dict(finish="stop", content=json.dumps(dict(reply=text)))
+            if text.strip():
+                self.assertEqual(_format.decision(literal, self.response, dict(decision_mode="json_schema")),
+                                 ([], text))
+        for text in ("Example: todo(input={})", "todo(input={}) is an example", "~~~\ntodo(input={})\n~~~"):
+            self.assertIsNone(_format.envelope_error(text, self.response))
+
     def test_closing_cannot_discard_later_operations(self):
         close = dict(name="ticket_close", arguments=dict(verdict="accepted"))
         read = dict(name="memory", arguments=dict(query="prior decision"))
@@ -471,12 +576,16 @@ class TodoReceiptTest(unittest.TestCase):
         self.assertEqual(receipt.count("unknown flag"), 1)
         self.assertEqual(json.loads(receipt), {k: v for k, v in data.items() if k != "error"})
         self.assertNotIn("Usage:", _recall.failure_details(self.ctx, item, spec, data))
+        declared = dict(spec, returns=dict(summary="Process exit.", failure="Fixed runtime.", host="Host error."))
+        self.assertEqual(_recall.failure_details(self.ctx, item, declared, data), "Fixed runtime.")
+        self.assertEqual(_recall._failure_guidance(declared, dict(code="spawn_failed")), "Host error.")
+        self.assertEqual(_recall.result_guidance(declared, "exec", dict(ok=True)), "Process exit.")
         details = _recall.failure_details(self.ctx, item, spec, "missing executable")
         for token in ("Usage: exec(argv)", "manual"):
             self.assertIn(token, details)
         failed = _recall.observation(self.ctx, item, "missing executable", False)
         self.assertEqual(json.loads(failed), dict(ok=False, error="missing executable"))
-        self.assertNotIn("manual", _recall.content.receipt_text("exec", failed))
+        self.assertNotIn("manual", _recall.content.result("exec", failed))
         self.assertEqual(_recall.observation(self.ctx, item, "error", True), "error")
 
     def test_guidance_distinguishes_search_paging_and_incomplete_evidence(self):
@@ -502,11 +611,13 @@ class TodoReceiptTest(unittest.TestCase):
         spec = dict(name="probe", desc="Inspect a sample", params=[
             dict(name="target", type="string", required=True, desc="Sample identifier")],
             returns=dict(summary="Observed sample count"))
-        hit = dict(candidate="probe", rank=1)
+        hit = dict(candidate="probe", rank=1, matched_label="sample tag")
         trace = dict(ranking=[hit], matches=[hit])
         flags, fields = _recall.tool_facts(dict(tool_lookup=dict(state="selected")), [spec], ["probe"], trace)
         self.assertTrue(flags["suggestions"])
         found = _recall.tool_matches(self.ctx, "probe", [spec], trace)
+        for view in (found, fields["suggestions"]):
+            self.assertIn('probe via label "sample tag"', view)
         for text in (found, _recall.manual(spec)):
             self.assertIn("Sample identifier", text)
             self.assertIn("probe(target)", text)
@@ -584,14 +695,15 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([c.args[1] for c in embed.await_args_list], [
             "root", clean("first"), clean("nested"), clean("first")+"\n"+clean("nested")+"\nnested result",
             clean("second")+"\nfirst result", "root\n"+clean("first")+"\nfirst result\n"+clean("second")+"\nsecond result"])
-        self.assertEqual([i for i, pair in enumerate(requests) if "Optional Checklist Notes" in pair[0]["content"]],
+        self.assertEqual([i for i, pair in enumerate(requests) if "[Checklist Notes]" in pair[0]["content"]],
                          list(range(6)))
         for index in (3, 5):
             self.assertIn("Assignment and calls", requests[index][0]["content"])
             self.assertNotIn("fixed Checklist Note", requests[index][0]["content"])
-        self.assertIn("nested result", requests[3][1]["content"])
+        self.assertEqual(requests[3][-1]["role"], "tool")
+        self.assertIn("nested result", requests[3][-1]["content"])
         self.assertIn("first result", requests[4][1]["content"])
-        self.assertIn("second result", requests[5][1]["content"])
+        self.assertIn("second result", requests[5][-1]["content"])
         self.assertEqual([m["content"] for m in final["messages"]], ["final result"])
 
     async def prepare(self, frame, kind, local, *, catalog=None):
@@ -629,7 +741,42 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(request["messages"][1], dict(role="user", content="[User input]\n" + text))
             functions = {t["function"]["name"]:t["function"] for t in request["tools"]}
             self.assertTrue({"memory","archive","todo","done"} <= functions.keys())
-            self.assertEqual(set(functions["todo"]["parameters"]["properties"]), {"input","receive"})
+            params = functions["todo"]["parameters"]["properties"]
+            self.assertEqual(set(params), {"input","receive"})
+            fields = params["input"]["properties"]
+            self.assertTrue(all(f.get("description") for f in fields.values()))
+            help_text = fields["constraints"]["description"]
+            self.assertIn('write "none"', help_text)
+            self.assertEqual(help_text, _contract.section("argument_help")["todo.input.constraints"])
+            self.assertIn("Fenced code is displayed", request["messages"][0]["content"])
+            self.assertIn("without creating or publishing files", request["messages"][0]["content"])
+
+    async def test_missing_checklist_index_describes_the_available_forms(self):
+        from _prompt_fixture import MODULES, load
+        checklist = load(MODULES / "agent/todos/data/builtins.yaml")["checklist"]
+        tools = _schema.signatures([dict(name="checklist", **checklist)])
+        args = dict(action="read", checklist_id="practice.pages", revision="v")
+        call = dict(function=dict(name="checklist", arguments=args))
+        with self.assertRaises(_graph.Gap) as rejected:
+            _format.parse_native([call], tools, {})
+        for phrase in ("call[1].checklist.arguments.index", "zero-based", 'action="open"'):
+            self.assertIn(phrase, str(rejected.exception))
+        self.assertEqual(args["action"], "read")
+        args["index"] = 0
+        self.assertEqual(_format.parse_native([call], tools, {})[0]["arguments"], args)
+
+    async def test_blank_handoff_feedback_does_not_supply_constraints(self):
+        tools = _schema.signatures(_recall.controls())
+        for blank in ("", "   "):
+            data = dict(goal="Review", context="The workspace", constraints=blank, expected_output="Findings")
+            call = dict(function=dict(name="todo", arguments=dict(input=data)))
+            with self.assertRaisesRegex(_graph.Gap, r'input\.constraints.*"none"'):
+                _format.parse_native([call], tools, {})
+            self.assertEqual(data["constraints"], blank)
+        data.update(goal="", constraints="Limited scope")
+        with self.assertRaises(_graph.Gap) as raised:
+            _format.parse_native([call], tools, {})
+        self.assertNotIn('write "none"', str(raised.exception))
 
     async def test_rejected_todo_reaches_retry_intact_without_private_fields(self):
         frame = _frames.create(dict(input="Task", tools=[]))
@@ -647,6 +794,7 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
         _execute.interpret(self.ctx, rec, turn, response, request["tools"])
         self.assertEqual(turn["status"], "rejected")
         self.assertIn("call[1].todo.arguments.input.constraints", turn["error"])
+        self.assertIn('write "none"', turn["error"])
         self.assertNotIn("batch", frame)
         self.assertFalse(frame["tools"])
         retry, original = await self.prepare(frame, "retry", True)
@@ -780,7 +928,7 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
         with patch.object(_recall, "label_note", AsyncMock()) as lookup:
             request, raw = await self.prepare(frame, "retry", True)
             self.assertEqual(raw, "Read the file")
-            self.assertNotIn("Optional Checklist Notes", str(request))
+            self.assertNotIn("[Checklist Notes]", str(request))
             lookup.assert_not_awaited()
 
     async def test_returned_search_keeps_its_reader_outside_tool_suggestions(self):
@@ -825,7 +973,7 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
         _execute.bind_readers(blank, receipts + [dict(number=10, name="memory", search=1)], {})
         self.assertEqual(blank["available"], {})
 
-    async def test_child_receipt_is_visible_to_memory_only(self):
+    async def test_child_memory_receipt_is_visible_but_not_indexed_again(self):
         frame = _frames.create(dict(input="root", tools=[]))
         result = json.dumps(dict(matches=[dict(text="recorded passage", cosine=0.8)], guidance="wrapper"))
         ref = dict(bytes=len(result), value=result)
@@ -835,15 +983,15 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
         frame["history"] = [dict(owner=3, returns=[returned])]
         with patch.object(_context, "resolve", side_effect=lambda ctx, item: item["value"]):
             text, parts = _frames.assemble(self.ctx, frame)
-            expected = "root\nassignment\nmemory\nrecorded passage\nreply"
+            expected = "root\nassignment\nreply"
             issued = _contract.text("user", "assignment", batch=3, position=1)
             self.assertIn(issued + "\nassignment", text)
             self.assertEqual(_recall.content.tool_input(text, parts, []), "root\nassignment\nmemory\nreply")
             self.assertIn("wrapper", text)
             turn = dict(input_map=dict(parts=parts))
             passages = list(_recall.content.memory_parts(turn, "input", "messages.1.user", text))
-            visible = [result]
-            self.assertEqual([raw for _, raw, _ in passages], ["root", "assignment", *visible, "reply"])
+            self.assertIn(result, text)
+            self.assertEqual([raw for _, raw, _ in passages], ["root", "assignment", "reply"])
             self.assertEqual("\n".join(clean for _, _, clean in passages), expected)
             for offset, raw, _ in passages:
                 self.assertEqual(text[offset:offset+len(raw)], raw)
@@ -861,13 +1009,11 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(miss["unfiltered"]["name"], "session_recall")
         self.assertEqual(_dialogue.recall(rec, miss["unfiltered"]["arguments"])["matches"], hit["matches"])
         self.assertNotIn("unfiltered", _dialogue.recall(rec, dict(start=2, query="absent")))
-        for row, expected in ((hit, "first message\nexact reply"), (miss, "")):
-            self.assertEqual(_recall.content.receipt_text("session_recall", json.dumps(row)), expected)
+        for row in (hit, miss):
             raw = json.dumps(row)
             section = dict(kind="result", name="session_recall", length=len(raw))
             turn = dict(input_map=dict(parts=[section]))
-            self.assertEqual(list(_recall.content.memory_parts(turn, "input", "messages.1.user", raw)),
-                             [(0, raw, ("session_recall\n" + expected).strip())])
+            self.assertEqual(list(_recall.content.memory_parts(turn, "input", "messages.1.user", raw)), [])
 
     async def test_indexed_reader_uses_issuing_decision_and_only_the_selected_speaker(self):
         owner = dict(practice_id=5, conversation_index=dict(turns=[dict(turn=1, cosine=.5)]))
@@ -889,7 +1035,7 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
             raw = json.dumps(page)
             part = dict(name="session_recall", kind="result", prefix=0, length=len(raw), ok=True)
             body, _ = _context._dialogue.present(raw, [part])
-            for text in (body, _recall.content.receipt_text("session_recall", raw)):
+            for text in (body, raw):
                 self.assertEqual("original words" in text, speaker != "assistant")
                 self.assertEqual("old answer" in text, speaker != "user")
                 self.assertNotIn("unselected message 4e9b", text)
@@ -978,12 +1124,14 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(sum(p["length"] for p in mapped), len(body))
         turn = dict(input_map=dict(parts=mapped))
         passages = list(_recall.content.memory_parts(turn, "input", "messages.1.user", body))
-        self.assertEqual([raw for _, raw, _ in passages],
+        self.assertEqual([raw for _, raw, _ in passages], ["child interpretation", task])
+        visible = [row for row in _recall.content.sections(body, mapped) if row[2]]
+        self.assertEqual([raw for _, _, raw in visible],
                          ["child interpretation", "no record", words, "what was it?", task])
         for offset, raw, clean in passages:
             self.assertEqual(body[offset:offset+len(raw)], clean)
         for index, speaker in ((1, "assistant"), (2, "user")):
-            row = dict(view="input", part="messages.1.user", offset=passages[index][0])
+            row = dict(view="input", part="messages.1.user", offset=visible[index][1])
             self.assertEqual(_context.passage_source(turn, row)["origin"], "transcript_" + speaker)
         self.assertEqual(_context.input_text(focus), (body, mapped))
         self.assertEqual(focus["text"], text)
@@ -1003,13 +1151,13 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
                                                      first=8, with_results=True))
             turn = dict(input_map=dict(parts=mapped))
             passages = list(_recall.content.memory_parts(turn, "input", "messages.1.user", body))
-            self.assertEqual([t for _, t, _ in passages], [reply, "earlier reply", task])
+            self.assertEqual([t for _, t, _ in passages], [reply, task])
             self.assertNotIn("first input", body)
             self.assertTrue(body.endswith(task))
             self.assertLess(body.index("earlier reply"), body.index("[User input]"))
             for offset, text, clean in passages:
                 self.assertEqual(body[offset:offset+len(text)], clean)
-            hit = dict(view="input", part="messages.1.user", offset=passages[1][0])
+            hit = dict(view="input", part="messages.1.user", offset=body.index("earlier reply"))
             self.assertEqual(_context.passage_source(turn, hit),
                              dict(origin="transcript_assistant", source_turn=1, source_practice=3))
             self.assertEqual(_context.passage_source(turn, dict(hit, offset=passages[0][0])),
@@ -1038,6 +1186,23 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
             hits = _recall.rank_notes(primary, "resume", extra)
             self.assertEqual([m["id"] for m in hits], ["a", "b", "d"])
             self.assertEqual(hits[-1]["source"], "failure" if extra is low else "resume")
+
+    async def test_repeat_note_uses_only_the_event_and_reader_name_and_preserves_other_leaders(self):
+        rows = {k: dict(path=["Method", k], overview=k) for k in ("task", "other", "failure", "repeat")}
+        frame = dict(input="private task", tools=[], results=[dict(ok=True, repeat_of="1/0", text="private body")])
+        scores = [dict(task=.9, other=.8), dict(failure=.6), dict(repeat=.5)]
+        with patch.object(_recall.checklists, "snapshot", return_value=(None, rows)), \
+                patch.object(_recall.checklists, "revision", return_value="rev"), \
+                patch.object(_recall, "dense_scores", AsyncMock(side_effect=scores)) as rank:
+            turn = {}
+            result = await _recall.label_note(self.ctx, {"checklist": {}}, frame, turn, source="resume",
+                                              query="private task", failed_tools=["first"], repeated_tools=["reader"])
+        self.assertEqual([m["id"] for m in result], ["task", "failure", "repeat"])
+        self.assertEqual(rank.await_args_list[-1].args[1], _contract.text("recall", "repeat_query", names="reader"))
+        self.assertIn("Repeated content", _context.compact_notes(result))
+        self.assertNotIn("private", str(turn["note_lookup"]["repeat"]))
+        self.assertNotIn("private", _context.compact_notes(result))
+        self.assertEqual(_recall.rank_notes(dict(task=.8), "resume", {}, dict(task=.7))[0]["id"], "task")
 
     async def test_failure_search_uses_only_names_and_keeps_three_distinct_methods(self):
         rows = {k: dict(path=["Practice", k], overview=k) for k in ("a", "b", "c", "d")}
@@ -1140,7 +1305,8 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
         turn = {}
         with patch.object(_recall.checklists, "snapshot", return_value=(None, {"current": method})), \
                 patch.object(_recall.checklists, "revision", return_value="rev"):
-            system, user = await _context.fit(self.ctx, dict(capacity_tokens=8192), focus, turn, "System", [])
+            system, *history = await _context.fit(self.ctx, dict(capacity_tokens=8192), focus, turn, "System", [])
+            user = dict(content="".join(m["content"] or "" for m in history))
         self.assertEqual(turn["window_note"]["id"], "current")
         self.assertTrue(user["content"].startswith(task))
         self.assertEqual(len(user["content"]), sum(p["length"] for p in focus["parts"]))
@@ -1184,6 +1350,33 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
             self.assertIn("Target", hit["text"])
             self.assertEqual(hit["text"], text[hit["offset"]:hit["offset"]+len(hit["text"])])
             self.assertFalse((await _recall.archive_page(self.ctx, rec, dict(args, keyword="absent"), {}))["matched"])
+
+    def test_cursor_only_exists_for_a_declared_advancing_local_reader(self):
+        spec = dict(name="read", params=[dict(name="offset", type="integer")], returns=dict(cursor="offset"))
+        def receipt(args, response, ok=True):
+            row = dict(ok=ok, name="read", ref={}, invocation="7/0")
+            frame = dict(results=[row], tools=[dict(name="read", arguments=args)])
+            _frames.receipt_state(None, frame, spec, response)
+            return frame
+
+        for arguments, data, ok in [
+                ({}, "next_offset=23", True), ({}, dict(next_offset=23), False),
+                ({}, dict(next_offset=23, has_more=False), True), ({}, dict(next_offset=True), True),
+                (dict(offset=14), dict(next_offset=14), True), (dict(offset=14), dict(next_offset=1), True),
+                (dict(keyword="key"), dict(next_offset=99), True)]:
+            self.assertNotIn("cursor", receipt(arguments, data, ok)["results"][0])
+        with patch.object(_frames.tool_labels, "signature", side_effect=["v1", "v2", "v1"]):
+            frame = receipt({}, dict(next_offset=23))
+            turn = {}
+            self.assertIsNone(_frames.page_offer(None, frame, [spec], turn, {"next_page": {}}))
+            self.assertIsNone(_frames.page_offer(None, frame, [spec], turn, {}))
+            self.assertNotIn("page_from", turn)
+            page = _frames.page_offer(None, frame, [spec], turn, {})
+            self.assertEqual(page["name"], "next_page")
+            self.assertEqual(turn["page_from"], "7/0")
+            turn["page_from"] = "8/0"
+            with self.assertRaises(_graph.Gap):
+                _frames.bind_page([dict(name="next_page", arguments={})], turn, frame, [])
 
     def test_archived_page_points_to_the_original_source(self):
         args = dict(number=6, result=2, offset=1200, limit=1000000)
@@ -1252,9 +1445,9 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
                 _frames.transition(child, "assembled")
                 turn = dict(input_kind="child", practice_id=slot+1)
                 request = await _execute.prepare(self.ctx, rec, turn, child, session)
-                system, body = [m["content"] for m in request["messages"]]
+                system, body = [m["content"] for m in request["messages"][:2]]
                 self.assertIn("checklist", turn["operation_names"])
-                self.assertEqual(system.count("[Optional Checklist Notes]"), 1)
+                self.assertEqual(system.count("[Checklist Notes]"), 1)
                 self.assertNotIn("Do not inject", system)
                 self.assertNotIn("review", system.lower())
                 self.assertNotIn("Proposed Todo", body)
@@ -1290,6 +1483,31 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
                                                        dict(input="unknown", tools=[]), lookup))
             self.assertEqual(lookup["note_lookup"]["state"], "no_match")
 
+    async def test_failed_tool_receipt_remains_distinct_from_a_completed_decision(self):
+        section = dict(kind="result", invocation="2/0", name="checklist", ok=False, length=6)
+        turn = dict(input_map=dict(message_parts={"messages.3.tool": [section]}))
+        row = dict(number=3, view="input", part="messages.3.tool", offset=0, cosine=0.6,
+                   status="done", text="denied")
+        row.update(_context.passage_source(turn, row))
+        hit = _context.candidate(self.ctx, row, dict(collection="practices"))
+        focus = dict(first=4, text="task", parts=[dict(kind="input", length=4)], memories=[dict(hit, status="done")])
+        _, user = await _context.fit(self.ctx, dict(capacity_tokens=8192), focus,
+                                     dict(memory_lookup=dict(state="matched")), "System", [])
+        self.assertIn("tool_result checklist · receipt 2/0 · ok=False", user["content"])
+        self.assertIn("denied", user["content"])
+
+    async def test_archived_quotes_yield_to_the_current_assignment_under_pressure(self):
+        hit = dict(number=1, origin="model_output", status="done", part="assistant.0",
+                   offset=0, cosine=1.0, text="Old record " * 4000)
+        focus = dict(first=2, text="task", parts=[dict(kind="input", length=4)], memories=[hit])
+        turn = dict(memory_lookup=dict(state="matched"))
+        _, user = await _context.fit(self.ctx, dict(capacity_tokens=900), focus, turn, "System", [])
+        self.assertEqual(user["content"], "task")
+        self.assertEqual(turn["window"]["removed"], 0)
+        self.assertEqual(turn["memory_lookup"]["state"], "outside_window")
+        self.assertEqual(turn["memory_lookup"]["shown"], [])
+        self.assertEqual(focus["mapped_parts"], [dict(kind="input", length=4)])
+
     async def test_optional_methods_cannot_displace_a_batch_that_fits(self):
         matches = [dict(slot=slot, rank=rank, cosine=0.1, path=[str(rank)],
                         id=f"m{rank}", revision="rev", overview=f"Method {rank} for the task.")
@@ -1324,7 +1542,7 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
                                           dict(first=1, text="task", parts=[dict(kind="input", length=4)]),
                                           turn, rules, [], note)
             system = messages[0]["content"]
-            for phrase in ("Decide which, if any, fit", "how to use them", "weak", "reject all", "probability"):
+            for phrase in ("if any", "how to use them", "weak", 'checklist(action="open"', "probability"):
                 self.assertIn(phrase, system)
             self.assertEqual("note_omitted" in turn, mode != "full")
             self.assertLess(turn["window"]["input_tokens"], capacity)
@@ -1465,7 +1683,7 @@ class TodoToolSuggestionTest(unittest.IsolatedAsyncioTestCase):
             self.assertIn("From sibling", full)
             self.assertEqual(scores.await_args.args[1], "Read\nFrom sibling")
             self.assertNotIn("assignment_length", scores.await_args.args[4])
-            self.assertNotIn("exec", scores.await_args.args[2])
+            self.assertIn("exec", scores.await_args.args[2])
             self.assertEqual(rec["sources"]["search/5"], "existing")
             self.assertEqual(json.loads(rec["sources"]["search/6"])["query"], "Read\nFrom sibling")
             self.assertEqual(turn["retrieval"]["offered"], ["alpha", "beta", "gamma"])
@@ -1572,15 +1790,22 @@ class TodoToolSuggestionTest(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(focus["text"].endswith("latest"))
         self.assertEqual(parts[1]["original"], dict(kind="history", start=800, length=800))
 
-    def test_overflow_preserves_order_across_kinds_and_sizes(self):
+    def test_overflow_preserves_the_active_goal_until_history_and_returns_are_paged(self):
         lengths = [510, 2400, 910]
         parts = [dict(kind=kind, length=size, number=i, slot=0) for i, (kind, size) in
                  enumerate(zip(("input", "assignment", "done"), lengths))]
         focus = dict(text="A"*510 + "B"*2400 + "C"*910, parts=parts, first=7)
-        for i, kind in enumerate(("input", "assignment", "done")):
+        for i in (1, 2):
+            kind = ("input", "assignment", "done")[i]
             self.assertTrue(_context._reduce(focus))
             self.assertEqual(parts[i]["original"]["kind"], kind)
             self.assertEqual(parts[i]["start"], sum(lengths[:i]))
+        self.assertTrue(_context._reduce(focus))
+        self.assertEqual(parts[0]["kind"], "input")
+        self.assertEqual(parts[1]["original"]["kind"], "outputs")
+        self.assertEqual(parts[1]["original"]["length"], 3310)
+        self.assertTrue(_context._reduce(focus))
+        self.assertEqual(parts[0]["original"]["kind"], "input")
 
     async def test_long_input_is_embedded_in_order_without_truncation(self):
         text, segments, trace = "0123456789abcdefg", [], {}
@@ -1623,7 +1848,8 @@ class TodoToolSuggestionTest(unittest.IsolatedAsyncioTestCase):
             item = dict(name="alpha", arguments={})
             frame = _frames.create(dict(input="Report", tools=[item]), 3, "/1")
             _, _, invocation = _frames.dispatch(frame)
-            owner = dict(practice_id=3, retrieval=dict(automatic=True, offered=["alpha"] if offered else []))
+            owner = dict(practice_id=3, offered=["alpha"] if offered else [],
+                         retrieval=dict(automatic=True, offered=[] if offered else ["alpha"]))
             rec = dict(practices=[owner, dict(practice_id=4)], pending_tool=invocation, meta=dict(successful=[]), sources={})
             session = dict(self.session, catalog=self.catalog if present else {})
             with patch.object(_execute, "environment", AsyncMock(return_value=session)), \

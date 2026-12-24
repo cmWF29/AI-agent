@@ -1,0 +1,426 @@
+"""Step a private copy of the stack at a recorded pre-inference revision."""
+import asyncio
+from collections import Counter
+from copy import deepcopy
+from threading import Lock, Timer
+
+from . import _compare, _context, _contract, _execute, _frames, _journal
+from . import _graph, _label_tree, _recall, _replay, _schema
+
+
+def restore(ctx, payload):
+    _, head = _replay.bound_session(ctx, payload)
+    number = payload["number"]
+    ref = head.get("journal")
+    if not ref:
+        raise ValueError("No versioned checkpoint for this ticket.")
+    current = ctx.storage.journal("agent/logs", ref)
+    revision = current.first_revision("source", f"input/{number}")
+    recorded = current.read("practice", number).get(str(number))
+    if not revision or not recorded:
+        raise ValueError("Select a recorded decision with a committed input.")
+    log = ctx.storage.journal("agent/logs", dict(id=ref["id"], revision=revision))
+    rows = log.read("frame")
+    active = [int(i) for i, f in rows.items() if f["state"] == "waiting_model"
+              and f.get("events") and f["events"][-1].get("practice") == number]
+    if len(active) != 1:
+        raise ValueError("The saved stack does not match this decision. Cannot use the latest stack.")
+    stack = [rows[str(i)] for i in range(active[0]+1)]
+    prior = sorted(log.read("practice").values(), key=lambda row: row["practice_id"])
+    if any(p["practice_id"] >= number for p in prior):
+        raise ValueError("The checkpoint contains a later decision.")
+    root = max([1] + [p["practice_id"] for p in prior + [recorded] if p.get("input_kind") == "user"])
+    meta = {k: deepcopy(head["meta"][k]) for k in ("request", "tool_access", "before_done") if k in head["meta"]}
+    meta.update(practice_seq=number, request_number=root, successful=[], llm_profile="pc", todo_owner=True)
+    rec = {k: head[k] for k in ("id", "project", "ticket", "kind") if k in head}
+    rec.update(stack=stack, sources=log.read("source"), practices=prior, messages=[], meta=meta, todos=[])
+    for entry in head.get("messages", []):
+        if entry.get("kind") in ("human", "assignment") and 0 < entry.get("root_round", 0) <= root:
+            rec["messages"].append(entry)
+        elif entry.get("kind") == "delivery" and 0 < entry.get("practice", 0) < number:
+            rec["messages"].extend(log.expand([entry], "delivery", "delivery_ref"))
+    for turn in prior:
+        if turn["practice_id"] >= root:
+            if turn.get("dispatch"):
+                _execute.succeeded(rec, "todo")
+            if turn.get("return_to"):
+                _execute.succeeded(rec, "todo.delegate")
+            for r in turn.get("observations", {}).values():
+                if r["ok"]:
+                    _execute.succeeded(rec, "memory.query" if r["name"] == "memory" else r["name"])
+    keys = ("id", "file_error", "file_count", "file_listing", "page_from", "result_sources", "practice_id", "attempt", "caller", "previous_in_frame", "input_kind", "destination",
+            "conversation_index", "retrieval", "decision_mode", "input_map", "model_profile", "tool_sources",
+            "window", "offered", "note_matches", "inserted_note", "dependencies", "command_revisions", "operation_names",
+            "memory_lookup", "command_bindings")
+    turn = {k: recorded[k] for k in keys if k in recorded}
+    turn.update(status="doing", messages=[], tool_calls=[], timings_ms=dict(tools=0))
+    wires = _replay.wires(ctx, recorded, head["id"], [])
+    request = _compare._request(ctx, dict(wire=wires, exchange=payload["exchange"], edits=[]))
+    return revision, rec, turn, request
+
+
+def amend(request, turn, prompt, note):
+    if prompt or note:
+        system = request["messages"][0]
+        ends = dict(zip(turn["input_map"]["system_order"], turn["input_map"]["system_ends"]))
+        body = system["content"]
+        if system["role"] != "system" or not 0 <= ends["rules"] <= ends["notes"] <= len(body) == ends["guidance"]:
+            raise ValueError("This recording has no reliable prompt boundaries.")
+        for key, extra in (("notes", note), ("rules", prompt)):
+            if extra:
+                offset = ends[key]
+                body = body[:offset] + "\n" + extra + body[offset:]
+        system["content"] = body
+
+
+async def receipt_layout(ctx, request, turn, frame, layout):
+    """Reorder only local receipts whose boundaries and submitted arguments are known."""
+    if layout not in ("task_first", "native"):
+        raise ValueError("Unknown receipt layout.")
+    mapping = turn.get("input_map") or {}
+    parts = mapping.get("parts") or []
+    messages = request["messages"]
+    if mapping.get("message_parts") and any(m["role"] == "tool" for m in messages):
+        if layout == "native":
+            return None
+        if request.get("response_format"):
+            return "This input corrects an earlier submission."
+        merged, sections = [], []
+        for index, message in enumerate(messages[1:], 1):
+            role = message["role"]
+            if role == "assistant":
+                if message.get("content"):
+                    return "The assistant also sent text."
+                continue
+            records = mapping["message_parts"].get(f"messages.{index}.{role}") or []
+            if not records or any(p["kind"] not in ("input", "result", "return_guide", "memory_quote") for p in records):
+                return "The recorded history includes a delegation or a paged result."
+            merged.append(message["content"])
+            sections.extend(records)
+        messages[1:] = [dict(role="user", content="".join(merged))]
+        mapping.pop("message_parts")
+        mapping.update(parts=sections, history=[])
+        return None
+    if (len(messages) != 2 or messages[1]["role"] != "user" or len(parts) < 3
+            or [p["kind"] for p in parts[-2:]] != ["return_guide", "input"]
+            or request.get("response_format")):
+        return "No separate local results to move."
+    text = messages[1]["content"]
+    pages, start = [], 0
+    for section in parts[:-2]:
+        part = section.get("original", section)
+        if part["kind"] != "result" or (section["kind"] == "pointer" and not part.get("same_content")):
+            return "This input includes a non-local or paged result."
+        item = frame["tools"][part["slot"]]
+        receipt = frame["results"][part["slot"]]
+        if receipt["invocation"] != part["invocation"] or item["name"] != part["name"]:
+            raise ValueError("Recorded tool and receipt differ.")
+        if layout == "native":
+            if receipt.get("argument_ref"):
+                archived = _context.resolve(ctx, receipt["argument_ref"])
+                recorded = ctx.codec.loads(archived)
+                if ctx.codec.dumps(recorded, sort_keys=True) != ctx.codec.dumps(item["arguments"], sort_keys=True):
+                    raise ValueError("Stored call arguments differ from the checkpoint.")
+            elif receipt.get("argument_source") or receipt.get("visible_args", {}) != item["arguments"]:
+                return "Full call arguments could not be verified."
+        end = start + section["length"]
+        pages.append((section, part, item, text[start:end]))
+        start = end
+    task = text[start:]
+    if not task.startswith("\n\n") or not task.endswith(frame["input"]) or sum(p["length"] for p in parts) != len(text):
+        return "The recorded input has different section boundaries."
+    task_map = [dict(parts[-2], length=parts[-2]["length"]-2), parts[-1]]
+    if layout == "task_first":
+        messages[1]["content"] = task[2:] + text[:start]
+        mapping["parts"] = task_map + parts[:-2]
+        return None
+    additions, sources = [], {}
+    for section, part, item, page in pages:
+        function = (dict(name="next_page", arguments={}) if item.get("continued_from")
+                    else dict(name=item["name"], arguments=item["arguments"]))
+        call = dict(id=part["invocation"], type="function", function=function)
+        if section.get("submitted_chars"):
+            end = section["prefix"]
+            size = section["submitted_chars"]
+            page = page[:end-size] + page[end:]
+            section = dict(section, prefix=end-size, length=len(page))
+            del section["submitted_chars"]
+        additions.append(dict(role="assistant", content="", tool_calls=[call]))
+        sources[f"messages.{len(messages)+len(additions)}.tool"] = section
+        additions.append(dict(role="tool", tool_call_id=part["invocation"], content=page))
+    candidate = [messages[0], dict(messages[1], content=task[2:]), *additions]
+    measure = dict(messages=candidate, tools=request["tools"], llm_profile="pc")
+    size = await ctx.api.acall("llm.input_size", measure, caller=None)
+    window = turn.get("window") or {}
+    capacity = size.get("capacity") or window.get("capacity") or request.get("replay_request", {}).get("options", {}).get("num_ctx")
+    if not size.get("ok") or not capacity:
+        return "The local context budget is unavailable."
+    used = size.get("input_tokens")
+    if used is None:
+        used = _context.estimate(ctx.codec.dumps(measure, ensure_ascii=False))
+    reserve = window.get("reserved") or min(2048, capacity // 4)
+    if capacity - used < max(1, reserve):
+        return "The native call would use the reply reserve."
+    turn["window"] = dict(window, capacity=capacity, input_tokens=used, exact=False)
+    if "output_tokens" in request:
+        request["output_tokens"] = min(request["output_tokens"], capacity-used)
+        turn["window"]["output_tokens"] = request["output_tokens"]
+        if "replay_request" in request:
+            request["replay_request"]["options"]["num_predict"] = request["output_tokens"]
+    messages[:] = candidate
+    mapping.update(parts=task_map, tool_parts=sources)
+    return None
+
+
+def recorded_files(turns):
+    for turn in reversed(turns):
+        if any(r["ok"] and r["name"] == "publish" for r in turn.get("observations", {}).values()):
+            return None
+        if turn.get("input_kind") == "user":
+            if turn.get("file_error"):
+                return None
+            items = turn.get("file_listing", [])
+            return items if turn.get("file_count") == len(items) else None
+    return None
+
+
+class Branch:
+    def __init__(self, ctx, payload):
+        self.revision, self.rec, self.first, self.request = restore(ctx, payload)
+        self.source = (payload["id"], payload["number"], payload["exchange"])
+        self.policy = payload["execution"]
+        self.prompts = payload["prompts"]
+        self.prompt = payload.get("prompt") or ""
+        self.note = payload.get("note") or ""
+        self.texts = {}
+        self.vectors = {}
+        self.step = 0
+        self.model = self.request["replay_request"].get("model") or _context.model_config(ctx, self.request).get("model")
+        self.layout = payload.get("layout") or ""
+        self.rebuild = bool(payload.get("rebuild"))
+        self.phase = "practice" if payload.get("learn") else None
+        if self.phase and (not self.rebuild or self.layout or self.note or self.prompt):
+            raise ValueError("Learning requires an unedited checkpoint rebuild.")
+        if not self.rebuild:
+            amend(self.request, self.first, self.prompt, self.note)
+        elif payload["exchange"] != 0:
+            raise ValueError("Rebuild starts at the first model request of this decision.")
+        inventory = recorded_files([*self.rec["practices"], self.first])
+        project, ticket = self.rec["project"], self.rec["ticket"]
+        self.ticket_path = _execute.call(ctx, "tickets.record_path", id=ticket, project=project)["path"]
+        project_path = _execute.call(ctx, "config.get", key="projects.paths")["value"]["record"].format(id=project)
+        project_row = _execute.read(ctx, "agent/projects", project_path)
+        if not project_row:
+            raise ValueError("The checkpoint project is missing.")
+        sources = ((module, path) for module, paths in self.policy["checkpoint_sources"].items() for path in paths)
+        self.space = ctx.storage.fork_workspace(ticket, inventory, sources=sources)
+        try:
+            with self.space.activate():
+                _execute.call(ctx, "store.write", module="agent/projects", path=project_path,
+                              value=dict(project_row, root=""))
+                _execute.call(ctx, "store.write", module="agent/tickets", path=self.ticket_path,
+                              value=dict(id=ticket, project=project, pm=self.rec["id"], status="open", history=[]))
+        except BaseException:
+            self.space.close()
+            raise
+
+    def reflect(self, ctx):
+        key = _contract.text("recall", "reflection_method")
+        _, rows = _label_tree.snapshot(ctx)
+        if key not in rows:
+            raise ValueError("The reflection Checklist is absent from the private library.")
+        method = rows[key]
+        turns = [t for t in self.rec["practices"] if t["practice_id"] >= self.source[1]]
+        receipts = Counter((obs["name"], obs["ok"]) for turn in turns for obs in turn.get("observations", {}).values())
+        text = _contract.text("recall", "reflection_input", method=key,
+                              first=self.source[1], last=self.rec["meta"]["practice_seq"],
+                              operations=dict(Counter(t.get("operation", "") for t in turns)),
+                              accepted={name: n for (name, ok), n in receipts.items() if ok},
+                              failed={name: n for (name, ok), n in receipts.items() if not ok},
+                              overview=method["overview"],
+                              steps="\n".join("  " * depth + item["step"] for item, depth in _label_tree.steps(method)))
+        self.rec["meta"].update(before_done=[], successful=[])
+        frame = _frames.create(dict(input=text, tools=[]))
+        frame["reflection"] = True
+        self.rec["stack"] = [frame]
+        _execute.advance(self.rec, frame)
+        self.phase = "reflection"
+
+    async def decision(self, ctx):
+        rec = self.rec
+        frame = rec["stack"][-1]
+        inventory = None
+        if self.first and self.rebuild:
+            inventory = {k: self.first[k] for k in ("file_count", "file_error", "file_listing") if k in self.first}
+            number = self.first["practice_id"]
+            _frames.transition(frame, "resume_request", practice=number)
+            rec["meta"]["practice_seq"] = number - 1
+            self.first = self.request = None
+        if self.first:
+            turn, request = self.first, self.request
+            self.first = self.request = None
+            tools = request.get("tools") or _schema.correction_tools(request["response_format"]["json_schema"]["schema"])
+        else:
+            turn = _execute.new_turn(rec, frame)
+            if frame.get("reflection") and not frame.get("previous"):
+                turn["input_kind"] = "reflection"
+            turn["timings_ms"] = dict(tools=0)
+            session = await _execute.environment(ctx, rec, self.policy, turn["practice_id"])
+            if _context.model_config(ctx, session).get("model") != self.model:
+                raise ValueError("The local model changed during this fork.")
+            request = await _execute.prepare(ctx, rec, turn, frame, session, prompt=self.prompt,
+                                             extra_note=self.note, recorded_inventory=inventory)
+            tools = request["tools"]
+            if "response_format" in request:
+                del request["tools"]
+            request["llm_profile"] = "pc"
+            if turn.get("window", {}).get("output_tokens"):
+                request["output_tokens"] = turn["window"]["output_tokens"]
+        reason = await receipt_layout(ctx, request, turn, frame, self.layout) if self.layout else None
+        applied = bool(self.layout) and not reason
+        if self.step == 0 or applied:
+            _recall.record(ctx, turn, request["messages"], request.get("tools"), request.get("response_format"))
+        rec["meta"]["practice_seq"] = turn["practice_id"]
+        rec["in_flight"] = turn
+        result = await ctx.api.acall("llm.chat", request, caller=None)
+        wire = result.get("wire") or {}
+        inputs = ctx.codec.loads(wire["request"]) if wire.get("request") else {}
+        if not inputs.get("messages"):
+            inputs = {k: v for k, v in request.items() if k != "replay_request"}
+        row = dict(number=turn["practice_id"], depth=len(rec["stack"])-1, path=frame["path"],
+                   request=inputs, text=result.get("content") or "", calls=deepcopy(result.get("tool_calls") or []),
+                   receipts=[], finish=result.get("finish") or "", usage=result.get("usage"),
+                   inference=wire.get("inference"))
+        if inventory is not None:
+            row["rebuilt"] = True
+        if "memory_lookup" in turn:
+            row["memory_lookup"] = turn["memory_lookup"]
+        if turn.get("note_matches"):
+            row["notes"] = [dict(id=m["id"], revision=m["revision"], source=m["source"],
+                                 shown=m["overview"] in turn.get("inserted_note", ""))
+                            for m in turn["note_matches"]]
+        if self.layout:
+            row["layout"] = self.layout if applied else "unchanged"
+            if reason:
+                row["layout_reason"] = reason
+        if self.note and self.note not in inputs["messages"][0]["content"]:
+            row["note_omitted"] = True
+        try:
+            _execute.interpret(ctx, rec, turn, {k: v for k, v in result.items() if k != "wire"}, tools)
+        except _graph.Gap as exc:
+            return dict(row, state="blocked", diagnostic=str(exc))
+        rec["practices"].append(rec.pop("in_flight"))
+        row.update(operation=turn.get("operation"), page_from=turn.get("page_from"), diagnostic=turn.get("error"),
+                   repairs=turn.get("format_repairs", []), returned=bool(turn.get("return_to")),
+                   delivered=bool(turn.get("delivery")))
+        while rec["stack"]:
+            frame = rec["stack"][-1]
+            if _execute.advance(rec, frame):
+                continue
+            if frame["state"] == "preparing":
+                return dict(row, state="ready", next_path=frame["path"])
+            if frame["state"] != "slots":
+                raise ValueError("Unexpected fork state " + frame["state"])
+            await self.record_slot(ctx, frame, row)
+        return dict(row, state="returned", output=rec.get("summary", ""))
+
+    async def record_slot(self, ctx, frame, row):
+        rec = self.rec
+        item = frame["tools"][len(frame["results"])]
+        invocation = _execute.dispatch_slot(rec, frame)
+        self.space.publications.clear()
+        await _execute.execute_slot(ctx, rec, frame, self.policy, invocation, self.ticket_path)
+        receipt = frame["results"][-1]
+        if receipt.get("file"):
+            attachment, = self.space.publications
+            row.setdefault("files", []).append(dict(attachment, path=receipt["file"]))
+        facts = {k: receipt[k] for k in ("continued_from", "repeat_of", "cursor") if k in receipt}
+        row["receipts"].append(dict(name=item["name"], invocation=invocation, arguments=item["arguments"],
+                                    ok=receipt["ok"],
+                                    text=_context.resolve(ctx, receipt["ref"]), header=receipt["header"], **facts))
+
+
+class Forks:
+    """A single-use continuation token claims one private stack for exactly one decision."""
+    def __init__(self):
+        self.waiting = {}
+        self.lock = Lock()
+        self.fixture = None
+
+    def expire(self, key):
+        with self.lock:
+            pending = self.waiting.pop(key, None)
+        if pending:
+            pending[2].cancel()
+            pending[1].space.close()
+
+    async def new_branch(self, ctx, payload):
+        branch = Branch(ctx, payload)
+        try:
+            if self.fixture:
+                await asyncio.to_thread(
+                    self.fixture, branch.rec["project"], branch.revision, branch.space.root)
+            return branch
+        except BaseException:
+            await asyncio.to_thread(branch.space.close)
+            raise
+
+    async def run(self, ctx, payload):
+        branch = None
+        try:
+            with _contract.bind(payload["prompts"], ctx.demand_engine, payload["execution"], ctx.codec, ctx.clock):
+                with self.lock:
+                    cursor = payload.get("cursor")
+                    if cursor:
+                        claimed = self.waiting.get(cursor)
+                        if (not claimed or claimed[0] <= _contract.now()
+                                or claimed[1].source != (payload["id"], payload["number"], payload["exchange"])):
+                            raise ValueError("Expired, mismatched or already used fork. Start at the checkpoint again.")
+                        if any(payload.get(k) for k in ("prompt", "note", "layout", "rebuild", "learn")):
+                            raise ValueError("Edits belong to the starting checkpoint only.")
+                        _, branch, timer = self.waiting.pop(cursor)
+                        timer.cancel()
+                if payload.get("discard"):
+                    return dict(state="discarded")
+                if not cursor:
+                    branch = await self.new_branch(ctx, payload)
+            with _contract.bind(branch.prompts, ctx.demand_engine, branch.policy, ctx.codec, ctx.clock), \
+                    _journal.private_archive(branch.texts, vectors=branch.vectors):
+                with branch.space.activate():
+                    row = await branch.decision(ctx)
+                branch.step += 1
+                row.update(step=branch.step, revision=branch.revision)
+                if branch.phase:
+                    row["phase"] = branch.phase
+                if row["state"] == "returned" and branch.phase in ("practice", "reflection"):
+                    if branch.phase == "practice":
+                        with branch.space.activate():
+                            branch.reflect(ctx)
+                    else:
+                        previous = branch
+                        with previous.space.activate():
+                            library = _label_tree.read(ctx, _label_tree.STORE)
+                        branch = await self.new_branch(ctx, dict(payload, rebuild=True, prompts=previous.prompts,
+                                                                  execution=previous.policy))
+                        await asyncio.to_thread(previous.space.close)
+                        if branch.revision != previous.revision or branch.model != previous.model:
+                            raise ValueError("The checkpoint or local model changed during the experiment.")
+                        with branch.space.activate():
+                            _execute.call(ctx, "store.write", module=_label_tree.MODULE, path=_label_tree.STORE, value=library)
+                        branch.phase, branch.step = "repeat", previous.step
+                    row.update(state="ready", next_phase=branch.phase)
+                if row["state"] == "ready":
+                    key = _execute.call(ctx, "codec.nonce", length=24)["token"]
+                    timer = Timer(1800, self.expire, args=(key,))
+                    timer.daemon = True
+                    with self.lock:
+                        self.waiting[key] = (_contract.now() + timer.interval, branch, timer)
+                        timer.start()
+                    row["cursor"] = key
+                    branch = None
+                return row
+        except (ValueError, KeyError, IndexError, TypeError, _graph.Gap) as exc:
+            raise ctx.ApiError(f"Cannot step this checkpoint. {exc}", code="invalid_fork", status=409) from exc
+        finally:
+            if branch is not None:
+                await asyncio.to_thread(branch.space.close)

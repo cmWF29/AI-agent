@@ -63,6 +63,10 @@ def now():
     return _active.get()[4].monotonic()["ts"]
 
 
+def direct_tools(catalog):
+    return [name for name in _active.get()[2]["direct_tools"] if name in catalog]
+
+
 def transitions():
     return _active.get()[2]["transitions"]
 

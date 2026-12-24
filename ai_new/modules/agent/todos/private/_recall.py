@@ -6,6 +6,7 @@ import re
 
 from . import _context as window
 from . import _contract as contract
+from . import _journal
 from . import _content as content
 from . import _dialogue as dialogue
 from ._schema import description, synopsis
@@ -15,6 +16,7 @@ from . import _tool_labels as labels
 
 
 _query_tasks = ContextVar("hive_query_tasks", default=None)
+_assignment = ContextVar("hive_assignment", default=None)
 _run_queries = ContextVar("hive_run_queries", default=None)
 
 
@@ -51,11 +53,14 @@ async def query_vector(ctx, scope, query, trace, digest):
 
 
 @contextmanager
-def query_batch():
+def query_batch(query="", assignment=""):
     token = _query_tasks.set({})
+    prefix = assignment if assignment.strip() and query.startswith(assignment + "\n") else ""
+    anchor = _assignment.set((query, prefix) if prefix else None)
     try:
         yield
     finally:
+        _assignment.reset(anchor)
         _query_tasks.reset(token)
 
 
@@ -189,16 +194,27 @@ async def vector_queries(ctx, query, scope, trace, journal=None):
 
     digest = await identify()
     target = await query_vector(ctx, scope, query, trace, digest)
+    anchor = _assignment.get()
+    if anchor and anchor[0] == query:
+        task = await query_vector(ctx, scope, anchor[1], {}, digest)
+        combined = [a + b for a, b in zip(task, target, strict=True)]
+        if any(combined):
+            target = unit(combined)
+            trace["assignment_chars"] = len(anchor[1])
     identity = None
     cache = trace["cache"] = dict(model_digest=digest, backend="sqlite-vec", hits=0, indexed=0)
     if digest:
         identity = [scope, endpoint, model, digest, ctx.cfg["todos"].get("embedding_context_length"), journal]
         if not isinstance(scope, str):
-            identity.append("practice-content-v4")
+            identity.append("practice-content-v5")
     else:
         cache["disabled"] = "Cannot verify the model digest from local Ollama tags."
     collection = scope if isinstance(scope, str) else "memory"
-    return target, ctx.storage.vectors("agent/logs", collection, identity, len(target))
+    private = _journal.is_private()
+    if private and collection == "memory":
+        identity = None
+    index = ctx.storage.vectors("agent/logs", collection, identity, len(target))
+    return target, index.detached() if private else index
 
 
 async def index_documents(ctx, db, documents, cache):
@@ -207,6 +223,15 @@ async def index_documents(ctx, db, documents, cache):
     known = db.known(unique)
     cache["hits"] = sum(v in known for v in keys.values())
     missing = [v for v in unique if v not in known]
+    private = _journal.private_vectors()
+    saved = None
+    if private is not None and cache.get("model_digest"):
+        saved = private.setdefault((db.identity, cache["model_digest"]), {})
+        reused = {k: saved[k] for k in missing if k in saved}
+        if reused:
+            db.update(reused)
+            missing = [k for k in missing if k not in reused]
+            cache["private_hits"] = len(reused)
     for start in range(0, len(missing), 128):
         new = {}
         for pos in range(start, min(start + 128, len(missing)), 8):
@@ -219,6 +244,8 @@ async def index_documents(ctx, db, documents, cache):
                 new[token] = row
         await verify_model(ctx, cache)
         db.update(new)
+        if saved is not None:
+            saved.update(new)
         cache["indexed"] += len(new)
     return keys
 
@@ -338,7 +365,7 @@ async def suggest_tools(ctx, catalog, text, turn):
     if not text.strip():
         audit["state"] = "archived_input"
         return [], None
-    if not set(catalog).difference({"exec"}):
+    if not catalog:
         audit["state"] = "empty_catalog"
         return [], None
     try:
@@ -360,11 +387,12 @@ async def suggest_tools(ctx, catalog, text, turn):
         return [], None
 
 
-def rank_notes(primary, source, failure):
+def rank_notes(primary, source, failure, repeat=None):
     best, leaders = {}, set()
-    for origin, scores in ((source, primary), ("failure", failure)):
-        if scores:
-            leaders.add(min(scores, key=lambda k: (-scores[k], k)))
+    for origin, scores in ((source, primary), ("failure", failure), ("repeat", repeat)):
+        if not scores:
+            continue
+        leaders.add(min(scores, key=lambda k: (-scores[k], k)))
         for key, score in scores.items():
             if key not in best or score > best[key][0]:
                 best[key] = score, origin
@@ -377,11 +405,11 @@ def rank_notes(primary, source, failure):
             for k in ordered if k in leaders]
 
 
-async def select_note(ctx, catalog, rows, todo, audit, source="todo", *, query=None, failed_tools=()):
+async def select_note(ctx, catalog, rows, todo, audit, source="todo", *, query=None, failed_tools=(), repeated_tools=()):
     if query is None:
         query = content.todo(todo)
     audit.update(source=source, query=query)
-    if not query.strip() and not failed_tools:
+    if not query.strip() and not failed_tools and not repeated_tools:
         return []
     if settings(ctx):
         documents = {k: checklist_document(row) for k, row in rows.items()}
@@ -392,19 +420,26 @@ async def select_note(ctx, catalog, rows, todo, audit, source="todo", *, query=N
                 return {}
             return await dense_scores(ctx, text, documents, "checklists", trace)
 
-        if not failed_tools:
+        events = {}
+        for key, names in (("failure", failed_tools), ("repeat", repeated_tools)):
+            if names:
+                event = contract.text("recall", key + "_query", names=", ".join(names))
+                events[key] = audit[key] = dict(query=event)
+        if not events:
             return rank_notes(await score(query, audit), source, {})
-        event = contract.text("recall", "failure_query", names=", ".join(failed_tools))
-        extra = audit["failure"] = dict(query=event)
-        scores, additional = await asyncio.gather(score(query, audit), score(event, extra), return_exceptions=True)
-        if isinstance(scores, BaseException):
-            raise scores
-        if isinstance(additional, asyncio.CancelledError):
-            raise additional
-        if isinstance(additional, Exception):
-            extra["error"] = str(additional) or type(additional).__name__
-            additional = {}
-        return rank_notes(scores, source, additional)
+        extra = [score(row["query"], row) for row in events.values()]
+        primary, *others = await asyncio.gather(score(query, audit), *extra, return_exceptions=True)
+        if isinstance(primary, BaseException):
+            raise primary
+        ranks = {}
+        for key, result in zip(events, others):
+            if isinstance(result, asyncio.CancelledError):
+                raise result
+            if isinstance(result, Exception):
+                events[key]["error"] = str(result) or type(result).__name__
+            else:
+                ranks[key] = result
+        return rank_notes(primary, source, ranks.get("failure", {}), ranks.get("repeat"))
 
     # Offline installations without embeddings retain literal ID and label lookup.
     intent = content.values(todo["input"]).strip()
@@ -421,7 +456,7 @@ async def select_note(ctx, catalog, rows, todo, audit, source="todo", *, query=N
     return [dict(id=key, method="label", source=source) for key in sorted(direct)[:3]]
 
 
-async def label_note(ctx, catalog, args, turn, source="todo", *, query=None, failed_tools=()):
+async def label_note(ctx, catalog, args, turn, source="todo", *, query=None, failed_tools=(), repeated_tools=()):
     audit = turn["note_lookup"] = dict(state="unavailable")
     if "checklist" not in catalog:
         return None
@@ -430,8 +465,16 @@ async def label_note(ctx, catalog, args, turn, source="todo", *, query=None, fai
     try:
         _, snapshot = checklists.snapshot(ctx)
         rows = {k: row for k, row in snapshot.items() if row.get("overview")}
+        rows.pop(turn.get("active_checklist"), None)
         audit["state"] = "no_match"
         fixed = contract.text("recall", "pinned_user_method") if source == "user" else None
+        if turn.get("with_results"):
+            reflection = contract.text("recall", "reflection_method")
+            method = rows.pop(reflection, None)
+            if method:
+                matches.append(dict(id=reflection, method="pinned", source="reflection",
+                                    path=method["path"], revision=checklists.revision(ctx, method),
+                                    overview=method["overview"]))
         if fixed:
             pinned = rows.pop(fixed, None)
             if pinned:
@@ -440,9 +483,10 @@ async def label_note(ctx, catalog, args, turn, source="todo", *, query=None, fai
             else:
                 audit["missing_pinned"] = fixed
         selected = await select_note(ctx, catalog, rows, args, audit, source, query=query,
-                                     failed_tools=failed_tools) if rows else []
-        if audit.get("failure", {}).get("error"):
-            turn["note_error"] = audit["failure"]["error"]
+                                     failed_tools=failed_tools, repeated_tools=repeated_tools) if rows else []
+        errors = [audit[k]["error"] for k in ("failure", "repeat") if audit.get(k, {}).get("error")]
+        if errors:
+            turn["note_error"] = " ".join(errors)
             audit["state"] = "partial"
         for rank, candidate in enumerate(selected, 1):
             row = rows[candidate["id"]]
@@ -481,8 +525,7 @@ async def candidates(ctx, tools, intent, turn, collection="tools", *, automatic=
         except (ValueError, KeyError, TypeError) as exc:
             trace["label_error"] = contract.text("candidates", "unlabelled") + str(exc)
             rows = {}
-        docs = {k: tool_document(ctx, t, rows.get(k, {})) for k, t in by_name.items()
-                if k != "exec" or (not automatic and intent.strip() == "exec")}
+        docs = {k: tool_document(ctx, t, rows.get(k, {})) for k, t in by_name.items()}
     query = intent
     if collection == "checklists" and "checklist/" + intent.strip() in docs:
         query = "checklist/" + intent.strip()
@@ -494,10 +537,9 @@ async def candidates(ctx, tools, intent, turn, collection="tools", *, automatic=
         names = ["checklist"] if "checklist" in by_name else []
     turn["retrieval"] = trace
     for name in list(names):
-        if by_name[name].get("module") == "project_command" and "project_tool" in by_name:
-            if "project_tool" not in names:
-                names.insert(names.index(name) + 1, "project_tool")
-            break
+        manager = by_name[name].get("managed_by")
+        if manager in by_name and manager not in names:
+            names.insert(names.index(name) + 1, manager)
     turn["candidates"] = names
     return [by_name[k] for k in names]
 
@@ -512,10 +554,21 @@ def call_guide(spec):
                                for p in spec.get("params", []))]
 
 
+def matched_route(hit):
+    if "matched_label" not in hit:
+        return ""
+    return contract.text("tool_matches", "route", label=contract.codec().dumps(hit["matched_label"], ensure_ascii=False))
+
+
 def tool_facts(turn, operations, suggested, trace):
     lookup = turn["tool_lookup"]
-    ranks = {row["candidate"]: row["rank"] for row in trace["ranking"][:3]} if suggested else {}
-    candidates = [f"{ranks.get(name, 'Related definition')} · {name}" for name in suggested]
+    ranks = {row["candidate"]: row for row in trace["ranking"][:3]} if suggested else {}
+    candidates = []
+    for name in suggested:
+        hit = ranks.get(name, {})
+        candidates.append(f"{hit.get('rank', 'Related definition')} · {name}" + matched_route(hit))
+    if candidates and "search" in lookup and any(tool["name"] == "tool_labels" for tool in operations):
+        candidates.append(contract.text("search_guidance", "inspect", number=lookup["search"]))
     flags = dict(suggestions=bool(candidates),
                  lookup_failed=not candidates and lookup["state"] != "empty_catalog",
                  label_error=bool(lookup.get("label_error")))
@@ -528,7 +581,7 @@ def tool_facts(turn, operations, suggested, trace):
 def catalog_summary(ctx, session):
     catalog = session["catalog"]
     summary = dict(controls=list(session["controls"]), discoverable=sorted(catalog),
-                   direct=[name for name in ("exec", "publish") if name in catalog or name in session["controls"]],
+                   direct=contract.direct_tools(catalog) + (["publish"] if "publish" in session["controls"] else []),
                    manual=contract.text("catalog_summary", "manual"),
                    search=contract.text("catalog_summary", "tools"))
     if "tool_labels" in catalog:
@@ -559,8 +612,20 @@ def option_type(param):
     return kind + (" " + "|".join(map(str, choices)) if choices else "")
 
 
-def manual(spec):
+def manual(spec, action=None):
     name = spec["name"]
+    if action is not None:
+        selector = next((p for p in spec.get("params", []) if p.get("variants")), None)
+        variants = selector["variants"] if selector else {}
+        if action not in variants:
+            raise graph.Gap(contract.text("search", "unknown_action", name=name, action=action,
+                                          names=", ".join(variants) or "[]"))
+        form = variants[action]
+        fields = {*form.get("required", []), *form.get("optional", [])}
+        restricted = dict(selector, variants={action: form})
+        params = [restricted if p is selector else p for p in spec["params"]
+                  if p is selector or p.get("required") or p["name"] in fields]
+        spec = dict(spec, params=params)
     lines = [name.upper() + "(1)", "NAME", "    " + name, "SYNOPSIS"]
     lines.extend("    " + line for line in synopsis(spec))
     if name == "means":
@@ -600,7 +665,7 @@ def tool_matches(ctx, query, matches, info):
             lines.extend(call_guide(tool))
             continue
         score = "" if "cosine" in hit else " · exact ID"
-        route = f" via {encode(ctx, hit['matched_label'])}" if "matched_label" in hit else ""
+        route = matched_route(hit)
         lines.append(f"Rank {hit['rank']}{score} · {name}{route} — {description(tool)}".rstrip(" —"))
         lines.extend(call_guide(tool))
     scores = tool_scores(ranked[t["name"]] for t in matches if t["name"] in ranked)
@@ -655,19 +720,29 @@ def _failure_guidance(spec, value):
         return contract.text("failure_guidance", "partial")
     code = value.get("code")
     if value.get("killed"):
-        return notes.get("interrupted")
+        return notes.get("interrupted") or notes.get("failure")
     if code in ("spawn_failed", "cwd_outside", "cwd_unavailable", "workspace_unavailable"):
-        return notes.get("host")
+        return notes.get("host") or notes.get("failure")
     if code == "conflict":
-        return notes.get("conflict")
-    if type(code) is int:
-        return notes.get("summary")
-    return None
+        return notes.get("conflict") or notes.get("failure")
+    return notes.get("failure") or (notes.get("summary") if type(code) is int else None)
+
+
+def _checklist_id_hint(item, value):
+    return (item.get("name") == "checklist" and isinstance(value, dict)
+            and value.get("code") == "unknown_label" and value.get("checklist_id")
+            and value.get("error"))
 
 
 def failure_details(ctx, item, spec, value):
+    if _checklist_id_hint(item, value):
+        return ""
     data = value if isinstance(value, dict) else {}
     lines = []
+    if (spec or {}).get("managed_by") == "project_tool":
+        lines.append(contract.text("project_command", "inspect", command=item["name"]))
+    elif item["name"] == "project_tool" and data.get("code") == "conflict":
+        lines.append(contract.text("project_command", "revise", command=item["arguments"]["name"]))
     hint = _failure_guidance(spec, data)
     if hint:
         lines.append(hint)
@@ -681,6 +756,8 @@ def failure_details(ctx, item, spec, value):
 
 
 def observation(ctx, item, value, ok):
+    if not ok and _checklist_id_hint(item, value):
+        return value["error"]
     if (ok and item["name"] == "project_tool" and item["arguments"].get("action") == "save"
             and isinstance(value, dict) and isinstance(value.get("definition"), dict)):
         return encode(ctx, dict(name=value["name"], changed=value["changed"],
@@ -748,7 +825,7 @@ def render(ctx, rec, turn, view, include_schemas=False):
             if key and key in rec["sources"] and row["output"] and row["output"][-1]["role"] == "tool":
                 row["output"][-1]["content"] = window.resolve(ctx, rec["sources"][key])
         elif view == "exchange" and "window" in turn:
-            row["input"]["messages"] = [m for m in row["input"]["messages"] if m["role"] == "user"]
+            row["input"]["messages"] = [m for m in row["input"]["messages"] if m["role"] != "system"]
         return transcript(ctx, row, include_schemas, view)
     number = turn["practice_id"]
     sources = rec.get("sources", {})
@@ -828,6 +905,9 @@ def memory_documents(ctx, rec, turns, view, filters):
                                   limit=len(fragment), chars=len(text), status=turn["status"],
                                   operation=turn.get("operation", ""))
                     origin.update(window.passage_source(turn, origin))
+                    if (number == filters.get("exclude_assignment") and side == "input"
+                            and origin["origin"] in ("user_input", "todo_assignment", "input")):
+                        continue
                     key = f"practice/{number}/{side}/{part}/{offset}"
                     docs[key] = dict(text=clean, original=fragment, origin=origin)
     return docs
@@ -870,7 +950,8 @@ async def search_memory(ctx, rec, args, view, trace):
         trace["journal"] = dict(id=turns.log.uid, revision=turns.log.revision)
         with index as db:
             await sync_memory(ctx, rec, db, trace["cache"])
-            count, hits = db.ranking(target, view, args, query.strip(), turns.log.revision)
+            exact = "" if trace.get("automatic") else query.strip()
+            count, hits = db.ranking(target, view, args, exact, turns.log.revision)
         trace.update(passages=count, population=len(hits), selected=[row[0] for row in hits[:3]])
         for i, (key, score, origin) in enumerate(hits, 1):
             row = dict(candidate=key, rank=i, **origin)
@@ -917,12 +998,12 @@ def prior_user_leads(ctx, rows, trace, start=1):
                 or hit.get("origin", "user_input") != "user_input"):
             continue
         row = by_number.get(hit["number"])
-        if row is None or row["user"] in seen:
+        if row is None or row["practice"] in seen:
             continue
         passage = window.candidate(ctx, hit, trace)
         if passage.get("origin") != "user_input" or not passage.get("text"):
             continue
-        seen.add(row["user"])
+        seen.add(row["practice"])
         leads.append(dict(turn=row["turn"], practice=row["practice"], user=passage["text"],
                           partial=passage["text"] != row["user"], cosine=hit["cosine"]))
         if row["user"] == rows[-1]["user"]:
@@ -930,6 +1011,78 @@ def prior_user_leads(ctx, rows, trace, start=1):
         if len(leads) == 3:
             break
     return leads
+
+
+async def prior_context(ctx, rec, turn, assignment, query, visible, replayed=()):
+    # The two views share a journal cursor. Do not race two index updates.
+    history = await conversation_index(ctx, rec, turn, assignment)
+    return history, await active_memory(ctx, rec, turn, query, visible, replayed)
+
+
+def prior_practices(rec, turn, args):
+    """Limit retrieval by decision and frame ancestry, independently of the query text."""
+    number = turn["practice_id"]
+    args["before"] = min(number, args.get("before", number))
+    while True:
+        first = turn.get("memory_lookup", {}).get("exclude_assignment")
+        previous = turn.get("previous_in_frame")
+        if first or not previous or previous >= turn["practice_id"]:
+            args["exclude_assignment"] = first or turn["practice_id"]
+            return
+        turn = decision_record(rec, previous)
+
+
+def decision_record(rec, number):
+    turns = rec.get("practices", [])
+    if hasattr(turns, "get"):
+        return turns.get(number, dict(practice_id=number))
+    return next((t for t in reversed(turns) if t["practice_id"] == number), dict(practice_id=number))
+
+
+async def active_memory(ctx, rec, turn, query, visible, replayed=()):
+    number = turn["practice_id"]
+    filters = dict(query=query)
+    prior_practices(rec, turn, filters)
+    audit = turn["memory_lookup"] = dict(before=number, exclude_assignment=filters["exclude_assignment"],
+                                         state="no_history", shown=[])
+    if not rec.get("practices"):
+        return []
+    if not query.strip():
+        audit["state"] = "no_query"
+        return []
+    trace = dict(collection="practices", session=rec["id"], automatic=True)
+    audit["query"] = query
+    try:
+        if not settings(ctx):
+            audit["state"] = "disabled"
+            return []
+        await search_memory(ctx, rec, filters, "exchange", trace)
+        for field in ("query_ms", "index_ms", "cache", "passages", "journal", "assignment_chars"):
+            if field in trace:
+                audit[field] = trace[field]
+        if trace.get("vector_error"):
+            raise graph.Gap(trace["vector_error"])
+        seen, matches, record = set(), [], {}
+        audit["ranked"] = len(trace["ranking"])
+        for hit in trace["ranking"]:
+            if hit.get("view") == "output" and ".arguments." in hit.get("part", ""):
+                name = hit["part"].split(".arguments.", 1)[1]
+                if (hit["number"], name) in replayed:
+                    audit["replayed_arguments"] = audit.get("replayed_arguments", 0) + 1
+                    continue
+            passage = window.candidate(ctx, hit, trace, record=record)
+            text = passage.get("text", "")
+            if not text.strip() or text in visible or text in seen:
+                continue
+            seen.add(text)
+            matches.append(dict(passage, status=hit.get("status", "unknown")))
+            if len(matches) >= contract.section("recall")["memory_count"]:
+                break
+        audit.update(state="matched" if matches else "no_new_text", selected=len(matches))
+        return matches
+    except Exception as exc:
+        audit.update(state="unavailable", error=str(exc) or type(exc).__name__)
+        return []
 
 
 async def conversation_index(ctx, rec, turn, query):
@@ -988,8 +1141,10 @@ async def lookup(ctx, rec, args, session, invocation):
         raise graph.Gap(contract.text("lookup", "before"))
     if "tool" in args and (not isinstance(args["tool"], str) or not args["tool"].strip()):
         raise graph.Gap(contract.text("lookup", "tool"))
+    number = session["practice_id"]
+    prior_practices(rec, decision_record(rec, number), args)
     trace = dict(query=args["query"], collection="practices",
-                 filters=dict(view=view, **{k: args[k] for k in ("before", "tool") if k in args}))
+                 filters=dict(view=view, **{k: args[k] for k in ("before", "tool", "exclude_assignment") if k in args}))
     await search_memory(ctx, rec, args, view, trace)
     info = labels.record_search(ctx, session, trace, session.get("search_id", session["practice_id"]), invocation)
     info["filters"] = trace["filters"]

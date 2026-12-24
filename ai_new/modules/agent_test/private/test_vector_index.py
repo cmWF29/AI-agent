@@ -39,6 +39,40 @@ class VectorIndexTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(a["match"], 0.)
         self.assertEqual(b["match"], 0.)
 
+    async def test_assignment_survives_long_actions_without_changing_other_queries(self):
+        text = "alpha\n" + "beta" * 1024
+        self.vectors[text] = self.vectors["beta"]
+        with _recall.query_batch(text, "alpha"):
+            for scope in ("tools", "checklists", ["project", "ticket", "journal"]):
+                trace = {}
+                vector, _ = await _recall.vector_queries(self.ctx, text, scope, trace)
+                self.assertAlmostEqual(vector[0], 2 ** -0.5)
+                self.assertAlmostEqual(vector[1], 2 ** -0.5)
+                self.assertEqual(trace["assignment_chars"], 5)
+            event, _ = await _recall.vector_queries(self.ctx, "gamma", "checklists", {})
+            self.assertEqual(event, self.vectors["gamma"])
+            self.assertEqual(self.sent.count("alpha"), 1)
+            self.assertEqual(self.sent.count(text), 1)
+        explicit, _ = await _recall.vector_queries(self.ctx, text, "tools", {})
+        self.assertEqual(explicit, self.vectors["beta"])
+
+    async def test_automatic_memory_skips_only_replayed_arguments_and_refills(self):
+        turn = dict(practice_id=5)
+        rows = [
+            dict(number=4, view="output", part="assistant.0.call.0.arguments.exec", text="current call"),
+            dict(number=4, view="input", part="messages.2.tool", text="receipt"),
+            dict(number=3, view="output", part="assistant.0.call.0.arguments.exec", text="older call"),
+            dict(number=2, view="input", part="messages.1.user", text="original request")]
+
+        async def search(ctx, rec, filters, view, trace):
+            trace["ranking"] = rows
+
+        with patch.object(_recall, "search_memory", search), patch.object(
+                _recall.window, "candidate", side_effect=lambda ctx, hit, trace, record: hit):
+            hits = await _recall.active_memory(self.ctx, dict(id="s", practices=[turn]), turn, "query", "", {(4, "exec")})
+        self.assertEqual([hit["text"] for hit in hits], ["receipt", "older call", "original request"])
+        self.assertEqual(turn["memory_lookup"]["replayed_arguments"], 1)
+
     async def test_concurrent_note_queries_share_one_cold_index(self):
         import asyncio
         with _recall.query_batch():
@@ -90,6 +124,23 @@ class VectorIndexTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(trace["selected"][0], "beta")
         self.assertEqual(next(r["cosine"] for r in trace["ranking"] if r["candidate"] == "alpha"), 0.)
         self.assertEqual(self.sent.count("alpha"), 1)
+
+    async def test_fork_copies_trained_vectors_and_leaves_no_new_entries(self):
+        async def indexed(scope, rows):
+            trace = {}
+            await _recall.dense_scores(self.ctx, "query", rows, scope, trace)
+            self.assertNotIn("vector_error", trace)
+            return trace["cache"]["indexed"]
+
+        for collection in ("tools", "checklists"):
+            self.assertEqual(await indexed(collection, {"a": "alpha"}), 1)
+            with _journal.private_archive({}):
+                self.assertEqual(await indexed(collection, {"a": "alpha", "b": "beta"}), 1)
+            self.assertEqual(await indexed(collection, {"b": "beta"}), 1)
+        scope = ["sample", "ticket", "session"]
+        with _journal.private_archive({}):
+            self.assertEqual(await indexed(scope, {"c": "gamma"}), 1)
+        self.assertEqual(await indexed(scope, {"c": "gamma"}), 1)
 
     async def test_catalog_revisions_routes_and_scopes(self):
         async def search(rows, scope):
@@ -164,6 +215,8 @@ class VectorIndexTest(unittest.IsolatedAsyncioTestCase):
         with patch.object(_recall.window, "experience", side_effect=AssertionError("Replayed unchanged records")):
             self.assertEqual(await search("input", before=3, tool="inspect"), [1, 2])
             self.assertEqual(await search("output"), [1, 2, 3])
+            self.assertEqual(await search("output", before=3, exclude_assignment=1), [1, 2])
+            self.assertEqual(await search("input", before=3, exclude_assignment=1), [2])
             self.assertEqual(await search(tool="missing"), [])
         publish(add(2, "done", "alpha"), add(1, "waiting", "gamma"))
         self.sent.clear()
@@ -258,8 +311,34 @@ class VectorIndexTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(items, [(0, decision, "Read it\narchive\n27\nCombine")])
         for key in ("system", "tools", "messages.0.system"):
             self.assertFalse(list(content.evidence({}, "input", key, "Never embed this", _recall.passages)))
-        self.assertEqual(content.result("memory", '{"matches":[{"text":"needle","score":0.73}]}'), "needle")
-        self.assertEqual(content.result("archive", '{"text":"needle","chars":6}'), "needle")
+
+    def test_reading_a_record_does_not_create_a_record_but_a_failed_read_does(self):
+        body = '{"text":"needle","chars":6}'
+        for name, action in (("memory", ""), ("archive", ""), ("session_recall", ""),
+                             ("context", "match"), ("context", "read"), ("context", "list"), ("exec", "")):
+            for ok in (True, False):
+                part = dict(kind="result", name=name, ok=ok, length=len(body), arguments=dict(action=action))
+                turn = dict(input_map=dict(message_parts={"messages.3.tool": [part]}))
+                rows = list(_recall.content.memory_parts(turn, "input", "messages.3.tool", body))
+                keep = not ok or action == "list" or name == "exec"
+                self.assertEqual([raw for _, raw, _ in rows], [body] if keep else [], (name, action, ok))
+
+    def test_retry_and_parent_return_follow_frame_ancestry_without_hiding_siblings(self):
+        turns = [dict(practice_id=1, input_kind="user"), dict(practice_id=2, input_kind="child"),
+                 dict(practice_id=3, input_kind="retry", previous_in_frame=2),
+                 dict(practice_id=4, input_kind="child"),
+                 dict(practice_id=5, input_kind="resume", previous_in_frame=1)]
+        rec = dict(id="session", practices=turns)
+        for turn, start in zip(turns, [1, 2, 2, 4, 1]):
+            filters = {}
+            _recall.prior_practices(rec, turn, filters)
+            self.assertEqual(filters, dict(before=turn["practice_id"], exclude_assignment=start))
+        for t in turns:
+            part = dict(kind="input", number=None if t["practice_id"] in (1, 5) else 1, length=4)
+            t.update(input_ref=True, status="done", input_map=dict(parts=[part]))
+        with patch.object(_recall.window, "experience", return_value={"input": {"messages.1.user": "same"}}):
+            docs = _recall.memory_documents(self.ctx, rec, turns, "input", filters)
+        self.assertEqual([row["origin"]["number"] for row in docs.values()], [2, 4])
 
     def test_all_passages_survive_shared_vectors_and_view_filters(self):
         index = self.ctx.storage.vectors("agent/logs", "memory", ["ranking"], 2)

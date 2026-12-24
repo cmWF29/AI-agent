@@ -1,0 +1,316 @@
+"use strict";
+
+function promptFields(detail,body){
+    const fields=[], labels={base:"Hive prompt",rules:"Response rules",tools:"Available tools",
+        notes:"Checklist Notes",scores:"Recall scores",state:"Current state",guidance:"Turn guidance"};
+    const add=(title,original,address)=>fields.push({title,original,baseline:original,text:original,address});
+    for(const [message,m] of body.messages.entries()){
+        if(typeof m.content!=="string" || !["system","user"].includes(m.role))continue;
+        const chars=Array.from(m.content), ends=detail.origins?.system_ends, order=detail.origins?.system_order;
+        if(message===0 && m.role==="system" && ends?.length && order?.length===ends.length &&
+           ends.at(-1)===chars.length && ends.every((v,i)=>Number.isInteger(v)&&v>=(ends[i-1]||0))){
+            ends.forEach((end,i)=>{
+                const part=chars.slice(ends[i-1]||0,end).join("");
+                if(part)add(labels[order[i]]||order[i],part,{message});
+            });
+        }else add(m.role==="system"?"System prompt":"Task and receipts",m.content,{message});
+    }
+    for(const {function:fn} of body.tools||[]){
+        const tool=fn.name;
+        add(tool+" · Description",fn.description||"",{tool});
+        function parameters(schema,path){
+            for(const [key,prop] of Object.entries(schema.properties||{})){
+                const parameter=[...path,key];
+                add(tool+" · "+parameter.join("."),prop.description||"",{tool,parameter});
+                parameters(prop,parameter);
+            }
+        }
+        parameters(fn.parameters,[]);
+    }
+    return fields;
+}
+
+function promptEdits(fields,side){
+    const edits=[],messages=new Map();
+    for(const field of fields){
+        const {original,address}=field,text=field[side];
+        if(address.message!==undefined){
+            const n=address.message;
+            if(!messages.has(n))messages.set(n,{message:n,original:"",text:""});
+            const m=messages.get(n);
+            m.original+=original;
+            m.text+=text;
+        }else if(text!==original)edits.push({...address,original,text});
+    }
+    return edits.concat([...messages.values()].filter(e=>e.text!==e.original));
+}
+
+function sampleLabel(sample){
+    const names=sample.calls.map(c=>(c.function||c).name||"Unknown").join(" → ");
+    return sample.verdict==="Proposed"?names:sample.verdict;
+}
+
+function comparePair(a,b){
+    if(a.verdict!==b.verdict)return a.verdict+" vs "+b.verdict;
+    if(a.verdict==="Reply")return a.text===b.text?"Identical replies":"Different replies";
+    if(a.verdict!=="Proposed")return a.verdict+" on both sides";
+    const canonical=v=>Array.isArray(v)?v.map(canonical):v&&typeof v==="object"?
+        Object.fromEntries(Object.keys(v).sort().map(k=>[k,canonical(v[k])])):v;
+    if(sampleLabel(a)!==sampleLabel(b))return "Different calls";
+    return JSON.stringify(canonical(a.calls))===JSON.stringify(canonical(b.calls))?
+        "Same calls and arguments":"Same calls, different arguments";
+}
+
+function callPreview(op){
+    const args=op.arguments;
+    if(!args||typeof args!=="object"||Array.isArray(args))return piece(op.name||"Call","",args);
+    const fields=Object.entries(args).map(([key,v])=>{
+        const text=typeof v==="string"?v:JSON.stringify(v,null,2);
+        return '<dt>'+esc(key)+'</dt><dd dir="auto">'+esc(text)+'</dd>';
+    }).join("");
+    return fold(op.name||"Call","",'<dl>'+fields+'</dl>',"",fields.length<480);
+}
+
+function sampleOutput(sample){
+    const stats=[sample.finish, sample.usage?.completion_tokens!=null?sample.usage.completion_tokens+" output tokens":"",
+        sample.inference?.generation_ms!=null?(sample.inference.generation_ms/1000).toFixed(2)+" s generation":""];
+    let html="<small>"+esc(stats.filter(Boolean).join(" · "))+"</small>";
+    if(sample.diagnostic)html+='<p class="sampleError">'+esc(sample.diagnostic)+'</p>';
+    for(const row of sample.calls){
+        const op=row.function||row;
+        html+=callPreview(op);
+    }
+    if(sample.text)html+=piece("Text","",sample.text);
+    if(sample.repairs?.length)html+=piece("Format repairs","",sample.repairs);
+    return html;
+}
+
+function comparePrompts(id,detail,exchange){
+    const dialog=$("compare"),picker=$("promptField"),edit=$("editedPrompt"),count=$("pairCount"),
+        status=$("compareStatus"),results=$("compareResults"),run=$("samplePrompts"),stop=$("stopSamples");
+    const number=detail.practice_id,body=json(detail.wire[exchange].request),fields=promptFields(detail,body);
+    const saved=detail.messages?.at(-1);
+    if(!fields.length)throw Error("No editable text was recorded for this round.");
+    const baseline=$("originalPrompt"),session={};dialog.comparison=session;
+    $("compareTitle").textContent="Compare prompts · Round "+number;
+    const thinking=typeof body.think==="boolean"?(body.think?"on":"off"):body.think??"default";
+    $("compareSource").textContent=body.model+" · "+(body.options.num_ctx??"Default")+" context · Thinking "+thinking;
+    $("recordedOutput").innerHTML=saved && detail.wire.length===1?
+        fold("Recorded output",detail.operation||detail.status,sampleOutput({
+            calls:saved.tool_calls||[],text:saved.content,finish:saved.finish,usage:detail.usage,
+            inference:detail.wire[exchange].inference,diagnostic:detail.error})):"";
+    picker.replaceChildren(...fields.map((field,i)=>new Option(field.title,i)));
+    const preferred=fields.findIndex(f=>f.title==="Response rules");
+    picker.selectedIndex=preferred<0?0:preferred;
+    function select(){
+        const field=fields[picker.selectedIndex];
+        baseline.value=field.baseline;edit.value=field.text;
+    }
+    function changes(){
+        const changed=[0,0];
+        fields.forEach((field,i)=>{
+            const a=field.baseline!==field.original,b=field.text!==field.original;
+            if(a)changed[0]++;
+            if(b)changed[1]++;
+            const badge=a&&b?"AB":a?"A":b?"B":"";
+            picker.options[i].text=(badge?badge+" · ":"")+field.title;
+        });
+        $("editCount").textContent="Edits · A "+changed[0]+" · B "+changed[1];
+        $("resetPrompt").disabled=!changed.some(Boolean);
+        run.disabled=fields.every(f=>f.baseline===f.text);
+        status.textContent="";results.replaceChildren();
+    }
+    picker.onchange=select;
+    baseline.oninput=()=>{fields[picker.selectedIndex].baseline=baseline.value;changes();};
+    edit.oninput=()=>{fields[picker.selectedIndex].text=edit.value;changes();};
+    $("resetPrompt").onclick=()=>{for(const f of fields)f.baseline=f.text=f.original;select();changes();};
+    function busy(on){
+        $("forkMode").disabled=on;run.hidden=on;
+        stop.hidden=!on;stop.disabled=false;
+        count.disabled=baseline.disabled=edit.disabled=$("resetPrompt").disabled=on;
+    }
+    count.value="1";busy(false);select();changes();
+    let stopped=false;
+    const closeFork=checkpointFork(dialog,session,{id,number,exchange});
+    dialog.onclose=()=>{stopped=true;dialog.comparison=null;closeFork();};
+    stop.onclick=()=>{stopped=true;stop.disabled=true;status.textContent="Stopping after this sample…";};
+    run.onclick=async()=>{
+        if(!count.reportValidity())return;
+        const total=count.valueAsNumber,edits=["baseline","text"].map(key=>promptEdits(fields,key));
+        if(!Number.isSafeInteger(total)||total<1||run.disabled)return;
+        stopped=false;busy(true);results.replaceChildren();
+        const sides=["A","B"],counts=[new Map(),new Map()];
+        let samples=0;
+        try{
+            for(let i=0;i<total&&!stopped;i++){
+                const group=document.createElement("section"),pair=[];
+                group.innerHTML="<h2>Pair "+(i+1)+"</h2>"+'<div class="comparison"><div></div><div></div></div>';
+                results.append(group);
+                for(const side of i%2?[1,0]:[0,1]){
+                    if(stopped)break;
+                    status.textContent="Running "+sides[side]+" · Pair "+(i+1)+" of "+total;
+                    const sample=await api("ticket-compare",{id,number,exchange,edits:edits[side]});
+                    if(!dialog.open||dialog.comparison!==session)return;
+                    pair[side]=sample;
+                    if(pair[0]&&pair[1])group.firstElementChild.textContent+=" · "+comparePair(...pair);
+                    const label=sampleLabel(sample);
+                    counts[side].set(label,(counts[side].get(label)||0)+1);
+                    group.lastElementChild.children[side].innerHTML="<strong>"+sides[side]+" · "+esc(label)+"</strong>"+sampleOutput(sample);
+                    samples++;
+                }
+            }
+            const summary=counts.map((map,i)=>sides[i]+" · "+[...map].map(([k,n])=>n+" × "+k).join(", "));
+            status.textContent=[(stopped?"Stopped · ":"")+samples+" samples",...summary].join("\n");
+        }catch(e){
+            if(dialog.comparison===session)status.textContent="Comparison interrupted. "+e.message;
+        }finally{
+            if(dialog.comparison===session)busy(false);
+        }
+    };
+    dialog.showModal();dialog.scrollTop=0;
+}
+
+function forkTrace(row){
+    const names=row.calls.map(c=>(c.function||c).name).join(" → ");
+    const status=[row.rebuilt?"Rebuilt input":"",row.layout==="unchanged"?"Original layout":row.layout,row.layout_reason,row.note_omitted?"Note omitted":"",
+        row.returned?"Child returned":"",row.delivered?"Private reply":"",
+        row.diagnostic?"Diagnostic":"",row.repairs?.length?"Repaired":""].filter(Boolean);
+    for(const r of row.receipts){
+        if(r.continued_from)status.push("Continued "+r.continued_from);
+        if(r.repeat_of)status.push("Same content as "+r.repeat_of);
+        if(r.cursor)status.push("Next "+r.cursor.field+" "+r.cursor.value);
+    }
+    let html=piece("Model input","",row.request,"",false);
+    if(row.memory_lookup)html+=piece("Memory · before this decision",row.memory_lookup.state,row.memory_lookup,"",false);
+    if(row.notes?.length)html+=piece("Checklist Notes","Matched and shown",row.notes,"",false);
+    html+=sampleOutput(row);
+    for(const r of row.receipts){
+        html+=fold(r.invocation+" · "+r.name,r.ok?"OK":"Error",
+            piece("Arguments","",r.arguments)+piece("Receipt","",r.header+"\n"+r.text));
+    }
+    if(row.output!=null)html+=piece("Root output","Private",row.output);
+    return fold((row.phase?row.phase+" · ":"")+"Round "+row.number+" · "+(names||row.operation||row.finish),
+        [row.path?"Todo "+row.path:"Root",...status].join(" · "),html);
+}
+
+function checkpointFork(dialog,session,origin){
+    const start=$("forkNew"),stop=$("forkStop"),more=$("forkMore"),save=$("forkExport"),
+        count=$("forkCount"),prompt=$("forkPrompt"),note=$("forkNote"),status=$("forkStatus"),
+        results=$("forkResults"),single=$("singleMode"),fork=$("forkMode");
+    const current=()=>dialog.open&&dialog.comparison===session;
+    const automatic=$("forkAuto");
+    automatic.checked=false;
+    automatic.onchange=()=>{count.disabled=automatic.checked;};
+    let branches=[],stopping=false,busy=false;
+    function mode(on){
+        single.setAttribute("aria-pressed",String(!on));fork.setAttribute("aria-pressed",String(on));
+        $("singlePanel").hidden=on;$("forkPanel").hidden=!on;
+    }
+    single.onclick=()=>mode(false);fork.onclick=()=>mode(true);mode(false);
+    const study=$("forkStudy");
+    study.value="text";
+    study.onchange=()=>{
+        $("forkText").hidden=["layout","learn"].includes(study.value);
+        $("forkLearning").hidden=study.value!=="learn";
+        start.textContent=study.value==="learn"?"Run learning experiment":"Run three branches";
+        $("forkLayout").hidden=study.value!=="layout";
+        $("forkSource").textContent=study.value==="rebuild"?
+            "Rebuild from the same checkpoint with current prompts, tools and Notes, including the first decision.":
+            "Start with the recorded input. Later rounds use current retrieval and tools.";
+    };
+    study.onchange();
+    function controls(on){
+        busy=on;start.hidden=on;stop.hidden=!on;stop.disabled=false;
+        single.disabled=study.disabled=automatic.disabled=prompt.disabled=note.disabled=on;
+        count.disabled=on||automatic.checked;
+        save.hidden=on||!branches.some(b=>b.rows.length);
+        more.hidden=on||!branches.some(b=>b.cursor);
+    }
+    prompt.value=note.value=status.textContent="";results.replaceChildren();count.value=6;controls(false);
+    function discard(){
+        stopping=true;
+        for(const b of branches)if(b.cursor){
+            api("ticket-fork",{...origin,cursor:b.cursor,discard:true}).catch(()=>{});
+            b.cursor=null;
+        }
+    }
+    function paint(b){
+        const label={ready:busy?"Ready":"Paused",returned:"Root returned",blocked:"Blocked"};
+        const last=b.rows.at(-1),header=results.children[branches.indexOf(b)].firstElementChild;
+        const published=b.rows.reduce((count,r)=>count+r.receipts.filter(x=>x.ok&&x.name==="publish").length,0);
+        const edits=b.rows.flatMap(r=>r.receipts).filter(x=>x.ok&&x.name==="checklist"&&["save","move","remove"].includes(x.arguments.action)).length;
+        const unchanged=b.edit.prompt===""||b.edit.note==="";
+        header.textContent=b.name+(last?.phase?" · "+(last.next_phase||last.phase):unchanged?" (no edit)":"")+" · "+(b.error?"Interrupted":label[last?.state]||"Waiting")+
+            (last?" · "+b.rows.length+" decisions · revision "+last.revision+" · Private publishes "+published+" · Private Checklist writes "+edits:"");
+    }
+    async function run(fresh){
+        if(busy||(!automatic.checked&&(!count.reportValidity()||!Number.isSafeInteger(count.valueAsNumber))))return;
+        if(fresh){
+            discard();
+            const tests=study.value==="layout"?
+                [{name:"Task first",edit:{layout:"task_first"}},{name:"Native",edit:{layout:"native"}}]:
+                [{name:"Prompt",edit:{prompt:prompt.value}},{name:"Note",edit:{note:note.value}}];
+            const source=study.value==="rebuild"?{rebuild:true}:{};
+            branches=study.value==="learn"?[{name:"Private",edit:{rebuild:true,learn:true},rows:[]}]:
+                [{name:"Control",edit:{}},...tests].map(b=>({...b,edit:{...source,...b.edit},rows:[]}));
+            results.innerHTML=branches.map(()=>"<section><h2></h2></section>").join("");
+            branches.forEach(paint);
+        }
+        controls(true);stopping=false;
+        try{
+            for(let i=0;(automatic.checked||i<count.valueAsNumber)&&!stopping;i++){
+                for(const b of branches){
+                    if(stopping||!current())return;
+                    if(b.error||b.rows.length&&!b.cursor)continue;
+                    const dest=results.children[branches.indexOf(b)];
+                    status.textContent="Running "+b.name+" · Decision "+(b.rows.length+1);
+                    const args=b.cursor?{cursor:b.cursor}:b.edit;
+                    b.cursor=null;
+                    try{
+                        const {cursor,...row}=await api("ticket-fork",{...origin,...args});
+                        b.cursor=cursor;
+                        if(!current()){discard();return;}
+                        b.rows.push(row);
+                        dest.insertAdjacentHTML("beforeend",forkTrace(row));
+                        for(const file of row.files||[]){
+                            const download=document.createElement("button");
+                            download.textContent="Download · "+file.path+" · "+file.size+" bytes";
+                            download.onclick=()=>{
+                                const a=document.createElement("a");
+                                const bytes=Uint8Array.from(atob(file.content),c=>c.charCodeAt(0));
+                                a.href=URL.createObjectURL(new Blob([bytes],{type:"application/octet-stream"}));
+                                a.download=file.path.split("/").pop();
+                                a.click();
+                                setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+                            };
+                            dest.append(download);
+                        }
+                    }catch(error){
+                        if(!current())return;
+                        b.error=error.message;
+                        dest.insertAdjacentHTML("beforeend",'<p class="sampleError">'+esc(b.error)+'</p>');
+                    }
+                    paint(b);
+                }
+                if(!branches.some(b=>b.cursor))break;
+            }
+        }finally{
+            if(current()){
+                controls(false);
+                branches.forEach(paint);
+                status.textContent=branches.some(b=>b.cursor)?"Paused between decisions. Continue uses the original edits.":
+                    "Branches stopped. A root reply does not verify the deliverables.";
+            }
+        }
+    }
+    start.onclick=()=>run(true);more.onclick=()=>run(false);
+    stop.onclick=()=>{stopping=true;stop.disabled=true;};
+    save.onclick=()=>{
+        const trace={origin,branches:branches.map(({name,edit,rows,error})=>({name,edit,rows,error}))};
+        const a=document.createElement("a");
+        a.href=URL.createObjectURL(new Blob([JSON.stringify(trace,null,2)],{type:"application/json"}));
+        a.download=origin.id+"-round-"+origin.number+"-fork.json";a.click();
+        setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+    };
+    return discard;
+}

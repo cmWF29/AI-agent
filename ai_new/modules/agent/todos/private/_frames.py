@@ -4,6 +4,7 @@ from . import _context as window
 from . import _contract as contract
 from . import _graph as graph
 from . import _format as formatting
+from . import _tool_labels as tool_labels
 
 
 def transition(frame, event, **details):
@@ -144,7 +145,93 @@ def receive(ctx, frame, invocation, name, value, number, ok=True, *, closed=Fals
     if "local_groups" in frame:
         receipt["after_children"] = len(frame["returns"])
     receipt["header"] = result_header(index, item, receipt, ctx=ctx, sources=sources)
+    if item.get("continued_from"):
+        receipt["continued_from"] = item["continued_from"]
     frame["results"].append(receipt)
+
+
+def receipt_state(ctx, frame, spec, value):
+    receipt = frame["results"][-1]
+    for prior in reversed(frame["results"][:-1]):
+        if (prior["name"] == receipt["name"] and prior["ok"] == receipt["ok"]
+                and prior["ref"].get("digest") and prior["ref"]["digest"] == receipt["ref"].get("digest")):
+            receipt["repeat_of"] = prior["invocation"]
+            break
+    key = ((spec or {}).get("returns") or {}).get("cursor")
+    receipt["page_reader"] = key in ("offset", "start")
+    if not receipt["page_reader"] or not receipt["ok"] or not isinstance(value, dict):
+        return
+    if not any(p["name"] == key and p["type"] == "integer" for p in spec["params"]):
+        return
+    args = frame["tools"][len(frame["results"])-1]["arguments"]
+    body = value["result"] if isinstance(value.get("result"), dict) else value
+    pos = args.get(key, 1 if key == "start" else 0)
+    cursor = body.get("next_" + key)
+    if ("keyword" in args or "indexed" in args or body.get("has_more") is False
+            or type(pos) is not int or type(cursor) is not int or cursor <= pos):
+        return
+    receipt["cursor"] = dict(field=key, value=cursor, signature=tool_labels.signature(ctx, spec))
+
+
+def _last_reader(frame):
+    for i in range(len(frame["results"]) - 1, -1, -1):
+        row = frame["results"][i]
+        if row.get("page_reader", True):
+            return i, row
+    return None, {}
+
+
+def page_offer(ctx, frame, operations, turn, catalog):
+    _, receipt = _last_reader(frame)
+    page = receipt.get("cursor")
+    if not page or "next_page" in catalog:
+        return None
+    reader = next((s for s in operations if s["name"] == receipt["name"]), None)
+    if (not reader or (reader.get("returns") or {}).get("cursor") != page["field"]
+            or page.get("signature") != tool_labels.signature(ctx, reader)):
+        return None
+    fields = dict(reader=receipt["name"], id=receipt["invocation"], **page)
+    guidance = contract.text("receipt", "position", **fields)
+    params = [dict(p, desc=" ".join(filter(None, [p.get("desc"), guidance])))
+              if p["name"] == page["field"] else p for p in reader["params"]]
+    operations[operations.index(reader)] = dict(reader, params=params)
+    turn["page_from"] = receipt["invocation"]
+    return dict(name="next_page", params=[], desc=contract.text("receipt", "next_page", **fields))
+
+
+def bind_page(items, turn, frame, tools):
+    if not turn.get("page_from") or not any(i["name"] == "next_page" for i in items):
+        return items
+    if not frame["results"] or len(frame["results"]) != len(frame["tools"]):
+        raise graph.Gap(contract.text("receipt", "stale_page"))
+    index, receipt = _last_reader(frame)
+    page = receipt.get("cursor")
+    if not page or receipt["invocation"] != turn["page_from"]:
+        raise graph.Gap(contract.text("receipt", "stale_page"))
+    source = frame["tools"][index]
+    if receipt["name"] != source["name"]:
+        raise graph.Gap(contract.text("receipt", "stale_page"))
+    args = dict(source["arguments"], **{page["field"]: page["value"]})
+    call = dict(function=dict(name=source["name"], arguments=args))
+    resolved = formatting.parse_native([call], tools, {})[0]
+    resolved["continued_from"] = receipt["invocation"]
+    return [resolved if item["name"] == "next_page" else item for item in items]
+
+
+def receipt_notice(frame, turn):
+    if not frame["results"]:
+        return ""
+    receipt = frame["results"][-1]
+    key = receipt["invocation"]
+    lines = []
+    if receipt.get("repeat_of"):
+        lines.append(contract.text("receipt", "repeat_status", id=key, previous=receipt["repeat_of"]))
+    if turn.get("page_from"):
+        _, reader = _last_reader(frame)
+        if reader.get("invocation") == turn["page_from"]:
+            lines.append(contract.text("receipt", "page_status", id=reader["invocation"],
+                                       reader=reader["name"], **reader["cursor"]))
+    return "\n".join(lines)
 
 
 def child(frame):
@@ -210,7 +297,7 @@ def copy_receipt(ctx, frame, source):
     for item in evidence(frame):
         if item["invocation"] == source:
             raw = window.resolve(ctx, item["ref"])
-            if item["ok"] and item["name"] in ("exec", "shell"):
+            if item["ok"] and item.get("process", item["name"] == "exec"):
                 try:
                     result = contract.codec().loads(raw)
                 except ValueError:
@@ -308,7 +395,7 @@ def assemble(ctx, frame):
         heading = "\n\n" + header + "\n"
         append("result", heading + body, prefix=len(heading),
                name=name, number=receipt["number"], slot=index, invocation=receipt["invocation"], ok=receipt["ok"],
-               arguments=receipt.get("visible_args", {}), offered=receipt.get("offered", []))
+               continued_from=receipt.get("continued_from"), arguments=receipt.get("visible_args", {}), offered=receipt.get("offered", []))
 
     for index, receipt, group in _timeline(frame):
         if group is None:
@@ -332,7 +419,7 @@ def assemble(ctx, frame):
                 body = window.resolve(ctx, item["ref"])
                 append("evidence", heading + body, number=item["number"], prefix=len(heading),
                        name=item["name"], invocation=item["invocation"], slot=index, ok=item["ok"],
-                       arguments=item.get("visible_args", {}), argument_ref=item.get("argument_ref"),
+                       continued_from=item.get("continued_from"), arguments=item.get("visible_args", {}), argument_ref=item.get("argument_ref"),
                        offered=item.get("offered", []))
             heading = heading_for("reply", batch=group["owner"], position=index+1, number=receipt["number"])
             if receipt.get("delivered"):

@@ -16,6 +16,7 @@ ticket_close:
   demand: ticket-close
 ticket_read_doc:
   returns:
+    cursor: offset
     summary: "List returns relative paths and byte sizes. Read returns the selected text and encoding."
     list: "Use an items[].path unchanged with action=read. An empty list covers only this ticket and filter."
     unmatched: "No literal occurrence from this offset to the end of this file. Try another keyword, offset or file."

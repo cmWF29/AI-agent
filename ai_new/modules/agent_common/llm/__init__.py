@@ -54,6 +54,18 @@ def _route_encode(ctx, payload):
             encoded["headers"]["anthropic-version"] = "2023-06-01"
             encoded["payload"] = _client.messages_payload(
                 encoded["payload"], decode, config.get("deepseek_thinking"))
+        elif encoded.get("ok") and not _client.is_ollama(payload["base_url"], config.get("ollama_ports", ())):
+            for message in encoded["payload"]["messages"]:
+                if not message.get("tool_calls"):
+                    continue
+                calls = []
+                for call in message["tool_calls"]:
+                    fn = call["function"]
+                    args = fn.get("arguments", {})
+                    if isinstance(args, dict):
+                        args = ctx.codec.dumps(args, ensure_ascii=False, separators=(",", ":"))
+                    calls.append(dict(call, function=dict(fn, arguments=args)))
+                message["tool_calls"] = calls
         return encoded
     except (KeyError, TypeError, ValueError) as exc:
         return {"ok": False, "error": str(exc), "code": "llm_bad_payload"}
@@ -137,15 +149,19 @@ def _encode_call(ctx, payload, stream):
     return enc
 
 
-def _oss_size(cfg, payload, vocabulary, definitions=""):
+def _oss_size(cfg, payload, vocabulary, definitions, codec):
     def count(text):
         if vocabulary is None:
             return len(text.encode("utf-8"))
         return len(vocabulary.encode_ordinary(text))
 
     messages = payload.get("messages") or []
-    # Harmony adds channel, role and reasoning headers. The JSON grammar is a sampler setting.
+    # Reserve framing for roles and channels. Grammar belongs to the sampler.
     used = 128 + sum(16 + count(m.get("content") or "") for m in messages)
+    for message in messages:
+        fields = {k: message[k] for k in ("tool_calls", "tool_call_id", "tool_name") if k in message}
+        if fields:
+            used += count(codec.dumps(fields, ensure_ascii=False, separators=(",", ":")))
     if definitions:
         used += count(definitions)
     return dict(ok=True, exact=False, capacity=cfg["context_length"], input_tokens=used,
@@ -156,9 +172,18 @@ async def _input_size(ctx, payload):
     cfg = _profile(ctx, payload)
     if cfg is None:
         return dict(ok=False, code="llm_bad_profile", error="Unknown ticket model profile.")
+    if cfg.get("input_estimator") == "o200k_base":
+        vocabulary = ctx.oss_encoding() if hasattr(ctx, "oss_encoding") else None
+        if vocabulary is not None:
+            definitions = ctx.codec.dumps(payload.get("tools") or [], ensure_ascii=False, separators=(",", ":"))
+            estimate = _oss_size(cfg, payload, vocabulary, definitions, ctx.codec)
+            estimate["method"] = "o200k_base proxy + framing"
+            return estimate
+        return dict(ok=True, exact=False, method="character estimate")
     if cfg.get("input_tokenizer") == "o200k_base":
         definitions = ctx.api.call("codec.json_encode", {"value": payload["tools"]}, caller=None)["text"] if payload.get("tools") else ""
-        return _oss_size(cfg, payload, ctx.oss_encoding() if hasattr(ctx, "oss_encoding") else None, definitions)
+        vocab = ctx.oss_encoding() if hasattr(ctx, "oss_encoding") else None
+        return _oss_size(cfg, payload, vocab, definitions, ctx.codec)
     if str(cfg.get("base_url") or "").rstrip("/") != _client.DEEPSEEK:
         return dict(ok=True, exact=False)
     enc = _encode_call(ctx, payload, True)
@@ -318,6 +343,11 @@ def _result(ctx, out, wire):
 
 async def _route_chat(ctx, payload):
     enc = await _prepare_call(ctx, payload)
+    if payload.get("replay_request") is not None and (
+            payload.get("llm_profile") != "pc" or not enc.get("url", "").endswith("/api/chat")
+            or enc.get("payload") != payload["replay_request"]):
+        raise ctx.ApiError("The current PC model or settings differ from this recording. No request sent.",
+                           code="incompatible_replay", status=409)
     if not enc.get("ok"):
         return enc
     body = ctx.api.call("codec.json_encode", {"value": enc.get("payload")}, caller=None)

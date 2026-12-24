@@ -1,11 +1,30 @@
 """Keep the running ticket separate from the saved practices it can inspect."""
 import asyncio
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from contextvars import ContextVar
 from copy import deepcopy
 
 
 _current = ContextVar("ticket_writer", default=None)
+
+
+@contextmanager
+def private_archive(texts, *, vectors=None):
+    class Buffer:
+        def submit(self, write, ctx, path, value):
+            if not isinstance(value, str):
+                raise ValueError("A fork cannot publish a wire record.")
+
+    writer = Buffer()
+    writer.private = True
+    writer.texts = texts
+    writer.vectors = vectors if vectors is not None else {}
+    reset = _current.set(writer)
+    try:
+        yield
+    finally:
+        _current.reset(reset)
 
 
 class WriteError(RuntimeError):
@@ -22,6 +41,14 @@ def archive(write, ctx, path, value):
             return
         writer.texts[path] = value
     writer.submit(write, ctx, path, value)
+
+
+def is_private():
+    return getattr(_current.get(), "private", False)
+
+
+def private_vectors():
+    return getattr(_current.get(), "vectors", None)
 
 
 def archive_id():
@@ -87,7 +114,7 @@ class Writer:
         count = len(batch["messages"])
         self.background = (self.submit(checkpoint, ctx, path, before, batch), count)
 
-    async def save(self, checkpoint, ctx, path, before, rec):
+    async def published(self, before, rec):
         if self.background:
             job, count = self.background
             await self.drain()
@@ -95,6 +122,10 @@ class Writer:
             self.background = None
             rec["messages"].extend(before["messages"][count:])
             rec["practices"].staged.clear()
+        return before
+
+    async def save(self, checkpoint, ctx, path, before, rec):
+        before = await self.published(before, rec)
         job = self.submit(checkpoint, ctx, path, before, rec)
         await self.drain()
         return job.result()

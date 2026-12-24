@@ -6,6 +6,29 @@ routes:
       effects: Effect[]
     out:
       effects: Effect[]
+  todos.fork:
+    in:
+      id: str
+      number: int
+      exchange: int
+      cursor: str?
+      layout: str?
+      rebuild: bool?
+      learn: bool?
+      prompt: str?
+      note: str?
+      discard: bool?
+      prompts: map
+      execution: map
+    out: ForkStep
+  todos.compare:
+    in:
+      wire: Wire[]?
+      exchange: int
+      edits: PromptEdit[]
+      prompts: map
+      execution: map
+    out: PromptSample
   todos.replay:
     in:
       id: str

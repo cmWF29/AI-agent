@@ -28,6 +28,13 @@ class Journal:
             return sqlite3.connect(self.path)
         return sqlite3.connect(self.path.as_uri() + "?mode=rw", uri=True)
 
+    def first_revision(self, bucket, key):
+        if not self.revision:
+            return None
+        with closing(self._connect()) as db:
+            return db.execute("SELECT MIN(rev) FROM rows WHERE bucket=? AND name=? AND rev<=?",
+                              (bucket, str(key), self.revision)).fetchone()[0]
+
     def read(self, bucket, key=None):
         if not self.revision:
             return {}

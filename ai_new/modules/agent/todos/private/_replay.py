@@ -37,11 +37,19 @@ def _origins(rec, detail, turn):
     history = [dict(number=h["number"], origin=h["origins"][i] if h.get("origins") else None)
                for h in mapping.get("history", []) for i in range(h["count"])]
     origins = []
-    for i in range(len((detail.get("input") or {}).get("messages", []))):
+    for i, message in enumerate((detail.get("input") or {}).get("messages", [])):
         if i < 2:
             origins.append(dict(number=first if i else number))
             continue
         ref = history[i-2] if i-2 < len(history) else {}
+        pieces = mapping.get("message_parts", {}).get(f"messages.{i}.{message['role']}")
+        if pieces:
+            result = next((p for p in pieces if p["kind"] == "result"), None)
+            reply = next((p for p in pieces if p["kind"] == "done"), None)
+            origins.append(dict(**ref, operation=message.get("tool_name"),
+                                returned=reply.get("number") if reply else None,
+                                error=bool(result and not result.get("ok"))))
+            continue
         item = record(ref.get("number"))
         dispatch = item.get("dispatch") or {}
         origins.append(dict(**ref, operation=item.get("operation") or item.get("tool"),
@@ -66,15 +74,34 @@ def _origins(rec, detail, turn):
                 note_at=note_at)
 
 
+def wires(ctx, turn, sid, issues):
+    result = []
+    path = turn.get("wire_path")
+    if path:
+        if path != f"wire/{sid}/practice-{turn['practice_id']}.jsonl":
+            issues.append("The wire reference does not belong to this practice.")
+        else:
+            raw = window.call(ctx, "store.read_text", module="agent/logs", path=path)
+            for line in (raw.get("value") or "").splitlines():
+                try:
+                    wire = ctx.codec.loads(line)["wire"]
+                    result.append({k: wire[k] for k in (
+                        "model", "request", "response", "status", "stream", "budget", "timing_ms", "inference", "local_tool_call_ids"
+                    ) if k in wire})
+                except (ValueError, TypeError, KeyError):
+                    issues.append("Unreadable wire record.")
+    return result
+
+
 def _archive(ctx, turn, rec, *, input_only=False, pair=False):
     sid = rec["id"]
     detail = {k: turn[k] for k in (
-        "practice_id", "input_kind", "status", "previous_in_frame", "caller", "task", "operation",
+        "practice_id", "input_kind", "page_from", "status", "previous_in_frame", "caller", "task", "operation",
         "error", "dispatch", "return_to", "receipt", "delivery", "retry_of", "usage", "window", "timings_ms", "retrieval_ms",
         "file_count", "file_error", "note_matches", "note_omitted", "notes_outside_window", "window_note", "count_probes",
         "guidance_omitted", "retrieval", "messages", "offered", "with_results",
         "note_error", "provider_error", "decision_mode", "repeated_suffix", "retry_after_repetition",
-        "note_lookup", "tool_lookup", "operation_names", "inserted_note", "tool_sources", "matched_documents", "paged", "action",
+        "note_lookup", "memory_lookup", "tool_lookup", "operation_names", "inserted_note", "tool_sources", "matched_documents", "paged", "action",
         "transitions", "copied_receipt", "destination", "closure_transitions", "observations", "inline_returns", "format_changes", "format_repairs", "dependencies"
     ) if k in turn}
     issues = []
@@ -112,20 +139,7 @@ def _archive(ctx, turn, rec, *, input_only=False, pair=False):
                 detail["full_result"] = window.resolve(ctx, sources[ref])
             except (KeyError, ValueError) as exc:
                 issues.append(str(exc))
-    path = turn.get("wire_path")
-    if path:
-        if path != f"wire/{sid}/practice-{turn['practice_id']}.jsonl":
-            issues.append("The wire reference does not belong to this practice.")
-        else:
-            raw = window.call(ctx, "store.read_text", module="agent/logs", path=path)
-            for line in (raw.get("value") or "").splitlines():
-                try:
-                    wire = ctx.codec.loads(line)["wire"]
-                    detail.setdefault("wire", []).append({k: wire[k] for k in (
-                        "model", "request", "response", "status", "stream", "budget", "timing_ms", "inference", "local_tool_call_ids"
-                    ) if k in wire})
-                except (ValueError, TypeError, KeyError):
-                    issues.append("Unreadable wire record.")
+    detail["wire"] = wires(ctx, turn, sid, issues)
     if not detail.get("wire") and turn.get("status") != "doing":
         issues.append("No archived provider exchange for this practice.")
     detail["issues"] = issues
@@ -160,7 +174,7 @@ def _archive(ctx, turn, rec, *, input_only=False, pair=False):
     return detail
 
 
-def replay(ctx, payload):
+def bound_session(ctx, payload):
     tid = payload.get("id")
     number = payload.get("number")
     if not isinstance(tid, str) or not re.fullmatch(r"[\w-]{1,128}", tid):
@@ -176,6 +190,13 @@ def replay(ctx, payload):
     rec = _record(ctx, "agent/logs", path)
     if rec.get("id") != sid or rec.get("ticket") != tid or rec.get("project") != ticket.get("project"):
         raise ctx.ApiError("Ticket session binding mismatch.", code="wrong_owner", status=409)
+    return ticket, rec
+
+
+def replay(ctx, payload):
+    ticket, rec = bound_session(ctx, payload)
+    sid = rec["id"]
+    tid, number = payload["id"], payload.get("number")
     meta = rec.get("meta") or {}
     ref = rec.get("journal")
     if ref:

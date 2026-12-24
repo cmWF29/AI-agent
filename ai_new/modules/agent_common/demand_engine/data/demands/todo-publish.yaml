@@ -1,5 +1,5 @@
 id: todo-publish
-title: Publish a workspace file to this ticket
+title: Publish literal text or a workspace file to this ticket
 tags: [todo, artifact]
 enabled: true
 internal: true
@@ -7,17 +7,25 @@ callable: true
 inherit: [platform-contract]
 input:
   path: str
+  text: str?
   project: str
   ticket: str
 what:
-  claim: Bind the caller's ticket and project to both the workspace read and the artifact write.
+  claim: Bind both sources to the same ticket path rules, byte writer and publication receipt.
   promise: >-
-    Copy the selected bytes without a conversion or a second interpretation of their content.
-    Read exactly one regular file at the workspace-relative path. Use the same base as exec
+    With explicit text, publish its exact UTF-8 bytes, including empty text. Never read, create
+    or overwrite a workspace file in this mode. Never run text or infer a source from content.
+    The lines form supplies text joined by LF. Reject mixed sources and null before execution.
+    For direct text report LF and literal backslash-n counts, leaving the format judgment to the caller.
+    With path alone, read exactly one regular file at the workspace-relative path. Use the same base as exec
     with no cwd. If the project lacks a root, the ticket has a private working directory.
     Copy the bytes to this ticket under the same relative name. Do not alter the source.
-    Reject traversal, hidden paths, absolute paths, links and other tickets. Never search
-    for another file or disclose the host root or link destination in an error.
+    Reject traversal, hidden paths, absolute paths, links and other tickets. A failed read
+    identifies the submitted path, the violated rule and the default directory visible to
+    exec in this ticket or checkpoint. In a mount namespace report the mounted directory.
+    Never disclose the backing host path of a mount, a link destination or another ticket's
+    directory. Never rewrite the path, create a directory or search for another file.
+    Explain that a workspace write and a confirmed copy in Ticket Files are separate outcomes.
     An explicit publish makes the file downloadable independently of Done. Each explicit child delivery also returns to its caller. Publishing never finishes a Todo.
   forbidden: [Writing after an invalid workspace read, choosing another ticket]
   errors: [A missing or unsafe file stops before the write. A failed write returns its diagnostic.]
@@ -28,6 +36,7 @@ how:
       project: {get: input.project}
       ticket: {get: input.ticket}
       path: {get: input.path}
+      text: {get: input.text}
     as: file
   - call: demand_engine.run
     with:

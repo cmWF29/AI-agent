@@ -368,5 +368,5 @@ class Registry:
             result = self._scoped(route, self.ctx, record)
         else:
             result = await asyncio.get_running_loop().run_in_executor(
-                self._executor(), self._scoped, route, self.ctx, record)
+                self._executor(), contextvars.copy_context().run, self._scoped, route, self.ctx, record)
         return self._output(name, record, result)

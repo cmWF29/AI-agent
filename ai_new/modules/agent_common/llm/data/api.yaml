@@ -24,6 +24,7 @@ routes:
       base_url: str?
       api_key: str?
       model: str?
+      replay_request: map?
       stop_when: callback?
       llm_profile: str?
       output_tokens: int?

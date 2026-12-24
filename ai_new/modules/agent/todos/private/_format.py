@@ -1,5 +1,7 @@
 """Validate native calls against the exact operations offered in this turn."""
 
+import ast
+
 import fastjsonschema
 
 from . import _schema
@@ -25,6 +27,41 @@ def load_arguments(text, path, kind):
         return contract.codec().loads(text, object_pairs_hook=_unique, parse_constant=_invalid)
     except ValueError as exc:
         raise ValueError(contract.text("normalize", "malformed", path=path, kind=kind, reason=str(exc))) from exc
+
+
+def _quoted_json(text):
+    """Change quote delimiters only. The JSON decoder still checks the entire document."""
+    out = []
+    quote = None
+    chars = iter(text)
+    for ch in chars:
+        if quote is None:
+            if ch in ("'", '"'):
+                quote = ch
+                ch = '"'
+        elif ch == quote:
+            quote = None
+            ch = '"'
+        elif ch == "\\":
+            escaped = next(chars, "")
+            ch = "'" if quote == "'" and escaped == "'" else "\\" + escaped
+        elif ch == '"':
+            ch = '\\"'
+        out.append(ch)
+    return "".join(out)
+
+
+def _container(text, path, kind, changes):
+    try:
+        value = load_arguments(text, path, kind)
+        repair = "decoded"
+    except ValueError:
+        if "'" not in text:
+            raise
+        value = load_arguments(_quoted_json(text), path, kind)
+        repair = "quoted"
+    changes.append(contract.text("normalize", repair, path=path, kind=kind))
+    return value
 
 
 def _name(key, choices):
@@ -58,20 +95,18 @@ def _matching_forms(value, choices):
     return [opt for opt, keys in matched if set(opt["required"]) <= keys.keys() <= opt["properties"].keys()]
 
 
-def _normalize(value, spec, path, changes):
+def _normalize(value, spec, path, changes, *, single_labels=()):
     if path.endswith(".arguments") and "anyOf" in spec and all(s.get("type") == "object" for s in spec["anyOf"]):
         choices = spec["anyOf"]
         if isinstance(value, str) and value.lstrip().startswith("{"):
-            value = load_arguments(value, path, "object")
-            changes.append(contract.text("normalize", "object", path=path))
+            value = _container(value, path, "object", changes)
         selected = _matching_forms(value, choices)
         if len(selected) != 1:
             return value
         spec = selected[0]
     kind = spec.get("type")
     if isinstance(value, str) and kind in ("array", "object") and value.lstrip().startswith(("[", "{")):
-        value = load_arguments(value, path, kind)
-        changes.append(contract.text("normalize", "decoded", path=path, kind=kind))
+        value = _container(value, path, kind, changes)
     if kind == "array" and isinstance(value, list):
         return [_normalize(x, spec.get("items", {}), f"{path}[{i}]", changes) for i, x in enumerate(value)]
     if kind != "object" or not isinstance(value, dict):
@@ -90,11 +125,44 @@ def _normalize(value, spec, path, changes):
             continue
         if key != dest:
             changes.append(contract.text("normalize", "renamed", path=path, item_key=key, dest=dest))
-        result[dest] = _normalize(child, props.get(dest, {}), f"{path}.{dest}", changes)
+        prop = props.get(dest, {})
+        if (dest in single_labels and prop.get("type") == "array" and prop.get("items", {}).get("type") == "string"
+                and isinstance(child, str) and child.strip() and not child.lstrip().startswith(("[", "{"))):
+            changes.append(contract.text("normalize", "single_label", path=f"{path}.{dest}"))
+            child = [child]
+        result[dest] = _normalize(child, prop, f"{path}.{dest}", changes)
     return result
 
 
-def _validate_slot(slot, spec, path):
+def _field_feedback(reason, tool, field, locations, spec):
+    help_by_path = contract.section("argument_help")
+    notes = []
+    for location in locations:
+        suffix = location.removeprefix(field)
+        prop = spec
+        for key in suffix.lstrip(".").split("."):
+            prop = prop.get("properties", {}).get(key, {})
+        notes.append(help_by_path.get(tool + suffix) or prop.get("description"))
+    return " ".join([reason, *dict.fromkeys(note for note in notes if note)])
+
+
+def _field_owners(supplied, spec, offered):
+    if not offered or not isinstance(supplied, dict):
+        return ""
+    unknown = supplied.keys() - spec["properties"].keys()
+    if not unknown:
+        return ""
+    owners = []
+    for name, schema in offered.items():
+        for form in schema.get("anyOf", [schema]):
+            if unknown <= form["properties"].keys():
+                owners.append(name + "(" + _schema.usage(form) + ")")
+    if not owners:
+        return ""
+    return contract.text("validate_slot", "other_forms", fields=", ".join(sorted(unknown)), forms=" | ".join(owners))
+
+
+def _validate_slot(slot, spec, path, offered=None):
     args = spec
     supplied = slot.get("arguments")
     field = f"{path}.{slot['name']}.arguments"
@@ -107,20 +175,31 @@ def _validate_slot(slot, spec, path):
         selected = _matching_forms(supplied, variants)
         if len(selected) != 1:
             forms = [_schema.usage(option) for option in variants]
-            raise ValueError(contract.text("validate_slot", "choice", field=field, value=' or '.join(forms)))
+            reason = contract.text("validate_slot", "choice", field=field, value=' or '.join(forms))
+            raise ValueError(reason + _field_owners(supplied, spec, offered))
         args = selected[0]
     try:
         fastjsonschema.compile(args, use_default=False)(supplied)
     except fastjsonschema.JsonSchemaValueException as exc:
         location = field + exc.name.removeprefix("data")
+        if exc.rule == "type" and exc.definition.get("type") == "array":
+            items = exc.definition.get("items", {}).get("type", "JSON")
+            reason = contract.text("validate_slot", "array", field=location, items=items)
+            raise ValueError(_field_feedback(reason, slot["name"], field, [location], spec)) from exc
         if exc.rule == "required":
             missing = [location + "." + key for key in exc.definition["required"] if key not in exc.value]
-            raise ValueError(contract.text("validate_slot", "missing", fields=", ".join(missing))) from exc
-        if exc.rule == "pattern" and exc.definition["pattern"] == r"\S":
-            raise ValueError(contract.text("validate_slot", "nonblank", field=location)) from exc
+            reason = contract.text("validate_slot", "missing", fields=", ".join(missing))
+            raise ValueError(_field_feedback(reason, slot["name"], field, missing, spec)) from exc
+        if ((exc.rule == "pattern" and exc.definition["pattern"] == r"\S")
+                or (exc.rule == "minLength" and exc.definition["minLength"] == 1)):
+            reason = contract.text("validate_slot", "nonblank", field=location)
+            raise ValueError(_field_feedback(reason, slot["name"], field, [location], spec)) from exc
         form = _schema.usage(args) or "empty object"
         message = exc.message.removeprefix(exc.name).lstrip()
-        raise ValueError(contract.text("validate_slot", "form", field=location, message=message, form=form)) from exc
+        reason = contract.text("validate_slot", "form", field=location, message=message, form=form)
+        if exc.rule == "additionalProperties":
+            reason += _field_owners(supplied, args, offered)
+        raise ValueError(_field_feedback(reason, slot["name"], field, [location], spec)) from exc
 
 
 def handoffs(batch):
@@ -142,13 +221,24 @@ def handoffs(batch):
 
 def envelope_error(text, tools):
     """Detect a whole operation envelope. Never convert assistant prose into a call."""
-    if not text.lstrip().startswith(("{", "[")):
+    text = text.strip()
+    offered = {t["function"]["name"] for t in tools}
+    if text.startswith("<tool_call>") and text.endswith("</tool_call>"):
+        return contract.text("repair", "bare")
+    if text.endswith(")") and text.partition("(")[0].strip() in offered:
+        try:
+            expr = ast.parse(text, mode="eval").body
+        except (SyntaxError, ValueError, RecursionError):
+            return None
+        if (isinstance(expr, ast.Call) and isinstance(expr.func, ast.Name)
+                and expr.func.id in offered and expr.keywords):
+            return contract.text("repair", "bare")
+    if not text.startswith(("{", "[")):
         return None
     try:
         value = contract.codec().loads(text, parse_constant=_invalid)
     except (ValueError, RecursionError):
         return None
-    offered = {t["function"]["name"] for t in tools}
     for row in value if isinstance(value, list) else [value]:
         if not isinstance(row, dict):
             continue
@@ -162,19 +252,69 @@ def envelope_error(text, tools):
     return None
 
 
-def correction(text, tools, turn):
+def _check_correction(value, tools):
     try:
-        decision = load_arguments(text, "decision", "object")
         schema = _schema.correction(tools)["json_schema"]["schema"]
-        fastjsonschema.compile(schema, use_default=False)(decision)
-        if "reply" in decision:
-            if not decision["reply"].strip():
-                raise graph.Gap(contract.text("validate", "empty"))
-            return [], decision["reply"]
-        turn["format_repairs"] = [contract.text("repair", "corrected")]
-        return [dict(function=op) for op in decision["calls"]], None
+        fastjsonschema.compile(schema, use_default=False)(value)
     except (TypeError, ValueError, RecursionError, fastjsonschema.JsonSchemaException) as exc:
         raise graph.Gap(contract.text("repair", "invalid")) from exc
+
+
+def correction(text, tools, turn):
+    try:
+        value = load_arguments(text, "decision", "object")
+    except (TypeError, ValueError, RecursionError) as exc:
+        raise graph.Gap(contract.text("repair", "invalid")) from exc
+    if isinstance(value, dict) and set(value) == {"calls"} and isinstance(value["calls"], list):
+        rows = value["calls"]
+        if all(isinstance(row, dict) and set(row) == {"name", "arguments"} for row in rows):
+            value = dict(calls=parse_native([dict(function=row) for row in rows], tools, turn))
+    _check_correction(value, tools)
+    if "reply" in value:
+        if not value["reply"].strip():
+            raise graph.Gap(contract.text("validate", "empty"))
+        return [], value["reply"]
+    turn.setdefault("format_repairs", []).append(contract.text("repair", "corrected"))
+    return [dict(function=op) for op in value["calls"]], None
+
+
+def decision(result, tools, turn):
+    """Decode a completed decision the same way for live execution and replay."""
+    calls = result.get("tool_calls") or []
+    text = result.get("content")
+    structured = turn.get("decision_mode") == "json_schema"
+    if structured and calls and (text or "").strip():
+        turn["format_error"] = True
+        raise graph.Gap(contract.text("interpret", "shape"))
+    if not calls:
+        if result["finish"] != "stop" or not isinstance(text, str) or not text.strip():
+            turn["format_error"] = True
+            raise graph.Gap(contract.text("validate", "empty"))
+        if structured:
+            try:
+                calls, text = correction(text, tools, turn)
+            except graph.Gap:
+                turn["format_error"] = True
+                raise
+            if calls:
+                turn["tool_calls"] = calls
+            return [call["function"] for call in calls], text
+        else:
+            reason = envelope_error(text, tools)
+            if reason:
+                turn["format_error"] = True
+                raise graph.Gap(reason)
+    if calls:
+        try:
+            items = parse_native(calls, tools, turn)
+            if structured:
+                _check_correction(dict(calls=items), tools)
+                turn.setdefault("format_repairs", []).append(contract.text("repair", "native"))
+        except graph.Gap:
+            turn["format_error"] = True
+            raise
+        return items, None
+    return [], text
 
 
 def parse_native(calls, tools, turn):
@@ -196,7 +336,7 @@ def parse_native(calls, tools, turn):
             field = f"{path}.{name}.arguments"
             args = fn.get("arguments")
             if isinstance(args, str):
-                args = load_arguments(args, field, "object")
+                args = _container(args, field, "object", changes)
             spec = offered[name]
             if not isinstance(args, dict):
                 raise ValueError(contract.text("decode", "native_invalid", index=i))
@@ -209,13 +349,24 @@ def parse_native(calls, tools, turn):
                 changes.append(contract.text("decode", "receive"))
             if name == "todo" and isinstance(args, dict):
                 fields = set(spec["properties"]["input"]["required"])
+                if isinstance(args.get("input"), dict):
+                    repeated = sorted(fields.intersection(args, args["input"]))
+                    conflicts = [k for k in repeated if args[k] != args["input"][k]]
+                    if conflicts:
+                        raise ValueError(contract.text("repair", "handoff_conflict", path=field,
+                                                       fields=", ".join(conflicts)))
+                    if repeated:
+                        args = {k: v for k, v in args.items() if k not in repeated}
+                        changes.append(contract.text("repair", "handoff_duplicates", path=field,
+                                                     fields=", ".join(repeated)))
                 if set(args) - {"receive"} == fields:
                     args = dict(input={k: v for k, v in args.items() if k in fields},
                                 **({"receive": args["receive"]} if "receive" in args else {}))
                     changes.append(contract.text("repair", "handoff", path=field))
-            args = _normalize(args, spec, field, changes)
+            args = _normalize(args, spec, field, changes,
+                              single_labels=contract.section("single_label_fields").get(name, ()))
             item = dict(name=name, arguments=args)
-            _validate_slot(item, spec, path)
+            _validate_slot(item, spec, path, offered)
             operations.append(item)
     except (ValueError, TypeError, OverflowError, RecursionError) as exc:
         raise graph.Gap(str(exc)) from exc

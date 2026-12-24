@@ -21,4 +21,4 @@ calls:
 - caller: todos
   targets:
   - tickets.record_path
-  reason: Replay must resolve the bound ticket before reading its journal.
+  reason: Resolve the owning ticket for the replay journal.

@@ -1,4 +1,6 @@
 """The checklist tool manages experience under editable label paths."""
+from string import Template
+
 from ._pure import check_library_text
 
 MODULE = "agent/todos"
@@ -205,13 +207,18 @@ def read_step(ctx, rows, args):
 def open_branch(ctx, rows, path, key=None, version=None):
     children, leaves = branch(rows, path)
     if path and not children and not leaves:
+        messages = read(ctx, "prompts.yaml")["diagnostics"]
+        if len(path) == 1 and path[0] in rows and key is None and version is None:
+            error = Template(messages["checklist_path_id"]).substitute(method_id=encode(ctx, path[0]))
+            return dict(ok=False, code="unknown_label", path=path, matched=[], checklist_id=path[0],
+                        error=error, labels=[], checklists={}, trees=[])
         parent = path[:-1]
         while parent and not any(row["path"][:len(parent)] == parent for row in rows.values()):
             parent.pop()
         index = len(parent)
         return dict(ok=False, code="unknown_label", path=path, matched=parent,
-                    error=f"No checklist label at path[{index}] {path[index]!r}. "
-                          f"Open {parent!r} to inspect the available labels.",
+                    error=Template(messages["checklist_label"]).substitute(
+                        index=index, label=repr(path[index]), parent=repr(parent)),
                     labels=branch(rows, parent)[0], checklists={}, trees=[])
     if version is not None and key is None:
         raise ValueError("Supply a checklist_id with a method revision or omit revision to browse the path.")

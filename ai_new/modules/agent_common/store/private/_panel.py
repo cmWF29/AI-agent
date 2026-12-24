@@ -15,7 +15,7 @@ from . import _isolate
 from . import _docpath
 from . import _doclock
 from . import _xlock
-from . import _archive_read
+from . import _archive_read, _branch
 
 
 def module_dir(anchor):
@@ -117,8 +117,9 @@ class Storage:
     def vectors(self, module, collection, identity, dimensions):
         from ._vectors import VectorIndex
         _guard(self.ctx, module, "vectors")
-        root = _dir_of(module, self.ctx.data_root) / "vectors"
-        return VectorIndex(root, collection, identity, dimensions)
+        root = _source_dir(module, self.ctx.data_root) / "vectors"
+        index = VectorIndex(root, collection, identity, dimensions)
+        return index.detached() if _branch.active.get() else index
 
     def history_inventory(self, owners, rows, detached, tickets):
         import re
@@ -241,6 +242,26 @@ class Storage:
         _guard(self.ctx, module, "journals")
         return Journal(_dir_of(module, self.ctx.data_root) / "journals", ref)
 
+    def checkpoint_root(self):
+        space = _branch.active.get()
+        return str(space.root) if space else None
+
+    def fork_workspace(self, ticket, inventory=None, *, sources=()):
+        space = _branch.Workspace(ticket, inventory)
+        try:
+            for module, pattern in sources:
+                _guard(self.ctx, module, "")
+                base = _dir_of(module, self.ctx.data_root)
+                for path in base.glob(_guard_pattern(self.ctx, pattern)):
+                    if path.is_file() and path.resolve().is_relative_to(base.resolve()):
+                        copy = space.data / module / path.relative_to(base)
+                        copy.parent.mkdir(parents=True, exist_ok=True)
+                        copy.write_bytes(path.read_bytes())
+            return space
+        except BaseException:
+            space.close()
+            raise
+
     def publish(self, module, path, journal, expected, head, changes):
         _guard(self.ctx, module, path)
         target = _p(module, path, self.ctx.data_root)
@@ -263,10 +284,12 @@ class Storage:
         GIL 内单次 next() 完成，多线程不会取到重复值。计数器是进程内状态，
         基线从磁盘恢复，重启不重号。
         """
-        counter = self._counters.get(bucket)
+        space = _branch.active.get()
+        counters = space.counters if space else self._counters
+        counter = counters.get(bucket)
         if counter is None:
             candidate = itertools.count(start=int(baseline or 0) + 1)
-            counter = self._counters.setdefault(bucket, candidate)
+            counter = counters.setdefault(bucket, candidate)
         return next(counter)
 
 
@@ -290,6 +313,11 @@ class Storage:
 
 # ---------------------------------------------------------------- 按模块定位的数据路由
 def _dir_of(module, root=None):
+    space = _branch.active.get()
+    return _source_dir(module, space.data if space else root)
+
+
+def _source_dir(module, root=None):
     """`agent/tickets` 这种模块名 → 它的数据目录（部署搬根时跟着走）。
 
     源码树里数据在 `<module>/data/`；外部镜像根（AI_NEW_DATA）按
@@ -521,8 +549,6 @@ def _route_walk_text(ctx, payload):
     """
     _guard(ctx, payload.get("module"), payload.get("root"))
     base = _p(payload.get("module"), payload.get("root"), ctx.data_root)
-    if not base.is_dir():
-        return {"rows": []}
     pattern = _guard_pattern(ctx, payload.get("pattern") or "**/*.md")
     rows = []
     for item in sorted(base.rglob(pattern)):
@@ -534,12 +560,18 @@ def _route_walk_text(ctx, payload):
             continue
         rows.append({"path": item.relative_to(base).as_posix(),
                      "text": item.read_text(encoding="utf-8", errors="replace")})
+    space = _branch.active.get()
+    if space and payload.get("metadata_only") and payload["module"] == "agent/artifacts":
+        rows = space.listing(rows)
     return {"rows": rows}
+
 
 def _route_read_text(ctx, payload):
     _guard(ctx, payload.get("module"), payload.get("path"))
     path = _p(payload.get("module"), payload.get("path"), ctx.data_root)
     text = _archive_read.read_text_resolved(ctx, path)
+    if text is None and _branch.active.get() and payload["module"] == "agent/logs":
+        text = _archive_read.read_text_resolved(ctx, _source_dir(payload["module"], ctx.data_root) / payload["path"])
     if text is None:
         return {"value": payload.get("fallback") or "", "exists": False}
     return {"value": text, "exists": True}
@@ -596,39 +628,85 @@ def _route_remove_dir(ctx, payload):
 
 
 def _route_ticket_output(ctx, payload):
-    import base64
+    if payload.get("text") is not None:
+        import base64
+        rel = payload["path"]
+        issue = _workspace_path_error(rel, rel.split("/"), payload["ticket"])
+        if issue:
+            return dict(ok=False, code=issue[0], path=rel, error=issue[1])
+        return dict(content=base64.b64encode(payload["text"].encode("utf-8")).decode("ascii"))
     ws = ctx.api.call("projects.workspace", dict(id=payload["project"], ticket=payload["ticket"]), caller=None)
     if not ws.get("ok") or not payload["ticket"]:
-        return dict(ok=False, error="No ticket workspace is available.")
+        return dict(ok=False, code="workspace_unavailable", path=payload["path"], error="No ticket workspace is available.")
+    sandbox = ws.get("sandbox") or {}
+    visible = sandbox.get("cwd") or ws["cwd"]
+    return _workspace_bytes(Path(ws["cwd"]), payload["ticket"], payload["path"], visible)
+
+
+def _workspace_path_error(rel, parts, ticket):
+    if not rel:
+        return "empty_path", "Supply a relative file path."
+    if rel.startswith(("/", "\\")) or rel[1:2] == ":":
+        return "absolute_path", "Rooted and drive paths are not accepted. Use a path relative to workspace, without a drive or leading slash."
+    if "\\" in rel:
+        return "separator", "Use forward slashes between path components."
+    if ".." in parts:
+        return "traversal", "Parent directory components (..) are not allowed."
+    if "." in parts or "" in parts:
+        return "component", "Use a file path without empty or current-directory (.) components."
+    if any(part.startswith(".") for part in parts):
+        return "hidden_path", "Hidden files and directories cannot be published."
+    if (any(part.endswith((".", " ")) for part in parts) or ":" in rel or "\x00" in rel
+            or (os.name == "nt" and os.path.isreserved(rel))):
+        return "reserved_path", "A path component uses a reserved name, character or ending."
+    if parts[0].casefold() == "tickets" and parts[1:2] != [ticket]:
+        return "other_ticket", "Cannot publish another ticket's files."
+
+
+def _workspace_bytes(root, ticket, rel, visible=None):
+    import base64
     import stat
-    rel = payload["path"]
+
+    def failure(code, error):
+        return dict(ok=False, code=code, path=rel, workspace=str(visible or root), error=error)
+
     parts = rel.split("/")
-    if (any(not part or part.startswith(".") or part.endswith((".", " ")) for part in parts)
-            or any(c in rel for c in ("\\", ":", "\x00")) or (os.name == "nt" and os.path.isreserved(rel))):
-        return dict(ok=False, error="Supply a non-hidden workspace-relative file path with forward slashes.")
-    if parts[0].casefold() == "tickets" and parts[1:2] != [payload["ticket"]]:
-        return dict(ok=False, error="Cannot publish another ticket's files.")
-    root = Path(ws["cwd"])
+    issue = _workspace_path_error(rel, parts, ticket)
+    if issue:
+        return failure(*issue)
     target = root.joinpath(*parts)
     try:
+        if any(p.is_symlink() or p.is_junction() for p in target.parents if p.is_relative_to(root)):
+            return failure("linked_path", "A directory in the file path is a link or junction.")
         checked = target.stat(follow_symlinks=False)
-        if (not stat.S_ISREG(checked.st_mode) or checked.st_nlink != 1
-                or target.resolve(strict=True) != target
-                or any(p.is_symlink() or p.is_junction() for p in target.parents if p.is_relative_to(root))):
-            return dict(ok=False, error=f"Only regular workspace files can be published at {rel!r}. Links are excluded.")
+        if stat.S_ISDIR(checked.st_mode):
+            return failure("directory", "The source is a directory. Select a regular file.")
+        if not stat.S_ISREG(checked.st_mode) or checked.st_nlink != 1 or target.resolve(strict=True) != target:
+            return failure("unsafe_file", "Only regular workspace files can be published. Links are excluded.")
         with target.open("rb") as source:
             opened = os.fstat(source.fileno())
             if not os.path.samestat(checked, opened) or opened.st_nlink != 1:
-                return dict(ok=False, error=f"The workspace file changed while opening {rel!r}.")
+                return failure("source_changed", "The workspace file changed while opening it.")
             content = source.read()
+    except FileNotFoundError:
+        return failure("missing_file", "No file exists at this path relative to workspace.")
+    except NotADirectoryError:
+        return failure("not_directory", "A parent component is not a directory.")
+    except PermissionError:
+        return failure("permission_denied", "The source could not be opened for reading with the current permissions.")
     except OSError:
-        return dict(ok=False, error=f"Cannot read workspace file {rel!r}. Check the file path relative to the default exec directory.")
+        return failure("read_failed", "Cannot read the selected workspace file.")
     return dict(content=base64.b64encode(content).decode("ascii"))
 
 
 def _route_read_page(ctx, payload):
     _guard(ctx, payload["module"], payload["path"])
     path = _p(payload["module"], payload["path"], ctx.data_root)
+    space = _branch.active.get()
+    if space and payload["module"] == "agent/artifacts" and not path.exists() and any(
+            path.as_posix().endswith("/" + item["path"]) for item in space.inventory or []):
+        raise ctx.ApiError("The checkpoint recorded file metadata without its bytes.",
+                           code="missing_snapshot_bytes", status=409)
     try:
         return _archive_read.read_page(path, payload.get("offset") or 0, payload.get("limit"), payload["max_bytes"], payload.get("keyword"))
     except ValueError as exc:
@@ -658,12 +736,16 @@ def _route_write_bytes(ctx, payload):
     else:
         raw = base64.b64decode(str(payload.get("value") or ""))
     _files.write_bytes_atomic(path, raw)
+    space = _branch.active.get()
+    if space and payload["module"] == "agent/artifacts":
+        space.capture(payload["path"], raw)
     return {"written": True, "path": str(path), "bytes": len(raw)}
 
 
 def _route_workspace(ctx, payload):
     """只读：解析项目工作区（含 ticket 子目录）各层绝对目录并做越界校验；不写盘。"""
-    return _isolate.resolve_workspace(payload)
+    space = _branch.active.get()
+    return space.resolve(payload) if space else _isolate.resolve_workspace(payload)
 
 
 def setup(ctx):

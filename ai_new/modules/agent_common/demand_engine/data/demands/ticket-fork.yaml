@@ -1,0 +1,97 @@
+id: ticket-fork
+title: Compare multiple decisions from the same recorded checkpoint
+tags: [ticket, llm]
+enabled: true
+callable: true
+inherit: [platform-contract]
+input:
+  id: str
+  number: int
+  exchange: int
+  cursor: str?
+  layout: str?
+  rebuild: bool?
+  learn: bool?
+  prompt: str?
+  note: str?
+  discard: bool?
+what:
+  claim: Explore a different prompt or Note without changing the original ticket.
+  promise: >-
+    Start at the committed input revision of the selected PC decision. Reuse its request and
+    prior stack, including the result slots and page source visible at that decision. Never import later results. Insert optional additions in their own sections.
+    By default preserve the recorded first input. On request, reassemble that decision with
+    the current prompts, tools and retrieved Notes from the same frame. Keep its practice number,
+    assignment and recorded ticket inventory. Never read a newer inventory to reconstruct it.
+    List Ticket Files from the root request's recorded path and size snapshot, with the same
+    filters and offsets as the live reader. A recorded count of zero proves an empty list.
+    If the inventory is unknown or a later publish invalidated it, return a diagnostic.
+    Never open a live file for a branch.
+    Label the rebuilt first decision and keep the same local model. Do not reuse old matches.
+    Compare task-first and native tool messages at each eligible decision. Mark unchanged inputs
+    for other decisions. Preserve source boundaries for Memory and reserve space for call envelopes.
+    A local argument archive does not prevent reordering. Verify archived arguments against
+    the checkpoint before emitting a native call. Never invent or execute a missing call.
+    Preserve the response reserve and mark a skipped layout with its reason.
+    On subsequent steps use current Hive assembly, recall, validation, receipt and return rules.
+    Snapshot the current Checklist library at branch start. Allow list, open, read, save,
+    move and remove against that private version. Apply the same validation, revision
+    checks and recall as the live tool. Never write back to the shared library or indexes.
+    Keep branch Memory and new embeddings private across steps and release them with the branch.
+    In the opt-in learning experiment, run the unedited task, then use the branch's
+    reflection Checklist as a separate practice on the completed run. Identify its
+    source, range and recorded operations. Include its steps directly, without also
+    suggesting the active method as a Note. Do not require a write or score the reply.
+    Finally rebuild the same checkpoint with only this branch's Checklist library.
+    Carry no new Memory, files, replies or instructions into the repeat. Show all three
+    phases, their original output and matched method revisions. A blocked phase stops the experiment.
+    Run one local decision per step. Keep branch inputs, results and deliveries private.
+    Give each branch a separate writable directory seeded only with detached inputs.
+    Run exec in an isolated process with no access to the live workspace. On isolation
+    failure return an error without retrying on the host. On Windows an operator may
+    configure exec.windows_checkpoint_runtime with an absolute path to a standalone
+    multi-call executable, its sha256 and a list of commands. Stage only verified copies
+    as read-only executables outside the writable branch. Resolve configured bare names
+    before PATH and leave explicit paths and arguments alone. A missing or mismatched
+    runtime must fail the configured call without falling back to the host PATH.
+    Use the live tool catalog, validation, dispatcher, execution and receipt path at every depth.
+    Bind storage and process isolation to the branch. Snapshot project commands, labels and
+    review history. Changes and execution counters are visible only within this branch.
+    Copy publish results into this branch only.
+    Expose each publication as a private download with size and SHA-256. Keep attachment
+    bytes out of model input. Read private copies even after their workspace source changes.
+    Surface execution failures through the same receipts without changing live state.
+    Allow continuous stepping to the root return or an explicit stop. Preserve fixed samples.
+    Release temporary data on completion, discard, expiration and error.
+    Show actual inputs, outputs, calls, failures, returns and the stopping condition.
+    Separate offered cursors from executed continuations. Report matching result bodies and
+    successful private publish calls separately from text replies.
+    A root reply does not certify the task. A sample limit does not imply failure.
+    Consume each continuation once and expire it after 30 idle minutes.
+  errors: [Reject incompatible recordings or continuations without restarting the original ticket.]
+how:
+  do:
+  - call: store.read
+    with: {module: agent/todos, path: prompts.yaml, required: true}
+    as: prompts
+  - call: store.read
+    with: {module: agent/todos, path: execution.yaml, required: true}
+    as: execution
+  - call: todos.fork
+    with:
+      id: {get: input.id}
+      number: {get: input.number}
+      exchange: {get: input.exchange}
+      cursor: {get: input.cursor}
+      layout: {get: input.layout}
+      rebuild: {get: input.rebuild}
+      learn: {get: input.learn}
+      prompt: {get: input.prompt}
+      note: {get: input.note}
+      discard: {get: input.discard}
+      prompts: {get: prompts.value}
+      execution: {get: execution.value}
+  expect:
+    given:
+      input: {id: T-1, number: 1, exchange: 0}
+    calls: [store.read, store.read, todos.fork]

@@ -138,8 +138,9 @@ def _bwrap_command(payload, cwd):
         except OSError as exc:
             return [], "Bind source unavailable: %s" % exc
         prepared.append((str(src_real), dst))
-    args = [bwrap, "--unshare-all", "--share-net", "--die-with-parent",
-            "--new-session"]
+    args = [bwrap, "--unshare-all", "--die-with-parent", "--new-session"]
+    if not sandbox.get("private"):
+        args.append("--share-net")
     parents = {mount}
     for _, dst in prepared:
         parts = dst.strip("/").split("/")
@@ -170,6 +171,64 @@ def _child_environment():
 
 
 async def _arun(ctx, payload):
+    sandbox = (payload or {}).get("sandbox") or {}
+    if sandbox.get("engine") != "checkpoint":
+        return await _run_process(ctx, payload)
+    try:
+        return await _checkpoint(ctx, payload, sandbox)
+    except (OSError, ValueError, RuntimeError) as exc:
+        return dict(ok=False, code="private_execution_failed", error=str(exc))
+
+
+async def _checkpoint(ctx, payload, sandbox):
+    root = Path(sandbox["root"])
+    cwd = Path(payload["cwd"])
+    if root.resolve(strict=True) != root or cwd.resolve(strict=True) != cwd or not cwd.is_relative_to(root):
+        raise ValueError("The working directory must be inside this fork.")
+    if os.name != "nt":
+        inner = (Path("/workspace") / cwd.relative_to(root)).as_posix()
+        isolation = dict(engine="bwrap", root=str(root), mount="/workspace", cwd=inner, private=True)
+        return await _run_process(ctx, dict(payload, sandbox=isolation))
+    from . import _appcontainer
+    argv = list(payload.get("argv") or [])
+    if not argv or not argv[0]:
+        raise ValueError("No executable command supplied.")
+    name = argv[0]
+    runtime = ctx.api.call("config.get", {"key": "exec.windows_checkpoint_runtime"}, caller=None)["value"]
+    selected = await asyncio.to_thread(_appcontainer.checkpoint_program, root, name, runtime)
+    program = str(selected) if selected else (
+        str((cwd / name).resolve()) if os.path.dirname(name) else shutil.which(name))
+    if name.lower() in ("python3", "python3.exe") and (not program or "windowsapps" in program.lower()):
+        program = shutil.which("python") or sys.executable
+    if not program or not Path(program).is_file():
+        return dict(ok=False, code="command_not_found", error="Command not found: " + name)
+    if os.path.dirname(name) and not Path(program).is_relative_to(root):
+        installed = {sys.executable, shutil.which(Path(program).name)}
+        if Path(program) not in {Path(p) for p in installed if p}:
+            raise ValueError("Use a program from PATH or inside this workspace.")
+    manager = _appcontainer.private_command(root, [program, *argv[1:]], cwd)
+    try:
+        command = await asyncio.to_thread(manager.__enter__)
+    except _appcontainer.subprocess.SubprocessError as exc:
+        raise RuntimeError("Could not prepare the private executable.") from exc
+    try:
+        result = await _run_process(ctx, dict(payload, argv=command, cwd=str(root.parent),
+                                              sandbox=dict(engine="winjob")))
+        result["cwd"] = str(cwd)
+        if result.get("code") == 0xC0000135:
+            result["error"] = ("Windows could not load a required library in the private workspace "
+                               "(0xC0000135). The program did not start. No host retry was made.")
+        elif result.get("code") == 0xC0000142:
+            result["error"] = ("Windows could not initialize a dependency in the private workspace "
+                               "(0xC0000142). No host retry was made.")
+        if "path_lookup" in result:
+            result["path_lookup"] = program
+        return result
+    finally:
+        await asyncio.to_thread(manager.__exit__, None, None, None)
+
+
+async def _run_process(ctx, payload):
     payload = payload or {}
     argv = [str(a) for a in (payload.get("argv") or [])]
     if not argv or not argv[0]:
@@ -179,8 +238,9 @@ async def _arun(ctx, payload):
         return {"ok": False, "code": "sandbox_unavailable",
                 "error": "bwrap requires Linux. Use winjob for Windows isolation."}
     cwd = str(payload.get("cwd") or "")
+    visible = (sandbox.get("cwd") or "") if sandbox.get("engine") == "bwrap" else os.path.abspath(cwd or ".")
     if cwd and not payload.get("ensure_cwd") and not os.path.isdir(cwd):
-        return dict(ok=False, code="cwd_unavailable", cwd=os.path.abspath(cwd),
+        return dict(ok=False, code="cwd_unavailable", cwd=visible,
                     error="Working directory does not exist or is not a directory. Nothing ran.")
     candidate = None
     if sandbox.get("engine") != "bwrap":
@@ -188,7 +248,7 @@ async def _arun(ctx, payload):
             argv[0] = os.path.join(os.path.abspath(cwd), argv[0])
         candidate = shutil.which(argv[0])
         if candidate is None:
-            return {"ok": False, "code": "command_not_found", "cwd": os.path.abspath(cwd or "."),
+            return {"ok": False, "code": "command_not_found", "cwd": visible,
                     "error": "Command not found: %s" % argv[0]}
         if os.name == "nt":
             candidate = os.path.abspath(candidate)
@@ -309,6 +369,8 @@ async def _arun(ctx, payload):
         elif cancel and runtime is not None and runtime.cancelled(cancel.get("key") or cancel.get("id"), cancel.get("since")):
             killed = "cancelled"
         if killed:
+            if job is not None:
+                job.close()
             try:
                 proc.kill()
             except ProcessLookupError:
@@ -319,6 +381,8 @@ async def _arun(ctx, payload):
             await asyncio.wait_for(proc.wait(), timeout=min(remaining, 0.1))
         except asyncio.TimeoutError:
             pass
+    if job is not None:
+        job.close()
     await streams
 
     out = "".join(buf["out"])
@@ -327,7 +391,7 @@ async def _arun(ctx, payload):
     ok = (code == 0 and killed is None and not io_errors)
     result = {"ok": ok, "code": code, "out": out, "err": err,
               "seconds": round(time.monotonic() - start, 2)}
-    result["cwd"] = os.path.abspath(cwd or ".")
+    result["cwd"] = visible
     if dropped["out"] or dropped["err"]:
         # Expose incomplete output so callers can narrow their query.
         result["truncated"] = True
@@ -339,7 +403,6 @@ async def _arun(ctx, payload):
             result["job_limits"] = limits
         if candidate is not None:
             result["path_lookup"] = candidate
-            result["cwd"] = os.path.abspath(cwd or ".")
         cap = int(ctx.api.call("config.get", {"key": "exec.error_chars"},
                                caller=None).get("value") or 0)
         reason = (err or out or "Process exited with code %s" % code).strip()
@@ -355,8 +418,6 @@ async def _arun(ctx, payload):
                               "This exit status does not establish whether a script exists.")
             if Path(candidate or "").stem.lower() in {"python", "python3"}:
                 result["hint"] += f" The Python interpreter running Hive is {sys.executable}."
-    if job is not None:
-        job.close()
     return result
 
 

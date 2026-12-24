@@ -8,6 +8,8 @@ console:
 - projects-rename
 - projects-set-root
 - ticket-close
+- ticket-compare
+- ticket-fork
 - ticket-create
 - ticket-delete
 - ticket-download

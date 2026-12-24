@@ -21,18 +21,30 @@ class VectorIndex:
         self.identity = json.dumps([1, collection, identity, dimensions], separators=(",", ":"))
         self.path = root / collection / (sha256(self.identity.encode()).hexdigest() + ".sqlite3")
         self.transient = identity is None
+        self.private = False
+
+    def detached(self):
+        self.private = True
+        return self
 
     def __enter__(self):
         import sqlite_vec
-        if not self.transient:
+        in_memory = self.transient or self.private
+        if not in_memory:
             self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.db = sqlite3.connect(":memory:" if self.transient else self.path, timeout=30)
+        self.db = sqlite3.connect(":memory:" if in_memory else self.path, timeout=30)
         try:
             self.db.enable_load_extension(True)
             try:
                 sqlite_vec.load(self.db)
             finally:
                 self.db.enable_load_extension(False)
+            if self.private and not self.transient and self.path.is_file():
+                source = sqlite3.connect(self.path.absolute().as_uri() + "?mode=ro", uri=True)
+                try:
+                    source.backup(self.db)
+                finally:
+                    source.close()
             self.db.execute("PRAGMA mmap_size=268435456")
             if not self.db.execute("PRAGMA user_version").fetchone()[0]:
                 self._create()
@@ -163,6 +175,10 @@ class VectorIndex:
             args.append(view)
         if view == "exchange":
             where.append("exchange_ok=1")
+        if "exclude_assignment" in filters:
+            where.append("(owner<>? OR side<>'input' OR json_extract(origin,'$.origin') "
+                         "NOT IN ('user_input','todo_assignment','input'))")
+            args.append(filters["exclude_assignment"])
         if "before" in filters:
             where.append("owner<?")
             args.append(filters["before"])

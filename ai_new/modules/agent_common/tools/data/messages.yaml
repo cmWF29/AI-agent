@@ -3,8 +3,8 @@ tool_missing: 'Unknown tool: {name}'
 unexpected_deferred: 'The tool returned an undeclared demand. No nested demand ran.'
 missing_exit: 'The process handler did not return an integer exit status.'
 argv_required: Supply a nonempty argv array starting with the executable.
+invalid_url: 'Supply one url starting with http:// or https:// and a host. Encode spaces in the URL. Nothing was fetched.'
 argv_must_be_list: Supply argv as an array of strings such as ["git","status"]. A command string is invalid.
-cwd_outside: 'Working directory outside the allowed project or ticket scope: {path}. Omit cwd for the project
-  root.'
+cwd_outside: 'Working directory outside the allowed project or ticket scope: {path}. Omit cwd to use the default working directory shown by exec.'
 workspace_unavailable: 'Project workspace unavailable. Execution outside the isolated directory was refused:
   {error}'

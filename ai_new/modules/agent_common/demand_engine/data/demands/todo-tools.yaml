@@ -14,7 +14,43 @@ input:
 what:
   claim: Apply project exclusions and each executor's session eligibility before recall.
   promise: >-
-    Index active tool routes and Checklist overviews using the configured embedding model. Rank by assignment and model output only. Tool return bodies never supply automatic queries. Neither a match nor a score executes an operation. Keep ticket memories out of the shared seeds.
+    A reader may declare returns.cursor as offset or start. Only a successful, advancing
+    next_offset or next_start in its structured result can bind next_page() in that same Todo.
+    The previous call supplies the source and remaining arguments. Exclude keyword searches,
+    failed reads, terminal pages, stale signatures and name collisions. The optional call is
+    bound to the latest local cursor-capable reader receipt at decision time. Unrelated
+    operations, including failures, do not clear a cursor. A newer call to any cursor-capable
+    reader supersedes it even if that call fails or ends the sequence. Never look past an
+    unclassified historical receipt. Show the receipt and position on the original reader
+    for the current decision. A position does not guarantee unchanged content. Keep direct reads.
+    Never extract instructions from result text or change a model-selected argument.
+    Index active tool routes and each Checklist's label path and first overview line using the
+    configured embedding model. Later overview lines carry the optional Note, outside the index.
+    Use the assignment and model output for automatic discovery. A failed call or repeated
+    receipt can also retrieve methods by event and tool name. Never embed a tool return body
+    as an automatic query. Neither a match nor a score executes an operation. Keep ticket
+    memories out of the shared seeds.
+    Identify shared or branch-private Checklist writes in the tool description. New and
+    revised entries participate in the next lookup. Only the model chooses the method,
+    label path, applicability and operation. Do not infer a lesson from a tool status.
+    Use the same direct_tools list for the catalog summary and the model request. Expose
+    execution and command management together if eligible, independently of the top three.
+    Rank every eligible tool, including direct tools. A direct match still has one callable
+    definition. Describe program and URL access through exec with its actual argv syntax.
+    Program availability, connectivity and retrieved contents require runtime evidence.
+    Bind tool_labels to the recorded automatic search and explicit search receipts when eligible.
+    Inspect returns every tool rank with the same candidate fields as lookup. Keep complete
+    definitions, labels and diagnostics available with full=true from the same saved search.
+    A route inspection or a revision conflict shares the same snapshot of the exact tool
+    name and label revision. Include the underlying definition only on explicit full inspection.
+    Return eligible names on an unknown tool. Never guess the intended name or rebind an edit.
+    Display the actual search number. Never represent this binding as a similarity match or
+    infer a label change from execution counts. A command edit conflict returns the same current
+    definition and per-revision activity as show. Do not retry with a substituted revision.
+    For current show/save receipts, derive the invocation from the active command schema.
+    A project command is a callable Hive tool. It installs no host executable.
+    A definition change resets activity. Keep prior routes visible as stale until explicitly
+    rebound or removed. Never index stale labels or apply a previous execution to the new revision.
     Build retrieval text from the declared capability, parameter names and descriptions, permitted
     operations and relevant argument forms plus active label paths. Exclude bound values, fixed command
     arguments, credentials, caller wrappers and the model's system prompt. Only a matching signature
@@ -28,17 +64,63 @@ what:
     Capture exec stdout and stderr for Archive without an implicit character cutoff. Honor explicit stream limits and report dropped characters.
     Return the executable catalog for this ticket. Preserve parameter forms through selection.
     Derive signatures, manuals, accepted wire shapes and usage errors from those same declarations.
+    Explicit tool search covers both eligible catalog entries and active system controls.
+    An exact name wins without embedding, including publish when exec is available.
+    Capability search ranks both sets. Do not add direct controls to automatic suggestions
+    or make an unavailable operation callable. Keep Checklist searches separate.
+    Show the same winning label when present in automatic and explicit tool matches.
+    If a manual query uses an exact active label instead of a tool name, list all matching
+    eligible names. Do not open a manual or invoke a tool on the caller's behalf.
+    For a manual, accept a tool name or its exact name followed by a variant. Limit
+    that synopsis and option list to the selected form. Never execute a lookup.
+    Let a tool describe its own failure environment through returns.failure. Preserve the
+    original diagnostic and any partial effects. Give specific interruption, host and conflict
+    guidance precedence. Never infer a retry or rewrite arguments from the diagnostic text.
+    Checklist.open distinguishes paths from IDs. Resolve a real label first. If an unknown
+    single label exactly matches a current ID, and neither an ID nor a revision was
+    supplied, keep the failure and show the exact open call. Do not resolve that ID,
+    substitute any argument or list unrelated branches. Preserve navigation for other misses.
+    Describe Checklist writes as changes to a method library. The path names categories.
+    Opening a method exposes its steps. Saving one neither executes the steps nor creates
+    a workspace file or a delivery. State how to distinguish creation from revision and
+    what a save receipt confirms. Keep publication and file operations independent.
     A saved search reports how many positions exist and how many are displayed.
     Reserve current system operations and registered tools. A retired name alone must not
     hide a project tool or prevent it from being required before completion.
     Save fixed arguments once in the project definition. Show retrieves that definition.
+    A save or show receipt exposes the exact returned revision in subsequent decisions
+    where the receipt is visible and the command remains eligible. Keep this reference
+    separate from search ranks. Dispatch from the offered schema of the issuing round
+    and recheck current availability and revision, without repeating semantic selection.
     Saved commands share exec working directories, stream limits and timeout.
-    Advertise only the command's purpose and variable parameters. Keep a revision reference
+    Treat . and ./ as the default workspace even on the first command in a new ticket.
+    Never create arbitrary caller-supplied subdirectories.
+    Resolve the default working directory before execution and expose the process-visible
+    path with exec. Publish uses this same base. Keep machine paths outside the ranking corpus.
+    Propagate each process binding to its receipt. Offer the management tool with the
+    saved command and keep it reachable after its receipt even when the next ranking
+    changes. Respect project exclusions in both the call list and failure guidance.
+    Quote the saved description as an author's statement, separate from the current
+    directory and recorded execution outcomes. A description cannot establish the
+    existence of a file. Preserve the original text and its retrieval representation.
+    On each real dispatch, count the returned status and code for that project, name and
+    current definition revision. Share these counters across tickets, never arguments, paths,
+    stdout, stderr or ticket identities. Show compact counts and the latest result with the
+    advertised command, including zero observations. Show the code histogram with the definition.
+    Labels and identical saves preserve observations. Replacement and removal retire them.
+    Late results cannot update a different definition. Replay, selection and rejected stale
+    bindings do not count. A recording failure must not change the execution receipt.
+    Keep outcomes out of similarity scores, signature hashes, command bindings and eligibility.
+    On failure identify the exact show call. Let the model decide whether to use, inspect,
+    change or remove a command. Require a nonempty argument vector for a save and an inspected
+    revision for replacement. No caller may infer task completion from an exit code.
+    Keep a revision reference
     for dispatch and reject any definition changed after selection. A save never runs a command.
     Return the name and revision to the model without echoing fixed arguments.
     Recheck availability when the model selects a tool. Keep a saved command's
-    routes with that revision. Removing or replacing it retires its routes in
-    the same write. Editing labels alone leaves its executable arguments intact.
+    routes with that revision. Removal deletes the routes in the same write.
+    Replacement leaves them inactive pending explicit review. Editing labels alone
+    leaves the executable arguments intact.
 how:
   do:
   - call: tools.pick

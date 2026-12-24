@@ -491,3 +491,51 @@ main>header{padding:4px 9px;gap:4px;height:57px}
 #filePaging{gap:4px;flex-wrap:wrap}
 #filePaging button,#fileSearch button{font-size:13px;min-height:38px;padding-inline:9px;background:var(--wash)}
 #contents mark{background:#ffedaa;color:#31240e}
+#trace .compareOpen{padding:6px 11px;margin:0 0 9px;background:var(--wash);border:1px solid var(--line);font-size:13px}
+#trace .compareOpen:hover{background:var(--hover)}
+#compare{width:min(1000px,96%);max-height:94dvh;color:inherit;overscroll-behavior:contain}
+#compare h1{flex:1}
+#compareSource{font-size:13px;margin:3px 0 12px}
+#compare .comparePicker{margin-top:15px;flex-wrap:wrap}
+#promptField,#pairCount{border:1px solid #ccc;border-radius:8px;height:36px;padding:0 10px}
+#promptField{flex:1;max-width:min(100%,460px)}
+#editCount{font-size:13px;color:var(--sub);margin-left:auto}
+.comparison{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+#compare .comparison label{display:block;font-size:13px;font-weight:600;padding-bottom:0}
+#compare textarea{display:block;width:100%;height:clamp(126px,20dvh,250px);margin-top:6px;padding:13px;resize:vertical;border:1px solid #adadab;border-radius:10px;font-size:14px;line-height:1.55;font-weight:400;overflow-wrap:anywhere}
+#compare textarea[readonly]{background:var(--wash);border-color:var(--line)}
+#compare .comparison label+label{color:var(--green)}
+#compare textarea:not([readonly]){color:#202121;border-color:#7fb9a5}
+#compare .compareRun{flex-wrap:wrap;margin:6px 0 1px;justify-content:flex-end}
+#compare .compareRun label{padding:6px 0;font-size:13px}
+#pairCount{width:78px}
+#compareStatus{white-space:pre-line;color:inherit;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#compare details{border:1px solid var(--line);border-radius:8px;margin:6px 0;min-width:0}
+#compare summary{padding:8px 11px;border-radius:8px;font-size:13px;overflow-wrap:anywhere}
+#compare details[open]>summary{background:var(--wash)}
+#compare summary small{margin-left:9px}
+#compare dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:5px 14px;padding:9px 11px;margin:0;font-size:13px;overflow-wrap:anywhere}
+#compare dt{color:var(--sub);max-width:95px}
+#compare dd{margin:0;white-space:pre-wrap;max-height:35dvh;overflow:auto}
+#compare .value{font:13px/1.55 ui-monospace,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;padding:11px}
+#compare details[open]>details{margin:8px}
+#compareResults section{border-top:1px solid var(--line);padding-top:9px;margin-top:12px}
+#compareResults .comparison>div{overflow-wrap:anywhere}
+#compareResults strong{display:block;margin-top:3px}
+#compareResults .sampleError{color:var(--red)}
+@media(max-width:650px){
+ #compare{padding:14px;width:97%;max-width:97%;max-height:97dvh}
+ #compare h1{font-size:16px}
+ #compare .comparison{grid-template-columns:minmax(0,1fr);gap:3px}
+ #compare textarea{font-size:16px;height:16dvh}
+ #compare #promptField{flex-basis:100%;max-width:100%;font-size:16px}
+ #compare #pairCount{font-size:16px}
+}
+
+#compareModes{margin:12px 0;justify-content:flex-start}
+#compareModes [aria-pressed=true]{background:var(--wash);color:var(--green);font-weight:600}
+#forkPanel p{font-size:13px;line-height:1.5}
+#forkCount{width:70px;border:1px solid var(--line);border-radius:8px;padding:8px;font-size:16px}
+#forkResults section{min-width:0;overflow-wrap:anywhere}
+#forkResults h2{font-size:14px;margin:20px 0 8px}
+#forkResults .sampleError{color:var(--red)}

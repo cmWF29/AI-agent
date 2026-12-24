@@ -29,18 +29,44 @@ what:
     from content, reject the entire submission through the parser error path. Preserve the
     response and accounting. Never match a suffix within text, inspect thinking, or infer a call
     from prose. Profiles without a declared boundary retain their normal behavior.
-    Budget messages and native tool definitions locally. Use a model-specific vocabulary when available
-    or report an estimate. Do not send an inference request to measure input size.
+    Budget messages and native tool definitions locally. Include the native call objects and
+    receipt identifiers even when a message has no text. Use a model-specific vocabulary when available
+    or report an estimate. A profile can explicitly select a proxy vocabulary. Count the raw
+    message bodies and compact tool definitions with framing. Report the estimator and fall back
+    to the character estimate if the vocabulary is unavailable. Do not fetch it at inference time.
+    Do not send an inference request to measure input size.
     Offer native functions with argument schemas on normal requests. Keep the thinking channel.
+    Transport the current Todo's completed assistant calls and matching tool results in order.
+    Send argument objects to Ollama and tool names on its result messages. Use JSON strings
+    for Chat Completions arguments and paired tool_use and tool_result blocks for Messages.
     After a malformed native decision or bare tool-shaped JSON, send the rejection back to
     the same frame. On a schema_retry profile, the next decision uses JSON Schema instead
-    of native functions for that request only. The model selects calls or a literal reply.
+    of native functions. During this correction, send earlier calls and receipts in order
+    as labelled data without native call or tool message fields. Preserve earlier arguments,
+    assistant text and receipts within the window and keep their sources distinct from the
+    current assignment. Do not index the call wrappers as new input.
+    The model selects calls or a literal reply. If the corrected response
+    itself fails format validation, keep the correction channel for the next attempt. Preserve
+    the identical-rejection stop and restore native calls after a valid correction.
+    A completed native batch can arrive instead of formatted text even with response_format set.
+    Normalize the calls, then enforce the full correction schema locally for either channel.
+    Journal a native fallback. Reject concurrent nonblank content on that retry.
+    Only decode stringified containers in declared object or array positions. For declared
+    label path fields accept one nonblank string as one literal label. Never split labels,
+    coerce other arrays, or treat malformed JSON containers as labels. Record each conversion.
+    Show the required item type for an invalid array. Accept JSON and
+    its single-quoted string variant without evaluating expressions, inventing missing delimiters,
+    merging adjacent literals or changing string arguments. Preserve raw calls in the record.
+    Empty completed replies and standalone tool envelopes in the text channel request correction.
+    Never run a text example. A deliberate literal reply remains available through the reply field.
     Use the same offered operations and validators. Never run rejected text or select between
     conflicting inputs. Journal both attempts and restore native calls after the correction.
+    For duplicated Todo fields keep identical strings inside input only. Name conflicting
+    fields and reject the entire batch before dispatch. Preserve the original submission.
     Reject incomplete batches before effects. Preserve model thinking settings and never execute reasoning text.
     Require the original offered schema and runtime checks before dispatch. Journal the original
     response and each repair. Never guess an argument, recipient or tool name.
-  forbidden: [Adding conversation history, prefilling a final answer, treating thinking as a decision, interpreting a failed response as a decision, silently dropping native calls]
+  forbidden: [Importing other frames or previous conversations, prefilling a final answer, treating thinking as a decision, interpreting a failed response as a decision, silently dropping native calls]
   errors: [Preserve provider failures for the journal. An interrupted call has no tool effects.]
 how:
   do:

@@ -1,9 +1,33 @@
 """Process output and timeout."""
+import hashlib
+import os
+from pathlib import Path
 import sys
+import unittest
+from unittest.mock import patch
 from _public_contract import PublicApiCase
 
 
 class TestExecRunnerTest(PublicApiCase):
+    @unittest.skipUnless(os.name == "nt", "Windows checkpoint execution")
+    def test_checkpoint_uses_only_verified_runtime_for_configured_names(self):
+        program = Path(os.environ["SystemRoot"]) / "System32/cmd.exe"
+        runtime = dict(path=str(program), sha256=hashlib.sha256(program.read_bytes()).hexdigest(),
+                       commands=["hivecmd"])
+        work = self.ctx.storage.fork_workspace("test")
+        self.addCleanup(work.close)
+        args = dict(argv=["HiveCmd.exe", "/d", "/c", "echo sample>sample.txt"])
+        with work.activate(), patch.dict(self.ctx.cfg["exec"], windows_checkpoint_runtime=runtime):
+            result = self.call("exec.run", args)
+            self.assertTrue(result["ok"], result)
+            self.assertEqual((work.root / "sample.txt").read_text().strip(), "sample")
+            self.assertFalse((work.root / "hivecmd.exe").exists())
+            runtime.update(sha256="0" * 64, commands=["cmd"])
+            invalid = dict(argv=["cmd", "/d", "/c", "echo invalid>unexpected.txt"])
+            denied = self.call("exec.run", invalid)
+            self.assertFalse(denied["ok"])
+            self.assertFalse((work.root / "unexpected.txt").exists())
+
     def test_handler_declares_process_status_and_keeps_diagnostics(self):
         fields = dict(ok=True, out="partial", err="diagnostic", code=200, seconds=0.1)
 

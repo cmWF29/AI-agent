@@ -12,6 +12,9 @@ from .private import _runner
 
 async def _route_run(ctx, payload):
     """Use async subprocesses so the event loop can run other tasks while waiting without occupying a thread."""
+    root = ctx.storage.checkpoint_root()
+    if root:
+        payload = dict(payload, cwd=payload.get("cwd") or root, sandbox=dict(engine="checkpoint", root=root))
     return await _runner._arun(ctx, payload)
 
 

@@ -5,14 +5,14 @@ exec:
     truncated: "Process output was cut before archiving. dropped_chars counts lost text per stream."
     host: "The command did not start. Check the path. Omit cwd for the project workspace."
     interrupted: "The process was interrupted. Partial effects are possible."
-  desc: Run a program or interpreter in the workspace. Captures exit status, stdout and stderr.
+  desc: Run a program or script in the workspace. Installed clients can access the web if the host permits it. Returns exit status, stdout and stderr.
   params:
   - name: argv
     minItems: 1
     type: list
     items:
       type: string
-    desc: 'Executable first, then one string per argument. Separate >, | and && arguments are literal. For shell syntax, pass the script as one argument to an installed shell, e.g. ["sh", "-c", "script"].'
+    desc: 'One program per call. Executable first, then one string per argument. For a public URL with curl, use ["curl","-fsSL","--","<URL>"] with the actual URL. Separate >, | and && arguments are literal. For pipelines, run a script through an installed shell.'
     required: true
   - name: cwd
     type: string
@@ -26,11 +26,26 @@ exec:
     type: number
     desc: Timeout in seconds. Defaults to 300.
     required: false
+fetch_url:
+  process: true
+  desc: Fetch one web page or document from an HTTP or HTTPS link using curl on this host. Returns the response body as text.
+  params:
+  - name: url
+    type: string
+    required: true
+    minLength: 1
+    desc: One complete URL including the scheme and any query string.
+  returns:
+    summary: "out is the remote response body, not rendered browser content. code is curl's exit status. err reports connection and HTTP failures."
+    truncated: "The response was truncated before archiving. dropped_chars counts missing characters."
+    host: "The fetch did not start. Check the workspace and curl availability on this host."
+    interrupted: "The transfer was interrupted. The body may be incomplete."
 project_tool:
   returns:
-    summary: "Saving runs nothing. Use show for fixed arguments or means to find a command by name."
-    conflict: "Revision changed. show returns the current revision."
-  desc: Save reusable exec commands for this project. List names or show a definition and revision. No command runs here.
+    summary: "Save registers a Hive tool, not a system executable. Show returns fixed arguments, revision and recorded codes. Neither operation runs the tool."
+    conflict: "No definition changed."
+    save: "The receipt identifies a stored Hive tool. Its name is callable directly when offered. It is not an executable installed for exec."
+  desc: Register, inspect or remove a reusable Hive tool backed by an executable. Save defines the tool for future calls by name across project tickets. It never runs it. Label edits use tool_labels.
   params:
   - name: action
     type: string
@@ -54,15 +69,17 @@ project_tool:
         - revision
   - name: name
     type: string
+    pattern: '^[A-Za-z0-9_-]{1,64}$'
     desc: 1-64 ASCII letters, digits, hyphens or underscores. Choose an unused name for a new command.
   - name: description
     type: string
-    desc: For save, explain its use and any arguments to append.
+    desc: Describe what the command does when run, its inputs and where its output goes.
   - name: argv
     type: list
+    minItems: 1
     items:
       type: string
-    desc: For save, use the same argv as exec. Include any interpreter and its fixed arguments.
+    desc: "Fixed command prefix as for exec: [executable, ...fixed arguments]. Use an actual program available on this host. Each later call appends its own argv. Exclude example inputs."
   - name: revision
     type: string
     desc: Current revision from show to replace or remove a definition.

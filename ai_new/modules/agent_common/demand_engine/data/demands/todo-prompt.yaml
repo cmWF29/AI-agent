@@ -12,13 +12,25 @@ input:
 what:
   claim: Each decision sees the current frame, available operations and applicable guidance.
   promise: >-
-    A child assignment requires goal, context, constraints and expected_output as nonblank strings. Preserve them in order across dispatch and replay. Never infer missing values. Done remains text. Each child may deliver its own return to the user independently.
+    A child assignment requires goal, context, constraints and expected_output as nonblank strings. Explain each field in the native tool definition before the first call.
+    The same field help explains how to express no
+    additional limits before dispatch and after rejection. Preserve fields in order across
+    dispatch and replay. Never infer missing values. Done remains text. Each child may deliver its own return to the user independently.
     State the context and return boundaries of sibling and nested Todos. The model determines the work,
     delegation, retries and completion. Neither tool status nor a file publication determines task success.
     Report branch receipt counts, and confirmed publish calls when publication is available. Distinguish newly received failures from
     earlier ones, including evidence returned by children. Keep optional copying instructions on the parameter.
+    Start with the system message and this frame's input. Replay accepted calls as assistant
+    messages and their complete observations as tool messages linked by call ID. Preserve
+    output order, batch boundaries, public accompanying text, accepted arguments and errors.
+    Keep every occurrence of a repeated call and its full result while the input fits.
+    The compact header threshold only controls archival. Never re-index a header as evidence.
+    A child receives its own assignment and explicitly selected sibling replies. Its caller
+    receives the returned reply and evidence under the originating Todo call.
+    Never reconstruct a child's private sequence as the caller's own operations.
     Expose available native functions directly. Ordinary text and fenced examples remain replies.
-    A bare operation envelope needs a fresh decision. Explain the schema only on that retry. Todo only delegates.
+    A bare operation envelope, including an isolated tool_call tag or an offered function with
+    named arguments, needs a fresh decision. Explain the schema only on that retry. Todo only delegates.
     Direct calls and sibling assignments execute serially in response order. Only an explicit child return
     with deliver=true also publishes the child's text. Tool calls take precedence over accompanying prose.
     Keep the original assignment and order receipts and completed batches by practice.
@@ -27,18 +39,40 @@ what:
     After a confirmed publication keep the reader available for inspection. Do not claim completeness
     or relevance from an attachment count, a byte size, a saved file or a model's reply.
     Disclose calls from the available tool definitions. Each tool owns its receipt descriptions.
-    Keep working methods in editable Checklists. Give a child its assignment and explicitly selected sibling replies. When a batch returns, restore the caller's goal last.
-    publish copies one workspace file to the current ticket. Use the same relative path for
-    the source and delivery. Bind the project and ticket internally. Keep host paths private.
+    Surface an available page cursor and exact repeated receipt content beside the task.
+    Compare by tool, status and archived content digest. This says nothing about the effects,
+    task completion or the merit of repeating an action. Keep these notices out of Memory
+    and retrieval queries. Keep repeated calls and their original results in the archive.
+    Measure the final messages including call arguments before admission. Under window pressure
+    retire older actions in order. A reference replaces an entire call and result together.
+    Preserve receipt IDs and Archive locations. Never send orphaned calls or results.
+    Keep the response contract, argument meanings, available actions and observed state in the
+    prompt and tool definitions. Keep working methods in editable Checklists. Separate retrieval
+    cues from short, optional experience in the overview, with detailed questions in the tree.
+    Cover capability probes, assumptions in handoffs, document coverage, repeated reads, writing,
+    inspecting and delivering files without choosing a workflow or inferring success.
+    Give a child its assignment and explicitly selected sibling replies. When a batch returns,
+    keep the caller's assignment visible. Under pressure archive earlier history and child
+    receipts before the latest assignment and reply. Preserve the paired Todo call and return
+    whenever they fit. Archive the active request last when it cannot fit on its own.
+    For missing or invalid arguments, return the affected field description from
+    the same offered schema unless a declared diagnostic provides more specific guidance.
+    For unknown top-level arguments, identify other offered forms declaring those exact
+    fields. Never select or execute an alternative, infer intent or consult an excluded tool.
+    publish(path) copies a workspace file under that relative name. publish(path, text) writes
+    literal text directly to Ticket Files. publish(path, lines) joins strings with LF before the same
+    write. Never interpret backslash sequences a second time. Bind the project and ticket internally.
     Tools and optional Checklist Notes share the active user or parent assignment and model-authored
     output in this frame. Include assigned work, admitted replies, operation names and their argument
     values. Exclude tool return data, errors, suggested capabilities, copied receipt suffixes,
     generated headings, pointers and diagnostics by provenance, regardless of size or wording.
     A model may explicitly put observed information into a new assignment or call.
     For new failed receipts, also search Checklist overviews by the failure event and distinct
-    tool names. Exclude result bodies, errors and arguments from this event query. Keep each
-    query's leading match. Fill up to three distinct methods by best similarity per method.
-    Show the winning source. Run both searches together, sharing cold index work. A secondary
+    tool names. For a newly observed duplicate receipt search by the repeat event and tool names.
+    Identical content alone does not imply failure or forbid a retry. Exclude receipt text, errors,
+    arguments and digests from event queries. Keep each query's leading match. Fill up to three
+    distinct methods by best similarity per method.
+    Show the winning source. Run the searches together, sharing cold index work. A secondary
     search failure must not discard primary matches. Do not pin a method or schedule a retry.
     Keep revisions and label paths in replay. Present each overview once with its invocation ID.
     Record the authored length before appending a receipt to a child reply. Preserve that boundary
@@ -59,10 +93,17 @@ what:
     When an Archive result leaves the window, link back to its original source, not a copy of
     the reading operation. Keep the latest readable page visible before older receipts.
     Only the model decides whether to use a method, issue another Todo or return.
+    Plain text ends the current task without creating or publishing files. Fenced code is displayed.
     A reply records what the model said. Only tool receipts carry operation status.
+    At request start save the ticket file listing for private replay. Show only the count
+    until the model requests a list. Keep file contents out of the snapshot.
     Keep usage, manual links and receipt explanations outside the searchable evidence.
     A process exit status describes a launched process, not a rejected tool signature.
     A return is a new decision with new material. A format retry does not start another Note search.
+    Match missing or blank argument paths to guidance in prompts.yaml. Keep the field
+    name and the original rejection. Explain how to state that a Todo has no additional
+    constraints and how to open a whole Checklist when a step index is missing.
+    Never fill in the model's answer or turn a rejection into a call.
     On structural rejection, identify the invalid field, the operation and its submitted arguments
     or an exact Archive reference. If a quoted array or object fails to decode, report its path,
     expected JSON type and parser diagnostic. Never guess the contents of malformed arguments.
@@ -73,25 +114,55 @@ what:
     target. Archive oversized parts with their original offsets, leaving short diagnostics visible.
     A saved search and a declared result reader remain usable with the receipt at each return,
     independently of the three suggestions, within the current ticket catalog.
-    Keep transcript filters and receipt IDs visible. Show each recorded utterance once by speaker
-    and turn, after model interpretations. Mark the current request and retain raw receipts in Archive.
+    Keep transcript filters, receipt IDs and speaker provenance for each returned page.
+    Mark the current request and retain raw receipts in Archive.
     Distinguish the active input, previously issued assignments, child outputs, quoted messages
     and tool observations by their recorded provenance. No message has a machine-assigned verdict.
-    Index the visible text of receipts at both child and parent decisions. Preserve the original
-    speaker, turn and source practice when recalling a quoted passage. Exclude presentation labels
-    and archived placeholders from the index.
+    Index a user message or Todo input once per assignment. A resumed frame or retry does
+    not create another occurrence. Keep independent messages and calls even with identical text.
+    Index newly visible operation receipts at child and parent returns. Preserve failed lookups
+    and submitted calls. Exclude successful Memory, transcript, Archive and context reads,
+    quoted records, presentation labels and archived placeholders from new evidence.
+    Keep the complete messages, speakers, tool receipts and offsets in Archive and replay.
+    Automatic and explicit Memory search only earlier decisions. Exclude the active assignment
+    across continuations from counts, exact matches and ranking, including in checkpoint forks.
+    Apply stricter caller cutoffs. Keep earlier independent turns searchable regardless of wording.
+    When a recalled output was rejected, return the recorded submission error alongside the
+    original passage in automatic quotes, Memory results and saved search pages. Distinguish
+    rejection of the whole submission from an operation failure. Do not assign the cause to
+    each call. Keep diagnostics outside embedding text, passage offsets and similarity scores.
+    Identify a provider parse failure without reproducing its raw stream in recalled text.
     Rank each matching Memory passage independently, including multiple passages from the same
     practice and side. Return up to three immediately. Keep all later ranks readable by search ID.
     Separate literal matches from similar prior user inputs drawn from the ticket Memory ranking.
     Keep score, speaker and source practice visible. No change to the saved ordering or paging of either search.
     On a new follow-up show the count and up to three similar prior turn IDs. A child ranks
     prior turns from its own assignment, without inheriting the parent's query, index or text.
-    Only a chosen operation reads messages into model context. A retry or return keeps the
-    current frame's selection without searching again.
+    Keep the prior conversation index independent of automatic practice Memory. On every
+    decision, including retries, nested Todos and returns, search earlier ticket practices
+    from the current assignment and authored actions. Never use receipt bodies as queries.
+    For automatic Tools, Notes and Memory, give the original assignment and the complete
+    evolving query one unit vector each when distinct. Use the normalized sum and record
+    the length of the assignment prefix. Use the complete query alone for an absent or
+    identical assignment or cancelling vectors. Keep explicit searches and event queries literal.
+    Show up to three distinct original passages with source, practice and similarity.
+    Skip exact text already visible and call arguments already replayed in this frame.
+    Keep the receipts and prior independent calls searchable. Keep these quotes outside instructions and out of the
+    index. Drop optional quotes before displacing a task or result. Record actual inclusion,
+    no history, no query, unavailable retrieval and insufficient space separately.
+    Offer the editable reflection Checklist after practice alongside normal matches.
+    Compare expectation with observation and ask what decision would transfer to a different
+    task. Separate the experience of doing the work from the product of that work.
+    Show when to use a method and what to try in the Note. Keep the detailed procedure in
+    the Checklist. The model decides whether to apply, save or revise a method. Do not
+    infer relevance from a filename, impose a write quota or require a reflection report.
     Bind indexed reads to the issuing decision's stored turn IDs and the speaker selected by the model.
     Identify Archive reads of a user entry by its conversation turn and distinguish the current entry
     from prior entries. Return a callable reference to earlier indexed turns without executing it.
-    Only append_full_output requests a verbatim receipt copy. Keep citations in the model's own text.
+    Only append_full_output requests a receipt copy. Copy captured stdout from successful
+    process receipts, including saved commands. Preserve the recorded body for failures
+    and all other tools. Read the binding at execution time, even if the command was
+    renamed or removed. Keep citations in the model's own text.
     Match by label path and first overview line. Show the whole overview without injecting method steps.
   inputs: [Current frame facts, prompt text from agent/todos/prompts.yaml, literal substitution values]
   forbidden: [Executing a match, interpolating inserted data twice, inventing a prior turn, forcing a review after Done]
@@ -138,6 +209,10 @@ how:
     do:
     - append: selected
       value: {section: state, key: root, template: {get: input.text.state.root}}
+  - when: {get: input.facts.reflection}
+    do:
+    - append: selected
+      value: {section: state, key: reflection, template: {get: input.text.state.reflection}}
   - when: {get: input.facts.child}
     do:
     - append: selected

@@ -1,0 +1,53 @@
+id: ticket-compare
+title: Sample one recorded turn with optional text edits
+tags: [ticket, llm]
+enabled: true
+callable: true
+inherit: [platform-contract]
+input:
+  id: str
+  number: int
+  exchange: int
+  edits: PromptEdit[]
+what:
+  claim: Compare the recorded decision with fresh predictions from the same PC model.
+  promise: >-
+    Resolve the selected ticket and round through replay. Apply text edits to a fresh
+    copy of that request only. Preserve the recorded input order, retrieval results,
+    tools, argument contracts, thinking mode and sampling settings. Use the configured
+    PC endpoint only. Reject a changed model or request contract before sending.
+    Run exactly one inference per sample. Display the reply or proposed calls, validation
+    and repairs. Never dispatch a call, retry, append to a ticket, change its checkpoint,
+    write memory or install edits. Both sides start from the same recording.
+    Edit either side independently, so a shared change such as a different page can stay
+    fixed while one Note varies. Highlight changed fields. Reset both sides to the recording.
+    Alternate A and B across pairs, keep the recorded output separate, and allow stopping
+    before the next sample.
+  errors: [Report missing recordings and incompatible profiles without a fallback.]
+how:
+  do:
+  - call: todos.replay
+    with:
+      id: {get: input.id}
+      number: {get: input.number}
+      pair: true
+    as: saved
+  - call: store.read
+    with: {module: agent/todos, path: prompts.yaml, required: true}
+    as: prompts
+  - call: store.read
+    with: {module: agent/todos, path: execution.yaml, required: true}
+    as: execution
+  - call: todos.compare
+    with:
+      wire: {get: saved.detail.wire}
+      exchange: {get: input.exchange}
+      edits: {get: input.edits}
+      prompts: {get: prompts.value}
+      execution: {get: execution.value}
+  expect:
+    given:
+      input: {id: T-1, number: 1, exchange: 0, edits: []}
+    calls: [todos.replay, store.read, store.read, todos.compare]
+    payload:
+      todos.replay: {id: T-1, number: 1, pair: true}

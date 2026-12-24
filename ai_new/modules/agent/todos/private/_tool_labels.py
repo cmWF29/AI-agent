@@ -118,6 +118,12 @@ def coverage(ctx, catalog, stored):
     return report
 
 
+def ranked_entries(rows):
+    fields = ("candidate", "rank", "vector_rank", "cosine", "number", "tool", "exact", "path", "revision",
+              "overview", "checklist_id", "request", "status", "task", "matched_label", "matched_centroid", "query_source")
+    return [{k: hit[k] for k in fields if k in hit} for hit in rows]
+
+
 def record_search(ctx, session, trace, number, invocation):
     if type(number) is not int or number < 1 or f"search/{number}" in session["sources"]:
         raise ValueError(contract.text("search_guidance", "invalid_id"))
@@ -126,13 +132,11 @@ def record_search(ctx, session, trace, number, invocation):
     key = "search/" + str(number)
     session["sources"][key] = window.archive(ctx, window.call(ctx, "codec.json_encode", value=trace)["text"])
     session["search_source"] = key
-    fields = ("candidate", "rank", "vector_rank", "cosine", "number", "tool", "exact", "path", "revision", "overview", "checklist_id",
-              "request", "status", "task", "matched_label", "matched_centroid", "query_source")
     ranking = trace["ranking"]
     shown = ranking if trace["collection"] == "routes" else ranking[:3]
     info = dict(search=number, collection=trace["collection"], population=trace["population"],
                 method=trace["method"], ranked=len(ranking), more_ranked=len(ranking) > len(shown),
-                matches=[{k: hit[k] for k in fields if k in hit} for hit in shown])
+                matches=ranked_entries(shown))
     if trace["collection"] == "practices":
         info["matches"] = [window.candidate(ctx, hit, trace) for hit in shown]
     if shown and trace["collection"] in ("practices", "checklists", "tools"):
@@ -245,11 +249,21 @@ def update_command_route(ctx, tool, previous, entry):
         old = result["current"]
 
 
+def route_snapshot(ctx, tool, stored):
+    prior = route(tool, stored)
+    current = active(ctx, [tool], stored).get(tool["name"])
+    return dict(name=tool["name"], revision=revision(ctx, prior), learned=current,
+                stale=prior if current is None else None, signature=signature(ctx, tool),
+                guidance=("No saved routes. Omit revision to add labels for this exact name." if prior is None
+                          else "Use this route revision to replace or remove labels. The tool definition is unchanged."))
+
+
 def update(ctx, old, tool, entry, expected):
     name = tool["name"]
     previous = route(tool, old)
     if expected != revision(ctx, previous):
-        raise ValueError("Missing or stale route revision. Use show and review the saved paths before editing.")
+        return dict(ok=False, code="conflict", error="Route revision mismatch. No labels changed.",
+                    **route_snapshot(ctx, tool, old))
     if "binding" in tool:
         return update_command_route(ctx, tool, previous, entry)
     while True:
@@ -279,6 +293,10 @@ def operate(ctx, args, session=None):
     try:
         if action == "inspect":
             trace = inspect_search(ctx, session, args.get("search"))
+            if trace["collection"] == "tools" and not args.get("full"):
+                return dict(ok=True, search=trace["search"], query=trace.get("query", ""),
+                            collection=trace["collection"], ranking=ranked_entries(trace["ranking"]),
+                            method=trace["method"], digest=trace["digest"])
             keys = ("search", "query", "collection", "ranking", "ranked", "project", "session", "ticket", "digest")
             result = {key: trace.pop(key) for key in keys if key in trace}
             return dict(ok=True, **result, details=trace)
@@ -310,13 +328,15 @@ def operate(ctx, args, session=None):
         if missing:
             raise ValueError("Supply action and the registered tool name.")
         if not isinstance(name, str) or name not in catalog:
-            raise ValueError("Unknown or unavailable name " + str(name) + ". Check the current project catalog.")
+            return dict(ok=False, code="tool_labels", tools=sorted(catalog),
+                        error="Unknown or unavailable name " + str(name) +
+                              ". The name identifies an existing tool. New search terms go in labels or paths.")
         tool = catalog[name]
         if action == "show":
-            prior = route(tool, old)
-            current = active(ctx, [tool], old).get(name)
-            return dict(ok=True, tool=tool, learned=current, stale=prior if current is None else None,
-                        revision=revision(ctx, prior), signature=signature(ctx, tool))
+            snapshot = route_snapshot(ctx, tool, old)
+            if args.get("full"):
+                snapshot["tool"] = tool
+            return dict(ok=True, **snapshot)
         if action == "remove":
             return update(ctx, old, tool, None, args.get("revision"))
         if action != "save":

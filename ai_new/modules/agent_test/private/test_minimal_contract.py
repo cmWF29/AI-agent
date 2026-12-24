@@ -329,6 +329,18 @@ class Decisions(unittest.TestCase):
                         self.assertEqual(schema["properties"][param["name"]]["description"], param["desc"])
         self.assertIn("checklist", checked)
 
+    def test_argument_help_targets_declared_fields(self):
+        prompts, _, _ = fixture()
+        tools = {**load(MODULES / "agent/todos/data/builtins.yaml"),
+                 **{tool["name"]: tool for tool in prompts["controls"]}}
+        for key, hint in prompts["argument_help"].items():
+            name, param, *parts = key.split(".")
+            fields = {p["name"]: p for p in tools[name]["params"]}
+            field = fields[param]
+            for part in parts:
+                field = field["properties"][part]
+            self.assertTrue(hint.strip(), key)
+
     def test_handoff_schema_matches_the_nonblank_requirement(self):
         todo = next(t for t in fixture()[0]["controls"] if t["name"] == "todo")
         schema = tool_schema.signatures([todo])[0]["function"]["parameters"]["properties"]["input"]

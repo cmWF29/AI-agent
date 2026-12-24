@@ -1,5 +1,6 @@
 context:
   returns:
+    cursor: offset
     summary: "Source offsets count characters. Ranks refer to a saved search."
     status: "Usage refers to the last model call."
     list: "Use an items[].source unchanged with action=read."
@@ -62,6 +63,8 @@ tool_labels:
       show:
         required:
         - name
+        optional:
+        - full
       remove:
         required:
         - name
@@ -75,6 +78,8 @@ tool_labels:
       inspect:
         required:
         - search
+        optional:
+        - full
       evaluate:
         required:
         - search
@@ -99,7 +104,10 @@ tool_labels:
         - revision
   - name: search
     type: integer
-    desc: Search number from a result in this ticket.
+    desc: Numeric search ID shown beside the suggestions or in a lookup receipt.
+  - name: full
+    type: boolean
+    desc: Inspect includes recorded descriptions, routes and diagnostics. Show includes the full tool definition.
   - name: candidate
     type: string
     desc: Exact candidate from that search or a filter for reviews.
@@ -117,7 +125,7 @@ tool_labels:
     desc: Current route revision from show. Omit when adding new routes.
   - name: name
     type: string
-    desc: Exact registered tool name for show, save or remove.
+    desc: Existing registered tool name, unchanged. To add a new search term use labels, not name.
   - name: labels
     type: list
     items:
@@ -140,13 +148,16 @@ tool_labels:
     desc: Intent to recall for find.
 checklist:
   returns:
-    summary: "Reading a method executes no steps. {X} stands for the chosen subject."
-    next: "next reads the next step."
+    summary: "This receipt concerns the method library only. No steps ran."
+    save: "This receipt concerns the method library only. A save reports the change, method ID and revision. No callable tool was registered. No steps ran and no file was created or delivered."
+    open: "Reading a method executes no steps. {X} stands for the chosen subject."
+    read: "This is the last step. {X} stands for the chosen subject."
+    next: "next reads the next step. {X} stands for the chosen subject."
     conflict: "Open the current entry for its revision."
   result_reader: checklist
-  desc: Shared by all projects. Edits affect future Notes, including practice.respond. Use English for stored text.
-    Open by checklist_id alone or browse by path. Read one step with its ID, revision and zero-based index.
-    Supply the current revision when editing.
+  desc: Read or teach a reusable way of working. Open a Note by checklist_id for the steps.
+    Save a method in English with path, overview and step. For a new method omit checklist_id and revision. To edit, send both.
+    This changes the method library. It cannot create files, deliver content or execute steps.
   params:
   - name: action
     type: string
@@ -186,7 +197,7 @@ checklist:
     type: list
     items:
       type: string
-    desc: Exact label path. Keep the checklist ID separate.
+    desc: Ordered topic labels from broad to specific. Each array element is one category. This is not a filesystem path or a method ID.
   - name: checklist_id
     type: string
     desc: Method ID for open, read, revision or removal.
@@ -195,7 +206,7 @@ checklist:
     desc: Read one step. Start at 0 for the root. next gives the next function name and arguments, or null at the end.
   - name: revision
     type: string
-    desc: Method revision for read, edit or removal. Optional with open by ID. Only move uses branch_revision.
+    desc: Omit for a new method. Use the exact revision for read, edit or removal. Optional with open by ID. Only move uses branch_revision.
   - name: destination
     type: list
     items:
@@ -203,11 +214,10 @@ checklist:
     desc: New prefix for move.
   - name: overview
     type: string
-    desc: The first line describes when the method helps and is matched with its label path.
-      Optional subsequent lines give guidance in the Note without affecting ranking. Keep steps in step fields.
+    desc: The Note shown to future decisions. First line names the situation to match. On the next line give the action that helps. Only the first line and labels affect ranking.
   - name: step
     type: string
-    desc: The main idea of this method in plain text.
+    desc: Reusable procedure and how to check its effect. Describe how to work across tasks. Keep the current deliverable out of the library.
   - name: tree
     type: list
     items:
@@ -228,4 +238,4 @@ checklist:
     type: list
     items:
       type: string
-    desc: On save, copy these checklist IDs as subtrees of the new tree. Originals stay independent.
+    desc: Optional existing Checklist IDs to copy as subtrees. Tool names and labels are not IDs.
