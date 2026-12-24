@@ -18,7 +18,7 @@ transitions:
   returning: {return: returned, block: blocked}
   blocked: {retry_length: preparing, retry_request: preparing, retry_prepare: preparing}
 
-direct_tools: [exec, project_tool]
+direct_tools: [todo, means, exec]
 
 read_tools:
   ticket_read_doc: List and read files attached or published to this ticket.

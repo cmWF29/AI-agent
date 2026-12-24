@@ -31,7 +31,7 @@ tools:
     ticket: null
     author: teacher
   checklist:
-    signature: c6bdc5fc864df638111e031ce74ec9fc86f0a67d26152b255fd5ef53487572af
+    signature: 251a6c5a218fcf3c48d748078138d258d6ca215d787a61eb8f87863d52b4af47
     labels:
     - checklist
     path: []

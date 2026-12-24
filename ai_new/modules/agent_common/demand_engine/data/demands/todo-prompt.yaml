@@ -12,6 +12,12 @@ input:
 what:
   claim: Each decision sees the current frame, available operations and applicable guidance.
   promise: >-
+    Begin every decision with the five functions of semantic praxis in any order.
+    Memory recovers contextual meanings. Todo plans and orchestrates practice.
+    Means includes an extensible toolset and behavioral and cognitive checklists.
+    Shell (exec) can explore beyond that toolset. Done expresses the outcome.
+    Identify the obligation to respond to the user only in the root frame.
+    Keep these meanings separate from the currently offered calls and their wire protocol.
     A child assignment requires goal, context, constraints and expected_output as nonblank strings. Explain each field in the native tool definition before the first call.
     The same field help explains how to express no
     additional limits before dispatch and after rejection. Preserve fields in order across
@@ -23,14 +29,25 @@ what:
     Start with the system message and this frame's input. Replay accepted calls as assistant
     messages and their complete observations as tool messages linked by call ID. Preserve
     output order, batch boundaries, public accompanying text, accepted arguments and errors.
-    Keep every occurrence of a repeated call and its full result while the input fits.
+    Keep every call, result ID and status. Within one request show identical result bodies
+    for the same tool and status once, at the latest visible receipt. Point older receipts
+    to that ID only when shorter. Recompute references whenever the window changes.
+    Keep each complete result available independently in Archive.
+    Where the complete submitted arguments and receipt travel together, omit the repeated
+    argument preview and archive instructions from the receipt heading. Retain the archive,
+    child evidence, page bindings, errors and per-tool return guidance. Do not repeat a
+    complete tool directory in prose. Keep ranking, linked names and deferred entry points.
     The compact header threshold only controls archival. Never re-index a header as evidence.
     A child receives its own assignment and explicitly selected sibling replies. Its caller
     receives the returned reply and evidence under the originating Todo call.
     Never reconstruct a child's private sequence as the caller's own operations.
     Expose available native functions directly. Ordinary text and fenced examples remain replies.
     A bare operation envelope, including an isolated tool_call tag or an offered function with
-    named arguments, needs a fresh decision. Explain the schema only on that retry. Todo only delegates.
+    named or positional arguments, needs a fresh decision. Recognize bare done calls even when
+    deferred. Never execute a prose envelope. On correction, keep the rejected turn's eligible
+    definitions and disclose eligible tools explicitly named by the rejected call. Do not infer
+    a tool from prose, execute on discovery or bypass a policy restriction. Allow a literal reply.
+    Explain the schema only on that retry. Todo only delegates.
     Direct calls and sibling assignments execute serially in response order. Only an explicit child return
     with deliver=true also publishes the child's text. Tool calls take precedence over accompanying prose.
     Keep the original assignment and order receipts and completed batches by practice.
@@ -147,10 +164,20 @@ what:
     identical assignment or cancelling vectors. Keep explicit searches and event queries literal.
     Show up to three distinct original passages with source, practice and similarity.
     Skip exact text already visible and call arguments already replayed in this frame.
+    This includes an accepted correction envelope whose calls are being replayed.
+    In automatic quotes skip overlapping ranges of the same practice, side and field.
+    Keep disjoint passages eligible and continue down the ranking to fill available slots.
+    Do not change explicit Memory results, Archive or retrieval ranks.
     Keep the receipts and prior independent calls searchable. Keep these quotes outside instructions and out of the
     index. Drop optional quotes before displacing a task or result. Record actual inclusion,
     no history, no query, unavailable retrieval and insufficient space separately.
-    Offer the editable reflection Checklist after practice alongside normal matches.
+    Disclose each recalled Note's linked tools in the same decision, independently of
+    tool ranking. Resolve exact names against this session's controls and eligible catalog.
+    Share one callable definition across all sources, including on JSON correction.
+    Mark unavailable links without granting them. Preserve Note provenance and the original
+    tool ranking. Do not execute, infer links from prose or carry a match into later decisions.
+    Pin the editable reflection Checklist on the first visible result review per frame.
+    It remains eligible for ordinary retrieval and explicit lookup afterwards.
     Compare expectation with observation and ask what decision would transfer to a different
     task. Separate the experience of doing the work from the product of that work.
     Show when to use a method and what to try in the Note. Keep the detailed procedure in

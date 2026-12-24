@@ -106,7 +106,8 @@ function toolRow(d,tool,i){
         System:"Built-in",Direct:"Built-in","Result reader":"Result reader",
         "Checklist reference":"Checklist reference",Search:"Recalled tool"
     };
-    const label=(src.source==="Search"?fromRound(src.search):"")+(labels[src.source]||"Tool")+" · "+fn;
+    const source=src.source?.startsWith("Note ")?src.source:labels[src.source];
+    const label=(src.source==="Search"?fromRound(src.search):"")+(source||"Tool")+" · "+fn;
     return piece(label,"tools["+i+"]",tool,src.source==="Search"?"recall schema":"schema",false);
 }
 function messageRows(d,list,system){

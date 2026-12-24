@@ -59,6 +59,20 @@ def restore(ctx, payload):
     return revision, rec, turn, request
 
 
+def reset_preparation(rec, turn):
+    """The saved waiting_model frame already contains this decision's automatic grants."""
+    frame = rec["stack"][-1]
+    number = turn["practice_id"]
+    frame["available"] = {k: v for k, v in frame.get("available", {}).items() if v != number}
+    if frame.get("reflection_practice") == number:
+        frame.pop("reflection_practice")
+    search = turn.get("retrieval", {}).get("search")
+    if search is not None:
+        rec["sources"].pop(f"search/{search}", None)
+    rec["meta"]["search_seq"] = max((int(key[7:]) for key in rec["sources"]
+                                     if key.startswith("search/") and key[7:].isdigit()), default=0)
+
+
 def amend(request, turn, prompt, note):
     if prompt or note:
         system = request["messages"][0]
@@ -251,6 +265,7 @@ class Branch:
         frame = rec["stack"][-1]
         inventory = None
         if self.first and self.rebuild:
+            reset_preparation(rec, self.first)
             inventory = {k: self.first[k] for k in ("file_count", "file_error", "file_listing") if k in self.first}
             number = self.first["practice_id"]
             _frames.transition(frame, "resume_request", practice=number)
@@ -297,6 +312,7 @@ class Branch:
             row["memory_lookup"] = turn["memory_lookup"]
         if turn.get("note_matches"):
             row["notes"] = [dict(id=m["id"], revision=m["revision"], source=m["source"],
+                                 **{k: m[k] for k in ("tools", "unavailable_tools", "via_tools") if k in m},
                                  shown=m["overview"] in turn.get("inserted_note", ""))
                             for m in turn["note_matches"]]
         if self.layout:

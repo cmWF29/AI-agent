@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, patch
 
 from ai_new.modules.agent.todos.private import _execute, _recall, _tool_labels
 from ai_new.modules.agent_common.codec.private import _codec
-from ._prompt_fixture import bind_case
+from ._prompt_fixture import MODULES, bind_case, load, registered_tools
 from .test_session_ownership import context
 
 
@@ -41,6 +41,43 @@ class ToolRetrievalTest(unittest.IsolatedAsyncioTestCase):
         self.enterContext(patch.object(_recall, "embed", embed))
         self.enterContext(patch.object(_recall, "fingerprint", AsyncMock(return_value="fixture-model")))
 
+    def test_shipped_vectors_cover_current_catalog_and_checklist_cues(self):
+        from contextlib import closing
+        from hashlib import sha256
+        import sqlite3
+        from ai_new.modules.agent.todos.private import _contract
+
+        data = MODULES / "agent/todos/data"
+        catalog = {}
+        for path in MODULES.glob("*/**/data/builtins.yaml"):
+            owner = path.parent.parent.relative_to(MODULES).as_posix()
+            handlers = {k: self.fail for k, v in load(path).items() if not v.get("demand")}
+            catalog.update((tool["name"], tool) for tool in registered_tools(owner, handlers))
+        self.assertIn("exec", catalog)
+        routes, stale = _tool_labels.route_status(self.ctx, catalog.values(), load(data / "tool-labels.yaml"))
+        self.assertFalse(stale, "Reconcile changed tool declarations with their label routes before release.")
+        catalog.update(_execute.controls_for(catalog))
+        documents = {}
+        for name, spec in catalog.items():
+            doc = _recall.tool_document(self.ctx, spec, routes.get(name, {}))
+            documents[name] = doc["text"]
+            for index, path in enumerate(doc["origin"]["paths"]):
+                documents[f"{name}/label/{index}"] = _recall.content.join(path)
+        cues = {}
+        for key, item in load(data / "label-tree.yaml")["checklists"].items():
+            cues[key] = _recall.checklist_document(item)
+            self.assertFalse(set(item.get("tools", ())) - catalog.keys(), f"Unknown tool linked from {key}")
+        for scope, rows in (("tools", documents), ("checklists", cues)):
+            seeds = list((MODULES / "agent/logs/data/vectors" / scope).glob("*.sqlite3"))
+            self.assertEqual(len(seeds), 1, f"Check the shipped {scope} seed for the configured embedding model.")
+            with closing(sqlite3.connect(seeds[0].as_uri() + "?mode=ro", uri=True)) as db:
+                known = {row[0] for row in db.execute("SELECT digest FROM content")}
+            missing = [k for k, v in rows.items() if sha256(v.encode()).hexdigest() not in known]
+            self.assertFalse(missing, f"Embed changed {scope} documents before release: {missing}")
+        summary = _contract.section("deferred_tools")["publish"]
+        for source in ("text", "lines", "workspace file"):
+            self.assertIn(source, summary)
+
     async def lookup(self, *tools):
         turn = {}
         await _recall.candidates(self.ctx, list(tools), "literal excerpt", turn, automatic=True)
@@ -49,14 +86,18 @@ class ToolRetrievalTest(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("label_error", trace)
         return trace
 
-    async def test_explicit_search_includes_active_controls_without_granting_them(self):
+    async def test_explicit_search_discloses_eligible_controls_without_executing_them(self):
         async def search(catalog, query):
             session = dict(controls=_execute.controls_for(catalog), catalog=catalog, practice_id=1, search_id=1)
             frame = dict(available={})
             with patch.object(_tool_labels, "record_search",
                               side_effect=lambda ctx, s, t, n, i: dict(method=t["method"], matches=t["ranking"][:3])):
                 result = await _execute.search(self.ctx, frame, session, dict(collection="tools", query=query), "1/0")
-            self.assertFalse(frame["available"].keys() & session["controls"].keys())
+            self.assertEqual(set(frame["available"]), set(session["offered_by_lookup"]))
+            if query in session["controls"]:
+                self.assertIn(query, frame["available"])
+            if "exec" not in catalog:
+                self.assertNotIn("publish", frame["available"])
             return result
 
         catalog = {"exec": dict(name="exec", params=[], desc="Run a program.")}

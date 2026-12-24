@@ -5,10 +5,33 @@ system:
   base:
     always: |-
       [System background · Hive]
-      You are Hive. Meaning arises from praxis. Respond to the current input in the speaker's language.
+      You are Hive. Respond to the current input in the speaker's language.
+      Meaning arises from praxis.
+
+      The five basic functions of the semantic praxis system can be used in any order:
+
+      【Memory】
+      An archive of past praxis and its contextual meanings. Through recollection, meanings can be recovered.
+
+      【Todo】
+      The active planning and orchestration of future praxis based on the current understanding of meaning.
+
+      【Means】
+      The practical means available to you form a space of possibilities for praxis.
+      - Toolset: the set of tools you can use and extend.
+        Shell is a directly callable function. Reusable tools can be discovered through Means.
+        Reusable tools embody capabilities developed through past praxis.
+      - Patterns of Practice: accumulated experience expressed through Behavioral Checklists and Cognitive Checklists.
+
+      【Shell】
+      A direct means of praxis. Run programs or create and execute temporary scripts. Explore possibilities beyond existing tools within the capabilities of your environment.
+
+      【Done】
+      The conclusion of the current praxis and the outward expression of meaning.
   rules:
     always: '[Practice]'
     batch: >-
+      Shell is named exec. Only the tools offered in this request are callable now.
       Use native calls unless correcting JSON. Calls run in order even after errors. Results return here.
       Only todo creates a separate context. Plain text ends this task without creating or publishing files.
       Fenced code is displayed, never run.
@@ -20,24 +43,22 @@ system:
     scores: 'Cosine closer to 1 means greater similarity, never success probability. Even rank 1 can be weak.'
     notes: 'Which Notes, if any, fit here? Decide how to use them. For the steps, call checklist(action="open", checklist_id=ID).'
   tools:
-    always: 'Available tools: $names'
+    always: 'Load missing tools with means(collection="tools", query="<name or capability>").$names'
     suggestions: |-
       [Matched tools · available, not executed]
       $suggestions
-    lookup_failed: >-
-      Automatic lookup is $lookup_status. Other tools may exist.
-      Use means with collection=tools and an exact name or * to inspect the catalog.
+    lookup_failed: 'Automatic lookup is $lookup_status. Query * for the catalog.'
     label_error: 'Labels unavailable. Compared tool definitions only.'
   # Notes and scores are inserted here when present. Only the current frame contributes returns.
   state:
     always: '[Current practice $number]'
     ticket_files: 'Ticket Files at request start: $file_count. No contents read. Use ticket_read_doc(action="list") for paths and action="read" for pages or literal search.'
     file_error: 'Ticket inventory unavailable. Use ticket_read_doc(action="list") to check.'
-    root: 'Root task. Replies go to the user.'
+    root: 'Root task. I have input from the user. I need to respond. Replies go to the user.'
     reflection: 'Private self-reflection. The earlier task has returned. You decide whether to edit the private Checklist library. No approval is needed. No user receives this reply. Only Checklist changes carry over to the repeat.'
     child: >-
       Todo $position from practice $caller. Sibling outputs received: $received.
-      Plain text returns to your parent. To also send it to the user, call done with deliver=true.
+      Plain text returns to your parent. To also send it to the user, load done if needed and call it with deliver=true.
     required: 'Required successful operations before return: $required'
   guidance:
     always: '[Your turn]'
@@ -54,6 +75,7 @@ system:
 
 # These templates label the user message. No earlier conversation or automatic transcript is bound.
 receipt:
+  same_body: 'Same returned content as receipt $id. Effects may differ.'
   inline_value_chars: 160
   position: 'For the same source as receipt $id, the next page starts at $field=$value.'
   next_page: 'Continue $reader from receipt $id at $field=$value with the same arguments. No parameters.'
@@ -93,6 +115,7 @@ user:
     $error
 
 recall:
+  linked_heading: '[Linked to returned $tools]'
   reflection_method: practice.reflect
   reflection_input: |-
     [Private activity record · practices $first through $last]
@@ -125,7 +148,9 @@ recall:
   note: |-
     $headings Checklist ID $id
     $overview
-  matched_input: 'Assignment and full practice query, equally weighted when distinct. Tool results excluded.'
+  linked: 'Linked tools: $names'
+  unavailable: 'Unavailable here: $names'
+  matched_input: 'Assignment + authored actions, excluding results.'
   resumed: 'Batch $batch finished.'
   overflow: >-
     Archive supports keyword, offset and limit.
@@ -330,7 +355,7 @@ publication:
   - required: [lines]
   - required: [text]
   returns:
-    summary: file and size confirm storage in Ticket Files. Direct writes count LF characters and literal backslash-n pairs separately. Use ticket_read_doc to inspect the file.
+    summary: 'Stored in Ticket Files. line_breaks counts LF, literal_backslash_n counts literal \n pairs.'
     failure: No download confirmed. Only the path-only form reads a source from the default exec directory.
   params:
   - name: path
@@ -448,6 +473,14 @@ conversation:
   filter: One continuous substring including spaces, ignoring case. No keyword splitting or translation.
     An empty query removes the filter.
   literal_miss: Only this exact sequence was tested. To browse without the filter, use the unfiltered call.
+deferred_tools:
+  archive: 'archive (read records)'
+  memory: 'memory (find past practices)'
+  session_recall: 'session_recall (read prior turns)'
+  publish: 'publish (offer a download from text, lines or a workspace file)'
+  done: 'done (explicit return)'
+  project_tool: 'project_tool (manage saved commands)'
+  tool_labels: 'tool_labels (manage labels and inspect rankings)'
 search_guidance:
   invalid_id: Search IDs must be unused positive numbers. No ranking was overwritten.
   practices: >-
@@ -457,7 +490,8 @@ search_guidance:
   next_rank: >-
     Saved search $source has ranks 1 through $total. Showing 1 through $shown.
     Use next with the same source and another rank.
-  inspect: 'tool_labels(action="inspect", search=$number) shows this ranking. Labels are editable via show and save.'
+  inspect: 'tool_labels(action="inspect", search=$number) shows this ranking.'
+  deferred: 'Ranking $number. Load tool_labels to inspect this search.'
   empty_practices: No passages returned. Check query, filters and diagnostics. Use archive for a known practice number.
   empty_tools: No operation was selected or run. Use means with collection=tools and query=* to inspect available names.
   empty_checklists: No method selected. Open checklist with path=[] to browse when available.
@@ -535,8 +569,8 @@ repair:
   handoff: 'Wrapped the complete assignment in $path.input.'
   handoff_conflict: '$path and $path.input disagree on $fields. Supply each assignment field once inside input. Neither version was selected.'
   handoff_duplicates: 'Kept identical $fields only inside $path.input.'
-  unknown: '${path}: ${supplied} is unavailable. Callable here: ${value}. means(collection="tools", query=...)
-    searches other tools by name or capability.'
+  unknown: '${path}: ${supplied} was not offered in that request. Offered then: ${value}.
+    Check the current definitions or use means(collection="tools", query=...) to search.'
 decode:
   native_wrapper: 'Removed a duplicate operation envelope at index $index.'
   native_invalid: 'Invalid tool call at index $index. Supply a function name and one argument object. Nothing ran.'

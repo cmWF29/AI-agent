@@ -204,7 +204,8 @@ class TodoFormatTest(unittest.TestCase):
                 self.assertEqual(rec["stack"], [])
 
     def test_bare_envelopes_never_run_or_finish(self):
-        for output in ('{"here":[{"name":"exec","arguments":{}}]}', '{"todo":{"goal":"read","input":{}}}',
+        for output in ('done({"input":{"message":"text"}})', 'todo({"input":"x"})',
+                       '{"here":[{"name":"exec","arguments":{}}]}', '{"todo":{"goal":"read","input":{}}}',
                        '{"function":{"name":"todo","arguments":{}}}', '{"name":"exec","arguments":{}}'):
             frame = _frames.create(dict(input="Read", tools=[]))
             rec = dict(stack=[frame], meta=dict(successful=[]), messages=[])
@@ -648,6 +649,32 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(name, "llm.input_size")
         return dict(ok=True, exact=False)
 
+    async def test_returned_tool_and_vector_hit_share_one_current_method(self):
+        entry = dict(path=["A"], step="Read", tree=[], tools=["first", "second"], overview="Marker")
+        rows = {"one": entry}
+        candidate = dict(id="one", method="nearest_label", source="resume", cosine=0.5)
+        catalog = dict(checklist={}, first={})
+        with patch.object(_recall.checklists, "snapshot", return_value=(None, rows)), \
+                patch.object(_recall, "select_note", return_value=[candidate]) as select:
+            inputs = dict(source="resume", returned_tools=("first", "second"), query="request")
+            note, = await _recall.label_note(self.ctx, catalog, {}, {}, **inputs)
+            self.assertEqual(note["via_tools"], ["first", "second"])
+            self.assertEqual((note["rank"], note["cosine"]), (1, 0.5))
+            self.assertEqual(_execute.note_tools([note], catalog, {}), {"first": ["one"]})
+            self.assertEqual(note["unavailable_tools"], ["second"])
+            rendered = _context.compact_notes([note])
+            self.assertEqual(rendered.count("Marker"), 1)
+            self.assertIn("Linked to returned first, second", rendered)
+            self.assertIn("rank 1", rendered)
+            select.side_effect = OSError("offline")
+            turn = {}
+            linked, = await _recall.label_note(self.ctx, catalog, {}, turn, **inputs)
+            self.assertEqual(linked["method"], "linked")
+            self.assertNotIn("rank", linked)
+            self.assertEqual(turn["note_lookup"]["state"], "partial")
+            entry["tools"] = []
+            self.assertIsNone(await _recall.label_note(self.ctx, catalog, {}, {}, **inputs))
+
     async def test_nested_batch_has_no_extra_model_calls(self):
         self.ctx.cfg["llm"] = dict(base_url="http://localhost:11434/v1")
         self.ctx.runtime = SimpleNamespace(cancelled=lambda *_: False)
@@ -657,10 +684,7 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
         responses = iter([
             dict(todos=[dict(input="first", tools=[])], following=[dict(input="second", tools=[], receive=[1])]),
             dict(todos=[dict(input="nested", tools=[])]),
-            dict(done=dict(input="nested result")),
-            dict(done=dict(input="first result")),
-            dict(done=dict(input="second result")),
-            dict(done=dict(input="final result")),
+            "nested result", "first result", "second result", "final result",
         ])
         requests = []
 
@@ -697,6 +721,8 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
             clean("second")+"\nfirst result", "root\n"+clean("first")+"\nfirst result\n"+clean("second")+"\nsecond result"])
         self.assertEqual([i for i, pair in enumerate(requests) if "[Checklist Notes]" in pair[0]["content"]],
                          list(range(6)))
+        self.assertEqual([i for i, pair in enumerate(requests)
+                          if "I have input from the user. I need to respond." in pair[0]["content"]], [0, 5])
         for index in (3, 5):
             self.assertIn("Assignment and calls", requests[index][0]["content"])
             self.assertNotIn("fixed Checklist Note", requests[index][0]["content"])
@@ -720,14 +746,24 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(mapping["system_ends"][-1], len(system["content"]))
         self.assertEqual(mapping["system_order"], ["base", "rules", "tools", "notes", "scores", "state", "guidance"])
         ends = mapping["system_ends"]
-        self.assertIn("Available tools", system["content"][ends[1]:ends[2]])
+        self.assertIn('means(collection="tools"', system["content"][ends[1]:ends[2]])
         self.assertTrue(system["content"][ends[4]:ends[5]].startswith("\n[Current practice "))
         self.assertIn("[Your turn]", system["content"][ends[5]:])
         self.assertEqual(sum(p["length"] for p in mapping["parts"]), len(task["content"]))
         self.assertNotIn("response_format",request)
         self.assertNotIn("tool_choice",request)
         self.assertTrue(system["content"].startswith("[System background · Hive]"))
-        self.assertIn("Meaning arises from praxis.",system["content"])
+        background = system["content"][:ends[0]]
+        for phrase in ("Meaning arises from praxis.", "can be used in any order",
+                       "contextual meanings", "planning and orchestration",
+                       "space of possibilities for praxis", "tools you can use and extend",
+                       "Behavioral Checklists and Cognitive Checklists", "Shell is a directly callable function",
+                       "temporary scripts", "outward expression of meaning"):
+            self.assertIn(phrase, background)
+        for name in ("Memory", "Todo", "Means", "Shell", "Done"):
+            self.assertEqual(background.count(f"【{name}】"), 1)
+        self.assertIn("Shell is named exec.", system["content"][ends[0]:ends[1]])
+        self.assertNotIn("Emit one native call per turn", system["content"])
         self.assertIn(_contract.section("system")["rules"]["batch"],system["content"])
         for marker in ("additionalProperties", "[Response format]", "here=true", "todo.tools"):
             self.assertNotIn(marker, system["content"])
@@ -740,7 +776,10 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(raw, text)
             self.assertEqual(request["messages"][1], dict(role="user", content="[User input]\n" + text))
             functions = {t["function"]["name"]:t["function"] for t in request["tools"]}
-            self.assertTrue({"memory","archive","todo","done"} <= functions.keys())
+            self.assertEqual(list(functions), ["todo", "means"])
+            self.assertIsNotNone(_format.envelope_error('done({"input":"x"})', request["tools"]))
+            for literal in ('Explain done({"input":"x"})', 'read()', 'Text only', '```done({"input":"x"})```'):
+                self.assertIsNone(_format.envelope_error(literal, request["tools"]))
             params = functions["todo"]["parameters"]["properties"]
             self.assertEqual(set(params), {"input","receive"})
             fields = params["input"]["properties"]
@@ -875,7 +914,7 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
         before = first["messages"][0]["content"].split("[Current practice", 1)[0]
         after = resumed["messages"][0]["content"].split("[Current practice", 1)[0]
         self.assertEqual(before, after)
-        self.assertIn("Available tools", before)
+        self.assertIn('means(collection="tools"', before)
         self.assertEqual([t["function"]["name"] for t in first["tools"]], [t["function"]["name"] for t in resumed["tools"]])
         self.assertNotIn("Receipt", first["messages"][1]["content"])
         self.assertIn("Receipt", resumed["messages"][1]["content"])
@@ -952,7 +991,7 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
                 frame["history"] = [dict(owner=2, returns=[returned])]
                 request, _ = await self.prepare(frame, "resume", local, catalog=catalog)
                 system, user = request["messages"]
-                self.assertIn("context", system["content"].split("Available tools: ")[1].split(".")[0])
+                self.assertIn("context", {t["function"]["name"] for t in request["tools"]})
                 self.assertIn("search/40", user["content"])
                 self.assertEqual(frame["available"], {"context": 3})
                 self.assertEqual(_format.parse_native([dict(function=next_call)],request["tools"],{}), [next_call])
@@ -1683,7 +1722,9 @@ class TodoToolSuggestionTest(unittest.IsolatedAsyncioTestCase):
             self.assertIn("From sibling", full)
             self.assertEqual(scores.await_args.args[1], "Read\nFrom sibling")
             self.assertNotIn("assignment_length", scores.await_args.args[4])
-            self.assertIn("exec", scores.await_args.args[2])
+            self.assertFalse({"todo", "means", "exec"} & scores.await_args.args[2].keys())
+            self.assertTrue({"archive", "session_recall", "memory", "done"} <= scores.await_args.args[2].keys())
+            self.assertEqual(turn["operation_names"][:3], ["todo", "means", "exec"])
             self.assertEqual(rec["sources"]["search/5"], "existing")
             self.assertEqual(json.loads(rec["sources"]["search/6"])["query"], "Read\nFrom sibling")
             self.assertEqual(turn["retrieval"]["offered"], ["alpha", "beta", "gamma"])

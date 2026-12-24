@@ -219,10 +219,10 @@ def handoffs(batch):
     return batch
 
 
-def envelope_error(text, tools):
+def envelope_error(text, tools, turn=None):
     """Detect a whole operation envelope. Never convert assistant prose into a call."""
     text = text.strip()
-    offered = {t["function"]["name"] for t in tools}
+    offered = {"done", *(t["function"]["name"] for t in tools), *(turn or {}).get("deferred_tools", ())}
     if text.startswith("<tool_call>") and text.endswith("</tool_call>"):
         return contract.text("repair", "bare")
     if text.endswith(")") and text.partition("(")[0].strip() in offered:
@@ -231,7 +231,9 @@ def envelope_error(text, tools):
         except (SyntaxError, ValueError, RecursionError):
             return None
         if (isinstance(expr, ast.Call) and isinstance(expr.func, ast.Name)
-                and expr.func.id in offered and expr.keywords):
+                and expr.func.id in offered):
+            if turn is not None:
+                turn["requested_tools"] = [expr.func.id]
             return contract.text("repair", "bare")
     if not text.startswith(("{", "[")):
         return None
@@ -244,10 +246,15 @@ def envelope_error(text, tools):
             continue
         if "todo" in row and "input" in row:
             return contract.text("repair", "conflict")
+        named = [k for k, v in row.items() if isinstance(v, dict) and _name(k, offered) in offered]
+        fn = row.get("function")
         if ({"name", "arguments"} <= row.keys()
-                or isinstance(row.get("function"), dict) and "name" in row["function"]
+                or isinstance(fn, dict) and "name" in fn
                 or any(isinstance(row.get(k), list) for k in ("tool_calls", "calls", "todos", "here"))
-                or any(_name(k, offered) in offered and isinstance(v, dict) for k, v in row.items())):
+                or named):
+            if turn is not None:
+                name = fn.get("name") if isinstance(fn, dict) else row.get("name")
+                turn["requested_tools"] = [name] if isinstance(name, str) else named
             return contract.text("repair", "bare")
     return None
 
@@ -300,7 +307,7 @@ def decision(result, tools, turn):
                 turn["tool_calls"] = calls
             return [call["function"] for call in calls], text
         else:
-            reason = envelope_error(text, tools)
+            reason = envelope_error(text, tools, turn)
             if reason:
                 turn["format_error"] = True
                 raise graph.Gap(reason)
@@ -329,6 +336,7 @@ def parse_native(calls, tools, turn):
             name = _name(fn["name"], offered)
             path = f"call[{i}]"
             if name not in offered:
+                turn["requested_tools"] = [name]
                 raise ValueError(contract.text("repair", "unknown", path=path, supplied=repr(fn["name"]),
                                                value=", ".join(offered)))
             if name != fn["name"]:

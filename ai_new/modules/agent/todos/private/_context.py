@@ -342,6 +342,8 @@ def _archive_note(ctx, focus, turn):
             audit.update(state="selected", id=key, revision=version)
             if any(m["id"] == key and m["revision"] == version for m in turn.get("note_matches", [])):
                 return guidance
+            if row.get("tools"):
+                audit["tools"] = checklists.tool_names(row["tools"])
             note = contract.text("recall", "methods", overview=row["overview"])
             route = "open" if focus.get("checklist_open") else "find"
             note += " " + contract.text("recall", route, method_id=_json(ctx, key))
@@ -526,6 +528,14 @@ def note_origin(match):
 
 
 def note_heading(match):
+    via = match.get("via_tools", ())
+    label = contract.text("recall", "linked_heading", tools=", ".join(via)) if via else ""
+    if match.get("method") == "linked":
+        return label
+    return (label + " " if label else "") + ranked_heading(match)
+
+
+def ranked_heading(match):
     if match.get("method") == "pinned" and match.get("source") == "reflection":
         return contract.text("recall", "reflection_heading")
     if match.get("method") == "pinned":
@@ -544,6 +554,13 @@ def recall_scores(focus, matches):
     return "\n" + contract.text("recall", "scores") + "\n" + "\n".join(lines) if lines else ""
 
 
+def linked_text(match):
+    missing = match.get("unavailable_tools", [])
+    available = [name for name in match.get("tools", []) if name not in missing]
+    return "".join("\n" + contract.text("recall", key, names=", ".join(names))
+                   for key, names in (("linked", available), ("unavailable", missing)) if names)
+
+
 def compact_notes(matches):
     methods = {}
     for match in matches:
@@ -552,7 +569,8 @@ def compact_notes(matches):
     lines = [contract.text("recall", "notes")] if methods else []
     for (key, _), group in methods.items():
         headings = " ".join(note_heading(m) for m in group)
-        lines.append(contract.text("recall", "note", headings=headings, id=key, overview=group[0]["overview"]))
+        lines.append(contract.text("recall", "note", headings=headings, id=key,
+                                   overview=group[0]["overview"]) + linked_text(group[0]))
     return "\n".join(lines)
 
 
@@ -624,7 +642,7 @@ def memory_quotes(focus, turn, messages, mapped):
     mapped.insert(0, dict(kind="memory_quote", length=len(prefix)))
 
 
-async def fit(ctx, session, focus, turn, system, tools, note=None):
+async def fit(ctx, session, focus, turn, system, tools, note=None, *, on_overflow=None):
     correction = focus.get("response_format")
     schemas = [] if correction else _schema.signatures(tools)
     capacity = session.get("capacity_tokens")
@@ -647,6 +665,16 @@ async def fit(ctx, session, focus, turn, system, tools, note=None):
     if pinned:
         outside = compact_notes(pinned) + "\n" + outside
     while True:
+        if archive_note and on_overflow:
+            match = turn["window_note"]
+            updated = on_overflow(match)
+            on_overflow = None
+            archive_note += linked_text(match)
+            if updated:
+                system = updated
+                correction = focus.get("response_format")
+                schemas = [] if correction else _schema.signatures(tools)
+                tool_cost = estimate(_json(ctx, schemas))
         hint = "\n" + focus["resume"] if has_returns(focus) else ""
         combined = "\n".join(n for n in (note, archive_note) if n)
         scores = recall_scores(focus, turn.get("note_matches", []) if note and not deferred else [])
@@ -707,6 +735,7 @@ async def fit(ctx, session, focus, turn, system, tools, note=None):
             raise graph.Gap(contract.text("fit", "capacity", used=used, capacity=capacity, value=max(reserve, retry_output + 1)))
         if not archive_note:
             archive_note = _archive_note(ctx, focus, turn)
+    focus["system_length"] = len(system)
     focus["mapped_parts"] = mapped
     if "memory_lookup" in turn:
         audit = turn["memory_lookup"]

@@ -103,12 +103,12 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
         reply = step if isinstance(step, dict) and "finish" in step else native_reply(step)
         return dict(reply, wire=dict(request=self.prompts[-1], response=json.dumps(reply)))
 
-    async def simulate(self, *answers, blocked=False):
+    async def simulate(self, *answers, blocked=False, notes=()):
         self.answers = iter(answers)
         catalog = {"exec": dict(name="exec", desc="Run", params=[dict(name="argv", type="list", items=dict(type="string"))])}
         with (
             patch.object(_execute.practice, "available", return_value=catalog),
-            patch.object(_execute, "initial_notes", return_value=[]),
+            patch.object(_execute, "initial_notes", return_value=notes),
             patch.object(_execute, "ticket"),
             patch.object(_execute.journal.Writer, "record"),
             patch.object(_execute.journal, "Session", side_effect=lambda ctx, row: SessionRecord(_execute.deepcopy(row))),
@@ -133,7 +133,7 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
 
     @staticmethod
     def done(output):
-        return dict(done=dict(input=output))
+        return output
 
     async def page(self, number, **options):
         return _execute.recall.read_archive(self.ctx, self.rec, dict(number=number, **options))
@@ -416,8 +416,10 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_delegated_memory_returns_receipts_and_reply_to_caller(self):
         self.results = ["private excerpt", "private observation"]
+        method = dict(id="fixture", source="user", method="pinned", revision="1",
+                      tools=["memory"], overview="Review past entries.")
         await self.simulate(self.todo("read"), self.direct(("memory", dict(query="goal")), ("exec", {})),
-                            self.done("memory answer"), self.done("final"))
+                            self.done("memory answer"), self.done("final"), notes=[method])
         self.assertNotIn("private excerpt", self.prompts[1])
         self.assertIn("private excerpt", self.prompts[2])
         self.assertNotIn("original goal", self.prompts[2])

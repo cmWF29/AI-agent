@@ -391,7 +391,13 @@ def assemble(ctx, frame):
     def append_result(index, receipt):
         name = receipt["name"]
         body = window.resolve(ctx, receipt["ref"])
-        header = receipt.get("header") or result_header(index, frame["tools"][index], receipt)
+        if "detail" in receipt and receipt.get("invocation") and not receipt.get("continued_from"):
+            header = contract.text("user", "result", position=index+1, name=name, target="",
+                                   status="returned" if receipt["ok"] else "failed", id=receipt["invocation"])
+            if receipt.get("detail"):
+                header += "\n" + receipt["detail"]
+        else:
+            header = receipt.get("header") or result_header(index, frame["tools"][index], receipt)
         heading = "\n\n" + header + "\n"
         append("result", heading + body, prefix=len(heading),
                name=name, number=receipt["number"], slot=index, invocation=receipt["invocation"], ok=receipt["ok"],

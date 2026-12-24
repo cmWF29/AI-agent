@@ -1,4 +1,5 @@
 """The checklist tool manages experience under editable label paths."""
+import re
 from string import Template
 
 from ._pure import check_library_text
@@ -72,10 +73,20 @@ def compose(rows, item, key):
     return ordered_tree(tree)
 
 
+def tool_names(names):
+    if not isinstance(names, list) or any(
+            not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", name)
+            for name in names):
+        raise ValueError("Supply tools as a list of exact tool names, without arguments.")
+    return list(dict.fromkeys(names))
+
+
 def revision(ctx, row):
     body = [row["path"], row["step"], ordered_tree(row.get("tree", []))]
     if row.get("overview"):
         body.append(row["overview"])
+    if row.get("tools"):
+        body.append(dict(tools=tool_names(row["tools"])))
     return call(ctx, "codec.digest", text=encode(ctx, body))["hex"][:16]
 
 
@@ -113,6 +124,11 @@ def save(ctx, rows, item, ticket):
         issues.append(str(exc))
     if issues:
         raise ValueError(" ".join(issues))
+    previous = rows.get(key, {})
+    links = tool_names(item.get("tools", previous.get("tools", [])))
+    for source in item.get("include", []):
+        links.extend(tool_names(rows[source].get("tools", [])))
+    links = list(dict.fromkeys(links))
     step = step.strip()
     check_library_text("path", path)
     check_library_text("step", step)
@@ -121,7 +137,8 @@ def save(ctx, rows, item, ticket):
     if key is not None:
         existing = rows[key]
         if (existing["path"] == path and existing["step"] == step
-                    and existing.get("tree", []) == tree and existing.get("overview") == overview):
+                    and existing.get("tree", []) == tree and existing.get("overview") == overview
+                    and existing.get("tools", []) == links):
             if item.get("revision") != revision(ctx, existing):
                 raise ValueError("Stale revision. The stored path, overview and steps already match this request. No write performed.")
         check_revision(item, revision(ctx, existing))
@@ -130,12 +147,16 @@ def save(ctx, rows, item, ticket):
         if key in rows:
             existing = rows[key]
             if (existing["path"] == path and existing["step"] == step
-                    and existing.get("tree", []) == tree and existing.get("overview") == overview):
+                    and existing.get("tree", []) == tree and existing.get("overview") == overview
+                    and existing.get("tools", []) == links):
                 return key
             raise ValueError("Use checklist_id to revise the existing entry " + key)
-    previous = rows.get(key, {})
     rows[key] = dict(previous, path=path, overview=overview, step=step, tree=tree,
                      ticket=previous.get("ticket", ticket))
+    if links:
+        rows[key]["tools"] = links
+    else:
+        rows[key].pop("tools", None)
     if previous:
         rows[key]["updated_by"] = ticket
     return key
@@ -236,6 +257,8 @@ def open_branch(ctx, rows, path, key=None, version=None):
     for entry, root in leaves.items():
         row = rows[entry]
         lines.extend(["", "Method " + entry + " (revision " + revision(ctx, row) + ")"])
+        if row.get("tools"):
+            lines.append("Linked tools: " + ", ".join(row["tools"]))
         if row.get("overview"):
             lines.append(row["overview"])
         if any("{X}" in step for step in (root, *(item["step"] for item in row.get("tree", [])))):
@@ -266,7 +289,7 @@ def operate(ctx, args, session=None):
         path = prefix(args.get("path", []))
         old, rows = snapshot(ctx)
         if action == "list":
-            return dict(ok=True, checklists={k: dict(path=v["path"], overview=v.get("overview", "")) for k, v in rows.items()},
+            return dict(ok=True, checklists={k: dict(path=v["path"], overview=v.get("overview", ""), tools=v.get("tools", [])) for k, v in rows.items()},
                         revisions={k: revision(ctx, v) for k, v in rows.items()})
         if action == "open":
             key = args.get("checklist_id")
@@ -303,7 +326,7 @@ def operate(ctx, args, session=None):
             prior = previous.get(keys[0])
             change = "created" if prior is None else "unchanged" if prior == saved else "updated"
             return dict(ok=True, change=change, ids=keys, revision=revision(ctx, saved),
-                        path=saved["path"], child_steps=len(saved.get("tree", [])))
+                        path=saved["path"], tools=saved.get("tools", []), child_steps=len(saved.get("tree", [])))
         return dict(ok=True, ids=keys)
     except ValueError as exc:
         return dict(ok=False, code="label_tree", error=str(exc))

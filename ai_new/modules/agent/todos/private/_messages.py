@@ -45,6 +45,25 @@ def fragments(focus):
         raise ValueError("Recorded sections do not cover the frame input.")
 
 
+def visible_fragments(focus):
+    rows = list(fragments(focus))
+    latest = {}
+    for index in range(len(rows)-1, -1, -1):
+        part, value = rows[index]
+        if part["kind"] != "result" or not part.get("invocation") or not part.get("prefix"):
+            continue
+        body = value[part["prefix"]:]
+        key = (part["name"], part["ok"], body)
+        if key not in latest:
+            latest[key] = part["invocation"]
+            continue
+        ref = contract.text("receipt", "same_body", id=latest[key])
+        if len(ref) < len(body):
+            output = value[:part["prefix"]] + ref
+            rows[index] = dict(part, prefix=len(output), length=len(output)), output
+    return rows
+
+
 def compose(focus, system):
     messages = [dict(role="system", content=system)]
     sections, origins, used = {}, [], set()
@@ -62,7 +81,7 @@ def compose(focus, system):
         key = f"messages.{len(messages)-1}.{role}"
         sections.setdefault(key, []).append(dict(part, length=len(text)))
 
-    for index, (part, value) in enumerate(fragments(focus)):
+    for index, (part, value) in enumerate(visible_fragments(focus)):
         if index == 0:
             if focus.get("origin"):
                 prefix = contract.text("user", "input", origin=focus["origin"], text="")

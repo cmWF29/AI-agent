@@ -28,6 +28,9 @@ what:
     If the inventory is unknown or a later publish invalidated it, return a diagnostic.
     Never open a live file for a branch.
     Label the rebuilt first decision and keep the same local model. Do not reuse old matches.
+    On rebuild only, undo the original preparation's tool grants, reflection marker and
+    automatic search entry for this decision. Preserve earlier grants, searches and receipts.
+    A plain replay keeps the recorded request unchanged.
     Compare task-first and native tool messages at each eligible decision. Mark unchanged inputs
     for other decisions. Preserve source boundaries for Memory and reserve space for call envelopes.
     A local argument archive does not prevent reordering. Verify archived arguments against

@@ -33,12 +33,23 @@ what:
     Identify shared or branch-private Checklist writes in the tool description. New and
     revised entries participate in the next lookup. Only the model chooses the method,
     label path, applicability and operation. Do not infer a lesson from a tool status.
-    Use the same direct_tools list for the catalog summary and the model request. Expose
-    execution and command management together if eligible, independently of the top three.
-    Rank every eligible tool, including direct tools. A direct match still has one callable
-    definition. Describe program and URL access through exec with its actual argv syntax.
+    Each Checklist may declare tools by exact name. Include those links in the method
+    revision, list, open and save receipts. Preserve omitted links on edit. An explicit
+    empty list clears them. Copy included methods' links when composing their steps.
+    Links do not change the embedding text or turn a name into an executable definition.
+    On new tool receipts and Todo returns, disclose Notes declaring those tools from the same
+    current Checklist snapshot, even without embeddings. Show each Note once with its origins.
+    Offering a definition alone is not a receipt. Links never imply success or require a call.
+    Use the same direct_tools list for the catalog summary and each model request. Only todo,
+    means and exec are fixed, subject to eligibility. Disclose other eligible controls through
+    ranked matches, linked Notes, current frame bindings and explicit discovery, with
+    exact lookup through means even without embeddings. Passive ranking alone does not
+    load a management schema unless that tool itself ranks or is linked by a Note.
+    Explicit discovery, command receipts and registered tools keep their related controls.
+    Rank eligible deferred tools and controls together. Each definition appears once. Describe program and URL access through exec with its actual argv syntax.
     Program availability, connectivity and retrieved contents require runtime evidence.
-    Bind tool_labels to the recorded automatic search and explicit search receipts when eligible.
+    Preserve the automatic search ID for later inspection. Offer tool_labels with explicit
+    search receipts when eligible. An exact lookup preserves the previous ranking by ID.
     Inspect returns every tool rank with the same candidate fields as lookup. Keep complete
     definitions, labels and diagnostics available with full=true from the same saved search.
     A route inspection or a revision conflict shares the same snapshot of the exact tool
@@ -58,6 +69,9 @@ what:
     Reuse matching embeddings by model and document content. Never embed runtime arguments as tool definitions.
     A change of generation model alone preserves shared vectors. Recompute missing or changed entries
     against the configured embedding model. Build practice memory within the owning ticket only.
+    Ship the shared vector seeds with the matching tool definitions, label routes and Checklist cues.
+    Verify every declared Checklist tool link separately, since links do not alter the cue text.
+    Describe both direct text downloads and workspace file copies when publish is deferred.
     Archive reads page the original source within the active model window. A limit is an upper
     bound. Preserve exact text, source offsets, keyword locations and explicit continuation.
     Never require reading a newly archived wrapper to retrieve a requested oversized page.

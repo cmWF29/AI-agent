@@ -1,5 +1,6 @@
 checklists:
   practice.reflect:
+    tools: [checklist]
     path: [Practice, Reflection, Learn from experience]
     overview: |-
       Learn from an unexpected result, a repeated failure or a successful change of approach.
@@ -94,6 +95,7 @@ checklists:
       Uses a worked example to learn an unfamiliar method and try it in the current setting.
       Could I find a small worked example, reproduce it safely, change one input and predict what changes? Which steps depend on this environment?
   lesson.web:
+    tools: [fetch_url, exec]
     path:
     - practice
     - web
@@ -109,6 +111,7 @@ checklists:
     - id: recover
       step: If access failed, what did the error identify? Is another installed client or an accessible copy available? What remains unverified?
   lesson.window:
+    tools: [archive, context]
     path:
     - practice
     - window
@@ -177,6 +180,7 @@ checklists:
       distinct? Which version did I examine?
     overview: Coordinates concurrent writers and keeps competing edits distinguishable.
   lesson.delivery_path:
+    tools: [ticket_read_doc]
     path:
     - practice
     - delivery_path
@@ -212,6 +216,7 @@ checklists:
       surrounding detail with the subject itself?
     overview: Distinguishes the requested subject from the setting in which it appeared.
   lesson.result:
+    tools: [context]
     path:
     - practice
     - result
@@ -223,6 +228,7 @@ checklists:
       What did this operation observe or change? If it only returned a description or a reference, which direct observation could answer the question?
     updated_by: teacher
   lesson.arguments:
+    tools: [means]
     path:
     - practice
     - arguments
@@ -304,6 +310,7 @@ checklists:
       or leave open?
     overview: Checks a proof against its assumptions and exact claim.
   lesson.troubleshoot:
+    tools: [exec, means]
     path:
     - practice
     - troubleshoot
@@ -335,6 +342,7 @@ checklists:
     overview: Preserves supplied material and distinguishes it from a reference or
       rewrite.
   lesson.handoff_gain:
+    tools: [todo]
     path:
     - practice
     - handoff_gain
@@ -528,6 +536,7 @@ checklists:
     updated_by: T-20261216-0121
     overview: Checks for state changes after a request was rejected.
   f3b513c2b4f10989:
+    tools: [publish, ticket_read_doc]
     path:
     - Delivery
     - Evidence
@@ -536,7 +545,9 @@ checklists:
     tree: []
     ticket: T-20261216-0155
     updated_by: T-20261216-0155
-    overview: Compares the requested result with the receipt before delivery.
+    overview: |-
+      Compares the requested result with the receipt before delivery.
+      What does the receipt establish about storage? What have I seen of the content relative to the request?
   d402827125505faf:
     path:
     - Comparisons
@@ -609,6 +620,7 @@ checklists:
         need to be stated or clarified with the requester?
     updated_by: teacher
   practice.plan:
+    tools: [todo]
     path:
     - Practice
     - Plan and divide work
@@ -661,6 +673,7 @@ checklists:
         Look for clipped text, overlaps, accidental shifts and illegible labels. What
         did you actually see?
   practice.long_source:
+    tools: [ticket_read_doc, context]
     path:
     - Reading
     - Long sources
@@ -792,6 +805,7 @@ checklists:
       step: Which corrections were needed? Recheck the output after changes. How will
         the recipient locate and open the final file?
   practice.source:
+    tools: [ticket_read_doc, fetch_url, exec]
     path:
     - Reading
     - Locate the requested item
@@ -812,6 +826,7 @@ checklists:
     author: teacher
     ticket: null
   practice.capability:
+    tools: [means, tool_labels]
     path:
     - Tools
     - Find and use a capability
@@ -833,6 +848,7 @@ checklists:
     ticket: null
     updated_by: teacher
   practice.recover:
+    tools: [means, context]
     path: [Tools, Failed tool call]
     overview: |-
       A tool call failed. Recover from an error or rejected arguments.
@@ -855,6 +871,7 @@ checklists:
     updated_by: teacher
     ticket: T-20261221-0002
   practice.reuse:
+    tools: [project_tool, exec, tool_labels, checklist]
     path: [Tools, Reuse, Registration]
     overview: |-
       Create, test and share a reusable project tool with a searchable label.
@@ -868,6 +885,7 @@ checklists:
     - id: discovery
       step: What is already indexed? If labels are needed, what would someone unfamiliar with the name search for? Does a fresh search find the intended tool?
   practice.project_command:
+    tools: [project_tool, exec]
     path: [Tools, Reuse]
     overview: |-
       Reuse a script or command in another task. What stays the same when the input changes?
@@ -881,6 +899,7 @@ checklists:
     - id: use
       step: After saving, can I find and call it with an independent input? Which labels would another worker search for? What do tool_labels and the next search show?
   practice.command_change:
+    tools: [project_tool]
     path: [Tools, Revision, Project commands]
     overview: |-
       How can I resolve a revision conflict when saving or removing a project_tool definition?
@@ -892,6 +911,7 @@ checklists:
     - id: observe
       step: Does the receipt confirm a definition, an execution or an effect? How could I check the effect with different inputs?
   practice.route:
+    tools: [tool_labels, means]
     path: [Tools, Retrieval, Labels]
     overview: |-
       A suggested tool repeatedly fails or the ranking misses a useful capability. Inspect and maintain tool_labels.
@@ -903,6 +923,7 @@ checklists:
     - id: verify
       step: If a route merits an edit, which existing paths should survive replacement? Try a different description of the capability and compare matches. Evaluation alone changes no routes.
   practice.repeat:
+    tools: [exec, project_tool]
     path:
     - Tools
     - Automate repeated work
@@ -923,6 +944,7 @@ checklists:
     author: teacher
     ticket: null
   practice.lookup:
+    tools: [session_recall, memory]
     path:
     - Memory
     - Recall a past agreement from conversation history
@@ -995,6 +1017,7 @@ checklists:
     author: teacher
     ticket: null
   practice.online:
+    tools: [fetch_url, exec]
     path:
     - Learning
     - Consult a reference
@@ -1017,6 +1040,7 @@ checklists:
     author: teacher
     ticket: null
   practice.stage:
+    tools: [todo]
     path:
     - Practice
     - Pass a result to the next step
@@ -1036,6 +1060,7 @@ checklists:
     author: teacher
     ticket: null
   practice.pages:
+    tools: [context]
     path:
     - Reading
     - Follow paged results
@@ -1065,6 +1090,7 @@ checklists:
     author: teacher
     ticket: null
   practice.save:
+    tools: [publish, exec, ticket_read_doc]
     path: [Files, Write]
     overview: |-
       Create a file in a workspace or return a downloadable file.
@@ -1085,6 +1111,7 @@ checklists:
     author: teacher
     ticket: null
   tools.ticket_read_doc:
+    tools: [ticket_read_doc]
     path:
     - Hive
     - ticket_read_doc
@@ -1105,6 +1132,7 @@ checklists:
     ticket: null
     updated_by: teacher
   tools.ticket_note:
+    tools: [ticket_note]
     path:
     - Hive
     - ticket_note
@@ -1122,6 +1150,7 @@ checklists:
     ticket: null
     updated_by: teacher
   tools.exec:
+    tools: [exec]
     path:
     - Tools
     - exec
@@ -1142,6 +1171,7 @@ checklists:
     author: teacher
     ticket: null
   practice.invoke:
+    tools: [means]
     path:
     - Hive
     - means
@@ -1235,6 +1265,7 @@ checklists:
     step: Who will use this receipt? What must the receiver do if this call returns an error?
     tree: []
   practice.publish:
+    tools: [publish, ticket_read_doc]
     path: [Delivery, Files]
     overview: |-
       Deliver generated documents, files or slides as downloads.
@@ -1271,6 +1302,7 @@ checklists:
     step: What benefits from a table, a list or a code block? Are literal symbols and indentation preserved?
     tree: []
   practice.exit:
+    tools: [exec]
     path:
     - Tools
     - A process launched but returned a nonzero exit code or stderr
@@ -1278,6 +1310,7 @@ checklists:
     step: Which step failed? Read its diagnostic and check the command help, input and environment before changing assumptions.
     tree: []
   practice.paths:
+    tools: [exec]
     path:
     - Files
     - File paths and workspace roots
@@ -1295,6 +1328,7 @@ checklists:
     step: Which objects may change? What independent observation can show that the source inputs stayed intact?
     tree: []
   practice.lookup_more:
+    tools: [context, means]
     path:
     - Search
     - The first few similar matches omit the information needed
@@ -1305,6 +1339,7 @@ checklists:
       source settle it?
     tree: []
   practice.recall_scope:
+    tools: [memory, session_recall, archive]
     path:
     - Memory
     - Recover an exact statement or past observation in the current ticket
@@ -1315,6 +1350,7 @@ checklists:
       these?
     tree: []
   practice.dependencies:
+    tools: [todo]
     path:
     - Tools
     - Later command arguments depend on a previous tool result
@@ -1324,6 +1360,7 @@ checklists:
     step: Which values are unknown until the earlier call finishes? What should I inspect before deciding the next operation?
     tree: []
   practice.empty:
+    tools: [exec]
     path:
     - Verification
     - A successful command has produced blank or placeholder output
@@ -1348,6 +1385,7 @@ checklists:
     - id: effect
       step: Could actions with identical replies have separate effects? What can I inspect before doing it again?
   practice.probe:
+    tools: [exec]
     path: [Tools, Test a capability]
     overview: |-
       Check whether a tool, library or runtime supports an unfamiliar file format or operation.
@@ -1361,6 +1399,7 @@ checklists:
     - id: scope
       step: Did this test establish a limit of one call, a tool, the environment or the task itself?
   practice.transform:
+    tools: [ticket_read_doc, publish]
     path: [Files, Transform a source into deliverables]
     overview: |-
       Turn an attachment into a summary and teaching materials. Generate files in the workspace.

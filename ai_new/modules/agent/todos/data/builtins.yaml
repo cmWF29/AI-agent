@@ -180,6 +180,7 @@ checklist:
         - overview
         - step
         optional:
+        - tools
         - tree
         - include
         - checklist_id
@@ -218,6 +219,12 @@ checklist:
   - name: step
     type: string
     desc: Reusable procedure and how to check its effect. Describe how to work across tasks. Keep the current deliverable out of the library.
+  - name: tools
+    type: list
+    items:
+      type: string
+      pattern: '^[A-Za-z0-9_-]{1,64}$'
+    desc: Exact names. This Note offers eligible tools. Their new receipts surface this Note. Links never run calls. Omit to retain, [] to clear. Includes inherit links.
   - name: tree
     type: list
     items:

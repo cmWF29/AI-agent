@@ -456,7 +456,7 @@ async def select_note(ctx, catalog, rows, todo, audit, source="todo", *, query=N
     return [dict(id=key, method="label", source=source) for key in sorted(direct)[:3]]
 
 
-async def label_note(ctx, catalog, args, turn, source="todo", *, query=None, failed_tools=(), repeated_tools=()):
+async def label_note(ctx, catalog, args, turn, source="todo", *, query=None, failed_tools=(), repeated_tools=(), returned_tools=()):
     audit = turn["note_lookup"] = dict(state="unavailable")
     if "checklist" not in catalog:
         return None
@@ -468,7 +468,7 @@ async def label_note(ctx, catalog, args, turn, source="todo", *, query=None, fai
         rows.pop(turn.get("active_checklist"), None)
         audit["state"] = "no_match"
         fixed = contract.text("recall", "pinned_user_method") if source == "user" else None
-        if turn.get("with_results"):
+        if turn.get("with_results") and not args.get("reflection_practice"):
             reflection = contract.text("recall", "reflection_method")
             method = rows.pop(reflection, None)
             if method:
@@ -482,6 +482,23 @@ async def label_note(ctx, catalog, args, turn, source="todo", *, query=None, fai
                                     revision=checklists.revision(ctx, pinned), overview=pinned["overview"]))
             else:
                 audit["missing_pinned"] = fixed
+        linked = {}
+        if returned_tools:
+            audit["returned_tools"] = list(returned_tools)
+            pins = {match["id"]: match for match in matches}
+            for key, row in snapshot.items():
+                if key not in pins and key not in rows:
+                    continue
+                via = [name for name in returned_tools if name in row.get("tools", ())]
+                if not via:
+                    continue
+                if key in pins:
+                    pins[key]["via_tools"] = via
+                else:
+                    linked[key] = dict(id=key, method="linked", source="tool", via_tools=via,
+                                       path=row["path"], revision=checklists.revision(ctx, row),
+                                       overview=row["overview"])
+            matches.extend(linked.values())
         selected = await select_note(ctx, catalog, rows, args, audit, source, query=query,
                                      failed_tools=failed_tools, repeated_tools=repeated_tools) if rows else []
         errors = [audit[k]["error"] for k in ("failure", "repeat") if audit.get(k, {}).get("error")]
@@ -489,6 +506,9 @@ async def label_note(ctx, catalog, args, turn, source="todo", *, query=None, fai
             turn["note_error"] = " ".join(errors)
             audit["state"] = "partial"
         for rank, candidate in enumerate(selected, 1):
+            if candidate["id"] in linked:
+                linked[candidate["id"]].update(candidate, rank=rank)
+                continue
             row = rows[candidate["id"]]
             matches.append(dict(candidate, rank=rank, path=row["path"], revision=checklists.revision(ctx, row),
                                 overview=row["overview"]))
@@ -497,6 +517,10 @@ async def label_note(ctx, catalog, args, turn, source="todo", *, query=None, fai
     except Exception as exc:
         audit.update(state="partial" if matches else "failed", matches=matches)
         turn["note_error"] = str(exc) or type(exc).__name__
+    for match in matches:
+        entry = snapshot[match["id"]]
+        if entry.get("tools"):
+            match["tools"] = checklists.tool_names(entry["tools"])
     return matches or None
 
 
@@ -536,7 +560,7 @@ async def candidates(ctx, tools, intent, turn, collection="tools", *, automatic=
         turn["matched_paths"] = [list(p) for p in dict.fromkeys(tuple(docs[k]["origin"]["path"]) for k in names)]
         names = ["checklist"] if "checklist" in by_name else []
     turn["retrieval"] = trace
-    for name in list(names):
+    for name in ([] if automatic else list(names)):
         manager = by_name[name].get("managed_by")
         if manager in by_name and manager not in names:
             names.insert(names.index(name) + 1, manager)
@@ -560,19 +584,23 @@ def matched_route(hit):
     return contract.text("tool_matches", "route", label=contract.codec().dumps(hit["matched_label"], ensure_ascii=False))
 
 
-def tool_facts(turn, operations, suggested, trace):
+def tool_facts(turn, operations, suggested, trace, catalog=()):
     lookup = turn["tool_lookup"]
     ranks = {row["candidate"]: row for row in trace["ranking"][:3]} if suggested else {}
     candidates = []
     for name in suggested:
         hit = ranks.get(name, {})
         candidates.append(f"{hit.get('rank', 'Related definition')} · {name}" + matched_route(hit))
-    if candidates and "search" in lookup and any(tool["name"] == "tool_labels" for tool in operations):
-        candidates.append(contract.text("search_guidance", "inspect", number=lookup["search"]))
+    visible = {tool["name"] for tool in operations}
+    deferred = [desc for name, desc in contract.section("deferred_tools").items()
+                if name in catalog and name not in visible]
+    if candidates and "search" in lookup and "tool_labels" in catalog:
+        key = "inspect" if "tool_labels" in visible else "deferred"
+        candidates.append(contract.text("search_guidance", key, number=lookup["search"]))
     flags = dict(suggestions=bool(candidates),
                  lookup_failed=not candidates and lookup["state"] != "empty_catalog",
                  label_error=bool(lookup.get("label_error")))
-    values = dict(names=", ".join(s["name"] for s in operations),
+    values = dict(names=" " + ", ".join(deferred) + "." if deferred else "",
                   suggestions="\n".join(candidates),
                   lookup_status="disabled" if lookup["state"] == "disabled" else "unavailable")
     return flags, values
@@ -580,8 +608,10 @@ def tool_facts(turn, operations, suggested, trace):
 
 def catalog_summary(ctx, session):
     catalog = session["catalog"]
-    summary = dict(controls=list(session["controls"]), discoverable=sorted(catalog),
-                   direct=contract.direct_tools(catalog) + (["publish"] if "publish" in session["controls"] else []),
+    eligible = {**catalog, **session["controls"]}
+    direct = contract.direct_tools(eligible)
+    summary = dict(controls=list(session["controls"]), discoverable=sorted(eligible.keys() - set(direct)),
+                   direct=direct,
                    manual=contract.text("catalog_summary", "manual"),
                    search=contract.text("catalog_summary", "tools"))
     if "tool_labels" in catalog:
@@ -1063,13 +1093,22 @@ async def active_memory(ctx, rec, turn, query, visible, replayed=()):
         if trace.get("vector_error"):
             raise graph.Gap(trace["vector_error"])
         seen, matches, record = set(), [], {}
+        owners = {owner for owner, _ in replayed}
         audit["ranked"] = len(trace["ranking"])
         for hit in trace["ranking"]:
+            if (hit.get("view") == "output" and hit.get("part") == "assistant.0"
+                    and hit["number"] in owners
+                    and decision_record(rec, hit["number"]).get("decision_mode") == "json_schema"):
+                audit["replayed_corrections"] = audit.get("replayed_corrections", 0) + 1
+                continue
             if hit.get("view") == "output" and ".arguments." in hit.get("part", ""):
                 name = hit["part"].split(".arguments.", 1)[1]
                 if (hit["number"], name) in replayed:
                     audit["replayed_arguments"] = audit.get("replayed_arguments", 0) + 1
                     continue
+            if any(overlap(hit, previous) for previous in matches):
+                audit["overlapping_passages"] = audit.get("overlapping_passages", 0) + 1
+                continue
             passage = window.candidate(ctx, hit, trace, record=record)
             text = passage.get("text", "")
             if not text.strip() or text in visible or text in seen:
@@ -1083,6 +1122,13 @@ async def active_memory(ctx, rec, turn, query, visible, replayed=()):
     except Exception as exc:
         audit.update(state="unavailable", error=str(exc) or type(exc).__name__)
         return []
+
+
+def overlap(left, right):
+    if "part" not in left or any(left[k] != right.get(k) for k in ("number", "view", "part")):
+        return False
+    a, b = left.get("offset", 0), right.get("offset", 0)
+    return a < b + right.get("limit", 0) and b < a + left.get("limit", 0)
 
 
 async def conversation_index(ctx, rec, turn, query):

@@ -73,6 +73,24 @@ class VectorIndexTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([hit["text"] for hit in hits], ["receipt", "older call", "original request"])
         self.assertEqual(turn["memory_lookup"]["replayed_arguments"], 1)
 
+    async def test_memory_refills_after_replayed_correction_and_overlapping_ranges(self):
+        turn = dict(practice_id=6)
+        prior = dict(practice_id=5, decision_mode="json_schema")
+        def hit(number, start, text):
+            return dict(number=number, view="output", part="assistant.0", offset=start, limit=len(text), text=text)
+        rows = [hit(5, 0, "replayed"), hit(4, 4, "abcd"), hit(4, 0, "1234ab"),
+                hit(4, 8, "xyz"), hit(3, 4, "another practice")]
+
+        async def search(ctx, rec, filters, view, trace):
+            trace["ranking"] = rows
+
+        with patch.object(_recall, "search_memory", search), patch.object(
+                _recall.window, "candidate", side_effect=lambda ctx, hit, trace, record: hit):
+            hits = await _recall.active_memory(self.ctx, dict(id="s", practices=[prior,turn]), turn, "query", "", {(5,"exec")})
+        self.assertEqual([r["text"] for r in hits], ["abcd","xyz","another practice"])
+        self.assertEqual(turn["memory_lookup"]["overlapping_passages"], 1)
+        self.assertEqual(turn["memory_lookup"]["replayed_corrections"], 1)
+
     async def test_concurrent_note_queries_share_one_cold_index(self):
         import asyncio
         with _recall.query_batch():

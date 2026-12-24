@@ -104,7 +104,7 @@ checks:
   demands:
   - todo-tools
   - todo-prompt
-  expect: Rank all eligible tools including direct tools. Include eligible controls in explicit searches and expose stale routes without embedding bound values.
+  expect: Keep only eligible todo, means and exec fixed. Rank deferred operations. Check both directions of Checklist links independently of rank. Include eligible controls in explicit searches and expose stale routes without embedding bound values. Verify shared vector coverage against shipped definitions, label paths and Checklist cues.
   on_failure: Inspect the candidate document, signature and vector cache key for the changed declaration.
   forbidden_fix: Never insert saved commands or per-ticket inputs into a shared capability definition.
 - id: vectors
@@ -290,6 +290,8 @@ checks:
   - todo-tools
   expect: >-
     Persist before dispatch, return each child output to its caller and deliver once.
+    Confirm on-demand tool discovery, distinct calls with shared visible result bodies,
+    complete archives and actionable error details for both the caller and its child.
     Trace a rejected publication to the next input with its original path, workspace and reason.
     Follow command outcomes across tickets and verify revision isolation, replay safety,
     concurrent updates, repair instructions and unchanged retrieval text.
