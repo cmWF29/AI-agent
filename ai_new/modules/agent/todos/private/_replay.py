@@ -37,11 +37,12 @@ def _origins(rec, detail, turn):
     history = [dict(number=h["number"], origin=h["origins"][i] if h.get("origins") else None)
                for h in mapping.get("history", []) for i in range(h["count"])]
     origins = []
+    user = 2 if mapping.get("system_split") else 1
     for i, message in enumerate((detail.get("input") or {}).get("messages", [])):
-        if i < 2:
-            origins.append(dict(number=first if i else number))
+        if i <= user:
+            origins.append(dict(number=first if i == user else number))
             continue
-        ref = history[i-2] if i-2 < len(history) else {}
+        ref = history[i-user-1] if i-user-1 < len(history) else {}
         pieces = mapping.get("message_parts", {}).get(f"messages.{i}.{message['role']}")
         if pieces:
             result = next((p for p in pieces if p["kind"] == "result"), None)
@@ -67,7 +68,7 @@ def _origins(rec, detail, turn):
                 break
     note_at = number if turn.get("note_matches") else None
     return dict(parts=mapping.get("parts"), system_ends=mapping.get("system_ends"),
-                system_order=mapping.get("system_order"), messages=origins, tools=tools,
+                system_order=mapping.get("system_order"), system_split=mapping.get("system_split"), messages=origins, tools=tools,
                 modules=mapping.get("modules", {}), state=mapping.get("state"), first=first, entry=entry.get("entry_origin"),
                 caller=entry.get("caller"), task=entry.get("task"), evidence_start=entry.get("evidence_start"),
                 shortened=mapping.get("short_input"), checklist_read=mapping.get("checklist_read"),

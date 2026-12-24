@@ -102,6 +102,7 @@ structures:
     ticket_closed: bool?
     blocked: map?
   Frame:
+    schema_order: str[]?
     entry: str?
     prepared_by: str?
     authored: InputSpan[]?
@@ -485,7 +486,7 @@ structures:
     step_id: str?
     parent: str?
     revision: str?
-    index: int?
+    step_index: int?
     checklist_id: str?
     revisions: map?
     ids: list?
@@ -636,6 +637,7 @@ structures:
     name: str
     revision: str
   ToolResult:
+    counts_for_completion: bool?
     step_returns: TodoReturn[]?
     detail: str?
     command_ref: ProjectCommandRef?

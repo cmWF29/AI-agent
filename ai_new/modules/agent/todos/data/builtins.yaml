@@ -156,7 +156,7 @@ checklist:
     next: "next reads the next step. {X} stands for the chosen subject."
     conflict: "Open the current entry for its revision."
   result_reader: checklist
-  desc: Apply a method with run, checklist_id and input. Each step runs as a Todo and returns here in order.
+  desc: Run a method with input. Each step runs as a Todo and returns here in order.
     Open only inspects. Save a method in English with path, overview and step. Omit ID and revision to create, supply both to edit.
   params:
   - name: action
@@ -176,7 +176,7 @@ checklist:
         required:
         - checklist_id
         - revision
-        - index
+        - step_index
       save:
         required:
         - path
@@ -204,7 +204,7 @@ checklist:
     desc: Ordered topic labels from broad to specific. Each array element is one category. This is not a filesystem path or a method ID.
   - name: checklist_id
     type: string
-    desc: Copy checklist_id exactly from the Note or list. A label names a path, not an ID.
+    desc: Exact ID from list or search. For open or run, use either this ID or a visible Note index.
   - name: input
     type: object
     fields: [goal, context, constraints, expected_output]
@@ -215,8 +215,9 @@ checklist:
       constraints: {type: string, minLength: 1, pattern: '\S', description: 'Limits that apply to this assignment. If none, write "none".'}
       expected_output: {type: string, minLength: 1, pattern: '\S', description: 'What the recipient should return to you.'}
     desc: For run only. Every step receives this common Todo assignment, its own instruction and selected earlier outputs. Include the context it needs.
-  - name: index
+  - name: step_index
     type: integer
+    minimum: 0
     desc: Read one step. Start at 0 for the root. next gives the next function name and arguments, or null at the end.
   - name: revision
     type: string

@@ -191,8 +191,9 @@ def browser_acceptance():
                     (directory / "example.bin").write_bytes(b"\x00private\xff")
                     return {}
                 case.ctx.forks.fixture = seed
+                discover = dict(here=[dict(name="means", arguments=dict(collection="tools", query="publish"))])
                 publish = dict(here=[dict(name="publish", arguments=dict(path="example.bin"))])
-                case.steps = iter([publish, publish, publish, "First", "Second", "Third"])
+                case.steps = iter([discover] * 3 + [publish] * 3 + ["First", "Second", "Third"])
                 page.locator("#forkAuto").check()
                 expect(page.locator("#forkCount")).to_be_disabled()
                 page.locator("#forkNew").click()

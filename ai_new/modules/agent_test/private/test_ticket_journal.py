@@ -5,7 +5,7 @@ import json
 from ai_new.modules.agent_test.private._prompt_fixture import native_reply
 from types import SimpleNamespace
 import unittest
-from ai_new.modules.agent_test.private._prompt_fixture import bind_case, SessionRecord
+from ai_new.modules.agent_test.private._prompt_fixture import bind_case, SessionRecord, MODULES, load
 from unittest.mock import Mock, patch
 
 from ai_new.modules.agent.todos.private import _execute
@@ -106,6 +106,8 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
     async def simulate(self, *answers, blocked=False, notes=()):
         self.answers = iter(answers)
         catalog = {"exec": dict(name="exec", desc="Run", params=[dict(name="argv", type="list", items=dict(type="string"))])}
+        if notes:
+            catalog["checklist"] = dict(name="checklist", **load(MODULES / "agent/todos/data/builtins.yaml")["checklist"])
         with (
             patch.object(_execute.practice, "available", return_value=catalog),
             patch.object(_execute, "initial_notes", return_value=notes),

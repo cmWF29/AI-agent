@@ -43,17 +43,41 @@ def system(focus, prefix, notes, scores, hint):
     return body
 
 
+def split_system(messages, focus, profile):
+    mapping = focus.get("system_map")
+    section = contract.input_policy()["split_system_after"].get(profile)
+    if not section or not mapping:
+        return
+    offset = mapping["system_ends"][mapping["system_order"].index(section)]
+    text = messages[0]["content"]
+    if not 0 < offset < len(text):
+        return
+    messages[:1] = [dict(role="system", content=text[:offset]), dict(role="system", content=text[offset:])]
+    mapping["system_split"] = section
+    parts = focus.get("message_map", {}).get("message_parts", {})
+    if parts:
+        shifted = {}
+        for key, spans in parts.items():
+            _, pos, role = key.split(".")
+            shifted[f"messages.{int(pos)+1}.{role}"] = spans
+        focus["message_map"]["message_parts"] = shifted
+
+
 def check(messages, mapping, channel):
     """Only check representation. A failed operation is still a complete receipt."""
     policy = contract.input_policy()
-    if channel not in policy["channels"] or [m["role"] for m in messages[:2]] != ["system", "user"]:
+    split = mapping.get("system_split")
+    user = 2 if split else 1
+    if channel not in policy["channels"] or [m["role"] for m in messages[:user+1]] != ["system"] * user + ["user"]:
         raise ValueError(f"Invalid request envelope for {channel}.")
     ends = mapping["system_ends"]
     if (mapping["system_order"] != policy["system"] or len(ends) != len(policy["system"])
-            or ends != sorted(ends) or ends[0] <= 0 or ends[-1] != len(messages[0]["content"])):
+            or ends != sorted(ends) or ends[0] <= 0 or ends[-1] != sum(len(m["content"]) for m in messages[:user])):
+        raise ValueError("System section boundaries do not cover the current request.")
+    if split and ends[mapping["system_order"].index(split)] != len(messages[0]["content"]):
         raise ValueError("System section boundaries do not cover the current request.")
     pending, seen = deque(), set()
-    for index, message in enumerate(messages[1:], 1):
+    for index, message in enumerate(messages[user:], user):
         role = message["role"]
         key = f"messages.{index}.{role}"
         if role not in policy["messages"] or (channel == "json_schema" and role != "user"):
@@ -75,7 +99,7 @@ def check(messages, mapping, channel):
             pair = (message.get("tool_call_id"), message.get("tool_name"))
             if not pending or pending.popleft() != pair:
                 raise ValueError(f"Unexpected tool receipt at {key}: {pair}")
-        parts = mapping["parts"] if index == 1 else mapping.get("message_parts", {}).get(key, [])
+        parts = mapping["parts"] if index == user else mapping.get("message_parts", {}).get(key, [])
         if not parts or any(p["kind"] not in policy["messages"][role] or p["length"] < 0 for p in parts):
             raise ValueError(f"Unknown or missing source at {key}.")
         if sum(p["length"] for p in parts) != len(message["content"]):
@@ -96,6 +120,12 @@ def check_request(turn, messages, signatures, correction):
     channel = "json_schema" if correction else "native"
     definitions = _schema.correction_tools(correction["json_schema"]["schema"]) if correction else signatures
     names = [tool["function"]["name"] for tool in definitions]
+    choices = mapping["state"].get("checklist_choices", [])
+    indices = [b["index"] for b in choices]
+    schema = next((t["function"]["parameters"] for t in definitions if t["function"]["name"] == "checklist"), {})
+    enum = schema.get("properties", {}).get("index", {}).get("enum", [])
+    if enum != indices or len(indices) != len(set(indices)):
+        raise ValueError("Checklist choices differ from the request snapshot.")
     if mapping["state"]["channel"] != channel or names != turn["offered"] or len(names) != len(set(names)):
         raise ValueError(f"Offered definitions differ from the recorded {channel} request.")
     check(messages, mapping, channel)

@@ -31,13 +31,13 @@ tools:
     ticket: null
     author: teacher
   checklist:
-    signature: 01d3297373107fb136c2171def78a5b4ad68e0b95006dbb38be504c6962a09e4
+    signature: 9569bc73d9f436785387893947248a548c2c4bc21f6c685617f46e75a46c5ffc
     labels:
     - checklist
     path: []
     paths:
     - - Find a saved workflow or reusable method for a task
-    - - Open the steps behind a Checklist Note by identifier
+    - - Open the steps behind a Checklist Note by its current number
     - - Run a saved Checklist as a sequence of Todos and collect each step's output
     - - Create or revise a procedure from experience
     - - Check a method revision or read its instructions

@@ -39,6 +39,9 @@ what:
     Links do not change the embedding text or turn a name into an executable definition.
     On new tool receipts and Todo returns, disclose Notes declaring those tools from the same
     current Checklist snapshot, even without embeddings. Show each Note once with its origins.
+    Preserve the fixed tool prefix and the order of retained definitions within a frame.
+    Append new definitions before volatile ones. Ranking belongs to the matches, not schema order.
+    Use request-local index for open and run, and zero-based step_index for read.
     Offering a definition alone is not a receipt. Links never imply success or require a call.
     Use the same direct_tools list for the catalog summary and each model request. Only todo,
     means and exec are fixed, subject to eligibility. Disclose other eligible controls through

@@ -120,7 +120,7 @@ what:
     only while the embedding model digest and settings match. Check cancellation between segments.
     Archive blocks that exceed the entire input budget on their own before displacing smaller blocks.
     Show the Archive argument values beside the tool name, without a simulated tool call.
-    Offer the window method by ID like other Notes. Keep its revision in replay. A child can
+    Offer the window method by request index like other Notes. Keep its revision in replay. A child can
     return plain text. File creation and publishing have distinct observable receipts.
     For remaining overflow replace blocks in recorded order when a reference saves space.
     If the current input ends in a tool receipt, move earlier receipts first, individually or as a
@@ -202,7 +202,12 @@ what:
     Compare expectation with observation and ask what decision would transfer to a different
     task. Separate the experience of doing the work from the product of that work.
     Show when to use a method and what to try in the Note. Keep the detailed procedure in
-    the library. Display the label, step count and exact checklist_id. Distinguish open
+    the library. Number visible methods from one. Give each distinct ID and revision a
+    single index across origins. Derive Note text, native and correction schema enums and
+    execution bindings from the same visible snapshot. Retain the original indexed call
+    in dialogue. Resolve it only against its issuing decision. Retry without reranking. Reject
+    out-of-range, ambiguous or stale choices before running any step. Never embed the
+    full library. Keep direct ID access for method lookup and management. Distinguish open
     for inspection from run for execution. A step receives the shared assignment, its
     own instruction and explicitly requested earlier outputs. The caller's Checklist
     arguments already supply that assignment. Exclude their duplicate automatic Memory

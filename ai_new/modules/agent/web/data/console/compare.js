@@ -6,14 +6,9 @@ function promptFields(detail,body){
     const add=(title,original,address)=>fields.push({title,original,baseline:original,text:original,address});
     for(const [message,m] of body.messages.entries()){
         if(typeof m.content!=="string" || !["system","user"].includes(m.role))continue;
-        const chars=Array.from(m.content), ends=detail.origins?.system_ends, order=detail.origins?.system_order;
-        if(message===0 && m.role==="system" && ends?.length && order?.length===ends.length &&
-           ends.at(-1)===chars.length && ends.every((v,i)=>Number.isInteger(v)&&v>=(ends[i-1]||0))){
-            ends.forEach((end,i)=>{
-                const part=chars.slice(ends[i-1]||0,end).join("");
-                if(part)add(labels[order[i]]||order[i],part,{message});
-            });
-        }else add(m.role==="system"?"System prompt":"Task and receipts",m.content,{message});
+        const rows=m.role==="system"?systemSections(detail.origins||{},m.content,message):[];
+        if(rows.length)rows.forEach(({key,text})=>add(labels[key]||key,text,{message}));
+        else add(m.role==="system"?"System prompt":"Task and receipts",m.content,{message});
     }
     for(const {function:fn} of body.tools||[]){
         const tool=fn.name;

@@ -78,26 +78,35 @@ function modelText(value){
     return '<p class="reading">These are the model’s instructions. Check Execution for tool results and Files for saved work.</p>'+rows.join("")+piece("Original model output","",value,"",false);
 }
 const fromRound=n=>n?"Round "+n+" · ":"";
-function systemRows(d,value,path){
-    const o=d.origins||{},ends=o.system_ends,matches=d.note_matches||[];
-    if(typeof value!=="string"||![6,7].includes(ends?.length))return piece("System prompt",path,value,"",false);
+function systemSections(o,value,index){
+    const ends=o.system_ends,order=o.system_order||["base","rules","state","tools","notes","guidance"];
+    if(typeof value!=="string"||ends?.length!==order.length)return [];
+    const split=o.system_split?order.indexOf(o.system_split)+1:0;
+    if(index>Number(Boolean(split)))return [];
+    const first=index?split:0,offset=first?ends[first-1]:0,last=!index&&split?split:order.length;
     const chars=Array.from(value);
-    if(ends.at(-1)!==chars.length||ends.some((e,i)=>e<(ends[i-1]||0)))return piece("System prompt",path,value,"",false);
-    const order=o.system_order||["base","rules","state","tools","notes","guidance"];
+    if(ends[last-1]-offset!==chars.length||ends.some((e,i)=>!Number.isInteger(e)||e<(ends[i-1]||0)))return [];
+    return order.slice(first,last).map((key,j)=>{
+        const i=j+first;
+        return {key,text:chars.slice((ends[i-1]||0)-offset,ends[i]-offset).join("")};
+    }).filter(row=>row.text);
+}
+function systemRows(d,value,path,index=0){
+    const o=d.origins||{},rows=systemSections(o,value,index);
+    if(!rows.length)return piece("System prompt",path,value,"",false);
+    const matches=o.state?.checklist_choices||d.note_matches||[];
     const sources={base:"Hive prompt",rules:"Response rules",state:"Current state",
         tools:o.parts?"Available tools":"Round instruction",
         notes:matches.length?fromRound(o.note_at)+"Checklist Notes":"Checklist guidance",
-        scores:"Recall scores by rank",guidance:"Guidance for this turn"};
-    const notes=order.indexOf("notes");
+        scores:"Recall scores",guidance:"Guidance for this turn"};
+    const hasTools=rows.some(row=>row.key==="tools");
     const offered=d.retrieval?.automatic?d.retrieval.offered||[]:[];
     if(offered.length)sources.tools+=" · Suggested "+offered.join(", ");
     if(d.notes_outside_window)sources.notes="Checklist window notice";
-    const parts=ends.map((end,i)=>{
-        const part=chars.slice(ends[i-1]||0,end).join("");
-        return part?piece(sources[order[i]],path,part,(i===notes&&matches.length&&!d.notes_outside_window)||order[i]==="scores"||(order[i]==="tools"&&offered.length)?"recall":""):"";
-    }).join("");
-    const note=!d.notes_outside_window&&matches.length&&ends[notes]>ends[notes-1];
-    return fold("System prompt"+(offered.length?" · "+offered.length+" suggested tools":"")+(note?" · "+matches.length+" Checklist Notes":""),"",parts,"group"+(note?" noted":""));
+    const parts=rows.map(({key,text})=>piece(sources[key],path,text,
+        (key==="notes"&&matches.length)||key==="scores"||(key==="tools"&&offered.length)?"recall":"")).join("");
+    const note=matches.length&&rows.some(row=>row.key==="notes");
+    return fold((index?"Current system context":"System prompt")+(hasTools&&offered.length?" · "+offered.length+" suggested tools":"")+(note?" · "+matches.length+" Checklist Notes":""),"",parts,"group"+(note?" noted":""));
 }
 function toolRow(d,tool,i){
     const fn=tool.function?.name??tool.name;
@@ -112,6 +121,7 @@ function toolRow(d,tool,i){
 }
 function messageRows(d,list,system){
     const o=d.origins||{},input=d.input?.messages||[];
+    const user=o.system_split?2:1;
     let cursor=system!=null?1:0;
     const lastResult=list.findLastIndex(m=>m.role==="tool");
     const byId=new Map();
@@ -122,8 +132,8 @@ function messageRows(d,list,system){
         const src=o.messages?.[k]||{};
         const plain=typeof m.content==="string"&&Object.keys(m).every(key=>["role","content","tool_call_id","tool_name"].includes(key));
         const text=plain?m.content:m;
-        if(m.role==="system")return systemRows(d,text,path);
-        if(m.role==="user"&&k===1&&plain&&o.parts?.length&&text===input[k].content){
+        if(m.role==="system")return systemRows(d,text,path,i);
+        if(m.role==="user"&&k===user&&plain&&o.parts?.length&&text===input[k].content){
             const chars=Array.from(text);
             let offset=0;
             const latest=o.parts.findLast(part=>part.kind==="result");
@@ -155,7 +165,7 @@ function messageRows(d,list,system){
             });
             if(offset===chars.length)return rows.join("");
         }
-        if(m.role==="user"&&k===1&&o.caller){
+        if(m.role==="user"&&k===user&&o.caller){
             const label=fromRound(o.caller)+(o.task==="memory"?"Memory query":"Delegated task");
             if(plain&&o.evidence_start&&!o.shortened&&text===input[k].content){
                 const parts=Array.from(text);
@@ -165,8 +175,8 @@ function messageRows(d,list,system){
             return piece(label,path,text);
         }
         if(m.role==="user"){
-            const label=(src.origin||(k===1?o.entry:null))==="assignment"?"Assignment":"User input";
-            return piece(label+(k===1&&o.shortened?" · Window reference":""),path,text,"user");
+            const label=(src.origin||(k===user?o.entry:null))==="assignment"?"Assignment":"User input";
+            return piece(label+(k===user&&o.shortened?" · Window reference":""),path,text,"user");
         }
         if(m.role==="assistant"&&k<0&&plain&&text==="\n"&&i===list.length-1){
             return piece("Ollama final channel prefill",path,JSON.stringify(text),"prior");

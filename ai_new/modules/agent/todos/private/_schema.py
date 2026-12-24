@@ -22,6 +22,33 @@ def field(param):
     return prop
 
 
+def ordered(offered, direct, previous):
+    variable = contract.input_policy()["variable_schemas"]
+    stable = [name for name, op in offered.items() if "activity" not in op and name not in variable]
+    retained = [name for name in previous if name in offered]
+    order = dict.fromkeys([*direct, *retained, *sorted(stable), *sorted(offered)])
+    return [offered[name] for name in order if name in offered]
+
+
+def checklist_choices(spec, bindings):
+    if not bindings:
+        return spec
+    dynamic = deepcopy(spec)
+    params = dynamic["params"]
+    selector = next(p for p in params if p["name"] == "action")
+    variants = selector.pop("variants")
+    selector["enum"] = list(variants)
+    params.append(dict(name="index", type="integer", enum=[b["index"] for b in bindings],
+                       desc=contract.text("recall", "index_description")))
+    forms = [dict(fields, enum={"action": [action]}) for action, fields in variants.items()]
+    for action in ("open", "run"):
+        fields = ["index" if k == "checklist_id" else k
+                  for k in variants[action].get("required", [])] or ["index"]
+        forms.append(dict(required=fields, enum={"action": [action]}))
+    dynamic["forms"] = forms
+    return dynamic
+
+
 def arguments(spec):
     params = spec.get("params", [])
     props = {p["name"]: field(p) for p in params}

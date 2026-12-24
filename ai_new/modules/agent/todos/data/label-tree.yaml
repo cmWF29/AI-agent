@@ -12,7 +12,7 @@ checklists:
     - id: capture
       step: Imagine a different subject and a different recipient. What observable condition would still call for the same action? Keep the current answer and ticket details out of the method.
     - id: reuse
-      step: Which existing Note fits? Open its Checklist by ID to compare the steps. What would tell me the method no longer applies?
+      step: Which existing Note fits? Open the current Note by index to compare the steps. What would tell me the method no longer applies?
     - id: decide
       step: If a useful method is missing or incomplete, save it under topic labels. For a revision use the existing ID and revision. Does the receipt confirm the intended change?
   P.what:

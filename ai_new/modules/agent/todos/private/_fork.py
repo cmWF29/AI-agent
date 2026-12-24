@@ -34,6 +34,7 @@ def restore(ctx, payload):
     meta.update(practice_seq=number, request_number=root, successful=[], llm_profile="pc", todo_owner=True)
     rec = {k: head[k] for k in ("id", "project", "ticket", "kind") if k in head}
     rec.update(stack=stack, sources=log.read("source"), practices=prior, messages=[], meta=meta, todos=[])
+    meta["search_seq"] = last_search(rec)
     for entry in head.get("messages", []):
         if entry.get("kind") in ("human", "assignment") and 0 < entry.get("root_round", 0) <= root:
             rec["messages"].append(entry)
@@ -46,11 +47,10 @@ def restore(ctx, payload):
             if turn.get("return_to"):
                 _execute.succeeded(rec, "todo.delegate")
             for r in turn.get("observations", {}).values():
-                if r["ok"]:
-                    _execute.succeeded(rec, "memory.query" if r["name"] == "memory" else r["name"])
+                _execute.credit_receipt(rec, r)
     keys = ("id", "file_error", "file_count", "file_listing", "page_from", "result_sources", "practice_id", "attempt", "caller", "previous_in_frame", "input_kind", "destination",
             "conversation_index", "retrieval", "decision_mode", "input_map", "model_profile", "tool_sources",
-            "window", "offered", "note_matches", "inserted_note", "dependencies", "command_revisions", "operation_names",
+            "window", "offered", "note_matches", "window_note", "inserted_note", "dependencies", "command_revisions", "operation_names",
             "memory_lookup", "command_bindings")
     turn = {k: recorded[k] for k in keys if k in recorded}
     turn.update(status="doing", messages=[], tool_calls=[], timings_ms=dict(tools=0))
@@ -59,28 +59,38 @@ def restore(ctx, payload):
     return revision, rec, turn, request
 
 
+def last_search(rec):
+    return max((int(key[7:]) for key in rec["sources"]
+                if key.startswith("search/") and key[7:].isdigit()), default=0)
+
+
 def reset_preparation(rec, turn):
     """The saved waiting_model frame already contains this decision's automatic grants."""
     frame = rec["stack"][-1]
     number = turn["practice_id"]
     frame["available"] = {k: v for k, v in frame.get("available", {}).items() if v != number}
+    previous = turn.get("previous_in_frame")
+    if previous:
+        frame["schema_order"] = _recall.decision_record(rec, previous).get("offered", [])
+    else:
+        frame.pop("schema_order", None)
     if frame.get("reflection_practice") == number:
         frame.pop("reflection_practice")
     search = turn.get("retrieval", {}).get("search")
     if search is not None:
         rec["sources"].pop(f"search/{search}", None)
-    rec["meta"]["search_seq"] = max((int(key[7:]) for key in rec["sources"]
-                                     if key.startswith("search/") and key[7:].isdigit()), default=0)
+    rec["meta"]["search_seq"] = last_search(rec)
 
 
 def amend(request, turn, prompt, note):
     if prompt or note:
-        system = request["messages"][0]
-        ends = dict(zip(turn["input_map"]["system_order"], turn["input_map"]["system_ends"]))
-        body = system["content"]
-        if system["role"] != "system" or not 0 <= ends["rules"] <= ends["notes"] <= len(body) == ends["guidance"]:
-            raise ValueError("This recording has no reliable prompt boundaries.")
         mapping = turn["input_map"]
+        split = mapping.get("system_split")
+        systems = request["messages"][:2 if split else 1]
+        ends = dict(zip(mapping["system_order"], mapping["system_ends"]))
+        body = "".join(m["content"] for m in systems)
+        if any(m["role"] != "system" for m in systems) or not 0 <= ends["rules"] <= ends["notes"] <= len(body) == ends["guidance"]:
+            raise ValueError("This recording has no reliable prompt boundaries.")
         for key, kind, extra in (("notes", "note", note), ("rules", "prompt", prompt)):
             if extra:
                 offset = ends[key]
@@ -90,7 +100,11 @@ def amend(request, turn, prompt, note):
                     mapping["system_ends"][index] += len(addition)
                 if "state" in mapping:
                     mapping["state"][kind + "_override"] = True
-        system["content"] = body
+        if split:
+            boundary = mapping["system_ends"][mapping["system_order"].index(split)]
+            systems[0]["content"], systems[1]["content"] = body[:boundary], body[boundary:]
+        else:
+            systems[0]["content"] = body
 
 
 async def receipt_layout(ctx, request, turn, frame, layout):
@@ -100,13 +114,14 @@ async def receipt_layout(ctx, request, turn, frame, layout):
     mapping = turn.get("input_map") or {}
     parts = mapping.get("parts") or []
     messages = request["messages"]
+    user = 2 if mapping.get("system_split") else 1
     if mapping.get("message_parts") and any(m["role"] == "tool" for m in messages):
         if layout == "native":
             return None
         if request.get("response_format"):
             return "This input corrects an earlier submission."
         merged, sections = [], []
-        for index, message in enumerate(messages[1:], 1):
+        for index, message in enumerate(messages[user:], user):
             role = message["role"]
             if role == "assistant":
                 if message.get("content"):
@@ -117,15 +132,15 @@ async def receipt_layout(ctx, request, turn, frame, layout):
                 return "The recorded history includes a delegation or a paged result."
             merged.append(message["content"])
             sections.extend(records)
-        messages[1:] = [dict(role="user", content="".join(merged))]
+        messages[user:] = [dict(role="user", content="".join(merged))]
         mapping.pop("message_parts")
         mapping.update(parts=sections, history=[])
         return None
-    if (len(messages) != 2 or messages[1]["role"] != "user" or len(parts) < 3
+    if (len(messages) != user + 1 or messages[user]["role"] != "user" or len(parts) < 3
             or [p["kind"] for p in parts[-2:]] != ["return_guide", "input"]
             or request.get("response_format")):
         return "No separate local results to move."
-    text = messages[1]["content"]
+    text = messages[user]["content"]
     pages, start = [], 0
     for section in parts[:-2]:
         part = section.get("original", section)
@@ -151,7 +166,7 @@ async def receipt_layout(ctx, request, turn, frame, layout):
         return "The recorded input has different section boundaries."
     task_map = [dict(parts[-2], length=parts[-2]["length"]-2), parts[-1]]
     if layout == "task_first":
-        messages[1]["content"] = task[2:] + text[:start]
+        messages[user]["content"] = task[2:] + text[:start]
         mapping["parts"] = task_map + parts[:-2]
         return None
     additions, sources = [], {}
@@ -168,7 +183,7 @@ async def receipt_layout(ctx, request, turn, frame, layout):
         additions.append(dict(role="assistant", content="", tool_calls=[call]))
         sources[f"messages.{len(messages)+len(additions)}.tool"] = section
         additions.append(dict(role="tool", tool_call_id=part["invocation"], tool_name=item["name"], content=page))
-    candidate = [messages[0], dict(messages[1], content=task[2:]), *additions]
+    candidate = [*messages[:user], dict(messages[user], content=task[2:]), *additions]
     measure = dict(messages=candidate, tools=request["tools"], llm_profile="pc")
     size = await ctx.api.acall("llm.input_size", measure, caller=None)
     window = turn.get("window") or {}
@@ -306,7 +321,10 @@ class Branch:
             _recall.record(ctx, turn, request["messages"], request.get("tools"), request.get("response_format"))
         rec["meta"]["practice_seq"] = turn["practice_id"]
         rec["in_flight"] = turn
-        result = await ctx.api.acall("llm.chat", request, caller=None)
+        if "replay_request" in request:
+            result = await ctx.api.acall("llm.chat", request, caller=None)
+        else:
+            result = await _contract.run("todo-infer", request)
         wire = result.get("wire") or {}
         inputs = ctx.codec.loads(wire["request"]) if wire.get("request") else {}
         if not inputs.get("messages"):
@@ -320,15 +338,16 @@ class Branch:
         if "memory_lookup" in turn:
             row["memory_lookup"] = turn["memory_lookup"]
         if turn.get("note_matches"):
+            visible = _context.visible_notes(turn)
             row["notes"] = [dict(id=m["id"], revision=m["revision"], source=m["source"],
                                  **{k: m[k] for k in ("tools", "unavailable_tools", "via_tools") if k in m},
-                                 shown=m["overview"] in turn.get("inserted_note", ""))
+                                 shown=m in visible)
                             for m in turn["note_matches"]]
         if self.layout:
             row["layout"] = self.layout if applied else "unchanged"
             if reason:
                 row["layout_reason"] = reason
-        if self.note and self.note not in inputs["messages"][0]["content"]:
+        if self.note and not any(self.note in m["content"] for m in inputs["messages"] if m["role"] == "system"):
             row["note_omitted"] = True
         try:
             _execute.interpret(ctx, rec, turn, {k: v for k, v in result.items() if k != "wire"}, tools)

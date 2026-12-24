@@ -38,6 +38,8 @@ model_input:
     step: child
     reflection: reflection
   system: [base, rules, tools, notes, scores, state, guidance]
+  split_system_after: {pc: rules}
+  variable_schemas: [checklist, done, next_page, session_recall]
   # Only these source classes can contribute message bodies. Tool definitions
   # and the correction grammar are mutually exclusive on the provider wire.
   messages:

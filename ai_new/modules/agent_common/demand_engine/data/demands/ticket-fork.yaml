@@ -39,7 +39,14 @@ what:
     A local argument archive does not prevent reordering. Verify archived arguments against
     the checkpoint before emitting a native call. Never invent or execute a missing call.
     Preserve the response reserve and mark a skipped layout with its reason.
-    On subsequent steps use current Hive assembly, recall, validation, receipt and return rules.
+    Bind the same prompt and execution snapshot as ticket-run for the branch lifetime.
+    Render Checklist lookup failures from that binding, including the missing path segment
+    and available parent. Never reopen a prompt file in the private working directory.
+    Keep the recorded first request for exact replay. Route every newly assembled request
+    through todo-infer, including retries. Use the same root requirements, recall, validation,
+    receipt and return rules as a live ticket. Resume search numbering from the recorded sources.
+    Preserve whether the receipt counted toward completion. A partial vector or catalog
+    failure cannot satisfy a required action merely because its envelope reported ok.
     Snapshot the current Checklist library at branch start. Allow list, open, read, run, save,
     move and remove against that private version. Apply the same validation, revision
     checks and recall as the live tool. Never write back to the shared library or indexes.

@@ -29,6 +29,9 @@ what:
     from content, reject the entire submission through the parser error path. Preserve the
     response and accounting. Never match a suffix within text, inspect thinking, or infer a call
     from prose. Profiles without a declared boundary retain their normal behavior.
+    For the configured native PC profile, split the system text after the stable rules.
+    Preserve both system roles and the exact concatenated text. Measure and archive the
+    same split sent for inference. Preserve the user, call and receipt positions in replay.
     Budget messages and native tool definitions locally. Include the native call objects and
     receipt identifiers even when a message has no text. Use a model-specific vocabulary when available
     or report an estimate. A profile can explicitly select a proxy vocabulary. Count the raw

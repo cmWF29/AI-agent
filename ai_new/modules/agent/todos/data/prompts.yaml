@@ -41,10 +41,11 @@ system:
       Nothing ran from the rejected submission. Decide again for the current input.
       Return {"calls":[{"name":"...","arguments":{...}}]} or {"reply":"..."} for a literal reply.
       $forms
-    scores: 'Cosine closer to 1 means greater similarity, never success probability. Even rank 1 can be weak.'
+    scores: 'Cosine closer to 1 means greater similarity, never success probability. Even the closest match can be weak.'
     notes: >-
-      Decide which Notes, if any, apply and how to use them. checklist(action="open", checklist_id=ID) reads a method.
-      checklist(action="run", checklist_id=ID, input={goal, context, constraints, expected_output})
+      Decide which Notes, if any, apply and how to use them. N is the Note number in this request only.
+      checklist(action="open", index=N) reads a method.
+      checklist(action="run", index=N, input={goal, context, constraints, expected_output})
       starts a new run. Hive dispatches each step and returns replies and tool receipts here.
   tools:
     always: 'Load missing tools with means(collection="tools", query="<name or capability>").$names'
@@ -140,7 +141,7 @@ recall:
     $text
   user_origin: Request match
   todo_origin: 'Todo $slot'
-  ranked: '[$origin · rank $rank$basis]'
+  ranked: '[$origin$basis]'
   note_scores: '$origin Notes: $scores'
   linked_heading: '[Linked to returned $tools]'
   reflection_method: practice.reflect
@@ -175,12 +176,12 @@ recall:
   repeat_query: 'The same tool returned identical content again. Tool names: $names'
   repeat_origin: Repeated content
   pinned_user_method: practice.respond
-  scores: '[Cosine scores by rank]'
+  scores: '[Cosine scores by tool rank or Note number]'
   notes: '[Checklist Notes]'
   note_fixed: '[Request match · fixed Checklist Note]'
   method: ' "$label" ($count steps)'
   note: |-
-    $headings$method checklist_id="$id"
+    [Note $index] $headings$method
     $overview
   linked: 'Linked tools: $names'
   unavailable: 'Unavailable here: $names'
@@ -193,9 +194,9 @@ recall:
   outside: >-
     Optional candidates exceeded this window. Use means with collection=checklists to search by method.
   pointer: '[$label Too long for this context. Saved in Archive. Use archive with $args]'
-  methods: '[Optional Checklist Note · overflow] $overview'
-  open: 'checklist(action="open", checklist_id=$method_id)'
-  find: 'means(collection="checklists", query=$method_id)'
+  window_heading: '[Window overflow]'
+  index_description: 'Current Note number for open or run. Omit checklist_id, path and revision when using index.'
+  invalid_index: 'Use one visible Note index from this request for open or run. Do not combine it with an ID, path or revision. No steps ran.'
   discovered: >-
     [Means · tool search] These tools are now available. This search ran none of them.
 
@@ -448,7 +449,7 @@ tool_matches:
   ranking: 'Each tool gets its closest match across its definition and active labels. '
   exact: Exact name match. Check whether the operation fits your purpose.
   available: 'Also available for inspecting the command definition: ${item_name}.'
-  scores: '[Cosine scores by rank]'
+  scores: '[Cosine scores by tool rank or Note number]'
   inspect: 'Inspect another rank with '
 project_command:
   unobserved: 'Project command. Saved description (not a current observation): $purpose. No calls recorded for this version.'
@@ -596,7 +597,7 @@ normalize:
   renamed: '${path}: ${item_key} -> ${dest}'
 argument_help:
   todo.input.constraints: *limits
-  checklist.index: 'read retrieves one step by zero-based index. For all steps and the revision, use checklist(action="open", checklist_id=ID) with the ID from the Note.'
+  checklist.step_index: 'read retrieves one step by zero-based step_index. To see all steps and the revision, use checklist(action="open", checklist_id=ID) with an ID from list.'
 validate_slot:
   other_forms: ' Offered forms declaring [$fields]: $forms. No call was substituted.'
   array: '$field requires an array of $items values. Use JSON brackets even for one item.'

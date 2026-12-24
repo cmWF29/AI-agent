@@ -344,10 +344,10 @@ def _archive_note(ctx, focus, turn):
                 return guidance
             if row.get("tools"):
                 audit["tools"] = checklists.tool_names(row["tools"])
-            note = contract.text("recall", "methods", overview=row["overview"])
-            route = "open" if focus.get("checklist_open") else "find"
-            note += " " + contract.text("recall", route, method_id=_json(ctx, key))
-            return guidance + "\n" + note
+            audit.update(overview=row["overview"], method="window", source="window",
+                         step_count=1 + len(row.get("tree", [])))
+            audit["index"] = 1 + max((m.get("index", 0) for m in turn.get("note_matches", [])), default=0)
+            return guidance + "\n" + compact_notes([audit])
         audit["state"] = "no_match"
     except Exception as exc:
         audit.update(state="failed", error=str(exc))
@@ -543,6 +543,8 @@ def note_origin(match):
 
 
 def note_heading(match):
+    if match.get("method") == "window":
+        return contract.text("recall", "window_heading")
     via = match.get("via_tools", ())
     label = contract.text("recall", "linked_heading", tools=", ".join(via)) if via else ""
     if match.get("method") == "linked":
@@ -556,14 +558,14 @@ def ranked_heading(match):
     if match.get("method") == "pinned":
         return contract.text("recall", "note_fixed")
     basis = "" if "cosine" in match else f" · {match['method']}"
-    return contract.text("recall", "ranked", origin=note_origin(match), rank=match["rank"], basis=basis)
+    return contract.text("recall", "ranked", origin=note_origin(match), basis=basis)
 
 
 def recall_scores(focus, matches):
     groups = {}
     for match in matches:
         if "cosine" in match:
-            groups.setdefault(note_origin(match), []).append(f"{match['rank']}={match['cosine']}")
+            groups.setdefault(note_origin(match), []).append(f"{match['index']}={match['cosine']}")
     lines = [focus["tool_scores"]] if focus.get("tool_scores") else []
     lines.extend(contract.text("recall", "note_scores", origin=key, scores=" ".join(scores))
                  for key, scores in groups.items())
@@ -577,18 +579,47 @@ def linked_text(match):
                    for key, names in (("linked", available), ("unavailable", missing)) if names)
 
 
+def number_notes(matches):
+    slots = {(m["id"], m["revision"]): m["index"] for m in matches if "index" in m}
+    next_slot = max(slots.values(), default=0) + 1
+    for m in matches:
+        key = m["id"], m["revision"]
+        if key not in slots:
+            slots[key] = next_slot
+            next_slot += 1
+        m["index"] = slots[key]
+
+
+def note_bindings(matches):
+    return list({m["index"]: dict(index=m["index"], id=m["id"], revision=m["revision"])
+                 for m in matches}.values())
+
+
+def visible_notes(turn):
+    matches = list(turn.get("note_matches", ()))
+    window = turn.get("window_note", {})
+    if "index" in window:
+        matches.append(window)
+    choices = turn.get("input_map", {}).get("state", {}).get("checklist_choices")
+    if choices is None:
+        return [m for m in matches if m["overview"] in turn.get("inserted_note", "")]
+    visible = {(b["index"], b["id"], b["revision"]) for b in choices}
+    return [m for m in matches if (m.get("index"), m["id"], m["revision"]) in visible]
+
+
 def compact_notes(matches):
+    number_notes(matches)
     methods = {}
     for match in matches:
         key = match["id"], match["revision"]
         methods.setdefault(key, []).append(match)
     lines = [contract.text("recall", "notes")] if methods else []
-    for (key, _), group in methods.items():
+    for group in methods.values():
         headings = " ".join(note_heading(m) for m in group)
         method = ""
         if group[0].get("path") and group[0].get("step_count"):
             method = contract.text("recall", "method", label=group[0]["path"][-1], count=group[0]["step_count"])
-        lines.append(contract.text("recall", "note", headings=headings, id=key,
+        lines.append(contract.text("recall", "note", headings=headings, index=group[0]["index"],
                                    method=method, overview=group[0]["overview"]) + linked_text(group[0]))
     return "\n".join(lines)
 
@@ -664,11 +695,9 @@ def memory_quotes(focus, turn, messages, mapped):
     mapped.insert(0, dict(kind="memory_quote", length=len(prefix)))
 
 
-async def fit(ctx, session, focus, turn, system, tools, note=None, *, on_overflow=None):
-    correction = focus.get("response_format")
-    schemas = [] if correction else _schema.signatures(tools)
+async def fit(ctx, session, focus, turn, system, tools, note=None, *, render=None):
     capacity = session.get("capacity_tokens")
-    tool_cost = estimate(_json(ctx, schemas))
+    previous = None
     archive_note = ""
     deferred = ""
     retry_output = focus.get("retry_output", 0)
@@ -687,19 +716,23 @@ async def fit(ctx, session, focus, turn, system, tools, note=None, *, on_overflo
     if pinned:
         outside = compact_notes(pinned) + "\n" + outside
     while True:
-        if archive_note and on_overflow:
-            match = turn["window_note"]
-            updated = on_overflow(match)
-            on_overflow = None
-            archive_note += linked_text(match)
-            if updated:
-                system = updated
-                correction = focus.get("response_format")
-                schemas = [] if correction else _schema.signatures(tools)
-                tool_cost = estimate(_json(ctx, schemas))
+        overflow = turn.get("window_note", {})
+        visible = list(pinned if deferred else turn.get("note_matches", []))
+        show_window = "index" in overflow and not (overflow.get("omitted") or overflow.get("compact"))
+        if show_window:
+            visible.append(overflow)
+        configuration = (bool(deferred), bool(archive_note), show_window)
+        if configuration != previous:
+            previous = configuration
+            if render:
+                system = render(visible, overflow)
+            correction = focus.get("response_format")
+            schemas = [] if correction else _schema.signatures(tools)
+            tool_cost = estimate(_json(ctx, schemas))
         hint = "\n" + focus["resume"] if has_returns(focus) else ""
-        combined = "\n".join(n for n in (note, archive_note) if n)
-        scores = recall_scores(focus, turn.get("note_matches", []) if note and not deferred else [])
+        appendix = archive_note + (linked_text(overflow) if show_window else "")
+        combined = "\n".join(n for n in (note, appendix) if n)
+        scores = recall_scores(focus, visible)
         background = _inputs.system(focus, system, combined, scores, hint)
         if focus.get("actions"):
             messages, mapped = _messages.compose(focus, background)
@@ -707,6 +740,8 @@ async def fit(ctx, session, focus, turn, system, tools, note=None, *, on_overflo
             content, mapped = input_text(focus)
             messages = [dict(role="system", content=background), dict(role="user", content=content)]
         memory_quotes(focus, turn, messages, mapped)
+        if schemas:
+            _inputs.split_system(messages, focus, session.get("llm_profile"))
         measure = dict(messages=messages, response_format=correction) if correction else dict(messages=messages, tools=schemas)
         if "llm_profile" in session:
             measure["llm_profile"] = session["llm_profile"]
@@ -731,9 +766,7 @@ async def fit(ctx, session, focus, turn, system, tools, note=None, *, on_overflo
         if turn.get("memory_lookup", {}).get("state") == "unavailable" and not focus.get("omit_memory_error"):
             focus["omit_memory_error"] = True
             continue
-        if deferred:
-            note, deferred = deferred, ""
-        elif note and len(note) > len(outside):
+        if not deferred and note and len(note) > len(outside):
             deferred, note = note, outside
             continue
         if hint:
@@ -755,6 +788,8 @@ async def fit(ctx, session, focus, turn, system, tools, note=None, *, on_overflo
                 turn["window_note"]["compact"] = True
                 continue
             raise graph.Gap(contract.text("fit", "capacity", used=used, capacity=capacity, value=max(reserve, retry_output + 1)))
+        if deferred:
+            note, deferred = deferred, ""
         if not archive_note:
             archive_note = _archive_note(ctx, focus, turn)
     focus["mapped_parts"] = mapped

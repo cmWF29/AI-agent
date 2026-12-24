@@ -86,6 +86,8 @@ checks:
   - todo-operation
   expect: >-
     Trace every declared argument through the schema, usage guidance, receipt and return.
+    Check the visible Note indices in both channels and the immutable method revision at dispatch.
+    Retain the order of still-visible tools. Check system boundaries and receipt origins after a PC split.
     Reject incomplete forms. Keep long arguments readable after the context window is reduced.
     Enforce the correction schema on provider-native calls too. Preserve escaped text in
     quoted arguments and reject ambiguous batches before dispatch. Keep examples inert.
@@ -297,6 +299,7 @@ checks:
   - ticket-run
   - ticket-storage
   - ticket-unfreeze
+  - todo-infer
   - todo-operation
   - todo-publish
   - todo-tools

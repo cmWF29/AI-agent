@@ -1,7 +1,6 @@
 """The checklist tool manages experience under editable label paths."""
 import re
-from string import Template
-
+from . import _contract
 from ._pure import check_library_text
 
 MODULE = "agent/todos"
@@ -224,11 +223,11 @@ def steps(row):
 
 
 def read_call(key, version, index):
-    return dict(name="checklist", arguments=dict(action="read", checklist_id=key, revision=version, index=index))
+    return dict(name="checklist", arguments=dict(action="read", checklist_id=key, revision=version, step_index=index))
 
 
 def read_step(ctx, rows, args):
-    key, index = args.get("checklist_id"), args.get("index")
+    key, index = args.get("checklist_id"), args.get("step_index")
     if not isinstance(key, str) or key not in rows:
         raise ValueError("Unknown checklist_id. Search current methods with means or list the checklist library.")
     row = rows[key]
@@ -237,10 +236,10 @@ def read_step(ctx, rows, args):
         raise ValueError("Missing or stale revision. Look up the current method and choose the step again. Step positions may have changed.")
     count = 1 + len(row.get("tree", []))
     if type(index) is not int or not 0 <= index < count:
-        raise ValueError(f"Use an integer index from 0 through {count - 1} for this revision.")
+        raise ValueError(f"Use an integer step_index from 0 through {count - 1} for this revision.")
     for position, (item, depth) in enumerate(steps(row)):
         if position == index:
-            return dict(ok=True, checklist_id=key, revision=version, index=index, count=count,
+            return dict(ok=True, checklist_id=key, revision=version, step_index=index, count=count,
                         step_id=item["id"], parent=item["parent"], depth=depth, text=item["step"],
                         receive=item.get("receive", []),
                         next=read_call(key, version, index + 1) if index + 1 < count else None)
@@ -250,9 +249,8 @@ def read_step(ctx, rows, args):
 def open_branch(ctx, rows, path, key=None, version=None):
     children, leaves = branch(rows, path)
     if path and not children and not leaves:
-        messages = read(ctx, "prompts.yaml")["diagnostics"]
         if len(path) == 1 and path[0] in rows and key is None and version is None:
-            error = Template(messages["checklist_path_id"]).substitute(method_id=encode(ctx, path[0]))
+            error = _contract.text("diagnostics", "checklist_path_id", method_id=encode(ctx, path[0]))
             return dict(ok=False, code="unknown_label", path=path, matched=[], checklist_id=path[0],
                         error=error, labels=[], checklists={}, trees=[])
         parent = path[:-1]
@@ -260,8 +258,8 @@ def open_branch(ctx, rows, path, key=None, version=None):
             parent.pop()
         index = len(parent)
         return dict(ok=False, code="unknown_label", path=path, matched=parent,
-                    error=Template(messages["checklist_label"]).substitute(
-                        index=index, label=repr(path[index]), parent=repr(parent)),
+                    error=_contract.text("diagnostics", "checklist_label",
+                                         index=index, label=repr(path[index]), parent=repr(parent)),
                     labels=branch(rows, parent)[0], checklists={}, trees=[])
     if version is not None and key is None:
         raise ValueError("Supply a checklist_id with a method revision or omit revision to browse the path.")
@@ -322,7 +320,7 @@ def operate(ctx, args, session=None):
         if action == "run":
             key = args.get("checklist_id")
             if not isinstance(key, str) or key not in rows:
-                raise ValueError("Unknown checklist_id. Copy checklist_id from a Note or call checklist(action=\"list\") for IDs. No steps ran.")
+                raise ValueError("Unknown checklist_id. Use a current Note index instead or call checklist(action=\"list\") for IDs. No steps ran.")
             row = rows[key]
             version = revision(ctx, row)
             if args.get("revision", version) != version:
