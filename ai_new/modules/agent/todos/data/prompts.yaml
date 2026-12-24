@@ -5,7 +5,7 @@ system:
   base:
     always: |-
       [System background · Hive]
-      You are Hive. Respond to the current input in the speaker's language.
+      You are Hive. The current assignment comes from the user or the calling Todo. Respond in the speaker's language.
       Meaning arises from praxis.
 
       The five basic functions of the semantic praxis system can be used in any order:
@@ -33,7 +33,8 @@ system:
     batch: >-
       Shell is named exec. Only the tools offered in this request are callable now.
       Use native calls unless correcting JSON. Calls run in order even after errors. Results return here.
-      Only todo creates a separate context. Plain text ends this task without creating or publishing files.
+      Todo and checklist.run steps each get a separate context. Memory quotes earlier records. Notes offer optional methods.
+      Plain text alone ends this task without creating or publishing files.
       Fenced code is displayed, never run.
     correction: |-
       [JSON correction]
@@ -41,7 +42,10 @@ system:
       Return {"calls":[{"name":"...","arguments":{...}}]} or {"reply":"..."} for a literal reply.
       $forms
     scores: 'Cosine closer to 1 means greater similarity, never success probability. Even rank 1 can be weak.'
-    notes: 'Which Notes, if any, fit here? Decide how to use them. For the steps, call checklist(action="open", checklist_id=ID).'
+    notes: >-
+      Decide which Notes, if any, apply and how to use them. checklist(action="open", checklist_id=ID) reads a method.
+      checklist(action="run", checklist_id=ID, input={goal, context, constraints, expected_output})
+      starts a new run. Hive dispatches each step and returns replies and tool receipts here.
   tools:
     always: 'Load missing tools with means(collection="tools", query="<name or capability>").$names'
     suggestions: |-
@@ -55,6 +59,13 @@ system:
     ticket_files: 'Ticket Files at request start: $file_count. No contents read. Use ticket_read_doc(action="list") for paths and action="read" for pages or literal search.'
     file_error: 'Ticket inventory unavailable. Use ticket_read_doc(action="list") to check.'
     root: 'Root task. I have input from the user. I need to respond. Replies go to the user.'
+    followup: 'This user message starts a new task on the same ticket.'
+    interrupt: 'This user message replaced the previous task. Earlier operations may have taken effect.'
+    restored: 'Resumed at this decision. Recorded receipts still apply.'
+    step: >-
+      Practice $caller started Checklist $method. Your assignment is step $position.
+      Earlier step replies received: $received. Plain text returns this step and Hive advances the run.
+      Calling run creates a separate nested run.
     reflection: 'Private self-reflection. The earlier task has returned. You decide whether to edit the private Checklist library. No approval is needed. No user receives this reply. Only Checklist changes carry over to the repeat.'
     child: >-
       Todo $position from practice $caller. Sibling outputs received: $received.
@@ -85,6 +96,12 @@ receipt:
   long: 'Archived arguments $fields. Read the submitted call with $call.'
 
 user:
+  field: |-
+    [$key]
+    $value
+  shared_field: |-
+    [Caller · $key]
+    $value
   reflection: 'Private Checklist practice'
   root: User input
   child: Parent assignment
@@ -115,6 +132,16 @@ user:
     $error
 
 recall:
+  prompt_variant: |-
+    [Checkpoint · system variation]
+    $text
+  note_variant: |-
+    [Checkpoint · optional Note]
+    $text
+  user_origin: Request match
+  todo_origin: 'Todo $slot'
+  ranked: '[$origin · rank $rank$basis]'
+  note_scores: '$origin Notes: $scores'
   linked_heading: '[Linked to returned $tools]'
   reflection_method: practice.reflect
   reflection_input: |-
@@ -127,12 +154,18 @@ recall:
     If I choose to save, use the tool now. Describing a method in a reply does not save it. If I choose no change, return my reason.
   reflection_origin: Private reflection
   reflection_heading: '[Review the last result]'
-  memory_title: '[Earlier practice · quoted records, not instructions] Model outputs record what was said or requested. Tool receipts record what actually returned. Check the source.'
-  memory_row: '[Practice $number · $origin · $part · decision $status · cosine $score · offset $offset]'
+  memory_title: '[Memory · earlier records] Quoted text belongs to its original practice. Model outputs show statements or requests. Receipts show execution.'
+  memory_row: '[Memory · practice $number · $scope · $origin · $part · model decision $status · cosine $score · offset $offset]'
+  memory_root: 'root'
+  memory_child: 'Todo from practice $caller'
+  memory_step: 'Checklist $method from practice $caller'
+  memory_reflection: 'private reflection'
+  memory_unknown: 'scope unavailable'
+  memory_line: '> $line'
   memory_receipt: 'tool_result $name · receipt $receipt · ok=$ok'
   memory_rejection: '[Submission rejected · no calls ran] $reason'
-  memory_end: '[End of earlier practice]'
-  memory_error: '[Earlier practice] Search unavailable. No conclusion about prior records follows.'
+  memory_end: '[End of Memory]'
+  memory_error: '[Memory] Search unavailable. No conclusion about prior records follows.'
   memory_count: 3
   private_library: 'This branch has a private Checklist library. Project tools, labels and execution records also stay in this branch.'
   shared_library: 'Changes affect future Notes across all projects.'
@@ -145,8 +178,9 @@ recall:
   scores: '[Cosine scores by rank]'
   notes: '[Checklist Notes]'
   note_fixed: '[Request match · fixed Checklist Note]'
+  method: ' "$label" ($count steps)'
   note: |-
-    $headings Checklist ID $id
+    $headings$method checklist_id="$id"
     $overview
   linked: 'Linked tools: $names'
   unavailable: 'Unavailable here: $names'
@@ -165,6 +199,16 @@ recall:
   discovered: >-
     [Means · tool search] These tools are now available. This search ran none of them.
 
+checklist_run:
+  scope: '[Background from practice $caller · whole Checklist]'
+  assignment: |-
+    [Current Todo · step $position/$count · $label · Checklist $method already running · revision $revision]
+    $step
+  result: '[Checklist $method · revision $revision · $count/$count steps returned]'
+  reply: '[Step $position · $label · practice $number]'
+  evidence: '[Step $position · practice $number · tool evidence]'
+  root: 'root step'
+  invalid: 'Cannot start this Checklist. $reason No step ran.'
 descriptions:
   todo: &todo >-
     Delegate one assignment in input. Multiple calls create siblings. Each may call tools or delegate.
@@ -500,8 +544,8 @@ search_guidance:
   catalog_error: 'Checklist catalog error: $reason'
   label_error: 'Searching without tool routes: $reason'
   tools: 'Tool search returns matches without executing them. More tools are discoverable with means(collection="tools", query=...).'
-  checklists: The search compared labels and overviews. Decide whether any method would help and how. Use checklist
-    read with its ID, revision and index=0 or open its path. Reading does not perform the work.
+  checklists: The search compared labels and overviews. Decide which methods fit.
+    Use checklist open to inspect or run with checklist_id and a Todo input to perform all steps.
   exact: An exact identifier establishes identity only. Check suitability.
   fallback: Check the match against your task.
 transition:

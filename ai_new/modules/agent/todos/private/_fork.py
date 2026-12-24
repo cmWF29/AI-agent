@@ -5,7 +5,7 @@ from copy import deepcopy
 from threading import Lock, Timer
 
 from . import _compare, _context, _contract, _execute, _frames, _journal
-from . import _graph, _label_tree, _recall, _replay, _schema
+from . import _graph, _inputs, _label_tree, _recall, _replay, _schema
 
 
 def restore(ctx, payload):
@@ -80,10 +80,16 @@ def amend(request, turn, prompt, note):
         body = system["content"]
         if system["role"] != "system" or not 0 <= ends["rules"] <= ends["notes"] <= len(body) == ends["guidance"]:
             raise ValueError("This recording has no reliable prompt boundaries.")
-        for key, extra in (("notes", note), ("rules", prompt)):
+        mapping = turn["input_map"]
+        for key, kind, extra in (("notes", "note", note), ("rules", "prompt", prompt)):
             if extra:
                 offset = ends[key]
-                body = body[:offset] + "\n" + extra + body[offset:]
+                addition = "\n" + _contract.text("recall", kind + "_variant", text=extra)
+                body = body[:offset] + addition + body[offset:]
+                for index in range(mapping["system_order"].index(key), len(mapping["system_ends"])):
+                    mapping["system_ends"][index] += len(addition)
+                if "state" in mapping:
+                    mapping["state"][kind + "_override"] = True
         system["content"] = body
 
 
@@ -161,7 +167,7 @@ async def receipt_layout(ctx, request, turn, frame, layout):
             del section["submitted_chars"]
         additions.append(dict(role="assistant", content="", tool_calls=[call]))
         sources[f"messages.{len(messages)+len(additions)}.tool"] = section
-        additions.append(dict(role="tool", tool_call_id=part["invocation"], content=page))
+        additions.append(dict(role="tool", tool_call_id=part["invocation"], tool_name=item["name"], content=page))
     candidate = [messages[0], dict(messages[1], content=task[2:]), *additions]
     measure = dict(messages=candidate, tools=request["tools"], llm_profile="pc")
     size = await ctx.api.acall("llm.input_size", measure, caller=None)
@@ -182,7 +188,7 @@ async def receipt_layout(ctx, request, turn, frame, layout):
         if "replay_request" in request:
             request["replay_request"]["options"]["num_predict"] = request["output_tokens"]
     messages[:] = candidate
-    mapping.update(parts=task_map, tool_parts=sources)
+    mapping.update(parts=task_map, tool_parts=sources, message_parts={k: [p] for k, p in sources.items()})
     return None
 
 
@@ -246,7 +252,7 @@ class Branch:
         method = rows[key]
         turns = [t for t in self.rec["practices"] if t["practice_id"] >= self.source[1]]
         receipts = Counter((obs["name"], obs["ok"]) for turn in turns for obs in turn.get("observations", {}).values())
-        text = _contract.text("recall", "reflection_input", method=key,
+        text, spans = _contract.annotated("recall", "reflection_input", {"overview", "steps"}, method=key,
                               first=self.source[1], last=self.rec["meta"]["practice_seq"],
                               operations=dict(Counter(t.get("operation", "") for t in turns)),
                               accepted={name: n for (name, ok), n in receipts.items() if ok},
@@ -254,10 +260,10 @@ class Branch:
                               overview=method["overview"],
                               steps="\n".join("  " * depth + item["step"] for item, depth in _label_tree.steps(method)))
         self.rec["meta"].update(before_done=[], successful=[])
-        frame = _frames.create(dict(input=text, tools=[]))
+        frame = _frames.create(dict(input=text, tools=[], authored=spans))
         frame["reflection"] = True
         self.rec["stack"] = [frame]
-        _execute.advance(self.rec, frame)
+        _execute.advance(self.rec, frame, ctx)
         self.phase = "reflection"
 
     async def decision(self, ctx):
@@ -293,6 +299,9 @@ class Branch:
                 request["output_tokens"] = turn["window"]["output_tokens"]
         reason = await receipt_layout(ctx, request, turn, frame, self.layout) if self.layout else None
         applied = bool(self.layout) and not reason
+        mapping = turn.get("input_map", {})
+        if mapping.get("state") and (applied or "replay_request" in request):
+            _inputs.check_request(turn, request["messages"], request.get("tools"), request.get("response_format"))
         if self.step == 0 or applied:
             _recall.record(ctx, turn, request["messages"], request.get("tools"), request.get("response_format"))
         rec["meta"]["practice_seq"] = turn["practice_id"]
@@ -331,7 +340,10 @@ class Branch:
                    delivered=bool(turn.get("delivery")))
         while rec["stack"]:
             frame = rec["stack"][-1]
-            if _execute.advance(rec, frame):
+            if _execute.advance(rec, frame, ctx):
+                if "checklist_run" in frame and frame["state"] == "preparing":
+                    parent = rec["stack"][-1]
+                    self.record_receipt(ctx, parent, parent["tools"][len(parent["results"])-1], row)
                 continue
             if frame["state"] == "preparing":
                 return dict(row, state="ready", next_path=frame["path"])
@@ -346,7 +358,12 @@ class Branch:
         invocation = _execute.dispatch_slot(rec, frame)
         self.space.publications.clear()
         await _execute.execute_slot(ctx, rec, frame, self.policy, invocation, self.ticket_path)
+        if frame["state"] != "waiting_tool":
+            self.record_receipt(ctx, frame, item, row)
+
+    def record_receipt(self, ctx, frame, item, row):
         receipt = frame["results"][-1]
+        invocation = receipt["invocation"]
         if receipt.get("file"):
             attachment, = self.space.publications
             row.setdefault("files", []).append(dict(attachment, path=receipt["file"]))

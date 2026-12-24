@@ -68,7 +68,7 @@ def _origins(rec, detail, turn):
     note_at = number if turn.get("note_matches") else None
     return dict(parts=mapping.get("parts"), system_ends=mapping.get("system_ends"),
                 system_order=mapping.get("system_order"), messages=origins, tools=tools,
-                modules=mapping.get("modules", {}), first=first, entry=entry.get("entry_origin"),
+                modules=mapping.get("modules", {}), state=mapping.get("state"), first=first, entry=entry.get("entry_origin"),
                 caller=entry.get("caller"), task=entry.get("task"), evidence_start=entry.get("evidence_start"),
                 shortened=mapping.get("short_input"), checklist_read=mapping.get("checklist_read"),
                 note_at=note_at)

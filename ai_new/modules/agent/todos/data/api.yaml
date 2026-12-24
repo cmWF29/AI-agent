@@ -54,6 +54,7 @@ routes:
       tools: str
       state: str
       guidance: str
+      fragments: PromptFragment[]
   todos.run_ticket:
     in:
       id: str

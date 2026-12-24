@@ -145,6 +145,8 @@ def replayed_input(turn, part):
 
 
 def assignment_text(part, raw):
+    if part.get("authored"):
+        return join(raw[s["start"]:s["start"]+s["length"]] for s in part["authored"])
     if part["kind"] != "assignment" and not (part["kind"] == "input" and part.get("number")):
         return raw
     if not raw.startswith("[goal]\n"):
@@ -199,7 +201,13 @@ def memory_parts(turn, side, key, text):
                 else:
                     if part["kind"] in ("done", "received") and part.get("authored_chars") is not None:
                         raw = raw[:part["authored_chars"]]
-                    if raw:
+                    if part.get("authored"):
+                        for span in part["authored"]:
+                            offset = span["start"]
+                            segment = raw[offset:offset+span["length"]]
+                            if segment:
+                                yield start + offset, segment, segment
+                    elif raw:
                         yield start, raw, assignment_text(part, raw)
         elif key.endswith(".tool"):
             section = turn.get("input_map", {}).get("tool_parts", {}).get(key)

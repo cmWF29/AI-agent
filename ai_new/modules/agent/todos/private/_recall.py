@@ -519,6 +519,7 @@ async def label_note(ctx, catalog, args, turn, source="todo", *, query=None, fai
         turn["note_error"] = str(exc) or type(exc).__name__
     for match in matches:
         entry = snapshot[match["id"]]
+        match["step_count"] = 1 + len(entry.get("tree", []))
         if entry.get("tools"):
             match["tools"] = checklists.tool_names(entry["tools"])
     return matches or None
@@ -795,7 +796,7 @@ def observation(ctx, item, value, ok):
     if (ok and isinstance(value, dict) and value.get("ok") is True
             and value.get("demand") == "artifacts-read" and isinstance(value.get("result"), dict)):
         return encode(ctx, value["result"])
-    if (ok and item["name"] == "checklist" and item["arguments"].get("action") == "open"
+    if (ok and item["name"] == "checklist" and item["arguments"].get("action") in ("open", "run")
             and isinstance(value, dict) and isinstance(value.get("text"), str)):
         return value["text"]
     if not ok:
@@ -1069,6 +1070,15 @@ def decision_record(rec, number):
     return next((t for t in reversed(turns) if t["practice_id"] == number), dict(practice_id=number))
 
 
+def memory_scope(source):
+    if source.get("caller"):
+        return contract.text("recall", "memory_step" if source.get("active_checklist") else "memory_child",
+                             method=source.get("active_checklist"), caller=source["caller"])
+    if source.get("input_kind") == "reflection" or source.get("active_checklist"):
+        return contract.text("recall", "memory_reflection")
+    return contract.text("recall", "memory_root" if source.get("input_kind") else "memory_unknown")
+
+
 async def active_memory(ctx, rec, turn, query, visible, replayed=()):
     number = turn["practice_id"]
     filters = dict(query=query)
@@ -1114,7 +1124,9 @@ async def active_memory(ctx, rec, turn, query, visible, replayed=()):
             if not text.strip() or text in visible or text in seen:
                 continue
             seen.add(text)
-            matches.append(dict(passage, status=hit.get("status", "unknown")))
+            source = record.get("turn") if record.get("number") == str(hit["number"]) else None
+            source = source or decision_record(rec, hit["number"])
+            matches.append(dict(passage, scope=memory_scope(source), status=hit.get("status", "unknown")))
             if len(matches) >= contract.section("recall")["memory_count"]:
                 break
         audit.update(state="matched" if matches else "no_new_text", selected=len(matches))

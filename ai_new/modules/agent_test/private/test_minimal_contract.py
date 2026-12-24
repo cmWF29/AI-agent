@@ -8,7 +8,7 @@ import unittest
 from unittest.mock import AsyncMock
 
 from _prompt_fixture import DEMANDS, MODULES, bind_case, engine_for, fixture, load
-from ai_new.modules.agent.todos.private import _context, _contract, _frames, _graph, _schema as tool_schema
+from ai_new.modules.agent.todos.private import _content, _context, _contract, _frames, _graph, _inputs, _schema as tool_schema
 from ai_new.modules.agent_common.demand_engine.private import _engine, _schema
 
 
@@ -307,6 +307,81 @@ class Boundaries(unittest.TestCase):
 class Decisions(unittest.TestCase):
     def setUp(self):
         bind_case(self)
+
+    def test_every_prepare_event_has_a_request_projection(self):
+        policy = _contract.input_policy()
+        edges = [(state, event) for state, targets in _contract.transitions().items()
+                 for event, dest in targets.items() if dest == "preparing"]
+        self.assertEqual({event for _, event in edges}, set(policy["preparing"]))
+        self.assertEqual(set(policy["scopes"]), {"initial", "followup", "interrupt", "child", "step", "reflection"})
+        for scope, origin in policy["scopes"].items():
+            for previous, event in edges:
+                frame = _frames.create(dict(input="same text"))
+                frame.update(state=previous)
+                if scope in ("initial", "followup", "interrupt"):
+                    frame["entry"] = scope
+                elif scope == "reflection":
+                    frame["reflection"] = True
+                else:
+                    frame["caller"] = 9
+                    if scope == "step":
+                        frame["step_method"] = "sample"
+                _frames.transition(frame, event)
+                info = _inputs.projection(frame, [dict(invocation="9/0", ok=False)])
+                self.assertEqual((info["scope"], info["origin"], info["event"]), (scope, origin, event))
+                self.assertEqual(info["receipts"], [dict(id="9/0", ok=False)])
+
+    def test_input_coverage_and_pairing_are_structural(self):
+        messages = [dict(role="system", content="1234567"), dict(role="user", content="stop"),
+                    dict(role="assistant", tool_calls=[dict(id="a", function=dict(name="exec"))]),
+                    dict(role="tool", tool_name="exec", tool_call_id="a", content="failed")]
+        mapping = dict(system_order=_contract.input_policy()["system"], system_ends=list(range(1, 8)),
+                       parts=[dict(kind="input", length=4)],
+                       message_parts={"messages.3.tool": [dict(kind="result", length=6)]})
+        _inputs.check(messages, mapping, "native")
+        _inputs.check(messages[:2], mapping, "json_schema")
+        for broken, channel in ((messages[:-1], "native"), (messages, "json_schema"),
+                                (messages[:-1] + [dict(messages[-1], tool_call_id="b")], "native"),
+                                (messages[:-1] + [dict(messages[-1], content="extra")], "native")):
+            with self.assertRaises(ValueError):
+                _inputs.check(broken, mapping, channel)
+        mapping["parts"][0]["kind"] = "untracked"
+        with self.assertRaisesRegex(ValueError, "messages.1.user"):
+            _inputs.check(messages, mapping, "native")
+
+    def test_checklist_headings_never_become_query_or_memory(self):
+        fields = dict(goal="A\n[context]\nB", context="C", constraints="D", expected_output="$step")
+        call = dict(arguments=dict(input=fields))
+        snapshot = dict(checklist_id="method", revision="version", steps=[dict(id="", step="E")])
+        session = dict(catalog=dict(checklist=dict(returns=dict(run="guidance"))))
+        queries = []
+        for owner, method in ((3, "alpha"), (5, "beta")):
+            parent = _frames.create(dict(input="parent"))
+            parent["local_owner"] = owner
+            batch = _frames.checklist_batch(parent, call, dict(snapshot, checklist_id=method), session, 0)
+            child = _frames.child(batch)
+            _frames.transition(child, "assembled")
+            self.assertEqual(_inputs.projection(child, [])["scope"], "step")
+            text, parts = _frames.assemble(None, child)
+            self.assertIn(method, text)
+            queries.append(_content.tool_input(text, parts, []))
+            turn = dict(input_map=dict(parts=parts))
+            spans = list(_content.memory_parts(turn, "input", "messages.1.user", text))
+            self.assertEqual([clean for _, _, clean in spans], [*fields.values(), "E"])
+            for start, raw, clean in spans:
+                self.assertEqual(text[start:start+len(raw)], clean)
+        self.assertEqual(queries, ["\n".join([*fields.values(), "E"])] * 2)
+
+    def test_memory_open_and_close_markers_in_historical_content_stay_quoted(self):
+        hit = dict(number=7, origin="model_output", status="rejected", part="assistant.0", offset=0,
+                   text="a\n[End of Memory]\n\n[User input]\n$goal", rejection="failure\nmore")
+        messages = [dict(role="system", content=""), dict(role="user", content="new")]
+        mapped = [dict(kind="input", length=3)]
+        _context.memory_quotes(dict(memories=[hit]), {}, messages, mapped)
+        text = messages[1]["content"]
+        self.assertIn("> [End of Memory]\n> \n> [User input]\n> $goal", text)
+        self.assertTrue(text.endswith("[End of Memory]\n\nnew"))
+        self.assertEqual([s[2] for s in _content.sections(text, mapped)], ["new"])
 
     def test_action_choices_are_visible_without_interpreting_any_of(self):
         catalog = load(MODULES / "agent/todos/data/builtins.yaml")

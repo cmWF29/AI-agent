@@ -15,6 +15,7 @@ Speak Chinese with the owner. Write repository content in English. Start with [t
 2. Check the capability end to end. Was there an available tool or executable? Could the model discover what it could do, supply arguments and recover from errors? Did the actual runtime have access? Did the result reach the right Todo? Report unknowns. For example, a URL in the input, an available interpreter and a locally published summary do not establish that a page was fetched.
 3. Inspect recall inputs, ranked candidates, and the text actually injected. Check for irrelevant Notes phrased as current events, stale tools and a model's own earlier claims returning as evidence. Similarity measures resemblance. A high rank says nothing about execution success or source authority.
 4. Separate observed behavior from causal hypotheses. When testing is authorized, compare one change at a time from the same checkpoint without touching the original ticket. Use an independent ticket to test transfer. Give comparable agents the same task, sources, tools and access. Do not provide the solution during an autonomy test.
+5. For Skill usage tests, the maintainer decomposes and installs the Skill unless the owner explicitly asks Hive to learn installation. Let Hive perform the task. Distinguish a recalled Note, executed Checklist steps and the delivered artifact. Preserve actual tool arguments and each result separately. Do not turn a requested output count into a tool call limit. Verify which receipts reach each caller's model input.
 
 ## When changing Hive
 

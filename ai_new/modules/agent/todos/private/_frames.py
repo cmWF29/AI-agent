@@ -13,6 +13,8 @@ def transition(frame, event, **details):
     if not target:
         raise graph.Gap(contract.text("transition", "invalid", event=event, state=state, value=frame['path'] or 'root'))
     frame["events"].append(dict(state=state, event=event, target=target, **details))
+    if target == "preparing":
+        frame["prepared_by"] = event
     frame["state"] = target
     return target
 
@@ -125,9 +127,53 @@ def schedule(items):
 
 def create(args, caller=None, path="", previous=None):
     parent = previous or {}
-    return dict(input=args["input"], tools=args.get("tools", []), results=[], caller=caller, path=path,
+    return dict(input=args["input"], authored=args.get("authored"), tools=args.get("tools", []), results=[], caller=caller, path=path,
                 available=dict(parent.get("available", {})), state="slots", events=[], history=[],
                 destination=parent.get("waiting"))
+
+
+def checklist_batch(parent, item, snapshot, session, started):
+    method = snapshot["checklist_id"]
+    version = snapshot["revision"]
+    steps = snapshot["steps"]
+    positions = {step["id"]: i for i, step in enumerate(steps, 1)}
+    batch = formatting.handoffs([dict(input=item["arguments"]["input"],
+                                      receive=[positions[key] for key in step.get("receive", [])])
+                                 for step in steps], shared=True)
+    validate(batch)
+    labels = []
+    for i, (args, step) in enumerate(zip(batch, steps), 1):
+        label = step["id"] or contract.text("checklist_run", "root")
+        labels.append(label)
+        header = contract.text("checklist_run", "scope", caller=tool_owner(parent)) + "\n"
+        shared = header + args["input"] + "\n\n"
+        instruction, spans = contract.annotated(
+            "checklist_run", "assignment", {"step"}, method=method, revision=version, position=i,
+            count=len(batch), label=label, step=step["step"])
+        args["input"] = shared + instruction
+        args["authored"] = [dict(p, start=p["start"] + len(header)) for p in args["authored"]]
+        args["authored"].extend(dict(p, start=p["start"] + len(shared)) for p in spans)
+    owner = tool_owner(parent)
+    path = parent["path"] + "/run/" + str(len(parent["results"]))
+    frame = create(dict(input=""), owner, path, parent)
+    frame.update(owner=owner, batch=batch, returns=[], checklist_run=dict(
+        checklist_id=method, revision=version, step_ids=labels, started=started,
+        context_reader="context" in session["catalog"],
+        guidance=session["catalog"]["checklist"]["returns"]["run"]))
+    transition(frame, "continue_batch", practice=owner, count=len(batch))
+    return frame
+
+
+def checklist_output(ctx, frame):
+    run = frame["checklist_run"]
+    if len(frame["returns"]) != len(frame["batch"]):
+        raise graph.Gap(contract.text("complete", "incomplete"))
+    parts = [contract.text("checklist_run", "result", method=run["checklist_id"],
+                           revision=run["revision"], count=len(frame["returns"]))]
+    for i, (label, reply) in enumerate(zip(run["step_ids"], frame["returns"], strict=True), 1):
+        parts.append(contract.text("checklist_run", "reply", position=i, label=label, number=reply["number"]))
+        parts.append(window.resolve(ctx, reply["ref"]))
+    return "\n".join(parts)
 
 
 def receive(ctx, frame, invocation, name, value, number, ok=True, *, closed=False, sources=None):
@@ -242,6 +288,8 @@ def child(frame):
     frame["waiting"] = invocation
     args = frame["batch"][index]
     recipient = create(args, frame["owner"], path, frame)
+    if "checklist_run" in frame:
+        recipient["step_method"] = frame["checklist_run"]["checklist_id"]
     recipient["received"] = [dict(frame["returns"][k-1], slot=k-1) for k in args.get("receive", [])]
     return recipient
 
@@ -256,6 +304,9 @@ def dependencies(frame):
         history = frame["history"]
         if history and history[-1]["owner"] == previous:
             links.extend(dict(source=r["number"], kind="return") for r in history[-1]["returns"])
+        for receipt in frame["results"]:
+            if receipt["number"] == previous:
+                links.extend(dict(source=r["number"], kind="return") for r in receipt.get("step_returns", []))
         return links
     if not frame.get("caller"):
         return []
@@ -287,6 +338,8 @@ def evidence(frame, *, new_at=None):
     for _, item, group in _timeline(frame):
         if group is None:
             if new_at is None or item.get("received_at") == new_at:
+                for reply in item.get("step_returns", []):
+                    receipts.extend(reply.get("evidence", []))
                 receipts.append(item)
         elif new_at is None or group["owner"] == frame.get("previous"):
             receipts.extend(item.get("evidence", []))
@@ -317,6 +370,8 @@ def collect(ctx, parent, destination, number, ref, child_frame=None, *, authored
     transition(parent, "child_result", invocation=destination, practice=number)
     parent.pop("waiting")
     row = dict(number=number, ref=ref, invocation=destination, assignment=assignment)
+    if parent["batch"][index].get("authored"):
+        row["assignment_spans"] = parent["batch"][index]["authored"]
     if authored_chars is not None:
         row["authored_chars"] = authored_chars
     if child_frame:
@@ -377,10 +432,32 @@ def assemble(ctx, frame):
 
     text = [frame["input"]]
     parts = [dict(kind="input", number=frame["caller"], length=len(text[0]), prefix=0)]
+    if frame.get("authored"):
+        parts[0]["authored"] = frame["authored"]
 
     def append(kind, value, **origin):
         text.append(value)
         parts.append(dict(kind=kind, length=len(value), **origin))
+
+    def append_evidence(index, reply, *, checklist_call=None):
+        for item in reply.get("evidence", []):
+            state = "returned" if item["ok"] else "failed"
+            label = item.get("operation", item["name"])
+            heading = heading_for("receipt", id=item["invocation"], name=label, status=state)
+            if item.get("header"):
+                heading = "\n\n" + item["header"] + "\n"
+            origin = {}
+            if checklist_call:
+                origin["checklist_call"] = checklist_call
+                step = contract.text("checklist_run", "evidence", position=index+1, number=reply["number"])
+                heading = "\n\n" + step + heading
+            if item.get("offered"):
+                heading += contract.text("user", "discovered", names=", ".join(item["offered"])) + "\n"
+            body = window.resolve(ctx, item["ref"])
+            append("evidence", heading + body, number=item["number"], prefix=len(heading),
+                   name=item["name"], invocation=item["invocation"], slot=index, ok=item["ok"],
+                   continued_from=item.get("continued_from"), arguments=item.get("visible_args", {}), argument_ref=item.get("argument_ref"),
+                   offered=item.get("offered", []), **origin)
 
     for receipt in frame.get("received", []):
         slot = receipt["slot"]
@@ -406,27 +483,19 @@ def assemble(ctx, frame):
     for index, receipt, group in _timeline(frame):
         if group is None:
             append_result(index, receipt)
+            for step, reply in enumerate(receipt.get("step_returns", [])):
+                append_evidence(step, reply, checklist_call=receipt["invocation"])
         else:
             if "assignment" in receipt:
                 heading = heading_for("assignment", batch=group["owner"], position=index+1)
                 append("assignment", heading + window.resolve(ctx, receipt["assignment"]), prefix=len(heading),
                        number=group["owner"], slot=index, invocation=receipt["invocation"])
+                if receipt.get("assignment_spans"):
+                    parts[-1]["authored"] = receipt["assignment_spans"]
             if "evidence" in receipt and not receipt["evidence"]:
                 append("evidence", "\n" + contract.text("user", "no_operation"),
                        number=group["owner"], slot=index)
-            for item in receipt.get("evidence", []):
-                state = "returned" if item["ok"] else "failed"
-                label = item.get("operation", item["name"])
-                heading = heading_for("receipt", id=item["invocation"], name=label, status=state)
-                if item.get("header"):
-                    heading = "\n\n" + item["header"] + "\n"
-                if item.get("offered"):
-                    heading += contract.text("user", "discovered", names=", ".join(item["offered"])) + "\n"
-                body = window.resolve(ctx, item["ref"])
-                append("evidence", heading + body, number=item["number"], prefix=len(heading),
-                       name=item["name"], invocation=item["invocation"], slot=index, ok=item["ok"],
-                       continued_from=item.get("continued_from"), arguments=item.get("visible_args", {}), argument_ref=item.get("argument_ref"),
-                       offered=item.get("offered", []))
+            append_evidence(index, receipt)
             heading = heading_for("reply", batch=group["owner"], position=index+1, number=receipt["number"])
             if receipt.get("delivered"):
                 heading += contract.text("user", "delivered") + "\n"

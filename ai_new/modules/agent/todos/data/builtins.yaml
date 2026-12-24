@@ -149,21 +149,24 @@ tool_labels:
 checklist:
   returns:
     summary: "This receipt concerns the method library only. No steps ran."
+    run: "All steps returned. Step replies are model reports. Tool receipts show what ran and what each call returned."
     save: "This receipt concerns the method library only. A save reports the change, method ID and revision. No callable tool was registered. No steps ran and no file was created or delivered."
     open: "Reading a method executes no steps. {X} stands for the chosen subject."
     read: "This is the last step. {X} stands for the chosen subject."
     next: "next reads the next step. {X} stands for the chosen subject."
     conflict: "Open the current entry for its revision."
   result_reader: checklist
-  desc: Read or teach a reusable way of working. Open a Note by checklist_id for the steps.
-    Save a method in English with path, overview and step. For a new method omit checklist_id and revision. To edit, send both.
-    This changes the method library. It cannot create files, deliver content or execute steps.
+  desc: Apply a method with run, checklist_id and input. Each step runs as a Todo and returns here in order.
+    Open only inspects. Save a method in English with path, overview and step. Omit ID and revision to create, supply both to edit.
   params:
   - name: action
     type: string
     required: true
     variants:
       list: {}
+      run:
+        required: [checklist_id, input]
+        optional: [revision]
       open:
         optional:
         - path
@@ -201,13 +204,23 @@ checklist:
     desc: Ordered topic labels from broad to specific. Each array element is one category. This is not a filesystem path or a method ID.
   - name: checklist_id
     type: string
-    desc: Method ID for open, read, revision or removal.
+    desc: Copy checklist_id exactly from the Note or list. A label names a path, not an ID.
+  - name: input
+    type: object
+    fields: [goal, context, constraints, expected_output]
+    additionalProperties: false
+    properties:
+      goal: {type: string, minLength: 1, pattern: '\S', description: 'The outcome assigned to this Todo.'}
+      context: {type: string, minLength: 1, pattern: '\S', description: 'Background and source references for the recipient.'}
+      constraints: {type: string, minLength: 1, pattern: '\S', description: 'Limits that apply to this assignment. If none, write "none".'}
+      expected_output: {type: string, minLength: 1, pattern: '\S', description: 'What the recipient should return to you.'}
+    desc: For run only. Every step receives this common Todo assignment, its own instruction and selected earlier outputs. Include the context it needs.
   - name: index
     type: integer
     desc: Read one step. Start at 0 for the root. next gives the next function name and arguments, or null at the end.
   - name: revision
     type: string
-    desc: Omit for a new method. Use the exact revision for read, edit or removal. Optional with open by ID. Only move uses branch_revision.
+    desc: Omit for a new method. Required for read, edit or removal. Optional with open or run by ID. Only move uses branch_revision.
   - name: destination
     type: list
     items:
@@ -218,7 +231,7 @@ checklist:
     desc: The Note shown to future decisions. First line names the situation to match. On the next line give the action that helps. Only the first line and labels affect ranking.
   - name: step
     type: string
-    desc: Reusable procedure and how to check its effect. Describe how to work across tasks. Keep the current deliverable out of the library.
+    desc: First executable step. Store each additional step separately in tree. Keep the current deliverable out of the library.
   - name: tools
     type: list
     items:
@@ -237,10 +250,13 @@ checklist:
           type: string
         parent:
           type: string
+        receive:
+          type: array
+          items: {type: string}
         step:
           type: string
-    desc: Supporting ideas with id, step (plain text) and optional parent id. Omit parent for direct children.
-      Omit tree to retain steps on revision. [] clears them.
+    desc: Ordered steps with id, step and optional parent ID. Run visits parents before children, depth first.
+      Optional receive lists earlier step IDs (empty string for root) whose outputs this step needs. Omit tree to retain, [] to clear.
   - name: include
     type: list
     items:

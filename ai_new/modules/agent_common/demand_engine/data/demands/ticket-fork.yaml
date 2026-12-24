@@ -18,6 +18,9 @@ input:
 what:
   claim: Explore a different prompt or Note without changing the original ticket.
   promise: >-
+    Identify prompt and Note variations by source and update the recorded boundaries
+    after insertion. Validate current request mappings after layout changes. Preserve
+    exact unedited provider requests and never invent sections for older recordings.
     Start at the committed input revision of the selected PC decision. Reuse its request and
     prior stack, including the result slots and page source visible at that decision. Never import later results. Insert optional additions in their own sections.
     By default preserve the recorded first input. On request, reassemble that decision with
@@ -37,7 +40,7 @@ what:
     the checkpoint before emitting a native call. Never invent or execute a missing call.
     Preserve the response reserve and mark a skipped layout with its reason.
     On subsequent steps use current Hive assembly, recall, validation, receipt and return rules.
-    Snapshot the current Checklist library at branch start. Allow list, open, read, save,
+    Snapshot the current Checklist library at branch start. Allow list, open, read, run, save,
     move and remove against that private version. Apply the same validation, revision
     checks and recall as the live tool. Never write back to the shared library or indexes.
     Keep branch Memory and new embeddings private across steps and release them with the branch.

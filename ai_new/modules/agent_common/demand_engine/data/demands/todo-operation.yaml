@@ -13,6 +13,16 @@ what:
   claim: The ticket passes the operation, its fixed arguments and the bound session after dispatch.
   promise: >-
     Run the selected tool once. Only a registered demand binding can request deferred execution.
+    A Checklist Note offers a method. Open and read inspect it. Only explicit checklist run
+    binds the caller's Todo input to a snapshot of one method. Dispatch its root step and
+    each declared step in depth-first order using the ordinary serial Todo stack. Pass
+    only declared earlier returns to a step. Preserve call order, nested work, delivery
+    and the pinned revision across checkpoints. Resume the original call with every
+    labeled output and its recorded tool receipts only after all steps return. Keep
+    each operation's invocation, status, body and provenance across nested returns.
+    A completed run reports collection, not success of every tool. No implicit summary,
+    automatic choice of method, or inference of output quality. Invalid dependencies,
+    unknown IDs and stale revisions must fail before the first step.
     A direct handler cannot dispatch another demand through its return fields.
     Name every model-supplied argument in its receipt, including on failure. Preserve long values
     through a readable source. Do not expose fields injected by the runtime. Keep the same call identity

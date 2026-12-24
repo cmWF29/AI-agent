@@ -20,6 +20,32 @@ transitions:
 
 direct_tools: [todo, means, exec]
 
+# Project the same frame transitions into the next model request. No text matching.
+model_input:
+  preparing:
+    assembled: ready
+    collected: batch_return
+    reject: correction
+    retry_length: retry
+    retry_request: retry
+    retry_prepare: retry
+    resume_request: resume
+  scopes:
+    initial: root
+    followup: root
+    interrupt: root
+    child: child
+    step: child
+    reflection: reflection
+  system: [base, rules, tools, notes, scores, state, guidance]
+  # Only these source classes can contribute message bodies. Tool definitions
+  # and the correction grammar are mutually exclusive on the provider wire.
+  messages:
+    user: [memory_quote, input, received, pointer, prior_call, result, assignment, evidence, done, return_guide, diagnostic]
+    assistant: [submission]
+    tool: [result, evidence, done, pointer, return_guide]
+  channels: [native, json_schema]
+
 read_tools:
   ticket_read_doc: List and read files attached or published to this ticket.
 

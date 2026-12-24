@@ -32,9 +32,23 @@ def text(group, key, **values):
     return template(group, key).substitute(values)
 
 
+def annotated(group, key, fields, /, **values):
+    """Track substitutions by position, even if a value contains another field label."""
+    spec = template(group, key)
+    spans = []
+    shift = 0
+    for match in spec.pattern.finditer(spec.template):
+        name = match["named"] or match["braced"]
+        length = len(str(values[name])) if name else 1
+        if name in fields:
+            spans.append(dict(field=name, start=match.start() + shift, length=length))
+        shift += length - len(match[0])
+    return spec.substitute(values), spans
+
+
 def compose(ctx, payload):
     """Resolve literal fragments once. Substituted values never become templates."""
-    groups = {}
+    groups, fragments = {}, []
     for part in payload["parts"]:
         name, template = part["section"], part["template"]
         if not isinstance(template, str) or not template.strip():
@@ -44,7 +58,8 @@ def compose(ctx, payload):
         except (KeyError, ValueError) as exc:
             raise ValueError(f"Check variables in prompts.yaml at {name}.{part['key']}: {exc}") from exc
         groups.setdefault(name, []).append(line)
-    return {key: "\n".join(lines) for key, lines in groups.items()}
+        fragments.append(dict(section=name, key=part["key"], length=len(line)))
+    return dict({key: "\n".join(lines) for key, lines in groups.items()}, fragments=fragments)
 
 
 def assemble(facts, values):
@@ -69,6 +84,10 @@ def direct_tools(catalog):
 
 def transitions():
     return _active.get()[2]["transitions"]
+
+
+def input_policy():
+    return _active.get()[2]["model_input"]
 
 
 async def run(name, inputs):

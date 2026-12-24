@@ -102,6 +102,12 @@ structures:
     ticket_closed: bool?
     blocked: map?
   Frame:
+    entry: str?
+    prepared_by: str?
+    authored: InputSpan[]?
+    reflection: bool?
+    checklist_run: ChecklistRun?
+    step_method: str?
     submissions: FrameSubmission[]?
     reflection_practice: int?
     local_owner: int?
@@ -379,6 +385,7 @@ structures:
     by_code: map
     last_code: int|str?
   ToolReturns:
+    run: str?
     failure: str?
     cursor: str?
     matched: str?
@@ -448,7 +455,21 @@ structures:
     remaining_at_last_completion: int?
     practice_id: int?
     capacity_tokens: int?
+  ChecklistStep:
+    id: str
+    step: str
+    parent: str?
+    receive: str[]?
+  ChecklistRun:
+    checklist_id: str
+    revision: str
+    step_ids: str[]
+    context_reader: bool
+    guidance: str
+    started: number
   ChecklistReceipt:
+    steps: ChecklistStep[]?
+    receive: str[]?
     ok: bool
     tools: str[]?
     read_revisions: map?
@@ -536,6 +557,10 @@ structures:
     id: str
     since: number
   PromptFacts:
+    followup: bool?
+    interrupt: bool?
+    step: bool?
+    restored: bool?
     publication: bool?
     failure: bool?
     ticket_files: bool?
@@ -558,7 +583,12 @@ structures:
     lookup_only: bool?
     rejected: bool?
     schema_retry: bool?
+  PromptFragment:
+    section: str
+    key: str
+    length: int
   PromptValues:
+    method: str?
     forms: str?
     receipt_count: int?
     publish_count: int?
@@ -589,8 +619,13 @@ structures:
     lines: int
     bytes: int
     archive_id: str?
+  InputSpan:
+    field: str
+    start: int
+    length: int
   Todo:
     input: str
+    authored: InputSpan[]?
     tools: Operation[]?
     receive: int[]?
   PageCursor:
@@ -601,6 +636,7 @@ structures:
     name: str
     revision: str
   ToolResult:
+    step_returns: TodoReturn[]?
     detail: str?
     command_ref: ProjectCommandRef?
     process: bool?
@@ -627,6 +663,7 @@ structures:
     search: int?
     received_at: int?
   TodoReturn:
+    assignment_spans: InputSpan[]?
     number: int
     authored_chars: int?
     ref: ArchiveRef

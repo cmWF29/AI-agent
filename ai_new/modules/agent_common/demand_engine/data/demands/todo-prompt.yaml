@@ -12,6 +12,25 @@ input:
 what:
   claim: Each decision sees the current frame, available operations and applicable guidance.
   promise: >-
+    Project each preparing transition through execution.yaml model_input. Preserve the
+    entry event, the current frame's recipient, and the difference between a Checklist
+    step and a caller. Distinguish new input, interruption, child and tool returns,
+    rejection, correction and recovery using recorded events only.
+    Render Memory as attributed quotations, including multiline text and rejected
+    submissions. Close that section before the current assignment. Keep original offsets,
+    candidate order and literal source content in Archive. Never treat a retrieved
+    request as a fresh invocation. Record the final system boundaries, message spans,
+    tool definitions or correction schema, and the call-to-receipt bindings after fitting.
+    Reject unmapped sections and unpaired native calls before inference.
+    Record the source key and rendered size of each selected prompt fragment.
+    Record substitutions of delegated fields and Checklist steps as character ranges.
+    Render caller fields as background for the active step. Use only the literal field
+    values and the step body for retrieval. Changes to headings, revision labels, step
+    numbering and return instructions must not change a search or become memory content.
+    Preserve the original field coordinates even when a value resembles a heading.
+    Verify that the native definitions or JSON correction grammar expose exactly the
+    recorded names in order. Use the pre-adapter source map for providers which split
+    the system role from messages or merge consecutive tool results. Preserve raw wire data.
     Begin every decision with the five functions of semantic praxis in any order.
     Memory recovers contextual meanings. Todo plans and orchestrates practice.
     Means includes an extensible toolset and behavioral and cognitive checklists.
@@ -117,6 +136,8 @@ what:
     Keep usage, manual links and receipt explanations outside the searchable evidence.
     A process exit status describes a launched process, not a rejected tool signature.
     A return is a new decision with new material. A format retry does not start another Note search.
+    Retain the methods actually shown with the rejected decision so their identifiers
+    remain available for correction. Never invent a missing method ID.
     Match missing or blank argument paths to guidance in prompts.yaml. Keep the field
     name and the original rejection. Explain how to state that a Todo has no additional
     constraints and how to open a whole Checklist when a step index is missing.
@@ -181,7 +202,17 @@ what:
     Compare expectation with observation and ask what decision would transfer to a different
     task. Separate the experience of doing the work from the product of that work.
     Show when to use a method and what to try in the Note. Keep the detailed procedure in
-    the Checklist. The model decides whether to apply, save or revise a method. Do not
+    the library. Display the label, step count and exact checklist_id. Distinguish open
+    for inspection from run for execution. A step receives the shared assignment, its
+    own instruction and explicitly requested earlier outputs. The caller's Checklist
+    arguments already supply that assignment. Exclude their duplicate automatic Memory
+    quote in the step while preserving explicit retrieval and the archived original.
+    Give the original caller one paired Checklist result covering every step of the
+    chosen revision. Include the step replies and separately labeled operation receipts
+    in step order, including failed and nested calls. Keep their original identities
+    and page large receipts independently. Never replay a child call as a caller action.
+    Do not infer that a
+    returned result satisfies the assignment. The model decides whether to run, save or revise a method. Do not
     infer relevance from a filename, impose a write quota or require a reflection report.
     Bind indexed reads to the issuing decision's stored turn IDs and the speaker selected by the model.
     Identify Archive reads of a user entry by its conversation turn and distinguish the current entry
@@ -236,6 +267,22 @@ how:
     do:
     - append: selected
       value: {section: state, key: root, template: {get: input.text.state.root}}
+  - when: {get: input.facts.followup}
+    do:
+    - append: selected
+      value: {section: state, key: followup, template: {get: input.text.state.followup}}
+  - when: {get: input.facts.interrupt}
+    do:
+    - append: selected
+      value: {section: state, key: interrupt, template: {get: input.text.state.interrupt}}
+  - when: {get: input.facts.step}
+    do:
+    - append: selected
+      value: {section: state, key: step, template: {get: input.text.state.step}}
+  - when: {get: input.facts.restored}
+    do:
+    - append: selected
+      value: {section: state, key: restored, template: {get: input.text.state.restored}}
   - when: {get: input.facts.reflection}
     do:
     - append: selected

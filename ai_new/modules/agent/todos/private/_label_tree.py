@@ -34,8 +34,8 @@ def ordered_tree(items):
         raise ValueError("tree must be a list of checklist steps.")
     children, keys = {}, set()
     for index, item in enumerate(items):
-        if not isinstance(item, dict) or set(item) - {"id", "parent", "step"}:
-            raise ValueError(f"tree[{index}] requires id, step and optional parent only. Put overview once at the top level.")
+        if not isinstance(item, dict) or set(item) - {"id", "parent", "step", "receive"}:
+            raise ValueError(f"tree[{index}] requires id, step and optional parent and receive. Put overview once at the top level.")
         key, step, parent = item.get("id"), item.get("step"), item.get("parent", "")
         for name, value in (("id", key), ("step", step)):
             if not isinstance(value, str) or not value.strip():
@@ -46,13 +46,33 @@ def ordered_tree(items):
             raise ValueError(f"tree[{index}].parent must be a string. Omit parent for direct children.")
         check_library_text(f"tree[{index}].step", step)
         keys.add(key)
-        children.setdefault(parent, []).append(dict(id=key, parent=parent, step=step))
+        node = dict(id=key, parent=parent, step=step)
+        refs = item.get("receive", [])
+        if not isinstance(refs, list) or not all(isinstance(ref, str) for ref in refs) or len(set(refs)) != len(refs):
+            raise ValueError(f"tree[{index}].receive must list distinct earlier step IDs.")
+        if refs:
+            node["receive"] = refs
+        children.setdefault(parent, []).append(node)
     ordered = list(children.get("", []))
     for item in ordered:
         ordered.extend(children.get(item["id"], []))
     if len(ordered) != len(items):
         raise ValueError("Check missing parents and cycles. Every checklist step must descend from the root.")
+    previous = {""}
+    for node in walk(children):
+        for ref in node.get("receive", []):
+            if ref not in previous:
+                raise ValueError(f"Step {node['id']} cannot receive {ref!r}. Choose an earlier step in depth-first order.")
+        previous.add(node["id"])
     return ordered
+
+
+def walk(children):
+    pending = list(reversed(children.get("", [])))
+    while pending:
+        node = pending.pop()
+        yield node
+        pending.extend(reversed(children.get(node["id"], [])))
 
 
 def compose(rows, item, key):
@@ -69,7 +89,8 @@ def compose(rows, item, key):
         tree.append(dict(id=source, parent="", step=entry["step"]))
         for step in ordered_tree(entry.get("tree", [])):
             parent = source + "/" + step["parent"] if step["parent"] else source
-            tree.append(dict(id=source + "/" + step["id"], parent=parent, step=step["step"]))
+            tree.append(dict(id=source + "/" + step["id"], parent=parent, step=step["step"],
+                             receive=[source + "/" + ref if ref else source for ref in step.get("receive", [])]))
     return ordered_tree(tree)
 
 
@@ -195,11 +216,11 @@ def steps(row):
     children = {}
     for item in ordered_tree(row.get("tree", [])):
         children.setdefault(item["parent"], []).append(item)
-    stack = [(dict(id="", parent=None, step=row["step"]), 0)]
-    while stack:
-        item, depth = stack.pop()
-        yield item, depth
-        stack.extend((child, depth + 1) for child in reversed(children.get(item["id"], [])))
+    yield dict(id="", parent=None, step=row["step"]), 0
+    depths = {"": 0}
+    for item in walk(children):
+        depths[item["id"]] = depths[item["parent"]] + 1
+        yield item, depths[item["id"]]
 
 
 def read_call(key, version, index):
@@ -221,6 +242,7 @@ def read_step(ctx, rows, args):
         if position == index:
             return dict(ok=True, checklist_id=key, revision=version, index=index, count=count,
                         step_id=item["id"], parent=item["parent"], depth=depth, text=item["step"],
+                        receive=item.get("receive", []),
                         next=read_call(key, version, index + 1) if index + 1 < count else None)
     raise ValueError("The requested step is missing from the stored tree.")
 
@@ -264,7 +286,13 @@ def open_branch(ctx, rows, path, key=None, version=None):
         if any("{X}" in step for step in (root, *(item["step"] for item in row.get("tree", [])))):
             lines.append("Here {X} stands for the subject you choose to examine.")
         for part, depth in steps(row):
-            lines.append(("  " * (depth - 1) + "- " if depth else "") + part["step"])
+            prefix_text = "  " * (depth - 1) + "- " if depth else ""
+            if row.get("tree"):
+                prefix_text += "[id=" + encode(ctx, part["id"])
+                if part.get("receive"):
+                    prefix_text += " receive=" + encode(ctx, part["receive"])
+                prefix_text += "] "
+            lines.append(prefix_text + part["step"])
     return dict(ok=True, text="\n".join(lines), read_revisions={k: revision(ctx, rows[k]) for k in leaves})
 
 
@@ -291,6 +319,16 @@ def operate(ctx, args, session=None):
         if action == "list":
             return dict(ok=True, checklists={k: dict(path=v["path"], overview=v.get("overview", ""), tools=v.get("tools", [])) for k, v in rows.items()},
                         revisions={k: revision(ctx, v) for k, v in rows.items()})
+        if action == "run":
+            key = args.get("checklist_id")
+            if not isinstance(key, str) or key not in rows:
+                raise ValueError("Unknown checklist_id. Copy checklist_id from a Note or call checklist(action=\"list\") for IDs. No steps ran.")
+            row = rows[key]
+            version = revision(ctx, row)
+            if args.get("revision", version) != version:
+                raise ValueError("Stale Checklist revision. Open the current method before choosing again. No steps ran.")
+            return dict(ok=True, checklist_id=key, revision=version, path=row["path"],
+                        steps=[part for part, _ in steps(row)])
         if action == "open":
             key = args.get("checklist_id")
             if "path" not in args and isinstance(key, str) and key in rows:

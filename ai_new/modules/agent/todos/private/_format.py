@@ -202,7 +202,7 @@ def _validate_slot(slot, spec, path, offered=None):
         raise ValueError(_field_feedback(reason, slot["name"], field, [location], spec)) from exc
 
 
-def handoffs(batch):
+def handoffs(batch, *, shared=False):
     todo = next(t for t in contract.section("controls") if t["name"] == "todo")
     schema = _schema.arguments(todo)["properties"]["input"]
     validate = fastjsonschema.compile(schema, use_default=False)
@@ -215,7 +215,14 @@ def handoffs(batch):
                     raise ValueError(f"{key} is blank.")
         except (ValueError, fastjsonschema.JsonSchemaException) as exc:
             raise graph.Gap(contract.text("validate", "handoff", index=index, reason=str(exc))) from exc
-        item["input"] = "\n".join(f"[{key}]\n{value[key]}" for key in schema["required"])
+        lines, spans, offset = [], [], 0
+        for key in schema["required"]:
+            line, positions = contract.annotated("user", "shared_field" if shared else "field",
+                                                 {"value"}, key=key, value=value[key])
+            spans.extend(dict(p, field=key, start=offset+p["start"]) for p in positions)
+            lines.append(line)
+            offset += len(line) + 1
+        item.update(input="\n".join(lines), authored=spans)
     return batch
 
 

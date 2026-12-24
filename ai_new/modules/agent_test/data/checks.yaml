@@ -14,6 +14,18 @@ checks:
   on_failure: Inspect the offending source, owning demand, transition or receipt printed below.
   forbidden_fix: Do not grant a new exemption or insert a default decision to silence an error.
   cases:
+  - test: test_every_prepare_event_has_a_request_projection
+    demands: [todo-prompt]
+    asserts: Every frame event reaching preparation has a declared model input phase.
+  - test: test_input_coverage_and_pairing_are_structural
+    demands: [todo-prompt, todo-infer]
+    asserts: Reject unowned text and orphaned calls. Preserve negative tool results.
+  - test: test_checklist_headings_never_become_query_or_memory
+    demands: [todo-prompt]
+    asserts: Index assigned fields and step content independently of labels or caller numbers.
+  - test: test_memory_open_and_close_markers_in_historical_content_stay_quoted
+    demands: [todo-prompt]
+    asserts: Preserve historical labels as quotation content without indexing them again.
   - test: test_ticket_run_uses_owner_data_or_stops
     demands:
     - ticket-run

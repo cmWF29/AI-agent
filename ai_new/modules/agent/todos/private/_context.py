@@ -1,6 +1,6 @@
 """Text sources are immutable. The ticket resolves sources by name."""
 
-from . import _schema, _messages
+from . import _schema, _messages, _inputs
 from . import _dialogue
 from . import _graph as graph
 from . import _contract as contract
@@ -28,7 +28,7 @@ def _payload(ctx, sid, turn):
             if wire.get("request"):
                 request = wire["request"]
                 data = contract.codec().loads(request) if isinstance(request, str) else request
-                if "system" in data and turn.get("input_map", {}).get("message_parts"):
+                if "system" in data and turn.get("input_map") and turn.get("input_ref"):
                     data = contract.codec().loads(resolve(ctx, turn["input_ref"]))
                 return data, wire
     return contract.codec().loads(resolve(ctx, turn["input_ref"])), {}
@@ -490,6 +490,19 @@ def _reduce(focus, *, only=None, history_only=False):
                 kind="history", start=parts[first]["start"], length=parts[latest]["start"]-parts[first]["start"])):
             return True
         order = range(start, len(parts))
+    elif original(latest).get("checklist_call"):
+        owner = original(latest)["checklist_call"]
+        start = latest
+        while start > 1 and original(start).get("checklist_call") == owner:
+            start -= 1
+        if any(shorten(i) for i in range(1, start)):
+            return True
+        if start > 2 and _replace(focus, 1, start, dict(
+                kind="history", start=parts[1]["start"], length=parts[start]["start"]-parts[1]["start"])):
+            return True
+        if any(shorten(i) for i in range(start+1, latest+1)):
+            return True
+        order = range(start, len(parts))
     elif retry or (latest > 0 and original(latest)["kind"] == "result"):
         if any(shorten(i) for i in range(1, latest)):
             return True
@@ -524,7 +537,9 @@ def note_origin(match):
         return contract.text("recall", "reflection_origin")
     if match.get("source") == "resume":
         return contract.text("recall", "return_origin")
-    return "Request match" if match.get("source") == "user" else f"Todo {match['slot']}"
+    if match.get("source") == "user":
+        return contract.text("recall", "user_origin")
+    return contract.text("recall", "todo_origin", slot=match["slot"])
 
 
 def note_heading(match):
@@ -541,7 +556,7 @@ def ranked_heading(match):
     if match.get("method") == "pinned":
         return contract.text("recall", "note_fixed")
     basis = "" if "cosine" in match else f" · {match['method']}"
-    return f"[{note_origin(match)} · rank {match['rank']}{basis}]"
+    return contract.text("recall", "ranked", origin=note_origin(match), rank=match["rank"], basis=basis)
 
 
 def recall_scores(focus, matches):
@@ -550,7 +565,8 @@ def recall_scores(focus, matches):
         if "cosine" in match:
             groups.setdefault(note_origin(match), []).append(f"{match['rank']}={match['cosine']}")
     lines = [focus["tool_scores"]] if focus.get("tool_scores") else []
-    lines.extend(f"{key} Notes: {' '.join(scores)}" for key, scores in groups.items())
+    lines.extend(contract.text("recall", "note_scores", origin=key, scores=" ".join(scores))
+                 for key, scores in groups.items())
     return "\n" + contract.text("recall", "scores") + "\n" + "\n".join(lines) if lines else ""
 
 
@@ -569,8 +585,11 @@ def compact_notes(matches):
     lines = [contract.text("recall", "notes")] if methods else []
     for (key, _), group in methods.items():
         headings = " ".join(note_heading(m) for m in group)
+        method = ""
+        if group[0].get("path") and group[0].get("step_count"):
+            method = contract.text("recall", "method", label=group[0]["path"][-1], count=group[0]["step_count"])
         lines.append(contract.text("recall", "note", headings=headings, id=key,
-                                   overview=group[0]["overview"]) + linked_text(group[0]))
+                                   method=method, overview=group[0]["overview"]) + linked_text(group[0]))
     return "\n".join(lines)
 
 
@@ -626,12 +645,15 @@ def memory_quotes(focus, turn, messages, mapped):
                 source = contract.text("recall", "memory_receipt", name=hit.get("receipt_tool", "?"),
                                        receipt=hit.get("receipt", "?"), ok=hit["receipt_ok"])
             lines.append(contract.text("recall", "memory_row", number=hit["number"],
+                                       scope=hit.get("scope", contract.text("recall", "memory_unknown")),
                                        origin=source, part=hit["part"], offset=hit["offset"],
                                        status=hit["status"],
                                        score=hit.get("cosine", "exact")))
+            body = hit["text"]
             if hit.get("rejection"):
-                lines.append(contract.text("recall", "memory_rejection", reason=hit["rejection"]))
-            lines.append(hit["text"])
+                body = contract.text("recall", "memory_rejection", reason=hit["rejection"]) + "\n" + body
+            quote = contract.template("recall", "memory_line")
+            lines.extend(quote.substitute(line=line) for line in body.splitlines() or [""])
         lines.append(contract.text("recall", "memory_end"))
     elif audit.get("state") == "unavailable" and not focus.get("omit_memory_error"):
         lines = [contract.text("recall", "memory_error")]
@@ -678,7 +700,7 @@ async def fit(ctx, session, focus, turn, system, tools, note=None, *, on_overflo
         hint = "\n" + focus["resume"] if has_returns(focus) else ""
         combined = "\n".join(n for n in (note, archive_note) if n)
         scores = recall_scores(focus, turn.get("note_matches", []) if note and not deferred else [])
-        background = system + ("\n" + combined if combined else "") + scores + focus.get("state", "") + hint + focus.get("decision", "")
+        background = _inputs.system(focus, system, combined, scores, hint)
         if focus.get("actions"):
             messages, mapped = _messages.compose(focus, background)
         else:
@@ -735,14 +757,12 @@ async def fit(ctx, session, focus, turn, system, tools, note=None, *, on_overflo
             raise graph.Gap(contract.text("fit", "capacity", used=used, capacity=capacity, value=max(reserve, retry_output + 1)))
         if not archive_note:
             archive_note = _archive_note(ctx, focus, turn)
-    focus["system_length"] = len(system)
     focus["mapped_parts"] = mapped
     if "memory_lookup" in turn:
         audit = turn["memory_lookup"]
         audit["shown"] = [{k: v for k, v in hit.items() if k != "text"} for hit in focus.get("memories", [])]
         if audit["state"] == "matched":
             audit["state"] = "shown" if audit["shown"] else "outside_window"
-    focus["score_length"] = len(scores)
     session["capacity_tokens"] = capacity
     turn.pop("capacity_tokens", None)
     turn["window"] = dict(capacity=capacity, input_tokens=used, exact=size.get("exact", False),

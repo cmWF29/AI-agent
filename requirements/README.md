@@ -2,6 +2,15 @@
 
 [Console operations](../ai_new/modules/agent_common/demand_engine/data/console.yaml) and [startup recovery](../ai_new/modules/agent_common/boot/data/profiles.yaml) are the entry points. [Demand YAML](../ai_new/modules/agent_common/demand_engine/data/demands) defines intent, ordered steps, expected calls and allowed effects. The model chooses the work. Hive preserves the input, executes the selected operation and returns its receipt.
 
+## Trace a model request
+
+Start with [frame events and input sources](../ai_new/modules/agent/todos/data/execution.yaml)
+and [the prompt demand](../ai_new/modules/agent_common/demand_engine/data/demands/todo-prompt.yaml).
+Follow selected keys into [the text](../ai_new/modules/agent/todos/data/prompts.yaml).
+Replay exposes the frame, trigger, caller, channel, selected fragments and incoming receipt IDs
+in `detail.origins.state`. The [request check](../ai_new/modules/agent/todos/private/_inputs.py)
+checks spans and call bindings after window fitting. The model decides what to do.
+
 ## Trace a field
 
 1. Open [ticket-message.yaml](../ai_new/modules/agent_common/demand_engine/data/demands/ticket-message.yaml). Its `input` lists the accepted fields. The `with` block sends `input.interrupt` to `tickets.send`.

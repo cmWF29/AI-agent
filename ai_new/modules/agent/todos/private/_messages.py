@@ -90,6 +90,13 @@ def compose(focus, system):
             add("user", value, part)
             continue
         action = action_for(focus, part)
+        checklist_call = part.get("original", part).get("checklist_call")
+        if checklist_call and messages[-1]["role"] == "tool":
+            items = sections[f"messages.{len(messages)-1}.tool"]
+            if items[0].get("invocation") == checklist_call:
+                messages[-1]["content"] += value
+                items.append(part)
+                continue
         if action and focus.get("response_format"):
             recorded = contract.codec().dumps(dict(content=action["text"], call=action["function"]),
                                               ensure_ascii=False, separators=(",", ":"))
