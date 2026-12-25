@@ -1198,7 +1198,9 @@ async def active_memory(ctx, rec, turn, query, visible: set[str]):
 
 
 async def conversation_index(ctx, rec, turn, query):
-    if not query or turn["input_kind"] not in ("user", "child") or rec.get("meta", {}).get("request_number", 1) <= 1:
+    # A dispatched Todo or Checklist step has no conversation memory; it starts
+    # with its Input and retrieves earlier practices only through Memory.
+    if not query or turn["input_kind"] != "user" or rec.get("meta", {}).get("request_number", 1) <= 1:
         return {}
     rows = dialogue.turns(rec)
     if len(rows) < 2:

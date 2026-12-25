@@ -1246,12 +1246,10 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual([r["turn"] for r in index["turns"]], [1, 2])
             self.assertNotIn("blue notebook", str(index))
             async def child_search(ctx, record, filters, view, trace):
-                self.assertEqual(filters, dict(query="own assignment", before=5))
-                trace["ranking"] = [hit(3, "user_input", "second")]
+                raise AssertionError("A dispatched Todo must not search a conversation index.")
             with patch.object(_recall, "search_memory", child_search):
                 child = await _recall.conversation_index(self.ctx, rec, dict(input_kind="child"), "own assignment")
-                self.assertEqual([r["turn"] for r in child["turns"]], [2])
-                self.assertNotIn("second", str(child))
+                self.assertEqual(child, {})
             for kind in ("resume", "retry"):
                 self.assertFalse(await _recall.conversation_index(self.ctx, rec, dict(input_kind=kind), "colour"))
             direct = await _recall.conversation(self.ctx, rec, dict(turns=[2, 1, 2]))

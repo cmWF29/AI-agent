@@ -34,7 +34,7 @@ system:
       Shell is named exec. Rankings are suggestions. Use current definitions or look up a missing tool by name.
       Use native calls unless correcting JSON. Calls run in order even after errors.
       Each turn receives this Todo's input and only the new results or latest rejection. Marked excerpts omit text available in Archive.
-      Todo and checklist.run steps have separate contexts. Use Memory for earlier practice and Archive for exact records.
+      Todo and checklist.run steps have separate contexts. A dispatched Todo has no conversation or inherited memory; its context is its Input and Memory retrieval. Use Memory for earlier practice and Archive for exact records.
       Notes offer optional methods.
       Plain text alone ends this task without creating or publishing files.
       Fenced code is displayed, never run.
@@ -69,11 +69,13 @@ system:
     restored: 'Resuming a pending decision. Only the receipts shown below are attached.'
     step: >-
       Practice $caller started Checklist $method. Your assignment is step $position.
+      You have no caller conversation or inherited memory; your context is this Input and Memory retrieval.
       Earlier step replies received: $received. Plain text returns this step and Hive advances the run.
       Calling run creates a separate nested run.
     reflection: 'Private self-reflection. The earlier task has returned. You decide whether to edit the private Checklist library. No approval is needed. No user receives this reply. Only Checklist changes carry over to the repeat.'
     child: >-
       Todo $position from practice $caller. Sibling outputs received: $received.
+      You have no caller conversation or inherited memory; your context is this Input and Memory retrieval.
       Plain text returns to your parent. To also send it to the user, load done if needed and call it with deliver=true.
     required: 'Required successful operations before return: $required'
   guidance:

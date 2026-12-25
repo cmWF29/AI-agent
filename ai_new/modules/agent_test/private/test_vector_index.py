@@ -140,6 +140,25 @@ class VectorIndexTest(unittest.IsolatedAsyncioTestCase):
                                                       turns[-1], "query", {"request 11"})
                 self.assertEqual([hit["number"] for hit in hits], list(range(10, 10 - width, -1)))
 
+    async def test_dispatched_child_has_no_conversation_index_but_keeps_memory_retrieval(self):
+        rec = dict(id="s", meta=dict(request_number=5), practices=[dict(practice_id=1)])
+        async def forbidden(ctx, record, filters, view, trace):
+            raise AssertionError("A dispatched Todo must not search a conversation index.")
+        with patch.object(_recall, "search_memory", forbidden):
+            self.assertEqual(await _recall.conversation_index(
+                self.ctx, rec, dict(input_kind="child"), "own assignment"), {})
+        seen = {}
+        async def search(ctx, record, filters, view, trace):
+            seen.update(filters)
+            trace["ranking"] = []
+        turn = dict(practice_id=2, input_kind="child")
+        with patch.object(_recall, "search_memory", search):
+            hits = await _recall.active_memory(self.ctx, rec, turn, "child's own assignment", set())
+        self.assertEqual(hits, [])
+        self.assertEqual(seen["query"], "child's own assignment")
+        self.assertEqual(seen["before"], 2)
+        self.assertEqual(turn["memory_lookup"]["query"], "child's own assignment")
+
     async def test_concurrent_note_queries_share_one_cold_index(self):
         import asyncio
         with _recall.query_batch():

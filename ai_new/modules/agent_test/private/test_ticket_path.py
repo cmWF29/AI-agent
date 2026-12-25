@@ -1464,6 +1464,30 @@ class TicketPathTest(TicketFixture):
         self.assertEqual([m["role"] for m in self.turn_messages[-1]], ["system","user","assistant","tool"])
         self.assertNotIn("model reply in practice 5", self.requests[-1])
 
+    def test_dispatched_todo_has_no_conversation_memory_and_retrieves_from_own_input(self):
+        self.invoke("projects-create", name="demo")
+        ticket = self.invoke("ticket-create", project="demo", goal="Earlier request")
+        self.steps = iter(["prior marker"])
+        self.ctx.runtime._run_demand("ticket-run", {"id": ticket["pm"]})
+        self.invoke("ticket-message", id=ticket["id"], text="Current question")
+        self.steps = iter([
+            dict(todos=[dict(input=assignment("Check A"))]),
+            "child reply", "done"])
+        self.ctx.runtime._run_demand("ticket-run", {"id": ticket["pm"]})
+        root_system, child_system = self.systems[1], self.systems[2]
+        self.assertIn("[Conversation index", root_system)
+        self.assertNotIn("Conversation index", child_system)
+        self.assertIn("no caller conversation or inherited memory", child_system)
+        self.assertIn("this Input and Memory retrieval", child_system)
+        self.assertEqual(self.current_input(self.requests[2]), "[Parent assignment]\n" + assigned("Check A"))
+        replay = self.invoke("ticket-replay", id=ticket["id"])
+        child_turn = next(turn for turn in replay["turns"] if turn["kind"] == "child")
+        detail = self.invoke("ticket-replay", id=ticket["id"], number=child_turn["number"], pair=True)["detail"]
+        self.assertNotIn("conversation_index", detail)
+        self.assertNotIn("session_recall", detail["offered"])
+        self.assertIn("Check A", detail["memory_lookup"]["query"])
+        self.assertNotEqual(detail["memory_lookup"]["query"].strip(), "Current question")
+
     @scripted_tools("session_recall")
     def test_interleaved_native_calls_return_in_issue_order(self):
         self.invoke("projects-create", name="demo")

@@ -357,7 +357,7 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
     if history:
         turn["conversation_index"] = history
         scores = {r["turn"]: r["cosine"] for r in history["turns"]}
-        compact_index = bool(scores) and (retained or bool(frame.get("caller")))
+        compact_index = bool(scores) and retained
         facts.update(indexed_history=bool(scores) and not compact_index, retained_history=compact_index,
                      unranked_history=not scores)
         values.update(prior_turns=history["count"], turn_ids=str(list(scores)), turn_scores=str(list(scores.values())))

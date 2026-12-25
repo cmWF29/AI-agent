@@ -59,8 +59,11 @@ what:
     child evidence, page bindings, errors and per-tool return guidance. Do not repeat a
     complete tool directory in prose. Keep ranking, linked names and deferred entry points.
     The compact header threshold only controls archival. Never re-index a header as evidence.
-    A child receives its own assignment and explicitly selected sibling replies. Its caller
-    receives the returned reply and evidence under the originating Todo call.
+    A child receives only its own assignment and explicitly selected sibling replies.
+    It inherits no caller conversation, prior-turn index or memory; its context begins
+    with this Input and Memory retrieval. Memory retrieval uses its own assignment,
+    never the parent's query or memory. Its caller receives the returned reply and
+    evidence under the originating Todo call.
     Never reconstruct a child's private sequence as the caller's own operations.
     Expose available native functions directly. Ordinary text and fenced examples remain replies.
     A bare operation envelope, including an isolated tool_call tag or an offered function with
@@ -218,11 +221,12 @@ what:
     Preserve timestamps on replay and keep them outside embedding text. Keep the
     ranking for window eviction. The conversation index does not establish which excerpts
     have been seen. Identify the current assignment separately from historical requests.
-    On a new follow-up show the count and up to three similar prior turn IDs. A child ranks
-    prior turns from its own assignment, without inheriting the parent's query, index or text.
-    Keep the prior conversation index independent of automatic practice Memory. On every
-    decision, including retries, nested Todos and returns, search earlier ticket practices
-    from the current assignment and authored actions. Never use receipt bodies as queries.
+    On a new follow-up show the count and up to three similar prior turn IDs. A dispatched Todo
+    or Checklist step has no conversation index, session_recall or inherited memory; it starts
+    from its Input and retrieves earlier ticket practices only through Memory. Keep the prior
+    conversation index independent of automatic practice Memory. On every decision, including
+    retries, nested Todos and returns, search earlier ticket practices from the current
+    assignment and authored actions. Never use receipt bodies as queries.
     For automatic Tools, Notes and Memory, give the original assignment and the complete
     evolving query one unit vector each when distinct. Use the normalized sum and record
     the length of the assignment prefix. Use the complete query alone for an absent or
