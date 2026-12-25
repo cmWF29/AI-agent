@@ -10,12 +10,13 @@ import threading
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 import yaml
 
 from ai_new.modules.agent.tickets.private import _journal as owner
 from ai_new.modules.agent.todos.private import _execute, _journal
+from ai_new.modules.agent.nodes.private import _core as nodes_core
 from ai_new.modules.agent_common.codec.private import _codec
 from ai_new.modules.agent_common.api.private._structures import Structures
 from ai_new.modules.agent.todos.private import _frames
@@ -56,6 +57,34 @@ def context(root):
     return ctx
 
 
+def cluster_context(root, ident, port):
+    clock = [1000.0]
+    ctx = SimpleNamespace(data_root=Path(root), codec=_codec, clock=SimpleNamespace(iso_value=str),
+                          cfg={"server": {"host": "127.0.0.1", "port": port},
+                               "nodes": {"id": ident, "name": ident}})
+    ctx.storage = _panel.Storage(ctx)
+    runtime = Mock()
+    runtime.active_keys.return_value = set()
+    runtime.model_activity.return_value = {"queued_runs": 0, "inference": 0, "embeddings": 0}
+    ctx.runtime = runtime
+
+    def call(name, payload, caller=None):
+        routes = {
+            "store.glob": _panel._route_glob,
+            "store.read": _panel._route_read,
+            "store.cas": _panel._route_cas,
+            "store.remove": _panel._route_remove,
+            "clock.now": lambda *_: {"ts": clock[0]},
+            "config.get": lambda *_: {"value": {}},
+        }
+        return routes[name](ctx, payload) or {}
+
+    ctx.api = SimpleNamespace(call=call)
+    ctx.cluster = nodes_core.Cluster(ctx, nodes_core.local_config(ctx))
+    ctx.cluster._clock = clock
+    return ctx
+
+
 def hold_ticket(root):
     async def wait_for_exit(*args):
         print("owned", flush=True)
@@ -63,6 +92,125 @@ def hold_ticket(root):
 
     with patch.object(_execute, "ticket", return_value=("test", dict(meta={}))), patch.object(_execute, "run_serial", wait_for_exit):
         asyncio.run(_execute.run_ticket(context(root), REQUEST))
+
+
+class ClusterNodeTest(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = directory.name
+        self.a = cluster_context(self.root, "node-a", 9001)
+        self.b = cluster_context(self.root, "node-b", 9002)
+
+    def advance(self, seconds):
+        for ctx in (self.a, self.b):
+            ctx.cluster._clock[0] += seconds
+
+    def test_registration_heartbeat_and_membership_controls(self):
+        self.a.cluster.register()
+        self.b.cluster.register()
+        listed = self.a.cluster.list_nodes()
+        self.assertEqual([row["id"] for row in listed["nodes"]], ["node-a", "node-b"])
+        self.assertTrue(all(row["state"] == "online" for row in listed["nodes"]))
+        self.assertTrue(listed["nodes"][0]["is_self"])
+        self.assertFalse(listed["nodes"][1]["is_self"])
+
+        result = self.a.cluster.control({"id": "node-b", "action": "drain", "reason": "maintenance"})
+        self.assertTrue(result["ok"])
+        self.b.cluster.heartbeat_once()
+        self.assertFalse(self.b.cluster.admit())
+        self.assertEqual(
+            next(row for row in self.a.cluster.list_nodes()["nodes"] if row["id"] == "node-b")["state"],
+            "draining")
+
+        self.assertTrue(self.a.cluster.control({"id": "node-b", "action": "offline"})["ok"])
+        self.b.cluster.heartbeat_once()
+        self.assertFalse(self.b.cluster.admit())
+        self.assertTrue(self.a.cluster.control({"id": "node-b", "action": "online"})["ok"])
+        self.b.cluster.heartbeat_once()
+        self.assertTrue(self.b.cluster.admit())
+
+        self.advance(nodes_core.policy.nodes.ttl_seconds + 1)
+        self.a.cluster.heartbeat_once()
+        stale = next(row for row in self.a.cluster.list_nodes()["nodes"] if row["id"] == "node-b")
+        self.assertEqual(stale["state"], "offline")
+        self.assertTrue(stale["removable"])
+        self.assertTrue(self.a.cluster.control({"id": "node-b", "action": "remove"})["ok"])
+        self.assertEqual([row["id"] for row in self.a.cluster.list_nodes()["nodes"]], ["node-a"])
+        self.assertFalse(self.a.cluster.control({"id": "node-b", "action": "online"})["ok"])
+
+    def test_lease_blocks_other_node_and_survives_failover_takeover(self):
+        self.a.cluster.register()
+        self.b.cluster.register()
+        first = self.a.cluster.acquire("run-t0034", ticket="0034", project="demo")
+        self.assertTrue(first["ok"])
+        self.assertFalse(self.b.cluster.acquire("run-t0034", ticket="0034", project="demo")["ok"])
+        self.assertFalse(self.a.cluster.acquire("run-t0034", ticket="0034", project="demo")["ok"])
+        self.assertEqual(self.a.cluster.list_nodes()["nodes"][0]["active_tickets"], 1)
+
+        self.advance(nodes_core.policy.nodes.lease_ttl_seconds + 1)
+        self.b.cluster.heartbeat_once()
+        second = self.b.cluster.acquire("run-t0034", ticket="0034", project="demo")
+        self.assertTrue(second["ok"])
+        self.assertEqual(second["epoch"], first["epoch"] + 1)
+        stale_release = self.a.cluster.release("run-t0034", first["token"])
+        self.assertFalse(stale_release["released"])
+        leased = next(row for row in self.b.cluster.list_nodes()["nodes"] if row["id"] == "node-b")
+        self.assertEqual(leased["active_tickets"], 1)
+        self.assertEqual(leased["leases"][0]["ticket"], "0034")
+        self.assertTrue(self.b.cluster.release("run-t0034", second["token"])["released"])
+        self.assertEqual(
+            next(row for row in self.b.cluster.list_nodes()["nodes"] if row["id"] == "node-b")["active_tickets"],
+            0)
+
+    def test_runtime_defers_ticket_runs_when_node_is_not_admitting(self):
+        runner = Runtime(SimpleNamespace(cfg=dict(runtime=dict(session_workers=1)),
+                                         cluster=SimpleNamespace(admit=lambda: False)))
+        try:
+            result = runner.dispatch({"key": "run-1", "demand": "ticket-run", "input": {"id": "run-1"}})
+            self.assertEqual(result["status"], "deferred")
+            self.assertEqual(result["deferred"], "node_not_accepting")
+            self.assertFalse(runner.active_keys())
+        finally:
+            runner._session_pool.shutdown()
+
+    def test_run_ticket_acquires_and_releases_cluster_lease(self):
+        ctx = context(self.root)
+        start = dict(id=SID, ticket="12", project="demo", kind="pm", status="running", updated=1,
+                     in_flight={"practice_id": 46}, messages=[],
+                     meta=dict(todo_owner=True, serial=True, role_state="working"))
+        _panel._route_cas(ctx, dict(module="agent/logs", path=PATH, expected=None, create=True, value=start))
+        with patch.object(_execute, "ticket", return_value=("test", dict(meta={}))), \
+                patch.object(_execute, "run_serial", AsyncMock(return_value=start)):
+            cluster = SimpleNamespace(
+                acquire=Mock(return_value={"ok": True, "token": "token-1"}),
+                release=Mock(return_value={"ok": True, "released": True}))
+            ctx.cluster = cluster
+            result = asyncio.run(_execute.run_ticket(ctx, REQUEST))
+            self.assertEqual(result, start)
+            cluster.acquire.assert_called_once_with(SID, ticket="12", project="demo")
+            cluster.release.assert_called_once_with(SID, "token-1")
+
+            cluster.acquire = Mock(return_value={"ok": False, "code": "node_not_accepting"})
+            denied = asyncio.run(_execute.run_ticket(ctx, REQUEST))
+            self.assertEqual(denied["skipped"], "node_not_accepting")
+            cluster.release.assert_called_once()
+
+    def test_offline_node_yields_leases_for_immediate_takeover(self):
+        self.a.cluster.register()
+        self.b.cluster.register()
+        first = self.a.cluster.acquire("run-t0034", ticket="0034", project="demo")
+        self.assertTrue(first["ok"])
+        self.assertFalse(self.b.cluster.acquire("run-t0034", ticket="0034", project="demo")["ok"])
+        controlled = self.b.cluster.control({"id": "node-a", "action": "offline"})
+        self.assertTrue(controlled["ok"])
+        second = self.b.cluster.acquire("run-t0034", ticket="0034", project="demo")
+        self.assertTrue(second["ok"])
+        self.assertEqual(second["epoch"], first["epoch"] + 1)
+        self.a.cluster.heartbeat_once()
+        self.assertFalse(self.a.cluster.admit())
+        self.assertFalse(self.a.cluster.release("run-t0034", first["token"])["released"])
+        self.assertTrue(self.b.cluster.release("run-t0034", second["token"])["released"])
 
 
 class SessionOwnershipTest(unittest.TestCase):

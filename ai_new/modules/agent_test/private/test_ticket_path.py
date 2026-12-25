@@ -2466,6 +2466,26 @@ class TicketPathTest(TicketFixture):
         self.assertFalse(self.invoke("ticket-list", project="demo")["items"])
         self.assertTrue(workspace.is_dir())
 
+    def test_cluster_node_console_contract(self):
+        report = self.invoke("nodes-list")
+        self.assertTrue(report["ok"])
+        self.assertEqual(report["nodes"], [])
+        now = self.ctx.api.call("clock.now", {})["ts"]
+        self.ctx.api.call("store.cas", {
+            "module": "agent/nodes", "path": "nodes/n-node-a.yaml", "expected": None,
+            "create": True, "value": {
+                "id": "node-a", "name": "Node A", "endpoint": "http://127.0.0.1:9001",
+                "port": 9001, "desired_state": "online", "started_at": now,
+                "last_seen": now, "heartbeat": 1, "load": {"active_sessions": 0},
+                "events": [],
+            }})
+        listed = self.invoke("nodes-list")
+        self.assertEqual([row["id"] for row in listed["nodes"]], ["node-a"])
+        self.assertEqual(listed["nodes"][0]["state"], "online")
+        chang = self.invoke("nodes-control", id="node-a", action="offline", reason="test")
+        self.assertTrue(chang["ok"])
+        self.assertEqual(self.invoke("nodes-list")["nodes"][0]["state"], "offline")
+
     def test_cleanup_requires_the_reviewed_batch(self):
         path = self.directory / "agent/logs/sessions/.yaml"
         path.parent.mkdir(parents=True, exist_ok=True)

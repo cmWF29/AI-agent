@@ -76,6 +76,10 @@ def load_policy(directory):
         raise ValueError("Reserve part of the window and require repeated output before interception.")
     if not result.session.nonce_floor <= result.fork.cursor_bytes <= result.session.nonce_ceiling:
         raise ValueError("Fork cursor size is outside the nonce contract.")
+    if result.nodes.heartbeat_seconds >= result.nodes.ttl_seconds:
+        raise ValueError("Node heartbeat_seconds must be shorter than ttl_seconds.")
+    if result.nodes.lease_ttl_seconds < result.nodes.ttl_seconds:
+        raise ValueError("Node lease_ttl_seconds must cover one heartbeat timeout.")
     return result
 
 

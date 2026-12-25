@@ -119,7 +119,7 @@ class Boundaries(unittest.TestCase):
         defaults = load(MODULES / "agent_common/boot/data/profiles.yaml")
         files = {f.stem: load(f) for f in DEMANDS.glob("*.yaml")}
         js = "\n".join(f.read_text(encoding="utf8") for f in (MODULES / "agent/web/data/console").glob("*.js"))
-        referenced = set(re.findall(r'["\']((?:ticket|projects|auth)-[a-z-]+)["\']', js))
+        referenced = set(re.findall(r'["\']((?:ticket|projects|auth|nodes)-[a-z-]+)["\']', js))
         self.assertEqual(set(console), referenced, "Trace console operations to the web client")
         self.assertEqual(len(set(console)), len(console))
         suite = MODULES / "agent_test/private/test_ticket_path.py"

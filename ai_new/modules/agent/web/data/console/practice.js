@@ -790,6 +790,58 @@ async function erase(){
     }catch(e){if($("confirm").open)$("problem").textContent=e.message;else banner(e.message);}
     finally{$("erase").disabled=false;}
 }
+const nodeLabels={online:"Online",draining:"Draining",offline:"Offline"};
+function nodeTime(value){
+    if(!value)return "never";
+    return new Date(Number(value)*1000).toLocaleString();
+}
+function paintCluster(result){
+    const rows=Array.isArray(result?.nodes)?result.nodes:[];
+    if(!rows.length){
+        $("clusterList").innerHTML='<p class="reading">No nodes registered yet.</p>';
+        return;
+    }
+    $("clusterList").innerHTML=rows.map(n=>{
+        const actions=[];
+        if(n.state!=="online")
+            actions.push('<button data-node-action="online" data-node-id="'+esc(n.id)+'">Bring online</button>');
+        if(n.state==="online")
+            actions.push('<button data-node-action="drain" data-node-id="'+esc(n.id)+'">Drain</button>');
+        if(n.state!=="offline")
+            actions.push('<button data-node-action="offline" data-node-id="'+esc(n.id)+'">Take offline</button>');
+        if(n.removable)
+            actions.push('<button class="danger" data-node-action="remove" data-node-id="'+esc(n.id)+'">Remove</button>');
+        const tickets=(Array.isArray(n.leases)?n.leases:[]).map(l=>esc(l.ticket||l.owner)).join(", ");
+        const load=n.load||{};
+        return '<section class="intent"><small>'+esc(nodeLabels[n.state]||n.state)+(n.is_self?" · this node":"")+
+            '</small><h2>'+esc(n.name||n.id)+'</h2><p><code>'+esc(n.id)+'</code>'+
+            (n.endpoint?' · '+esc(n.endpoint):'')+'</p><small>Heartbeat '+esc(nodeTime(n.last_seen))+
+            ' · active tickets '+esc(n.active_tickets)+' · sessions '+esc(load.active_sessions??"")+'</small>'+
+            (tickets?'<p>Tickets: '+tickets+'</p>':'')+
+            (n.reason?'<small>'+esc(n.reason)+'</small>':'')+
+            (actions.length?'<div class="line">'+actions.join("")+'</div>':'')+'</section>';
+    }).join("");
+}
+async function refreshCluster(){
+    $("clusterError").hidden=true;
+    paintCluster(await api("nodes-list"));
+}
+async function showCluster(){
+    await refreshCluster();
+    $("clusterDialog").showModal();
+}
+async function clusterAction(button){
+    const id=button.dataset.nodeId, action=button.dataset.nodeAction;
+    button.disabled=true;
+    $("clusterError").hidden=true;
+    try{
+        await api("nodes-control",{id,action});
+        await refreshCluster();
+    }catch(e){
+        $("clusterError").textContent=e.message;
+        $("clusterError").hidden=false;
+    }finally{button.disabled=false;}
+}
 async function start(){
     for(const el of document.querySelectorAll("[data-icon]"))el.innerHTML=icon(el.dataset.icon);
     for(const el of document.querySelectorAll("[data-dismiss]"))el.onclick=()=>el.closest("dialog").close();
@@ -803,6 +855,12 @@ async function start(){
     $("new").onclick=handle(()=>openTicket());
     $("filter").oninput=paintTickets;
     $("manage").onclick=handle(manage);
+    $("cluster").onclick=handle(showCluster);
+    $("clusterRefresh").onclick=handle(refreshCluster);
+    $("clusterList").onclick=e=>{
+        const button=e.target.closest("[data-node-action]");
+        if(button)clusterAction(button);
+    };
     $("selection").onchange=selection;
     $("all").onchange=()=>{for(const b of boxes())b.checked=$("all").checked;selection();};
     $("review").onclick=review;

@@ -1,0 +1,24 @@
+module: nodes
+routes:
+  nodes.list:
+    in: {}
+    out:
+      ok: bool
+      code: str?
+      error: str?
+      self: str?
+      ttl_seconds: int?
+      now: number?
+      nodes: list
+  nodes.control:
+    in:
+      id: str
+      action: str
+      reason: str?
+    out:
+      ok: bool
+      code: str?
+      error: str?
+      action: str?
+      id: str?
+      node: map?

@@ -115,6 +115,14 @@ settings:
     violations: 400
     parse_cache: 2000
     expression_depth: 12
+  nodes:
+    heartbeat_seconds: 2
+    ttl_seconds: 8
+    lease_ttl_seconds: 12
+    poll_seconds: 2
+    cas_retries: 8
+    event_limit: 20
+    id_chars: 64
   session:
     retry_after_seconds: 1
     guard_max_seconds: 86400

@@ -136,3 +136,9 @@ def _await_serve(ctx):
         server.shutdown()
     finally:
         server.server_close()
+        cluster = getattr(ctx, "cluster", None)
+        if cluster is not None and hasattr(cluster, "shutdown"):
+            try:
+                cluster.shutdown()
+            except Exception:  # noqa: BLE001 - process shutdown must not hang on membership cleanup
+                traceback.print_exc()

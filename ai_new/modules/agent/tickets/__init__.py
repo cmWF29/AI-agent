@@ -751,6 +751,11 @@ def _delete(ctx, payload):
                 call("store.remove_dir", module=module, path=private)
             call("store.remove_dir", module="agent/tickets", path=folder)
             _TICKET_PROJECT.pop(tid, None)
+        for path in call("store.glob", module="agent/nodes", pattern="leases/*.yaml")["items"]:
+            lease = record("agent/nodes", path)
+            if (lease.get("project") == project or lease.get("ticket") in ids
+                    or any(tid in str(lease.get("owner") or "") for tid in ids)):
+                call("store.remove", module="agent/nodes", path=path)
     return {"deleted": ids}
 
 

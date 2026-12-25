@@ -44,3 +44,7 @@ tags:
   name: Platform
   group: Property
   color: gray
+- id: nodes
+  name: Cluster nodes
+  group: Surface
+  color: teal

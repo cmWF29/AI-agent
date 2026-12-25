@@ -34,6 +34,21 @@ Use Python 3.13 or later. Install dependencies with `python -m pip install -r sc
 
 When upgrading, replace the deployed demand definitions as a set. Overlaying individual files leaves retired YAML files discoverable. Update the shipped API declarations, prompts, console and configuration defaults together. Preserve credentials, ticket records, user files and learned data.
 
+## Run multiple nodes
+
+Multiple Hive processes can serve one shared `AI_NEW_DATA` directory. Every process registers a node record under `agent/nodes/nodes`, publishes a heartbeat, and takes a per-ticket lease under `agent/nodes/leases` before running a ticket. Coordination uses the shared filesystem's cross-process locks and compare-and-swap writes; nodes need no inbound RPC to each other. The shared filesystem must support working POSIX or Windows file locks for every node (for example a local volume, NFSv4 or SMB).
+
+Give each process a distinct name and port. On a shared host set all three values explicitly:
+
+```bash
+AI_NEW_DATA=/srv/hive-data AI_NEW_PORT=8788 AI_NEW_NODE_ID=node-8788 AI_NEW_NODE_NAME=edge-8788 \
+  python -B agent_start.py
+AI_NEW_DATA=/srv/hive-data AI_NEW_PORT=8789 AI_NEW_NODE_ID=node-8789 AI_NEW_NODE_NAME=edge-8789 \
+  python -B agent_start.py
+```
+
+`AI_NEW_NODE_ID`, `AI_NEW_NODE_NAME` and `AI_NEW_NODE_ENDPOINT` override `nodes.id`, `nodes.name` and `nodes.endpoint`. Without them a process uses `node-<port>` and `http://<host>:<port>`. The Nodes dialog in the console lists membership and active leases and controls each node: **Bring online** admits new work, **Drain** refuses new leases while existing work keeps running, **Take offline** refuses new work and interrupts local runs so another node can recover them, and **Remove** deletes only a stopped, expired node. A node that loses its heartbeat or lease stops its local run; another online node resumes the durable journal. Runtime settings live in `agent_common/demand_engine/data/demands/platform-contract.yaml` under `settings.nodes`.
+
 ## Check
 
 Run `python -B test_start.py` for the [acceptance manifest](ai_new/modules/agent_test/data/checks.yaml) or `python -B test_start.py --only ticket-path` for an offline ticket run with synthetic model and embedding replies. Add `--smoke` to check the console and bootstrap requests across a service restart. Add `--browser` with Playwright and Chromium installed to check phone and desktop layouts, causal links, model diagnostics and a lost message acknowledgement using temporary test data.

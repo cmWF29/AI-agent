@@ -3,6 +3,7 @@
 from hive_policy import policy
 import asyncio
 from copy import deepcopy
+import logging
 
 from . import _schema
 from . import _journal as journal
@@ -1247,5 +1248,20 @@ async def run_ticket(ctx, payload):
             return dict(ok=True, rec=before, skipped="session_active")
         _, bound = ticket(ctx, before, payload)
         payload = dict(payload, llm_profile=(bound.get("meta") or {}).get("llm_profile", "default"))
-        with contract.bind(payload.pop("prompts"), ctx.demand_engine, payload["execution"], ctx.codec, ctx.clock):
-            return await run_serial(ctx, payload, before, payload.pop("execution"))
+        cluster = getattr(ctx, "cluster", None)
+        lease = None
+        if cluster is not None and hasattr(cluster, "acquire"):
+            lease = cluster.acquire(payload["id"], ticket=before.get("ticket"),
+                                    project=before.get("project"))
+            if not lease.get("ok"):
+                return dict(ok=True, rec=before, skipped=lease.get("code") or "lease_denied")
+        try:
+            with contract.bind(payload.pop("prompts"), ctx.demand_engine, payload["execution"], ctx.codec, ctx.clock):
+                return await run_serial(ctx, payload, before, payload.pop("execution"))
+        finally:
+            if lease is not None and hasattr(cluster, "release"):
+                try:
+                    cluster.release(payload["id"], lease.get("token"))
+                except Exception:  # noqa: BLE001
+                    logging.getLogger(__name__).exception("Could not release the execution lease for %s",
+                                                          payload["id"])

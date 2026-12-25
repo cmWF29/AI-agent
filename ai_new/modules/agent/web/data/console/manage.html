@@ -14,7 +14,7 @@
 <label class="project"><i data-icon="folder"></i><select id="project" aria-label="Project"></select></label><button id="overview"><i data-icon="list"></i>Project overview</button>
 <div class="line"><h2>Tickets <span id="count"></span></h2><button id="manage" aria-label="Manage tickets" title="Manage tickets" data-icon="list"></button></div>
 <div id="tickets"></div>
-<footer><button id="refresh"><i data-icon="refresh"></i>Refresh</button><button id="logout" hidden>Sign out</button></footer>
+<footer><button id="refresh"><i data-icon="refresh"></i>Refresh</button><button id="cluster"><i data-icon="grid"></i>Nodes</button><button id="logout" hidden>Sign out</button></footer>
 </nav>
 <main>
 <header><button id="open" aria-label="Open sidebar" data-icon="side"></button><button id="up" data-icon="back" aria-label="Back to project"></button><div class="heading"><button id="crumb"></button><h1 id="title">New ticket</h1></div><span id="status"></span><button id="pause" hidden></button><button hidden id="info" data-icon="more" title="Ticket details" aria-label="Ticket details"></button></header>
@@ -110,6 +110,11 @@
 <div id="compareResults"></div>
 </section>
 </dialog>
+<dialog id="clusterDialog" aria-labelledby="clusterTitle"><div class="line"><h1 id="clusterTitle">Cluster nodes</h1><button data-dismiss aria-label="Close" data-icon="close"></button></div>
+<p>Every node shares this data root. Online admits new tickets, drain finishes current tickets, and offline interrupts local runs so another node can recover them.</p>
+<p role="alert" id="clusterError" hidden></p>
+<div id="clusterList"></div>
+<footer><button id="clusterRefresh">Refresh</button><button data-dismiss>Close</button></footer></dialog>
 <dialog id="manager"><div class="line"><h1>Manage tickets</h1><button data-dismiss aria-label="Close" data-icon="close"></button></div>
 <p id="scope"></p><label><input type="checkbox" id="all">Select all</label><div id="selection"></div><footer><button data-dismiss>Cancel</button><button class="danger" id="review">Delete selected</button></footer></dialog>
 <dialog id="confirm"><h1 id="question"></h1><p id="warning"></p><p id="problem" role="alert"></p><footer><button data-dismiss>Cancel</button><button class="danger" id="erase">Delete permanently</button></footer></dialog>

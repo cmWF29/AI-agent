@@ -23,6 +23,9 @@ from pathlib import Path
 ENV_OVERRIDES = {
     "AI_NEW_PORT": ("server", "port", "int"),
     "AI_NEW_LLM_BASE_URL": ("llm", "base_url", "str"),
+    "AI_NEW_NODE_ID": ("nodes", "id", "str"),
+    "AI_NEW_NODE_NAME": ("nodes", "name", "str"),
+    "AI_NEW_NODE_ENDPOINT": ("nodes", "endpoint", "str"),
 }
 
 

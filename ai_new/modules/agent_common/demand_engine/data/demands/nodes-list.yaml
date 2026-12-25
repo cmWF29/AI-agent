@@ -1,0 +1,22 @@
+id: nodes-list
+title: List cluster nodes and active ticket leases
+tags: [nodes, read]
+enabled: true
+callable: true
+inherit: [platform-contract]
+input: {}
+what:
+  claim: List cluster nodes and active ticket leases.
+  promise: >-
+    Read shared node heartbeats and leases. Report liveness, operator desired state,
+    load and active tickets without mutating membership.
+how:
+  do:
+  - call: nodes.list
+    with: {}
+    as: out
+  expect:
+    given:
+      input: {}
+    calls: [nodes.list]
+    payload: {}

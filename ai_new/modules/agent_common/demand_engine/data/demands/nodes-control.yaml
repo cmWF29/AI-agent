@@ -1,0 +1,33 @@
+id: nodes-control
+title: Change a cluster node membership state
+tags: [nodes, write]
+enabled: true
+callable: true
+inherit: [platform-contract]
+input:
+  id: str
+  action: str
+  reason: str?
+what:
+  claim: Change a cluster node membership state.
+  promise: >-
+    Online admits new execution leases. Drain stops new leases while existing work
+    keeps its lease. Offline stops new leases and interrupts local runs so their
+    journals can recover elsewhere. Remove deletes only a stopped node record.
+how:
+  do:
+  - call: nodes.control
+    with:
+      id: {get: input.id}
+      action: {get: input.action}
+      reason: {get: input.reason}
+    as: out
+  expect:
+    given:
+      input: {}
+    calls: [nodes.control]
+    payload:
+      nodes.control:
+        id: {get: input.id}
+        action: {get: input.action}
+        reason: {get: input.reason}

@@ -2,6 +2,8 @@ console:
 - auth-login
 - auth-logout
 - auth-status
+- nodes-control
+- nodes-list
 - projects-create
 - projects-delete
 - projects-list

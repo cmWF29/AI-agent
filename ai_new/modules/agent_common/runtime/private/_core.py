@@ -228,6 +228,11 @@ class Runtime:
         key = str((payload or {}).get("key") or demand)
         data = (payload or {}).get("input") or {}
         quiet = bool((payload or {}).get("queue"))
+        if demand == "ticket-run":
+            cluster = getattr(self.ctx, "cluster", None)
+            if cluster is not None and hasattr(cluster, "admit") and not cluster.admit():
+                return {"ok": True, "key": key, "status": "deferred",
+                        "interrupted": False, "deferred": "node_not_accepting"}
         with self._lock:
             prev = self._runs.get(key)
             active = bool(prev and not prev.done())
