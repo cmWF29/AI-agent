@@ -165,15 +165,82 @@ def _record(**fields):
     return dict(type="object", properties=fields, required=list(fields), additionalProperties=False)
 
 
+def _merge_property(left, right):
+    if not left or not right:
+        return {}
+    if left == right:
+        return deepcopy(left)
+    kind = left.get("type")
+    if kind is None or kind != right.get("type"):
+        return {}
+    merged = {k: deepcopy(v) for k, v in left.items() if k not in ("description", "enum", "required")}
+    if "enum" in left or "enum" in right:
+        if "enum" in left and "enum" in right:
+            merged["enum"] = list(dict.fromkeys([*left["enum"], *right["enum"]]))
+        else:
+            merged.pop("enum", None)
+    for key in ("minLength", "minimum", "minItems"):
+        if key in left and key in right:
+            merged[key] = min(left[key], right[key])
+        else:
+            merged.pop(key, None)
+    if left.get("pattern") != right.get("pattern"):
+        merged.pop("pattern", None)
+    if kind == "array":
+        merged["items"] = _merge_property(left.get("items", {}), right.get("items", {}))
+    elif kind == "object":
+        left_props, right_props = left.get("properties"), right.get("properties")
+        if isinstance(left_props, dict) and isinstance(right_props, dict):
+            merged["properties"] = {
+                key: _merge_property(left_props.get(key, {}), right_props.get(key, {}))
+                for key in dict.fromkeys([*left_props, *right_props])
+            }
+        else:
+            merged = {"type": "object"}
+        shared_required = [key for key in left.get("required", []) if key in right.get("required", [])]
+        if shared_required:
+            merged["required"] = shared_required
+        else:
+            merged.pop("required", None)
+    if left.get("additionalProperties") is False and right.get("additionalProperties") is False:
+        merged["additionalProperties"] = False
+    else:
+        merged.pop("additionalProperties", None)
+    return merged
+
+
+def _flat_properties(tools):
+    merged = {}
+    for tool in tools:
+        params = tool["function"].get("parameters", {})
+        for key, prop in params.get("properties", {}).items():
+            clean = {k: deepcopy(v) for k, v in prop.items() if k != "description"}
+            merged[key] = _merge_property(merged[key], clean) if key in merged else clean
+    return merged
+
+
 def correction(tools):
-    choices = [_record(name=dict(type="string", enum=[fn["name"]]), arguments=expand(fn["parameters"]))
-               for fn in (tool["function"] for tool in tools)]
-    calls = dict(type="array", minItems=1, items=dict(anyOf=choices))
-    schema = dict(anyOf=[_record(calls=calls), _record(reply=dict(type="string", minLength=1))])
+    canonical = []
+    for tool in tools:
+        fn = deepcopy(tool["function"])
+        fn["parameters"] = expand(deepcopy(fn.get("parameters", {})))
+        canonical.append(dict(type="function", function=fn))
+    names = [tool["function"]["name"] for tool in canonical]
+    call = _record(name=dict(type="string", enum=names),
+                   arguments=dict(type="object", properties=_flat_properties(canonical),
+                                   additionalProperties=False))
+    calls = dict(type="array", minItems=1, items=call)
+    schema = dict(type="object",
+                  properties=dict(calls=calls, reply=dict(type="string", minLength=1)),
+                  minProperties=1, maxProperties=1, additionalProperties=False)
+    schema["x-hive-tools"] = canonical
     return dict(type="json_schema", json_schema=dict(name="decision", strict=True, schema=schema))
 
 
 def correction_tools(schema):
+    stored = schema.get("x-hive-tools")
+    if isinstance(stored, list):
+        return deepcopy(stored)
     choices = schema["anyOf"][0]["properties"]["calls"]["items"]["anyOf"]
     return [dict(function=dict(name=c["properties"]["name"]["enum"][0],
                                parameters=c["properties"]["arguments"])) for c in choices]

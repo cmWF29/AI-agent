@@ -1412,7 +1412,17 @@ class TicketPathTest(TicketFixture):
         self.assertEqual([bool(p.get("tools")) for p in requests], [False, False])
         self.assertEqual([bool(p.get("response_format")) for p in requests], [True, True])
         schema = requests[0]["response_format"]["json_schema"]["schema"]
-        self.assertEqual(len(schema.get("anyOf", [])), 2)
+        self.assertEqual(set(schema["properties"]), {"calls", "reply"})
+        self.assertEqual((schema.get("minProperties"), schema.get("maxProperties")), (1, 1))
+        self.assertNotIn("anyOf", schema)
+        grammar = {key: value for key, value in schema.items() if key != "x-hive-tools"}
+        self.assertNotIn("anyOf", json.dumps(grammar))
+        calls = schema["properties"]["calls"]
+        self.assertEqual(calls["minItems"], 1)
+        self.assertNotIn("maxItems", calls)
+        arguments = calls["items"]["properties"]["arguments"]
+        self.assertEqual(arguments["properties"]["argv"]["type"], "array")
+        self.assertEqual(arguments["properties"]["argv"]["items"]["type"], "string")
         names = [tool["function"]["name"] for tool in _schema.correction_tools(schema)]
         self.assertIn("means", names)
         self.assertIn("todo", names)

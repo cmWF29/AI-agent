@@ -677,6 +677,39 @@ class PromptGovernanceTest(unittest.TestCase):
         self.assertIn("No other dialogue or tool output is inherited.", descriptions["receive"])
         self.assertIn("the child gets only that input and its own Memory retrieval", descriptions["todo"])
 
+    def test_decision_schema_is_flat_and_keeps_array_arguments(self):
+        common = load(MODULES / "agent_common/tools/data/builtins.yaml")
+        todos = load(MODULES / "agent/todos/data/builtins.yaml")
+        specs = [
+            dict(name="exec", **common["exec"]),
+            dict(name="checklist", **todos["checklist"]),
+            dict(name="todo", params=[dict(name="input", type="object", required=True,
+                                           fields=["goal"], properties=dict(goal=dict(type="string")),
+                                           additionalProperties=False)]),
+            dict(name="done", params=[dict(name="input", type="string", required=True)]),
+            dict(name="ticket_read_doc", params=[dict(name="path", type="string", required=True)]),
+        ]
+        schema = _schema.correction(_schema.signatures(specs))["json_schema"]["schema"]
+        self.assertEqual(set(schema["properties"]), {"calls", "reply"})
+        self.assertEqual(schema.get("minProperties"), 1)
+        self.assertEqual(schema.get("maxProperties"), 1)
+        self.assertNotIn("anyOf", schema)
+        grammar = {key: value for key, value in schema.items() if key != "x-hive-tools"}
+        self.assertNotIn("anyOf", json.dumps(grammar))
+        calls = schema["properties"]["calls"]
+        self.assertEqual(calls["minItems"], 1)
+        self.assertNotIn("maxItems", calls)
+        item = calls["items"]
+        self.assertEqual(set(item["properties"]), {"name", "arguments"})
+        self.assertEqual(item["properties"]["name"]["enum"], [s["name"] for s in specs])
+        arguments = item["properties"]["arguments"]["properties"]
+        self.assertEqual(arguments["argv"]["type"], "array")
+        self.assertEqual(arguments["argv"]["items"], {"type": "string"})
+        self.assertEqual(arguments["input"], {})
+        self.assertEqual(arguments["path"], {})
+        self.assertEqual([tool["function"]["name"] for tool in _schema.correction_tools(schema)],
+                         [s["name"] for s in specs])
+
     def test_model_visible_templates_are_complete_and_use_named_placeholders(self):
         prompts = self.prompts
         self.assertNotIn("manual", prompts["search"])
