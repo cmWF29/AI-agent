@@ -1,4 +1,4 @@
-"""Provide cross-process project locks through plat using POSIX flock or Windows msvcrt.
+"""Provide cross-process project locks through plat using POSIX lockf or Windows msvcrt.
 
 _doclock handles in-process critical sections. This module adds OS locks held by the
 executing process. The OS releases handles on exit so locks cannot outlive the process.

@@ -756,28 +756,40 @@ def setup(ctx):
         # 不能拿项目根当数据根（那样 agent/web 之类会指到不存在的位置）。
         root = os.environ.get("AI_NEW_DATA")
         ctx.data_root = Path(root) if root else None
-    ctx.storage = Storage(ctx)
-    for name, fn in [
-        ("store.id", _route_id),
-        ("store.next_seq", _route_next_seq),
-        ("store.exists", _route_exists),
-        ("store.read", _route_read),
-        ("store.write", _route_write),
-        ("store.update", _route_update),
-        ("store.cas", _route_cas),
-        ("store.remove", _route_remove),
-        ("store.glob", _route_glob),
-        ("store.walk", _route_walk),
-        ("store.walk_text", _route_walk_text),
-        ("store.read_text", _route_read_text),
-        ("store.write_text", _route_write_text),
-        ("store.write_workspace_text", _route_write_workspace_text),
-        ("store.remove_dir", _route_remove_dir),
-        ("store.read_page", _route_read_page),
-        ("store.read_bytes", _route_read_bytes),
-        ("store.ticket_output", _route_ticket_output),
-        ("store.write_bytes", _route_write_bytes),
-        ("store.workspace", _route_workspace),
-    ]:
-        ctx.api.register(name, fn, module="store", internal=True)
+    from . import _remote
+    remote = _remote.enabled()
+    if remote:
+        token = (os.environ.get("AI_NEW_STORE_TOKEN")
+                 or (ctx.cfg.get("server") or {}).get("token") or "")
+        client = _remote.Client(ctx, os.environ["AI_NEW_STORE_URL"], token)
+        ctx.storage = _remote.RemoteStorage(ctx, client, Storage(ctx))
+    else:
+        ctx.storage = Storage(ctx)
+    names = [
+        "store.id", "store.next_seq", "store.exists", "store.read", "store.write",
+        "store.update", "store.cas", "store.remove", "store.glob", "store.walk",
+        "store.walk_text", "store.read_text", "store.write_text",
+        "store.write_workspace_text", "store.remove_dir", "store.read_page",
+        "store.read_bytes", "store.ticket_output", "store.write_bytes", "store.workspace",
+    ]
+    if remote:
+        for name in names:
+            ctx.api.register(
+                name,
+                lambda payload, _name=name: _remote.proxy_route(_name, ctx.storage, ctx, payload),
+                module="store", internal=True)
+        return True
+    handlers = {
+        "store.id": _route_id, "store.next_seq": _route_next_seq, "store.exists": _route_exists,
+        "store.read": _route_read, "store.write": _route_write, "store.update": _route_update,
+        "store.cas": _route_cas, "store.remove": _route_remove, "store.glob": _route_glob,
+        "store.walk": _route_walk, "store.walk_text": _route_walk_text,
+        "store.read_text": _route_read_text, "store.write_text": _route_write_text,
+        "store.write_workspace_text": _route_write_workspace_text,
+        "store.remove_dir": _route_remove_dir, "store.read_page": _route_read_page,
+        "store.read_bytes": _route_read_bytes, "store.ticket_output": _route_ticket_output,
+        "store.write_bytes": _route_write_bytes, "store.workspace": _route_workspace,
+    }
+    for name in names:
+        ctx.api.register(name, handlers[name], module="store", internal=True)
     return True

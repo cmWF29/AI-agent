@@ -137,6 +137,30 @@ def _make_handler(ctx):
 
 
         def _api(self, method, path, parsed):
+            if path == "/api/node/rpc":
+                if method != "POST":
+                    raise ctx.ApiError("Use POST for node RPC.", code="method_not_allowed", status=405)
+                import hmac
+                expected = str((ctx.cfg.get("server") or {}).get("token") or "")
+                given = str(self.headers.get("X-Auth-Token") or "")
+                if not expected or not hmac.compare_digest(given, expected):
+                    raise ctx.ApiError("Node authentication failed.", code="unauthorized", status=401)
+                body = self._read_json_body()
+                if body is None:
+                    return
+                route = body.get("route")
+                if not isinstance(route, str) or not route.startswith("cluster.store."):
+                    raise ctx.ApiError("Unknown node RPC route.", code="no_route", status=404)
+                from ...store.private import _remote
+                try:
+                    result = _remote.server_call(ctx, route, body.get("payload") or {})
+                except ctx.ApiError:
+                    raise
+                except Exception as exc:  # noqa: BLE001 - reported to the calling node
+                    raise ctx.ApiError("%s: %s" % (type(exc).__name__, exc),
+                                       code="node_rpc_failed", status=400) from exc
+                self._json_ok({"result": result})
+                return
             if path != _CONSOLE:
                 raise ctx.ApiError("Unknown console endpoint.", code="no_route", status=404)
             if method != "POST":

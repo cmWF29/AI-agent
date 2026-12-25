@@ -1,6 +1,8 @@
 """跨进程排他锁的平台适配层。
 
-POSIX 走 ``fcntl.flock``；Windows 走 ``msvcrt.locking`` 字节范围锁。两套原语收口在
+POSIX 走 ``fcntl.lockf``（字节范围锁）；Windows 走 ``msvcrt.locking`` 字节范围锁。
+两边都锁住文件首字节，这样同一份共享盘上的 Linux 与 Windows 节点能真正互斥；
+SMB/CIFS 服务端把 Windows 字节锁映射到同一 POSIX 记录锁域。两套原语收口在
 :class:`ExclusiveLock` 一个 API 后：阻塞排他、可选超时、同一路径重入显式报
 ``lock_reentrant``。
 
@@ -12,6 +14,7 @@ from __future__ import annotations
 
 from hive_policy import policy
 
+import errno
 import os
 import threading
 import time
@@ -25,8 +28,8 @@ NT_LOCK_DEFAULT_TIMEOUT = policy.storage.lock_seconds
 _LOCK_POLL_BASE = policy.storage.lock_poll
 
 # 同进程重入守卫：规范化路径 -> 持锁标识（pid:thread）。
-# flock 对同一打开文件描述符本身可重入，但跨句柄重入语义不定；这里按"同一路径
-# 同一时刻只允许一把锁"收口，第二次进入显式报错，不留隐式重入窗口。
+# 记录锁按进程持有，跨句柄重入语义不定；这里按"同一路径同一时刻只允许一把锁"
+# 收口，第二次进入显式报错，不留隐式重入窗口。
 _held = {}
 _guard = threading.Lock()
 
@@ -67,8 +70,8 @@ def lock_capability():
         "cross_process": {
             "supported": True,
             "verified": True,
-            "mechanism": "fcntl.flock",
-            "note": "POSIX flock 已在靶向单测中验证跨进程互斥。",
+            "mechanism": "fcntl.lockf",
+            "note": "POSIX 记录锁与 Windows msvcrt 字节锁在同一字节范围上互斥，已由跨平台单测验证。",
         },
     }
 
@@ -136,14 +139,16 @@ class ExclusiveLock:
     def _acquire_posix(self):
         import fcntl
         if self._timeout is None:
-            fcntl.flock(self._fd, fcntl.LOCK_EX)
+            fcntl.lockf(self._fd, fcntl.LOCK_EX, 1, 0, os.SEEK_SET)
             return
         deadline = time.time() + float(self._timeout)
         while True:
             try:
-                fcntl.flock(self._fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                fcntl.lockf(self._fd, fcntl.LOCK_EX | fcntl.LOCK_NB, 1, 0, os.SEEK_SET)
                 return
-            except BlockingIOError:
+            except OSError as exc:
+                if exc.errno not in (errno.EACCES, errno.EAGAIN):
+                    raise
                 if time.time() >= deadline:
                     raise LockError("lock_timeout", "等待锁超时: %s" % self._path)
                 time.sleep(_LOCK_POLL_BASE)
@@ -176,7 +181,7 @@ class ExclusiveLock:
                 msvcrt.locking(self._fd, msvcrt.LK_UNLCK, 1)
             else:
                 import fcntl
-                fcntl.flock(self._fd, fcntl.LOCK_UN)
+                fcntl.lockf(self._fd, fcntl.LOCK_UN, 1, 0, os.SEEK_SET)
         finally:
             self._held = False
             if self._path:

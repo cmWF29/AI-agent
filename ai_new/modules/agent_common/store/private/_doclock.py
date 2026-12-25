@@ -1,7 +1,7 @@
 """Serialize document access inside one process using locks keyed by realpath.
 
 These critical sections protect reads and writes within the process. Cross-process and
-cross-host OS locks such as POSIX flock and exclusive Windows handles remain pending.
+cross-host OS locks such as POSIX record locks and exclusive Windows handles remain pending.
 """
 from __future__ import annotations
 

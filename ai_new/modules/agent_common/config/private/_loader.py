@@ -56,7 +56,7 @@ def _oss_encoding():
         return None
 
 
-def resolve(base, overlay, profile):
+def resolve(base, overlay, profile, *, node_overlay=False):
     """Bind the node role to a shared deployment profile before any module starts."""
     cfg = _deep_merge(_deep_merge(policy.defaults.values(), base), overlay)
     if profile:
@@ -97,9 +97,9 @@ def resolve(base, overlay, profile):
     vectors = dict(profile["todos"], embedding_url=f"http://127.0.0.1:{embedding_port}/api/embed")
     profiles = llm.setdefault("profiles", {})
     efforts = llm.setdefault("ollama_reasoning_effort", {})
-    if ("pc" in profiles or pc["model"] in efforts or
+    if (not node_overlay and ("pc" in profiles or pc["model"] in efforts or
             set(vectors).intersection(overlay.get("todos", {})) or
-            (not remote and (set(pc).intersection(overlay.get("llm", {})) or llm.get("api_key")))):
+            (not remote and (set(pc).intersection(overlay.get("llm", {})) or llm.get("api_key"))))):
         raise ValueError("Keep managed PC settings in pc-model.yaml. Remove duplicate values from config.yaml.")
     profiles["pc"] = pc
     efforts[pc["model"]] = thinking
@@ -111,11 +111,29 @@ def resolve(base, overlay, profile):
     return cfg
 
 
+def _node_overlay():
+    """Read an optional host-local YAML overlay; it never lives in the shared root."""
+    import os
+    raw = os.environ.get("AI_NEW_NODE_CONFIG")
+    if not raw:
+        return {}
+    path = Path(raw)
+    if not path.is_file():
+        raise ValueError("AI_NEW_NODE_CONFIG points to a missing file: %s" % path)
+    value = yaml.safe_load(path.read_text(encoding="utf-8"))
+    if value is None:
+        return {}
+    if not isinstance(value, dict):
+        raise ValueError("AI_NEW_NODE_CONFIG must contain a YAML mapping.")
+    return value
+
+
 def setup(ctx):
     ctx.oss_encoding = _oss_encoding
     base = _read(ctx, "config.default.yaml")
-    overlay = _read(ctx, "config.yaml")
-    ctx.cfg = resolve(base, overlay, _read(ctx, "pc-model.yaml"))
+    local = _node_overlay()
+    overlay = _deep_merge(_read(ctx, "config.yaml"), local)
+    ctx.cfg = resolve(base, overlay, _read(ctx, "pc-model.yaml"), node_overlay=bool(local))
     if "server" not in ctx.cfg:
         ctx.cfg["server"] = {}
     _apply_env(ctx.cfg)
