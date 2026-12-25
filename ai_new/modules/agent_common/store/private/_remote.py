@@ -27,8 +27,6 @@ from . import _branch
 
 _LOG = logging.getLogger(__name__)
 _LOCAL = threading.local()
-_CLAIMS = {}
-_CLAIMS_LOCK = threading.Lock()
 
 
 def enabled():
@@ -400,12 +398,6 @@ def _vector(ctx, payload):
     return VectorIndex(root, payload["collection"], payload["identity"], int(payload["dimensions"]))
 
 
-def _claim_prune(now):
-    expired = [key for key, row in _CLAIMS.items() if row["expires"] <= now]
-    for key in expired:
-        _CLAIMS.pop(key, None)
-
-
 def server_call(ctx, route, payload):
     """Execute one storage RPC against the server's real shared data root."""
     payload = payload or {}
@@ -451,30 +443,20 @@ def server_call(ctx, route, payload):
         raise ValueError("Unknown vector operation.")
     if route.startswith("cluster.store.claim."):
         op = route.rsplit(".", 1)[1]
-        key = "%s:%s" % (payload.get("module"), payload.get("key"))
-        now = time.time()
-        with _CLAIMS_LOCK:
-            _claim_prune(now)
-            row = _CLAIMS.get(key)
-            if op == "acquire":
-                inspecting = bool(payload.get("inspecting"))
-                if inspecting:
-                    return {"acquired": row is None}
-                if row is not None and row["token"] != payload.get("token"):
-                    return {"acquired": False}
-                ttl = _claim_ttl()
-                _CLAIMS[key] = {"token": payload.get("token"), "expires": now + ttl}
-                return {"acquired": True}
-            if op == "renew":
-                if row is not None and row["token"] == payload.get("token"):
-                    row["expires"] = now + _claim_ttl()
-                    return {"renewed": True}
-                return {"renewed": False}
-            if op == "release":
-                if row is not None and row["token"] == payload.get("token"):
-                    _CLAIMS.pop(key, None)
-                    return {"released": True}
-                return {"released": False}
+        from . import _xlock
+        from ._panel import _dir_of
+        directory = _dir_of(payload["module"], ctx.data_root) / ".locks" / "claims"
+        directory.mkdir(parents=True, exist_ok=True)
+        key = hashlib.sha256(str(payload.get("key")).encode("utf-8")).hexdigest()
+        path = directory / key
+        token = str(payload.get("token") or "")
+        if op == "acquire":
+            return {"acquired": _xlock.lease_acquire(
+                path, token, _claim_ttl(), inspecting=bool(payload.get("inspecting")))}
+        if op == "renew":
+            return {"renewed": _xlock.lease_renew(path, token, _claim_ttl())}
+        if op == "release":
+            return {"released": _xlock.lease_release(path, token)}
         raise ValueError("Unknown claim operation.")
     if route == "cluster.store.sources":
         from ._panel import _dir_of

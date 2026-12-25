@@ -108,6 +108,25 @@ class RemoteStoreTest(unittest.TestCase):
         with other.claim("agent/logs", "owner-1") as retry:
             self.assertTrue(retry)
 
+    def test_local_and_remote_claims_see_each_other(self):
+        remote = _remote.RemoteStorage(self.ctx, _remote.Client(
+            self.ctx, "http://127.0.0.1:%s" % self.httpd.server_port, "secret"), _panel.Storage(self.ctx))
+        local = _panel.Storage(self.ctx)
+        with local.claim("agent/logs", "owner-shared") as held:
+            self.assertTrue(held)
+            with remote.claim("agent/logs", "owner-shared", inspecting=True) as available:
+                self.assertFalse(available)
+            with remote.claim("agent/logs", "owner-shared") as remote_claim:
+                self.assertFalse(remote_claim)
+        with remote.claim("agent/logs", "owner-shared") as held:
+            self.assertTrue(held)
+            with local.claim("agent/logs", "owner-shared", inspecting=True) as available:
+                self.assertFalse(available)
+            with local.claim("agent/logs", "owner-shared") as local_claim:
+                self.assertFalse(local_claim)
+        with local.claim("agent/logs", "owner-shared") as recovered:
+            self.assertTrue(recovered)
+
     def test_vector_index_round_trip(self):
         index = self.storage.vectors("agent/logs", "memory", ["p", "t", "s"], 3)
         with index as db:

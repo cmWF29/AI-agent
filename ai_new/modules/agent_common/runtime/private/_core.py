@@ -187,8 +187,10 @@ class Runtime:
 
     def _recover_session(self, effect):
         sid = effect["key"]
+        if sid in self.active_keys():
+            return {"ok": True, "skipped": "session_active"}
         with self.ctx.storage.claim("agent/logs", sid, inspecting=True) as available:
-            if not available or sid in self.active_keys():
+            if not available:
                 return {"ok": True, "skipped": "session_active"}
             saved = self.ctx.api.call("store.cas", {
                 "module": "agent/logs", "path": effect["path"],

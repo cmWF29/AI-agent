@@ -1693,8 +1693,8 @@ class TicketPathTest(TicketFixture):
                 (root / sub).mkdir()
             result = asyncio.run(self.ctx.tools.execute("exec", dict(argv=argv, cwd=sub), session))
             self.assertTrue(result["ok"], result)
-            self.assertEqual(Path(result["cwd"]), root / sub)
             _, visible = self.workspace_program(sub)
+            self.assertEqual(Path(result["cwd"]), visible)
             self.assertEqual(Path(result["out"].strip()), visible)
         result = asyncio.run(self.ctx.tools.execute("exec", dict(
             argv=[python, "-c", "import time; time.sleep(5)"], timeout=0.1), session))

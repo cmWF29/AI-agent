@@ -49,6 +49,18 @@ def _norm(path):
     return os.path.normcase(os.path.abspath(str(path)))
 
 
+def lock_held(path):
+    """Whether this process currently holds the path lock.
+
+    Callers can probe ownership without opening a second handle: closing another
+    descriptor for the same inode would drop all POSIX record locks of the process.
+    """
+    if not path:
+        return False
+    with _guard:
+        return _norm(path) in _held
+
+
 def lock_capability():
     """锁档位上报：机制入口、本机验证状态；不支持的档位置 supported=false。"""
     if PLATFORM == "nt":
