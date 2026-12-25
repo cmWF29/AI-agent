@@ -187,12 +187,20 @@ what:
     The current rejection belongs to its live correction. Never quote a rejected submission as Memory.
     Keep the complete messages, speakers, tool receipts and offsets in Archive and replay.
     Memory stores one compressed record per practice, never raw request or receipt bytes:
-    an input record for the authored input (user message, Todo input, authored child or
-    sibling reply) and an output record for the model decision (reply text and submitted
-    calls) followed by one receipt-status line per observation. Omit system text, tool
-    schemas, receipt bodies, protocol envelopes, private diagnostics, rejected, interrupted
-    or failed decisions and replayed exchanges from Memory. Limit each record to
-    recall.digest_chars characters. Raw text is searchable only through Archive.
+    an input record for the authored task and an output record for what the practice produced.
+    When a summary profile is configured, a model summarizes each completed practice into a
+    short task and outcome (goal, decision, names, paths, values, errors, conclusions, open
+    points) plus a durable flag. Routine mechanics such as directory listings, tool or
+    memory searches, inspection reads and retries are not durable: their output is dropped,
+    leaving only an authored input when present. The summary is cached per ticket and grounded
+    only in the practice material. Without a profile or on failure, records fall back to the
+    deterministic digest:
+    the authored input and the model decision (reply text and submitted calls) followed by
+    one receipt-status line per observation. Omit system text, tool schemas, receipt bodies,
+    protocol envelopes, private diagnostics, rejected, interrupted or failed decisions and
+    replayed exchanges from Memory. Limit each deterministic record to recall.digest_chars
+    characters and each summary field to recall.summary_chars characters. Raw text is
+    searchable only through Archive.
     Show a window Note and its tool links once, including in replay diagnostics.
     Automatic and explicit Memory search only earlier practices. Exclude the active assignment
     across continuations from counts, exact matches and ranking, including in checkpoint forks.

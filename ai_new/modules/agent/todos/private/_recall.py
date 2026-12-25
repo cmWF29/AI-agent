@@ -11,6 +11,7 @@ from . import _contract as contract
 from . import _journal
 from . import _content as content
 from . import _dialogue as dialogue
+from . import _summary
 from ._schema import description, synopsis
 from . import _graph as graph
 from . import _label_tree as checklists
@@ -213,7 +214,7 @@ async def vector_queries(ctx, query, scope, trace, journal=None):
     if digest:
         identity = [scope, endpoint, model, digest, ctx.cfg["todos"].get("embedding_context_length"), journal]
         if not isinstance(scope, str):
-            identity.append("practice-digest-v1")
+            identity.append("practice-summary-v1" if _summary.profile(ctx) else "practice-digest-v1")
     else:
         cache["disabled"] = "Cannot verify the model digest from local Ollama tags."
     collection = scope if isinstance(scope, str) else "memory"
@@ -952,6 +953,7 @@ def transcript(ctx, row, include_schemas=False, view="exchange"):
 def memory_documents(ctx, rec, turns, view, filters):
     """One compressed record per practice. Raw inputs and receipts stay in Archive."""
     docs = {}
+    uid = getattr(getattr(rec.get("practices"), "log", None), "uid", None)
     for turn in turns:
         number = turn["practice_id"]
         if not turn.get("input_ref") or turn.get("status") in ("doing", "rejected"):
@@ -961,7 +963,7 @@ def memory_documents(ctx, rec, turns, view, filters):
         tool = filters.get("tool")
         if tool and tool != turn.get("tool") and tool not in turn.get("executed", []):
             continue
-        records = window.digests(ctx, rec["id"], turn)
+        records = window.digests(ctx, rec["id"], turn, uid)
         for side in ("input", "output"):
             if view not in (side, "exchange") or not records[side]:
                 continue
@@ -1015,6 +1017,7 @@ async def search_memory(ctx, rec, args, view, trace):
             raise graph.Gap("No local embedding model configured.")
         target, index = await vector_queries(ctx, query, scope, trace, turns.log.uid)
         trace["journal"] = dict(id=turns.log.uid, revision=turns.log.revision)
+        await _summary.ensure(ctx, rec, trace)
         with index as db:
             await sync_memory(ctx, rec, db, trace["cache"])
             exact = "" if trace.get("automatic") else query.strip()
@@ -1160,7 +1163,7 @@ async def active_memory(ctx, rec, turn, query, visible: set[str]):
             audit["state"] = "disabled"
             return []
         await search_memory(ctx, rec, filters, "exchange", trace)
-        for field in ("query_ms", "index_ms", "cache", "passages", "journal", "assignment_chars"):
+        for field in ("query_ms", "index_ms", "cache", "summaries", "passages", "journal", "assignment_chars"):
             if field in trace:
                 audit[field] = trace[field]
         if trace.get("vector_error"):
@@ -1365,7 +1368,8 @@ def archive_source(ctx, rec, args):
             raise graph.Gap(contract.text("read_archive", "no_exchange", item_key=key))
         fields = window.experience(ctx, rec["id"], turn)[view]
         if part == "digest":
-            value = window.digest(ctx, rec["id"], turn)[view]
+            uid = getattr(getattr(rec.get("practices"), "log", None), "uid", None)
+            value = window.digest(ctx, rec["id"], turn, uid)[view]
             if not value:
                 raise graph.Gap(contract.text("read_archive", "unknown_part", view=view, number=key,
                                               part=encode(ctx, part), value=list(fields)))

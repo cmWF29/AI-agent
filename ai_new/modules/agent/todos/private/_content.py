@@ -173,7 +173,7 @@ def digest_source(part):
 
 def digests(turn, parts, limit):
     """One compressed record per practice: authored input, model decision and receipt status."""
-    result = dict(input="", output="", source={}, calls_only=False)
+    result = dict(input="", output="", source={}, calls_only=False, summarized=False)
     mapping = turn.get("input_map") or {}
     mapped = mapping.get("message_parts") or {}
     first, chunks, source = True, [], {}
@@ -224,3 +224,34 @@ def digests(turn, parts, limit):
             decision = clip("Decision: " + " / ".join(pieces), room) if room > 0 else ""
             result["output"] = "\n".join(value for value in (decision, ledger) if value)
     return result
+
+
+def _unfooter(text, prefix):
+    return text[len(prefix):] if text.startswith(prefix) else text
+
+
+def material(turn, parts, records, limit, receipt_chars):
+    """What a summarizer reads: request context, the decision, receipt status and clipped result bodies."""
+    request = _unfooter(records["input"], "Input: ")
+    action = records["output"]
+    plain_reply = action.startswith("Decision: ") and "\nReceipts: " not in action
+    lines = ["[Request — context only]", request or "(none)"]
+    if action:
+        label = "[Final reply to the user — a delivered answer]" if plain_reply else "[Actions, receipts and results — the only evidence of outcome]"
+        lines.extend([label, _unfooter(action, "Decision: ") if plain_reply else action])
+    mapping = (turn.get("input_map") or {}).get("message_parts") or {}
+    results = []
+    for key, spans in mapping.items():
+        text = (parts.get("input") or {}).get(key)
+        if not isinstance(text, str):
+            continue
+        for part, _, raw in sections(text, spans):
+            if part.get("kind") not in ("result", "evidence") or not part.get("name"):
+                continue
+            value = compact(raw)
+            if not value:
+                continue
+            results.append(f"{part['name']} {part.get('invocation', '')}: {clip(value, receipt_chars)}")
+    if results:
+        lines.append("Results:\n" + "\n".join(results))
+    return clip("\n".join(lines), limit)

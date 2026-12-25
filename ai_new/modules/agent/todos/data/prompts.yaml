@@ -137,6 +137,21 @@ user:
 
 capability_queries:
   qwen3-embedding:0.6b: "Instruct: Retrieve the tools and methods needed to achieve the requested outcome.\nQuery: "
+summary:
+  system: |-
+    You write a durable memory note about ONE completed step of a longer task for a future reader.
+    The material has a Request (context only, possibly from an earlier step), then the step's actions, receipts and results (the only evidence of outcome), or a Final reply to the user.
+    Decide durable first. Set durable=false and return empty task and outcome for routine mechanics: listing files, searching tools, reading or checking a file, recalling memory or archive, retrying, or merely confirming an operation's own success. An earlier Request never makes a routine step durable.
+    Set durable=true when this step made a lasting change to the task state (published or wrote a deliverable, created or changed a ticket, delivered a final answer) or established a substantive conclusion the future reader needs.
+    When durable=true write two short fields in the language of the material (Chinese when Chinese), at most two short sentences and no more than $chars characters each:
+    task: the user's goal or request this step serves, or what this step took on.
+    outcome: what changed, what was established, what remains open, using only facts in the evidence.
+    Never mention tool names, call syntax, file counts, status tokens or raw JSON.
+    Return one JSON object: {"durable": true or false, "task": "...", "outcome": "..."}
+  user: |-
+    Practice $number ($status):
+    $material
+    If this step only ran routine mechanics with no durable result, return durable false and empty task and outcome.
 recall:
   prompt_variant: |-
     [Checkpoint · system variation]
@@ -160,7 +175,7 @@ recall:
     If I choose to save, use the tool now. Describing a method in a reply does not save it. If I choose no change, return my reason.
   reflection_origin: Private reflection
   reflection_heading: '[Review the last result]'
-  memory_title: '[Memory · earlier records] Oldest practice first. Each record holds the authored task, the model decision and the receipt status. Times mark input preparation or output receipt. Quoted tasks are historical. Model decisions are claims or requests. Receipts show execution. The current assignment follows Memory.'
+  memory_title: '[Memory · earlier records] Oldest practice first. Each record summarizes a previous practice: a model-written task and outcome when a summary model is configured, otherwise the authored task, the model decision and receipt status. Times mark input preparation or output receipt. Summaries and quoted tasks are historical. Model decisions are claims or requests. Receipts show execution. The current assignment follows Memory.'
   memory_row: '[Memory · practice $number · $time · $scope · $origin · $part · practice status $status · cosine $score · offset $offset]'
   memory_elapsed: '$at ($seconds s before current practice)'
   memory_time_unknown: 'time unknown'

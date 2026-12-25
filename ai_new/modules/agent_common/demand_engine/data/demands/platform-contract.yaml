@@ -85,6 +85,10 @@ settings:
     source_list: 20
     dialogue_page: 8
     digest_chars: 480
+    summary_chars: 260
+    summary_material: 2400
+    summary_receipt_chars: 400
+    summary_attempts: 4
     index_page: 128
     embedding_batch: 8
     score_decimals: 6

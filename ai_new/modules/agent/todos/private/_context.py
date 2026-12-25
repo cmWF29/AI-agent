@@ -9,6 +9,7 @@ from . import _graph as graph
 from . import _contract as contract
 from . import _journal as journal
 from . import _label_tree as checklists
+from . import _summary
 
 def search_guidance(collection, method):
     purpose = {
@@ -104,13 +105,43 @@ def passage_source(turn, row):
     return source
 
 
-def digests(ctx, sid, turn):
+def digests(ctx, sid, turn, uid=None):
     """Compressed practice records. Raw inputs and receipts stay in Archive."""
-    return content.digests(turn, experience(ctx, sid, turn), policy.recall.digest_chars)
+    return digests_from(ctx, uid, turn, experience(ctx, sid, turn))
 
 
-def digest(ctx, sid, turn):
-    records = digests(ctx, sid, turn)
+def digests_from(ctx, uid, turn, parts):
+    """Deterministic digest, replaced by the cached model summary when its material matches."""
+    records = content.digests(turn, parts, policy.recall.digest_chars)
+    if not uid or turn.get("status") != "done" or not _summary.profile(ctx):
+        return records
+    item = _summary.row(ctx, uid, turn["practice_id"])
+    if not item:
+        return records
+    material = content.material(turn, parts, records, policy.recall.summary_material,
+                                policy.recall.summary_receipt_chars)
+    if item.get("hash") != _summary.fingerprint(ctx, material):
+        return records
+    if item.get("task") is None and item.get("outcome") is None:
+        return records
+    records = dict(records)
+    task, outcome = item.get("task"), item.get("outcome")
+    plain = records["output"].startswith("Decision: ") and "\nReceipts: " not in records["output"]
+    if outcome == "":
+        if not plain:
+            records.update(output="", calls_only=False)
+    else:
+        if task is not None:
+            records["input"] = ("Input: " + task) if task else ""
+        if outcome is not None:
+            records["output"] = "Outcome: " + outcome
+            records["calls_only"] = False
+    records["summarized"] = True
+    return records
+
+
+def digest(ctx, sid, turn, uid=None):
+    records = digests(ctx, sid, turn, uid)
     return dict(input=records["input"], output=records["output"])
 
 
@@ -128,7 +159,8 @@ def recalled_passage(ctx, trace, row, record=None):
         record.update(number=number, turn=turn, parts=experience(ctx, trace["session"], turn))
     turn = record["turn"]
     if row.get("part") == "digest":
-        body = content.digests(turn, record["parts"], policy.recall.digest_chars)[row["view"]]
+        uid = (trace.get("journal") or {}).get("id")
+        body = digests_from(ctx, uid, turn, record["parts"])[row["view"]]
     else:
         body = record["parts"][row["view"]][row["part"]]
     start = row.get("offset", 0)
