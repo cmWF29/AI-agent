@@ -166,6 +166,16 @@ settings:
     vector_partition: 4096
     sqlite_seconds: 30
     mmap_bytes: 268435456
+  renderer:
+    port: 18368
+    timeout: 290
+    max_vram: 1.05
+    render:
+      width: 768
+      height: 1024
+      steps: 9
+      cfg_scale: 1.0
+      seed: -1
   acceptance:
     page_seconds: 2
     api_seconds: 3

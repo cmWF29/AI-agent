@@ -129,9 +129,10 @@ checks:
   kind: unit
   enabled: true
   demands:
+  - ticket-models
   - todo-tools
   - todo-prompt
-  expect: Keep only eligible todo, means and exec fixed. Rank deferred operations. Check both directions of Checklist links independently of rank. Include eligible controls in explicit searches and expose stale routes without embedding bound values. Verify shared vector coverage against shipped definitions, label paths and Checklist cues.
+  expect: Keep only eligible todo, means and exec fixed. Rank deferred operations. Check both directions of Checklist links independently of rank. Include eligible controls in explicit searches and expose stale routes without embedding bound values. Verify shared vector coverage against shipped definitions, optional renderer bindings, label paths and Checklist cues. Verify clean deployment and reject overwrites.
   on_failure: Inspect the candidate document, signature and vector cache key for the changed declaration.
   forbidden_fix: Never insert saved commands or per-ticket inputs into a shared capability definition.
 - id: vectors

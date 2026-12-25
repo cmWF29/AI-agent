@@ -2,7 +2,33 @@
 
 A personal workspace for model-driven work. Start with [requirements](requirements/README.md).
 
-## Run
+## First run on a personal computer
+
+Use a clean Git clone, Python 3.13 with SQLite extension loading, and a running local Ollama service.
+Install the Python dependencies and the two models in [the PC profile](ai_new/modules/agent_common/config/data/pc-model.yaml).
+
+```sh
+python -m pip install -r scripts/requirements.txt
+ollama pull lfm2.5:8b
+ollama pull qwen3-embedding:0.6b
+python -B scripts/local.py
+```
+
+Open http://127.0.0.1:8787 on the same computer. This loopback-only setup has no login.
+It uses one Ollama listener for chat and embeddings. The first launch stages the shared
+tool labels, Checklist library and both vector indexes in the user's `.hive-local` directory.
+Later launches reuse the directory. Model digest or endpoint changes require fresh embeddings.
+Private ticket Memory starts empty. Use `--data PATH` to choose another root.
+Use `--init-only` to provision without starting a service. Provisioning never overwrites an existing root.
+
+For optional Windows image generation, add `--images PATH` on first launch. Supply the directory
+containing the renderer and model files named in [installation.image](ai_new/modules/agent_common/demand_engine/data/demands/ticket-models.yaml).
+The launcher binds the command to this checkout, creates a private service key and starts
+the renderer with Hive. The models and renderer binaries are external dependencies.
+Subsequent launches omit `--images`. Without it on first launch, image methods remain readable
+and the renderer tool is absent.
+
+## Managed deployments
 
 Use Python 3.13 or later. Install dependencies with `python -m pip install -r scripts/requirements.txt`. Set `AI_NEW_DATA` to a private directory outside this checkout. For GPT-OSS run `python -c "import tiktoken; tiktoken.get_encoding('o200k_base')"` once as the Hive service user to populate the offline vocabulary cache. Set `TIKTOKEN_CACHE_DIR` to a persistent directory for installation and startup if temporary files are cleared. When the vocabulary is absent Hive budgets UTF-8 bytes conservatively. On first setup copy each data directory under `ai_new/modules/{agent,agent_common}` to `AI_NEW_DATA/<group>/<module>`, omitting the `data` segment. Include the vector seeds in `agent/logs`. Configure `agent_common/config/config.yaml` from `config.default.yaml`. Keep credentials outside Git. Start with `python -B agent_start.py`.
 

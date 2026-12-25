@@ -1,5 +1,11 @@
 """Check tool indexing with a local vector store and a deterministic embedding stub."""
 import copy
+from pathlib import Path
+from types import SimpleNamespace
+
+from scripts import local
+from ai_new.modules.agent_common.config.private import _loader
+from ai_new.modules.agent_common.tools.private import _commands
 import tempfile
 import unittest
 from unittest.mock import AsyncMock, patch
@@ -41,6 +47,27 @@ class ToolRetrievalTest(unittest.IsolatedAsyncioTestCase):
         self.enterContext(patch.object(_recall, "embed", embed))
         self.enterContext(patch.object(_recall, "fingerprint", AsyncMock(return_value="fixture-model")))
 
+    def test_clean_install_binds_local_models_without_private_history(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / "new machine"
+            local.provision(root)
+            config = root / "agent_common/config"
+            cfg = _loader.resolve(load(config / "config.default.yaml"), load(config / "config.yaml"),
+                                  load(config / "pc-model.yaml"))
+            self.assertEqual(cfg["llm"]["base_url"].removesuffix("/v1"),
+                             cfg["todos"]["embedding_url"].removesuffix("/api/embed"))
+            self.assertTrue(cfg["todos"]["embedding_model"])
+            self.assertEqual(cfg["llm"]["model"], cfg["llm"]["profiles"]["pc"]["model"])
+            self.assertEqual({p.parent.name for p in (root / "agent/logs").rglob("*.sqlite3")}, {"tools", "checklists"})
+            self.assertFalse((root / "agent/logs/journals").exists())
+            self.assertFalse((root / "renderer").exists())
+            self.assertEqual(load(root / "agent_common/tools/project-commands.yaml"), {})
+            with self.assertRaises(FileExistsError):
+                local.provision(root)
+            with self.assertRaises(FileNotFoundError):
+                local.provision(Path(temp) / "failed", Path(temp) / "absent")
+            self.assertFalse((Path(temp) / "failed").exists())
+
     def test_shipped_vectors_cover_current_catalog_and_checklist_cues(self):
         from contextlib import closing
         from hashlib import sha256
@@ -54,6 +81,26 @@ class ToolRetrievalTest(unittest.IsolatedAsyncioTestCase):
             handlers = {k: self.fail for k, v in load(path).items() if not v.get("demand")}
             catalog.update((tool["name"], tool) for tool in registered_tools(owner, handlers))
         self.assertIn("exec", catalog)
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / "fresh machine"
+            models = Path(temp) / "local weights"
+            image = load(MODULES / "agent_common/demand_engine/data/demands/ticket-models.yaml")["installation"]["image"]
+            for name in [image["server"], *image["weights"].values()]:
+                path = models / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.touch()
+            local.provision(root, models)
+            commands = load(root / "agent_common/tools/project-commands.yaml")
+            bound = commands["*"][image["name"]]
+            self.assertEqual(Path(bound["argv"][-1]), root / "renderer/service.yaml")
+            self.assertTrue((root / "renderer/service.key").is_file())
+            self.assertNotIn("activity", bound)
+            exposed = list(catalog.values())
+            with patch.object(_commands, "read", return_value=commands):
+                _commands.expose(SimpleNamespace(tools=SimpleNamespace(has=catalog.__contains__)),
+                                 "fresh", exposed, set())
+            catalog.update((tool["name"], tool) for tool in exposed)
+            self.assertIn(image["name"], catalog)
         routes, stale = _tool_labels.route_status(self.ctx, catalog.values(), load(data / "tool-labels.yaml"))
         self.assertFalse(stale, "Reconcile changed tool declarations with their label routes before release.")
         catalog.update(_execute.controls_for(catalog))

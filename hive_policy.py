@@ -44,13 +44,13 @@ def _validate(values, prefix=""):
             if type(value) is not bool:
                 raise ValueError(f"{key} requires a boolean")
         else:
-            fractional = key in {"defaults.llm.temperature", "http.discard_seconds", "command.poll_seconds",
+            fractional = key in {"renderer.max_vram", "renderer.render.cfg_scale", "defaults.llm.temperature", "http.discard_seconds", "command.poll_seconds",
                                  "net.retry_initial", "net.retry_ceiling", "storage.lock_seconds", "storage.claim_wait_seconds",
                                  "storage.lock_poll", "storage.retry_initial", "storage.retry_ceiling",
                                  "acceptance.probe_interval"} or key.startswith("defaults.llm.pricing.")
             if type(value) not in ((int, float) if fractional else (int,)) or not math.isfinite(value):
                 raise ValueError(f"Invalid numeric type for {key}")
-            if key.endswith("keep_alive") and value >= -1:
+            if (key.endswith("keep_alive") or key == "renderer.render.seed") and value >= -1:
                 continue
             if key in {"defaults.llm.temperature", "net.retries", "storage.claim_wait_seconds", "recall.passage_overlap",
                        "context.schema_padding_percent", "pc.todos.embedding_gpu_layers"} and value == 0:

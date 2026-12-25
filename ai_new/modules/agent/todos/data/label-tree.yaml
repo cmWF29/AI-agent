@@ -1255,3 +1255,65 @@ checklists:
       step: Can I generate the full outputs from the checked material? Which parts need individual review?
     - id: inspect
       step: What did I reopen, what could the recipient retrieve, and what is still uncertain?
+  a0e43682c50a69d7:
+    path:
+    - Art direction
+    - Illustration
+    - velvet-noir
+    overview: Requests for velvet-noir illustrations, portraits or posters.
+    step: 'Art direction 1 of 4. Return only a written palette and scene brief for the next designer. The
+      image will be rendered in step 4. Use a single interrupted gesture to suggest a private story. Keep
+      the subject unmistakably adult, self-possessed and clothed. Preserve the requested subject, setting
+      and medium.
+
+      Build a screen print from three inks on uncoated ivory stock. Use midnight indigo for the main silhouette,
+      vermilion for warmth and a small amount of pool blue for reflected light. Reserve bare paper for the
+      brightest highlights.'
+    tree:
+    - id: composition
+      parent: ''
+      step: Composition 2 of 4. Return only a written layout using the previous brief. Let a curved shadow
+        cross the architecture and frame the face. Keep the eyes and mouth crisp. Reduce distant scenery to
+        flat, offset shapes. Use halftone only where light turns into shadow.
+      receive:
+      - ''
+    - id: gesture
+      parent: ''
+      step: Character 3 of 4. Return only a written pose and material direction for the layout you received.
+        Give the figure agency through a sidelong glance, an interrupted turn or a hand caught adjusting an
+        accessory. Pair one glossy material with a matte one. Keep the pose anatomically plausible.
+      receive:
+      - composition
+    - id: typography
+      parent: ''
+      step: 'Final artwork 4 of 4. Combine the three received directions into one image prompt. Leave room
+        for a headline only when the brief requests one. Avoid fake lettering, watermarks, plastic skin and
+        neon gradients.
+
+        Deliver the requested image or a single usable image prompt, distinguishing a written prompt from
+        a rendered image. For an image request use generate_image here, then return the file receipt.'
+      receive:
+      - ''
+      - composition
+      - gesture
+    ticket: null
+    tools:
+    - generate_image
+  art.comics:
+    path:
+    - Illustration
+    - Storyboards
+    - Wordless comic page
+    overview: A comic strip, storyboard or wordless comic page, including original art requested after story
+      revisions.
+    step: Which stage did the user request? Reconstruct the current brief from the user’s directions and revisions.
+      If a direction is missing, read the relevant turns with session_recall. Map the layout, what stays constant
+      and what first appears in each panel. For a written storyboard, return just the requested text. For
+      finished art, describe the panels together in a complete visual prompt, render with generate_image and
+      share the requested file using publish. Check the receipts for the actual file and its delivery.
+    tree: []
+    ticket: null
+    tools:
+    - generate_image
+    - publish
+    - session_recall

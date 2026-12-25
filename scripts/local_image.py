@@ -16,10 +16,14 @@ from hive_policy import policy
 
 
 
-def serve(root, config):
-    argv = [str(root / config["server"]), "--listen-ip", "127.0.0.1",
+def server_command(root, config):
+    return [str(root / config["server"]), "--listen-ip", "127.0.0.1",
             "--listen-port", str(config["port"]), "--api-key-file", str(root / "service.key"),
             "--autodl", "off", *config["arguments"]]
+
+
+def serve(root, config):
+    argv = server_command(root, config)
     with (root / "service.log").open("wb") as stream:
         return subprocess.call(argv, cwd=root, stdout=stream, stderr=stream,
                                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))

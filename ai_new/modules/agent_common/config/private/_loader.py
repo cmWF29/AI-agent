@@ -88,6 +88,8 @@ def resolve(base, overlay, profile):
     remote = route == "relay"
     chat_port = ports["forwarded"] if remote else ports["chat"]
     embedding_port = ports["forwarded"] if remote else ports["embedding"]
+    if route == "local" and cfg.get("pc_single_server") is True:
+        chat_port = embedding_port
     pc["base_url"] = f"http://127.0.0.1:{chat_port}/v1"
     vectors = dict(profile["todos"], embedding_url=f"http://127.0.0.1:{embedding_port}/api/embed")
     profiles = llm.setdefault("profiles", {})

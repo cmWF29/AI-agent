@@ -11,7 +11,14 @@ what:
   promise: >-
     Resolve pc_route from the node configuration. For local, use the resident profile as both
     the default and pc. For relay, expose pc via the tunnel and keep the node default unchanged.
-    Use config/pc-model.yaml for service ports, model names, timeout and thinking settings.
+    Use config/pc-model.yaml for model names and thinking settings. Read ports and numeric
+    settings from platform-contract. A fresh single-server install uses the embedding
+    listener for chat as well. Do not change existing resident or relay routes.
+    Seed only Git-tracked module data outside the checkout on first launch. Include the
+    shared tool and Checklist indexes. Never copy ticket Memory, journals, credentials
+    or machine-specific command paths. Never replace a populated data directory.
+    Only register the local renderer when its dependencies are provided. Resolve
+    its command on the destination and keep its credential in the private data root.
     A node may set pc_timeout for its request deadline. Reject conflicting copies of a managed
     profile before startup.
     Show the PC route once in the composer when it also supplies the local default.
@@ -24,6 +31,23 @@ what:
     Reconnect the PC link with bounded backoff after launch or transport failures. Never replay requests in the
     relay or emit a successful stream terminator after a short upstream read.
   errors: [Keep the other observation on partial failure. Never switch models automatically.]
+installation:
+  config:
+    pc_route: local
+    pc_single_server: true
+  image:
+    name: generate_image
+    description: >-
+      Generate a new PNG from a text prompt with the local image model on this PC.
+      Pass the entire prompt as one string in argv. Returns workspace paths in images[].path.
+      Use publish to share a file with the user.
+    server: runtime/sd-server.exe
+    weights:
+      --diffusion-model: z-image-turbo-Q4_K_M.gguf
+      --llm: Qwen3-4B-Instruct-2507-Q4_K_M.gguf
+      --vae: ae.safetensors
+    arguments: [--backend, "te=cpu,vae=cpu,diffusion=vulkan0", --offload-to-cpu, --flash-attn, "on", --eager-load, --log-level, warn]
+    sampler: euler
 how:
   do:
   - call: tickets.models
