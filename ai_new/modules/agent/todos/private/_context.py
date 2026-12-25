@@ -4,6 +4,7 @@ from hive_policy import policy
 
 from . import _schema, _messages, _inputs
 from . import _dialogue
+from . import _content as content
 from . import _graph as graph
 from . import _contract as contract
 from . import _journal as journal
@@ -90,68 +91,32 @@ def experience(ctx, sid, turn):
     return {"input": inputs, "output": outputs}
 
 
-def receipt_source(section):
-    result = dict(origin="tool_result")
-    for source, dest in (("invocation", "receipt"), ("name", "receipt_tool"), ("ok", "receipt_ok")):
-        if source in section:
-            result[dest] = section[source]
-    return result
-
-
 def observation_time(turn, view):
     return turn.get("started_at" if view == "input" else "responded_at")
 
 
 def passage_source(turn, row):
-    source = _passage_source(turn, row)
+    source = {k: row[k] for k in ("origin", "source_practice") if k in row}
+    source.setdefault("origin", "model_output" if row["view"] == "output" else "input")
     stamp = observation_time(turn, row["view"])
     if stamp is not None:
         source["observed_at"] = contract.iso(stamp)
     return source
 
 
-def _passage_source(turn, row):
-    if row["view"] == "output":
-        source = dict(origin="model_output")
-        for receipt in turn.get("observations", {}).values():
-            index = receipt.get("submission_index")
-            if index is not None and row["part"].startswith(f"assistant.0.call.{index}."):
-                source.update(receipt_source(receipt), origin="model_output")
-                break
-        if turn.get("status") == "rejected" and turn.get("error"):
-            source["rejection"] = (contract.text("rejection", "parse_failure")
-                                   if turn.get("provider_error") == "ollama_tool_parse" else turn["error"])
-        return source
-    mapping = turn.get("input_map", {})
-    mapped = mapping.get("message_parts", {}).get(row["part"])
-    if mapped is None and row["part"].endswith(".tool"):
-        section = turn.get("input_map", {}).get("tool_parts", {}).get(row["part"], {})
-        return receipt_source(section)
-    end = 0
-    for section in mapped if mapped is not None else mapping.get("parts", []):
-        end += section["length"]
-        if row["offset"] >= end:
-            continue
-        kind = section["kind"]
-        if section.get("speaker"):
-            source = {k: section[k] for k in ("source_turn", "source_practice") if k in section}
-            return dict(source, origin="transcript_" + section["speaker"])
-        if kind == "input" and "number" in section:
-            return dict(origin="user_input" if section["number"] is None else "todo_assignment")
-        origin = {"assignment": "todo_assignment", "received": "sibling_reply",
-                  "done": "child_reply", "result": "tool_result", "evidence": "tool_result"}.get(kind, kind)
-        source = dict(origin=origin)
-        if origin == "tool_result":
-            return receipt_source(section)
-        if origin in ("child_reply", "sibling_reply") and section.get("number"):
-            source["source_practice"] = section["number"]
-        return source
-    return dict(origin="input")
+def digests(ctx, sid, turn):
+    """Compressed practice records. Raw inputs and receipts stay in Archive."""
+    return content.digests(turn, experience(ctx, sid, turn), policy.recall.digest_chars)
+
+
+def digest(ctx, sid, turn):
+    records = digests(ctx, sid, turn)
+    return dict(input=records["input"], output=records["output"])
 
 
 def recalled_passage(ctx, trace, row, record=None):
     if "text" in row:
-        fields = ("origin", "source_turn", "source_practice", "receipt", "receipt_tool", "receipt_ok", "rejection", "observed_at")
+        fields = ("origin", "source_practice", "observed_at")
         source = {k: row[k] for k in fields if k in row}
         return dict(text=row["text"], **(source if "origin" in source else passage_source({}, row)))
     number = str(row["number"])
@@ -162,8 +127,11 @@ def recalled_passage(ctx, trace, row, record=None):
         turn = log.read("practice", number)[number]
         record.update(number=number, turn=turn, parts=experience(ctx, trace["session"], turn))
     turn = record["turn"]
-    body = record["parts"][row["view"]][row["part"]]
-    start = row["offset"]
+    if row.get("part") == "digest":
+        body = content.digests(turn, record["parts"], policy.recall.digest_chars)[row["view"]]
+    else:
+        body = record["parts"][row["view"]][row["part"]]
+    start = row.get("offset", 0)
     return dict(text=body[start:start + row["limit"]], **passage_source(turn, row))
 
 
@@ -743,25 +711,17 @@ def memory_quotes(focus, turn, messages, mapped):
     audit = turn.get("memory_lookup", {})
     if matches:
         lines = [contract.text("recall", "memory_title")]
-        rejected = set()
         for hit in ordered_quotes(matches):
             source = hit["origin"]
             time = hit.get("observed_at") or contract.text("recall", "memory_time_unknown")
             if hit.get("observed_at") and "elapsed_seconds" in hit:
                 time = contract.text("recall", "memory_elapsed", at=time, seconds=hit["elapsed_seconds"])
-            if "receipt_ok" in hit:
-                label = "memory_execution" if source == "model_output" else "memory_receipt"
-                source = contract.text("recall", label, name=hit.get("receipt_tool", "?"),
-                                       receipt=hit.get("receipt", "?"), ok=hit["receipt_ok"])
             lines.append(contract.text("recall", "memory_row", number=hit["number"],
                                        scope=hit.get("scope", contract.text("recall", "memory_unknown")),
                                        origin=source, part=hit["part"], offset=hit["offset"],
                                        status=hit["status"], time=time,
                                        score=hit.get("cosine", "exact")))
             body = hit["text"]
-            if hit.get("rejection") and hit["number"] not in rejected:
-                rejected.add(hit["number"])
-                body = contract.text("recall", "memory_rejection", reason=hit["rejection"]) + "\n" + body
             quote = contract.template("recall", "memory_line")
             lines.extend(quote.substitute(line=line) for line in body.splitlines() or [""])
         lines.append(contract.text("recall", "memory_end"))

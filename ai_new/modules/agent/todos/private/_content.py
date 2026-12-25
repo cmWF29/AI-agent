@@ -1,7 +1,4 @@
-"""Separate retrieval text from archived provider and Todo protocol bytes."""
-
-from hive_policy import policy
-import re
+"""Separate authored meanings from archived provider and Todo protocol bytes."""
 
 from . import _contract as contract
 
@@ -44,65 +41,6 @@ def decision(data):
         return join(operation(op) for op in data["here"])
     if "input" in data:
         return todo(data)
-    return values(data)
-
-
-_TOKEN = re.compile(r'"(?:[^"\\]|\\.)*"|-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?|true|false')
-
-
-def value_spans(raw):
-    for match in _TOKEN.finditer(raw):
-        start, end = match.span()
-        if re.compile(r"\s*:").match(raw, end):
-            continue
-        try:
-            value = contract.codec().loads(match[0])
-        except ValueError:
-            continue
-        yield start, end, values(value)
-
-
-def evidence(turn, side, key, text, split):
-    for base, raw, clean in memory_parts(turn, side, key, text):
-        if not clean.strip():
-            continue
-        if raw == clean or (raw and clean.endswith("\n" + raw)):
-            prefix = clean[:len(clean) - len(raw)]
-            for start, fragment in split(raw):
-                yield base + start, fragment, prefix + fragment
-        elif len(raw) > policy.recall.passage_chars and raw == contract.codec().dumps(clean, ensure_ascii=False)[1:-1]:
-            for start, fragment in split(raw):
-                yield base + start, fragment, fragment
-        elif len(raw) <= policy.recall.passage_chars:
-            yield base, raw, clean
-        else:
-            spans = [(a, b, v) for a, b, v in value_spans(raw) if v and v in clean]
-            cursor = 0
-            for start, fragment in split(raw):
-                end = start + len(fragment)
-                while cursor < len(spans) and spans[cursor][1] <= start:
-                    cursor += 1
-                items = []
-                for i in range(cursor, len(spans)):
-                    a, b, value = spans[i]
-                    if a >= end:
-                        break
-                    items.append(value if start <= a and b <= end else raw[max(start, a):min(end, b)])
-                if items:
-                    yield base + start, fragment, join(items)
-
-
-def result(name, body):
-    if name == "means" and not body.lstrip().startswith("{"):
-        return ""
-    try:
-        data = contract.codec().loads(body)
-    except (ValueError, RecursionError):
-        return body
-    if isinstance(data, dict):
-        if name == "means":
-            return join((values(data.get("error")), values(data.get("discoverable")),
-                         values(data.get("available")), values(data.get("matches"))))
     return values(data)
 
 
@@ -189,80 +127,100 @@ def tool_input(text, parts, calls, *, resolve=None):
     return join(chunks)
 
 
-def assignment_page(raw):
-    try:
-        page = contract.codec().loads(raw)
-    except (ValueError, RecursionError):
-        return
-    if not isinstance(page, dict) or page.get("source") != "current_assignment":
-        return
-    body = page.get("text")
-    if not isinstance(body, str) or not body:
-        return
-    for token in _TOKEN.finditer(raw):
-        if token[0] == '"text"' and (value := re.compile(r'\s*:\s*').match(raw, token.end())):
-            span = _TOKEN.match(raw, value.end())
-            if span and contract.codec().loads(span[0]) == body:
-                yield span.start() + 1, span[0][1:-1], body
-            return
+def compact(value):
+    """Collapse whitespace so one record stays readable on a single quoted line."""
+    return " ".join(str(value).split())
 
 
-def memory_parts(turn, side, key, text):
-    if side == "input":
-        mapping = turn.get("input_map", {})
-        mapped = mapping.get("message_parts", {}).get(key)
-        if mapped is not None or key.endswith(".user"):
-            parts = mapped if mapped is not None else mapping.get("parts") or [dict(kind="input", length=len(text))]
-            for part, start, raw in sections(text, parts):
-                if part["kind"] == "result" and part.get("name") == "archive" and part.get("ok"):
-                    for offset, fragment, clean in assignment_page(raw):
-                        yield start + offset, fragment, clean
-                    continue
-                if not raw or replayed_input(turn, part):
-                    continue
-                if part["kind"] in ("result", "evidence"):
-                    name = part["name"]
-                    if name == "means" and not raw.lstrip().startswith("{"):
-                        continue
-                    yield start, raw, join((operation(part), values(part.get("offered")), result(name, raw)))
-                else:
-                    if part["kind"] in ("done", "received") and part.get("authored_chars") is not None:
-                        raw = raw[:part["authored_chars"]]
-                    if part.get("authored"):
-                        for span in part["authored"]:
-                            offset = span["start"]
-                            segment = raw[offset:offset+span["length"]]
-                            if segment:
-                                yield start + offset, segment, segment
-                    elif raw:
-                        yield start, raw, assignment_text(part, raw)
-        elif key.endswith(".tool"):
-            section = turn.get("input_map", {}).get("tool_parts", {}).get(key)
-            if section:
-                yield from memory_parts(dict(turn, input_map={"parts": [section]}), "input", "messages.1.user", text)
-            else:
-                yield 0, text, result("", text)
-        return
-    if turn.get("operation") == "text":
-        yield 0, text, text
-        return
-    if key.endswith(".name"):
-        if text not in ("todo", "done"):
-            yield 0, text, text
-        return
-    try:
-        data = contract.codec().loads(text)
-    except (ValueError, RecursionError):
-        clean = join(v for _, _, v in value_spans(text)) if text.lstrip().startswith(("{", "[")) else text
-        yield 0, text, clean or text
-        return
-    try:
-        if ".arguments." in key and not key.endswith((".todo", ".done")):
-            clean = values(data)
-        elif isinstance(data, dict):
-            clean = decision(data)
-        else:
-            clean = values(data)
-    except (ValueError, AttributeError, TypeError, RecursionError):
-        clean = values(data)
-    yield 0, text, clean
+def clip(text, limit):
+    if len(text) <= limit:
+        return text
+    return text[:max(0, limit - 1)].rstrip() + "…"
+
+
+def call_text(item):
+    """A submitted call as name(key=value, ...) without protocol envelopes."""
+    if not isinstance(item, dict):
+        return ""
+    function = item.get("function") if isinstance(item.get("function"), dict) else item
+    name = function.get("name") or ""
+    arguments = function.get("arguments")
+    if isinstance(arguments, str):
+        try:
+            arguments = contract.codec().loads(arguments)
+        except (ValueError, RecursionError):
+            pass
+    if isinstance(arguments, dict):
+        text = ", ".join(f"{key}={compact(values(value))}" for key, value in arguments.items())
+    elif arguments is None:
+        text = ""
+    else:
+        text = compact(values(arguments))
+    return f"{name}({text})" if text else f"{name}()"
+
+
+def digest_source(part):
+    kind = part.get("kind")
+    if kind == "input":
+        return dict(origin="user_input" if part.get("number") is None else "todo_assignment")
+    if kind == "assignment":
+        return dict(origin="todo_assignment")
+    if kind in ("received", "done") and part.get("number"):
+        return dict(origin="sibling_reply" if kind == "received" else "child_reply",
+                    source_practice=part["number"])
+    return dict(origin=kind or "input")
+
+
+def digests(turn, parts, limit):
+    """One compressed record per practice: authored input, model decision and receipt status."""
+    result = dict(input="", output="", source={}, calls_only=False)
+    mapping = turn.get("input_map") or {}
+    mapped = mapping.get("message_parts") or {}
+    first, chunks, source = True, [], {}
+    for key, text in (parts.get("input") or {}).items():
+        if not isinstance(key, str) or not key.endswith(".user"):
+            continue
+        spans = mapped.get(key)
+        if spans is None:
+            spans = mapping.get("parts") if first else None
+        first = False
+        if not spans:
+            if mapping:
+                continue
+            spans = [dict(kind="input", length=len(text))]
+        for part, start, raw in sections(text, spans):
+            if part["kind"] not in ("input", "assignment", "done", "received") or replayed_input(turn, part):
+                continue
+            if part["kind"] in ("done", "received") and part.get("authored_chars") is not None:
+                raw = raw[:part["authored_chars"]]
+            value = compact(assignment_text(part, raw))
+            if not value:
+                continue
+            chunks.append(value)
+            source = source or digest_source(part)
+    if chunks:
+        result["input"] = clip("Input: " + " / ".join(chunks), limit)
+        result["source"] = source
+    if turn.get("status") in ("done", "waiting"):
+        pieces, helped = [], False
+        for message in turn.get("messages") or []:
+            if message.get("role") != "assistant":
+                continue
+            if isinstance(message.get("content"), str) and message["content"].strip():
+                pieces.append(compact(message["content"]))
+                helped = True
+            pieces.extend(compact(call_text(item)) for item in message.get("tool_calls") or [])
+        pieces = [piece for piece in pieces if piece]
+        result["calls_only"] = bool(pieces) and not helped
+        if pieces:
+            receipts = []
+            for receipt in (turn.get("observations") or {}).values():
+                if isinstance(receipt, dict):
+                    name = receipt.get("operation") or receipt.get("name") or "tool"
+                    receipts.append(f"{name} {receipt.get('invocation', '')} "
+                                    f"{'ok' if receipt.get('ok') else 'failed'}")
+            ledger = clip("Receipts: " + ", ".join(receipts), limit) if receipts else ""
+            room = limit - len(ledger) - 1 if ledger else limit
+            decision = clip("Decision: " + " / ".join(pieces), room) if room > 0 else ""
+            result["output"] = "\n".join(value for value in (decision, ledger) if value)
+    return result

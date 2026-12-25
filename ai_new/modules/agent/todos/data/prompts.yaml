@@ -160,8 +160,8 @@ recall:
     If I choose to save, use the tool now. Describing a method in a reply does not save it. If I choose no change, return my reason.
   reflection_origin: Private reflection
   reflection_heading: '[Review the last result]'
-  memory_title: '[Memory · earlier records] Oldest practice first. Times mark input preparation or output receipt. Quoted requests are historical. Model outputs are claims or requests. Receipts show execution. The current assignment follows Memory.'
-  memory_row: '[Memory · practice $number · $time · $scope · $origin · $part · model decision $status · cosine $score · offset $offset]'
+  memory_title: '[Memory · earlier records] Oldest practice first. Each record holds the authored task, the model decision and the receipt status. Times mark input preparation or output receipt. Quoted tasks are historical. Model decisions are claims or requests. Receipts show execution. The current assignment follows Memory.'
+  memory_row: '[Memory · practice $number · $time · $scope · $origin · $part · practice status $status · cosine $score · offset $offset]'
   memory_elapsed: '$at ($seconds s before current practice)'
   memory_time_unknown: 'time unknown'
   memory_root: 'root'
@@ -170,10 +170,7 @@ recall:
   memory_reflection: 'private reflection'
   memory_unknown: 'scope unavailable'
   memory_line: '> $line'
-  memory_receipt: 'tool_result $name · receipt $receipt · ok=$ok'
-  memory_rejection: '[Submission rejected · no calls ran] $reason'
   memory_end: '[End of Memory]'
-  memory_execution: 'model_output · submitted $name · receipt $receipt · ok=$ok'
   memory_error: '[Memory] Search unavailable. No conclusion about prior records follows.'
   private_library: 'This branch has a private Checklist library. Project tools, labels and execution records also stay in this branch.'
   shared_library: 'Changes affect future Notes across all projects.'
@@ -274,22 +271,22 @@ controls:
     type: string
     desc: Literal substring in either speaker's text. Omit for chronological browsing.
 - name: memory
-  desc: Search earlier model inputs and outputs in this ticket. The active assignment and this decision are excluded. Archive searches the current input.
+  desc: Search compressed practice records in this ticket. The active assignment and this decision are excluded. Archive reads the raw saved text.
   returns:
-    summary: Up to three original passages. Lookup calls are model outputs. Raw input pages appear as tool receipts. Replayed exchanges are excluded. Use number, view and part in Archive.
+    summary: Up to three compressed practice records. Each record is one task or decision summary with its receipt status. Use number, view and part in Archive for the full record or its raw source.
   params:
   - name: query
     minLength: 1
     type: string
     required: true
-    desc: Describe the passage you want to find. Wording shared by questions can retrieve the questions themselves.
+    desc: Describe the task or decision you want to find. Wording shared by questions can retrieve the questions themselves.
   - name: view
     type: string
     enum:
     - exchange
     - input
     - output
-    desc: input includes assignments, received replies and tool receipts. output includes model replies and submitted calls. exchange searches both.
+    desc: input includes tasks, assignments and received replies. output includes model decisions and receipt status. exchange searches both.
   - name: before
     minimum: 1
     type: integer
@@ -337,7 +334,7 @@ controls:
   - name: part
     minLength: 1
     type: string
-    desc: Exact part from a Memory match. Keep its input or output view and part-relative offsets. Omit result.
+    desc: Exact part from a Memory match. digest reads the compressed record; other parts read the raw source. Keep its input or output view and part-relative offsets. Omit result.
   - name: result
     minimum: 1
     type: integer
@@ -497,8 +494,8 @@ read_archive:
   earlier: This practice starts an earlier user turn. It covers this practice alone.
   view: Choose view=input, output or exchange.
   result_source: A result belongs to the saved input. Use view=input or omit view.
-  number: Use archive(number=...) for saved text or memory(query=...) to recall passages.
-  part: Use a Memory part with its exact input or output view. Omit result.
+  number: Use archive(number=...) for saved text or memory(query=...) to recall records.
+  part: Use a Memory part with its exact input or output view. digest reads the compressed record. Omit result.
   no_exchange: No model exchange for practice ${item_key} in this ticket.
   unknown_part: 'Unknown ${view} part ${part} in practice ${number}. Available parts in this view: ${value}.'
   waiting: Practice ${item_key} is waiting for a return. Its result is unavailable. Read the original task
@@ -547,15 +544,15 @@ deferred_tools:
 search_guidance:
   invalid_id: Search IDs must be unused positive numbers. No ranking was overwritten.
   practices: >-
-    Rank is similarity. number, view and part locate the passage in Archive. origin identifies its role.
-    rejection explains why the entire submission did not run. receipt identifies an executed call.
+    Rank is similarity. number, view and part locate the record in Archive. origin identifies its role.
+    Records are compressed practice summaries; Archive holds the raw text.
     user_leads contains earlier user messages. Excerpts are marked.
   next_rank: >-
     Saved search $source has ranks 1 through $total. Showing 1 through $shown.
     Use next with the same source and another rank.
   inspect: 'tool_labels(action="inspect", search=$number) shows this ranking.'
   deferred: 'Ranking $number. Load tool_labels to inspect this search.'
-  empty_practices: No passages returned. Check query, filters and diagnostics. Use archive for a known practice number.
+  empty_practices: No records returned. Check query, filters and diagnostics. Use archive for a known practice number.
   empty_tools: No operation was selected or run. Use means with collection=tools and query=* to inspect available names.
   empty_checklists: No method selected. Open checklist with path=[] to browse when available.
   empty_routes: No active route matched. Inspect pending routes or search by capability.

@@ -70,9 +70,10 @@ class VectorIndexTest(unittest.IsolatedAsyncioTestCase):
     async def test_recalled_times_follow_each_observation_without_fabricating_legacy_times(self):
         prior = dict(practice_id=2, started_at=0, responded_at=7)
         turn = dict(practice_id=3, started_at=29)
-        rows = [dict(number=n, view=view, part="body", offset=0, limit=1, text=text,
-                     **_recall.window.passage_source(prior if n == 2 else {}, dict(view=view, part="body", offset=0)))
-                for n, view, text in [(2, "output", "reply"), (2, "input", "goal"), (1, "input", "legacy")]]
+        rows = []
+        for n, view, text in [(2, "output", "reply"), (2, "input", "goal"), (1, "input", "legacy")]:
+            row = dict(number=n, view=view, part="digest", offset=0, limit=len(text), text=text)
+            rows.append(dict(row, **_recall.window.passage_source(prior if n == 2 else {}, row)))
 
         async def search(ctx, rec, filters, view, trace):
             trace.update(ranking=rows, collection="practices")
@@ -99,55 +100,26 @@ class VectorIndexTest(unittest.IsolatedAsyncioTestCase):
             await _recall.archive_page(self.ctx, {"practices": []}, dict(args, number=12), {}, assignment=raw)
         encoded = _contract.codec().dumps(page, ensure_ascii=False)
         part = dict(kind="result", name="archive", ok=True, length=len(encoded))
-        turn = dict(input_map=dict(message_parts={"messages.3.tool": [part]}))
-        rows = list(_recall.content.evidence(turn, "input", "messages.3.tool", encoded, _recall.passages))
-        self.assertEqual(len(rows), 1)
-        start, fragment, clean = rows[0]
-        self.assertEqual(encoded[start:start+len(fragment)], fragment)
-        self.assertEqual(clean, page["text"])
-        self.assertNotIn("hidden", fragment)
+        turn = dict(input_map=dict(message_parts={"messages.3.tool": [part]}), status="done")
+        self.assertEqual(_recall.content.digests(turn, {"input": {"messages.3.tool": encoded}, "output": {}}, 1000)["input"], "")
+        self.assertNotIn("hidden", encoded)
 
-    async def test_rejected_echoes_and_fresh_receipts_leave_room_for_separate_observations(self):
-        turn = dict(practice_id=7, previous_in_frame=6, input_kind="retry")
-        rows = [
-            dict(number=6, view="output", part="assistant.0.call.0.arguments.exec", text="invalid"),
-            dict(number=5, view="input", part="messages.2.tool", text="new", receipt="4/0"),
-            dict(number=4, view="output", part="assistant.0.call.0.name", text="exec"),
-            dict(number=2, view="input", part="messages.3.tool", text="old", receipt="1/0")]
-        async def search(ctx, rec, filters, view, trace):
-            trace["ranking"] = rows
-        with patch.object(_recall, "search_memory", search), patch.object(
-                _recall.window, "candidate", side_effect=lambda ctx, hit, trace, record: hit):
-            hits = await _recall.active_memory(self.ctx, dict(id="s", practices=[turn]), turn, "query", set(),
-                                               fresh_receipts={"4/0"})
-        self.assertEqual([hit["text"] for hit in hits], ["old"])
-
-    def test_failed_operation_does_not_make_the_model_submission_a_rejection(self):
-        row = dict(status="done", observations={"2/0": dict(name="exec", invocation="2/0",
-                                                            submission_index=1, ok=False)})
-        def source(index):
-            return _recall.window.passage_source(row, dict(view="output", part=f"assistant.0.call.{index}.arguments.exec"))
-        self.assertEqual(source(0), dict(origin="model_output"))
-        self.assertEqual(source(1), dict(origin="model_output", receipt="2/0", receipt_ok=False, receipt_tool="exec"))
-
-    async def test_automatic_memory_refills_from_observations_instead_of_submissions(self):
+    async def test_automatic_memory_quotes_ranked_records_and_skips_visible_or_duplicate_text(self):
         turn = dict(practice_id=5)
         rows = [
-            dict(number=4, view="output", part="assistant.0.call.0.arguments.exec", text="current call"),
-            dict(number=4, view="input", part="messages.2.tool", text="receipt"),
-            dict(number=3, view="output", part="assistant.0.call.0.arguments.exec", text="older call"),
-            dict(number=3, view="output", part="assistant.0", status="rejected", text="unexecuted plan"),
-            dict(number=3, view="input", part="messages.3.tool", receipt_ok=False, text="observed failure"),
-            dict(number=2, view="input", part="messages.1.user", text="original request")]
+            dict(number=4, view="output", part="digest", text="same", origin="model_output"),
+            dict(number=3, view="input", part="digest", text="visible", origin="user_input"),
+            dict(number=3, view="output", part="digest", text="same", origin="model_output"),
+            dict(number=2, view="input", part="digest", text="original", origin="user_input")]
 
         async def search(ctx, rec, filters, view, trace):
             trace["ranking"] = rows
 
         with patch.object(_recall, "search_memory", search), patch.object(
                 _recall.window, "candidate", side_effect=lambda ctx, hit, trace, record: hit):
-            hits = await _recall.active_memory(self.ctx, dict(id="s", practices=[turn]), turn, "query", set())
-        self.assertEqual([hit["text"] for hit in hits], ["receipt", "observed failure", "original request"])
-        self.assertEqual(turn["memory_lookup"]["omitted_submissions"], 3)
+            hits = await _recall.active_memory(self.ctx, dict(id="s", practices=[turn]), turn, "query", {"visible"})
+        self.assertEqual([hit["text"] for hit in hits], ["same", "original"])
+        self.assertEqual(turn["memory_lookup"]["selected"], 2)
 
     async def test_automatic_memory_can_expose_an_earlier_request_beyond_the_first_page(self):
         turns = [dict(practice_id=i) for i in range(1, 13)]
@@ -167,24 +139,6 @@ class VectorIndexTest(unittest.IsolatedAsyncioTestCase):
                     hits = await _recall.active_memory(self.ctx, dict(id="s", practices=turns),
                                                       turns[-1], "query", {"request 11"})
                 self.assertEqual([hit["number"] for hit in hits], list(range(10, 10 - width, -1)))
-
-    async def test_memory_refills_after_replayed_correction_and_overlapping_ranges(self):
-        turn = dict(practice_id=6)
-        prior = dict(practice_id=5, decision_mode="json_schema")
-        def hit(number, start, text):
-            return dict(number=number, view="output", part="assistant.0", offset=start, limit=len(text), text=text)
-        rows = [dict(hit(5, 0, "replayed"), operation="exec"), hit(4, 4, "abcd"), hit(4, 0, "1234ab"),
-                hit(4, 8, "xyz"), hit(3, 4, "another practice")]
-
-        async def search(ctx, rec, filters, view, trace):
-            trace["ranking"] = rows
-
-        with patch.object(_recall, "search_memory", search), patch.object(
-                _recall.window, "candidate", side_effect=lambda ctx, hit, trace, record: hit):
-            hits = await _recall.active_memory(self.ctx, dict(id="s", practices=[prior,turn]), turn, "query", set())
-        self.assertEqual([r["text"] for r in hits], ["abcd","xyz","another practice"])
-        self.assertEqual(turn["memory_lookup"]["overlapping_passages"], 1)
-        self.assertEqual(turn["memory_lookup"]["omitted_submissions"], 1)
 
     async def test_concurrent_note_queries_share_one_cold_index(self):
         import asyncio
@@ -307,6 +261,7 @@ class VectorIndexTest(unittest.IsolatedAsyncioTestCase):
         def add(number, status, text):
             return ("practice", number, dict(id=f"practice/{number}", practice_id=number, status=status,
                     input_ref=text, tool="read", executed=["inspect"],
+                    messages=[dict(role="assistant", content="beta")],
                     dispatch={} if status == "waiting" else dict(returned=True)))
 
         def publish(*changes):
@@ -320,6 +275,7 @@ class VectorIndexTest(unittest.IsolatedAsyncioTestCase):
             return [row["number"] for row in trace["ranking"]]
 
         publish(add(1, "done", "alpha"), add(2, "waiting", "alpha"), add(3, "done", "gamma"))
+        self.vectors.update({"Input: alpha": [1., 0.], "Decision: beta": [0., 1.], "Input: gamma": [-1., 0.]})
         def experience(ctx, sid, turn):
             return {"input": {"messages.1.user": turn["input_ref"]}, "output": {"assistant.0": "beta"}}
 
@@ -357,7 +313,8 @@ class VectorIndexTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("visible note", original_input.values())
         self.assertIn('[{"name":"callable"}]', original_input.values())
         self.assertEqual({row["text"] for row in docs.values()},
-                         {"a pointer only", original, "  raw arguments "})
+                         {"Input: a pointer only", "Decision: {invalid model output / todo(raw arguments)"})
+        self.assertEqual({row["origin"]["part"] for row in docs.values()}, {"digest"})
 
     def test_retrieval_uses_content_and_preserves_offsets(self):
         content = _recall.content
@@ -367,28 +324,39 @@ class VectorIndexTest(unittest.IsolatedAsyncioTestCase):
         text = task + header + body
         parts = [dict(kind="input", length=len(task), prefix=0),
                  dict(kind="result", name="exec", slot=0, length=len(header + body), prefix=len(header))]
-        turn = dict(input_map=dict(parts=parts))
-        items = list(content.evidence(turn, "input", "messages.1.user", text, _recall.passages))
-        self.assertEqual(items[0], (0, task, task))
-        self.assertTrue(items[-1][-1].endswith("last line"))
-        for offset, raw, clean in items[1:]:
-            self.assertEqual(raw, text[offset:offset+len(raw)])
-            self.assertEqual(clean, "exec\n" + raw)
+        turn = dict(input_map=dict(parts=parts), status="done")
+        record = content.digests(turn, {"input": {"messages.1.user": text}, "output": {}}, 1000)
+        self.assertEqual(record["input"], "Input: " + " ".join(task.split()))
+        self.assertEqual(record["source"], dict(origin="user_input"))
+        self.assertNotIn("long line", record["input"])
+        self.assertNotIn("last line", record["input"])
         call = dict(name="exec", arguments=dict(argv=["cat", "my file"]))
         self.assertEqual(content.tool_input(text, parts, [call]), task + "\nexec\ncat\nmy file")
         self.assertEqual(content.todo(dict(input=task, tools=[call], receive=[1])), task + "\nexec\ncat\nmy file")
 
     def test_memory_origin_follows_recorded_sections_not_the_words(self):
-        sections = [dict(kind="input", number=None), dict(kind="input", number=3),
-                    dict(kind="result"), dict(kind="received"), dict(kind="done")]
-        turn = dict(input_map=dict(parts=[dict(p, length=9) for p in sections]))
-        for i, expected in enumerate(("user_input", "todo_assignment", "tool_result", "sibling_reply", "child_reply")):
-            row = dict(view="input", part="messages.1.user", offset=i * 9)
+        content = _recall.content
+        cases = [("input", None, "user_input"), ("input", 3, "todo_assignment"),
+                 ("assignment", None, "todo_assignment"), ("received", 4, "sibling_reply"),
+                 ("done", 5, "child_reply")]
+        for kind, number, expected in cases:
+            turn = dict(input_map=dict(parts=[dict(kind=kind, number=number, length=4)]), status="done")
+            records = content.digests(turn, {"input": {"messages.1.user": "same"}, "output": {}}, 1000)
+            source = dict(origin=expected)
+            if kind in ("received", "done"):
+                source["source_practice"] = number
+            self.assertEqual(records["source"], source)
+            row = dict(view="input", part="digest", offset=0, origin=expected)
             self.assertEqual(_recall.window.passage_source(turn, row)["origin"], expected)
-        row = dict(view="output", part="assistant.0", offset=0)
-        self.assertEqual(_recall.window.passage_source(turn, row)["origin"], "model_output")
+        for kind, name in (("result", "exec"), ("evidence", "exec")):
+            turn = dict(input_map=dict(parts=[dict(kind=kind, name=name, length=4)]), status="done")
+            records = content.digests(turn, {"input": {"messages.2.tool": "body"}, "output": {}}, 1000)
+            self.assertEqual(records["input"], "")
+        turn = dict(practice_id=8, status="done", messages=[dict(role="assistant", content="done")])
+        self.assertEqual(_recall.window.passage_source(turn, dict(view="output", part="digest", offset=0))["origin"],
+                         "model_output")
 
-    async def test_parent_can_retrieve_visible_receipt_after_index_reopen(self):
+    async def test_parent_can_retrieve_digest_after_index_reopen(self):
         log = self.ctx.storage.journal("agent/logs")
         rec = dict(project="P", ticket="T", id="J", practices=_journal.Practices(log, {}, []))
         body = "labelalphabetaarchived"
@@ -398,42 +366,42 @@ class VectorIndexTest(unittest.IsolatedAsyncioTestCase):
         turn = dict(practice_id=4, status="done", input_ref=True, input_map=dict(parts=parts))
         log._stage([("practice", 4, turn)])
         log.revision += 1
-        self.vectors["exec\nalpha"] = [1., 0.]
         with patch.object(_recall.window, "experience", return_value={"input": {"messages.1.user": body}}):
-            for query, expected in (("alpha", "tool_result"), ("beta", "child_reply")):
-                trace = dict(collection="practices", session="J")
-                await _recall.search_memory(self.ctx, rec, dict(query=query), "input", trace)
-                self.assertNotIn("vector_error", trace)
-                self.assertEqual(trace["population"], 2)
-                self.assertEqual([hit["rank"] for hit in trace["ranking"]], [1, 2])
-                result = _recall.window.candidate(self.ctx, trace["ranking"][0], trace)
-                self.assertEqual((result["text"], result["origin"]), (query, expected))
-                if query == "alpha":
-                    self.assertEqual(result["receipt"], "2/0/0")
-                else:
-                    self.assertEqual(result["source_practice"], 3)
-                    self.assertEqual(trace["cache"]["indexed"], 0)
+            trace = dict(collection="practices", session="J")
+            await _recall.search_memory(self.ctx, rec, dict(query="beta"), "input", trace)
+            self.assertNotIn("vector_error", trace)
+            self.assertEqual(trace["population"], 1)
+            result = _recall.window.candidate(self.ctx, trace["ranking"][0], trace)
+            self.assertEqual((result["text"], result["origin"], result["source_practice"]),
+                             ("Input: beta", "child_reply", 3))
+            again = {}
+            await _recall.search_memory(self.ctx, rec, dict(query="beta"), "input", again)
+            self.assertEqual(again["cache"]["indexed"], 0)
         self.assertFalse(any("label" in t or "archived" in t for t in self.sent))
 
-    def test_memory_separates_decision_values_from_protocol(self):
+    def test_memory_keeps_decision_values_without_protocol_envelopes(self):
         content = _recall.content
-        decision = ('{"decision":{"todos":[{"input":"Read it","tools":[{"name":"archive",'
-                    '"arguments":{"number":27}}]}],"following":[{"input":"Combine","tools":[],"receive":[1]}]}}')
-        items = list(content.evidence({}, "output", "assistant.0", decision, _recall.passages))
-        self.assertEqual(items, [(0, decision, "Read it\narchive\n27\nCombine")])
-        for key in ("system", "tools", "messages.0.system"):
-            self.assertFalse(list(content.evidence({}, "input", key, "Never embed this", _recall.passages)))
+        self.assertEqual(content.call_text(dict(function=dict(name="archive", arguments=dict(number=27)))),
+                         "archive(number=27)")
+        self.assertEqual(content.call_text(dict(function=dict(name="todo", arguments="  raw arguments "))),
+                         "todo(raw arguments)")
+        turn = dict(practice_id=3, status="waiting", messages=[dict(role="assistant", content="",
+                    tool_calls=[dict(function=dict(name="todo", arguments=dict(input=dict(
+                        goal="Read it", context="ctx", constraints="none", expected_output="reply"))))])])
+        text = content.digests(turn, {"input": {}, "output": {}}, 480)["output"]
+        self.assertTrue(text.startswith("Decision: todo("))
+        self.assertIn("Read it", text)
+        self.assertNotIn("tool_calls", text)
 
-    def test_reading_a_record_does_not_create_a_record_but_a_failed_read_does(self):
+    def test_tool_receipts_never_become_memory_records(self):
         body = '{"text":"needle","chars":6}'
         for name, action in (("memory", ""), ("archive", ""), ("session_recall", ""),
                              ("context", "match"), ("context", "read"), ("context", "list"), ("exec", "")):
             for ok in (True, False):
                 part = dict(kind="result", name=name, ok=ok, length=len(body), arguments=dict(action=action))
-                turn = dict(input_map=dict(message_parts={"messages.3.tool": [part]}))
-                rows = list(_recall.content.memory_parts(turn, "input", "messages.3.tool", body))
-                keep = not ok or action == "list" or name == "exec"
-                self.assertEqual([raw for _, raw, _ in rows], [body] if keep else [], (name, action, ok))
+                turn = dict(input_map=dict(message_parts={"messages.3.tool": [part]}), status="done")
+                records = _recall.content.digests(turn, {"input": {"messages.3.tool": body}, "output": {}}, 1000)
+                self.assertEqual(records["input"], "", (name, action, ok))
 
     def test_retry_and_parent_return_follow_frame_ancestry_without_hiding_siblings(self):
         turns = [dict(practice_id=1, input_kind="user"), dict(practice_id=2, input_kind="child"),

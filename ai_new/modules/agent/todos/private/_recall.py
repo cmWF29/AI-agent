@@ -213,7 +213,7 @@ async def vector_queries(ctx, query, scope, trace, journal=None):
     if digest:
         identity = [scope, endpoint, model, digest, ctx.cfg["todos"].get("embedding_context_length"), journal]
         if not isinstance(scope, str):
-            identity.append("practice-content-v5")
+            identity.append("practice-digest-v1")
     else:
         cache["disabled"] = "Cannot verify the model digest from local Ollama tags."
     collection = scope if isinstance(scope, str) else "memory"
@@ -949,45 +949,34 @@ def transcript(ctx, row, include_schemas=False, view="exchange"):
     return "\n".join(lines)
 
 
-def passages(text):
-    start = 0
-    while start < len(text):
-        end = min(start + policy.recall.passage_chars, len(text))
-        if end < len(text):
-            boundary = text.rfind("\n", start + policy.recall.passage_break, end)
-            if boundary >= 0:
-                end = boundary + 1
-        yield start, text[start:end]
-        if end == len(text):
-            break
-        start = end - policy.recall.passage_overlap
-
-
 def memory_documents(ctx, rec, turns, view, filters):
+    """One compressed record per practice. Raw inputs and receipts stay in Archive."""
     docs = {}
     for turn in turns:
         number = turn["practice_id"]
-        if not turn.get("input_ref") or turn.get("status") == "doing":
+        if not turn.get("input_ref") or turn.get("status") in ("doing", "rejected"):
             continue
         if number >= filters.get("before", number + 1):
             continue
         tool = filters.get("tool")
         if tool and tool != turn.get("tool") and tool not in turn.get("executed", []):
             continue
-        for side, parts in window.experience(ctx, rec["id"], turn).items():
-            if view not in (side, "exchange"):
+        records = window.digests(ctx, rec["id"], turn)
+        for side in ("input", "output"):
+            if view not in (side, "exchange") or not records[side]:
                 continue
-            for part, text in parts.items():
-                for offset, fragment, clean in content.evidence(turn, side, part, text, passages):
-                    origin = dict(number=number, view=side, part=part, offset=offset,
-                                  limit=len(fragment), chars=len(text), status=turn["status"],
-                                  operation=turn.get("operation", ""))
-                    origin.update(window.passage_source(turn, origin))
-                    if (number == filters.get("exclude_assignment") and side == "input"
-                            and origin["origin"] in ("user_input", "todo_assignment", "input")):
-                        continue
-                    key = f"practice/{number}/{side}/{part}/{offset}"
-                    docs[key] = dict(text=clean, original=fragment, origin=origin)
+            origin = dict(number=number, view=side, part="digest", offset=0,
+                          limit=len(records[side]), chars=len(records[side]), status=turn["status"],
+                          operation=turn.get("operation", ""))
+            if side == "input":
+                origin.update(records["source"])
+            else:
+                origin.update(origin="model_output", calls_only=records["calls_only"])
+            if (number == filters.get("exclude_assignment") and side == "input"
+                    and origin["origin"] in ("user_input", "todo_assignment", "input")):
+                continue
+            key = f"practice/{number}/{side}/digest/0"
+            docs[key] = dict(text=records[side], original=records[side], origin=origin)
     return docs
 
 
@@ -1114,10 +1103,10 @@ def prior_user_leads(ctx, rows, trace, start=1):
     return leads
 
 
-async def prior_context(ctx, rec, turn, assignment, query, visible: set[str], *, fresh_receipts=()):
+async def prior_context(ctx, rec, turn, assignment, query, visible: set[str]):
     # The two views share a journal cursor. Do not race two index updates.
     history = await conversation_index(ctx, rec, turn, assignment)
-    return history, await active_memory(ctx, rec, turn, query, visible, fresh_receipts=fresh_receipts)
+    return history, await active_memory(ctx, rec, turn, query, visible)
 
 
 def prior_practices(rec, turn, args):
@@ -1153,17 +1142,7 @@ def memory_scope(source):
     return contract.text("recall", "memory_root" if source.get("input_kind") else "memory_unknown")
 
 
-def submission(hit):
-    if hit["view"] != "output":
-        return False
-    if hit.get("status") not in (None, "done"):
-        return True
-    if ".call." in hit.get("part", ""):
-        return True
-    return hit.get("operation") not in (None, "", "text", "done")
-
-
-async def active_memory(ctx, rec, turn, query, visible: set[str], *, fresh_receipts=()):
+async def active_memory(ctx, rec, turn, query, visible: set[str]):
     number = turn["practice_id"]
     filters = dict(query=query)
     prior_practices(rec, turn, filters)
@@ -1189,16 +1168,10 @@ async def active_memory(ctx, rec, turn, query, visible: set[str], *, fresh_recei
         seen, matches, record = set(), [], {}
         audit["ranked"] = len(trace["ranking"])
         for hit in trace["ranking"]:
-            if submission(hit):
+            if hit.get("view") == "output" and (hit.get("status") not in (None, "done") or hit.get("calls_only")):
                 audit["omitted_submissions"] = audit.get("omitted_submissions", 0) + 1
                 continue
-            if any(overlap(hit, previous) for previous in matches):
-                audit["overlapping_passages"] = audit.get("overlapping_passages", 0) + 1
-                continue
             passage = window.candidate(ctx, hit, trace, record=record)
-            if passage.get("receipt") in fresh_receipts:
-                audit["replayed_receipts"] = audit.get("replayed_receipts", 0) + 1
-                continue
             text = passage.get("text", "")
             if not text.strip() or text in visible or text in seen:
                 continue
@@ -1219,13 +1192,6 @@ async def active_memory(ctx, rec, turn, query, visible: set[str], *, fresh_recei
     except Exception as exc:
         audit.update(state="unavailable", error=str(exc) or type(exc).__name__)
         return []
-
-
-def overlap(left, right):
-    if "part" not in left or any(left[k] != right.get(k) for k in ("number", "view", "part")):
-        return False
-    a, b = left.get("offset", 0), right.get("offset", 0)
-    return a < b + right.get("limit", 0) and b < a + left.get("limit", 0)
 
 
 async def conversation_index(ctx, rec, turn, query):
@@ -1398,6 +1364,13 @@ def archive_source(ctx, rec, args):
         if not turn:
             raise graph.Gap(contract.text("read_archive", "no_exchange", item_key=key))
         fields = window.experience(ctx, rec["id"], turn)[view]
+        if part == "digest":
+            value = window.digest(ctx, rec["id"], turn)[view]
+            if not value:
+                raise graph.Gap(contract.text("read_archive", "unknown_part", view=view, number=key,
+                                              part=encode(ctx, part), value=list(fields)))
+            return dict(number=key, view=view, source_practice_status=turn.get("status"), part=part,
+                        **archive_scope(rec, turn, view)), value
         if part not in fields:
             raise graph.Gap(contract.text("read_archive", "unknown_part", view=view, number=key,
                                               part=encode(ctx, part), value=list(fields)))

@@ -180,40 +180,30 @@ what:
     independently of the three suggestions, within the current ticket catalog.
     Keep transcript filters, receipt IDs and speaker provenance for each returned page.
     Mark the current request and retain raw receipts in Archive.
-    Distinguish the active input, previously issued assignments, child outputs, quoted messages
-    and tool observations by their recorded provenance. No message has a machine-assigned verdict.
-    Index a user message or Todo input once per assignment. A resumed frame or retry does
-    not create another occurrence. Keep independent messages and calls even with identical text.
-    Index newly visible operation receipts at child and parent returns. Preserve failed lookups
-    and submitted calls. A direct read of the raw current assignment can reveal previously
-    unseen text. Index only the visible text field of that receipt, with its original offsets.
-    Do not index replayed exchanges, Memory, transcript, other Archive or context reads,
-    quoted records, presentation labels or archived placeholders as new evidence.
+    Distinguish the active input, previously issued assignments, child outputs and quoted
+    messages by their recorded provenance. No message has a machine-assigned verdict.
     On a ticket with no earlier practice, expose the empty scope and skip only the automatic
     Note candidates declared to require history. Keep manual discovery and reverse links.
-    The current rejection belongs to its live correction. Do not automatically quote
-    rejected, interrupted or failed submissions, tool names, argument payloads or call
-    envelopes as Memory. Keep the original assignment, completed replies and actual
-    observations eligible, including unsuccessful results. Record excluded submissions
-    in the recall audit. Preserve the full exchange for explicit lookup.
-    Exclude fresh receipt IDs from automatic quotes, including nested evidence.
-    Identify executed calls by receipt ID and outcome independently of the decision status.
-    Show a window Note and its tool links once, including in replay diagnostics.
+    The current rejection belongs to its live correction. Never quote a rejected submission as Memory.
     Keep the complete messages, speakers, tool receipts and offsets in Archive and replay.
-    Automatic and explicit Memory search only earlier decisions. Exclude the active assignment
+    Memory stores one compressed record per practice, never raw request or receipt bytes:
+    an input record for the authored input (user message, Todo input, authored child or
+    sibling reply) and an output record for the model decision (reply text and submitted
+    calls) followed by one receipt-status line per observation. Omit system text, tool
+    schemas, receipt bodies, protocol envelopes, private diagnostics, rejected, interrupted
+    or failed decisions and replayed exchanges from Memory. Limit each record to
+    recall.digest_chars characters. Raw text is searchable only through Archive.
+    Show a window Note and its tool links once, including in replay diagnostics.
+    Automatic and explicit Memory search only earlier practices. Exclude the active assignment
     across continuations from counts, exact matches and ranking, including in checkpoint forks.
     Apply stricter caller cutoffs. Keep earlier independent turns searchable regardless of wording.
-    When a recalled output was rejected, return the recorded submission error alongside the
-    original passage in explicit Memory results and saved search pages. Distinguish
-    rejection of the whole submission from an operation failure. Do not assign the cause to
-    each call. Keep diagnostics outside embedding text, passage offsets and similarity scores.
-    Identify a provider parse failure without reproducing its raw stream in recalled text.
-    Rank each matching Memory passage independently, including multiple passages from the same
-    practice and side. Explicit Memory search returns up to three immediately. Keep all later ranks readable by search ID.
+    Rank each compressed record independently by the embedding model's cosine similarity to
+    the query; inputs and outputs of one practice keep separate ranks. Explicit Memory search
+    returns up to three immediately. Keep all later ranks readable by search ID.
     Separate literal matches from similar prior user inputs drawn from the ticket Memory ranking.
-    Keep score, speaker and source practice visible. No change to the saved ordering or paging of either search.
-    Present selected automatic quotations in practice order, input before output. Keep the
-    preparation time of the current practice visible. Stamp each recalled passage with
+    Keep score, origin and source practice visible. No change to the saved ordering or paging of either search.
+    Present selected automatic records in practice order, input before output. Keep the
+    preparation time of the current practice visible. Stamp each record with
     its practice number and the time Hive prepared that input or received that output.
     Use ISO 8601 with an explicit offset. For automatic quotes show elapsed whole seconds
     when both clocks are known and ordered. Mark absent historical times as unknown.
@@ -229,15 +219,12 @@ what:
     evolving query one unit vector each when distinct. Use the normalized sum and record
     the length of the assignment prefix. Use the complete query alone for an absent or
     identical assignment or cancelling vectors. Keep explicit searches and event queries literal.
-    Automatic Memory shows up to recall.memory_count distinct original passages with
-    source, practice and similarity. Drop lower ranks first when the window is full.
+    Automatic Memory shows up to recall.memory distinct compressed records with scope,
+    practice, status and similarity. Drop lower ranks first when the window is full.
     Skip exact matches to complete visible sections. A substring of a different value
-    is not a duplicate. After excluding submissions continue through ranked results.
-    In automatic quotes skip overlapping ranges of the same practice, side and field.
-    Keep disjoint passages eligible and continue down the ranking to fill available slots.
+    is not a duplicate.
     Do not change explicit Memory results, Archive or retrieval ranks.
-    Keep the receipts and prior independent calls searchable. Keep these quotes outside instructions and out of the
-    index. Drop optional quotes before displacing a task or result. Record actual inclusion,
+    Keep these quotes outside instructions and out of the index. Drop optional quotes before displacing a task or result. Record actual inclusion,
     no history, no query, unavailable retrieval and insufficient space separately.
     Disclose each recalled Note's linked tools in the same decision, independently of
     tool ranking. Resolve exact names against this session's controls and eligible catalog.

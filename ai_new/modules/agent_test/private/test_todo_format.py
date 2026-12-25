@@ -195,8 +195,10 @@ class TodoFormatTest(unittest.TestCase):
         projected = _recall.content
         self.assertEqual(projected.tool_input(text, [raw], []), query)
         self.assertEqual(projected.tool_input(text, [dict(raw, number=None)], []), text)
-        turn = dict(input_map=dict(parts=[raw]))
-        self.assertEqual(list(projected.memory_parts(turn, "input", "messages.1.user", text)), [(0, text, query)])
+        turn = dict(input_map=dict(parts=[raw]), status="done")
+        records = projected.digests(turn, {"input": {"messages.1.user": text}, "output": {}}, 1000)
+        self.assertEqual(records["input"], "Input: " + " ".join(query.split()))
+        self.assertEqual(records["source"], dict(origin="todo_assignment"))
         op = dict(name="exec", arguments=dict(argv=["dir"]))
         decision = dict(todos=[dict(input=assignment("Read file"), tools=[op])])
         self.assertEqual(projected.decision(decision), query+"\nexec\ndir")
@@ -659,7 +661,12 @@ class TodoReceiptTest(unittest.TestCase):
             self.assertIn(token, details)
         failed = _recall.observation(self.ctx, item, "missing executable", False)
         self.assertEqual(json.loads(failed), dict(ok=False, error="missing executable"))
-        self.assertNotIn("manual", _recall.content.result("exec", failed))
+        turn = dict(status="waiting", messages=[dict(role="assistant", tool_calls=[dict(function=dict(
+            name="exec", arguments=dict(argv=["example"])))])],
+            observations={"1/0": dict(operation="exec", invocation="1/0", ok=False)})
+        record = _recall.content.digests(turn, {"input": {}, "output": {}}, 1000)["output"]
+        self.assertNotIn("manual", record)
+        self.assertIn("Receipts: exec 1/0 failed", record)
         self.assertEqual(_recall.observation(self.ctx, item, "error", True), "error")
 
     def test_guidance_distinguishes_search_paging_and_incomplete_evidence(self):
@@ -1163,13 +1170,12 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
             self.assertIn(issued + "\nassignment", text)
             self.assertEqual(_recall.content.tool_input(text, parts, []), "root\nassignment\nmemory\nreply")
             self.assertIn("wrapper", text)
-            turn = dict(input_map=dict(parts=parts))
-            passages = list(_recall.content.memory_parts(turn, "input", "messages.1.user", text))
+            turn = dict(input_map=dict(parts=parts), status="done")
+            records = _recall.content.digests(turn, {"input": {"messages.1.user": text}, "output": {}}, 1000)
             self.assertIn(result, text)
-            self.assertEqual([raw for _, raw, _ in passages], ["root", "assignment", "reply"])
-            self.assertEqual("\n".join(clean for _, _, clean in passages), expected)
-            for offset, raw, _ in passages:
-                self.assertEqual(text[offset:offset+len(raw)], raw)
+            self.assertEqual(records["input"], "Input: root / assignment / reply")
+            self.assertEqual(records["source"], dict(origin="user_input"))
+            self.assertNotIn("wrapper", records["input"])
 
     def test_transcript_search_keeps_real_text_outside_protocol(self):
         from ai_new.modules.agent.todos.private import _dialogue
@@ -1187,8 +1193,8 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
         for row in (hit, miss):
             raw = json.dumps(row)
             section = dict(kind="result", name="session_recall", length=len(raw))
-            turn = dict(input_map=dict(parts=[section]))
-            self.assertEqual(list(_recall.content.memory_parts(turn, "input", "messages.1.user", raw)), [])
+            turn = dict(input_map=dict(parts=[section]), status="done")
+            self.assertEqual(_recall.content.digests(turn, {"input": {"messages.1.user": raw}, "output": {}}, 1000)["input"], "")
 
     async def test_indexed_reader_uses_issuing_decision_and_only_the_selected_speaker(self):
         owner = dict(practice_id=5, conversation_index=dict(turns=[dict(turn=1, cosine=.5)]))
@@ -1297,17 +1303,13 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
         self.assertLess(body.index("child interpretation"), body.index(words))
         self.assertTrue(body.endswith(task))
         self.assertEqual(sum(p["length"] for p in mapped), len(body))
-        turn = dict(input_map=dict(parts=mapped))
-        passages = list(_recall.content.memory_parts(turn, "input", "messages.1.user", body))
-        self.assertEqual([raw for _, raw, _ in passages], ["child interpretation", task])
+        turn = dict(input_map=dict(parts=mapped), status="done")
+        records = _recall.content.digests(turn, {"input": {"messages.1.user": body}, "output": {}}, 1000)
+        self.assertEqual(records["input"], "Input: child interpretation / Recover the statement")
+        self.assertEqual(records["source"], {"origin": "done"})
         visible = [row for row in _recall.content.sections(body, mapped) if row[2]]
         self.assertEqual([raw for _, _, raw in visible],
                          ["child interpretation", "no record", words, "what was it?", task])
-        for offset, raw, clean in passages:
-            self.assertEqual(body[offset:offset+len(raw)], clean)
-        for index, speaker in ((1, "assistant"), (2, "user")):
-            row = dict(view="input", part="messages.1.user", offset=visible[index][1])
-            self.assertEqual(_context.passage_source(turn, row)["origin"], "transcript_" + speaker)
         self.assertEqual(_context.input_text(focus), (body, mapped))
         self.assertEqual(focus["text"], text)
 
@@ -1324,18 +1326,15 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
                      dict(kind="done", number=7, length=len(reply), prefix=0)]
             body, mapped = _context.input_text(dict(text=task+raw+reply, parts=parts, origin="User input",
                                                      first=8, with_results=True))
-            turn = dict(input_map=dict(parts=mapped))
-            passages = list(_recall.content.memory_parts(turn, "input", "messages.1.user", body))
-            self.assertEqual([t for _, t, _ in passages], [reply, task])
+            turn = dict(input_map=dict(parts=mapped), status="done")
+            records = _recall.content.digests(turn, {"input": {"messages.1.user": body}, "output": {}}, 1000)
+            self.assertEqual(records["input"], "Input: child output / active task")
+            self.assertEqual(records["source"], dict(origin="child_reply", source_practice=7))
             self.assertNotIn("first input", body)
             self.assertTrue(body.endswith(task))
             self.assertLess(body.index("earlier reply"), body.index("[User input]"))
-            for offset, text, clean in passages:
-                self.assertEqual(body[offset:offset+len(text)], clean)
-            hit = dict(view="input", part="messages.1.user", offset=body.index("earlier reply"))
-            self.assertEqual(_context.passage_source(turn, hit),
-                             dict(origin="transcript_assistant", source_turn=1, source_practice=3))
-            self.assertEqual(_context.passage_source(turn, dict(hit, offset=passages[0][0])),
+            self.assertEqual(_context.passage_source(turn, dict(view="input", part="digest", offset=0,
+                                                               origin="child_reply", source_practice=7)),
                              dict(origin="child_reply", source_practice=7))
 
     async def test_receipt_status_does_not_choose_a_method(self):
@@ -1695,18 +1694,19 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
                                                        dict(input="unknown", tools=[]), lookup))
             self.assertEqual(lookup["note_lookup"]["state"], "no_match")
 
-    async def test_failed_tool_receipt_remains_distinct_from_a_completed_decision(self):
-        section = dict(kind="result", invocation="2/0", name="checklist", ok=False, length=6)
-        turn = dict(input_map=dict(message_parts={"messages.3.tool": [section]}))
-        row = dict(number=3, view="input", part="messages.3.tool", offset=0, cosine=0.6,
-                   status="done", text="denied")
-        row.update(_context.passage_source(turn, row))
-        hit = _context.candidate(self.ctx, row, dict(collection="practices"))
-        focus = dict(first=4, text="task", parts=[dict(kind="input", length=4)], memories=[dict(hit, status="done")])
-        _, user = await _context.fit(self.ctx, dict(capacity_tokens=8192), focus,
-                                     dict(memory_lookup=dict(state="matched")), "System", [])
-        self.assertIn("tool_result checklist · receipt 2/0 · ok=False", user["content"])
-        self.assertIn("denied", user["content"])
+    def test_failed_tool_receipt_remains_distinct_from_a_completed_decision(self):
+        turn = dict(status="waiting", observations={"2/0": dict(operation="checklist.run", invocation="2/0", ok=False)},
+                    messages=[dict(role="assistant", tool_calls=[dict(function=dict(
+                        name="checklist", arguments=dict(action="run", index=1)))])])
+        record = _recall.content.digests(turn, {"input": {}, "output": {}}, 1000)
+        self.assertEqual(record["output"], "Decision: checklist(action=run, index=1)\nReceipts: checklist.run 2/0 failed")
+        self.assertEqual(record["source"], {})
+        hit = _context.candidate(self.ctx, dict(number=3, view="output", part="digest", offset=0, cosine=0.6,
+                                                status="waiting", origin="model_output", source_practice=None,
+                                                text=record["output"]),
+                                 dict(collection="practices"))
+        self.assertEqual(hit["text"], record["output"])
+        self.assertEqual(hit["origin"], "model_output")
 
     async def test_archived_quotes_yield_to_the_current_assignment_under_pressure(self):
         hit = dict(number=1, origin="model_output", status="done", part="assistant.0",
@@ -1815,8 +1815,9 @@ class RetrievalInputTest(unittest.IsolatedAsyncioTestCase):
                    for i in range(1, 5)]
         rec = dict(project="p", ticket="t", id="s", practices=entries)
         session = dict(project="p", ticket="t", id="s", sources={}, practice_id=5, catalog={"context": {}})
+        text = "task alpha with unique detail"
         def experience(ctx, sid, turn):
-            return {"input": {"messages.1.user": "unasked preview " + "x" * 4000 + "unique detail"}, "output": {}}
+            return {"input": {"messages.1.user": text}, "output": {}}
         async def scores(ctx, query, docs, scope, trace, *, groups=None):
             return {key: 0.3 if "unique detail" in text else -0.5 for key, text in docs.items()}
         with patch.object(_recall, "dense_scores", scores), patch.object(_context, "experience", experience), \
@@ -1826,21 +1827,17 @@ class RetrievalInputTest(unittest.IsolatedAsyncioTestCase):
                     {"value": json.loads(kw["text"])} if name == "codec.json_decode" else self.call(name, kw))):
             result = await _recall.lookup(self.ctx, rec, dict(query="detail"), session, "test")
             self.assertEqual(len(result["matches"]), 3)
-            count = len(list(_recall.passages(experience(None, None, None)["input"]["messages.1.user"])))
-            self.assertGreater(count, 1)
-            self.assertEqual(result["ranked"], len(entries) * count)
-            last = await _context.match(self.ctx, session, dict(result["next"]["arguments"], rank=result["ranked"]))
-            self.assertEqual(last["match"]["rank"], result["ranked"])
-            self.assertNotIn("unique detail", last["match"]["text"])
+            self.assertEqual(result["ranked"], len(entries))
             self.assertIn("closer", result["guidance"])
             self.assertIn("weak", result["guidance"])
             fourth = await _context.match(self.ctx, session, result["next"]["arguments"])
             self.assertEqual(fourth["match"]["rank"], 4)
-            for hit in result["matches"] + [fourth["match"]]:
-                self.assertNotIn("unasked preview", json.dumps(hit))
-                self.assertIn("unique detail", hit["text"])
+            hits = result["matches"] + [fourth["match"]]
+            self.assertEqual(len({hit["number"] for hit in hits}), 4)
+            for hit in hits:
+                self.assertEqual(hit["text"], "Input: " + text)
+                self.assertEqual(hit["part"], "digest")
                 args = {k: hit[k] for k in ("view", "part", "number", "offset", "limit")}
-                self.assertGreater(args["offset"], 1000)
                 page = _recall.read_archive(self.ctx, rec, args)
                 self.assertEqual(hit["text"], page["text"])
 

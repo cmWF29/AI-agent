@@ -52,7 +52,7 @@ def _validate(values, prefix=""):
                 raise ValueError(f"Invalid numeric type for {key}")
             if (key.endswith("keep_alive") or key == "renderer.render.seed") and value >= -1:
                 continue
-            if key in {"defaults.llm.temperature", "net.retries", "storage.claim_wait_seconds", "recall.passage_overlap",
+            if key in {"defaults.llm.temperature", "net.retries", "storage.claim_wait_seconds",
                        "context.schema_padding_percent", "pc.todos.embedding_gpu_layers"} and value == 0:
                 continue
             if value <= 0:
@@ -72,8 +72,6 @@ def load_policy(directory):
     _validate(groups)
     result = Settings(groups)
     recall = result.recall
-    if not recall.passage_overlap < recall.passage_break < recall.passage_chars:
-        raise ValueError("Require passage_overlap < passage_break < passage_chars to advance Memory pages.")
     if result.context.reserve_divisor <= 1 or result.context.repetition_count <= 1:
         raise ValueError("Reserve part of the window and require repeated output before interception.")
     if not result.session.nonce_floor <= result.fork.cursor_bytes <= result.session.nonce_ceiling:

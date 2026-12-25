@@ -293,8 +293,7 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
         matches, (suggestions, trace), (history, memories) = await asyncio.gather(
             initial_notes(ctx, rec, turn, frame, catalog, query, failed_tools, repeated_tools, tuple(returned)),
             recall.suggest_tools(ctx, deferred, query, turn),
-            recall.prior_context(ctx, rec, turn, task, query, visible,
-                                 fresh_receipts={r["invocation"] for r in receipts}))
+            recall.prior_context(ctx, rec, turn, task, query, visible))
     focus["memories"] = list(memories)
     turn.setdefault("timings_ms", {})["recall"] = round(1000 * (contract.now() - begin))
     turn["retrieval_ms"] = {

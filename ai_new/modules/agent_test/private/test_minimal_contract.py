@@ -365,11 +365,12 @@ class Decisions(unittest.TestCase):
             text, parts = _frames.assemble(None, child)
             self.assertIn(method, text)
             queries.append(_content.tool_input(text, parts, []))
-            turn = dict(input_map=dict(parts=parts))
-            spans = list(_content.memory_parts(turn, "input", "messages.1.user", text))
-            self.assertEqual([clean for _, _, clean in spans], [*fields.values(), "E"])
-            for start, raw, clean in spans:
-                self.assertEqual(text[start:start+len(raw)], clean)
+            turn = dict(input_map=dict(parts=parts), status="done")
+            record = _content.digests(turn, dict(input={"messages.1.user": text}, output={}), 10000)["input"]
+            for value in [*fields.values(), "E"]:
+                self.assertIn(" ".join(value.split()), record)
+            for label in ("[goal]", "[constraints]", "[expected_output]"):
+                self.assertNotIn(label, record)
         self.assertEqual(queries, ["\n".join([*fields.values(), "E"])] * 2)
 
     def test_memory_quotes_preserve_revision_order_without_reordering_retrieval(self):

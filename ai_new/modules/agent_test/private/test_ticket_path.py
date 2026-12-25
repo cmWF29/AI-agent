@@ -1156,8 +1156,8 @@ class TicketPathTest(TicketFixture):
         turn = log.read("practice", 6)["6"]
         self.assertEqual(turn["window"]["removed"], 0)
         bind_case(self)
-        docs = _recall.memory_documents(self.ctx, rec, log.read("practice").values(), "input", {})
-        self.assertEqual(len(docs), 6)
+        docs = _recall.memory_documents(self.ctx, rec, log.read("practice").values(), "exchange", {})
+        self.assertEqual({d["origin"]["number"] for d in docs.values()}, set(range(1, 7)))
         for i in range(5):
             messages = self.turn_messages[i+1]
             self.assertEqual([m["role"] for m in messages], ["system","user","assistant","tool"])
@@ -1170,12 +1170,16 @@ class TicketPathTest(TicketFixture):
             self.assertIn(original, msg["content"])
             self.assertEqual(log.read("practice", i+2)[str(i+2)]["result_sources"], ["result/" + invocation])
             self.assertEqual(json.loads(original)["text"], body)
-            rows = [d for d in docs.values() if d["origin"]["part"] == key and d["origin"]["number"] == i+2]
-            self.assertEqual([d["origin"]["receipt"] for d in rows], [invocation])
-            self.assertEqual(rows[0]["origin"]["number"], i+2)
-            self.assertEqual(rows[0]["original"], original)
-            self.assertEqual(rows[0]["origin"]["origin"], "tool_result")
-            self.assertNotIn("The returned content is identical", rows[0]["text"])
+        reads = {d["origin"]["number"]: d for d in docs.values()
+                 if d["origin"]["view"] == "output" and "Decision: ticket_read_doc(action=read, path=file.txt)" in d["text"]}
+        self.assertEqual(sorted(reads), [1, 2, 3, 4, 5])
+        for number, doc in reads.items():
+            text, origin = doc["text"], doc["origin"]
+            self.assertEqual((origin["part"], origin["origin"]), ("digest", "model_output"))
+            self.assertEqual((origin["offset"], origin["limit"]), (0, len(text)))
+            self.assertIn(f"Receipts: ticket_read_doc.read {number}/{number-1} ok", text)
+            self.assertNotIn(body.strip(), text)
+            self.assertNotIn("The returned content is identical", text)
 
     def test_fork_lists_only_the_recorded_ticket_inventory(self):
         from ai_new.modules.agent.todos.private import _fork
@@ -1416,11 +1420,19 @@ class TicketPathTest(TicketFixture):
         quote = str(requests[3]["messages"])
         self.assertNotIn(reason, quote)
         self.assertNotIn("Submission rejected", quote)
-        self.assertGreater(detail(4)["memory_lookup"]["omitted_submissions"], 0)
+        audit = detail(4)["memory_lookup"]
+        self.assertGreater(audit["omitted_submissions"], 0)
+        self.assertEqual((audit["state"], audit["selected"]), ("no_new_text", 0))
         observation = next(iter(detail(4)["observations"].values()))
-        hit = json.loads(observation["output"])["matches"][0]
-        self.assertEqual((hit["text"], hit["status"], hit["rejection"]), (submitted, "rejected", reason))
-        self.assertEqual(hit["limit"], len(submitted))
+        hits = json.loads(observation["output"])["matches"]
+        self.assertTrue(hits)
+        self.assertEqual({(hit["view"], hit["part"], hit["origin"]) for hit in hits},
+                         {("output", "digest", "model_output")})
+        self.assertNotIn(1, {hit["number"] for hit in hits})
+        self.assertNotIn("rejected", {hit["status"] for hit in hits})
+        for hit in hits:
+            self.assertNotIn(reason, hit["text"])
+            self.assertNotIn("Submission rejected", hit["text"])
 
     @scripted_tools("done", "session_recall")
     def test_here_keeps_owner_and_returns_only_the_current_batch(self):

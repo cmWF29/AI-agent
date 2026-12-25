@@ -84,9 +84,7 @@ settings:
     inline_chars: 160
     source_list: 20
     dialogue_page: 8
-    passage_chars: 1800
-    passage_break: 900
-    passage_overlap: 96
+    digest_chars: 480
     index_page: 128
     embedding_batch: 8
     score_decimals: 6
