@@ -548,3 +548,6 @@ main>header{padding:4px 9px;gap:4px;height:57px}
 #clusterList .intent>small,#clusterList .intent>p{display:block;margin:4px 0}
 #clusterList .intent>h2{margin:2px 0 5px}
 #clusterList .intent .line{display:flex;justify-content:flex-start;flex-wrap:wrap;gap:8px;margin-top:10px}
+#side footer{gap:4px}
+#side footer button{gap:5px;padding:6px;font-size:12px;white-space:nowrap}
+#side footer button svg{width:16px;height:16px}
