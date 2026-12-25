@@ -544,3 +544,7 @@ main>header{padding:4px 9px;gap:4px;height:57px}
 #forkResults section{min-width:0;overflow-wrap:anywhere}
 #forkResults h2{font-size:14px;margin:20px 0 8px}
 #forkResults .sampleError{color:var(--red)}
+#clusterList .intent{padding-left:14px;margin:14px 0}
+#clusterList .intent>small,#clusterList .intent>p{display:block;margin:4px 0}
+#clusterList .intent>h2{margin:2px 0 5px}
+#clusterList .intent .line{display:flex;justify-content:flex-start;flex-wrap:wrap;gap:8px;margin-top:10px}
