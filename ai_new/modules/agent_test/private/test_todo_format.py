@@ -677,7 +677,7 @@ class PromptGovernanceTest(unittest.TestCase):
         self.assertIn("No other dialogue or tool output is inherited.", descriptions["receive"])
         self.assertIn("The child gets only that input and its own Memory retrieval", descriptions["todo"])
 
-    def test_decision_schema_is_flat_and_keeps_array_arguments(self):
+    def test_decision_schema_requires_per_tool_arguments(self):
         common = load(MODULES / "agent_common/tools/data/builtins.yaml")
         todos = load(MODULES / "agent/todos/data/builtins.yaml")
         specs = [
@@ -694,19 +694,20 @@ class PromptGovernanceTest(unittest.TestCase):
         self.assertEqual(schema.get("minProperties"), 1)
         self.assertEqual(schema.get("maxProperties"), 1)
         self.assertNotIn("anyOf", schema)
-        grammar = {key: value for key, value in schema.items() if key != "x-hive-tools"}
-        self.assertNotIn("anyOf", json.dumps(grammar))
         calls = schema["properties"]["calls"]
         self.assertEqual(calls["minItems"], 1)
         self.assertNotIn("maxItems", calls)
-        item = calls["items"]
-        self.assertEqual(set(item["properties"]), {"name", "arguments"})
-        self.assertEqual(item["properties"]["name"]["enum"], [s["name"] for s in specs])
-        arguments = item["properties"]["arguments"]["properties"]
-        self.assertEqual(arguments["argv"]["type"], "array")
-        self.assertEqual(arguments["argv"]["items"], {"type": "string"})
-        self.assertEqual(arguments["input"], {})
-        self.assertEqual(arguments["path"], {})
+        branches = {b["properties"]["name"]["enum"][0]: b for b in calls["items"]["anyOf"]}
+        self.assertEqual(list(branches), [s["name"] for s in specs])
+        for branch in branches.values():
+            self.assertEqual(set(branch["properties"]), {"name", "arguments"})
+        means = branches["ticket_read_doc"]["properties"]["arguments"]
+        self.assertEqual(means["required"], ["path"])
+        exec_args = branches["exec"]["properties"]["arguments"]["properties"]
+        self.assertEqual(exec_args["argv"]["type"], "array")
+        self.assertEqual(exec_args["argv"]["items"], {"type": "string"})
+        todo_args = branches["todo"]["properties"]["arguments"]["properties"]
+        self.assertEqual(todo_args["input"]["required"], ["goal"])
         self.assertEqual([tool["function"]["name"] for tool in _schema.correction_tools(schema)],
                          [s["name"] for s in specs])
 

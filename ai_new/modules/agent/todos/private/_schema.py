@@ -209,27 +209,24 @@ def _merge_property(left, right):
     return merged
 
 
-def _flat_properties(tools):
-    merged = {}
-    for tool in tools:
-        params = tool["function"].get("parameters", {})
-        for key, prop in params.get("properties", {}).items():
-            clean = {k: deepcopy(v) for k, v in prop.items() if k != "description"}
-            merged[key] = _merge_property(merged[key], clean) if key in merged else clean
-    return merged
+def _call_form(fn):
+    parameters = deepcopy(fn.get("parameters", {}))
+    if "anyOf" in parameters:
+        parameters = dict(type="object", anyOf=parameters["anyOf"])
+    return _record(name=dict(type="string", enum=[fn["name"]]),
+                   arguments=parameters)
 
 
 def correction(tools):
     canonical = []
+    choices = []
     for tool in tools:
         fn = deepcopy(tool["function"])
         fn["parameters"] = expand(deepcopy(fn.get("parameters", {})))
         canonical.append(dict(type="function", function=fn))
-    names = [tool["function"]["name"] for tool in canonical]
-    call = _record(name=dict(type="string", enum=names),
-                   arguments=dict(type="object", properties=_flat_properties(canonical),
-                                   additionalProperties=False))
-    calls = dict(type="array", minItems=1, items=call)
+        choices.append(_call_form(fn))
+    calls = dict(type="array", minItems=1,
+                 items=dict(anyOf=choices) if len(choices) > 1 else choices[0])
     schema = dict(type="object",
                   properties=dict(calls=calls, reply=dict(type="string", minLength=1)),
                   minProperties=1, maxProperties=1, additionalProperties=False)
@@ -241,7 +238,7 @@ def correction_tools(schema):
     stored = schema.get("x-hive-tools")
     if isinstance(stored, list):
         return deepcopy(stored)
-    choices = schema["anyOf"][0]["properties"]["calls"]["items"]["anyOf"]
+    choices = schema["properties"]["calls"]["items"].get("anyOf") or [schema["properties"]["calls"]["items"]]
     return [dict(function=dict(name=c["properties"]["name"]["enum"][0],
                                parameters=c["properties"]["arguments"])) for c in choices]
 
