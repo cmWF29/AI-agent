@@ -62,7 +62,7 @@ model_input:
   channels: [native, json_schema]
 
 read_tools:
-  ticket_read_doc: List and read files attached or published to this ticket.
+  ticket_read_doc: List or read Ticket Files attached to or published on this ticket. Workspace files are separate.
 
 checkpoint_sources:
   agent/todos: [label-tree.yaml, tool-labels.yaml, reviews/*.yaml]

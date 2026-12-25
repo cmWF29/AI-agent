@@ -1,5 +1,5 @@
 missing: 'Project not found: {id}. Check the project ID.'
-conflict: Project {id} already exists.
-missing_name: Supply a project name.
-project_archived: Archived project. Read only.
+conflict: Project {id} already exists. Nothing was overwritten.
+missing_name: Supply a project name. No project was created.
+project_archived: Archived project. Read only; no change was made.
 workspace_default_root: Default workspace

@@ -13,7 +13,8 @@ llm:
       tool_delimiters:
         start: <|tool_call_start|>
         end: <|tool_call_end|>
-        error: Unmatched tool terminator in the reply. No calls ran. Use the offered decision format for an operation or plain text for a reply.
+        error: Unmatched tool terminator in the reply. No calls ran. In JSON mode, return one JSON object; in native mode,
+          use an offered tool call or plain text for a reply.
       input_estimator: o200k_base
 todos:
   embedding_model: qwen3-embedding:0.6b

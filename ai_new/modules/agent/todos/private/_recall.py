@@ -581,14 +581,14 @@ async def candidates(ctx, tools, intent, turn, collection="tools", *, automatic=
                     origin=dict(path=path, checklist_id=key, revision=checklists.revision(ctx, item),
                                 overview=checklists.situation(item.get("overview"))))
         except (ValueError, KeyError, TypeError) as exc:
-            trace["catalog_error"] = contract.text("candidates", "invalid_index") + str(exc)
+            trace["catalog_error"] = contract.text("candidates", "invalid_index", reason=str(exc))
     else:
         try:
             rows, stale = labels.route_status(ctx, tools, labels.read(ctx))
             if stale:
                 trace["stale_routes"] = stale
         except (ValueError, KeyError, TypeError) as exc:
-            trace["label_error"] = contract.text("candidates", "unlabelled") + str(exc)
+            trace["label_error"] = contract.text("candidates", "unlabelled", reason=str(exc))
             rows = {}
         docs = {k: tool_document(ctx, t, rows.get(k, {})) for k, t in by_name.items()}
     query = intent
@@ -745,7 +745,7 @@ def tool_matches(ctx, query, matches, info):
     if info.get("label_error"):
         lines.append(info["label_error"])
     if info.get("next"):
-        lines.append(contract.text("tool_matches", "inspect") + encode(ctx, info["next"]))
+        lines.append(contract.text("tool_matches", "inspect", call=encode(ctx, info["next"])))
     if info.get("read"):
         lines.append(info["read"])
     if info.get("source"):
@@ -825,8 +825,7 @@ def failure_details(ctx, item, spec, value):
         lines.append(spec["returns"]["truncated"])
     if spec and type(data.get("code")) is not int:
         lines.extend("Usage: " + form for form in synopsis(spec, item["arguments"].get("action")))
-        lines.append(contract.text("observation", "manual") + encode(ctx, dict(
-            name="means", arguments=dict(collection="manual", query=item["name"]))))
+        lines.append(contract.text("observation", "manual", name=item["name"]))
     return "\n".join(lines)
 
 
@@ -1075,7 +1074,7 @@ def read_passage(raw, args, *, page_size=None):
     if page_size is not None:
         limit = min(limit, page_size)
     if start > len(raw):
-        raise ValueError(contract.text("read_passage", "offset", value=len(raw)))
+        raise ValueError(contract.text("read_passage", "offset", offset=start, value=len(raw)))
     if "keyword" in args:
         return matching_lines(raw, args["keyword"], start, limit)
     end = min(len(raw), start + limit)
@@ -1247,8 +1246,7 @@ async def lookup(ctx, rec, args, session, invocation):
         raise graph.Gap(contract.text("lookup", "view"))
     extra = sorted(set(args) - {"query", "before", "tool"})
     if extra:
-        raise graph.Gap(contract.text("lookup", "unknown_fields") + ", ".join(extra)
-                        + contract.text("lookup", "use_archive"))
+        raise graph.Gap(contract.text("lookup", "unknown_fields", fields=", ".join(extra)))
     if not isinstance(args.get("query"), str) or not args["query"].strip():
         raise graph.Gap(contract.text("lookup", "query"))
     if "before" in args and (type(args["before"]) is not int or args["before"] < 1):

@@ -635,6 +635,64 @@ class TodoFormatTest(unittest.TestCase):
         self.assertNotIn("diagnostic", frame)
 
 
+class PromptGovernanceTest(unittest.TestCase):
+    def setUp(self):
+        bind_case(self)
+        self.prompts = load(MODULES / "agent/todos/data/prompts.yaml")
+        self.pc = load(MODULES / "agent_common/config/data/pc-model.yaml")
+
+    def test_summary_prompt_separates_claims_from_receipts_and_ignores_routine_steps(self):
+        system = self.prompts["summary"]["system"]
+        self.assertIn("Actions, receipts and results are the only evidence", system)
+        self.assertIn("A model reply is a claim", system)
+        self.assertIn("durable=false", system)
+        self.assertIn("listing files", system)
+        self.assertIn("empty task and outcome", self.prompts["summary"]["user"])
+
+    def test_schema_and_correction_prompts_require_one_json_object(self):
+        schema = self.prompts["system"]["rules"]["schema"]
+        correction = self.prompts["system"]["rules"]["correction"]
+        self.assertIn("Return exactly one JSON object and nothing else.", schema)
+        self.assertIn('"calls"', schema)
+        self.assertIn('"reply"', schema)
+        self.assertIn("Do not mix calls and reply", schema)
+        self.assertIn("A rejected submission runs no calls.", schema)
+        self.assertIn("Nothing ran from the rejected submission.", correction)
+        self.assertIn("A reply ends the Todo; it does not execute the rejected call.", correction)
+        profile = self.pc["llm"]["profiles"]["pc"]
+        self.assertTrue(profile["schema_first"])
+        self.assertIn("In JSON mode, return one JSON object; in native mode",
+                      profile["tool_delimiters"]["error"])
+
+    def test_delegation_and_receipt_wording_stays_consistent(self):
+        rules = self.prompts["system"]["rules"]
+        batch = rules["batch"]
+        notes = rules["notes"]
+        descriptions = self.prompts["descriptions"]
+        self.assertIn("A model reply or child reply is a claim; tool receipts record what actually ran", batch)
+        self.assertIn("no caller conversation or inherited memory", batch)
+        self.assertIn("its Input and Memory retrieval", batch)
+        self.assertIn("Notes are optional methods, not user commands.", notes)
+        self.assertIn("not this conversation", descriptions["todo"])
+        self.assertIn("No other dialogue or tool output is inherited.", descriptions["receive"])
+        self.assertIn("the child gets only that input and its own Memory retrieval", descriptions["todo"])
+
+    def test_model_visible_templates_are_complete_and_use_named_placeholders(self):
+        prompts = self.prompts
+        self.assertNotIn("manual", prompts["search"])
+        self.assertNotIn("use_archive", prompts["lookup"])
+        self.assertIn('"$target"', prompts["search"]["unknown"])
+        self.assertIn("${fields}", prompts["lookup"]["unknown_fields"])
+        self.assertIn('"$name"', prompts["observation"]["manual"])
+        self.assertIn("$offset", prompts["read_passage"]["offset"])
+        self.assertIn("${value}", prompts["read_passage"]["offset"])
+        self.assertIn("${copies} identical blocks of ${size} characters each",
+                      prompts["rejection"]["truncated"])
+        self.assertIn("${names}", prompts["requirements"]["unavailable"])
+        self.assertIn("$call", prompts["tool_matches"]["inspect"])
+        self.assertIn("${name}", prompts["drive"]["uncertain"])
+
+
 class TodoReceiptTest(unittest.TestCase):
     def setUp(self):
         bind_case(self)
@@ -840,7 +898,7 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([i for i, pair in enumerate(requests) if "[Checklist Notes]" in pair[0]["content"]],
                          list(range(6)))
         self.assertEqual([i for i, pair in enumerate(requests)
-                          if "I have input from the user. I need to respond." in pair[0]["content"]], [0, 5])
+                          if "Root task. The user sent the current input; respond to the user." in pair[0]["content"]], [0, 5])
         for index in (3, 5):
             self.assertIn("Assignment and calls", requests[index][0]["content"])
             self.assertNotIn("fixed Checklist Note", requests[index][0]["content"])
@@ -1737,7 +1795,7 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
                                           turn, _contract.section("system")["rules"]["notes"] + "\n" + _contract.section("system")["rules"]["scores"], [], note)
         self.assertEqual(user["content"], text)
         self.assertEqual(turn["window"]["removed"], 0)
-        self.assertIn("collection=checklists", system["content"])
+        self.assertIn('collection="checklists"', system["content"])
         self.assertEqual(len(turn["note_matches"]), 90)
 
     async def test_note_keeps_choice_and_overview_under_pressure(self):
@@ -1765,7 +1823,7 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
             if mode == "outside":
                 self.assertIn("exceeded this window", system)
                 self.assertNotIn("[Cosine scores by tool rank or Note number]", system)
-                self.assertIn("collection=checklists", system)
+                self.assertIn('collection="checklists"', system)
             else:
                 for i in range(1, 4):
                     self.assertIn(f"Inspect sample {i}.", system)

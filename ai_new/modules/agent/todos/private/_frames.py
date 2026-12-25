@@ -67,7 +67,7 @@ def requirements(bindings, catalog=None):
         available.update(("memory.query", "archive", "todo", "todo.delegate", "means"))
         unknown = [n for n in required if n not in available]
         if unknown:
-            raise ValueError(contract.text("requirements", "unavailable") + ", ".join(unknown))
+            raise ValueError(contract.text("requirements", "unavailable", names=", ".join(unknown)))
     return required
 
 

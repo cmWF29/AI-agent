@@ -64,12 +64,12 @@ def record(ctx, binding, result):
 def definition(ctx, project, name, args):
     desc, argv = args.get("description"), args.get("argv")
     if not isinstance(desc, str) or not desc.strip():
-        raise ValueError("Supply a nonblank description of the tool and its inputs.")
+        raise ValueError("Supply a nonblank description of the tool and its inputs. No command saved.")
     if not isinstance(argv, list) or not argv or not all(isinstance(x, str) for x in argv) or not argv[0].strip():
-        raise ValueError("Supply argv as a list of strings starting with an executable.")
+        raise ValueError("Supply argv as a list of strings starting with an executable. No command saved.")
     spec = dict(project=project, name=name, desc=desc.strip(), argv=argv)
     if type(args.get("workspace_files", False)) is not bool:
-        raise ValueError("workspace_files must be true or false.")
+        raise ValueError("workspace_files must be true or false. No command saved.")
     if args.get("workspace_files"):
         spec["workspace_files"] = True
     text = ctx.api.call("codec.json_encode", dict(value=spec), caller=None)["text"]
@@ -84,24 +84,24 @@ def change(ctx, project, args, reserved):
     if action == "list":
         return dict(ok=True, names=sorted(set(visible) - reserved))
     if not isinstance(name, str) or not re.fullmatch(rf"[A-Za-z0-9_-]{{1,{policy.command.name_chars}}}", name):
-        raise ValueError(f"Use a tool name of 1 to {policy.command.name_chars} letters, digits, hyphens or underscores.")
+        raise ValueError(f"Use a tool name of 1 to {policy.command.name_chars} letters, digits, hyphens or underscores. No command saved.")
     if action == "show":
         return dict(ok=True, **snapshot(visible.get(name) if name not in reserved else None))
     if action not in ("save", "remove"):
-        raise ValueError("Choose list, show, save or remove.")
+        raise ValueError("Choose list, show, save or remove. No change made.")
     if action == "save" and name in reserved:
-        raise ValueError("That name is reserved or unavailable in this project. Choose another name.")
+        raise ValueError("That name is reserved or unavailable in this project. Choose another name. No command saved.")
     scope = args.get("scope", "project")
     if scope not in ("project", "shared"):
-        raise ValueError("Choose project or shared scope.")
+        raise ValueError("Choose project or shared scope. No change made.")
     if scope == "shared":
         project = SHARED
     wanted = definition(ctx, project, name, args) if action == "save" else None
     while True:
         if project != SHARED and name in (old or {}).get(SHARED, {}):
-            raise ValueError("This command is shared. Inspect it before editing with scope=shared.")
+            raise ValueError("This command is shared. Inspect it before editing with scope=shared. No change made.")
         if project == SHARED and wanted and any(name in group for key, group in (old or {}).items() if key != SHARED):
-            raise ValueError("A project already owns this name. Choose an unused shared name.")
+            raise ValueError("A project already owns this name. Choose an unused shared name. No command saved.")
         items = (old or {}).get(project, {})
         current = command(items.get(name))
         if current == wanted:

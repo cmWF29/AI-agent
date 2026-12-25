@@ -1,10 +1,14 @@
-tool_disabled: 'Tool disabled for this project: {name}'
-tool_missing: 'Unknown tool: {name}'
-unexpected_deferred: 'The tool returned an undeclared demand. No nested demand ran.'
-missing_exit: 'The process handler did not return an integer exit status.'
-argv_required: Supply a nonempty argv array starting with the executable.
-invalid_url: 'Supply one url starting with http:// or https:// and a host. Encode spaces in the URL. Nothing was fetched.'
-argv_must_be_list: Supply argv as an array of strings such as ["git","status"]. A command string is invalid.
-cwd_outside: 'Working directory outside the allowed project or ticket scope: {path}. Omit cwd to use the default working directory shown by exec.'
-workspace_unavailable: 'Project workspace unavailable. Execution outside the isolated directory was refused:
-  {error}'
+tool_disabled: 'Tool disabled for this project: {name}. No call ran.'
+tool_missing: 'Unknown tool: {name}. No call ran. Check the offered tools or search with means(collection="tools", query="*").'
+unexpected_deferred: The tool returned an undeclared demand. No nested demand ran.
+missing_exit: exec did not receive an integer exit status from its process handler. Treat the outcome as unconfirmed and inspect
+  the workspace before retrying.
+argv_required: Supply a nonempty argv array starting with the executable. No command ran.
+invalid_url: Supply one URL starting with http:// or https:// and containing a host. Encode spaces in the URL. No request
+  was sent.
+argv_must_be_list: Supply argv as an array of strings such as ["git","status"]. A single command string is invalid. No command
+  ran.
+cwd_outside: 'Working directory outside the allowed project or ticket scope: {path}. No command ran. Omit cwd to use the default
+  working directory shown by exec.'
+workspace_unavailable: 'Project workspace unavailable. Execution outside the isolated directory was refused: {error}. No command
+  ran.'

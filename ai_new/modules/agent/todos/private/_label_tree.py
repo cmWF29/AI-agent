@@ -20,37 +20,37 @@ def call(ctx, route, **args):
 def read(ctx, path):
     result = call(ctx, "store.read", module=MODULE, path=path)
     if result.get("bad") or result.get("ok") is False:
-        raise ValueError("Cannot read " + path)
+        raise ValueError("Cannot read " + path + ". Nothing changed.")
     return result.get("value")
 
 
 def prefix(value, field="path"):
     if not isinstance(value, list) or not all(isinstance(s, str) and s.strip() for s in value):
-        raise ValueError(f"{field} must be a list of nonblank labels.")
+        raise ValueError(f"{field} must be a list of nonblank labels. No changes saved.")
     return [s.strip() for s in value]
 
 
 def ordered_tree(items):
     if not isinstance(items, list):
-        raise ValueError("tree must be a list of checklist steps.")
+        raise ValueError("tree must be a list of checklist steps. No changes saved.")
     children, keys = {}, set()
     for index, item in enumerate(items):
         if not isinstance(item, dict) or set(item) - {"id", "parent", "step", "receive"}:
-            raise ValueError(f"tree[{index}] requires id, step and optional parent and receive. Put overview once at the top level.")
+            raise ValueError(f"tree[{index}] requires id, step and optional parent and receive. Put overview once at the top level. No changes saved.")
         key, step, parent = item.get("id"), item.get("step"), item.get("parent", "")
         for name, value in (("id", key), ("step", step)):
             if not isinstance(value, str) or not value.strip():
-                raise ValueError(f"tree[{index}].{name} must be a nonblank string.")
+                raise ValueError(f"tree[{index}].{name} must be a nonblank string. No changes saved.")
         if key in keys:
-            raise ValueError(f"tree[{index}].id duplicates an earlier node ID.")
+            raise ValueError(f"tree[{index}].id duplicates an earlier node ID. No changes saved.")
         if not isinstance(parent, str):
-            raise ValueError(f"tree[{index}].parent must be a string. Omit parent for direct children.")
+            raise ValueError(f"tree[{index}].parent must be a string. Omit parent for direct children. No changes saved.")
         check_library_text(f"tree[{index}].step", step)
         keys.add(key)
         node = dict(id=key, parent=parent, step=step)
         refs = item.get("receive", [])
         if not isinstance(refs, list) or not all(isinstance(ref, str) for ref in refs) or len(set(refs)) != len(refs):
-            raise ValueError(f"tree[{index}].receive must list distinct earlier step IDs.")
+            raise ValueError(f"tree[{index}].receive must list distinct earlier step IDs. No changes saved.")
         if refs:
             node["receive"] = refs
         children.setdefault(parent, []).append(node)
@@ -58,12 +58,12 @@ def ordered_tree(items):
     for item in ordered:
         ordered.extend(children.get(item["id"], []))
     if len(ordered) != len(items):
-        raise ValueError("Check missing parents and cycles. Every checklist step must descend from the root.")
+        raise ValueError("Check missing parents and cycles. Every checklist step must descend from the root. No changes saved.")
     previous = {""}
     for node in walk(children):
         for ref in node.get("receive", []):
             if ref not in previous:
-                raise ValueError(f"Step {node['id']} cannot receive {ref!r}. Choose an earlier step in depth-first order.")
+                raise ValueError(f"Step {node['id']} cannot receive {ref!r}. Choose an earlier step in depth-first order. No changes saved.")
         previous.add(node["id"])
     return ordered
 
@@ -80,11 +80,11 @@ def compose(rows, item, key):
     tree = ordered_tree(item.get("tree", rows.get(key, {}).get("tree", [])))
     ids = item.get("include", [])
     if not isinstance(ids, list) or any(not isinstance(k, str) or k not in rows for k in ids):
-        raise ValueError("Use include with a list of existing checklist IDs.")
+        raise ValueError("Use include with a list of existing checklist IDs. No changes saved.")
     if ids and key and "tree" not in item:
-        raise ValueError("Supply tree when combining into an existing checklist. Use [] to rebuild from include.")
+        raise ValueError("Supply tree when combining into an existing checklist. Use [] to rebuild from include. No changes saved.")
     if len(set(ids)) != len(ids) or key in ids:
-        raise ValueError("Each included checklist must be distinct from the target and the other sources.")
+        raise ValueError("Each included checklist must be distinct from the target and the other sources. No changes saved.")
     for source in ids:
         entry = rows[source]
         tree.append(dict(id=source, parent="", step=entry["step"]))
@@ -99,7 +99,7 @@ def tool_names(names):
     if not isinstance(names, list) or any(
             not isinstance(name, str) or not re.fullmatch(rf"[A-Za-z0-9_-]{{1,{policy.command.name_chars}}}", name)
             for name in names):
-        raise ValueError("Supply tools as a list of exact tool names, without arguments.")
+        raise ValueError("Supply tools as a list of exact tool names, without arguments. No changes saved.")
     return list(dict.fromkeys(names))
 
 
@@ -133,9 +133,9 @@ def save(ctx, rows, item, ticket):
     overview = item.get("overview")
     key = item.get("checklist_id")
     if key is not None and (not isinstance(key, str) or key not in rows):
-        raise ValueError("Unknown checklist_id. Use list to read the current IDs.")
+        raise ValueError("Unknown checklist_id. Use list to read the current IDs. No changes saved.")
     if key is None and "revision" in item:
-        raise ValueError("Provide checklist_id with revision. Omit both to add a new entry.")
+        raise ValueError("Provide checklist_id with revision. Omit both to add a new entry. No changes saved.")
     issues = []
     if not path:
         issues.append('Missing top-level "path". Supply the label path as a nonempty array, including on revisions.')
@@ -150,7 +150,7 @@ def save(ctx, rows, item, ticket):
     except ValueError as exc:
         issues.append(str(exc))
     if issues:
-        raise ValueError(" ".join(issues))
+        raise ValueError(" ".join(issues) + " No changes saved.")
     previous = rows.get(key, {})
     links = tool_names(item.get("tools", previous.get("tools", [])))
     for source in item.get("include", []):
@@ -177,7 +177,7 @@ def save(ctx, rows, item, ticket):
                     and existing.get("tree", []) == tree and existing.get("overview") == overview
                     and existing.get("tools", []) == links):
                 return key
-            raise ValueError("Use checklist_id to revise the existing entry " + key)
+            raise ValueError("Use checklist_id to revise the existing entry " + key + ". No changes saved.")
     rows[key] = dict(previous, path=path, overview=overview, step=step, tree=tree,
                      ticket=previous.get("ticket", ticket))
     if links:
@@ -192,7 +192,7 @@ def save(ctx, rows, item, ticket):
 def snapshot(ctx):
     old = read(ctx, STORE)
     if not isinstance(old, dict) or not isinstance(old.get("checklists"), dict):
-        raise ValueError("Missing agent/todos/label-tree.yaml checklists. Restore the catalog before editing.")
+        raise ValueError("Missing agent/todos/label-tree.yaml checklists. Restore the catalog before editing. No changes saved.")
     rows = old["checklists"]
     return old, {key: {k: v for k, v in row.items() if k != "note"} for key, row in rows.items()}
 
@@ -201,7 +201,7 @@ def commit(ctx, old, rows):
     value = {k: v for k, v in (old or {}).items() if k not in ("initial", "questions")}
     result = call(ctx, "store.cas", module=MODULE, path=STORE, expected=old, value=dict(value, checklists=rows))
     if not result.get("ok"):
-        raise ValueError("The checklists changed or the write failed. Read them again before revising.")
+        raise ValueError("The checklists changed or the write failed. Read them again before revising. No changes saved.")
 
 
 def branch(rows, path):
@@ -236,21 +236,21 @@ def read_call(key, version, index):
 def read_step(ctx, rows, args):
     key, index = args.get("checklist_id"), args.get("step_index")
     if not isinstance(key, str) or key not in rows:
-        raise ValueError("Unknown checklist_id. Search current methods with means or list the checklist library.")
+        raise ValueError("Unknown checklist_id. Search current methods with means or list the checklist library. No step read.")
     row = rows[key]
     version = revision(ctx, row)
     if args.get("revision") != version:
-        raise ValueError("Missing or stale revision. Look up the current method and choose the step again. Step positions may have changed.")
+        raise ValueError("Missing or stale revision. Look up the current method and choose the step again. Step positions may have changed. No step read.")
     count = 1 + len(row.get("tree", []))
     if type(index) is not int or not 0 <= index < count:
-        raise ValueError(f"Use an integer step_index from 0 through {count - 1} for this revision.")
+        raise ValueError(f"Use an integer step_index from 0 through {count - 1} for this revision. No step read.")
     for position, (item, depth) in enumerate(steps(row)):
         if position == index:
             return dict(ok=True, checklist_id=key, revision=version, step_index=index, count=count,
                         step_id=item["id"], parent=item["parent"], depth=depth, text=item["step"],
                         receive=item.get("receive", []),
                         next=read_call(key, version, index + 1) if index + 1 < count else None)
-    raise ValueError("The requested step is missing from the stored tree.")
+    raise ValueError("The requested step is missing from the stored tree. No step read.")
 
 
 def open_branch(ctx, rows, path, key=None, version=None):
@@ -269,12 +269,12 @@ def open_branch(ctx, rows, path, key=None, version=None):
                                          index=index, label=repr(path[index]), parent=repr(parent)),
                     labels=branch(rows, parent)[0], checklists={}, trees=[])
     if version is not None and key is None:
-        raise ValueError("Supply a checklist_id with a method revision or omit revision to browse the path.")
+        raise ValueError("Supply a checklist_id with a method revision or omit revision to browse the path. Nothing changed.")
     if key is not None:
         if not isinstance(key, str) or key not in leaves:
-            raise ValueError("Unknown checklist_id at this path. Open the path without an ID to see its entries.")
+            raise ValueError("Unknown checklist_id at this path. Open the path without an ID to see its entries. Nothing changed.")
         if version is not None and version != revision(ctx, rows[key]):
-            raise ValueError("The method changed. Open its path without a revision to review the current text.")
+            raise ValueError("The method changed. Open its path without a revision to review the current text. Nothing changed.")
         leaves = {key: leaves[key]}
     lines = [" / ".join(path) or "Checklist library"]
     if key is None:
@@ -306,7 +306,7 @@ def operate(ctx, args, session=None):
         action = args.get("action")
         variants = ctx.tools.variants("checklist", "action")
         if not isinstance(action, str) or action not in variants:
-            raise ValueError("Choose a checklist action from " + ", ".join(variants) + ".")
+            raise ValueError("Choose a checklist action from " + ", ".join(variants) + ". No changes saved.")
         bound = session or {}
         supplied = {key for key, source in (("id", "ticket"), ("ticket", "ticket"),
                                              ("session", "id"), ("role", "role"))
@@ -318,7 +318,7 @@ def operate(ctx, args, session=None):
             hint = " Use save with checklist_id to revise an entry." if "checklist_id" in extra else ""
             if action == "save" and "note" in extra:
                 hint = " Supply one overview for the whole tree. Hive formats the Note."
-            raise ValueError(f"{action} does not accept {sorted(extra)}. Fields: {sorted(fields)}." + hint)
+            raise ValueError(f"{action} does not accept {sorted(extra)}. Fields: {sorted(fields)}." + hint + " No changes saved.")
         path = prefix(args.get("path", []))
         old, rows = snapshot(ctx)
         if action == "list":
@@ -349,7 +349,7 @@ def operate(ctx, args, session=None):
             check_library_text("destination", dest)
             keys = [k for k, v in rows.items() if v["path"][:len(path)] == path]
             if not keys or not path or not dest:
-                raise ValueError("Supply an existing branch and a nonempty destination prefix.")
+                raise ValueError("Supply an existing branch and a nonempty destination prefix. Nothing changed.")
             check_revision(args, branch_revision(ctx, rows, path))
             for key in keys:
                 rows[key] = dict(rows[key], path=dest + rows[key]["path"][len(path):])

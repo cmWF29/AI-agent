@@ -1,6 +1,6 @@
 tools:
   exec:
-    signature: d290747b96238a0e160c4fea3ea67efbfed22599c5fd70a50bebd19e8fa37dbb
+    signature: 1756d30057bb25925edb5994bf140da6cf0b5b685738b91894cc16216df72628
     labels:
     - exec
     path: []
@@ -19,8 +19,9 @@ tools:
     ticket: null
     author: teacher
   fetch_url:
-    signature: 3e13202419e18025e96e0993e5f455c167610d99cc95b997d962c75d38082ed6
-    labels: [fetch_url]
+    signature: 88e1b20ff08df2d867e11b62c5112935a71fb36f978c839faaec92a48da505fc
+    labels:
+    - fetch_url
     path: []
     paths:
     - - Open a web link or fetch the contents of an HTTP or HTTPS URL
@@ -31,7 +32,7 @@ tools:
     ticket: null
     author: teacher
   checklist:
-    signature: 74464b0a4376c7734648fd42fe882151922ad7fb6ba6918b85381009f5408ccd
+    signature: f12932cb527f9be36b0e846567169c8dd75beaa7983ffbbd565874e7458efd7a
     labels:
     - checklist
     path: []
@@ -64,7 +65,7 @@ tools:
     - - Check the running model and token budget · Inspect further candidates from an earlier search
     author: teacher
     ticket: null
-    signature: ede04211755168fa614deab6513f1965422d83b67c8399efae3251936105fc6d
+    signature: a3dd75ce75714f18c41d39fcdf48231cbf789d5a6b15a1a0613469527bead7e7
   project_tool:
     labels: []
     path: []
@@ -85,7 +86,7 @@ tools:
     - - List custom commands available in this project
     author: teacher
     ticket: null
-    signature: ad22a73748ad2305fc858739c65698c49cd2d51e21ec6c7c08ab62bcf3faf145
+    signature: c325ee23a3e265f9c845839a9d9e53cc52ba7bcff6337a6715d6d88e8b222672
   ticket_close:
     labels: []
     path: []
@@ -102,7 +103,7 @@ tools:
     - - Mark the ticket finished after acceptance · End this entire ticket with a final verdict
     author: teacher
     ticket: null
-    signature: 17a3462739a8fb51a0f0c9881bef4d592eec697e7804e5d4e78e6296e15b66e8
+    signature: de3529cf18ab2c9844105a686830707e70bbd458b27d952236933602054d6836
   ticket_note:
     labels: []
     path: []
@@ -120,7 +121,7 @@ tools:
     - - Leave a progress comment on the work order · Append a message to the ticket log
     author: teacher
     ticket: null
-    signature: 91122d1087bb0f6f147637e45978aa6a8e8357b0d3460ae26d37a9b2c62b509f
+    signature: f04fcd335c6ac2eefbef93a7c68b9f24da4ba16acedb46d33e05ef53e8175f6e
   ticket_read_doc:
     labels: []
     path: []
@@ -140,7 +141,7 @@ tools:
     - - What does the supplied reference document on my ticket say
     author: teacher
     ticket: null
-    signature: 2420218064ecf5fc77229381dacdf70f4722ff2d621e5477e7d5e24a3608f070
+    signature: 28ed82d92799583f26d21b14399ee9084c83c6bc4aeff9d849a8850042ce3be2
   tool_labels:
     labels: []
     path: []
@@ -157,9 +158,9 @@ tools:
     - - Update search routes for a callable capability
     author: teacher
     ticket: null
-    signature: 9b3ebead3e9a2708aa2c2b50889b4d8881e13cb9a47162e41bf0afe63a7764a6
+    signature: 9682759f5453fc7573b2b42a82f10b0b96990efcce72289cd95b4e974c3e7861
   publish:
-    signature: f9309256505973b5a3d69458962196a4cc1bcdefa22c410c0827e0bb7b7f2103
+    signature: 5bc0eb22a1b667bee79be19bab2af2480a7161b341535b28fd1a30ddfc4c92f6
     labels: []
     path: []
     paths:
@@ -184,7 +185,7 @@ tools:
     ticket: null
     author: teacher
   memory:
-    signature: 83f4f758970381466211d56ccd57dab48fd992bc7784eeee73568e9521a230b4
+    signature: 7c2e6ffb4af77f19ab6500dbbbc1eb9624d1a170fba156070c31dc65ddd93016
     labels: []
     path: []
     paths:
@@ -201,7 +202,7 @@ tools:
     ticket: null
     author: teacher
   done:
-    signature: 034c101a9b0e68c8c1a7a4cb6c6e4d6eb3d18681fe7f193e495e2d7c1839c092
+    signature: ab85194091ba016c0a1e6e8b25909224bc8a344f0091066a585d97b008a33b3d
     labels: []
     path: []
     paths:
@@ -209,7 +210,7 @@ tools:
     ticket: null
     author: teacher
   todo:
-    signature: c4dc064c5d2319df113878d6ba5396875dba3ea2e0233000e60981ca0085b150
+    signature: a27c9942f20e37b23c73f04cfb1451268be01308408c922083ef903ffd067dd7
     labels: []
     path: []
     paths:
@@ -217,7 +218,7 @@ tools:
     ticket: null
     author: teacher
   means:
-    signature: 0b33b45edaddfe0e0194f6110f7420be09f93c5fc078f604bc190ffb3c59f79b
+    signature: 35884ae6647c4b9398338d4bf769f0b49c865ce9d030a450aa80bad5d272884f
     labels: []
     path: []
     paths:

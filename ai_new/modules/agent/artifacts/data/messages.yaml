@@ -1,14 +1,13 @@
-missing_scope_project: Supply project for the project layer.
-missing_project: Cannot resolve the project for ticket {ticket}. Supply a recorded ticket ID or choose the
-  project or public layer.
-missing_scope_ticket: Supply a ticket ID for the ticket layer.
-bad_layer: 'Unknown artifact layer: {layer}'
-bad_path: Invalid path.
-path_escape: Path outside the allowed directory.
-bad_doc_kind: 'Unknown document type: {kind}'
-bad_source: 'Unknown source: {source}'
-ticket_identity_missing: Ticket writes require a ticket ID. Attach the session to a ticket or supply ticket.
-ticket_project_unresolved: No owning project found for ticket {ticket!r}. No write occurred. Use a recorded
-  ticket ID or omit ticket in a bound session. For a project deliverable use layer=project and the project
-  ID.
+missing_scope_project: Supply project for the project layer. No artifact operation ran.
+missing_project: Cannot resolve the project for ticket {ticket}. Supply a recorded ticket ID or choose the project or public
+  layer. No artifact operation ran.
+missing_scope_ticket: Supply a ticket ID for the ticket layer. No artifact operation ran.
+bad_layer: 'Unknown artifact layer: {layer}. No artifact operation ran.'
+bad_path: The artifact path is invalid. No artifact operation ran.
+path_escape: Path outside the allowed directory. No artifact operation ran.
+bad_doc_kind: 'Unknown document type: {kind}. No artifact operation ran.'
+bad_source: 'Unknown source: {source}. No artifact operation ran.'
+ticket_identity_missing: Ticket writes require a ticket ID. Attach the session to a ticket or supply ticket. No write occurred.
+ticket_project_unresolved: No owning project was found for ticket {ticket!r}. No write occurred. Use a recorded ticket ID
+  or omit ticket in a bound session. For a project deliverable, use layer=project and the project ID.
 project_identity_missing: No write occurred. Set project to the project ID for layer=project.

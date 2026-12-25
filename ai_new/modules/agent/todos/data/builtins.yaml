@@ -1,15 +1,15 @@
 context:
   returns:
     cursor: offset
-    summary: "Source offsets count characters. Ranks refer to a saved search."
-    status: "Usage refers to the last model call."
-    list: "Use an items[].source unchanged with action=read."
-    more: "Repeat the same action with offset=next_offset. For read, keep the same source."
-    next: "next reads another rank of this search."
+    summary: Source offsets count characters. Ranks refer to a saved search.
+    status: Usage reports the last model call, not the total for this Todo.
+    list: Use an items[].source unchanged with action=read.
+    more: Repeat the same action with offset=next_offset. For read, keep the same source.
+    next: next reads another rank from this saved search.
   result_reader: context
-  desc: Status reports the running model name, context capacity in tokens and last call usage. List saved inputs
-    and tool observations. Read one source by character range. Match reads one rank from a saved search without
-    running it again. Use the returned next call or specify a rank from 1 through ranked.
+  desc: Inspect the model context and saved sources. status reports the running model, context capacity and last call usage.
+    list shows saved inputs and tool observations. read opens one source by character range. match reads one rank from a saved
+    search without rerunning it.
   params:
   - name: action
     type: string
@@ -32,11 +32,12 @@ context:
         - limit
   - name: source
     type: string
-    desc: For read, result/<receipt ID> identifies the recorded tool result. Other sources appear in list. For match, use the search source.
+    desc: For read, result/<receipt ID> identifies a recorded tool result; other sources appear in list. For match, use the
+      saved search source.
   - name: rank
     minimum: 1
     type: integer
-    desc: One-based rank in a search source.
+    desc: One-based rank in a saved search.
   - name: offset
     minimum: 0
     type: integer
@@ -47,13 +48,13 @@ context:
     desc: Characters to return, or number of list entries.
 tool_labels:
   returns:
-    summary: "Routes belong to a tool signature. Evaluation records a judgment only."
-    conflict: "show returns the current revision."
-  desc: Built-in routes are shared across projects. Command routes and reviews belong to this project.
-    Use English for stored labels. Show returns signatures and routes. Pending includes stale routes. Save replaces
-    routes. Use revision from show for edits or removal. Find matches an exact name, label or path on active
-    routes. Inspect a search by number. Evaluate explicitly shares its query, candidate and assessment within
-    the project. Reviews lists those judgments. Revise appends a correction. No target tool runs.
+    summary: Routes belong to a tool signature. evaluate records a judgment only; it does not change rankings.
+    conflict: show returns the current revision. Use it for the next edit.
+  desc: Manage reusable tool routes, saved labels and project-level ranking reviews. Use English for stored labels. show returns
+    the current definition and revision; pending lists unmerged routes; save replaces routes. Use revision from show for edits
+    or removal. find searches exact names, labels and paths on active routes. inspect reads a saved search by number; evaluate
+    records your judgment for a candidate; reviews lists those records; revise appends a correction. No action here runs the
+    target tool.
   params:
   - name: action
     type: string
@@ -104,16 +105,16 @@ tool_labels:
         - revision
   - name: search
     type: integer
-    desc: Numeric search ID shown beside the suggestions or in a lookup receipt.
+    desc: Saved search ID shown beside suggestions or in a lookup receipt.
   - name: full
     type: boolean
-    desc: Inspect includes recorded descriptions, routes and diagnostics. Show includes the full tool definition.
+    desc: For show, include the full tool definition. For inspect, include recorded descriptions, routes and diagnostics.
   - name: candidate
     type: string
     desc: Exact candidate from that search or a filter for reviews.
   - name: assessment
     type: string
-    desc: Your judgment and its basis. No automatic change to rankings.
+    desc: Your judgment of the candidate and the reason for it. It does not change rankings automatically.
   - name: review
     type: string
     desc: Project review ID for history or correction.
@@ -135,29 +136,31 @@ tool_labels:
     type: list
     items:
       type: string
-    desc: Prefix to open, or one label path to save.
+    desc: For open, a prefix to browse the label tree. For save, one label path as an array of strings.
   - name: paths
     type: list
     items:
       type: array
       items:
         type: string
-    desc: Independent label paths. Open a path to browse the tool index.
+    desc: Independent label paths, each an array of strings. Use open with a path to browse the tool index.
   - name: query
     type: string
     desc: Intent to recall for find.
 checklist:
   returns:
-    summary: "This receipt concerns the method library only. No steps ran."
-    run: "All steps returned. Step replies are model reports. Tool receipts show what ran and what each call returned."
-    save: "This receipt concerns the method library only. A save reports the change, method ID and revision. No callable tool was registered. No steps ran and no file was created or delivered."
-    open: "Reading a method executes no steps. {X} stands for the chosen subject."
-    read: "This is the last step. {X} stands for the chosen subject."
-    next: "next reads the next step. {X} stands for the chosen subject."
-    conflict: "Open the current entry for its revision."
+    summary: This receipt concerns the method library only. No steps ran.
+    run: All steps returned. Step replies are model claims; tool receipts show what actually ran and returned.
+    save: No callable tool was registered, no steps ran, and no file was created or delivered. A save reports the change,
+      method ID and revision.
+    open: Reading a method executes no steps. {X} stands for the chosen subject.
+    read: This is the last step. {X} stands for the chosen subject.
+    next: next reads the next step. {X} stands for the chosen subject.
+    conflict: Open the current entry to get its revision before editing.
   result_reader: checklist
-  desc: Run a method with input. Each step runs as a Todo and returns here in order.
-    Open only inspects. Save a method in English with path, overview and step. Omit ID and revision to create, supply both to edit.
+  desc: Run a saved method with input. Each step runs as a Todo in its own context and returns here in order. open only inspects;
+    read returns one step; list browses saved methods. save stores an English method with path, overview and step; omit ID
+    and revision to create one, or supply both to edit. move and remove edit the method library.
   params:
   - name: action
     type: string
@@ -165,8 +168,11 @@ checklist:
     variants:
       list: {}
       run:
-        required: [checklist_id, input]
-        optional: [revision]
+        required:
+        - checklist_id
+        - input
+        optional:
+        - revision
       open:
         optional:
         - path
@@ -201,20 +207,42 @@ checklist:
     type: list
     items:
       type: string
-    desc: Ordered topic labels from broad to specific. Each array element is one category. This is not a filesystem path or a method ID.
+    desc: Ordered topic labels from broad to specific. Each array element is one category. This is not a filesystem path or
+      a method ID.
   - name: checklist_id
     type: string
     desc: Exact ID from list or search. For open or run, use either this ID or a visible Note index.
   - name: input
     type: object
-    fields: [goal, context, constraints, expected_output]
+    fields:
+    - goal
+    - context
+    - constraints
+    - expected_output
     additionalProperties: false
     properties:
-      goal: {type: string, minLength: 1, pattern: '\S', description: 'The outcome assigned to this Todo.'}
-      context: {type: string, minLength: 1, pattern: '\S', description: 'Background and source references for the recipient.'}
-      constraints: {type: string, minLength: 1, pattern: '\S', description: 'Limits that apply to this assignment. If none, write "none".'}
-      expected_output: {type: string, minLength: 1, pattern: '\S', description: 'What the recipient should return to you.'}
-    desc: For run only. Every step receives this common Todo assignment, its own instruction and selected earlier outputs. Include the context it needs.
+      goal:
+        type: string
+        minLength: 1
+        pattern: \S
+        description: The outcome assigned to this Todo.
+      context:
+        type: string
+        minLength: 1
+        pattern: \S
+        description: Background and source references for the recipient.
+      constraints:
+        type: string
+        minLength: 1
+        pattern: \S
+        description: Limits that apply to this assignment. If none, write "none".
+      expected_output:
+        type: string
+        minLength: 1
+        pattern: \S
+        description: What the recipient should return to you.
+    desc: For run only. Every step receives this common Todo assignment, its own instruction and selected earlier outputs.
+      Include the context it needs.
   - name: step_index
     type: integer
     minimum: 0
@@ -229,8 +257,9 @@ checklist:
     desc: New prefix for move.
   - name: overview
     type: string
-    pattern: '^[^\r\n]+$'
-    desc: One line for future decisions describing only when the Checklist applies. Put all actions, examples, questions and techniques in step or tree.
+    pattern: ^[^\r\n]+$
+    desc: One line for future decisions describing only when the Checklist applies. Put all actions, examples, questions and
+      techniques in step or tree.
   - name: step
     type: string
     desc: First executable step. Store each additional step separately in tree. Keep the current deliverable out of the library.
@@ -238,8 +267,9 @@ checklist:
     type: list
     items:
       type: string
-      pattern: '^[A-Za-z0-9_-]{1,{command.name_chars}}$'
-    desc: Exact names. This Note offers eligible tools. Their new receipts surface this Note. Links never run calls. Omit to retain, [] to clear. Includes inherit links.
+      pattern: ^[A-Za-z0-9_-]{1,{command.name_chars}}$
+    desc: Exact names. This Note offers eligible tools. Their new receipts surface this Note. Links never run calls. Omit
+      to retain, [] to clear. Includes inherit links.
   - name: tree
     type: list
     items:
@@ -254,11 +284,12 @@ checklist:
           type: string
         receive:
           type: array
-          items: {type: string}
+          items:
+            type: string
         step:
           type: string
-    desc: Ordered steps with id, step and optional parent ID. Run visits parents before children, depth first.
-      Optional receive lists earlier step IDs (empty string for root) whose outputs this step needs. Omit tree to retain, [] to clear.
+    desc: Ordered steps with id, step and optional parent ID. Run visits parents before children, depth first. Optional receive
+      lists earlier step IDs (empty string for root) whose outputs this step needs. Omit tree to retain, [] to clear.
   - name: include
     type: list
     items:

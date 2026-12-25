@@ -1,18 +1,21 @@
 exec:
   process: true
   returns:
-    summary: "code is the process exit status. out and err are stdout and stderr. stdout is captured, not saved to a file."
-    truncated: "Process output was cut before archiving. dropped_chars counts lost text per stream."
-    host: "The command did not start. Check the path. Omit cwd for the project workspace."
-    interrupted: "The process was interrupted. Partial effects are possible."
-  desc: Run a program or script in the workspace. Installed clients can access the web if the host permits it. Returns exit status, stdout and stderr.
+    summary: code is the process exit status. out and err are stdout and stderr. stdout is captured, not saved to a file.
+    truncated: Process output was cut before archiving. dropped_chars counts removed characters per stream.
+    host: The command did not start. Check the executable path, or omit cwd to use the project workspace.
+    interrupted: The process was interrupted. Partial effects are possible; inspect the workspace before retrying.
+  desc: Run one program directly in the workspace; shell operators are not parsed. Installed clients may access the web if
+    the host permits. Returns exit status, stdout and stderr.
   params:
   - name: argv
     minItems: 1
     type: list
     items:
       type: string
-    desc: 'One program per call. Executable first, then one string per argument. For a public URL with curl, use ["curl","-fsSL","--","<URL>"] with the actual URL. Separate >, | and && arguments are literal. For pipelines, run a script through an installed shell.'
+    desc: 'One program per call: executable first, then one argument string per item. Shell syntax is not parsed, so arguments
+      such as >, | and && are passed literally. For pipelines, run an installed shell with -c or use a script. To fetch a
+      public URL, use fetch_url or ["curl","-fsSL","--","<URL>"].'
     required: true
   - name: cwd
     type: string
@@ -28,7 +31,8 @@ exec:
     required: false
 fetch_url:
   process: true
-  desc: Fetch one web page or document from an HTTP or HTTPS link using curl on this host. Returns the response body as text.
+  desc: Fetch one HTTP or HTTPS page or document with curl on this host. Returns the response body as text, not a rendered
+    browser page.
   params:
   - name: url
     type: string
@@ -36,21 +40,26 @@ fetch_url:
     minLength: 1
     desc: One complete URL including the scheme and any query string.
   returns:
-    summary: "out is the remote response body, not rendered browser content. code is curl's exit status. err reports connection and HTTP failures."
-    truncated: "The response was truncated before archiving. dropped_chars counts missing characters."
-    host: "The fetch did not start. Check the workspace and curl availability on this host."
-    interrupted: "The transfer was interrupted. The body may be incomplete."
+    summary: out is the remote response body, not rendered browser content. code is curl's exit status; err reports connection
+      and HTTP failures.
+    truncated: The response was truncated before archiving. dropped_chars counts missing characters.
+    host: The fetch did not start. Check workspace and curl availability on this host.
+    interrupted: The transfer was interrupted. The body may be incomplete.
 project_tool:
   returns:
-    summary: "Save registers a Hive tool, not a system executable. Show returns fixed arguments, revision and recorded codes. Neither operation runs the tool."
-    conflict: "No definition changed."
-    save: "The receipt identifies a stored Hive tool. Its name is callable directly when offered. It is not an executable installed for exec."
-  desc: List or inspect available saved commands. Save or remove an executable binding in one project or across this host. Save registers a callable tool without running it. Label edits use tool_labels.
+    summary: Save registers a Hive tool, not a system executable. Show returns fixed arguments, revision and recorded codes.
+      Neither operation runs the tool.
+    conflict: No definition changed. Reload with show and use the current revision.
+    save: The receipt identifies a stored Hive tool. Its name is callable directly when offered; it is not an executable installed
+      for exec.
+  desc: List, inspect, save or remove saved Hive commands. A saved command is a callable Hive tool backed by an executable
+    binding, not an installed system executable. Save registers it without running it; show returns its definition, revision
+    and recorded codes. Label edits use tool_labels.
   params:
   - name: action
     type: string
     required: true
-    desc: Choose list, show, save or remove. Check the current definition before replacing it.
+    desc: Choose list, show, save or remove. Before replacing a definition, inspect its current revision.
     variants:
       list: {}
       show:
@@ -73,14 +82,18 @@ project_tool:
         - scope
   - name: scope
     type: string
-    enum: [project, shared]
-    desc: Save or remove in this project by default. Use shared for all projects on this host. Shared definitions have project="*". Each invocation uses the caller's workspace.
+    enum:
+    - project
+    - shared
+    desc: Save or remove in this project by default. Use shared for all projects on this host. Shared definitions have project="*"
+      and each invocation uses the caller workspace.
   - name: workspace_files
     type: boolean
-    desc: Set when the command creates workspace files and reports their relative paths. Successful calls offer publish for optional delivery to Ticket Files.
+    desc: Set true when the command creates workspace files and reports their relative paths. Successful calls then offer
+      publish to deliver a file to Ticket Files.
   - name: name
     type: string
-    pattern: '^[A-Za-z0-9_-]{1,{command.name_chars}}$'
+    pattern: ^[A-Za-z0-9_-]{1,{command.name_chars}}$
     desc: 1-{command.name_chars} ASCII letters, digits, hyphens or underscores. Choose an unused name for a new command.
   - name: description
     type: string
@@ -90,7 +103,8 @@ project_tool:
     minItems: 1
     items:
       type: string
-    desc: "Fixed command prefix as for exec: [executable, ...fixed arguments]. Use an actual program available on this host. Each later call appends its own argv. Exclude example inputs."
+    desc: 'Fixed command prefix as for exec: [executable, ...fixed arguments]. Use a program available on this host. Each
+      later call appends its own argv; do not include example inputs.'
   - name: revision
     type: string
-    desc: Current revision from show to replace or remove a definition.
+    desc: Current revision from show, required to replace or remove a definition.

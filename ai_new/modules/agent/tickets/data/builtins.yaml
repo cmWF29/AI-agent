@@ -1,9 +1,9 @@
 ticket_close:
   returns:
-    summary: "A successful close ends the entire ticket."
-  desc: Close this ticket permanently after satisfying its required operations and checking acceptance criteria. The verdict ends the entire ticket,
-    including nested work. No further turn follows a successful close. Use Done with input to return an answer
-    and leave the ticket open.
+    summary: A successful close ends the entire ticket.
+  desc: Close this ticket permanently after its required operations are complete and acceptance criteria are checked. A successful
+    close ends the entire ticket, including nested work; no further turn follows. To return an answer and keep the ticket
+    open, use done instead.
   params:
   - name: summary
     type: string
@@ -11,33 +11,44 @@ ticket_close:
     required: false
   - name: verdict
     type: string
-    desc: accepted or rejected. Both close the ticket without automatic reopening.
+    desc: accepted or rejected. Both permanently close the ticket; it does not reopen automatically.
     required: true
   demand: ticket-close
 ticket_read_doc:
   returns:
     cursor: offset
-    summary: "List returns relative paths and byte sizes. Read returns the selected text and encoding."
-    list: "items contains paths in Ticket Files matching this listing. total is the number of matches."
-    unmatched: "No literal occurrence from this offset to the end of this file."
-    matched: "offset identifies the match. Keep keyword and use next_match_offset for another occurrence. Omit keyword and use next_offset to continue reading."
-    read: "text contains the requested page. For binary encoding, concatenate the base64 pages before decoding. Offsets count characters. Reuse path for the same file."
-    missing: "No file at this path in Ticket Files. No content was read."
-    more: "Repeat the same action with offset=next_offset. Keep the path for read or the filter for list. Pass a listed path to action=read to open it."
-    truncated: "Only part of the ticket document was returned."
+    summary: list returns relative paths and byte sizes. read returns the selected text and encoding.
+    list: items contains paths in Ticket Files matching this listing; total is the number of matches.
+    unmatched: No literal occurrence from this offset to the end of this file.
+    matched: offset identifies the match. Keep keyword and use next_match_offset for another occurrence, or omit keyword and
+      use next_offset to continue reading.
+    read: text contains the requested page. For binary content, concatenate base64 pages before decoding. Offsets count characters.
+      Reuse path for the same file.
+    missing: No file exists at this path in Ticket Files. No content was read.
+    more: Repeat the same action with offset=next_offset. For read, keep the path; for list, keep the pattern. Pass a listed
+      path to action=read to open it.
+    truncated: Only part of the Ticket File was returned.
   result_reader: ticket_read_doc
-  desc: List Ticket Files, read a page or find literal text by exact file path. Workspace files are separate.
+  desc: List Ticket Files, read a page, or find literal text by exact relative path. Workspace files are separate from Ticket
+    Files.
   params:
   - name: action
     type: string
     required: true
-    desc: List returns names and sizes without opening files. Read opens one file.
+    desc: list returns names and sizes without opening files. read opens one file.
     variants:
       list:
-        optional: [pattern, offset, limit]
+        optional:
+        - pattern
+        - offset
+        - limit
       read:
-        required: [path]
-        optional: [offset, limit, keyword]
+        required:
+        - path
+        optional:
+        - offset
+        - limit
+        - keyword
   - name: keyword
     type: string
     minLength: 1
@@ -52,19 +63,19 @@ ticket_read_doc:
   - name: offset
     type: integer
     minimum: 0
-    desc: Zero-based start in files for list or characters for read.
+    desc: Zero-based start in files for list, or characters for read.
   - name: limit
     type: integer
     minimum: 1
-    desc: Maximum files for list or characters for read. Omit for a window-sized page. Continue with next_offset.
+    desc: Maximum files for list or characters for read. Omit for a window-sized page; continue with next_offset.
   demand:
     list: ticket-files
     read: ticket-file
 ticket_note:
   returns:
-    summary: "note and history_count describe the appended history entry."
-  desc: Append one note to this open ticket's history. Deliverables stay unchanged. Check ok, ticket, note and
-    history_count. On failure verify this ticket's state before retrying.
+    summary: note and history_count describe the appended history entry.
+  desc: Append one note to this open ticket's history. Deliverables stay unchanged. Record each conclusion once. Check ok,
+    ticket, note and history_count in the receipt; on failure, verify this ticket's state before retrying.
   params:
   - name: text
     type: string

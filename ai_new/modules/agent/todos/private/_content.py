@@ -237,7 +237,7 @@ def material(turn, parts, records, limit, receipt_chars):
     plain_reply = action.startswith("Decision: ") and "\nReceipts: " not in action
     lines = ["[Request — context only]", request or "(none)"]
     if action:
-        label = "[Final reply to the user — a delivered answer]" if plain_reply else "[Actions, receipts and results — the only evidence of outcome]"
+        label = "[Model reply — a claim, with no tool receipt in this step]" if plain_reply else "[Actions, receipts and results — the only evidence of outcome]"
         lines.extend([label, _unfooter(action, "Decision: ") if plain_reply else action])
     mapping = (turn.get("input_map") or {}).get("message_parts") or {}
     results = []

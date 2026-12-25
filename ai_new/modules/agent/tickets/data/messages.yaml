@@ -1,19 +1,19 @@
 close_accepted: Accepted
-close_verdict_required: Set verdict to accepted or rejected in the structured request. A conclusion in the
-  message alone cannot close the ticket.
+close_verdict_required: Set verdict to accepted or rejected in the structured request. A conclusion in the message alone does
+  not close the ticket; the ticket remains open.
 close_rejected: Closed as rejected
-missing_project: Supply the project for this ticket.
+missing_project: Supply the project for this ticket. No ticket was created.
 default_title: Untitled request
 missing: Ticket not found. Check the ID {id}.
 pm_started: Ticket session started
-ticket_conflict: Ticket {id} already exists. No overwrite occurred.
-ticket_closed: Closed ticket. Read only.
-project_archived: Archived project. Read only.
-bad_type: Expected a string for {field}.
-bad_too_long: '{field} exceeds the limit of {max}.'
-bad_project_type: Expected a string for project.
-bad_meta: Expected an object for meta.
-bad_text_type: Expected a string for text.
+ticket_conflict: Ticket {id} already exists. Nothing was overwritten.
+ticket_closed: Closed ticket. Read only; no change was made.
+project_archived: Archived project. Read only; no change was made.
+bad_type: Expected a string for {field}. No change was made.
+bad_too_long: '{field} exceeds the limit of {max}. No change was made.'
+bad_project_type: Expected a string for project. No change was made.
+bad_meta: Expected an object for meta. No change was made.
+bad_text_type: Expected a string for text. No note was written.
 bad_text_long: The note exceeds {limit} characters. No note was written.
 frozen: Automatic work paused. Unfreeze or send a direct message to continue.
 unfrozen: Automatic work may resume.

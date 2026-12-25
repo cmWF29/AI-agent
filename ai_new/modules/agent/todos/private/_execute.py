@@ -534,7 +534,7 @@ async def search(ctx, frame, session, args, invocation):
             if hits:
                 names = ", ".join(hit["id"] for hit in hits)
                 raise graph.Gap(contract.text("search", "label", names=names))
-            raise graph.Gap(contract.text("search", "unknown") + target + contract.text("search", "manual"))
+            raise graph.Gap(contract.text("search", "unknown", target=target))
         return recall.manual(spec, parts[1] if len(parts) == 2 else None)
     if collection == "tools" and target == "*":
         return recall.catalog_summary(ctx, session)
@@ -579,8 +579,7 @@ async def invoke(ctx, rec, frame, session, item, invocation):
     if name not in session["catalog"]:
         raise graph.Gap(contract.text("invoke", "unavailable", item_name=name))
     if name not in session.get("offered", frame["available"]):
-        raise graph.Gap(contract.text("invoke", "outside", item_name=name, item_name1=name)
-                        + contract.text("manual", "example"))
+        raise graph.Gap(contract.text("invoke", "outside", item_name=name))
     if name == "ticket_read_doc" and args.get("action") == "read" and "limit" not in args:
         capacity = window.model_config(ctx, session).get("context_length")
         if capacity:
@@ -1143,7 +1142,7 @@ async def _drive(ctx, payload, before, policy, writer):
         else:
             meta["recovery"] = active["error"]
     if rec.get("pending_tool"):
-        meta["recovery"] = "Unconfirmed execution " + rec["pending_tool"] + contract.text("drive", "uncertain")
+        meta["recovery"] = "Unconfirmed execution. " + contract.text("drive", "uncertain", name=rec["pending_tool"])
     if meta.get("recovery"):
         redirect(rec)
     meta.pop("blocked", None)
