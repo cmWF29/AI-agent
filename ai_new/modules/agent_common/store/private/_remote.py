@@ -368,6 +368,8 @@ def _claim_prune(now):
 def server_call(ctx, route, payload):
     """Execute one storage RPC against the server's real shared data root."""
     payload = payload or {}
+    if route.startswith("store."):
+        return _local_route(route, ctx, payload)
     if route == "cluster.store.journal.first_revision":
         log = _journal(ctx, payload["module"], payload["uid"], payload["revision"])
         return log.first_revision(payload["bucket"], payload["key"])

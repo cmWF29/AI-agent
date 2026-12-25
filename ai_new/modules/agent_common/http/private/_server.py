@@ -149,7 +149,7 @@ def _make_handler(ctx):
                 if body is None:
                     return
                 route = body.get("route")
-                if not isinstance(route, str) or not route.startswith("cluster.store."):
+                if not isinstance(route, str) or not (route.startswith("store.") or route.startswith("cluster.store.")):
                     raise ctx.ApiError("Unknown node RPC route.", code="no_route", status=404)
                 from ...store.private import _remote
                 try:
