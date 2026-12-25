@@ -355,11 +355,16 @@ class Branch:
             reset_preparation(rec, self.first)
             inventory = {k: self.first[k] for k in ("file_count", "file_error", "file_listing") if k in self.first}
             number = self.first["practice_id"]
-            _frames.transition(frame, "resume_request", practice=number)
+            event = frame["events"][-1]
+            if (frame["state"] != "waiting_model" or event["event"] != "request"
+                    or event["practice"] != number or event["state"] != "preparing"):
+                raise ValueError("Checkpoint does not own this pending request.")
+            frame["state"] = frame["events"].pop()["state"]
             rec["meta"]["practice_seq"] = number - 1
             self.first = self.request = None
         if self.first:
             turn, request = self.first, self.request
+            session = await _execute.environment(ctx, rec, self.policy, turn["practice_id"])
             self.first = self.request = None
             tools = request.get("tools") or _schema.correction_tools(request["response_format"]["json_schema"]["schema"])
         else:
@@ -410,12 +415,15 @@ class Branch:
             row["rebuilt"] = True
         if "memory_lookup" in turn:
             row["memory_lookup"] = turn["memory_lookup"]
-        if turn.get("note_matches"):
+        candidates = list(turn.get("note_matches", []))
+        if "index" in turn.get("window_note", {}):
+            candidates.append(turn["window_note"])
+        if candidates:
             visible = _context.visible_notes(turn)
             row["notes"] = [dict(id=m["id"], revision=m["revision"], source=m["source"],
                                  **{k: m[k] for k in ("tools", "unavailable_tools", "via_tools") if k in m},
                                  shown=m in visible)
-                            for m in turn["note_matches"]]
+                            for m in candidates]
         if self.layout:
             row["layout"] = self.layout if applied else "unchanged"
             if reason:
@@ -423,7 +431,9 @@ class Branch:
         if self.note and not any(self.note in m["content"] for m in inputs["messages"] if m["role"] == "system"):
             row["note_omitted"] = True
         try:
-            _execute.interpret(ctx, rec, turn, {k: v for k, v in result.items() if k != "wire"}, tools)
+            _execute.interpret(ctx, rec, turn, {k: v for k, v in result.items() if k != "wire"}, tools, session)
+            if turn.get("reused_contracts"):
+                row["reused_contracts"] = turn["reused_contracts"]
         except _graph.Gap as exc:
             return dict(row, state="blocked", diagnostic=str(exc))
         rec["practices"].append(rec.pop("in_flight"))

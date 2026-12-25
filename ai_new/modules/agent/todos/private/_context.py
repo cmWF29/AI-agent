@@ -113,6 +113,11 @@ def passage_source(turn, row):
 def _passage_source(turn, row):
     if row["view"] == "output":
         source = dict(origin="model_output")
+        for receipt in turn.get("observations", {}).values():
+            index = receipt.get("submission_index")
+            if index is not None and row["part"].startswith(f"assistant.0.call.{index}."):
+                source.update(receipt_source(receipt), origin="model_output")
+                break
         if turn.get("status") == "rejected" and turn.get("error"):
             source["rejection"] = (contract.text("rejection", "parse_failure")
                                    if turn.get("provider_error") == "ollama_tool_parse" else turn["error"])
@@ -363,7 +368,7 @@ def _archive_note(ctx, focus, turn):
             audit.update(overview=checklists.situation(row["overview"]), method="window", source="window",
                          step_count=1 + len(row.get("tree", [])))
             audit["index"] = 1 + max((m.get("index", 0) for m in turn.get("note_matches", [])), default=0)
-            return guidance + "\n" + compact_notes([audit])
+            return guidance
         audit["state"] = "no_match"
     except Exception as exc:
         audit.update(state="failed", error=str(exc))
@@ -372,6 +377,10 @@ def _archive_note(ctx, focus, turn):
 
 def _notice(focus, part):
     args = dict(number=focus["first"], view="input")
+    if part["kind"] == "input":
+        args["number"] = focus.get("assignment_number", focus["first"])
+        values = contract.codec().dumps(args, separators=(",", ":"))
+        return "\n\n" + contract.text("recall", "assignment_source", args=values)
     if part["kind"] == "result":
         slot = part["slot"]
         args["result"] = slot + 1
@@ -442,10 +451,62 @@ def _group_outputs(focus):
     return False
 
 
+def assignment_excerpt(text, part):
+    """Project the same literal ranges into the prompt and retrieval without parsing goals."""
+    edge = policy.context.assignment_edge_chars
+    fields = part.get("authored") or [dict(field="input", start=0, length=len(text))]
+    chunks, spans = [], []
+    cursor = position = 0
+
+    def append(value):
+        nonlocal position
+        chunks.append(value)
+        position += len(value)
+
+    for field in fields:
+        start = field["start"]
+        end = start + field["length"]
+        append(text[cursor:start])
+        left, right = start, end
+        if not part.get("authored"):
+            left = len(text) - len(text.lstrip())
+            right = len(text.rstrip())
+            if left >= right:
+                return "", []
+        head, tail = min(left + edge, right), max(left, right - edge)
+        if not part.get("authored"):
+            head = left + len(text[left:head].split("\n", 1)[0])
+            tail = right - len(text[tail:right].rsplit("\n", 1)[-1])
+        ranges = [(left, right)] if head >= tail else [(left, head), (tail, right)]
+        cursor = start
+        for a, b in ranges:
+            if a > cursor:
+                append("\n" + contract.text("recall", "assignment_gap", start=cursor, length=a-cursor) + "\n")
+            spans.append(dict(field=field["field"], start=position, length=b-a, source_start=a))
+            append(text[a:b])
+            cursor = b
+        if cursor < end:
+            append("\n" + contract.text("recall", "assignment_gap", start=cursor, length=end-cursor))
+        cursor = end
+    append(text[cursor:])
+    return "".join(chunks), spans
+
+
 def _replace(focus, first, end, source):
     text, parts = focus["text"], focus["parts"]
     size = sum(p["length"] for p in parts[first:end])
     notice = _notice(focus, source)
+    if source["kind"] == "input":
+        if source.get("excerpt"):
+            return False
+        excerpt, spans = focus.get("assignment_excerpt") or assignment_excerpt(focus["text"][:size], source)
+        if not spans or len(excerpt) + len(notice) >= size:
+            return False
+        focus["text"] = excerpt + notice + focus["text"][size:]
+        parts[first:end] = [dict(source, length=len(excerpt)+len(notice), authored=spans,
+                                 excerpt=True, original=source,
+                                 source_number=focus.get("assignment_number", focus["first"]))]
+        return True
     action = _messages.action_for(focus, source)
     overhead = len(contract.codec().dumps(action, ensure_ascii=False)) + policy.context.action_overhead if action else 0
     if len(notice) >= size + overhead:
@@ -537,13 +598,7 @@ def _reduce(focus, *, only=None, history_only=False):
         return True
     if _group_outputs(focus):
         return True
-    if shorten(0):
-        return True
-    notice = _notice(focus, dict(kind="input", start=0, length=focus["original_size"]))
-    if len(notice) >= len(focus["text"]):
-        return False
-    focus.update(short_input=True, text=notice, parts=[dict(kind="pointer", number=focus["first"], length=len(notice))])
-    return True
+    return shorten(0)
 
 
 def note_origin(match):
@@ -688,13 +743,15 @@ def memory_quotes(focus, turn, messages, mapped):
     audit = turn.get("memory_lookup", {})
     if matches:
         lines = [contract.text("recall", "memory_title")]
+        rejected = set()
         for hit in ordered_quotes(matches):
             source = hit["origin"]
             time = hit.get("observed_at") or contract.text("recall", "memory_time_unknown")
             if hit.get("observed_at") and "elapsed_seconds" in hit:
                 time = contract.text("recall", "memory_elapsed", at=time, seconds=hit["elapsed_seconds"])
             if "receipt_ok" in hit:
-                source = contract.text("recall", "memory_receipt", name=hit.get("receipt_tool", "?"),
+                label = "memory_execution" if source == "model_output" else "memory_receipt"
+                source = contract.text("recall", label, name=hit.get("receipt_tool", "?"),
                                        receipt=hit.get("receipt", "?"), ok=hit["receipt_ok"])
             lines.append(contract.text("recall", "memory_row", number=hit["number"],
                                        scope=hit.get("scope", contract.text("recall", "memory_unknown")),
@@ -702,7 +759,8 @@ def memory_quotes(focus, turn, messages, mapped):
                                        status=hit["status"], time=time,
                                        score=hit.get("cosine", "exact")))
             body = hit["text"]
-            if hit.get("rejection"):
+            if hit.get("rejection") and hit["number"] not in rejected:
+                rejected.add(hit["number"])
                 body = contract.text("recall", "memory_rejection", reason=hit["rejection"]) + "\n" + body
             quote = contract.template("recall", "memory_line")
             lines.extend(quote.substitute(line=line) for line in body.splitlines() or [""])
@@ -751,8 +809,8 @@ async def fit(ctx, session, focus, turn, system, tools, note=None, *, render=Non
             schemas = [] if correction else _schema.native_signatures(tools)
             tool_cost = estimate(_json(ctx, schemas))
         hint = "\n" + focus["resume"] if has_returns(focus) else ""
-        appendix = archive_note + (linked_text(overflow) if show_window else "")
-        combined = "\n".join(n for n in (note, appendix) if n)
+        appendix = compact_notes([overflow]) if show_window else ""
+        combined = "\n".join(n for n in (note, archive_note, appendix) if n)
         scores = recall_scores(focus, visible)
         background = _inputs.system(focus, system, combined, scores, hint)
         if focus.get("actions"):
@@ -800,8 +858,7 @@ async def fit(ctx, session, focus, turn, system, tools, note=None, *, render=Non
         if not _reduce(focus, history_only=fits_retry):
             if fits_retry:
                 break
-            if "\n" in archive_note:
-                archive_note = archive_note.split("\n")[0]
+            if show_window:
                 turn["window_note"]["omitted"] = contract.text("fit", "checklist")
                 continue
             if archive_note and not turn["window_note"].get("compact"):
@@ -822,7 +879,8 @@ async def fit(ctx, session, focus, turn, system, tools, note=None, *, render=Non
     session["capacity_tokens"] = capacity
     turn.pop("capacity_tokens", None)
     turn["window"] = dict(capacity=capacity, input_tokens=used, exact=size.get("exact", False),
-                          removed=sum(p["kind"] == "pointer" for p in focus["parts"]), first=focus["first"])
+                          removed=sum(p["kind"] == "pointer" or p.get("excerpt", False) for p in focus["parts"]),
+                          first=focus["first"])
     if size.get("method"):
         turn["window"]["method"] = size["method"]
     if capacity:

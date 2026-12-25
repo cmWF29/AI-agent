@@ -70,6 +70,9 @@ def evidence(turn, side, key, text, split):
             prefix = clean[:len(clean) - len(raw)]
             for start, fragment in split(raw):
                 yield base + start, fragment, prefix + fragment
+        elif len(raw) > policy.recall.passage_chars and raw == contract.codec().dumps(clean, ensure_ascii=False)[1:-1]:
+            for start, fragment in split(raw):
+                yield base + start, fragment, fragment
         elif len(raw) <= policy.recall.passage_chars:
             yield base, raw, clean
         else:
@@ -186,6 +189,24 @@ def tool_input(text, parts, calls, *, resolve=None):
     return join(chunks)
 
 
+def assignment_page(raw):
+    try:
+        page = contract.codec().loads(raw)
+    except (ValueError, RecursionError):
+        return
+    if not isinstance(page, dict) or page.get("source") != "current_assignment":
+        return
+    body = page.get("text")
+    if not isinstance(body, str) or not body:
+        return
+    for token in _TOKEN.finditer(raw):
+        if token[0] == '"text"' and (value := re.compile(r'\s*:\s*').match(raw, token.end())):
+            span = _TOKEN.match(raw, value.end())
+            if span and contract.codec().loads(span[0]) == body:
+                yield span.start() + 1, span[0][1:-1], body
+            return
+
+
 def memory_parts(turn, side, key, text):
     if side == "input":
         mapping = turn.get("input_map", {})
@@ -193,6 +214,10 @@ def memory_parts(turn, side, key, text):
         if mapped is not None or key.endswith(".user"):
             parts = mapped if mapped is not None else mapping.get("parts") or [dict(kind="input", length=len(text))]
             for part, start, raw in sections(text, parts):
+                if part["kind"] == "result" and part.get("name") == "archive" and part.get("ok"):
+                    for offset, fragment, clean in assignment_page(raw):
+                        yield start + offset, fragment, clean
+                    continue
                 if not raw or replayed_input(turn, part):
                     continue
                 if part["kind"] in ("result", "evidence"):

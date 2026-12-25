@@ -64,6 +64,8 @@ what:
     Snapshot the current Checklist library at branch start. Allow list, open, read, run, save,
     move and remove against that private version. Apply the same validation, revision
     checks and recall as the live tool. Never write back to the shared library or indexes.
+    Rebuild the original preparation event with its own dependencies. Do not project a
+    service restart into a checkpoint comparison. Include overflow Notes in the trace.
     Keep branch Memory and new embeddings private across steps and release them with the branch.
     In the opt-in learning experiment, run the unedited task, then use the branch's
     reflection Checklist as a separate practice on the completed run. Identify its

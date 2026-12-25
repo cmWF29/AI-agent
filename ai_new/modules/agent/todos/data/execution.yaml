@@ -22,6 +22,14 @@ direct_tools: [todo, means, exec]
 
 # Project the same frame transitions into the next model request. No text matching.
 model_input:
+  receipt_fields:
+    ticket_note: [ok, ticket, project, note, history_count, code, error]
+  requires_ticket_files:
+    notes: [tools.ticket_read_doc, practice.transform]
+    tools: [ticket_read_doc]
+  requires_prior_practice:
+    notes: [practice.lookup, practice.recall_scope, practice.lookup_more]
+    tools: [memory]
   entry_actions:
     checklist: [list, open, run]
     tool_labels: [inspect]

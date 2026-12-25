@@ -18,11 +18,11 @@ ticket_read_doc:
   returns:
     cursor: offset
     summary: "List returns relative paths and byte sizes. Read returns the selected text and encoding."
-    list: "Use an items[].path unchanged with action=read. An empty list covers only this ticket and filter."
-    unmatched: "No literal occurrence from this offset to the end of this file. Try another keyword, offset or file."
+    list: "items contains paths in Ticket Files matching this listing. total is the number of matches."
+    unmatched: "No literal occurrence from this offset to the end of this file."
     matched: "offset identifies the match. Keep keyword and use next_match_offset for another occurrence. Omit keyword and use next_offset to continue reading."
     read: "text contains the requested page. For binary encoding, concatenate the base64 pages before decoding. Offsets count characters. Reuse path for the same file."
-    missing: "No file at this path in Ticket Files. Use action=list to check paths. Workspace files are separate."
+    missing: "No file at this path in Ticket Files. No content was read."
     more: "Repeat the same action with offset=next_offset. Keep the path for read or the filter for list. Pass a listed path to action=read to open it."
     truncated: "Only part of the ticket document was returned."
   result_reader: ticket_read_doc

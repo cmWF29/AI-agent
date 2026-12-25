@@ -102,7 +102,7 @@ def _archive(ctx, turn, rec, *, input_only=False, pair=False):
         "practice_id", "input_kind", "page_from", "status", "previous_in_frame", "caller", "task", "operation",
         "error", "dispatch", "return_to", "receipt", "delivery", "retry_of", "usage", "window", "timings_ms", "retrieval_ms",
         "file_count", "file_error", "note_matches", "note_omitted", "notes_outside_window", "window_note", "count_probes",
-        "guidance_omitted", "retrieval", "messages", "offered", "with_results",
+        "guidance_omitted", "retrieval", "messages", "offered", "reused_contracts", "with_results",
         "note_error", "provider_error", "decision_mode", "repeated_suffix", "retry_after_repetition",
         "note_lookup", "memory_lookup", "tool_lookup", "operation_names", "inserted_note", "tool_sources", "matched_documents", "paged", "action",
         "transitions", "copied_receipt", "destination", "closure_transitions", "observations", "inline_returns", "format_changes", "format_repairs", "dependencies"

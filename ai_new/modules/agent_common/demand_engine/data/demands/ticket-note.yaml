@@ -12,7 +12,10 @@ input:
   text: str
 what:
   claim: Append one nonblank note without replacing concurrently recorded history.
-  promise: The note limit applies only to ticket history. It does not limit user messages or Todo input.
+  promise: >-
+    The note limit applies only to ticket history. It does not limit user messages or Todo input.
+    Retain storage effects in the underlying operation. On success the model sees the ticket,
+    project, saved note and history count without implementation paths or effect instructions.
   inputs: [Ticket ID, note text]
   observable: [Ticket ID, saved note, history count]
   errors: [Reject a closed ticket, an archived project or an invalid note before applying any effects.]

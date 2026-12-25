@@ -15,13 +15,14 @@ from ai_new.modules.agent.tickets import _route_close
 
 class TicketJournalTest(unittest.TestCase):
     def test_close_finishes_the_owner_without_delivery(self):
-        turn = dict(practice_id=2, tool="ticket_close", status="done", receipt=dict(ok=True))
+        turn = dict(practice_id=2, tool="ticket_close", status="waiting", receipt=dict(ok=True))
         rec = dict(meta=dict(role_state="working"), status="running", stack=[dict(caller=1)],
                    practices=[dict(practice_id=1, status="waiting"), turn], messages=[],
                    next_input=dict(kind="receipt"))
         _execute.close_journal(rec, turn, dict(id="T", verdict="accepted"))
         self.assertEqual(rec["practices"][0]["status"], "interrupted")
         self.assertEqual(rec["practices"][1]["closure"]["verdict"], "accepted")
+        self.assertEqual(turn["status"], "done")
         self.assertTrue(turn["receipt"]["ok"])
         self.assertFalse(rec["messages"])
         self.assertEqual(rec["status"], "idle")
@@ -437,6 +438,49 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
         await self.simulate(self.done("second"))
         self.assertEqual(self.prompts[1], "[User input]\nnew goal")
         self.assertIn("end", (await self.page(1, view="input", offset=34900))["text"])
+
+    async def test_current_long_input_survives_page_changes_and_correction(self):
+        first, last = "Read the designated records.", "Return the requested fields in order."
+        task = first + "\n" + "record\n"*9000 + last
+        self.rec["meta"]["request"] = task
+        self.results = ["previous page", "new page"]
+        calls = [self.direct(("archive", dict(number=n, view="input", offset=n))) for n in (1, 2)]
+        with patch.object(_execute.recall, "prior_context", wraps=_execute.recall.prior_context) as lookup:
+            await self.simulate(*calls, dict(finish="stop", content=""), self.done("final"))
+        self.assertEqual(len(self.prompts), 4)
+        self.assertEqual(lookup.await_count, 4)
+        for index, message in enumerate(self.prompts):
+            self.assertIn(first, message)
+            self.assertIn(last, message)
+            self.assertIn("Saved in Archive", message)
+            self.assertIn('Source: archive {"number":1,"view":"input"}', message)
+            self.assertEqual(self.rec["practices"][index]["input_map"]["parts"][0]["source_number"], 1)
+            self.assertNotIn("record\n"*100, message)
+            current, query = lookup.await_args_list[index].args[3:5]
+            self.assertEqual(current, first + "\n" + last)
+            self.assertTrue(query.startswith(current))
+            self.assertNotIn("offset", query)
+            self.assertNotIn("page", query)
+            raw = _execute.window.resolve(self.ctx, self.rec["sources"][f"input/{index+1}"])
+            self.assertTrue(raw.startswith(task))
+        self.assertIn("new page", self.prompts[2])
+        self.assertNotIn("previous page", self.prompts[2])
+        self.assertNotIn("new page", self.prompts[3])
+        self.assertIn("archive\n2\ninput\n2", lookup.await_args_list[2].args[4])
+
+    async def test_archived_child_uses_its_own_source_on_resume(self):
+        child = dict(goal="Find the issue.", context="Long context\n"*4000,
+                     constraints="Keep the source intact.", expected_output="Give the location.")
+        self.results = ["child receipt"]
+        await self.simulate(dict(todos=[dict(input=child)]), self.direct(("exec", {})),
+                            self.done("child reply"), self.done("parent reply"))
+        for message in self.prompts[1:3]:
+            self.assertIn('Source: archive {"number":2,"view":"input"}', message)
+            self.assertIn(child["goal"], message)
+            self.assertIn(child["expected_output"], message)
+            self.assertNotIn("original goal", message)
+        self.assertIn("child receipt", self.prompts[2])
+        self.assertIn("original goal", self.prompts[3])
 
     async def test_delegated_memory_returns_receipts_and_reply_to_caller(self):
         self.results = ["private excerpt", "private observation"]

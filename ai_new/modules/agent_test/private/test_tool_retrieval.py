@@ -47,6 +47,50 @@ class ToolRetrievalTest(unittest.IsolatedAsyncioTestCase):
         self.enterContext(patch.object(_recall, "embed", embed))
         self.enterContext(patch.object(_recall, "fingerprint", AsyncMock(return_value="fixture-model")))
 
+    def test_passive_disclosure_is_local_and_does_not_grow_later_prompts(self):
+        from ai_new.modules.agent.todos.private import _format, _frames, _schema
+        frame = _frames.create(dict(input="test"))
+        tool = dict(name="sample", params=[dict(name="path", required=True)])
+        session = dict(catalog={"sample": tool})
+        native = _schema.native_signatures([tool])
+        validate = _execute.native_validation
+        validate(self.ctx, frame, {}, native, [], session)
+        self.assertFalse(frame["available"])
+        current = []
+        self.assertEqual(validate(self.ctx, frame, {}, current, [], session), [])
+        call = [dict(function=dict(name="sample", arguments=dict(path="x")))]
+        turn = {}
+        actual = validate(self.ctx, frame, turn, current, call, session)
+        self.assertEqual(current, [])
+        self.assertEqual(turn["reused_contracts"], ["sample"])
+        self.assertEqual(_format.parse_native(call, actual, turn)[0]["arguments"], {"path": "x"})
+        with self.assertRaises(_recall.graph.Gap):
+            _format.parse_native([dict(function=dict(name="sample", arguments={}))], actual, turn)
+        child = _frames.create(dict(input="child"), previous=frame)
+        self.assertFalse(validate(self.ctx, child, {}, [], call, session))
+        self.assertFalse(validate(self.ctx, frame, {}, [], call, dict(catalog={})))
+        self.assertFalse(validate(self.ctx, frame, dict(decision_mode="json_schema"), [], call, session))
+        tool["desc"] = "Changed contract"
+        self.assertFalse(validate(self.ctx, frame, {}, [], call, session))
+
+    def test_checkpoint_runtime_is_verified_before_staging_and_bound_to_destination(self):
+        import hashlib
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            binary = root / "binary"
+            binary.write_bytes(b"fixture")
+            spec = dict(executable="runtime.exe", sha256=hashlib.sha256(binary.read_bytes()).hexdigest(),
+                        commands=["ls", "find"])
+            stage, dest = root / "stage", root / "site"
+            info = local.bind_checkpoint(stage, dest, binary, spec)
+            self.assertEqual(info["commands"], spec["commands"])
+            staged = stage / Path(info["path"]).relative_to(dest)
+            self.assertEqual(staged.read_bytes(), b"fixture")
+            binary.write_bytes(b"different")
+            with self.assertRaises(ValueError):
+                local.bind_checkpoint(stage, dest, binary, spec)
+            self.assertEqual(staged.read_bytes(), b"fixture")
+
     def test_clean_install_binds_local_models_without_private_history(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp) / "new machine"
@@ -101,9 +145,9 @@ class ToolRetrievalTest(unittest.IsolatedAsyncioTestCase):
                                  "fresh", exposed, set())
             catalog.update((tool["name"], tool) for tool in exposed)
             self.assertIn(image["name"], catalog)
+        catalog = _tool_labels.eligible(dict(catalog=catalog, controls=_execute.controls_for(catalog)))
         routes, stale = _tool_labels.route_status(self.ctx, catalog.values(), load(data / "tool-labels.yaml"))
         self.assertFalse(stale, "Reconcile changed tool declarations with their label routes before release.")
-        catalog.update(_execute.controls_for(catalog))
         documents = {}
         for name, spec in catalog.items():
             doc = _recall.tool_document(self.ctx, spec, routes.get(name, {}))
@@ -165,6 +209,27 @@ class ToolRetrievalTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(items[0], runner)
             self.assertEqual(trace["selected"][0], "exec")
             self.assertEqual(sum(item["name"] == "exec" for item in items), 1)
+
+    def test_deferred_controls_share_label_routes_manual_and_coverage(self):
+        controls = _execute.controls_for({"exec": {}})
+        session = dict(catalog={}, controls=controls)
+        shown = _tool_labels.operate(self.ctx, dict(action="show", name="publish"), session)
+        self.assertTrue(shown["ok"], shown)
+        saved = _tool_labels.operate(self.ctx, dict(action="save", name="publish",
+                                    labels=["Offer a download"], revision=shown["revision"]), session)
+        self.assertTrue(saved["ok"], saved)
+        pending = _tool_labels.operate(self.ctx, dict(action="pending"), session)
+        self.assertEqual(pending["total"], len(controls))
+        self.assertNotIn("publish", pending["pending"])
+        found = _tool_labels.operate(self.ctx, dict(action="find", query="Offer a download"), session)
+        self.assertEqual([r["id"] for r in found["hits"]], ["publish"])
+        self.assertEqual(_recall.catalog_summary(self.ctx, session)["routes"]["pending"], pending["pending"])
+        changed = copy.deepcopy(controls)
+        changed["publish"]["forms"] = [{}]
+        stale = _tool_labels.operate(self.ctx, dict(action="pending"), dict(session, controls=changed))
+        self.assertIn("publish", stale["stale"])
+        missing = _tool_labels.operate(self.ctx, dict(action="show", name="publish"), dict(session, controls={}))
+        self.assertFalse(missing["ok"])
 
     async def test_parameter_edits_reindex_only_the_changed_document(self):
         fixed = dict(name="count", module="fixture", desc="Count records.", params=[])

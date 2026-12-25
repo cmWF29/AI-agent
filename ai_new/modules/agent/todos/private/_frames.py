@@ -128,10 +128,12 @@ def schedule(items):
 
 
 def create(args, caller=None, path="", previous=None):
-    parent = previous or {}
-    return dict(input=args["input"], authored=args.get("authored"), tools=args.get("tools", []), results=[], caller=caller, path=path,
-                available=dict(parent.get("available", {})), state="slots", events=[], history=[],
-                destination=parent.get("waiting"))
+    calls = args.get("tools", [])
+    issued = (previous or {}).get("available", {})
+    selected = {call["name"] for call in calls}
+    return dict(input=args["input"], authored=args.get("authored"), tools=calls, results=[], caller=caller, path=path,
+                available={k: v for k, v in issued.items() if k in selected}, state="slots", events=[], history=[],
+                destination=(previous or {}).get("waiting"))
 
 
 def checklist_batch(parent, item, snapshot, session, started):
@@ -217,7 +219,8 @@ def receipt_state(ctx, frame, spec, value):
     body = value["result"] if isinstance(value.get("result"), dict) else value
     pos = args.get(key, 1 if key == "start" else 0)
     cursor = body.get("next_" + key)
-    if ("keyword" in args or "indexed" in args or body.get("has_more") is False
+    line_page = receipt["name"] == "archive" and body.get("matched") is True
+    if (("keyword" in args and not line_page) or "indexed" in args or body.get("has_more") is False
             or type(pos) is not int or type(cursor) is not int or cursor <= pos):
         return
     receipt["cursor"] = dict(field=key, value=cursor, signature=tool_labels.signature(ctx, spec))
@@ -237,9 +240,14 @@ def page_offer(ctx, frame, operations, turn, catalog):
     if not page or "next_page" in catalog:
         return None
     reader = next((s for s in operations if s["name"] == receipt["name"]), None)
+    retained = reader is None
+    if retained:
+        reader = catalog.get(receipt["name"])
     if (not reader or (reader.get("returns") or {}).get("cursor") != page["field"]
             or page.get("signature") != tool_labels.signature(ctx, reader)):
         return None
+    if retained:
+        operations.append(reader)
     fields = dict(reader=receipt["name"], id=receipt["invocation"], **page)
     guidance = contract.text("receipt", "position", **fields)
     params = [dict(p, desc=" ".join(filter(None, [p.get("desc"), guidance])))

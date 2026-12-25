@@ -91,6 +91,7 @@ settings:
     embedding_batch: 8
     score_decimals: 6
   context:
+    assignment_edge_chars: 256
     output_reserve: 2048
     reserve_divisor: 4
     retry_growth: 256

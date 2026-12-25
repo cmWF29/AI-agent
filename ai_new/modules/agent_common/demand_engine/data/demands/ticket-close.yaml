@@ -14,7 +14,9 @@ input:
   verdict: str
 what:
   claim: Record a ticket verdict
-  promise: Require accepted or rejected. Preserve the journal and reject conflicting retries.
+  promise: >-
+    Require accepted or rejected. Preserve the journal and reject conflicting retries.
+    Finish the closing invocation. Interrupt only waiting work that can no longer return.
 how:
   do:
   - call: tickets.close

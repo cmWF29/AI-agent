@@ -38,11 +38,14 @@ def check_cancelled():
 
 
 async def query_vector(ctx, scope, query, trace, digest):
+    prefix = capability_prefix(ctx, scope)
+    if prefix:
+        trace["query_prefix"] = prefix
     run = _run_queries.get()
     if run is None or not digest:
         return await full_query(ctx, scope, query, trace)
     key = (*settings(ctx), digest, ctx.cfg["todos"].get("embedding_context_length"),
-           contract.codec().digest(query)["hex"])
+           prefix, contract.codec().digest(query)["hex"])
     cache = run[0]
     check_cancelled()
     if key in cache:
@@ -75,8 +78,10 @@ async def shared(key, operation, *args):
     return await tasks[key]
 
 
-def query_text(scope, text):
-    return text
+def capability_prefix(ctx, scope):
+    if scope not in ("tools", "checklists"):
+        return ""
+    return contract.section("capability_queries").get(ctx.cfg["todos"]["embedding_model"], "")
 
 
 def settings(ctx):
@@ -164,7 +169,7 @@ async def full_query(ctx, scope, text, trace):
         check_cancelled()
         part = pending.pop()
         try:
-            text_part = query_text(scope, part)
+            text_part = capability_prefix(ctx, scope) + part
             vector, = await shared(("embedding", text_part), embed, ctx, [text_part])
         except graph.Gap as exc:
             if len(part) < 2 or not length_error(exc):
@@ -389,7 +394,7 @@ async def suggest_tools(ctx, catalog, text, turn):
         return [], None
 
 
-def rank_notes(primary, source, failure, repeat=None):
+def rank_notes(primary, source, failure, repeat=None, linked=()):
     best, leaders = {}, set()
     for origin, scores in ((source, primary), ("failure", failure), ("repeat", repeat)):
         if not scores:
@@ -399,8 +404,13 @@ def rank_notes(primary, source, failure, repeat=None):
             if key not in best or score > best[key][0]:
                 best[key] = score, origin
     ordered = sorted(best, key=lambda k: (-best[k][0], k))
+    if linked and len(leaders) < policy.recall.checklists and leaders.isdisjoint(linked):
+        for key in ordered:
+            if key in linked:
+                leaders.add(key)
+                break
     for key in ordered:
-        if len(leaders) == policy.recall.checklists:
+        if len(leaders) >= policy.recall.checklists:
             break
         leaders.add(key)
     return [dict(id=k, method="nearest_label", source=best[k][1], cosine=round(best[k][0], policy.recall.score_decimals))
@@ -428,7 +438,7 @@ async def select_note(ctx, catalog, rows, todo, audit, source="todo", *, query=N
                 event = contract.text("recall", key + "_query", names=", ".join(names))
                 events[key] = audit[key] = dict(query=event)
         if not events:
-            return rank_notes(await score(query, audit), source, {})
+            return rank_notes(await score(query, audit), source, {}, linked=audit.get("linked_candidates", ()))
         extra = [score(row["query"], row) for row in events.values()]
         primary, *others = await asyncio.gather(score(query, audit), *extra, return_exceptions=True)
         if isinstance(primary, BaseException):
@@ -441,7 +451,8 @@ async def select_note(ctx, catalog, rows, todo, audit, source="todo", *, query=N
                 events[key]["error"] = str(result) or type(result).__name__
             else:
                 ranks[key] = result
-        return rank_notes(primary, source, ranks.get("failure", {}), ranks.get("repeat"))
+        return rank_notes(primary, source, ranks.get("failure", {}), ranks.get("repeat"),
+                          audit.get("linked_candidates", ()))
 
     # Offline installations without embeddings retain literal ID and label lookup.
     intent = content.values(todo["input"]).strip()
@@ -458,7 +469,17 @@ async def select_note(ctx, catalog, rows, todo, audit, source="todo", *, query=N
     return [dict(id=key, method="label", source=source) for key in sorted(direct)[:policy.recall.checklists]]
 
 
-async def label_note(ctx, catalog, args, turn, source="todo", *, query=None, failed_tools=(), repeated_tools=(), returned_tools=()):
+def automatic_exclusions(turn, prior, kind):
+    policy = contract.input_policy()
+    excluded = set()
+    if not prior:
+        excluded.update(policy["requires_prior_practice"][kind])
+    if turn.get("file_count") == 0 and not turn.get("file_error"):
+        excluded.update(policy["requires_ticket_files"][kind])
+    return excluded
+
+
+async def label_note(ctx, catalog, args, turn, source="todo", *, query=None, failed_tools=(), repeated_tools=(), returned_tools=(), prior=True):
     audit = turn["note_lookup"] = dict(state="unavailable")
     if "checklist" not in catalog:
         return None
@@ -500,20 +521,36 @@ async def label_note(ctx, catalog, args, turn, source="todo", *, query=None, fai
                     linked[key] = dict(id=key, method="linked", source="tool", via_tools=via,
                                        path=row["path"], revision=checklists.revision(ctx, row),
                                        overview=checklists.situation(row["overview"]))
-            matches.extend(linked.values())
-        selected = await select_note(ctx, catalog, rows, args, audit, source, query=query,
-                                     failed_tools=failed_tools, repeated_tools=repeated_tools) if rows else []
+            audit["linked_candidates"] = sorted(linked)
+        excluded = rows.keys() & automatic_exclusions(turn, prior, "notes") - linked.keys()
+        for key in excluded:
+            del rows[key]
+        if excluded:
+            audit["excluded_candidates"] = sorted(excluded)
+        try:
+            selected = await select_note(ctx, catalog, rows, args, audit, source, query=query,
+                                         failed_tools=failed_tools, repeated_tools=repeated_tools) if rows else []
+        except Exception as exc:
+            if not linked:
+                raise
+            selected = []
+            turn["note_error"] = str(exc) or type(exc).__name__
+            audit["state"] = "partial"
         errors = [audit[k]["error"] for k in ("failure", "repeat") if audit.get(k, {}).get("error")]
         if errors:
             turn["note_error"] = " ".join(errors)
             audit["state"] = "partial"
         for rank, candidate in enumerate(selected, 1):
             if candidate["id"] in linked:
-                linked[candidate["id"]].update(candidate, rank=rank)
+                matches.append(dict(linked[candidate["id"]], **candidate, rank=rank))
                 continue
             row = rows[candidate["id"]]
             matches.append(dict(candidate, rank=rank, path=row["path"], revision=checklists.revision(ctx, row),
                                 overview=checklists.situation(row["overview"])))
+        if linked and not any("cosine" in item for item in selected):
+            remaining = policy.recall.checklists - len(selected)
+            missing = sorted(linked.keys() - {item["id"] for item in selected})
+            matches.extend(linked[k] for k in missing[:max(0, remaining)])
         if matches:
             audit.update(state="partial" if turn.get("note_error") else "selected", matches=matches)
     except Exception as exc:
@@ -611,7 +648,7 @@ def tool_facts(turn, operations, suggested, trace, catalog=()):
 
 def catalog_summary(ctx, session):
     catalog = session["catalog"]
-    eligible = {**catalog, **session["controls"]}
+    eligible = labels.eligible(session)
     direct = contract.direct_tools(eligible)
     summary = dict(controls=list(session["controls"]), discoverable=sorted(eligible.keys() - set(direct)),
                    direct=direct,
@@ -620,7 +657,7 @@ def catalog_summary(ctx, session):
     if "tool_labels" in catalog:
         summary["tool_labels"] = contract.text("catalog_summary", "labels")
     try:
-        summary["routes"] = labels.coverage(ctx, catalog, labels.read(ctx))
+        summary["routes"] = labels.coverage(ctx, eligible, labels.read(ctx))
     except (KeyError, TypeError, ValueError) as exc:
         summary["label_error"] = str(exc)
     return summary
@@ -722,8 +759,12 @@ def result_guidance(spec, operation, value):
     if operation == "archive":
         if value.get("matched") is False:
             return ""
-        flags = [("window", value.get("window_limited")), ("match", value.get("next_match_offset") is not None),
-                 ("more", value.get("next_offset") is not None), ("earlier", value.get("offset", 0) > 0)]
+        if value.get("matched"):
+            if value.get("next_offset") is None:
+                return notes["complete"]
+            return " ".join(([notes["partial"]] if value.get("partial_line") else []) + [notes["match"]])
+        flags = [("window", value.get("window_limited")), ("more", value.get("next_offset") is not None),
+                 ("earlier", value.get("offset", 0) > 0)]
         return " ".join(notes[k] for k, active in flags if active and k in notes)
     if operation == "session_recall":
         if value.get("turns"):
@@ -789,6 +830,10 @@ def failure_details(ctx, item, spec, value):
 
 
 def observation(ctx, item, value, ok):
+    if ok and isinstance(value, dict):
+        fields = contract.input_policy()["receipt_fields"].get(item["name"])
+        if fields:
+            return encode(ctx, {key: value[key] for key in fields if key in value})
     if not ok and _checklist_id_hint(item, value):
         return value["error"]
     if (ok and item["name"] == "project_tool" and item["arguments"].get("action") == "save"
@@ -999,27 +1044,50 @@ async def search_memory(ctx, rec, args, view, trace):
         trace["vector_error"] = str(exc) or type(exc).__name__
 
 
-def read_passage(raw, args):
+def matching_lines(raw, term, start, limit):
+    """Pack whole matching lines. A cursor inside a long line continues its unread suffix."""
+    if not isinstance(term, str) or not term:
+        raise ValueError(contract.text("read_passage", "keyword"))
+    page = dict(chars=len(raw), keyword=term, searched_from=start, matched=False,
+                offset=start, next_offset=None)
+    chunks = []
+    cursor = raw.rfind("\n", 0, start) + 1
+    while cursor < len(raw) and start < len(raw):
+        hit = raw.find(term, cursor)
+        if hit < 0:
+            break
+        left = max(start, cursor, raw.rfind("\n", cursor, hit) + 1)
+        newline = raw.find("\n", hit + len(term) - 1)
+        end = len(raw) if newline < 0 else newline + 1
+        if not chunks:
+            page.update(matched=True, offset=left, match_offset=hit)
+        if end - left > limit:
+            if not chunks:
+                chunks.append(raw[left:left+limit])
+                page["partial_line"] = True
+                left += limit
+            page["next_offset"] = left
+            break
+        chunks.append(raw[left:end])
+        limit -= end - left
+        cursor = end
+    if not chunks:
+        page["observation"] = contract.text("read_passage", "no_match")
+    return dict(page, text="".join(chunks))
+
+
+def read_passage(raw, args, *, page_size=None):
     start = window.number(args, "offset", 0, 0)
-    limit = window.number(args, "limit", policy.recall.page_chars, 1)
+    default = max(1, len(raw)) if "keyword" in args else policy.recall.page_chars
+    limit = window.number(args, "limit", default, 1)
+    if page_size is not None:
+        limit = min(limit, page_size)
     if start > len(raw):
         raise ValueError(contract.text("read_passage", "offset", value=len(raw)))
-    offset = start
-    page = dict(chars=len(raw))
     if "keyword" in args:
-        term = args["keyword"]
-        if not isinstance(term, str) or not term:
-            raise ValueError(contract.text("read_passage", "keyword"))
-        match = raw.find(term, start)
-        page.update(keyword=term, searched_from=start, matched=match >= 0)
-        if match < 0:
-            return dict(page, text="", offset=start, next_offset=None, next_match_offset=None,
-                        observation=contract.text("read_passage", "no_match"))
-        offset = max(start, match - max(0, limit - len(term)) // 2)
-        following = raw.find(term, match + 1)
-        page.update(match_offset=match, next_match_offset=following if following >= 0 else None)
-    end = min(len(raw), offset + limit)
-    return dict(page, text=raw[offset:end], offset=offset, next_offset=end if end < len(raw) else None)
+        return matching_lines(raw, args["keyword"], start, limit)
+    end = min(len(raw), start + limit)
+    return dict(chars=len(raw), text=raw[start:end], offset=start, next_offset=end if end < len(raw) else None)
 
 
 def prior_user_leads(ctx, rows, trace, start=1):
@@ -1046,22 +1114,26 @@ def prior_user_leads(ctx, rows, trace, start=1):
     return leads
 
 
-async def prior_context(ctx, rec, turn, assignment, query, visible: set[str], replayed=()):
+async def prior_context(ctx, rec, turn, assignment, query, visible: set[str], *, fresh_receipts=()):
     # The two views share a journal cursor. Do not race two index updates.
     history = await conversation_index(ctx, rec, turn, assignment)
-    return history, await active_memory(ctx, rec, turn, query, visible, replayed)
+    return history, await active_memory(ctx, rec, turn, query, visible, fresh_receipts=fresh_receipts)
 
 
 def prior_practices(rec, turn, args):
     """Limit retrieval by decision and frame ancestry, independently of the query text."""
     number = turn["practice_id"]
     args["before"] = min(number, args.get("before", number))
+    args["exclude_assignment"] = assignment_number(rec, turn)
+
+
+def assignment_number(rec, turn):
+    """The frame's first practice owns its original input, independent of the latest receipt."""
     while True:
         first = turn.get("memory_lookup", {}).get("exclude_assignment")
         previous = turn.get("previous_in_frame")
         if first or not previous or previous >= turn["practice_id"]:
-            args["exclude_assignment"] = first or turn["practice_id"]
-            return
+            return first or turn["practice_id"]
         turn = decision_record(rec, previous)
 
 
@@ -1081,7 +1153,17 @@ def memory_scope(source):
     return contract.text("recall", "memory_root" if source.get("input_kind") else "memory_unknown")
 
 
-async def active_memory(ctx, rec, turn, query, visible: set[str], replayed=()):
+def submission(hit):
+    if hit["view"] != "output":
+        return False
+    if hit.get("status") not in (None, "done"):
+        return True
+    if ".call." in hit.get("part", ""):
+        return True
+    return hit.get("operation") not in (None, "", "text", "done")
+
+
+async def active_memory(ctx, rec, turn, query, visible: set[str], *, fresh_receipts=()):
     number = turn["practice_id"]
     filters = dict(query=query)
     prior_practices(rec, turn, filters)
@@ -1105,23 +1187,18 @@ async def active_memory(ctx, rec, turn, query, visible: set[str], replayed=()):
         if trace.get("vector_error"):
             raise graph.Gap(trace["vector_error"])
         seen, matches, record = set(), [], {}
-        owners = {owner for owner, _ in replayed}
         audit["ranked"] = len(trace["ranking"])
         for hit in trace["ranking"]:
-            if (hit.get("view") == "output" and hit.get("part") == "assistant.0"
-                    and hit["number"] in owners
-                    and decision_record(rec, hit["number"]).get("decision_mode") == "json_schema"):
-                audit["replayed_corrections"] = audit.get("replayed_corrections", 0) + 1
+            if submission(hit):
+                audit["omitted_submissions"] = audit.get("omitted_submissions", 0) + 1
                 continue
-            if hit.get("view") == "output" and ".arguments." in hit.get("part", ""):
-                name = hit["part"].split(".arguments.", 1)[1]
-                if (hit["number"], name) in replayed:
-                    audit["replayed_arguments"] = audit.get("replayed_arguments", 0) + 1
-                    continue
             if any(overlap(hit, previous) for previous in matches):
                 audit["overlapping_passages"] = audit.get("overlapping_passages", 0) + 1
                 continue
             passage = window.candidate(ctx, hit, trace, record=record)
+            if passage.get("receipt") in fresh_receipts:
+                audit["replayed_receipts"] = audit.get("replayed_receipts", 0) + 1
+                continue
             text = passage.get("text", "")
             if not text.strip() or text in visible or text in seen:
                 continue
@@ -1246,34 +1323,62 @@ def archive_scope(rec, turn, view):
     return {}
 
 
-async def archive_page(ctx, rec, args, session):
-    page = read_archive(ctx, rec, args)
+async def archive_page(ctx, rec, args, session, *, assignment=None):
+    if "number" not in args and assignment is not None:
+        if args.get("view", "input") != "input" or args.keys() - {"keyword", "view", "limit", "offset"}:
+            raise graph.Gap(contract.text("read_archive", "number"))
+        origin, raw = dict(view="input", source="current_assignment"), assignment
+    else:
+        origin, raw = archive_source(ctx, rec, args)
+        if (args.get("view") == "input" and not {"result", "part"}.intersection(args)
+                and raw == assignment and "practice_id" in session
+                and args["number"] == assignment_number(rec, decision_record(rec, session["practice_id"]))):
+            origin["source"] = "current_assignment"
     capacity = window.model_config(ctx, session).get("context_length")
-    text = page.get("text")
-    if not capacity or not text:
-        return page
+    if not capacity:
+        return archive_result(origin, raw, args)
     # Leave room for the caller, current operations and other receipts.
     budget = (capacity - contract.output_reserve(capacity)) // policy.context.archive_divisor
-    start = page["offset"]
-    match = page.get("match_offset")
-    length = min(len(text), capacity)
+    length = capacity
+    previous = None
+    shrinking = False
     while length:
-        left = 0
-        if match is not None:
-            left = max(0, match - start - max(0, length - len(args["keyword"])) // 2)
-        fragment = text[left:left+length]
-        if await window.block_fits(ctx, dict(session, capacity_tokens=capacity),
-                                   encode(ctx, fragment), budget=budget):
-            if len(fragment) == len(text):
+        page = archive_result(origin, raw, args, page_size=length)
+        if not page["text"] or await window.block_fits(ctx, dict(session, capacity_tokens=capacity),
+                                                       encode(ctx, page), budget=budget):
+            if page["next_offset"] is None:
                 return page
-            end = start + left + len(fragment)
-            return dict(page, text=fragment, offset=start+left, window_limited=True,
-                        next_offset=end if end < page["chars"] else None)
+            if shrinking:
+                return dict(page, window_limited=True)
+            if "keyword" not in args:
+                if length < args.get("limit", policy.recall.page_chars):
+                    page["window_limited"] = True
+                return page
+            if length >= min(args.get("limit", len(raw)), len(raw)):
+                return page
+            previous = page
+            length += length
+            continue
+        if previous is not None:
+            return dict(previous, window_limited=True)
+        shrinking = True
         length //= 2
     raise graph.Gap(contract.text("read_archive", "capacity"))
 
 
 def read_archive(ctx, rec, args):
+    origin, raw = archive_source(ctx, rec, args)
+    return archive_result(origin, raw, args)
+
+
+def archive_result(origin, raw, args, *, page_size=None):
+    try:
+        return dict(origin, **read_passage(raw, args, page_size=page_size))
+    except ValueError as exc:
+        raise graph.Gap(str(exc)) from exc
+
+
+def archive_source(ctx, rec, args):
     args = dict(args)
     view = args.pop("view", "input" if "result" in args else "exchange")
     if view not in ("exchange", "input", "output"):
@@ -1296,8 +1401,8 @@ def read_archive(ctx, rec, args):
         if part not in fields:
             raise graph.Gap(contract.text("read_archive", "unknown_part", view=view, number=key,
                                               part=encode(ctx, part), value=list(fields)))
-        return dict(number=key, view=view, status=turn.get("status"), part=part, **archive_scope(rec, turn, view),
-                    **read_passage(fields[part], args))
+        return dict(number=key, view=view, source_practice_status=turn.get("status"), part=part,
+                    **archive_scope(rec, turn, view)), fields[part]
     items = entries(rec, include_waiting=True, number=key)
     active = rec.get("in_flight") or {}
     if view == "input" and type(key) is int and active.get("practice_id") == key and active.get("input_ref"):
@@ -1312,7 +1417,7 @@ def read_archive(ctx, rec, args):
         key = request
         if key not in items:
             raise graph.Gap(contract.text("read_archive", "no_output", item_key=key))
-    origin = dict(number=key, status=items[key].get("status"), request=request, previous_in_frame=items[key].get("previous_in_frame"), view=view)
+    origin = dict(number=key, source_practice_status=items[key].get("status"), request=request, previous_in_frame=items[key].get("previous_in_frame"), view=view)
     for field in ("started_at", "responded_at"):
         if items[key].get(field) is not None:
             origin[field] = contract.iso(items[key][field])
@@ -1330,6 +1435,6 @@ def read_archive(ctx, rec, args):
         else:
             raw = render(ctx, rec, items[key], view, include_schemas=True)
             origin.update(archive_scope(rec, items[key], view))
-        return dict(origin, **read_passage(raw, args))
+        return origin, raw
     except ValueError as exc:
         raise graph.Gap(str(exc)) from exc

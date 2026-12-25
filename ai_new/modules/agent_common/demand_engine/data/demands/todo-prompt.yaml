@@ -66,7 +66,8 @@ what:
     A bare operation envelope, including an isolated tool_call tag or an offered function with
     named or positional arguments, needs a fresh decision. Recognize bare done calls even when
     deferred. Never execute a prose envelope. On correction, keep the rejected turn's eligible
-    definitions and disclose eligible tools explicitly named by the rejected call. Do not infer
+    definitions and disclose all eligible tools explicitly named by a rejected batch.
+    Report newly available definitions from the actual correction request. Do not infer
     a tool from prose, execute on discovery or bypass a policy restriction. Allow a literal reply.
     Explain the schema only on that retry. Todo only delegates.
     Direct calls and sibling assignments execute serially in response order. Only an explicit child return
@@ -75,6 +76,9 @@ what:
     continuation or correction. Apply the same boundary to retrieval queries and receipt IDs.
     Tool availability and live paging cursors survive a return independently of its text.
     Keep saved command grants bound to the registered revision.
+    Identify the user's message as both the request and a possible source of inline
+    data. Do not classify individual values as references or literal content. Explain
+    the scope of capability discovery and the effect of a reply during correction.
     For a new user input with Ticket Files, bind the declared reader and disclose the initial count.
     Keep paths and file contents out of the automatic prompt. A list or a read requires a tool call.
     After a confirmed publication keep the reader available for inspection. Do not claim completeness
@@ -98,8 +102,8 @@ what:
     whenever they fit. Archive the active request last when it cannot fit on its own.
     For missing or invalid arguments, return the affected field description from
     the same offered schema unless a declared diagnostic provides more specific guidance.
-    For unknown top-level arguments, identify other offered forms declaring those exact
-    fields. Never select or execute an alternative, infer intent or consult an excluded tool.
+    For unknown arguments, show the rejected field names and valid forms of the selected
+    tool only. Field spelling cannot select a different tool. Preserve explicit discovery.
     publish(path) copies a workspace file under that relative name. publish(path, text) writes
     literal text directly to Ticket Files. publish(path, lines) joins strings with LF before the same
     write. Never interpret backslash sequences a second time. Bind the project and ticket internally.
@@ -119,8 +123,18 @@ what:
     Record the authored length before appending a receipt to a child reply. Preserve that boundary
     for the parent and any receiving sibling. Deliver and archive the original full reply.
     Keep every received tool result in Archive. Fact memory indexes only what reached the model.
-    When an assignment alone exceeds the input budget, keep it accessible by Archive and omit it
-    from automatic similarity queries. Do not embed an arbitrary prefix or an empty query.
+    Keep this frame's input on entry, continuation, correction and return. If it exceeds
+    the window, show literal excerpts and a reference to the complete input on every turn.
+    Preserve each declared Todo and Checklist field, shortening only long values at both
+    boundaries. For unstructured text expose the first and last nonblank lines within
+    the configured edge size. Mark gaps and record original character ranges. Never
+    classify a line as the goal. Do not replace the live assignment with a bare pointer.
+    When the input alone exceeds budget, use those same authored ranges for automatic
+    Memory, tool and Note queries alongside new authored actions. Exclude labels, omission
+    markers, pointers and receipt bodies. Keep Archive offsets in the unmodified source.
+    Link the active assignment to the first practice of this frame across reads, retries
+    and child returns. Link fresh receipts to their own practice. Identify the difference
+    between a source number and text inside it both at disclosure and on lookup failure.
     Keep the fixed user method. Reuse identical successful vector queries within the current run
     only while the embedding model digest and settings match. Check cancellation between segments.
     Archive blocks that exceed the entire input budget on their own before displacing smaller blocks.
@@ -140,8 +154,9 @@ what:
     Only the model decides whether to use a method, issue another Todo or return.
     Plain text ends the current task without creating or publishing files. Fenced code is displayed.
     A reply records what the model said. Only tool receipts carry operation status.
-    At request start save the ticket file listing for private replay. Show only the count
-    until the model requests a list. Keep file contents out of the snapshot.
+    At request start save the ticket file listing for private replay. Show only the count,
+    including a confirmed zero. An unknown count is not an empty listing.
+    Keep file contents out of the snapshot.
     Keep usage, manual links and receipt explanations outside the searchable evidence.
     A process exit status describes a launched process, not a rejected tool signature.
     A return is a new decision with new material. A format retry does not start another Note search.
@@ -159,6 +174,8 @@ what:
     Preserve the current assignment and concrete rejection. No previous receipt accompanies
     a rejection. Extra generation headroom on a retry is a soft
     target. Archive oversized parts with their original offsets, leaving short diagnostics visible.
+    Show current matches and bindings only. A past match never expands a later prompt.
+    Recompute temporary bindings from current evidence only.
     A saved search and a declared result reader remain usable with the receipt at each return,
     independently of the three suggestions, within the current ticket catalog.
     Keep transcript filters, receipt IDs and speaker provenance for each returned page.
@@ -168,14 +185,26 @@ what:
     Index a user message or Todo input once per assignment. A resumed frame or retry does
     not create another occurrence. Keep independent messages and calls even with identical text.
     Index newly visible operation receipts at child and parent returns. Preserve failed lookups
-    and submitted calls. Exclude successful Memory, transcript, Archive and context reads,
-    quoted records, presentation labels and archived placeholders from new evidence.
+    and submitted calls. A direct read of the raw current assignment can reveal previously
+    unseen text. Index only the visible text field of that receipt, with its original offsets.
+    Do not index replayed exchanges, Memory, transcript, other Archive or context reads,
+    quoted records, presentation labels or archived placeholders as new evidence.
+    On a ticket with no earlier practice, expose the empty scope and skip only the automatic
+    Note candidates declared to require history. Keep manual discovery and reverse links.
+    The current rejection belongs to its live correction. Do not automatically quote
+    rejected, interrupted or failed submissions, tool names, argument payloads or call
+    envelopes as Memory. Keep the original assignment, completed replies and actual
+    observations eligible, including unsuccessful results. Record excluded submissions
+    in the recall audit. Preserve the full exchange for explicit lookup.
+    Exclude fresh receipt IDs from automatic quotes, including nested evidence.
+    Identify executed calls by receipt ID and outcome independently of the decision status.
+    Show a window Note and its tool links once, including in replay diagnostics.
     Keep the complete messages, speakers, tool receipts and offsets in Archive and replay.
     Automatic and explicit Memory search only earlier decisions. Exclude the active assignment
     across continuations from counts, exact matches and ranking, including in checkpoint forks.
     Apply stricter caller cutoffs. Keep earlier independent turns searchable regardless of wording.
     When a recalled output was rejected, return the recorded submission error alongside the
-    original passage in automatic quotes, Memory results and saved search pages. Distinguish
+    original passage in explicit Memory results and saved search pages. Distinguish
     rejection of the whole submission from an operation failure. Do not assign the cause to
     each call. Keep diagnostics outside embedding text, passage offsets and similarity scores.
     Identify a provider parse failure without reproducing its raw stream in recalled text.
@@ -202,9 +231,8 @@ what:
     identical assignment or cancelling vectors. Keep explicit searches and event queries literal.
     Automatic Memory shows up to recall.memory_count distinct original passages with
     source, practice and similarity. Drop lower ranks first when the window is full.
-    Skip exact matches to complete visible sections or call names, and call arguments
-    paired with the returning batch. A substring of a different value is not a duplicate.
-    This includes a corrected call when it returns its receipt.
+    Skip exact matches to complete visible sections. A substring of a different value
+    is not a duplicate. After excluding submissions continue through ranked results.
     In automatic quotes skip overlapping ranges of the same practice, side and field.
     Keep disjoint passages eligible and continue down the ranking to fill available slots.
     Do not change explicit Memory results, Archive or retrieval ranks.
@@ -306,6 +334,10 @@ how:
     do:
     - append: selected
       value: {section: state, key: step, template: {get: input.text.state.step}}
+  - when: {get: input.facts.no_history}
+    do:
+    - append: selected
+      value: {section: state, key: no_history, template: {get: input.text.state.no_history}}
   - when: {get: input.facts.restored}
     do:
     - append: selected
@@ -322,6 +354,10 @@ how:
     do:
     - append: selected
       value: {section: state, key: ticket_files, template: {get: input.text.state.ticket_files}}
+  - when: {get: input.facts.empty_files}
+    do:
+    - append: selected
+      value: {section: state, key: empty_files, template: {get: input.text.state.empty_files}}
   - when: {get: input.facts.file_error}
     do:
     - append: selected
@@ -368,6 +404,10 @@ how:
     do:
     - append: selected
       value: {section: guidance, key: note_error, template: {get: input.text.guidance.note_error}}
+  - when: {get: input.facts.disclosed}
+    do:
+    - append: selected
+      value: {section: guidance, key: disclosed, template: {get: input.text.guidance.disclosed}}
   - when: {get: input.facts.rejected}
     do:
     - append: selected

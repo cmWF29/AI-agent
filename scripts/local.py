@@ -1,5 +1,6 @@
 """Provision a new local Hive data root from Git and start it without editing the checkout."""
 import argparse
+import hashlib
 from contextlib import contextmanager
 import os
 from pathlib import Path
@@ -67,7 +68,18 @@ def bind_renderer(stage, destination, images, spec):
     write_yaml(path, commands)
 
 
-def provision(destination, images=None):
+def bind_checkpoint(stage, destination, source, spec):
+    payload = Path(source).read_bytes()
+    if hashlib.sha256(payload).hexdigest() != spec["sha256"]:
+        raise ValueError("Checkpoint runtime does not match the approved SHA-256 in ticket-models.yaml.")
+    relative = Path("agent_common/exec/private-runtime") / spec["executable"]
+    target = stage / relative
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(payload)
+    return dict(path=str(destination / relative), sha256=spec["sha256"], commands=spec["commands"])
+
+
+def provision(destination, images=None, checkpoint=None):
     destination = destination.resolve()
     if destination.is_relative_to(ROOT):
         raise ValueError("Keep private Hive data outside the checkout.")
@@ -82,7 +94,16 @@ def provision(destination, images=None):
             shutil.copyfile(source, target)
         demand = stage / "agent_common/demand_engine/demands/ticket-models.yaml"
         install = yaml.safe_load(demand.read_bytes())["installation"]
-        write_yaml(stage / "agent_common/config/config.yaml", install["config"])
+        config = install["config"]
+        spec = install["checkpoint"]
+        if os.name == "nt" and not checkpoint:
+            candidate = shutil.which(spec["executable"])
+            if candidate and hashlib.sha256(Path(candidate).read_bytes()).hexdigest() == spec["sha256"]:
+                checkpoint = candidate
+        if checkpoint:
+            config.setdefault("exec", {})["windows_checkpoint_runtime"] = bind_checkpoint(
+                stage, destination, checkpoint, spec)
+        write_yaml(stage / "agent_common/config/config.yaml", config)
         if images:
             bind_renderer(stage, destination, images, install["image"])
         stage.rename(destination)
@@ -111,11 +132,12 @@ def main():
     args = argparse.ArgumentParser(description=__doc__)
     args.add_argument("--data", type=Path, default=Path.home() / ".hive-local")
     args.add_argument("--images", type=Path, help="Local renderer and weights directory, only on first setup")
+    args.add_argument("--checkpoint-runtime", type=Path, help="Verified Windows BusyBox executable for first setup")
     args.add_argument("--init-only", action="store_true")
     options = args.parse_args()
     root = options.data.resolve()
-    if options.init_only or options.images or not root.exists():
-        provision(root, options.images)
+    if options.init_only or options.images or options.checkpoint_runtime or not root.exists():
+        provision(root, options.images, options.checkpoint_runtime)
         print(f"Initialized {root}")
     if options.init_only:
         return

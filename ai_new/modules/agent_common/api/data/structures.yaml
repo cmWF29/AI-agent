@@ -107,6 +107,7 @@ structures:
   Frame:
     action_requests: ToolAction[]?
     schema_order: str[]?
+    disclosed_contracts: map?
     registrations: CommandGrant[]?
     entry: str?
     prepared_by: str?
@@ -151,6 +152,7 @@ structures:
   LocalGroup:
     calls: Operation[]
   Operation:
+    submission_index: int?
     name: str
     arguments: map
     continued_from: str?
@@ -570,6 +572,8 @@ structures:
     id: str
     since: number
   PromptFacts:
+    disclosed: bool?
+    no_history: bool?
     followup: bool?
     interrupt: bool?
     step: bool?
@@ -577,6 +581,7 @@ structures:
     publication: bool?
     failure: bool?
     ticket_files: bool?
+    empty_files: bool?
     file_error: bool?
     retained_history: bool?
     indexed_history: bool?
@@ -601,6 +606,7 @@ structures:
     key: str
     length: int
   PromptValues:
+    disclosed: str?
     started_at: str
     method: str?
     forms: str?
@@ -654,6 +660,7 @@ structures:
     revision: str
     invocation: str
   ToolResult:
+    submission_index: int?
     disclosed_action: ToolAction?
     counts_for_completion: bool?
     step_returns: TodoReturn[]?

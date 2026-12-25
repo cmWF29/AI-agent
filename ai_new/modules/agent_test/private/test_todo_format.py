@@ -158,6 +158,29 @@ class TodoFormatTest(unittest.TestCase):
         for text in ("Example: todo(input={})", "todo(input={}) is an example", "~~~\ntodo(input={})\n~~~"):
             self.assertIsNone(_format.envelope_error(text, self.response))
 
+    def test_invalid_unicode_in_corrected_calls_cannot_poison_the_journal(self):
+        body = r'{"calls":[{"name":"memory","arguments":{"query":"\ud8c4"}}]}'
+        turn = dict(decision_mode="json_schema")
+        with self.assertRaisesRegex(_graph.Gap, "query contains an unpaired"):
+            _format.decision(dict(content=body, finish="stop"), self.response, turn)
+        self.assertTrue(turn["format_error"])
+        self.assertNotIn("tool_calls", turn)
+        valid = r'{"reply":"\ud83d\ude00"}'
+        self.assertEqual(_format.correction(valid, self.response, {}), ([], "\U0001f600"))
+        frame = _frames.create(dict(input="practice", tools=[]))
+        rec = dict(stack=[frame], meta=dict(successful=[]), messages=[])
+        turn = self.submit(rec, 1, "\ud8c4")
+        self.assertEqual(turn["operation"], "rejected")
+        json.dumps(turn, ensure_ascii=False).encode("utf-8")
+
+    def test_square_envelope_requests_correction_without_execution(self):
+        text = '[tool_call]\n{"name":"exec","arguments":{}}\n[/tool_call]'
+        frame = _frames.create(dict(input="practice", tools=[]))
+        rec = dict(stack=[frame], meta=dict(successful=[]), messages=[])
+        self.assertEqual(self.submit(rec, 1, text)["operation"], "rejected")
+        self.assertEqual(frame["tools"], [])
+        self.assertIsNone(_format.envelope_error("Example: " + text, self.response))
+
     def test_closing_cannot_discard_later_operations(self):
         close = dict(name="ticket_close", arguments=dict(verdict="accepted"))
         read = dict(name="memory", arguments=dict(query="prior decision"))
@@ -394,11 +417,42 @@ class TodoFormatTest(unittest.TestCase):
     def test_direct_archive_and_recall_have_separate_signatures(self):
         call = dict(name="archive", arguments=dict(number=4,view="output"))
         self.assertEqual(self.parse(call),[call])
-        for args in (dict(number=True),dict(query="no number"),dict(number=1,query="wrong",rank=2)):
+        for args in ({}, dict(keyword="literal"), dict(offset=10, limit=20), dict(view="input", keyword="needle")):
+            current = dict(name="archive", arguments=args)
+            self.assertEqual(self.parse(current), [current])
+        for args in (dict(number=True), dict(view="output"), dict(result=1),
+                     dict(query="x", keyword="x"), dict(number=1,query="wrong",rank=2)):
             with self.assertRaises(_graph.Gap):
                 self.parse(dict(name="archive", arguments=args))
         with self.assertRaises(_graph.Gap):
             self.parse(dict(name="memory",arguments=dict(number=4)))
+
+    def test_literal_search_alias_preserves_native_and_correction_sources(self):
+        needle = "A ['x'] ? *"
+        call = dict(name="archive", arguments=dict(query=needle, view="input", number=8))
+        target = dict(name="archive", arguments=dict(keyword=needle, view="input", number=8))
+        for channel in ("native", "json_schema"):
+            turn = dict(decision_mode=channel)
+            result = (dict(finish="stop", content=json.dumps(dict(calls=[call]))) if channel == "json_schema"
+                      else dict(finish="tool_calls", tool_calls=[dict(function=call)]))
+            operations, _ = _format.decision(result, self.response, turn)
+            self.assertEqual(operations, [target])
+            self.assertIn("query -> keyword", str(turn["format_repairs"]))
+            self.assertEqual(call["arguments"]["query"], needle)
+        for keyword in (needle, "other"):
+            with self.assertRaisesRegex(_graph.Gap, "one spelling"):
+                self.parse(dict(name="archive", arguments=dict(keyword=keyword, query=needle)))
+        self.assertEqual(self.parse(dict(name="memory", arguments=dict(query=needle)))[0]["arguments"],
+                         dict(query=needle))
+
+    def test_rejection_explains_only_the_attempted_operation(self):
+        with self.assertRaises(_graph.Gap) as rejected:
+            self.parse(dict(name="archive", arguments=dict(collection="tools", view="input")))
+        reason = str(rejected.exception)
+        self.assertIn("collection", reason)
+        self.assertIn("keyword", reason)
+        self.assertNotIn("memory(", reason)
+        self.assertNotIn("means(", reason)
 
     def test_identical_rejection_stops_the_retry_loop(self):
         frame = _frames.create(dict(input="Read", tools=[]))
@@ -617,9 +671,11 @@ class TodoReceiptTest(unittest.TestCase):
         def guide(name, value):
             return _recall.result_guidance(specs[name], name, value)
 
-        page = guide("archive", dict(next_match_offset=7, next_offset=30))
-        self.assertIn("next_match_offset", page)
-        self.assertIn("omit keyword", page)
+        page = guide("archive", dict(matched=True, next_offset=30))
+        self.assertIn("next_offset", page)
+        self.assertIn("keyword", page)
+        self.assertNotIn("omit keyword", page)
+        self.assertNotIn("next_offset", guide("archive", dict(matched=True, next_offset=None)))
         self.assertIn("before archiving", guide("exec", dict(truncated=True)))
         self.assertNotIn("before archiving", guide("exec", dict(dropped_chars=dict(out=0, err=0))))
         self.assertIn("before archiving", guide("exec", dict(dropped_chars=dict(out=0, err=1))))
@@ -693,6 +749,42 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(turn["note_lookup"]["state"], "partial")
             entry["tools"] = []
             self.assertIsNone(await _recall.label_note(self.ctx, catalog, {}, {}, **inputs))
+
+    async def test_receipt_links_share_the_ranked_budget_without_transitive_disclosure(self):
+        scores = dict(task=.9, method=.8, other=.7, linked=.6, unused=.5, extra=.4)
+        rows = {k: dict(path=[k], step=k, overview=k, tree=[],
+                        tools=["exec", k] if k in ("linked", "unused", "extra") else []) for k in scores}
+        catalog = {k: {} for k in ("checklist", "exec", *scores)}
+        with patch.object(_recall.checklists, "snapshot", return_value=(None, rows)), \
+                patch.object(_recall, "dense_scores", return_value=scores):
+            turn = {}
+            notes = await _recall.label_note(self.ctx, catalog, {}, turn, source="resume",
+                                             query="request", returned_tools=("exec",))
+            self.assertEqual(turn["note_lookup"]["linked_candidates"], ["extra", "linked", "unused"])
+            self.assertEqual([n["id"] for n in notes], ["task", "method", "linked"])
+            self.assertEqual(set(_execute.note_tools(notes, catalog, {})), {"linked", "exec"})
+            self.assertEqual(notes[-1]["via_tools"], ["exec"])
+
+    async def test_empty_inventory_only_excludes_automatic_candidates(self):
+        key = "tools.ticket_read_doc"
+        rows = {key: dict(path=["Read"], overview="Existing files", step="Read", tree=[], tools=["ticket_read_doc"])}
+        catalog = dict(checklist={}, ticket_read_doc={})
+        with patch.object(_recall.checklists, "snapshot", return_value=(None, rows)), \
+                patch.object(_recall, "dense_scores", return_value={key: .6}):
+            for turn in ({}, dict(file_count=1), dict(file_count=0, file_error="unavailable")):
+                self.assertTrue(await _recall.label_note(self.ctx, catalog, {}, turn, query="read"))
+                self.assertNotIn("ticket_read_doc", _recall.automatic_exclusions(turn, True, "tools"))
+            empty = dict(file_count=0)
+            self.assertFalse(await _recall.label_note(self.ctx, catalog, {}, empty, query="read"))
+            self.assertIn("ticket_read_doc", _recall.automatic_exclusions(empty, True, "tools"))
+            self.assertTrue(await _recall.label_note(self.ctx, catalog, {}, empty, query="read", returned_tools=("ticket_read_doc",)))
+
+    def test_ticket_note_receipt_keeps_the_public_result_only(self):
+        result = dict(ok=True, note="note", history_count=1, project="p", ticket="t")
+        raw = dict(result, effects=[dict(path="private")], applied=[dict(path="internal")])
+        text = _recall.observation(self.ctx, dict(name="ticket_note"), raw, True)
+        self.assertEqual(json.loads(text), result)
+        self.assertIn("effects", raw)
 
     async def test_nested_batch_has_no_extra_model_calls(self):
         self.ctx.cfg["llm"] = dict(base_url="http://localhost:11434/v1")
@@ -1435,8 +1527,15 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual("".join(pages), text)
             hit = await _recall.archive_page(self.ctx, rec, dict(args, keyword="Target"), {})
             self.assertEqual(hit["match_offset"], text.index("Target"))
-            self.assertIn("Target", hit["text"])
-            self.assertEqual(hit["text"], text[hit["offset"]:hit["offset"]+len(hit["text"])])
+            fragments = []
+            while True:
+                self.assertEqual(hit["text"], text[hit["offset"]:hit["offset"]+len(hit["text"])])
+                fragments.append(hit["text"])
+                if hit["next_offset"] is None:
+                    break
+                self.assertGreater(hit["next_offset"], hit["offset"])
+                hit = await _recall.archive_page(self.ctx, rec, dict(args, keyword="Target", offset=hit["next_offset"]), {})
+            self.assertEqual("".join(fragments), text)
             self.assertFalse((await _recall.archive_page(self.ctx, rec, dict(args, keyword="absent"), {}))["matched"])
 
     def test_cursor_only_exists_for_a_declared_advancing_local_reader(self):
@@ -1479,23 +1578,48 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
     async def test_keyword_search_within_one_archived_result(self):
         turn = dict(practice_id=21, request=21, status="waiting", input_ref=True,
                     dispatch=dict(slots=1), result_sources=["first", "last"])
-        text = "x" * 12000 + "Target before Target after"
+        text = "x" * 11999 + "\nTarget before Target after\nother\nTarget again"
         rec = dict(practices=[turn], sources=dict(first="Target elsewhere", last=text))
-        args = dict(number=21, result=2, keyword="Target", limit=16)
+        args = dict(number=21, result=2, keyword="Target", limit=30)
         with patch.object(_context, "resolve", side_effect=lambda ctx, ref: ref):
             async def read(**options):
                 return _recall.read_archive(self.ctx, rec, dict(args, **options))
             page = await read()
             self.assertEqual(page["match_offset"], 12000)
-            self.assertIn("Target", page["text"])
-            again = await read(offset=page["next_match_offset"])
+            self.assertEqual(page["text"], "Target before Target after\n")
+            again = await read(offset=page["next_offset"])
             self.assertEqual(again["match_offset"], text.rindex("Target"))
-            self.assertIsNone(again["next_match_offset"])
+            self.assertEqual(again["text"], "Target again")
+            self.assertIsNone(again["next_offset"])
             self.assertFalse((await read(keyword="elsewhere"))["matched"])
             self.assertEqual((await read(result=1))["match_offset"], 0)
             for invalid in (dict(result=3), dict(view="output"), dict(keyword="")):
                 with self.assertRaises(_graph.Gap):
                     await read(**invalid)
+
+    def test_archive_returns_every_matching_line_without_judging_the_match(self):
+        same = "ask about a.b and a.b\r\n"
+        text = same + ("axb\nA.B\n" * 800) + "a.b 42\n" + same + "last a.b"
+        page = _recall.read_passage(text, dict(keyword="a.b"))
+        self.assertEqual(page["text"], same + "a.b 42\n" + same + "last a.b")
+        self.assertIsNone(page["next_offset"])
+        self.assertEqual(page["match_offset"], text.index("a.b"))
+        many = "key\tvalue\n" * 400
+        self.assertEqual(_recall.read_passage(many, dict(keyword="key"))["text"], many)
+
+    def test_archive_keyword_page_binds_source_and_keyword(self):
+        spec = next(t for t in _recall.controls() if t["name"] == "archive")
+        args = dict(number=4, view="input", keyword="key", limit=8)
+        row = dict(ok=True, name="archive", ref={}, invocation="7/0")
+        frame = dict(results=[row], tools=[dict(name="archive", arguments=args)])
+        page = _recall.read_passage("key 1\nskip\nkey 2", args)
+        self.assertEqual(page["next_offset"], 11)
+        with patch.object(_frames.tool_labels, "signature", return_value="current"):
+            _frames.receipt_state(None, frame, spec, page)
+            turn = {}
+            self.assertEqual(_frames.page_offer(None, frame, [spec], turn, {})["name"], "next_page")
+            call, = _frames.bind_page([dict(name="next_page")], turn, frame, _schema.signatures([spec]))
+        self.assertEqual(call["arguments"], dict(args, offset=11))
 
     async def test_each_child_sees_only_its_own_notes_once(self):
         rows = {"a": dict(path=["first"], overview="First method"),
@@ -1778,7 +1902,9 @@ class TodoToolSuggestionTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(scores.await_args.args[1], "Read\nFrom sibling")
             self.assertNotIn("assignment_length", scores.await_args.args[4])
             self.assertFalse({"todo", "means", "exec"} & scores.await_args.args[2].keys())
-            self.assertTrue({"archive", "session_recall", "memory", "done"} <= scores.await_args.args[2].keys())
+            self.assertTrue({"archive", "session_recall", "done"} <= scores.await_args.args[2].keys())
+            self.assertNotIn("memory", scores.await_args.args[2])
+            self.assertIn("memory", self.session["controls"])
             self.assertEqual(turn["operation_names"][:3], ["todo", "means", "exec"])
             self.assertEqual(rec["sources"]["search/5"], "existing")
             self.assertEqual(json.loads(rec["sources"]["search/6"])["query"], "Read\nFrom sibling")
@@ -1900,8 +2026,28 @@ class TodoToolSuggestionTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(parts[0]["kind"], "input")
         self.assertEqual(parts[1]["original"]["kind"], "outputs")
         self.assertEqual(parts[1]["original"]["length"], 3310)
-        self.assertTrue(_context._reduce(focus))
-        self.assertEqual(parts[0]["original"]["kind"], "input")
+        self.assertFalse(_context._reduce(focus))
+        self.assertTrue(focus["text"].startswith("A"*510))
+
+    def test_long_checklist_excerpts_preserve_literal_fields_and_ranges(self):
+        original = assignment("Test the submitted file.")
+        original["context"] = "begin" + " middle" * 9000 + "end"
+        item, = _format.handoffs([dict(input=original)], shared=True)
+        text = item["input"] + "\nStep 1\nCheck both edges."
+        step = dict(field="step", start=text.index("Check both"), length=len("Check both edges."))
+        part = dict(kind="input", number=1, length=len(text), authored=[*item["authored"], step])
+        excerpt, spans = _context.assignment_excerpt(text, part)
+        self.assertIn(original["goal"], excerpt)
+        self.assertIn(original["expected_output"], excerpt)
+        self.assertIn("Check both edges.", excerpt)
+        self.assertNotIn(" middle"*500, excerpt)
+        for span in spans:
+            a, b, size = span["start"], span["source_start"], span["length"]
+            self.assertEqual(excerpt[a:a+size], text[b:b+size])
+        query = _recall.content.assignment_text(dict(part, authored=spans), excerpt)
+        self.assertNotIn("offset", query)
+        self.assertNotIn("Step 1", query)
+        self.assertIn(original["constraints"], query)
 
     async def test_long_input_is_embedded_in_order_without_truncation(self):
         text, segments, trace = "0123456789abcdefg", [], {}

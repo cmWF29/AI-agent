@@ -158,3 +158,69 @@ tools:
     author: teacher
     ticket: null
     signature: 9b3ebead3e9a2708aa2c2b50889b4d8881e13cb9a47162e41bf0afe63a7764a6
+  publish:
+    signature: f9309256505973b5a3d69458962196a4cc1bcdefa22c410c0827e0bb7b7f2103
+    labels: []
+    path: []
+    paths:
+    - - Create a downloadable file with the supplied text or lines
+    - - Copy a finished file from the workspace to Ticket Files for the user
+    - - Save the content as a file and deliver the attachment
+    - - Save a copy of text or data as a downloadable ticket attachment with the requested name
+    - - Write the exact contents to a text file for download
+    - - Attach a finished report, slide deck, archive, or image to a ticket reply
+    - - Create a new file for the recipient using the given content and filename
+    - - Deliver the supplied content verbatim as a downloadable file on this ticket
+    ticket: null
+    author: teacher
+  archive:
+    signature: 4370a68c7863b5bbd6ada72260770cbd782718c82643e052ed06a2b24e6f4a50
+    labels: []
+    path: []
+    paths:
+    - - Search the entire original input for matching lines
+    - - Read an exact passage omitted from this task or a long result
+    - - Look up values by keyword in a supplied document
+    ticket: null
+    author: teacher
+  memory:
+    signature: 9af8d345ce61652992c3e7c56cbc379019abbf292ec803282668b431f5487826
+    labels: []
+    path: []
+    paths:
+    - - Recall earlier decisions and observations in this ticket
+    - - Find a previous passage or a tool receipt by meaning
+    ticket: null
+    author: teacher
+  session_recall:
+    signature: 87d8e0e1cad11bde8450705bd9a5368876a6ffc722cdf0120c155c6d61b53bdf
+    labels: []
+    path: []
+    paths:
+    - - Read an earlier conversation or the exact words of a participant
+    ticket: null
+    author: teacher
+  done:
+    signature: 034c101a9b0e68c8c1a7a4cb6c6e4d6eb3d18681fe7f193e495e2d7c1839c092
+    labels: []
+    path: []
+    paths:
+    - - Return a reply or deliver a result to the caller
+    ticket: null
+    author: teacher
+  todo:
+    signature: c4dc064c5d2319df113878d6ba5396875dba3ea2e0233000e60981ca0085b150
+    labels: []
+    path: []
+    paths:
+    - - Delegate a self-contained assignment and receive the reply
+    ticket: null
+    author: teacher
+  means:
+    signature: 0b33b45edaddfe0e0194f6110f7420be09f93c5fc078f604bc190ffb3c59f79b
+    labels: []
+    path: []
+    paths:
+    - - Discover an available tool or read its manual
+    ticket: null
+    author: teacher

@@ -16,6 +16,11 @@ input:
 what:
   claim: Forward the prepared messages, model profile and current decision contract once.
   promise: >-
+    Keep the raw response. Before accepting decoded JSON or native arguments, check that
+    every field and value round-trips through UTF-8. Reject unpaired surrogates at their
+    field with a recoverable error before scheduling any action. Never repair content.
+    A complete square-bracket tool_call envelope in plain text, like its angle-bracket
+    equivalent, requests protocol correction. Never execute the text as a tool call.
     Read the PC model, thinking option, window, batch size and residency from config/pc-model.yaml.
     Use the same profile for warmup and native requests. The resident section supplies slot count,
     Flash Attention, KV cache format and startup checks. Run embeddings separately with their own

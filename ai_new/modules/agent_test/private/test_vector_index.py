@@ -26,6 +26,17 @@ class VectorIndexTest(unittest.IsolatedAsyncioTestCase):
         self.enterContext(patch.object(_recall, "embed", embed))
         self.tag = self.enterContext(patch.object(_recall, "fingerprint", AsyncMock(return_value="model-a")))
 
+    async def test_capabilities_share_a_query_but_memory_uses_unmodified_text(self):
+        model, prefix = next(iter(_contract.section("capability_queries").items()))
+        self.ctx.cfg["todos"]["embedding_model"] = model
+        self.vectors[prefix + "alpha"] = self.vectors["beta"]
+        with _recall.run_queries(lambda: False), _recall.query_batch():
+            for scope in ("tools", "checklists", ["project", "ticket", "journal"]):
+                trace = {}
+                result, _ = await _recall.vector_queries(self.ctx, "alpha", scope, trace)
+                self.assertEqual(result, self.vectors["beta" if isinstance(scope, str) else "alpha"])
+        self.assertEqual(self.sent, [prefix + "alpha", "alpha"])
+
     async def test_tools_and_notes_embed_and_score_one_full_frame(self):
         import asyncio
         self.vectors["alpha\nbeta"] = self.vectors["beta"]
@@ -78,12 +89,55 @@ class VectorIndexTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(_recall.window.candidate(self.ctx, rows[1], dict(collection="practices"))["observed_at"],
                          "1970-01-01T08:00:00+08:00")
 
-    async def test_automatic_memory_skips_only_replayed_arguments_and_refills(self):
+    async def test_current_page_exposes_only_the_read_text_with_exact_offsets(self):
+        raw = 'hidden\nrow "alpha"\nrow beta\n'
+        args = dict(keyword="row")
+        page = await _recall.archive_page(self.ctx, {}, args, {}, assignment=raw)
+        self.assertEqual(page["text"], 'row "alpha"\nrow beta\n')
+        self.assertEqual(page["source"], "current_assignment")
+        with self.assertRaisesRegex(_recall.graph.Gap, "No archive practice"):
+            await _recall.archive_page(self.ctx, {"practices": []}, dict(args, number=12), {}, assignment=raw)
+        encoded = _contract.codec().dumps(page, ensure_ascii=False)
+        part = dict(kind="result", name="archive", ok=True, length=len(encoded))
+        turn = dict(input_map=dict(message_parts={"messages.3.tool": [part]}))
+        rows = list(_recall.content.evidence(turn, "input", "messages.3.tool", encoded, _recall.passages))
+        self.assertEqual(len(rows), 1)
+        start, fragment, clean = rows[0]
+        self.assertEqual(encoded[start:start+len(fragment)], fragment)
+        self.assertEqual(clean, page["text"])
+        self.assertNotIn("hidden", fragment)
+
+    async def test_rejected_echoes_and_fresh_receipts_leave_room_for_separate_observations(self):
+        turn = dict(practice_id=7, previous_in_frame=6, input_kind="retry")
+        rows = [
+            dict(number=6, view="output", part="assistant.0.call.0.arguments.exec", text="invalid"),
+            dict(number=5, view="input", part="messages.2.tool", text="new", receipt="4/0"),
+            dict(number=4, view="output", part="assistant.0.call.0.name", text="exec"),
+            dict(number=2, view="input", part="messages.3.tool", text="old", receipt="1/0")]
+        async def search(ctx, rec, filters, view, trace):
+            trace["ranking"] = rows
+        with patch.object(_recall, "search_memory", search), patch.object(
+                _recall.window, "candidate", side_effect=lambda ctx, hit, trace, record: hit):
+            hits = await _recall.active_memory(self.ctx, dict(id="s", practices=[turn]), turn, "query", set(),
+                                               fresh_receipts={"4/0"})
+        self.assertEqual([hit["text"] for hit in hits], ["old"])
+
+    def test_failed_operation_does_not_make_the_model_submission_a_rejection(self):
+        row = dict(status="done", observations={"2/0": dict(name="exec", invocation="2/0",
+                                                            submission_index=1, ok=False)})
+        def source(index):
+            return _recall.window.passage_source(row, dict(view="output", part=f"assistant.0.call.{index}.arguments.exec"))
+        self.assertEqual(source(0), dict(origin="model_output"))
+        self.assertEqual(source(1), dict(origin="model_output", receipt="2/0", receipt_ok=False, receipt_tool="exec"))
+
+    async def test_automatic_memory_refills_from_observations_instead_of_submissions(self):
         turn = dict(practice_id=5)
         rows = [
             dict(number=4, view="output", part="assistant.0.call.0.arguments.exec", text="current call"),
             dict(number=4, view="input", part="messages.2.tool", text="receipt"),
             dict(number=3, view="output", part="assistant.0.call.0.arguments.exec", text="older call"),
+            dict(number=3, view="output", part="assistant.0", status="rejected", text="unexecuted plan"),
+            dict(number=3, view="input", part="messages.3.tool", receipt_ok=False, text="observed failure"),
             dict(number=2, view="input", part="messages.1.user", text="original request")]
 
         async def search(ctx, rec, filters, view, trace):
@@ -91,9 +145,9 @@ class VectorIndexTest(unittest.IsolatedAsyncioTestCase):
 
         with patch.object(_recall, "search_memory", search), patch.object(
                 _recall.window, "candidate", side_effect=lambda ctx, hit, trace, record: hit):
-            hits = await _recall.active_memory(self.ctx, dict(id="s", practices=[turn]), turn, "query", set(), {(4, "exec")})
-        self.assertEqual([hit["text"] for hit in hits], ["receipt", "older call", "original request"])
-        self.assertEqual(turn["memory_lookup"]["replayed_arguments"], 1)
+            hits = await _recall.active_memory(self.ctx, dict(id="s", practices=[turn]), turn, "query", set())
+        self.assertEqual([hit["text"] for hit in hits], ["receipt", "observed failure", "original request"])
+        self.assertEqual(turn["memory_lookup"]["omitted_submissions"], 3)
 
     async def test_automatic_memory_can_expose_an_earlier_request_beyond_the_first_page(self):
         turns = [dict(practice_id=i) for i in range(1, 13)]
@@ -119,7 +173,7 @@ class VectorIndexTest(unittest.IsolatedAsyncioTestCase):
         prior = dict(practice_id=5, decision_mode="json_schema")
         def hit(number, start, text):
             return dict(number=number, view="output", part="assistant.0", offset=start, limit=len(text), text=text)
-        rows = [hit(5, 0, "replayed"), hit(4, 4, "abcd"), hit(4, 0, "1234ab"),
+        rows = [dict(hit(5, 0, "replayed"), operation="exec"), hit(4, 4, "abcd"), hit(4, 0, "1234ab"),
                 hit(4, 8, "xyz"), hit(3, 4, "another practice")]
 
         async def search(ctx, rec, filters, view, trace):
@@ -127,10 +181,10 @@ class VectorIndexTest(unittest.IsolatedAsyncioTestCase):
 
         with patch.object(_recall, "search_memory", search), patch.object(
                 _recall.window, "candidate", side_effect=lambda ctx, hit, trace, record: hit):
-            hits = await _recall.active_memory(self.ctx, dict(id="s", practices=[prior,turn]), turn, "query", set(), {(5,"exec")})
+            hits = await _recall.active_memory(self.ctx, dict(id="s", practices=[prior,turn]), turn, "query", set())
         self.assertEqual([r["text"] for r in hits], ["abcd","xyz","another practice"])
         self.assertEqual(turn["memory_lookup"]["overlapping_passages"], 1)
-        self.assertEqual(turn["memory_lookup"]["replayed_corrections"], 1)
+        self.assertEqual(turn["memory_lookup"]["omitted_submissions"], 1)
 
     async def test_concurrent_note_queries_share_one_cold_index(self):
         import asyncio
@@ -223,7 +277,7 @@ class VectorIndexTest(unittest.IsolatedAsyncioTestCase):
             await search(dict(c="new"), "tools")
 
     async def test_tool_centroid_tracks_distinct_active_routes_and_survives_reopen(self):
-        self.vectors[_recall.query_text("tools", "find")] = [2 ** -.5, 2 ** -.5]
+        self.vectors["find"] = [2 ** -.5, 2 ** -.5]
         docs = {"one": dict(text="gamma", origin=dict(paths=[["alpha"], ["beta"], ["alpha"]]))}
 
         async def ranking(automatic):
@@ -347,7 +401,6 @@ class VectorIndexTest(unittest.IsolatedAsyncioTestCase):
         self.vectors["exec\nalpha"] = [1., 0.]
         with patch.object(_recall.window, "experience", return_value={"input": {"messages.1.user": body}}):
             for query, expected in (("alpha", "tool_result"), ("beta", "child_reply")):
-                self.vectors[_recall.query_text("practices", query)] = self.vectors[query]
                 trace = dict(collection="practices", session="J")
                 await _recall.search_memory(self.ctx, rec, dict(query=query), "input", trace)
                 self.assertNotIn("vector_error", trace)

@@ -973,7 +973,7 @@ checklists:
     author: teacher
     ticket: null
   practice.save:
-    tools: [publish, exec, ticket_read_doc]
+    tools: [publish, exec]
     path: [Files, Write]
     overview: "A request for a saved file or downloadable copy."
     step: "What does the recipient need to receive, and from which location? Is there existing work there to preserve? Does the input require a workspace change, a download or both? Direct text publication leaves the workspace unchanged. Can I reopen the bytes at the intended destination?"
@@ -995,7 +995,7 @@ checklists:
     path:
     - Hive
     - ticket_read_doc
-    overview: "A passage in an attachment or published file."
+    overview: "Reading a passage from an existing Ticket File."
     step: Do I know the exact path in Ticket Files? If not, what does action=list show?
     tree:
     - id: locate
@@ -1074,8 +1074,9 @@ checklists:
     step: "What does this request mean here? What will the user do with the response or deliverables? What would the recipient be able to use if I stopped now? If work remains, what could I try here? Which limits have I actually observed?"
     tree:
     - id: clarify
-      step: Which interpretations would change what I do? What can I check myself,
-        and what needs the user's judgment?
+      step: Which parts of the input supply data directly, which refer elsewhere, and
+        what distinguishes them here? Which interpretations would change what I do?
+        What can I check myself, and what needs the user's judgment?
     - id: plan
       step: If work is needed, what outputs and acceptance criteria should guide my
         plan? What depends on what?
@@ -1129,10 +1130,10 @@ checklists:
     step: Who will use this receipt? What must the receiver do if this call returns an error?
     tree: []
   practice.publish:
-    tools: [publish, ticket_read_doc]
-    path: [Delivery, Files]
-    overview: "Delivering generated files as downloads."
-    step: "What does the user expect to receive? Does a text reply suffice, or must they be able to open a file? Is the content already text, or does a file exist? publish(path, lines) joins lines. publish(path, text) preserves literal text. publish(path) copies a workspace file. Which receipt confirms what the recipient can open?"
+    tools: [publish]
+    path: [Delivery, File attachments]
+    overview: "A request to deliver a downloadable file containing inline data, new content or a copy of an existing file."
+    step: "What should the recipient open? Which content is already supplied, which needs to be created and which needs retrieval? What belongs in the deliverable and what belongs only in the reply? Which receipt establishes delivery?"
     tree:
     - id: create
       step: Does the expected format need an encoder? Would plain UTF-8 preserve it? A file extension alone changes no bytes.

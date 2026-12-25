@@ -22,11 +22,28 @@ def _invalid(token):
     raise ValueError(contract.text("invalid", "token", token=token))
 
 
+def require_utf8(value, path):
+    if isinstance(value, str):
+        try:
+            value.encode("utf-8")
+        except UnicodeEncodeError as exc:
+            raise graph.Gap(contract.text("repair", "unicode", path=path)) from exc
+    elif isinstance(value, dict):
+        for key, item in value.items():
+            require_utf8(key, path)
+            require_utf8(item, f"{path}.{key}")
+    elif isinstance(value, list):
+        for index, item in enumerate(value, 1):
+            require_utf8(item, f"{path}[{index}]")
+
+
 def load_arguments(text, path, kind):
     try:
-        return contract.codec().loads(text, object_pairs_hook=_unique, parse_constant=_invalid)
+        value = contract.codec().loads(text, object_pairs_hook=_unique, parse_constant=_invalid)
     except ValueError as exc:
         raise ValueError(contract.text("normalize", "malformed", path=path, kind=kind, reason=str(exc))) from exc
+    require_utf8(value, path)
+    return value
 
 
 def _quoted_json(text):
@@ -146,27 +163,26 @@ def _field_feedback(reason, tool, field, locations, spec):
     return " ".join([reason, *dict.fromkeys(note for note in notes if note)])
 
 
-def _field_owners(supplied, spec, offered):
-    if not offered or not isinstance(supplied, dict):
+def _other_forms(supplied, spec, name, variants):
+    if not variants or not isinstance(supplied, dict):
         return ""
     unknown = supplied.keys() - spec["properties"].keys()
     if not unknown:
         return ""
     owners = []
-    for name, schema in offered.items():
-        for form in schema.get("anyOf", [schema]):
-            if unknown <= form["properties"].keys():
-                owners.append(name + "(" + _schema.usage(form) + ")")
+    for form in variants:
+        if unknown <= form["properties"].keys():
+            owners.append(name + "(" + _schema.usage(form) + ")")
     if not owners:
         return ""
-    return contract.text("validate_slot", "other_forms", fields=", ".join(sorted(unknown)), forms=" | ".join(owners))
+    return contract.text("validate_slot", "other_forms", name=name, fields=", ".join(sorted(unknown)), forms=" | ".join(owners))
 
 
-def _validate_slot(slot, spec, path, offered=None):
+def _validate_slot(slot, spec, path):
     args = spec
     supplied = slot.get("arguments")
     field = f"{path}.{slot['name']}.arguments"
-    if slot["name"] == "archive" and isinstance(supplied, dict):
+    if slot["name"] == "archive" and isinstance(supplied, dict) and "number" in supplied:
         number = supplied.get("number")
         if type(number) is not int or number < 1:
             raise ValueError(f"{field}: {contract.text('diagnostics', 'archive_reference')}")
@@ -175,8 +191,8 @@ def _validate_slot(slot, spec, path, offered=None):
         selected = _matching_forms(supplied, variants)
         if len(selected) != 1:
             forms = [_schema.usage(option) for option in variants]
-            reason = contract.text("validate_slot", "choice", field=field, value=' or '.join(forms))
-            raise ValueError(reason + _field_owners(supplied, spec, offered))
+            raise ValueError(contract.text("validate_slot", "choice", field=field, fields=", ".join(supplied),
+                                           value=" or ".join(forms)))
         args = selected[0]
     try:
         fastjsonschema.compile(args, use_default=False)(supplied)
@@ -198,7 +214,7 @@ def _validate_slot(slot, spec, path, offered=None):
         message = exc.message.removeprefix(exc.name).lstrip()
         reason = contract.text("validate_slot", "form", field=location, message=message, form=form)
         if exc.rule == "additionalProperties":
-            reason += _field_owners(supplied, args, offered)
+            reason += _other_forms(supplied, args, slot["name"], variants)
         raise ValueError(_field_feedback(reason, slot["name"], field, [location], spec)) from exc
 
 
@@ -230,7 +246,8 @@ def envelope_error(text, tools, turn=None):
     """Detect a whole operation envelope. Never convert assistant prose into a call."""
     text = text.strip()
     offered = {"done", *(t["function"]["name"] for t in tools), *(turn or {}).get("deferred_tools", ())}
-    if text.startswith("<tool_call>") and text.endswith("</tool_call>"):
+    if ((text.startswith("<tool_call>") and text.endswith("</tool_call>"))
+            or (text.startswith("[tool_call]") and text.endswith("[/tool_call]"))):
         return contract.text("repair", "bare")
     if text.endswith(")") and text.partition("(")[0].strip() in offered:
         try:
@@ -261,6 +278,7 @@ def envelope_error(text, tools, turn=None):
                 or named):
             if turn is not None:
                 name = fn.get("name") if isinstance(fn, dict) else row.get("name")
+                require_utf8(name, "name")
                 turn["requested_tools"] = [name] if isinstance(name, str) else named
             return contract.text("repair", "bare")
     return None
@@ -277,6 +295,8 @@ def _check_correction(value, tools):
 def correction(text, tools, turn):
     try:
         value = load_arguments(text, "decision", "object")
+    except graph.Gap:
+        raise
     except (TypeError, ValueError, RecursionError) as exc:
         raise graph.Gap(contract.text("repair", "invalid")) from exc
     if isinstance(value, dict) and set(value) == {"calls"} and isinstance(value["calls"], list):
@@ -347,6 +367,22 @@ def _assignment(args, spec, field, changes):
     return args
 
 
+def canonical_fields(name, args, spec, field, changes):
+    aliases = contract.section("argument_aliases").get(name, {})
+    fields = spec["properties"]
+    if not aliases or not isinstance(args, dict):
+        return args
+    renamed = dict(args)
+    for alias, dest in aliases.items():
+        if alias not in args or alias in fields or dest not in fields:
+            continue
+        if any(_name(key, fields) == dest for key in renamed):
+            raise ValueError(contract.text("normalize", "alias_conflict", path=field, alias=alias, dest=dest))
+        renamed[dest] = renamed.pop(alias)
+        changes.append(contract.text("normalize", "renamed", path=field, item_key=alias, dest=dest))
+    return renamed
+
+
 def parse_native(calls, tools, turn):
     offered = {t["function"]["name"]: _schema.expand(t["function"]["parameters"]) for t in tools}
     changes = []
@@ -375,6 +411,7 @@ def parse_native(calls, tools, turn):
                     and not {"name", "arguments"} <= spec["properties"].keys()):
                 args = args["arguments"]
                 changes.append(contract.text("decode", "native_wrapper", index=i))
+            args = canonical_fields(name, args, spec, field, changes)
             if name == "todo" and isinstance(args, dict) and args.get("receive", []) is None:
                 args = {k: v for k, v in args.items() if k != "receive"}
                 changes.append(contract.text("decode", "receive"))
@@ -392,7 +429,7 @@ def parse_native(calls, tools, turn):
                 allowed = contract.text("repair", "method_indices", values=values) if indices else ""
                 raise ValueError(contract.text("repair", "missing_method", path=field, indices=allowed))
             item = dict(name=name, arguments=args)
-            _validate_slot(item, spec, path, offered)
+            _validate_slot(item, spec, path)
             operations.append(item)
     except (ValueError, TypeError, OverflowError, RecursionError) as exc:
         raise graph.Gap(str(exc)) from exc

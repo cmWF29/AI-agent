@@ -17,6 +17,9 @@ what:
     Seed only Git-tracked module data outside the checkout on first launch. Include the
     shared tool and Checklist indexes. Never copy ticket Memory, journals, credentials
     or machine-specific command paths. Never replace a populated data directory.
+    For a fresh Windows installation, detect the pinned standalone checkpoint runtime
+    on PATH or accept its explicit file. Verify its digest before staging it outside
+    the writable workspaces. Do not modify host command resolution.
     Only register the local renderer when its dependencies are provided. Resolve
     its command on the destination and keep its credential in the private data root.
     A node may set pc_timeout for its request deadline. Reject conflicting copies of a managed
@@ -32,6 +35,10 @@ what:
     relay or emit a successful stream terminator after a short upstream read.
   errors: [Keep the other observation on partial failure. Never switch models automatically.]
 installation:
+  checkpoint:
+    executable: busybox.exe
+    sha256: 95343c871869cc0ab57ecec26b2f9af0370eb9c954f7e5ddd017163e4e0d09a0
+    commands: [sh, ls, printf, echo, cat, mkdir, cp, find, grep]
   config:
     pc_route: local
     pc_single_server: true

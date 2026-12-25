@@ -20,6 +20,8 @@ STORE = dict(module="agent/todos", path="tool-labels.yaml")
 
 def signature(ctx, tool):
     spec = {k: tool.get(k) for k in ("name", "module", "desc", "params")}
+    if "forms" in tool:
+        spec["forms"] = tool["forms"]
     if tool.get("result_reader"):
         spec["result_reader"] = tool["result_reader"]
     if "binding" in tool:
@@ -284,10 +286,14 @@ def update(ctx, old, tool, entry, expected):
         old = result["current"]
 
 
+def eligible(session):
+    return {**session["catalog"], **session.get("controls", {})}
+
+
 def operate(ctx, args, session=None):
     session = session or {}
     if "catalog" in session:
-        items = list(session["catalog"].values())
+        items = list(eligible(session).values())
     else:
         items = ctx.api.call("tools.pick", dict(project=session.get("project")), caller=None)["items"]
     catalog = {t["name"]: t for t in items}
@@ -304,10 +310,6 @@ def operate(ctx, args, session=None):
             return dict(ok=True, **result, details=trace)
         if action in ("evaluate", "reviews", "revise"):
             return reviews(ctx, session, args)
-        if isinstance(name, str) and name in session.get("controls", {}):
-            if action == "show":
-                return dict(ok=True, kind="control", tool=session["controls"][name], indexable=False)
-            raise ValueError("Controls are always offered and do not have editable tool routes.")
         old = read(ctx)
         if action == "pending":
             return dict(ok=True, **coverage(ctx, catalog, old))

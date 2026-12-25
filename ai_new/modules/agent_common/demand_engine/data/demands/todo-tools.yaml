@@ -16,7 +16,8 @@ what:
   promise: >-
     A reader may declare returns.cursor as offset or start. Only a successful, advancing
     next_offset or next_start in its structured result can bind next_page() in that same Todo.
-    The previous call supplies the source and remaining arguments. Exclude keyword searches,
+    The previous call supplies the source and remaining arguments. Preserve the keyword
+    for Archive line pages. Exclude other keyword searches,
     failed reads, terminal pages, stale signatures and name collisions. The optional call is
     bound to the latest local cursor-capable reader receipt at decision time. Unrelated
     operations, including failures, do not clear a cursor. A newer call to any cursor-capable
@@ -34,12 +35,20 @@ what:
     Identify shared or branch-private Checklist writes in the tool description. New and
     revised entries participate in the next lookup. Only the model chooses the method,
     label path, applicability and operation. Do not infer a lesson from a tool status.
+    A delivery Note describes a destination. Declare source readers on methods which
+    actually use them. When a verified inventory has no files, omit candidates that
+    require existing Ticket Files from automatic ranking only. Unknown inventory does
+    not mean empty. Keep explicit discovery, receipt readers and reverse links intact.
+    A missing read states its scope and absence without presuming another source.
     Each Checklist may declare tools by exact name. Include those links in the method
     revision, list, open and save receipts. Preserve omitted links on edit. An explicit
     empty list clears them. Copy included methods' links when composing their steps.
     Links do not change the embedding text or turn a name into an executable definition.
-    On new tool receipts and Todo returns, disclose Notes declaring those tools from the same
-    current Checklist snapshot, even without embeddings. Show each Note once with its origins.
+    On fresh receipts and Todo returns, treat reverse links in the same Checklist snapshot
+    as candidates within the existing Note budget. Keep query and event leaders. If space
+    remains and none is linked, include the highest ranked linked candidate before filling
+    other slots. Without scores use stable ID order for links. Show each selected Note once
+    with its origins. Unselected links must not expand the set of offered tools.
     Preserve the fixed tool prefix and the order of retained definitions within a frame.
     Append new definitions before volatile ones. Ranking belongs to the matches, not schema order.
     Use request-local index for open and run, and zero-based step_index for read.
@@ -47,7 +56,15 @@ what:
     Use the same direct_tools list for the catalog summary and each model request. Only todo,
     means and exec are fixed, subject to eligibility. Disclose other eligible controls through
     ranked matches, linked Notes, current frame bindings and explicit discovery, with
-    exact lookup through means even without embeddings. Passive ranking alone does not
+    exact lookup through means even without embeddings. A past suggestion or Note does
+    not keep a definition in later requests. Remember only a fingerprint of a stable,
+    fully disclosed native tool in the issuing frame. If a native call explicitly names it,
+    recheck the live eligible contract and validate every argument before dispatch.
+    Never extend the JSON correction grammar or infer a call from prose. Changed, unknown,
+    request-bound and partially disclosed definitions require fresh disclosure.
+    Do not transfer fingerprints to another Todo. Report reuse separately from this turn's
+    visible tools. A rejected submission runs nothing and receives the requested forms.
+    Passive ranking alone does not
     load a management schema unless that tool itself ranks or is linked by a Note.
     For multi-action tools disclose the entry operations in execution.yaml first.
     List remaining operation names without their parameter trees. Resolve an exact
@@ -59,7 +76,12 @@ what:
     A direct attempt at a deferred operation must name the missing form in its
     diagnostic and disclose it for correction without executing the failed batch.
     Preserve the complete contract for manual inspection, routing and tool identity.
-    Explicit discovery, command receipts and registered tools keep their related controls.
+    Explicit discovery, command receipts and registered tools offer their related controls
+    for the receiving decision and its correction. Consume those offers on acceptance.
+    Rebuild further offers from fresh results, not the accumulated set of prior lookups.
+    Only evidence actually returned from another Todo can grant a receipt reader.
+    A Checklist step can access the Checklist it is running. A saved command's receipt
+    carries its revision so the recipient can see the current usage record for that binding.
     Rank eligible deferred tools and controls together. Each definition appears once. Describe program and URL access through exec with its actual argv syntax.
     Program availability, connectivity and retrieved contents require runtime evidence.
     Preserve the automatic search ID for later inspection. Offer tool_labels with explicit
@@ -103,13 +125,36 @@ what:
     Describe both direct text downloads and workspace file copies when publish is deferred.
     Archive reads page the original source within the active model window. A limit is an upper
     bound. Preserve exact text, source offsets, keyword locations and explicit continuation.
+    Archive accepts query as a declared spelling of keyword before validation. Keep the
+    original call, record the rename, reject both spellings together and never change
+    the value, selected operation, practice number or view. Validate the canonical
+    call against the offered schema for both native submissions and corrections.
+    Archive keyword search returns every matching line in source order, once per line,
+    including repeated lines. Use literal case-sensitive matching. Preserve original line
+    endings. Do not include neighboring lines or pick a preferred occurrence. Return all
+    matches that fit together without the ordinary range reader's default character limit.
+    Page at line boundaries under window pressure or an explicit limit. Split only a line
+    that exceeds a page on its own. Resume at the first unread source character of a
+    matching line. Distinguish a complete search, no matches and more matching text.
+    Without a number, Archive reads or searches only the active Todo's original input.
+    With number, read the specified practice. Never infer another source after a failed read.
+    Report the source practice status separately from the read receipt.
     Never require reading a newly archived wrapper to retrieve a requested oversized page.
     Capture exec stdout and stderr for Archive without an implicit character cutoff. Honor explicit stream limits and report dropped characters.
     Return the executable catalog for this ticket. Preserve parameter forms through selection.
     Derive signatures, manuals, accepted wire shapes and usage errors from those same declarations.
-    Explicit tool search covers both eligible catalog entries and active system controls.
+    Explicit tool search, label editing and coverage, manuals, and seed verification
+    use the same union of eligible catalog entries and active system controls.
+    Bind a saved route to the entire declared parameter form. Do not bind it to
+    a temporary request-local subset. A route never authorizes execution.
+    Omit automatic recommendations requiring prior practice while the journal is empty.
+    Keep manual lookup, receipt readers and explicit Note links available.
     An exact name wins without embedding, including publish when exec is available.
-    Capability search ranks both sets. Do not add direct controls to automatic suggestions
+    Capability search ranks both sets. Use the configured embedding model's retrieval
+    instruction for tool and method queries. Preserve the original query and record the
+    instruction separately. Keep it out of Memory, indexed documents and model messages.
+    Share identical capability queries, never reuse their vectors as Memory queries.
+    Do not add direct controls to automatic suggestions
     or make an unavailable operation callable. Keep Checklist searches separate.
     Show the same winning label when present in automatic and explicit tool matches.
     If a manual query uses an exact active label instead of a tool name, list all matching
