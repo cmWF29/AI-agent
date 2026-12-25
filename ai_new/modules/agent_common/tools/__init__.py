@@ -1,6 +1,8 @@
 """Register and execute tools with the selected project's bindings and exclusions."""
 from __future__ import annotations
 
+from hive_policy import policy
+
 import platform
 import re
 
@@ -93,7 +95,7 @@ async def _tool_exec(ctx, args, session=None):
         "cwd": cwd.get("cwd") or "",
         "ensure_cwd": bool(cwd.get("ensure")),
         "sandbox": cwd.get("sandbox") or {"engine": "path"},
-        "timeout": (args or {}).get("timeout") or 300}, caller=None)
+        "timeout": (args or {}).get("timeout") or policy.command.timeout_seconds}, caller=None)
 
 
 async def _fetch_url(ctx, args, session=None):
@@ -175,7 +177,7 @@ async def _route_execute(ctx, payload):
     selected = catalog.get(name, {})
     if selected.get("module") == "project_command":
         project = session.get("project")
-        current = _commands.command((_commands.read(ctx) or {}).get(project, {}).get(name))
+        current = _commands.command(_commands.available(_commands.read(ctx), project).get(name))
         if ("exec" in disabled_names or "exec" not in catalog or ctx.tools.has(name)
                 or not current or current != selected.get("binding")):
             return dict(ok=False, code="stale_tool", error="No command ran. Select the current project tool again.")

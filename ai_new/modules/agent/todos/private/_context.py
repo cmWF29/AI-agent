@@ -1,5 +1,7 @@
 """Text sources are immutable. The ticket resolves sources by name."""
 
+from hive_policy import policy
+
 from . import _schema, _messages, _inputs
 from . import _dialogue
 from . import _graph as graph
@@ -96,7 +98,19 @@ def receipt_source(section):
     return result
 
 
+def observation_time(turn, view):
+    return turn.get("started_at" if view == "input" else "responded_at")
+
+
 def passage_source(turn, row):
+    source = _passage_source(turn, row)
+    stamp = observation_time(turn, row["view"])
+    if stamp is not None:
+        source["observed_at"] = contract.iso(stamp)
+    return source
+
+
+def _passage_source(turn, row):
     if row["view"] == "output":
         source = dict(origin="model_output")
         if turn.get("status") == "rejected" and turn.get("error"):
@@ -132,7 +146,7 @@ def passage_source(turn, row):
 
 def recalled_passage(ctx, trace, row, record=None):
     if "text" in row:
-        fields = ("origin", "source_turn", "source_practice", "receipt", "receipt_tool", "receipt_ok", "rejection")
+        fields = ("origin", "source_turn", "source_practice", "receipt", "receipt_tool", "receipt_ok", "rejection", "observed_at")
         source = {k: row[k] for k in fields if k in row}
         return dict(text=row["text"], **(source if "origin" in source else passage_source({}, row)))
     number = str(row["number"])
@@ -155,6 +169,7 @@ def candidate(ctx, row, trace, *, record=None):
     hit = {key: row[key] for key in fields if key in row}
     if "part" in row:
         hit.update(recalled_passage(ctx, trace, row, record))
+        hit.setdefault("observed_at", None)
     else:
         hit["notice"] = "Historical archive ranking. Use archive with the recorded number and view."
     return hit
@@ -291,7 +306,7 @@ async def operate(ctx, args, session=None):
         if action == "match":
             return await match(ctx, session, args)
         offset = number(args, "offset", 0, 0)
-        limit = number(args, "limit", 20 if action == "list" else 1000, 1)
+        limit = number(args, "limit", policy.recall.source_list if action == "list" else policy.recall.page_chars, 1)
         if action == "list":
             rows = [ref(k, v) for k, v in session["sources"].items()]
             end = offset + limit
@@ -323,7 +338,8 @@ def _json(ctx, value):
 
 def estimate(text):
     ascii_chars = len(text.encode("ascii", errors="ignore"))
-    return (ascii_chars + 2) // 3 + len(text) - ascii_chars
+    width = policy.context.ascii_per_token
+    return (ascii_chars + width - 1) // width + len(text) - ascii_chars
 
 
 def _archive_note(ctx, focus, turn):
@@ -344,7 +360,7 @@ def _archive_note(ctx, focus, turn):
                 return guidance
             if row.get("tools"):
                 audit["tools"] = checklists.tool_names(row["tools"])
-            audit.update(overview=row["overview"], method="window", source="window",
+            audit.update(overview=checklists.situation(row["overview"]), method="window", source="window",
                          step_count=1 + len(row.get("tree", [])))
             audit["index"] = 1 + max((m.get("index", 0) for m in turn.get("note_matches", [])), default=0)
             return guidance + "\n" + compact_notes([audit])
@@ -371,7 +387,7 @@ def _notice(focus, part):
             label = contract.text("notice", "result", value=slot + 1, item_name=part["name"], status=status)
             if slot < len(focus.get("calls", [])):
                 raw = contract.codec().dumps(focus["calls"][slot]["arguments"], ensure_ascii=False)
-                if len(raw) <= contract.section("receipt")["inline_value_chars"]:
+                if len(raw) <= policy.recall.inline_chars:
                     label += " " + raw
         label += contract.text("notice", "saved", chars=receipt['ref']['chars'])
         dropped = receipt.get("dropped_chars")
@@ -431,7 +447,7 @@ def _replace(focus, first, end, source):
     size = sum(p["length"] for p in parts[first:end])
     notice = _notice(focus, source)
     action = _messages.action_for(focus, source)
-    overhead = len(contract.codec().dumps(action, ensure_ascii=False)) + 32 if action else 0
+    overhead = len(contract.codec().dumps(action, ensure_ascii=False)) + policy.context.action_overhead if action else 0
     if len(notice) >= size + overhead:
         return False
     offset = sum(p["length"] for p in parts[:first])
@@ -616,11 +632,8 @@ def compact_notes(matches):
     lines = [contract.text("recall", "notes")] if methods else []
     for group in methods.values():
         headings = " ".join(note_heading(m) for m in group)
-        method = ""
-        if group[0].get("path") and group[0].get("step_count"):
-            method = contract.text("recall", "method", label=group[0]["path"][-1], count=group[0]["step_count"])
         lines.append(contract.text("recall", "note", headings=headings, index=group[0]["index"],
-                                   method=method, overview=group[0]["overview"]) + linked_text(group[0]))
+                                   overview=checklists.situation(group[0]["overview"])) + linked_text(group[0]))
     return "\n".join(lines)
 
 
@@ -654,8 +667,8 @@ async def block_fits(ctx, session, text, *, budget=None):
     if not capacity:
         return True
     if budget is None:
-        budget = capacity - min(2048, capacity // 4)
-    if len(text.encode("utf-8")) + 144 <= budget:
+        budget = capacity - contract.output_reserve(capacity)
+    if len(text.encode("utf-8")) + policy.context.inline_margin <= budget:
         return True
     size = await ctx.api.acall("llm.input_size", dict(
         llm_profile=session.get("llm_profile", "default"),
@@ -665,20 +678,28 @@ async def block_fits(ctx, session, text, *, budget=None):
     return size.get("input_tokens", estimate(text)) <= budget
 
 
+def ordered_quotes(matches):
+    return sorted(matches, key=lambda hit: (hit["number"], hit.get("view") == "output" or hit["origin"] == "model_output",
+                                            hit["part"], hit["offset"]))
+
+
 def memory_quotes(focus, turn, messages, mapped):
     matches = focus.get("memories", [])
     audit = turn.get("memory_lookup", {})
     if matches:
         lines = [contract.text("recall", "memory_title")]
-        for hit in matches:
+        for hit in ordered_quotes(matches):
             source = hit["origin"]
+            time = hit.get("observed_at") or contract.text("recall", "memory_time_unknown")
+            if hit.get("observed_at") and "elapsed_seconds" in hit:
+                time = contract.text("recall", "memory_elapsed", at=time, seconds=hit["elapsed_seconds"])
             if "receipt_ok" in hit:
                 source = contract.text("recall", "memory_receipt", name=hit.get("receipt_tool", "?"),
                                        receipt=hit.get("receipt", "?"), ok=hit["receipt_ok"])
             lines.append(contract.text("recall", "memory_row", number=hit["number"],
                                        scope=hit.get("scope", contract.text("recall", "memory_unknown")),
                                        origin=source, part=hit["part"], offset=hit["offset"],
-                                       status=hit["status"],
+                                       status=hit["status"], time=time,
                                        score=hit.get("cosine", "exact")))
             body = hit["text"]
             if hit.get("rejection"):
@@ -727,7 +748,7 @@ async def fit(ctx, session, focus, turn, system, tools, note=None, *, render=Non
             if render:
                 system = render(visible, overflow)
             correction = focus.get("response_format")
-            schemas = [] if correction else _schema.signatures(tools)
+            schemas = [] if correction else _schema.native_signatures(tools)
             tool_cost = estimate(_json(ctx, schemas))
         hint = "\n" + focus["resume"] if has_returns(focus) else ""
         appendix = archive_note + (linked_text(overflow) if show_window else "")
@@ -752,8 +773,8 @@ async def fit(ctx, session, focus, turn, system, tools, note=None, *, render=Non
             used, capacity = size["input_tokens"], size["capacity"]
         else:
             used = tool_cost + estimate(_json(ctx, messages))
-        reserve = min(2048, capacity // 4) if capacity else 0
-        target = max(reserve, retry_output + min(max(256, retry_output // 2), max(1, (capacity-retry_output)//2)) if retry_output else 0)
+        reserve = contract.output_reserve(capacity) if capacity else 0
+        target = max(reserve, retry_output + min(max(policy.context.retry_growth, retry_output // policy.context.retry_divisor), max(1, (capacity-retry_output)//policy.context.retry_divisor)) if retry_output else 0)
         if not capacity or (used < capacity and capacity - used >= target):
             if deferred:
                 turn["notes_outside_window"] = True
@@ -795,7 +816,7 @@ async def fit(ctx, session, focus, turn, system, tools, note=None, *, render=Non
     focus["mapped_parts"] = mapped
     if "memory_lookup" in turn:
         audit = turn["memory_lookup"]
-        audit["shown"] = [{k: v for k, v in hit.items() if k != "text"} for hit in focus.get("memories", [])]
+        audit["shown"] = [{k: v for k, v in hit.items() if k != "text"} for hit in ordered_quotes(focus.get("memories", []))]
         if audit["state"] == "matched":
             audit["state"] = "shown" if audit["shown"] else "outside_window"
     session["capacity_tokens"] = capacity

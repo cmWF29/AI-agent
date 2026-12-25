@@ -90,6 +90,25 @@ class TodoFormatTest(unittest.TestCase):
         with self.assertRaisesRegex(_graph.Gap, "array of string"):
             _format.parse_native([dict(function=dict(name="exec", arguments=dict(argv="a b")))], other, {})
 
+    def test_run_wraps_assignments_without_selecting_a_checklist(self):
+        from _prompt_fixture import MODULES, load
+        spec = dict(name="checklist", **load(MODULES / "agent/todos/data/builtins.yaml")["checklist"])
+        tools = _schema.signatures([_schema.checklist_choices(spec, [dict(index=2), dict(index=3)])])
+        values = assignment("Compare versions")
+
+        def run(**options):
+            fn = dict(name="checklist", arguments=dict(action="run", **values, **options))
+            return _format.parse_native([dict(function=fn)], tools, {})[0]["arguments"]
+
+        for selector in (dict(index=2), dict(checklist_id="version", revision="current")):
+            self.assertEqual(run(**selector), dict(action="run", input=values, **selector))
+        with self.assertRaisesRegex(_graph.Gap, r"checklist_id.*index=2, index=3.*inside input"):
+            run()
+        with self.assertRaisesRegex(_graph.Gap, "disagree"):
+            run(index=2, input=dict(values, goal="Different"))
+        with self.assertRaises(_graph.Gap):
+            run(index=2, checklist_id="version")
+
     def test_duplicate_handoff_fields_require_exact_agreement(self):
         value = assignment("Inspect")
         op = dict(name="todo", arguments=dict(input=value, **value))
@@ -1308,7 +1327,11 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn("cosine", matches[0])
             self.assertEqual([m["rank"] for m in matches[1:]], [1, 2, 3])
             self.assertIn("fixed Checklist Note", _context.compact_notes(matches))
-            self.assertIn("Display guidance only.", _context.compact_notes(matches))
+            self.assertIn("Applies to: Current d", _context.compact_notes(matches))
+            self.assertNotIn("Display guidance only.", _context.compact_notes(matches))
+            labelled = dict(matches[1], path=["Do this before replying"], step_count=2)
+            self.assertNotIn("Do this before replying", _context.compact_notes([labelled]))
+            self.assertEqual(matches[1]["overview"], "Current d")
             self.assertNotIn("revision", _context.compact_notes(matches))
             self.assertEqual(embed.await_args.args[2]["d"], "Practice\nd\nCurrent d")
             rows[fixed]["overview"] = "Updated by Hive."

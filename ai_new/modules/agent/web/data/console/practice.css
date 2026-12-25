@@ -2,7 +2,7 @@
 :root{font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;color:#202121;--sub:#696a6d;--line:#e8e8e7;--wash:#f6f6f5;--hover:#ededec;--red:#b53126;--green:#16825d}
 body{display:flex;height:100vh;height:100dvh;margin:0;overflow:hidden;background:white}
 button,input,select,textarea{font:inherit;color:inherit;background:transparent;border:0;min-width:0}
-button,select,summary{cursor:pointer}button{display:inline-flex;align-items:center;justify-content:center;gap:10px;padding:8px 10px;border-radius:9px;line-height:20px;transition:background .12s}
+button,select,summary{cursor:pointer}button{display:inline-flex;align-items:center;justify-content:center;gap:10px;padding:8px 10px;border-radius:9px;line-height:20px;transition:background {{transition_ms}}ms}
 button:hover,summary:hover,.search:hover,.project:hover,#chooser:hover{background:var(--hover)}
 button:disabled{cursor:default;opacity:.4}
 :focus-visible{outline:2px solid #4488c2;outline-offset:-2px}
@@ -12,7 +12,7 @@ h1,h2,p{margin:0}h1{font-size:15px;letter-spacing:-.25px;font-weight:600}h2,smal
 .line,header,footer,.brand strong,.search,.project,#chooser{display:flex;align-items:center;gap:9px;min-width:0}
 .line,footer{justify-content:space-between}
 header{height:57px;padding:8px 19px;flex:none}
-header h1,.ticket span,.step b,#bound,#filename{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+header h1,.ticket span,.step b,#filename{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 header h1{flex:1}
 #pause{border:1px solid var(--line);padding:5px 12px;font-size:13px;border-radius:18px}
 #side,aside,main{display:flex;flex-direction:column;min-width:0}
@@ -76,9 +76,9 @@ dialog label{display:flex;align-items:center;gap:11px;padding:10px 0;overflow-wr
 #selection,dialog .value{max-height:47dvh}#selection{border-block:1px solid var(--line)}#selection small{display:block}
 dialog footer{justify-content:end;margin-top:18px}.danger{background:var(--red);color:white}.danger:hover{background:#9a281e}
 .login{align-items:center;justify-content:center}.login form{display:grid;gap:18px;width:min(90%,355px)}.login input{display:block;border:1px solid #ddd;border-radius:9px;margin-top:5px;padding:10px;width:100%}
-@media(min-width:821px){body:not(.folded) #open,body.folded #side{display:none}}
-@media(max-width:1100px){aside{width:min(600px,100%);position:fixed;right:0;inset-block:0;box-shadow:-10px 0 40px #0001;z-index:4}}
-@media(max-width:820px){
+@media(min-width:{{desktop_min_px}}px){body:not(.folded) #open,body.folded #side{display:none}}
+@media(max-width:{{medium_px}}px){aside{width:min(600px,100%);position:fixed;right:0;inset-block:0;box-shadow:-10px 0 40px #0001;z-index:4}}
+@media(max-width:{{mobile_px}}px){
 #side{display:none;position:fixed;inset:0 auto 0 0;z-index:6;width:min(315px,89vw)}
 .nav-open #side{display:flex}#veil{position:fixed;inset:0;z-index:5;border-radius:0}
 header{padding:5px 10px;gap:6px;height:51px}#conversation,#bottom{padding-inline:14px}#conversation{padding-top:15px}
@@ -118,7 +118,7 @@ button,summary,.ticket{min-height:41px}#submit,#latest{min-height:35px}
 .toolnames svg{width:15px;height:15px}
 #trace .piece code{margin:6px 0;color:#767676}
 #veil{left: min(315px,89vw)}
-@media(max-width:820px){#trace summary{min-height:40px}#trace h2{margin-top:21px}}
+@media(max-width:{{mobile_px}}px){#trace summary{min-height:40px}#trace h2{margin-top:21px}}
 .reply{white-space:normal}
 .author{font-size:13px;color:var(--sub);gap:7px;margin:0 0 5px -7px;padding:5px 7px}
 .author svg:last-child{width:13px}.author svg:first-child{color:#232323}
@@ -180,7 +180,7 @@ main>header{border-bottom:1px solid #f2f2f0;height:63px;gap:7px}
 #editorError{color:var(--red);overflow-wrap:anywhere}
 #flash{position:absolute;top:70px;align-self:center;box-shadow:0 2px 15px #0002;background:#222;color:white;padding:9px 16px;z-index:3;border-radius:12px;font-size:13px}
 #trace .trail{flex-wrap:wrap}
-@media(max-width:820px){
+@media(max-width:{{mobile_px}}px){
 main>header{padding:5px 9px;gap:2px;height:59px}
 #open,#info,#up{padding:6px}
 #pause{min-height:32px;margin:0 4px;padding:4px 9px}
@@ -207,8 +207,8 @@ main>header{padding:5px 9px;gap:2px;height:59px}
 #change .danger:disabled,#erase:disabled{opacity:1;color:#888;background:#eeeeed}
 .entry b{white-space:normal;line-height:1.45;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
 .entry small{font-variant-numeric:tabular-nums}
-@media(max-width:950px){.entry .when{display:none}}
-@media(max-width:480px){.entry>button:first-child{align-items:baseline}.entry>button:first-child>svg{display:none}.entry b{font-size:15px}.entry small{font-size:12px}.entry .tag{font-size:11px}}
+@media(max-width:{{timeline_px}}px){.entry .when{display:none}}
+@media(max-width:{{narrow_px}}px){.entry>button:first-child{align-items:baseline}.entry>button:first-child>svg{display:none}.entry b{font-size:15px}.entry small{font-size:12px}.entry .tag{font-size:11px}}
 
 #meter{display:flex;align-items:center;gap:2px;margin-bottom:5px;min-width:0}
 #meter button{font-size:12px;color:var(--sub);padding:5px 7px;min-height:32px}
@@ -217,14 +217,14 @@ main>header{padding:5px 9px;gap:2px;height:59px}
 #meter #roundIssues{color:#a94821;margin-left:auto;white-space:nowrap;flex:none}
 #allRounds{flex:none}#allRounds svg{width:16px}
 #trace .trail .jump{font-size:12px}
-@media(max-width:820px){
+@media(max-width:{{mobile_px}}px){
 #roundBack{font-size:13px;gap:3px;padding-right:11px;border-right:1px solid var(--line);border-radius:0;margin-right:8px}
 #round{max-width:118px}
 #roundBack svg{width:15px}
 #meter button{padding-inline:4px}
 #detail header{padding-inline:8px}
 }
-@media(max-width:380px){
+@media(max-width:{{compact_px}}px){
 #detail header button{padding-inline:6px}
 #round{font-size:13px}
 #meter button{font-size:11px}
@@ -350,14 +350,14 @@ main>header{border-color:var(--line);padding-inline:18px}
 .login input{min-height:46px}
 .login button{min-height:46px}
 
-@media(min-width:1101px) and (max-width:1330px){
+@media(min-width:{{wide_min_px}}px) and (max-width:{{reduced_px}}px){
 body:has(#detail:not([hidden])) #side{display:none}
 body:has(#detail:not([hidden])) #open{display:none}
 }
-@media(max-width:1100px){
+@media(max-width:{{medium_px}}px){
 #detail{width:min(600px,100%)}
 }
-@media(max-width:820px){
+@media(max-width:{{mobile_px}}px){
 #detail{width:100%}
 #side{width:min(320px,90vw)}
 #veil{left:min(320px,90vw)}
@@ -394,10 +394,14 @@ main>header{padding:4px 9px;gap:4px;height:57px}
 #allRounds svg{margin:0}
 #meter #lastRound{flex:1;text-align:left}
 #recent{margin-top:13px}
-#bound{font-size:12px}
+#chooser:focus-within{outline:2px solid var(--green);outline-offset:2px}
+.methodLinks{border-left:2px solid var(--line);padding-left:12px;margin:12px 0;font-size:13px;overflow-wrap:anywhere}
+.methodLinks ul{margin:6px 0;padding:0;list-style:none}
+.methodLinks li{margin:6px 0;color:var(--sub)}
+.methodLinks .missingTool{color:var(--red)}
 #context{font-size:11px}
 }
-@media(max-width:520px){
+@media(max-width:{{dialog_px}}px){
 #sync{font-size:11px;padding-inline:3px;gap:4px}
 #sync:before{height:8px;width:8px;box-shadow:0 0 0 4px #08776212}
 #sync.stale{font-size:11px;padding-inline:2px}
@@ -419,7 +423,7 @@ main>header{padding:4px 9px;gap:4px;height:57px}
 #kind{max-width:37%}
 #title{font-size:14px}
 }
-@media(max-width:375px){
+@media(max-width:{{phone_px}}px){
 #views [data-view]{padding-inline:5px;font-size:12px}
 #detail header{padding-inline:2px}
 #detail header:has(#goRound:not([hidden])) #follow{display:none}
@@ -432,7 +436,7 @@ main>header{padding:4px 9px;gap:4px;height:57px}
 #pause{font-size:12px;padding-inline:5px}
 #recent{margin-top:0}
 }
-@media(max-height:550px){
+@media(max-height:{{short_px}}px){
 #recent,#welcome i,#startHint{display:none}
 #conversation{padding-block:6px}
 #welcome h1{font-size:21px;margin:0}
@@ -481,10 +485,11 @@ main>header{padding:4px 9px;gap:4px;height:57px}
 .edges .edge{color:var(--sub);font-size:12px;gap:4px;padding:4px;min-height:28px}
 .edges .edge b{color:var(--green);font-weight:500}
 #activityList .connectors{width:46px;height:auto;display:block;position:absolute;top:0;left:0;fill:none;stroke:#16825d;stroke-width:1.4;pointer-events:none;opacity:.72}
-@media(max-width:460px){#activityToolbar button{padding-inline:6px;font-size:12px}#activityList .vertex .step small{display:none}.edges .edge{min-height:34px}}
+@media(max-width:{{dense_px}}px){#activityToolbar button{padding-inline:6px;font-size:12px}#activityList .vertex .step small{display:none}.edges .edge{min-height:34px}}
 #editor .runFacts .fact,#nodeReport .fact{padding-block:2px}
 #editor #nodeReport p{margin:4px 0}
 #preview{width:min(760px,94%)}
+#contents canvas{display:block;margin:auto;max-width:100%;height:auto;max-height:58dvh;object-fit:contain}
 #fileSearch{margin-top:14px;gap:6px}
 #fileQuery{width:0;flex:1;min-width:0;height:40px;padding-inline:10px;font-size:16px;border:1px solid var(--line);border-radius:9px}
 #filePosition{font-size:12px;color:var(--sub);margin:10px 0}
@@ -523,7 +528,7 @@ main>header{padding:4px 9px;gap:4px;height:57px}
 #compareResults .comparison>div{overflow-wrap:anywhere}
 #compareResults strong{display:block;margin-top:3px}
 #compareResults .sampleError{color:var(--red)}
-@media(max-width:650px){
+@media(max-width:{{panel_px}}px){
  #compare{padding:14px;width:97%;max-width:97%;max-height:97dvh}
  #compare h1{font-size:16px}
  #compare .comparison{grid-template-columns:minmax(0,1fr);gap:3px}

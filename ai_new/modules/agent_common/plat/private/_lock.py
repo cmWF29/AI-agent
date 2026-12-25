@@ -10,6 +10,8 @@ Windows 上装配不会因为缺 ``fcntl`` 崩。能力做探测：不支持的�
 """
 from __future__ import annotations
 
+from hive_policy import policy
+
 import os
 import threading
 import time
@@ -18,9 +20,9 @@ PLATFORM = "nt" if os.name == "nt" else "posix"
 
 # Windows 侧默认持锁等待上限（秒）：LK_LOCK 会永久阻塞，orphan 句柄/僵死锁
 # 会把进程钉死。NT 分支一律走 NBLCK 轮询，到上限显式 lock_timeout，不永久阻塞。
-NT_LOCK_DEFAULT_TIMEOUT = 30.0
+NT_LOCK_DEFAULT_TIMEOUT = policy.storage.lock_seconds
 # 轮询退避基线（秒）：按次数线性退避，避免空转打满 CPU。
-_LOCK_POLL_BASE = 0.01
+_LOCK_POLL_BASE = policy.storage.lock_poll
 
 # 同进程重入守卫：规范化路径 -> 持锁标识（pid:thread）。
 # flock 对同一打开文件描述符本身可重入，但跨句柄重入语义不定；这里按"同一路径
@@ -144,7 +146,7 @@ class ExclusiveLock:
             except BlockingIOError:
                 if time.time() >= deadline:
                     raise LockError("lock_timeout", "等待锁超时: %s" % self._path)
-                time.sleep(0.01)
+                time.sleep(_LOCK_POLL_BASE)
 
     def _acquire_nt(self):
         import msvcrt
@@ -162,7 +164,7 @@ class ExclusiveLock:
                 if time.time() >= deadline:
                     raise LockError("lock_timeout", "等待锁超时: %s" % self._path)
                 attempt += 1
-                time.sleep(_LOCK_POLL_BASE * min(attempt, 20))
+                time.sleep(_LOCK_POLL_BASE * min(attempt, policy.storage.lock_multiplier))
 
     def release(self):
         if not self._held:

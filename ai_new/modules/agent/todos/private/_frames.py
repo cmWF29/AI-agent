@@ -1,5 +1,7 @@
 """One frame per executing Todo. Siblings share a caller, never a conversation."""
 
+from hive_policy import policy
+
 from . import _context as window
 from . import _contract as contract
 from . import _graph as graph
@@ -198,6 +200,8 @@ def receive(ctx, frame, invocation, name, value, number, ok=True, *, closed=Fals
 
 def receipt_state(ctx, frame, spec, value):
     receipt = frame["results"][-1]
+    if receipt["ok"] and (spec or {}).get("binding", {}).get("workspace_files"):
+        receipt["workspace_files"] = True
     for prior in reversed(frame["results"][:-1]):
         if (prior["name"] == receipt["name"] and prior["ok"] == receipt["ok"]
                 and prior["ref"].get("digest") and prior["ref"]["digest"] == receipt["ref"].get("digest")):
@@ -314,6 +318,23 @@ def dependencies(frame):
             *(dict(source=r["number"], kind="receive") for r in frame.get("received", []))]
 
 
+def current_input(frame):
+    """Select the batch returning to this Todo before resolving any archived bodies."""
+    owner = frame.get("previous")
+    if not owner and "diagnostic" not in frame:
+        return frame
+    if len(frame["tools"]) != len(frame["results"]):
+        raise graph.Gap(contract.text("assemble", "unresolved"))
+    if "diagnostic" in frame:
+        return dict(frame, tools=[], results=[], history=[], submissions=[], received=[])
+    batch = [(call, receipt) for call, receipt in zip(frame["tools"], frame["results"])
+             if receipt["number"] == owner]
+    return dict(frame, tools=[call for call, _ in batch], results=[receipt for _, receipt in batch],
+                history=[entry for entry in frame["history"] if entry["owner"] == owner],
+                submissions=[entry for entry in frame.get("submissions", []) if entry["number"] == owner],
+                received=[])
+
+
 def _timeline(frame):
     """Interleave local receipts with child returns, including calls from the same model response."""
     results = frame["results"]
@@ -333,15 +354,14 @@ def _timeline(frame):
         yield slot, results[slot], None
 
 
-def evidence(frame, *, new_at=None):
+def evidence(frame):
     receipts = []
     for _, item, group in _timeline(frame):
         if group is None:
-            if new_at is None or item.get("received_at") == new_at:
-                for reply in item.get("step_returns", []):
-                    receipts.extend(reply.get("evidence", []))
-                receipts.append(item)
-        elif new_at is None or group["owner"] == frame.get("previous"):
+            for reply in item.get("step_returns", []):
+                receipts.extend(reply.get("evidence", []))
+            receipts.append(item)
+        else:
             receipts.extend(item.get("evidence", []))
     return receipts
 
@@ -400,7 +420,7 @@ def result_header(index, item, receipt, *, ctx=None, sources=None):
     omitted = []
     for key, value in args.items():
         raw = encode(value, ensure_ascii=False, separators=(",", ":"))
-        if len(raw) > contract.section("receipt")["inline_value_chars"]:
+        if len(raw) > policy.recall.inline_chars:
             omitted.append(key)
         else:
             target[key] = value

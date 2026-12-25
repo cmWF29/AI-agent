@@ -1,4 +1,6 @@
 """Step a private copy of the stack at a recorded pre-inference revision."""
+
+from hive_policy import policy
 import asyncio
 from collections import Counter
 from copy import deepcopy
@@ -51,7 +53,7 @@ def restore(ctx, payload):
     keys = ("id", "file_error", "file_count", "file_listing", "page_from", "result_sources", "practice_id", "attempt", "caller", "previous_in_frame", "input_kind", "destination",
             "conversation_index", "retrieval", "decision_mode", "input_map", "model_profile", "tool_sources",
             "window", "offered", "note_matches", "window_note", "inserted_note", "dependencies", "command_revisions", "operation_names",
-            "memory_lookup", "command_bindings")
+            "memory_lookup", "command_bindings", "started_at", "deferred_tools", "deferred_actions")
     turn = {k: recorded[k] for k in keys if k in recorded}
     turn.update(status="doing", messages=[], tool_calls=[], timings_ms=dict(tools=0))
     wires = _replay.wires(ctx, recorded, head["id"], [])
@@ -146,8 +148,12 @@ async def receipt_layout(ctx, request, turn, frame, layout):
         part = section.get("original", section)
         if part["kind"] != "result" or (section["kind"] == "pointer" and not part.get("same_content")):
             return "This input includes a non-local or paged result."
-        item = frame["tools"][part["slot"]]
-        receipt = frame["results"][part["slot"]]
+        index = next((i for i, row in enumerate(frame["results"])
+                      if row["invocation"] == part.get("invocation")), None)
+        if index is None:
+            return "The recorded result has no matching invocation."
+        item = frame["tools"][index]
+        receipt = frame["results"][index]
         if receipt["invocation"] != part["invocation"] or item["name"] != part["name"]:
             raise ValueError("Recorded tool and receipt differ.")
         if layout == "native":
@@ -184,7 +190,7 @@ async def receipt_layout(ctx, request, turn, frame, layout):
         sources[f"messages.{len(messages)+len(additions)}.tool"] = section
         additions.append(dict(role="tool", tool_call_id=part["invocation"], tool_name=item["name"], content=page))
     candidate = [*messages[:user], dict(messages[user], content=task[2:]), *additions]
-    measure = dict(messages=candidate, tools=request["tools"], llm_profile="pc")
+    measure = dict(messages=candidate, tools=request["tools"], llm_profile=request.get("llm_profile", "pc"))
     size = await ctx.api.acall("llm.input_size", measure, caller=None)
     window = turn.get("window") or {}
     capacity = size.get("capacity") or window.get("capacity") or request.get("replay_request", {}).get("options", {}).get("num_ctx")
@@ -193,7 +199,7 @@ async def receipt_layout(ctx, request, turn, frame, layout):
     used = size.get("input_tokens")
     if used is None:
         used = _context.estimate(ctx.codec.dumps(measure, ensure_ascii=False))
-    reserve = window.get("reserved") or min(2048, capacity // 4)
+    reserve = window.get("reserved") or _contract.output_reserve(capacity)
     if capacity - used < max(1, reserve):
         return "The native call would use the reply reserve."
     turn["window"] = dict(window, capacity=capacity, input_tokens=used, exact=False)
@@ -230,7 +236,10 @@ class Branch:
         self.texts = {}
         self.vectors = {}
         self.step = 0
-        self.model = self.request["replay_request"].get("model") or _context.model_config(ctx, self.request).get("model")
+        _compare.target(ctx, payload, self.request)
+        self.profile = self.request["llm_profile"]
+        self.rec["meta"]["llm_profile"] = self.first["model_profile"] = self.profile
+        self.model = self.request.get("replay_request", {}).get("model") or _context.model_config(ctx, self.request).get("model")
         self.layout = payload.get("layout") or ""
         self.rebuild = bool(payload.get("rebuild"))
         self.phase = "practice" if payload.get("learn") else None
@@ -303,19 +312,19 @@ class Branch:
             turn["timings_ms"] = dict(tools=0)
             session = await _execute.environment(ctx, rec, self.policy, turn["practice_id"])
             if _context.model_config(ctx, session).get("model") != self.model:
-                raise ValueError("The local model changed during this fork.")
+                raise ValueError("The selected model changed during this fork.")
             request = await _execute.prepare(ctx, rec, turn, frame, session, prompt=self.prompt,
                                              extra_note=self.note, recorded_inventory=inventory)
             tools = request["tools"]
             if "response_format" in request:
                 del request["tools"]
-            request["llm_profile"] = "pc"
+            request["llm_profile"] = self.profile
             if turn.get("window", {}).get("output_tokens"):
                 request["output_tokens"] = turn["window"]["output_tokens"]
         reason = await receipt_layout(ctx, request, turn, frame, self.layout) if self.layout else None
         applied = bool(self.layout) and not reason
         mapping = turn.get("input_map", {})
-        if mapping.get("state") and (applied or "replay_request" in request):
+        if mapping.get("state") and (applied or (self.step == 0 and not self.rebuild)):
             _inputs.check_request(turn, request["messages"], request.get("tools"), request.get("response_format"))
         if self.step == 0 or applied:
             _recall.record(ctx, turn, request["messages"], request.get("tools"), request.get("response_format"))
@@ -392,6 +401,10 @@ class Branch:
                                     text=_context.resolve(ctx, receipt["ref"]), header=receipt["header"], **facts))
 
 
+def idle_seconds():
+    return policy.fork.idle_minutes * 60
+
+
 class Forks:
     """A single-use continuation token claims one private stack for exactly one decision."""
     def __init__(self):
@@ -428,6 +441,8 @@ class Forks:
                         if (not claimed or claimed[0] <= _contract.now()
                                 or claimed[1].source != (payload["id"], payload["number"], payload["exchange"])):
                             raise ValueError("Expired, mismatched or already used fork. Start at the checkpoint again.")
+                        if payload.get("target_profile") and claimed[1].profile != payload["target_profile"]:
+                            raise ValueError("A continuation must keep the starting model profile.")
                         if any(payload.get(k) for k in ("prompt", "note", "layout", "rebuild", "learn")):
                             raise ValueError("Edits belong to the starting checkpoint only.")
                         _, branch, timer = self.waiting.pop(cursor)
@@ -441,7 +456,7 @@ class Forks:
                 with branch.space.activate():
                     row = await branch.decision(ctx)
                 branch.step += 1
-                row.update(step=branch.step, revision=branch.revision)
+                row.update(step=branch.step, revision=branch.revision, target_profile=branch.profile)
                 if branch.phase:
                     row["phase"] = branch.phase
                 if row["state"] == "returned" and branch.phase in ("practice", "reflection"):
@@ -452,18 +467,18 @@ class Forks:
                         previous = branch
                         with previous.space.activate():
                             library = _label_tree.read(ctx, _label_tree.STORE)
-                        branch = await self.new_branch(ctx, dict(payload, rebuild=True, prompts=previous.prompts,
+                        branch = await self.new_branch(ctx, dict(payload, rebuild=True, target_profile=previous.profile, prompts=previous.prompts,
                                                                   execution=previous.policy))
                         await asyncio.to_thread(previous.space.close)
                         if branch.revision != previous.revision or branch.model != previous.model:
-                            raise ValueError("The checkpoint or local model changed during the experiment.")
+                            raise ValueError("The checkpoint or selected model changed during the experiment.")
                         with branch.space.activate():
                             _execute.call(ctx, "store.write", module=_label_tree.MODULE, path=_label_tree.STORE, value=library)
                         branch.phase, branch.step = "repeat", previous.step
                     row.update(state="ready", next_phase=branch.phase)
                 if row["state"] == "ready":
-                    key = _execute.call(ctx, "codec.nonce", length=24)["token"]
-                    timer = Timer(1800, self.expire, args=(key,))
+                    key = _execute.call(ctx, "codec.nonce", length=policy.fork.cursor_bytes)["token"]
+                    timer = Timer(idle_seconds(), self.expire, args=(key,))
                     timer.daemon = True
                     with self.lock:
                         self.waiting[key] = (_contract.now() + timer.interval, branch, timer)

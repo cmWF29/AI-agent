@@ -8,6 +8,7 @@ input:
   id: str
   number: int
   exchange: int
+  target_profile: str?
   cursor: str?
   layout: str?
   rebuild: bool?
@@ -15,6 +16,12 @@ input:
   prompt: str?
   note: str?
   discard: bool?
+settings:
+  until_return: true
+  sample_decisions: 6
+  comparison_pairs: 1
+  idle_minutes: 30
+  cursor_bytes: 24
 what:
   claim: Explore a different prompt or Note without changing the original ticket.
   promise: >-
@@ -30,9 +37,15 @@ what:
     filters and offsets as the live reader. A recorded count of zero proves an empty list.
     If the inventory is unknown or a later publish invalidated it, return a diagnostic.
     Never open a live file for a branch.
-    Label the rebuilt first decision and keep the same local model. Do not reuse old matches.
+    Label the rebuilt first decision and keep the selected model. Do not reuse old matches.
+    Default to the recorded PC profile. Allow explicit selection of another configured
+    profile for the whole branch. Re-encode native messages and tools for its provider.
+    Keep the input intact on the first recorded decision. Refuse incompatible recordings
+    without dispatch. Mark the profile in the trace and bind it across continuations.
+    Support a single control branch without running two additional experiments.
     On rebuild only, undo the original preparation's tool grants, reflection marker and
-    automatic search entry for this decision. Preserve earlier grants, searches and receipts.
+    automatic search entry for this decision. Preserve earlier grants, searches and receipts
+    in storage. Rebuild inputs with the live current-batch rule, including corrections.
     A plain replay keeps the recorded request unchanged.
     Compare task-first and native tool messages at each eligible decision. Mark unchanged inputs
     for other decisions. Preserve source boundaries for Memory and reserve space for call envelopes.
@@ -58,7 +71,7 @@ what:
     Finally rebuild the same checkpoint with only this branch's Checklist library.
     Carry no new Memory, files, replies or instructions into the repeat. Show all three
     phases, their original output and matched method revisions. A blocked phase stops the experiment.
-    Run one local decision per step. Keep branch inputs, results and deliveries private.
+    Run one decision per step. Keep branch state separate from the original ticket.
     Give each branch a separate writable directory seeded only with detached inputs.
     Run exec in an isolated process with no access to the live workspace. On isolation
     failure return an error without retrying on the host. On Windows an operator may
@@ -80,7 +93,10 @@ what:
     Separate offered cursors from executed continuations. Report matching result bodies and
     successful private publish calls separately from text replies.
     A root reply does not certify the task. A sample limit does not imply failure.
-    Consume each continuation once and expire it after 30 idle minutes.
+    Use the declared continuation mode on entry. Keep the selected mode and count
+    across model changes. Sampling requires an explicit choice. Distinguish a pause
+    from root return. Consume each cursor once and use idle_minutes for both the
+    expiration timer and the displayed lifetime.
   errors: [Reject incompatible recordings or continuations without restarting the original ticket.]
 how:
   do:
@@ -95,6 +111,7 @@ how:
       id: {get: input.id}
       number: {get: input.number}
       exchange: {get: input.exchange}
+      target_profile: {get: input.target_profile}
       cursor: {get: input.cursor}
       layout: {get: input.layout}
       rebuild: {get: input.rebuild}

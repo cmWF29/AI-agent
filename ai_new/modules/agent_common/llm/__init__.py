@@ -9,6 +9,8 @@ The net module sends requests, codec parses JSON and config reads configuration.
 """
 from __future__ import annotations
 
+from hive_policy import policy
+
 from functools import lru_cache
 
 from .private import _client
@@ -157,7 +159,7 @@ def _oss_size(cfg, payload, vocabulary, definitions, codec):
 
     messages = payload.get("messages") or []
     # Reserve framing for roles and channels. Grammar belongs to the sampler.
-    used = 128 + sum(16 + count(m.get("content") or "") for m in messages)
+    used = policy.context.oss_frame + sum(policy.context.oss_message + count(m.get("content") or "") for m in messages)
     for message in messages:
         fields = {k: message[k] for k in ("tool_calls", "tool_call_id", "tool_name") if k in message}
         if fields:
@@ -210,7 +212,7 @@ async def _prepare_call(ctx, payload):
     return enc
 
 
-@lru_cache(maxsize=4)
+@lru_cache(maxsize=policy.context.tokenizer_cache)
 def _offline_tokenizer(path):
     if not path:
         return None
@@ -230,7 +232,8 @@ def _estimate_input(data, tokenizer, codec):
         if tokenizer is not None:
             return len(tokenizer.encode(text, add_special_tokens=False).ids)
         ascii_len = len(text.encode("ascii", errors="ignore"))
-        return (ascii_len + 2) // 3 + len(text) - ascii_len
+        width = policy.context.ascii_per_token
+        return (ascii_len + width - 1) // width + len(text) - ascii_len
 
     def serialized(value):
         return codec.dumps(value, ensure_ascii=False)
@@ -242,13 +245,14 @@ def _estimate_input(data, tokenizer, codec):
     definitions = {key: data[key] for key in ("tools", "tool_choice", "response_format") if data.get(key)}
     # The provider serializes tool definitions with its own chat template.
     if definitions:
-        used += (count(serialized(definitions)) * 11 + 9) // 10
-    return used + 64 + 8 * len(messages)
+        size = count(serialized(definitions))
+        used += size + (size * policy.context.schema_padding_percent + 99) // 100
+    return used + policy.context.remote_frame + policy.context.remote_message * len(messages)
 
 
 def _measure(ctx, enc, payload):
     cfg = _profile(ctx, payload)
-    limit = cfg.get("context_length", 8192)
+    limit = cfg.get("context_length", policy.defaults.llm.context_length)
     if type(limit) is not int or limit < 1:
         return dict(ok=False, code="bad_context_length", error="Set llm.context_length to a positive token count.")
     start = ctx.clock.monotonic()["ts"]

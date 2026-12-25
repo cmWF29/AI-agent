@@ -1,5 +1,7 @@
 """Index tools by their model-authored label paths."""
 
+from hive_policy import policy
+
 from . import _context as window
 from . import _contract as contract
 from ._pure import check_library_text
@@ -133,7 +135,7 @@ def record_search(ctx, session, trace, number, invocation):
     session["sources"][key] = window.archive(ctx, window.call(ctx, "codec.json_encode", value=trace)["text"])
     session["search_source"] = key
     ranking = trace["ranking"]
-    shown = ranking if trace["collection"] == "routes" else ranking[:3]
+    shown = ranking if trace["collection"] == "routes" else ranking[:policy.recall.checklists if trace["collection"] == "checklists" else policy.recall.tools]
     info = dict(search=number, collection=trace["collection"], population=trace["population"],
                 method=trace["method"], ranked=len(ranking), more_ranked=len(ranking) > len(shown),
                 matches=ranked_entries(shown))

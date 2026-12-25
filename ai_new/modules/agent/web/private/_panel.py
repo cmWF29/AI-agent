@@ -5,6 +5,8 @@ MIME types without inspecting page contents or accessing the filesystem directly
 """
 from __future__ import annotations
 
+from hive_policy import console_settings, policy
+
 from . import _pure
 
 
@@ -43,7 +45,19 @@ class WebPanel:
         if not out.get("exists"):
             raise ctx.ApiError("资源不存在: %s" % rel, code="no_asset", status=404)
         ctype = _pure.mime({"path": rel})["type"]
-        return {"content": out.get("value") or "", "content_type": ctype}
+        content = out.get("value") or ""
+        if rel == "practice.css":
+            values = policy.console.values()
+            values.update(desktop_min_px=policy.console.mobile_px + 1, wide_min_px=policy.console.medium_px + 1)
+            for key, value in values.items():
+                content = content.replace("{{" + key + "}}", str(value))
+            return dict(content=content, content_type=ctype, no_cache=True)
+        if rel in ("manage.html", "login.html"):
+            public = ctx.codec.json_encode(console_settings(policy))["text"]
+            content = content.replace("{{composer_rows}}", str(policy.console.composer_rows))
+            content = content.replace("{{console_settings}}", public.replace("'", "&#39;"))
+            return dict(content=content, content_type=ctype, no_cache=True)
+        return {"content": content, "content_type": ctype}
 
 
 def _join(ctx, part):

@@ -22,6 +22,10 @@ direct_tools: [todo, means, exec]
 
 # Project the same frame transitions into the next model request. No text matching.
 model_input:
+  entry_actions:
+    checklist: [list, open, run]
+    tool_labels: [inspect]
+    project_tool: [list, show]
   preparing:
     assembled: ready
     collected: batch_return
@@ -43,7 +47,7 @@ model_input:
   # Only these source classes can contribute message bodies. Tool definitions
   # and the correction grammar are mutually exclusive on the provider wire.
   messages:
-    user: [memory_quote, input, received, pointer, prior_call, result, assignment, evidence, done, return_guide, diagnostic]
+    user: [memory_quote, input, received, pointer, result, assignment, evidence, done, return_guide, diagnostic]
     assistant: [submission]
     tool: [result, evidence, done, pointer, return_guide]
   channels: [native, json_schema]

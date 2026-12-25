@@ -1,4 +1,6 @@
 """Test bwrap virtual path rejection, ensure_cwd, Job cleanup, broken stdin pipes and pump exceptions."""
+
+from hive_policy import policy
 import asyncio
 import sys
 import threading
@@ -152,7 +154,7 @@ class RouteTest(unittest.TestCase):
             got = r.run(ctx, {"argv": [sys.executable, "-c", "print('sync')"]})
         finally:
             loop.call_soon_threadsafe(loop.stop)
-            thread.join(timeout=5)
+            thread.join(timeout=policy.acceptance.join_seconds)
             loop.close()
         self.assertTrue(got["ok"])
         self.assertEqual(got["out"], "sync\n")

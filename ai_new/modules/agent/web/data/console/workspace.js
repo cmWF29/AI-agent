@@ -13,11 +13,11 @@ const dateLabel=value=>{
 };
 const statusTag=text=>'<span class="tag" data-phase="'+esc(text)+'">'+esc(text)+'</span>';
 const action=(name,label,svg="",style="")=>'<button type="button" class="'+style+'" data-action="'+name+'">'+(svg?icon(svg):"")+esc(label)+'</button>';
-const field=(name,label,value="",length=200,required=false)=>'<label class="field">'+esc(label)+'<input name="'+name+'" value="'+esc(value)+'" maxlength="'+length+'" '+(required?'required':'')+'></label>';
+const field=(name,label,value="",length=hiveSettings.title_chars,required=false)=>'<label class="field">'+esc(label)+'<input name="'+name+'" value="'+esc(value)+'" maxlength="'+length+'" '+(required?'required':'')+'></label>';
 const pairRow=(name,value)=>'<div class="fact"><dt>'+esc(name)+'</dt><dd>'+esc(value||"—")+'</dd></div>';
 function flash(message){
     $("flash").textContent=message;$("flash").hidden=false;
-    clearTimeout(flashTimer);flashTimer=setTimeout(()=>$("flash").hidden=true,3700);
+    clearTimeout(flashTimer);flashTimer=setTimeout(()=>$("flash").hidden=true,hiveSettings.flash_ms);
 }
 function populateProjects(items,chosen){
     projects=items.sort((a,b)=>Number(!!a.archived)-Number(!!b.archived)||a.name.localeCompare(b.name));
@@ -261,8 +261,8 @@ function projectAction(key){
     const p=selectedProject;
     if(key==="settings")return projectEditor(currentProject());
     if(key==="projectBack")return projectEditor(p);
-    if(key==="create")return editForm("New project",form(field("name","Project name","",100,true)+
-        '<p>The name sets a permanent project ID. You can change the display name later.</p>'+field("root","Workspace path (optional)","",1024)+
+    if(key==="create")return editForm("New project",form(field("name","Project name","",hiveSettings.project_name_chars,true)+
+        '<p>The name sets a permanent project ID. You can change the display name later.</p>'+field("root","Workspace path (optional)","",hiveSettings.workspace_chars)+
         '<p>Use an absolute folder path or leave blank for the default Hive workspace.</p>',"Create project"),async v=>{
         if(!v.name.trim())throw Error("Enter a project name.");
         const r=await api("projects-create",{name:v.name.trim(),root:v.root.trim()});
@@ -270,13 +270,13 @@ function projectAction(key){
         await afterProject(r.id,"Project created");
     });
     const back=["projectBack","Back to settings"];
-    if(key==="rename")return editForm("Rename project",form(field("name","Display name",p.name,100,true)+
+    if(key==="rename")return editForm("Rename project",form(field("name","Display name",p.name,hiveSettings.project_name_chars,true)+
         '<p>The project ID, ticket links and files stay in place.</p>',"Save name",...back),async v=>{
         if(!v.name.trim())throw Error("Enter a name.");
         await api("projects-rename",{id:p.id,name:v.name.trim()});
         await afterProject(p.id,"Project renamed");
     });
-    if(key==="folder")return editForm("Change workspace",form(field("root","Absolute workspace path",p.root,1024)+
+    if(key==="folder")return editForm("Change workspace",form(field("root","Absolute workspace path",p.root,hiveSettings.workspace_chars)+
         '<p>Future workspace access uses this folder. Existing files are not copied or moved. Leave blank to return to the default folder. Pause running tickets before switching.</p>',"Save workspace",...back),async v=>{
         await api("projects-set-root",{id:p.id,root:v.root.trim()});
         await afterProject(p.id,"Workspace updated");
@@ -286,7 +286,7 @@ function projectAction(key){
         editForm("Delete project?",form('<p>'+esc(deleteText(p.id,rows.length,true))+'</p>'+
             '<dl>'+pairRow("Workspace kept",p.root||"Default Hive workspace")+'</dl>'+
             (rows.length?fold("Affected tickets",String(rows.length),rows.map(t=>'<p>'+esc(t.id+" · "+t.title)+'</p>').join("")):"")+
-            field("confirm","Type "+p.id+" to confirm","",180,true),"Delete permanently",...back,true),async v=>{
+            field("confirm","Type "+p.id+" to confirm","",hiveSettings.confirmation_chars,true),"Delete permanently",...back,true),async v=>{
                 if(v.confirm!==p.id)throw Error("The project ID does not match.");
                 const result=await api("projects-delete",{id:p.id,purge:true,confirm:v.confirm,owners:owners(rows)});
                 if(!result.deleted)throw Error("Deletion was not confirmed. Refresh the list.");
@@ -309,8 +309,8 @@ async function ticketEditor(id){
     const facts='<dl>'+pairRow("Ticket ID",id)+pairRow("Project",currentProject()?.name)+pairRow("Status",tr?phase(tr):ticketStatus(t))+
         pairRow("Created",dateLabel(t.created))+(tr?pairRow("Model",tr.model)+pairRow("Activity",tr.turns.length+" rounds · "+tr.turns.reduce((s,r)=>s+(operationsOf(r).length||0),0)+" calls"):"")+'</dl>';
     const goal=fold("Original request","",'<div class="prose">'+esc(t.goal)+'</div>',"goal",true);
-    const body=facts+goal+field("title","Title",t.title,200,true)+
-        '<label class="field">Workspace note<textarea name="note" rows="3" maxlength="4000" placeholder="Add context for your own reference">'+esc(t.workspace_note)+'</textarea></label>'+
+    const body=facts+goal+field("title","Title",t.title,hiveSettings.title_chars,true)+
+        '<label class="field">Workspace note<textarea name="note" rows="'+hiveSettings.note_rows+'" maxlength="'+hiveSettings.note_chars+'" placeholder="Add context for your own reference">'+esc(t.workspace_note)+'</textarea></label>'+
         '<p>These edits organize your workspace. To change the task, send a follow-up in the conversation. The original request stays intact.</p>';
     const remove=currentProject()?.archived?"":'<section class="risk">'+action("removeTicket","Delete ticket…","","destructive")+'</section>';
     if(!editable)return editor("Ticket details",facts+goal+(t.verdict?'<dl>'+pairRow("Verdict",t.verdict)+pairRow("Summary",t.summary)+'</dl>':"")+'<p>'+esc(t.workspace_note)+'</p><p>Read only</p>'+remove);
@@ -325,7 +325,7 @@ async function ticketEditor(id){
 }
 function finishTicket(){
     const t=selectedTicket;
-    editForm("Close ticket?",form('<p>'+esc(t.id)+' · '+esc(t.title)+'</p><p>Closing ends this ticket permanently. Its history and files remain available. You cannot resume it or send more messages.</p><label class="field">Verdict<select name="verdict" required><option value="">Choose a verdict</option><option value="accepted">Accepted</option><option value="rejected">Rejected</option></select></label>'+field("summary","Closing summary","",1000,true),"Close ticket","ticketBack","Back to details"),async v=>{
+    editForm("Close ticket?",form('<p>'+esc(t.id)+' · '+esc(t.title)+'</p><p>Closing ends this ticket permanently. Its history and files remain available. You cannot resume it or send more messages.</p><label class="field">Verdict<select name="verdict" required><option value="">Choose a verdict</option><option value="accepted">Accepted</option><option value="rejected">Rejected</option></select></label>'+field("summary","Closing summary","",hiveSettings.summary_chars,true),"Close ticket","ticketBack","Back to details"),async v=>{
         await api("ticket-close",{id:t.id,...v});
         $("editor").close();
         if(state.page)await showPage(state.page);else{await tickets();await refresh();}
@@ -381,7 +381,7 @@ function setupWorkspace(){
             refreshing=true;
             refreshList().catch(e=>banner(e.message)).finally(()=>refreshing=false);
         }
-    },5000);
+    },hiveSettings.model_refresh_ms);
     window.onpopstate=handle(async()=>{
         for(const dialog of document.querySelectorAll("dialog[open]"))dialog.close();
         const [id,n]=location.hash.slice(1).split("/");
@@ -396,6 +396,12 @@ function setupWorkspace(){
 function roundIssue(t){
     return t.failures?.length||["failed","rejected"].includes(t.status);
 }
+function runningTool(tr){
+    const frame=tr?.stack?.at(-1);
+    if(frame?.state!=="waiting_tool"||phase(tr)!=="Working")return "";
+    const event=frame.events?.findLast(e=>e.invocation===frame.waiting&&e.target==="waiting_tool");
+    return event?.operation||"tool";
+}
 function paintMeter(tr){
     const turns=tr?.turns||[],tail=turns.at(-1);
     $("meter").hidden=!tail;
@@ -403,7 +409,8 @@ function paintMeter(tr){
     const failed=turns.filter(roundIssue);
     const labels={waiting_model:"Waiting for model",waiting_tool:"Running tool",preparing:"Preparing input",slots:"Processing tools",
         children:"Processing Todos",waiting_child:"Waiting for Todo",returning:"Returning output",blocked:"Blocked"};
-    const label=phase(tr)==="Working"?(tail.status==="doing"?"Waiting for model":labels[tr.stack.at(-1)?.state]||"Working"):phase(tr);
+    const running=runningTool(tr);
+    const label=running?"Running "+running:phase(tr)==="Working"?(tail.status==="doing"?"Waiting for model":labels[tr.stack.at(-1)?.state]||"Working"):phase(tr);
     $("lastRound").textContent="Round "+tail.number+" · "+label;
     const tool=turns.findLast(t=>operationsOf(t).length);
     $("lastRound").title="Inspect the latest round";
@@ -534,7 +541,7 @@ function drawFiles(){
         (files||[]).map(f=>fileActions(f.path)).join("")+'</div>';
     if(html!==state.fileHTML){$("files").innerHTML=html;state.fileHTML=html;}
 }
-const pageSize=60;
+const pageSize=hiveSettings.timeline_page;
 function graphRow(t){
     const labels={delegate:"Assigned by",receive:"Sibling reply",return:"Returned from",continue:"Continues",retry:"Retries"};
     const sources=t.dependencies?.map(edge=>'<button class="edge" data-round="'+edge.source+'">'+
@@ -615,7 +622,7 @@ function drawHistory(move=false){
     const list=$("activityList");
     list.classList.toggle("graph",!!state.graph);
     const html=rows.map(state.graph?graphRow:step).join("")||'<p>No rounds match this filter.</p>';
-    const atEnd=list.scrollHeight-list.scrollTop-list.clientHeight<35;
+    const atEnd=list.scrollHeight-list.scrollTop-list.clientHeight<hiveSettings.timeline_tail_px;
     if(state.activityHTML!==html||!list.firstChild){
         const top=list.scrollTop;
         list.innerHTML=state.activityHTML=html;
@@ -666,7 +673,7 @@ function setupMonitor(){
     $("activityList").onscroll=()=>{
         const list=$("activityList");
         if(!list.clientHeight||$("findRound").value||state.pageStart!=null)return;
-        if(list.scrollTop+list.clientHeight<list.scrollHeight-40){
+        if(list.scrollTop+list.clientHeight<list.scrollHeight-hiveSettings.timeline_margin_px){
             state.pageStart=state.prevPage.end;
             state.pageEnd=state.pageStart+list.childElementCount;
         }

@@ -1,3 +1,5 @@
+
+from hive_policy import policy, tool_parameters
 import asyncio
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -114,7 +116,7 @@ async def embed(ctx, texts):
         track(1)
     try:
         reply = await ctx.api.acall("net.request", dict(url=endpoint, method="POST",
-            headers={"Content-Type": "application/json"}, timeout=cfg.get("embedding_timeout", 60),
+            headers={"Content-Type": "application/json"}, timeout=cfg.get("embedding_timeout", policy.defaults.todos.embedding_timeout),
             body=encode(ctx, request)), caller=None)
     finally:
         if track:
@@ -142,7 +144,7 @@ async def fingerprint(ctx):
     """A mutable Ollama tag alone cannot identify a reusable embedding."""
     endpoint, model = settings(ctx)
     reply = await ctx.api.acall("net.request", dict(url=endpoint.rsplit("/", 1)[0] + "/tags",
-        method="GET", timeout=ctx.cfg["todos"].get("embedding_timeout", 60)), caller=None)
+        method="GET", timeout=ctx.cfg["todos"].get("embedding_timeout", policy.defaults.todos.embedding_timeout)), caller=None)
     if reply.get("ok"):
         rows = window.call(ctx, "codec.json_decode", text=reply["text"])["value"]["models"]
         for row in rows:
@@ -232,11 +234,11 @@ async def index_documents(ctx, db, documents, cache):
             db.update(reused)
             missing = [k for k in missing if k not in reused]
             cache["private_hits"] = len(reused)
-    for start in range(0, len(missing), 128):
+    for start in range(0, len(missing), policy.recall.index_page):
         new = {}
-        for pos in range(start, min(start + 128, len(missing)), 8):
+        for pos in range(start, min(start + policy.recall.index_page, len(missing)), policy.recall.embedding_batch):
             check_cancelled()
-            batch = missing[pos:pos+8]
+            batch = missing[pos:min(pos+policy.recall.embedding_batch, start+policy.recall.index_page)]
             rows = await shared(("documents", db.identity, tuple(batch)), embed, ctx, [unique[v] for v in batch])
             for token, row in zip(batch, rows):
                 if len(row) != db.dimensions:
@@ -324,8 +326,8 @@ async def ranked(ctx, query, documents, scope, trace):
         trace["passages"] = len(documents)
     matched = trace.get("matched_labels", {})
     centroids = set(trace.get("matched_centroids", []))
-    trace.update(population=len(documents), selected=names[:3], method="Cosine similarity",
-                 ranking=[dict(candidate=k, rank=i, vector_rank=i, cosine=round(scores[k], 6),
+    trace.update(population=len(documents), selected=names[:policy.recall.checklists if scope == "checklists" else policy.recall.tools], method="Cosine similarity",
+                 ranking=[dict(candidate=k, rank=i, vector_rank=i, cosine=round(scores[k], policy.recall.score_decimals),
                                **({"matched_label": matched[k]} if k in matched else {}),
                                **({"matched_centroid": True} if k in centroids else {}),
                                **documents[k]["origin"]) for i, k in enumerate(names, 1)])
@@ -356,7 +358,7 @@ def tool_document(ctx, tool, row):
 
 def checklist_document(row):
     path = content.join(row["path"])
-    cue = (row.get("overview") or "").strip().partition("\n")[0].rstrip()
+    cue = checklists.situation(row.get("overview"))
     return path + "\n" + cue if cue else path
 
 
@@ -398,10 +400,10 @@ def rank_notes(primary, source, failure, repeat=None):
                 best[key] = score, origin
     ordered = sorted(best, key=lambda k: (-best[k][0], k))
     for key in ordered:
-        if len(leaders) == 3:
+        if len(leaders) == policy.recall.checklists:
             break
         leaders.add(key)
-    return [dict(id=k, method="nearest_label", source=best[k][1], cosine=round(best[k][0], 6))
+    return [dict(id=k, method="nearest_label", source=best[k][1], cosine=round(best[k][0], policy.recall.score_decimals))
             for k in ordered if k in leaders]
 
 
@@ -453,7 +455,7 @@ async def select_note(ctx, catalog, rows, todo, audit, source="todo", *, query=N
     paths = {k: " / ".join(row["path"]) for k, row in rows.items()}
     direct = {k: text for k, text in paths.items()
               if rows[k]["path"] in routes or text.casefold() == intent.casefold()}
-    return [dict(id=key, method="label", source=source) for key in sorted(direct)[:3]]
+    return [dict(id=key, method="label", source=source) for key in sorted(direct)[:policy.recall.checklists]]
 
 
 async def label_note(ctx, catalog, args, turn, source="todo", *, query=None, failed_tools=(), repeated_tools=(), returned_tools=()):
@@ -474,12 +476,12 @@ async def label_note(ctx, catalog, args, turn, source="todo", *, query=None, fai
             if method:
                 matches.append(dict(id=reflection, method="pinned", source="reflection",
                                     path=method["path"], revision=checklists.revision(ctx, method),
-                                    overview=method["overview"]))
+                                    overview=checklists.situation(method["overview"])))
         if fixed:
             pinned = rows.pop(fixed, None)
             if pinned:
                 matches.append(dict(id=fixed, method="pinned", source=source, path=pinned["path"],
-                                    revision=checklists.revision(ctx, pinned), overview=pinned["overview"]))
+                                    revision=checklists.revision(ctx, pinned), overview=checklists.situation(pinned["overview"])))
             else:
                 audit["missing_pinned"] = fixed
         linked = {}
@@ -497,7 +499,7 @@ async def label_note(ctx, catalog, args, turn, source="todo", *, query=None, fai
                 else:
                     linked[key] = dict(id=key, method="linked", source="tool", via_tools=via,
                                        path=row["path"], revision=checklists.revision(ctx, row),
-                                       overview=row["overview"])
+                                       overview=checklists.situation(row["overview"]))
             matches.extend(linked.values())
         selected = await select_note(ctx, catalog, rows, args, audit, source, query=query,
                                      failed_tools=failed_tools, repeated_tools=repeated_tools) if rows else []
@@ -511,7 +513,7 @@ async def label_note(ctx, catalog, args, turn, source="todo", *, query=None, fai
                 continue
             row = rows[candidate["id"]]
             matches.append(dict(candidate, rank=rank, path=row["path"], revision=checklists.revision(ctx, row),
-                                overview=row["overview"]))
+                                overview=checklists.situation(row["overview"])))
         if matches:
             audit.update(state="partial" if turn.get("note_error") else "selected", matches=matches)
     except Exception as exc:
@@ -539,7 +541,7 @@ async def candidates(ctx, tools, intent, turn, collection="tools", *, automatic=
                 docs["checklist/" + key] = dict(
                     text=checklist_document(item),
                     origin=dict(path=path, checklist_id=key, revision=checklists.revision(ctx, item),
-                                overview=item.get("overview", "")))
+                                overview=checklists.situation(item.get("overview"))))
         except (ValueError, KeyError, TypeError) as exc:
             trace["catalog_error"] = contract.text("candidates", "invalid_index") + str(exc)
     else:
@@ -555,7 +557,7 @@ async def candidates(ctx, tools, intent, turn, collection="tools", *, automatic=
     if collection == "checklists" and "checklist/" + intent.strip() in docs:
         query = "checklist/" + intent.strip()
     ranked_names = await ranked(ctx, query, docs, collection, trace)
-    names = ranked_names[:3]
+    names = ranked_names[:policy.recall.checklists if collection == "checklists" else policy.recall.tools]
     turn["matched_documents"] = {k: docs[k]["text"] for k in names}
     if collection == "checklists":
         turn["matched_paths"] = [list(p) for p in dict.fromkeys(tuple(docs[k]["origin"]["path"]) for k in names)]
@@ -587,7 +589,7 @@ def matched_route(hit):
 
 def tool_facts(turn, operations, suggested, trace, catalog=()):
     lookup = turn["tool_lookup"]
-    ranks = {row["candidate"]: row for row in trace["ranking"][:3]} if suggested else {}
+    ranks = {row["candidate"]: row for row in trace["ranking"][:policy.recall.tools]} if suggested else {}
     candidates = []
     for name in suggested:
         hit = ranks.get(name, {})
@@ -625,7 +627,7 @@ def catalog_summary(ctx, session):
 
 
 def controls():
-    return contract.section("controls")
+    return [dict(item, params=tool_parameters(item.get("params", []))) for item in contract.section("controls")]
 
 
 def option_type(param):
@@ -905,15 +907,15 @@ def transcript(ctx, row, include_schemas=False, view="exchange"):
 def passages(text):
     start = 0
     while start < len(text):
-        end = min(start + 1800, len(text))
+        end = min(start + policy.recall.passage_chars, len(text))
         if end < len(text):
-            boundary = text.rfind("\n", start + 900, end)
+            boundary = text.rfind("\n", start + policy.recall.passage_break, end)
             if boundary >= 0:
                 end = boundary + 1
         yield start, text[start:end]
         if end == len(text):
             break
-        start = end - 96
+        start = end - policy.recall.passage_overlap
 
 
 def memory_documents(ctx, rec, turns, view, filters):
@@ -983,7 +985,7 @@ async def search_memory(ctx, rec, args, view, trace):
             await sync_memory(ctx, rec, db, trace["cache"])
             exact = "" if trace.get("automatic") else query.strip()
             count, hits = db.ranking(target, view, args, exact, turns.log.revision)
-        trace.update(passages=count, population=len(hits), selected=[row[0] for row in hits[:3]])
+        trace.update(passages=count, population=len(hits), selected=[row[0] for row in hits[:policy.recall.archive]])
         for i, (key, score, origin) in enumerate(hits, 1):
             row = dict(candidate=key, rank=i, **origin)
             if score is None:
@@ -991,7 +993,7 @@ async def search_memory(ctx, rec, args, view, trace):
                 trace.pop("passages", None)
                 row["exact"] = True
             else:
-                row.update(vector_rank=i, cosine=round(score, 6))
+                row.update(vector_rank=i, cosine=round(score, policy.recall.score_decimals))
             trace["ranking"].append(row)
     except Exception as exc:
         trace["vector_error"] = str(exc) or type(exc).__name__
@@ -999,7 +1001,7 @@ async def search_memory(ctx, rec, args, view, trace):
 
 def read_passage(raw, args):
     start = window.number(args, "offset", 0, 0)
-    limit = window.number(args, "limit", 1000, 1)
+    limit = window.number(args, "limit", policy.recall.page_chars, 1)
     if start > len(raw):
         raise ValueError(contract.text("read_passage", "offset", value=len(raw)))
     offset = start
@@ -1039,12 +1041,12 @@ def prior_user_leads(ctx, rows, trace, start=1):
                           partial=passage["text"] != row["user"], cosine=hit["cosine"]))
         if row["user"] == rows[-1]["user"]:
             leads[-1]["same_as_current"] = True
-        if len(leads) == 3:
+        if len(leads) == policy.recall.prior_turns:
             break
     return leads
 
 
-async def prior_context(ctx, rec, turn, assignment, query, visible, replayed=()):
+async def prior_context(ctx, rec, turn, assignment, query, visible: set[str], replayed=()):
     # The two views share a journal cursor. Do not race two index updates.
     history = await conversation_index(ctx, rec, turn, assignment)
     return history, await active_memory(ctx, rec, turn, query, visible, replayed)
@@ -1079,7 +1081,7 @@ def memory_scope(source):
     return contract.text("recall", "memory_root" if source.get("input_kind") else "memory_unknown")
 
 
-async def active_memory(ctx, rec, turn, query, visible, replayed=()):
+async def active_memory(ctx, rec, turn, query, visible: set[str], replayed=()):
     number = turn["practice_id"]
     filters = dict(query=query)
     prior_practices(rec, turn, filters)
@@ -1126,8 +1128,14 @@ async def active_memory(ctx, rec, turn, query, visible, replayed=()):
             seen.add(text)
             source = record.get("turn") if record.get("number") == str(hit["number"]) else None
             source = source or decision_record(rec, hit["number"])
+            stamp = window.observation_time(source, hit["view"])
+            current = turn.get("started_at")
+            if stamp is not None:
+                passage["observed_at"] = contract.iso(stamp)
+                if current is not None and current >= stamp:
+                    passage["elapsed_seconds"] = int(current) - int(stamp)
             matches.append(dict(passage, scope=memory_scope(source), status=hit.get("status", "unknown")))
-            if len(matches) >= contract.section("recall")["memory_count"]:
+            if len(matches) >= policy.recall.memory:
                 break
         audit.update(state="matched" if matches else "no_new_text", selected=len(matches))
         return matches
@@ -1245,7 +1253,7 @@ async def archive_page(ctx, rec, args, session):
     if not capacity or not text:
         return page
     # Leave room for the caller, current operations and other receipts.
-    budget = (capacity - min(2048, capacity // 4)) // 2
+    budget = (capacity - contract.output_reserve(capacity)) // policy.context.archive_divisor
     start = page["offset"]
     match = page.get("match_offset")
     length = min(len(text), capacity)
@@ -1305,6 +1313,9 @@ def read_archive(ctx, rec, args):
         if key not in items:
             raise graph.Gap(contract.text("read_archive", "no_output", item_key=key))
     origin = dict(number=key, status=items[key].get("status"), request=request, previous_in_frame=items[key].get("previous_in_frame"), view=view)
+    for field in ("started_at", "responded_at"):
+        if items[key].get(field) is not None:
+            origin[field] = contract.iso(items[key][field])
     try:
         if "result" in args:
             slot = window.number(args, "result", 0, 1)

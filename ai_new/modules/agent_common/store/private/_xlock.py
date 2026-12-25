@@ -7,6 +7,8 @@ capability() explicitly marks unsupported platforms with supported/verified=fals
 """
 from __future__ import annotations
 
+from hive_policy import policy
+
 from contextlib import ExitStack, contextmanager
 
 from ai_new.modules.agent_common import plat
@@ -27,7 +29,7 @@ def claim(path, *, inspecting=False):
         with lock_file(str(path) + ".entry"), ExitStack() as inspection:
             lifetime = inspection if inspecting else worker
             handle = lifetime.enter_context(open(path, "a+b"))
-            lock = plat.ExclusiveLock(handle, path=path, timeout=0)
+            lock = plat.ExclusiveLock(handle, path=path, timeout=policy.storage.claim_wait_seconds)
             try:
                 lock.acquire()
             except plat.LockError as exc:

@@ -1,4 +1,6 @@
 """Persistent exact cosine search with separate content and occurrence identities."""
+
+from hive_policy import policy
 from hashlib import sha256
 import json
 import math
@@ -8,7 +10,7 @@ import struct
 
 # vec0 limits a single KNN query to 4096 neighbors. Search every partition
 # to preserve historical full rankings, including ties across partitions.
-PARTITION = 4096
+PARTITION = policy.storage.vector_partition
 
 
 class VectorIndex:
@@ -32,7 +34,7 @@ class VectorIndex:
         in_memory = self.transient or self.private
         if not in_memory:
             self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.db = sqlite3.connect(":memory:" if in_memory else self.path, timeout=30)
+        self.db = sqlite3.connect(":memory:" if in_memory else self.path, timeout=policy.storage.sqlite_seconds)
         try:
             self.db.enable_load_extension(True)
             try:
@@ -45,7 +47,7 @@ class VectorIndex:
                     source.backup(self.db)
                 finally:
                     source.close()
-            self.db.execute("PRAGMA mmap_size=268435456")
+            self.db.execute(f"PRAGMA mmap_size={policy.storage.mmap_bytes}")
             if not self.db.execute("PRAGMA user_version").fetchone()[0]:
                 self._create()
             if self.db.execute("SELECT identity FROM state").fetchone() != (self.identity,):

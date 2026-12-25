@@ -1,4 +1,6 @@
 """The ticket conversation consists of admitted user inputs and actual deliveries."""
+
+from hive_policy import policy
 from bisect import bisect_right
 
 from . import _contract as contract
@@ -44,7 +46,7 @@ def material(rec, row):
 def recall(rec, args):
     if set(args) - {"query", "start", "limit", "turns"}:
         raise graph.Gap(contract.text("conversation", "unknown"))
-    start, limit = args.get("start", 1), args.get("limit", 8)
+    start, limit = args.get("start", 1), args.get("limit", policy.recall.dialogue_page)
     query = args.get("query", "")
     if not isinstance(query, str) or any(type(x) is not int or x < 1 for x in (start, limit)):
         raise graph.Gap(contract.text("conversation", "arguments"))

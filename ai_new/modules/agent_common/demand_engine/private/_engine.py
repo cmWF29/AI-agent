@@ -1,6 +1,8 @@
 """Load and execute the declared demand tree. Pin private steps for each active ticket."""
 from __future__ import annotations
 
+from hive_policy import policy
+
 import copy
 
 from . import _lang
@@ -79,7 +81,7 @@ class Engine:
             hit = _PARSE_CACHE.get(key)
             if hit is None:
                 hit = md.yaml_read(rel, {}) or {}
-                if len(_PARSE_CACHE) > 2000:
+                if len(_PARSE_CACHE) >= policy.engine.parse_cache:
                     _PARSE_CACHE.clear()
                 _PARSE_CACHE[key] = hit
             rec = _schema.flatten(copy.deepcopy(hit))

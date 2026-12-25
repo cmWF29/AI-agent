@@ -1,5 +1,5 @@
 """Re-sample one immutable model request without entering the ticket execution loop."""
-from . import _contract, _format, _frames, _graph, _schema
+from . import _context, _contract, _format, _frames, _graph, _schema
 
 
 def _field(body, edit):
@@ -52,6 +52,22 @@ def _request(ctx, payload):
     return request
 
 
+def target(ctx, payload, request):
+    profile = payload.get("target_profile") or "pc"
+    if profile == "pc":
+        return
+    if not request.get("tools") or request.get("response_format"):
+        raise ValueError("Switch profiles on a native tool request. This recording uses a local correction grammar.")
+    config = _context.model_config(ctx, dict(llm_profile=profile))
+    if not config.get("model") or not config.get("base_url"):
+        raise ValueError("The selected model profile is not configured.")
+    # Retain the messages and native contracts, not the source provider's sampling options.
+    request.pop("replay_request")
+    request.pop("output_tokens", None)
+    request.pop("temperature", None)
+    request["llm_profile"] = profile
+
+
 def _preview(result, request):
     calls = result.get("tool_calls") or []
     text = result.get("content") or ""
@@ -79,8 +95,14 @@ def _preview(result, request):
 async def sample(ctx, payload):
     try:
         request = _request(ctx, payload)
-    except (KeyError, TypeError, ValueError, IndexError) as exc:
+        target(ctx, payload, request)
+    except (KeyError, TypeError, ValueError, IndexError, _graph.Gap) as exc:
         raise ctx.ApiError(f"Cannot replay this prompt. {exc}", code="bad_replay", status=400) from exc
     result = await ctx.api.acall("llm.chat", request, caller=None)
     with _contract.bind(payload["prompts"], ctx.demand_engine, payload["execution"], ctx.codec, ctx.clock):
-        return _preview(result, request)
+        sample = _preview(result, request)
+        sample["target_profile"] = request["llm_profile"]
+        wire = (result.get("wire") or {}).get("request")
+        if wire:
+            sample["request"] = ctx.codec.loads(wire)
+        return sample

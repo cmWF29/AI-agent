@@ -5,6 +5,8 @@ from its own data directory and delegates validation to pure functions. Login pa
 """
 from __future__ import annotations
 
+from hive_policy import policy
+
 import hmac
 import sys
 
@@ -43,8 +45,7 @@ def _cfg_paths(ctx):
 
 
 _THROTTLE_PATH = "login-throttle.json"
-_GUARD_DEFAULT = {"enabled": True, "max_failures": 5, "window_seconds": 600,
-                  "lock_seconds": 900, "max_entries": 2000}
+_GUARD_DEFAULT = dict(enabled=True, **policy.defaults.server.auth.login_guard.values())
 
 
 def _guard_cfg(ctx):
@@ -59,7 +60,7 @@ def _guard_cfg(ctx):
             value = int(guard.get(key, out[key]))
         except (TypeError, ValueError):
             value = out[key]
-        out[key] = max(1, min(value, 86400 if key != "max_entries" else 10000))
+        out[key] = max(1, min(value, policy.session.guard_max_seconds if key != "max_entries" else policy.session.guard_max_entries))
     return out
 
 
@@ -74,7 +75,7 @@ def _throttle_mutate(ctx, keys, success):
     """CAS 更新节流台账：并发失败重读重算；台账写不进去按 fail-closed 返回错误。"""
     cfg = _guard_cfg(ctx)
     now = float(ctx.api.call("clock.now", {}, caller=None).get("ts") or 0)
-    for _attempt in range(8):
+    for _attempt in range(policy.session.write_attempts):
         before = _throttle_read(ctx)
         out = _pure.throttle_update({
             "entries": before, "keys": keys, "now": now, "cfg": cfg,
@@ -198,7 +199,7 @@ def _route_login(ctx, payload):
     # 账号信息当侧信道反复探测。台账写失败按 fail-closed 处理，不静默放行。
     guard = _guard_check(ctx, payload)
     if guard.get("blocked"):
-        return _too_many(guard.get("retry_after") or 1)
+        return _too_many(guard.get("retry_after") or policy.session.retry_after_seconds)
     guard_on = bool((guard.get("cfg") or {}).get("enabled"))
     cfg = ctx.api.call("config.get", {"key": "server.auth"}, caller=None) or {}
     cfgv = cfg.get("value") or {}
@@ -225,13 +226,13 @@ def _route_login(ctx, payload):
         return {"ok": False, "code": "login_guard_unavailable", "status": 503,
                 "message": "登录保护暂不可用，请稍后再试"}
     now = ctx.api.call("clock.now", {}, caller=None)
-    nonce = ctx.api.call("codec.nonce", {"length": 32}, caller=None)
+    nonce = ctx.api.call("codec.nonce", {"length": policy.session.nonce_bytes}, caller=None)
     try:
         ttl = int(cfgv.get("ttl") or 0)
     except (TypeError, ValueError):
         ttl = 0
     if ttl <= 0:
-        ttl = 86400
+        ttl = policy.defaults.server.auth.ttl
     rec = _as_handler(_pure.build_session)(ctx, {
         "token": nonce.get("token"), "username": payload.get("username"),
         "issued": now.get("ts"), "ttl": ttl})

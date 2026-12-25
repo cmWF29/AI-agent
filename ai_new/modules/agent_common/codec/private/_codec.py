@@ -1,6 +1,8 @@
 """Handle JSON, YAML, SSE, binary conversions and digests. Return failures as {ok: False, error} without raising exceptions."""
 from __future__ import annotations
 
+from hive_policy import policy
+
 import base64
 import hashlib
 import json
@@ -102,8 +104,8 @@ def sse_decode(text):
 
 
 _DIGEST_ALGOS = {"md5", "sha1", "sha224", "sha256", "sha384", "sha512", "blake2b", "blake2s"}
-_NONCE_MIN = 8
-_NONCE_MAX = 4096
+_NONCE_MIN = policy.session.nonce_floor
+_NONCE_MAX = policy.session.nonce_ceiling
 
 
 def digest(text, algorithm="sha256"):
@@ -125,14 +127,14 @@ def digest(text, algorithm="sha256"):
         return {"ok": False, "error": str(exc), "code": "bad_algorithm"}
 
 
-def nonce(length=32):
+def nonce(length=policy.session.nonce_bytes):
     """安全随机令牌：URL 安全，给会话/一次性凭证用。
 
     长度是调用方可控值，必须有硬上限；否则一个请求就能让 ``token_urlsafe``
     分配超大字符串，拖垮进程。低于 8 仍按 8，高于 4096 按 4096。
     """
     try:
-        size = max(_NONCE_MIN, min(_NONCE_MAX, int(length or 32)))
+        size = max(_NONCE_MIN, min(_NONCE_MAX, int(length or policy.session.nonce_bytes)))
         return {"ok": True, "token": secrets.token_urlsafe(size)}
     except (TypeError, ValueError) as exc:
         return {"ok": False, "error": str(exc), "code": "nonce_failed"}

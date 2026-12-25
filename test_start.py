@@ -7,6 +7,8 @@ See agent_test/data/checks.yaml for the static and runtime checks.
 Smoke mode starts agent_start.py with temporary data and a free port.
   Verify the console and its bootstrap requests before and after a restart.
 """
+
+from hive_policy import policy
 import importlib
 import json
 import os
@@ -33,7 +35,7 @@ def _free_port():
 def _ready(base):
     import yaml
     request = urllib.request.Request
-    with urllib.request.urlopen(base + "/", timeout=2) as response:
+    with urllib.request.urlopen(base + "/", timeout=policy.acceptance.page_seconds) as response:
         page = response.read().decode("utf-8")
     if "<title>Hive</title>" not in page or 'id="tickets"' not in page:
         raise ValueError("Missing Hive console")
@@ -41,7 +43,7 @@ def _ready(base):
         req = request(base + "/api/rpc/demand_engine/run",
                       headers={"Content-Type": "application/yaml"},
                       data=json.dumps(dict(id=name, input={})).encode())
-        with urllib.request.urlopen(req, timeout=3) as response:
+        with urllib.request.urlopen(req, timeout=policy.acceptance.api_seconds) as response:
             reply = yaml.safe_load(response.read())
         if not reply.get("ok") or not isinstance(reply.get("result"), dict):
             raise ValueError(f"Console bootstrap failed at {name}")
@@ -54,7 +56,7 @@ def _cycle(port, data):
                                 stdout=output, stderr=subprocess.STDOUT)
         reason = "Process exited before the console became ready."
         try:
-            deadline = time.monotonic() + 15
+            deadline = time.monotonic() + policy.acceptance.startup_seconds
             while proc.poll() is None and time.monotonic() < deadline:
                 try:
                     _ready(f"http://127.0.0.1:{port}")
@@ -62,17 +64,17 @@ def _cycle(port, data):
                     return []
                 except (OSError, ValueError) as exc:
                     reason = str(exc)
-                    time.sleep(0.1)
+                    time.sleep(policy.acceptance.probe_interval)
         finally:
             if proc.poll() is None:
                 proc.terminate()
             try:
-                proc.wait(timeout=5)
+                proc.wait(timeout=policy.acceptance.shutdown_seconds)
             except subprocess.TimeoutExpired:
                 proc.kill()
-                proc.wait(timeout=5)
+                proc.wait(timeout=policy.acceptance.shutdown_seconds)
         output.seek(0)
-        return [reason, output.read().decode("utf-8", errors="replace")[-1500:]]
+        return [reason, output.read().decode("utf-8", errors="replace")[-policy.acceptance.diagnostic_chars:]]
 
 
 def smoke():

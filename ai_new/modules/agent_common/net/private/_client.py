@@ -5,8 +5,10 @@ transient connection errors and 5xx responses after a short backoff. Do not retr
 """
 from __future__ import annotations
 
+from hive_policy import policy
+
 import asyncio
-from functools import lru_cache
+from functools import cache
 import ssl
 from time import perf_counter
 from urllib.parse import urlparse
@@ -32,7 +34,7 @@ def _err_text(exc):
 
 
 def _backoff(attempt):
-    return asyncio.sleep(min(2.0, 0.5 * (attempt + 1)))
+    return asyncio.sleep(min(policy.net.retry_ceiling, policy.net.retry_initial * (attempt + 1)))
 
 
 def _split_url(url):
@@ -69,7 +71,7 @@ def _build_request(method, host, path, headers, body):
     return head
 
 
-@lru_cache(maxsize=1)
+@cache
 def _tls_context():
     return ssl.create_default_context()
 
@@ -107,14 +109,14 @@ def _reuse(key, headers, reader, writer):
     if not hasattr(loop, "_hive_idle"):
         loop._hive_idle = []
     pool = loop._hive_idle
-    if len(pool) >= 8:
+    if len(pool) >= policy.net.pool_size:
         return False
 
     def expire():
         pool.remove(entry)
         writer.close()
 
-    entry = (reader, writer, loop.call_later(90, expire))
+    entry = (reader, writer, loop.call_later(policy.net.idle_seconds, expire))
     pool.append(entry)
     return True
 
@@ -172,7 +174,7 @@ async def _read_body(reader, headers):
     return await reader.read()
 
 
-async def arequest(ctx, url, method="GET", headers=None, body=None, timeout=None, retries=2):
+async def arequest(ctx, url, method="GET", headers=None, body=None, timeout=None, retries=policy.net.retries):
     if not url:
         return {"ok": False, "error": "缺少 url", "code": "bad_request"}
     if body is not None and not isinstance(body, (str, bytes, bytearray)):
@@ -181,7 +183,7 @@ async def arequest(ctx, url, method="GET", headers=None, body=None, timeout=None
     scheme, host, port, path = _split_url(url)
     if not host:
         return {"ok": False, "error": "缺少 url", "code": "bad_request"}
-    limit = float(timeout or 60)
+    limit = float(timeout or policy.net.timeout_seconds)
     payload = _build_request(method, host, path, headers, body)
     last = None
     attempt = 0
@@ -255,10 +257,8 @@ async def _iter_stream_lines(reader, headers, timeout):
 
 
 async def arequest_stream(ctx, url, method="POST", headers=None, body=None, timeout=None,
-                          retries=2, stop_when=None):
+                          retries=policy.net.retries, stop_when=None):
     """Collect wire events and pass each fragment to the optional stop predicate."""
-    line_cap = int(ctx.api.call("config.get", {"key": "net.stream_lines"},
-                                caller=None).get("value") or 0)
     if not url:
         return {"ok": False, "error": "缺少 url", "code": "bad_request"}
     if body is not None and not isinstance(body, (str, bytes, bytearray)):
@@ -268,7 +268,7 @@ async def arequest_stream(ctx, url, method="POST", headers=None, body=None, time
     if not host:
         return {"ok": False, "error": "缺少 url", "code": "bad_request"}
     payload = _build_request(method, host, path, headers, body)
-    limit = float(timeout or 60)
+    limit = float(timeout or policy.net.timeout_seconds)
     items = []
     raw_lines = []
     last = None
@@ -321,8 +321,7 @@ async def arequest_stream(ctx, url, method="POST", headers=None, body=None, time
                     if first is None:
                         first = perf_counter()
                     items.append(obj)
-                    if line_cap > 0 and len(raw_lines) < line_cap:
-                        raw_lines.append(line)
+                    raw_lines.append(line)
                     delta = (obj.get("choices") or [{}])[0].get("delta") or {}
                     piece = (obj.get("message") or delta).get("content")
                     if callable(stop_when) and isinstance(piece, str) and piece and not obj.get("error"):
@@ -365,7 +364,7 @@ async def arequest_stream(ctx, url, method="POST", headers=None, body=None, time
         attempt += 1
 
 
-def request(ctx, url, method="GET", headers=None, body=None, timeout=None, retries=2):
+def request(ctx, url, method="GET", headers=None, body=None, timeout=None, retries=policy.net.retries):
     """同步壳：桥接异步核心到进程级事件循环，供同步内部调用与测试直调。"""
     loop = ctx.api._ensure_loop()
     return asyncio.run_coroutine_threadsafe(
@@ -374,7 +373,7 @@ def request(ctx, url, method="GET", headers=None, body=None, timeout=None, retri
 
 
 def request_stream(ctx, url, method="POST", headers=None, body=None, timeout=None,
-                   retries=2):
+                   retries=policy.net.retries):
     """同步壳：桥接异步核心到进程级事件循环，供同步内部调用与测试直调。"""
     loop = ctx.api._ensure_loop()
     return asyncio.run_coroutine_threadsafe(

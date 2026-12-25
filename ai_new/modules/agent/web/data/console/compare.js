@@ -63,7 +63,7 @@ function callPreview(op){
         const text=typeof v==="string"?v:JSON.stringify(v,null,2);
         return '<dt>'+esc(key)+'</dt><dd dir="auto">'+esc(text)+'</dd>';
     }).join("");
-    return fold(op.name||"Call","",'<dl>'+fields+'</dl>',"",fields.length<480);
+    return fold(op.name||"Call","",'<dl>'+fields+'</dl>',"",fields.length<hiveSettings.call_fold_chars);
 }
 
 function sampleOutput(sample){
@@ -76,6 +76,7 @@ function sampleOutput(sample){
         html+=callPreview(op);
     }
     if(sample.text)html+=piece("Text","",sample.text);
+    if(sample.usage)html+=piece("Token usage",sample.target_profile||"",sample.usage,"",false);
     if(sample.repairs?.length)html+=piece("Format repairs","",sample.repairs);
     return html;
 }
@@ -87,6 +88,19 @@ function comparePrompts(id,detail,exchange){
     const saved=detail.messages?.at(-1);
     if(!fields.length)throw Error("No editable text was recorded for this round.");
     const baseline=$("originalPrompt"),session={};dialog.comparison=session;
+    const target=$("compareProfile"),notice=$("profileNotice"),once=$("sampleOnce");
+    target.replaceChildren(new Option("Recorded PC · "+body.model,"pc"));
+    if(body.tools?.length)for(const option of $("model").options){
+        if(option.value!=="pc")target.add(new Option(option.textContent,option.value));
+    }
+    target.onchange=()=>{
+        notice.hidden=target.value==="pc";
+        notice.textContent="This profile receives the messages, Memory, Notes and tool definitions. Provider settings and charges apply. Continuing a fork keeps its starting profile.";
+        if(!notice.hidden){
+            $("forkStudy").value="control";$("forkStudy").onchange();
+        }
+    };
+    notice.hidden=true;
     $("compareTitle").textContent="Compare prompts · Round "+number;
     const thinking=typeof body.think==="boolean"?(body.think?"on":"off"):body.think??"default";
     $("compareSource").textContent=body.model+" · "+(body.options.num_ctx??"Default")+" context · Thinking "+thinking;
@@ -120,15 +134,29 @@ function comparePrompts(id,detail,exchange){
     edit.oninput=()=>{fields[picker.selectedIndex].text=edit.value;changes();};
     $("resetPrompt").onclick=()=>{for(const f of fields)f.baseline=f.text=f.original;select();changes();};
     function busy(on){
-        $("forkMode").disabled=on;run.hidden=on;
+        $("forkMode").disabled=target.disabled=on;run.hidden=once.hidden=on;
         stop.hidden=!on;stop.disabled=false;
         count.disabled=baseline.disabled=edit.disabled=$("resetPrompt").disabled=on;
     }
-    count.value="1";busy(false);select();changes();
+    count.value=hiveSettings.comparison_pairs;busy(false);select();changes();
     let stopped=false;
     const closeFork=checkpointFork(dialog,session,{id,number,exchange});
     dialog.onclose=()=>{stopped=true;dialog.comparison=null;closeFork();};
     stop.onclick=()=>{stopped=true;stop.disabled=true;status.textContent="Stopping after this sample…";};
+    once.onclick=async()=>{
+        stopped=false;busy(true);results.replaceChildren();
+        status.textContent="Sampling A…";
+        try{
+            const sample=await api("ticket-compare",{id,number,exchange,target_profile:target.value,edits:promptEdits(fields,"baseline")});
+            if(dialog.comparison!==session)return;
+            status.textContent=sample.target_profile+" · "+sampleLabel(sample);
+            results.innerHTML=sampleOutput(sample)+(sample.request?piece("Submitted request","",sample.request,"",false):"");
+        }catch(e){
+            if(dialog.comparison===session)status.textContent="Replay interrupted. "+e.message;
+        }finally{
+            if(dialog.comparison===session)busy(false);
+        }
+    };
     run.onclick=async()=>{
         if(!count.reportValidity())return;
         const total=count.valueAsNumber,edits=["baseline","text"].map(key=>promptEdits(fields,key));
@@ -144,7 +172,7 @@ function comparePrompts(id,detail,exchange){
                 for(const side of i%2?[1,0]:[0,1]){
                     if(stopped)break;
                     status.textContent="Running "+sides[side]+" · Pair "+(i+1)+" of "+total;
-                    const sample=await api("ticket-compare",{id,number,exchange,edits:edits[side]});
+                    const sample=await api("ticket-compare",{id,number,exchange,target_profile:target.value,edits:edits[side]});
                     if(!dialog.open||dialog.comparison!==session)return;
                     pair[side]=sample;
                     if(pair[0]&&pair[1])group.firstElementChild.textContent+=" · "+comparePair(...pair);
@@ -194,7 +222,8 @@ function checkpointFork(dialog,session,origin){
         results=$("forkResults"),single=$("singleMode"),fork=$("forkMode");
     const current=()=>dialog.open&&dialog.comparison===session;
     const automatic=$("forkAuto");
-    automatic.checked=false;
+    $("forkLifetime").textContent=hiveSettings.idle_minutes;
+    automatic.checked=hiveSettings.until_return;
     automatic.onchange=()=>{count.disabled=automatic.checked;};
     let branches=[],stopping=false,busy=false;
     function mode(on){
@@ -205,9 +234,9 @@ function checkpointFork(dialog,session,origin){
     const study=$("forkStudy");
     study.value="text";
     study.onchange=()=>{
-        $("forkText").hidden=["layout","learn"].includes(study.value);
+        $("forkText").hidden=["control","layout","learn"].includes(study.value);
         $("forkLearning").hidden=study.value!=="learn";
-        start.textContent=study.value==="learn"?"Run learning experiment":"Run three branches";
+        start.textContent=study.value==="control"?"Run one branch":study.value==="learn"?"Run learning experiment":"Run three branches";
         $("forkLayout").hidden=study.value!=="layout";
         $("forkSource").textContent=study.value==="rebuild"?
             "Rebuild from the same checkpoint with current prompts, tools and Notes, including the first decision.":
@@ -216,12 +245,12 @@ function checkpointFork(dialog,session,origin){
     study.onchange();
     function controls(on){
         busy=on;start.hidden=on;stop.hidden=!on;stop.disabled=false;
-        single.disabled=study.disabled=automatic.disabled=prompt.disabled=note.disabled=on;
+        $("compareProfile").disabled=single.disabled=study.disabled=automatic.disabled=prompt.disabled=note.disabled=on;
         count.disabled=on||automatic.checked;
         save.hidden=on||!branches.some(b=>b.rows.length);
         more.hidden=on||!branches.some(b=>b.cursor);
     }
-    prompt.value=note.value=status.textContent="";results.replaceChildren();count.value=6;controls(false);
+    prompt.value=note.value=status.textContent="";results.replaceChildren();count.value=hiveSettings.sample_decisions;controls(false);
     function discard(){
         stopping=true;
         for(const b of branches)if(b.cursor){
@@ -235,19 +264,20 @@ function checkpointFork(dialog,session,origin){
         const published=b.rows.reduce((count,r)=>count+r.receipts.filter(x=>x.ok&&x.name==="publish").length,0);
         const edits=b.rows.flatMap(r=>r.receipts).filter(x=>x.ok&&x.name==="checklist"&&["save","move","remove"].includes(x.arguments.action)).length;
         const unchanged=b.edit.prompt===""||b.edit.note==="";
-        header.textContent=b.name+(last?.phase?" · "+(last.next_phase||last.phase):unchanged?" (no edit)":"")+" · "+(b.error?"Interrupted":label[last?.state]||"Waiting")+
+        header.textContent=b.name+" · "+b.edit.target_profile+(last?.phase?" · "+(last.next_phase||last.phase):unchanged?" (no edit)":"")+" · "+(b.error?"Interrupted":label[last?.state]||"Waiting")+
             (last?" · "+b.rows.length+" decisions · revision "+last.revision+" · Private publishes "+published+" · Private Checklist writes "+edits:"");
     }
     async function run(fresh){
         if(busy||(!automatic.checked&&(!count.reportValidity()||!Number.isSafeInteger(count.valueAsNumber))))return;
         if(fresh){
             discard();
-            const tests=study.value==="layout"?
+            const tests=study.value==="control"?[]:study.value==="layout"?
                 [{name:"Task first",edit:{layout:"task_first"}},{name:"Native",edit:{layout:"native"}}]:
                 [{name:"Prompt",edit:{prompt:prompt.value}},{name:"Note",edit:{note:note.value}}];
             const source=study.value==="rebuild"?{rebuild:true}:{};
             branches=study.value==="learn"?[{name:"Private",edit:{rebuild:true,learn:true},rows:[]}]:
                 [{name:"Control",edit:{}},...tests].map(b=>({...b,edit:{...source,...b.edit},rows:[]}));
+            for(const b of branches)b.edit.target_profile=$("compareProfile").value;
             results.innerHTML=branches.map(()=>"<section><h2></h2></section>").join("");
             branches.forEach(paint);
         }
@@ -259,7 +289,7 @@ function checkpointFork(dialog,session,origin){
                     if(b.error||b.rows.length&&!b.cursor)continue;
                     const dest=results.children[branches.indexOf(b)];
                     status.textContent="Running "+b.name+" · Decision "+(b.rows.length+1);
-                    const args=b.cursor?{cursor:b.cursor}:b.edit;
+                    const args=b.cursor?{cursor:b.cursor,target_profile:b.edit.target_profile}:b.edit;
                     b.cursor=null;
                     try{
                         const {cursor,...row}=await api("ticket-fork",{...origin,...args});
@@ -276,7 +306,7 @@ function checkpointFork(dialog,session,origin){
                                 a.href=URL.createObjectURL(new Blob([bytes],{type:"application/octet-stream"}));
                                 a.download=file.path.split("/").pop();
                                 a.click();
-                                setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+                                setTimeout(()=>URL.revokeObjectURL(a.href),hiveSettings.compare_release_ms);
                             };
                             dest.append(download);
                         }
@@ -305,7 +335,7 @@ function checkpointFork(dialog,session,origin){
         const a=document.createElement("a");
         a.href=URL.createObjectURL(new Blob([JSON.stringify(trace,null,2)],{type:"application/json"}));
         a.download=origin.id+"-round-"+origin.number+"-fork.json";a.click();
-        setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+        setTimeout(()=>URL.revokeObjectURL(a.href),hiveSettings.compare_release_ms);
     };
     return discard;
 }

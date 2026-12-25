@@ -56,6 +56,28 @@ class VectorIndexTest(unittest.IsolatedAsyncioTestCase):
         explicit, _ = await _recall.vector_queries(self.ctx, text, "tools", {})
         self.assertEqual(explicit, self.vectors["beta"])
 
+    async def test_recalled_times_follow_each_observation_without_fabricating_legacy_times(self):
+        prior = dict(practice_id=2, started_at=0, responded_at=7)
+        turn = dict(practice_id=3, started_at=29)
+        rows = [dict(number=n, view=view, part="body", offset=0, limit=1, text=text,
+                     **_recall.window.passage_source(prior if n == 2 else {}, dict(view=view, part="body", offset=0)))
+                for n, view, text in [(2, "output", "reply"), (2, "input", "goal"), (1, "input", "legacy")]]
+
+        async def search(ctx, rec, filters, view, trace):
+            trace.update(ranking=rows, collection="practices")
+
+        with patch.object(_recall, "search_memory", search):
+            hits = await _recall.active_memory(self.ctx, dict(id="s", practices=[prior]), turn, "query", set())
+        self.assertEqual([hit.get("elapsed_seconds") for hit in hits], [22, 29, None])
+        messages = [{}, dict(content="current")]
+        _recall.window.memory_quotes(dict(memories=hits), turn, messages, [])
+        text = messages[1]["content"]
+        self.assertIn("time unknown", text)
+        self.assertIn("1970-01-01T08:00:07+08:00 (22 s before current practice)", text)
+        self.assertLess(text.index("> goal"), text.index("> reply"))
+        self.assertEqual(_recall.window.candidate(self.ctx, rows[1], dict(collection="practices"))["observed_at"],
+                         "1970-01-01T08:00:00+08:00")
+
     async def test_automatic_memory_skips_only_replayed_arguments_and_refills(self):
         turn = dict(practice_id=5)
         rows = [
@@ -69,9 +91,28 @@ class VectorIndexTest(unittest.IsolatedAsyncioTestCase):
 
         with patch.object(_recall, "search_memory", search), patch.object(
                 _recall.window, "candidate", side_effect=lambda ctx, hit, trace, record: hit):
-            hits = await _recall.active_memory(self.ctx, dict(id="s", practices=[turn]), turn, "query", "", {(4, "exec")})
+            hits = await _recall.active_memory(self.ctx, dict(id="s", practices=[turn]), turn, "query", set(), {(4, "exec")})
         self.assertEqual([hit["text"] for hit in hits], ["receipt", "older call", "original request"])
         self.assertEqual(turn["memory_lookup"]["replayed_arguments"], 1)
+
+    async def test_automatic_memory_can_expose_an_earlier_request_beyond_the_first_page(self):
+        turns = [dict(practice_id=i) for i in range(1, 13)]
+        rows = [dict(number=i, view="input", part="messages.2.user", text=f"request {i}")
+                for i in range(11, 0, -1)]
+
+        async def search(ctx, rec, filters, view, trace):
+            trace["ranking"] = rows
+
+        with patch.object(_recall, "search_memory", search), patch.object(
+                _recall.window, "candidate", side_effect=lambda ctx, hit, trace, record: hit):
+            for width in (3, 10):
+                from types import SimpleNamespace
+                from hive_policy import policy
+                with patch.object(_recall, "policy", SimpleNamespace(
+                        recall=SimpleNamespace(**dict(policy.recall.values(), memory=width)))):
+                    hits = await _recall.active_memory(self.ctx, dict(id="s", practices=turns),
+                                                      turns[-1], "query", {"request 11"})
+                self.assertEqual([hit["number"] for hit in hits], list(range(10, 10 - width, -1)))
 
     async def test_memory_refills_after_replayed_correction_and_overlapping_ranges(self):
         turn = dict(practice_id=6)
@@ -86,7 +127,7 @@ class VectorIndexTest(unittest.IsolatedAsyncioTestCase):
 
         with patch.object(_recall, "search_memory", search), patch.object(
                 _recall.window, "candidate", side_effect=lambda ctx, hit, trace, record: hit):
-            hits = await _recall.active_memory(self.ctx, dict(id="s", practices=[prior,turn]), turn, "query", "", {(5,"exec")})
+            hits = await _recall.active_memory(self.ctx, dict(id="s", practices=[prior,turn]), turn, "query", set(), {(5,"exec")})
         self.assertEqual([r["text"] for r in hits], ["abcd","xyz","another practice"])
         self.assertEqual(turn["memory_lookup"]["overlapping_passages"], 1)
         self.assertEqual(turn["memory_lookup"]["replayed_corrections"], 1)

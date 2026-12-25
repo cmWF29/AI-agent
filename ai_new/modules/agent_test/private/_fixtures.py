@@ -3,6 +3,8 @@
 数据布局：每个模块的数据在 <组>/<模块>/data/；部署时 AI_NEW_DATA 指向新根，
 布局镜像 modules/。所以测试要"暂存一份"时，按模块拷，而不是拷一个公共 data 桶。
 """
+
+from hive_policy import policy
 import yaml
 import os
 import shutil
@@ -39,7 +41,7 @@ def _tracked_data():
     """
     try:
         out = subprocess.run(["git", "-C", str(ROOT), "ls-files", "--", "ai_new/modules"],
-                             text=True, capture_output=True, timeout=30)
+                             text=True, capture_output=True, timeout=policy.acceptance.git_seconds)
     except (OSError, subprocess.SubprocessError):
         return None
     if out.returncode != 0:

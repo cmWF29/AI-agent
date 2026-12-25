@@ -118,6 +118,17 @@ class NetClientTest(unittest.TestCase):
             out = asyncio.run(n.arequest_stream(ctx, "http://h"))
         self.assertEqual(out["items"][0]["choices"][0]["delta"]["content"], "y")
 
+    def test_long_generation_archives_the_last_event_and_reply(self):
+        import json
+        ctx = Ctx()
+        ctx.api = Api(config=4000, decode=lambda text: {"ok": True, "value": json.loads(text)})
+        lines = [b'{"done":false}\n'] * 4001 + [b'{"message":{"content":"tail"},"done":true}\n']
+        with mock.patch.object(n, "_open", mock.AsyncMock(return_value=(Reader(lines), Writer()))), \
+                mock.patch.object(n, "_read_status", mock.AsyncMock(return_value=(200, {}))):
+            out = asyncio.run(n.arequest_stream(ctx, "http://h/api/chat"))
+        self.assertEqual(len(out["items"]), 4002)
+        self.assertEqual([json.loads(line) for line in out["raw"].splitlines()], out["items"])
+
     def test_native_done_returns_without_waiting_for_eof(self):
         ctx = Ctx()
         ctx.api = Api(decode=lambda text: {"ok": True, "value": {"done": True}})

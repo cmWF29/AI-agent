@@ -11,11 +11,19 @@ import time
 
 import yaml
 
+if __package__ in (None, ""):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from hive_policy import policy
+
+
 
 def resident_settings():
     profile = Path(__file__).resolve().parents[1] / "ai_new/modules/agent_common/config/data/pc-model.yaml"
     config = yaml.safe_load(profile.read_bytes())
     pc = config["llm"]["profiles"]["pc"]
+    pc.update(policy.pc.llm.profiles.pc.values())
+    for group in ("resident", "relay", "ports"):
+        config[group].update(getattr(policy.pc, group).values())
     return {
         "ports": config["ports"],
         "resident": config["resident"],
@@ -75,7 +83,7 @@ class Inference(BaseHTTPRequestHandler):
             self.send_header("X-Hive-Relay", "1")
             self.end_headers()
             started = True
-            while block := reply.read1(65536):
+            while block := reply.read1(policy.net.relay_chunk):
                 self.wfile.write(b"%x\r\n" % len(block) + block + b"\r\n")
             if reply.length:
                 self.close_connection = True

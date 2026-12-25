@@ -4,6 +4,8 @@ Calls within one session remain serial. Worker keys coalesce queued inputs.
 """
 from __future__ import annotations
 
+from hive_policy import policy
+
 import asyncio
 import concurrent.futures
 import threading
@@ -28,7 +30,7 @@ class Runtime:
         self._queued_sessions = {}
         self._lock = threading.Lock()
         self._session_pool = concurrent.futures.ThreadPoolExecutor(
-            max_workers=self._cfg_int("session_workers", 8),
+            max_workers=self._cfg_int("session_workers", policy.defaults.runtime.session_workers),
             thread_name_prefix="session")
 
     def _cfg_int(self, key, default):
@@ -72,7 +74,7 @@ class Runtime:
     def _await_future(self, fut):
         """等后台任务收尾；等待失败不掀翻删除链路。"""
         try:
-            fut.result(timeout=self._cfg_int("runtime.future_timeout", 30))
+            fut.result(timeout=self._cfg_int("runtime.future_timeout", policy.defaults.runtime.future_timeout))
         except Exception:  # noqa: BLE001
             pass
 

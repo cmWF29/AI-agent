@@ -9,13 +9,18 @@ input:
   number: int
   exchange: int
   edits: PromptEdit[]
+  target_profile: str?
 what:
-  claim: Compare the recorded decision with fresh predictions from the same PC model.
+  claim: Sample the recorded PC decision with the recorded model or an explicitly selected profile.
   promise: >-
     Resolve the selected ticket and round through replay. Apply text edits to a fresh
     copy of that request only. Preserve the recorded input order, retrieval results,
-    tools, argument contracts, thinking mode and sampling settings. Use the configured
-    PC endpoint only. Reject a changed model or request contract before sending.
+    tools and argument contracts. Default to exact PC replay with original thinking and
+    sampling settings. Reject changed PC settings before sending. An explicit target uses
+    its own provider encoding, model options and window. Keep all recorded input text
+    and native tool schemas. Reject incompatible formats without silently falling back.
+    Show the actual submitted request and usage. Offer a single unchanged sample without
+    requiring artificial edits or a second paid request.
     Run exactly one inference per sample. Display the reply or proposed calls, validation
     and repairs. Never dispatch a call, retry, append to a ticket, change its checkpoint,
     write memory or install edits. Both sides start from the same recording.
@@ -43,6 +48,7 @@ how:
       wire: {get: saved.detail.wire}
       exchange: {get: input.exchange}
       edits: {get: input.edits}
+      target_profile: {get: input.target_profile}
       prompts: {get: prompts.value}
       execution: {get: execution.value}
   expect:

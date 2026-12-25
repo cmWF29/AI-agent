@@ -2,6 +2,16 @@
 
 [Console operations](../ai_new/modules/agent_common/demand_engine/data/console.yaml) and [startup recovery](../ai_new/modules/agent_common/boot/data/profiles.yaml) are the entry points. [Demand YAML](../ai_new/modules/agent_common/demand_engine/data/demands) defines intent, ordered steps, expected calls and allowed effects. The model chooses the work. Hive preserves the input, executes the selected operation and returns its receipt.
 
+## Change a numeric setting
+
+Edit [platform settings](../ai_new/modules/agent_common/demand_engine/data/demands/platform-contract.yaml)
+or [checkpoint settings](../ai_new/modules/agent_common/demand_engine/data/demands/ticket-fork.yaml).
+[Bootstrap](../hive_policy.py) reads the selected demand directory once per process.
+Stage the matching YAML in the active data root and restart. The console receives only
+public fields. Explicit deployment overrides belong in the node configuration.
+Run `python test_start.py --only numeric-policy` to check sources and changed settings.
+Run `python test_start.py --smoke --browser` for assembly and browser behavior.
+
 ## Trace a model request
 
 Start with [frame events and input sources](../ai_new/modules/agent/todos/data/execution.yaml)

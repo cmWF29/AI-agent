@@ -14,6 +14,10 @@ what:
     Use config/pc-model.yaml for service ports, model names, timeout and thinking settings.
     A node may set pc_timeout for its request deadline. Reject conflicting copies of a managed
     profile before startup.
+    Show the PC route once in the composer when it also supplies the local default.
+    Keep the default alias valid for earlier tickets and explicit service checks. Distinguish
+    separate providers even when they advertise the same model name. Allow the user to
+    choose a configured model for new tickets and for the next message on an existing ticket.
     Include the configured reasoning effort when defined for the model. Listing profiles is offline. On explicit request check generation residency and embedding inventory
     independently on configured loopback services. Do not load models, send a prompt or return addresses,
     credentials or private provider responses. Relay chat inventory to the chat service and tags to embeddings.

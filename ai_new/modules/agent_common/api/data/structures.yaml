@@ -101,8 +101,13 @@ structures:
     resumed: int?
     ticket_closed: bool?
     blocked: map?
+  ToolAction:
+    name: str
+    action: str
   Frame:
+    action_requests: ToolAction[]?
     schema_order: str[]?
+    registrations: CommandGrant[]?
     entry: str?
     prepared_by: str?
     authored: InputSpan[]?
@@ -213,6 +218,8 @@ structures:
     source: int
     kind: str
   Turn:
+    started_at: str?
+    responded_at: str?
     inference: InferenceStats?
     number: int
     kind: str?
@@ -246,6 +253,7 @@ structures:
     sha256: str
     content: str
   ForkStep:
+    target_profile: str?
     phase: str?
     next_phase: str?
     memory_lookup: map?
@@ -284,6 +292,8 @@ structures:
     original: str
     text: str
   PromptSample:
+    target_profile: str?
+    request: map?
     verdict: str
     text: str
     finish: str
@@ -589,6 +599,7 @@ structures:
     key: str
     length: int
   PromptValues:
+    started_at: str
     method: str?
     forms: str?
     receipt_count: int?
@@ -636,11 +647,17 @@ structures:
   ProjectCommandRef:
     name: str
     revision: str
+  CommandGrant:
+    name: str
+    revision: str
+    invocation: str
   ToolResult:
+    disclosed_action: ToolAction?
     counts_for_completion: bool?
     step_returns: TodoReturn[]?
     detail: str?
     command_ref: ProjectCommandRef?
+    workspace_files: bool?
     process: bool?
     page_reader: bool?
     continued_from: str?

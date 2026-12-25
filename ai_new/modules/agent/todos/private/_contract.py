@@ -1,4 +1,6 @@
 """Bind one serial ticket to its demand snapshot, data and platform capabilities."""
+
+from hive_policy import policy
 from contextlib import contextmanager
 from contextvars import ContextVar
 from string import Template
@@ -78,6 +80,14 @@ def now():
     return _active.get()[4].monotonic()["ts"]
 
 
+def timestamp():
+    return _active.get()[4].now()["ts"]
+
+
+def iso(ts):
+    return _active.get()[4].iso_value(ts) if ts is not None else None
+
+
 def direct_tools(catalog):
     return [name for name in _active.get()[2]["direct_tools"] if name in catalog]
 
@@ -103,3 +113,7 @@ async def run(name, inputs):
     result["ok"] = False
     result.setdefault("error", failed.get("error") or failed.get("code") or name)
     return result
+
+
+def output_reserve(capacity):
+    return min(policy.context.output_reserve, capacity // policy.context.reserve_divisor)

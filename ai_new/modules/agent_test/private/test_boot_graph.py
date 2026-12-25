@@ -104,7 +104,9 @@ class BootGraphTest(unittest.TestCase):
                 for path in MODULE_DIR.glob("agent*/*/data/builtins.yaml"):
                     declared_tools.update(yaml.safe_load(path.read_text(encoding="utf8")))
                 self.assertEqual(set(declared_tools), set(tools))
+                from hive_policy import tool_parameters
                 for name, spec in declared_tools.items():
+                    spec["params"] = tool_parameters(spec["params"])
                     for key in ("desc", "params"):
                         self.assertEqual(tools[name][key], spec[key], f"{name}.{key}")
                 for owner, targets in ctx.api._internal_calls().items():
@@ -131,7 +133,8 @@ class BootGraphTest(unittest.TestCase):
                     self.assertFalse(required["ok"])
                     self.assertIn("agent/todos/invalid.yaml", required["error"])
                 prompts = ctx.api.call("store.read", {"module": "agent/todos", "path": "prompts.yaml"})["value"]
-                payload = dict(text=prompts["system"], facts={"root": True}, values={"number": 1, "names": ""})
+                payload = dict(text=prompts["system"], facts={"root": True},
+                               values={"number": 1, "names": "", "started_at": "2026-12-25T09:00:00+08:00"})
                 actual = engine.bind_internal().run_callable("todo-prompt", payload)
                 self.assertTrue(actual["ok"], actual.get("failed"))
                 self.assertIn(prompts["system"]["base"]["always"], actual["result"]["base"])

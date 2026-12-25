@@ -13,6 +13,8 @@
 """
 from __future__ import annotations
 
+from hive_policy import policy
+
 import os
 import sys
 
@@ -80,7 +82,7 @@ def _bwrap_ready():
     try:
         _BWRAP_STATE = subprocess.run(
             probe, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-            timeout=5).returncode == 0
+            timeout=policy.command.probe_seconds).returncode == 0
     except (OSError, subprocess.SubprocessError):
         _BWRAP_STATE = False
     return _BWRAP_STATE
@@ -206,7 +208,7 @@ def _cwd_info(raw, root_real, dirs, tid):
 
 
 def _windows_job_memory_mb():
-    default = 4096
+    default = policy.command.job_memory_mb
     try:
         amount = int(os.environ.get("AI_NEW_WINJOB_MEMORY_MB", default))
     except ValueError:
@@ -226,7 +228,7 @@ def _sandbox_info(root_real, dirs, tid, cwd):
             return {"engine": "path"}
         return {"engine": "winjob", "root": str(root_real), "cwd": str(cwd),
                 "mount": str(root_real),
-                "limits": {"active_processes": 64, "memory_mb": _windows_job_memory_mb()}}
+                "limits": {"active_processes": policy.command.isolated_processes, "memory_mb": _windows_job_memory_mb()}}
     if not _bwrap_ready():
         return {"engine": "path"}
     try:

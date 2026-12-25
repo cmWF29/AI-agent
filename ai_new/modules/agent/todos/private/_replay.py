@@ -1,4 +1,6 @@
 """Read one bound ticket's timeline or a practice from its saved archives."""
+
+from hive_policy import policy
 import re
 
 from . import _context as window
@@ -178,7 +180,7 @@ def _archive(ctx, turn, rec, *, input_only=False, pair=False):
 def bound_session(ctx, payload):
     tid = payload.get("id")
     number = payload.get("number")
-    if not isinstance(tid, str) or not re.fullmatch(r"[\w-]{1,128}", tid):
+    if not isinstance(tid, str) or not re.fullmatch(rf"[\w-]{{1,{policy.tickets.id_chars}}}", tid):
         raise ctx.ApiError("Invalid ticket ID.", code="invalid_ticket", status=400)
     if number is not None and (type(number) is not int or number < 1):
         raise ctx.ApiError("Expected a positive practice number.", code="invalid_number", status=400)
@@ -243,6 +245,8 @@ def replay(ctx, payload):
         depth = depths.get(caller, -1) + 1
         depths[n] = depth
         timeline.append(dict(number=n, kind=t["input_kind"], status=t["status"], depth=depth,
+                             started_at=ctx.clock.iso_value(t["started_at"]) if t.get("started_at") is not None else None,
+                             responded_at=ctx.clock.iso_value(t["responded_at"]) if t.get("responded_at") is not None else None,
                              dependencies=t.get("dependencies"), previous=t.get("previous_in_frame"), executed=t.get("executed"), usage=t.get("usage"), timings_ms=t.get("timings_ms"),
                              inference=t.get("inference"), failures=t.get("failures"), slots=t.get("slots"), collected=t.get("collected"),
                              delivered=t.get("delivered"), caller=caller, operation=t.get("operation") or t.get("tool"),
@@ -260,7 +264,7 @@ def replay(ctx, payload):
     queue = inbound[meta.get("human_count", 0):]
     stack = [{k: frame.get(k) for k in ("state", "caller", "destination", "waiting", "events")}
              for frame in rec.get("stack", [])]
-    profile = (ticket.get("meta") or {}).get("llm_profile", meta.get("llm_profile", "default"))
+    profile = meta.get("llm_profile", (ticket.get("meta") or {}).get("llm_profile", "default"))
     cfg = window.model_config(ctx, dict(llm_profile=profile))
     pausing = False
     if ticket.get("frozen"):

@@ -35,6 +35,8 @@ def append(ctx, payload):
     if not rec or rec.get("id") != payload["owner"] or rec.get("ticket") != payload["ticket"]:
         return dict(ok=False, code="journal_changed", error="Reload the ticket before sending.")
     msg = dict(role="user", kind="human", content=payload["text"], at=payload["now"])
+    if payload.get("llm_profile") is not None:
+        msg["llm_profile"] = payload["llm_profile"]
     key = payload.get("request_id")
     if key is not None:
         if not isinstance(key, str) or not key.strip():
@@ -45,6 +47,7 @@ def append(ctx, payload):
             if previous.get("kind") != "human" or previous.get("request_id") != key:
                 continue
             if (previous["content"] == msg["content"]
+                    and previous.get("llm_profile") == msg.get("llm_profile")
                     and bool(previous.get("interrupt")) == bool(payload.get("interrupt"))
                     and previous.get("requested_ack") == ack):
                 return rec

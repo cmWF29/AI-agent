@@ -1,4 +1,6 @@
 """Test static web asset resolution, path escape rejection, bundle concatenation and registration wrappers."""
+
+from hive_policy import policy
 import tempfile
 import unittest
 from pathlib import Path
@@ -96,6 +98,7 @@ def browser_acceptance():
     try:
         case.setUp()
         case.test_interleaved_native_calls_return_in_issue_order()
+        case.ctx.cfg["llm"].setdefault("profiles", {})["alternate"] = dict(model="fixture-alternate")
         ticket = case.invoke("ticket-list", project="demo")["items"][0]
         case.invoke("artifacts-write", layer="ticket", project="demo", ticket=ticket["id"],
                     path="Notes.txt", content="Start\n" + "x"*16003 + "Needle one\nNeedle two")
@@ -107,7 +110,7 @@ def browser_acceptance():
             browser = client.chromium.launch(headless=True)
             for width, height in ((375, 730), (1152, 754)):
                 page = browser.new_page(viewport=dict(width=width, height=height))
-                page.set_default_timeout(5000)
+                page.set_default_timeout(policy.acceptance.browser_ms)
                 errors = []
                 page.on("pageerror", lambda error: errors.append(str(error)))
                 page.goto(f"http://127.0.0.1:{host.server_address[1]}/#project/demo")
@@ -169,9 +172,20 @@ def browser_acceptance():
                 case.ctx.cfg["llm"].setdefault("profiles", {})["pc"] = dict(model="fixture", context_length=16384)
                 case.steps = iter([first, first, first, "Control reply", "Prompt reply", "Note reply"])
                 page.locator("#forkMode").click()
+                profile = page.locator("#compareProfile")
+                expect(page.locator("#forkAuto")).to_be_checked(checked=policy.fork.until_return)
+                expect(page.locator("#forkCount")).to_have_value(str(policy.fork.sample_decisions))
+                profile.select_option("alternate")
+                expect(page.locator("#forkAuto")).to_be_checked(checked=policy.fork.until_return)
+                expect(page.locator("#forkCount")).to_have_value(str(policy.fork.sample_decisions))
+                profile.select_option("pc")
+                page.locator("#forkStudy").select_option("rebuild" if width == 1152 else "text")
                 if width == 1152:
-                    page.locator("#forkStudy").select_option("rebuild")
                     expect(page.locator("#forkSource")).to_contain_text("including the first decision")
+                expect(page.locator("#forkAuto")).to_be_checked(checked=policy.fork.until_return)
+                expect(page.locator("#forkCount")).to_have_value(str(policy.fork.sample_decisions))
+                expect(page.locator("#forkLifetime")).to_have_text(str(policy.fork.idle_minutes))
+                page.locator("#forkAuto").uncheck()
                 page.locator("#forkCount").fill("1")
                 page.locator("#forkPrompt").fill("Additional rule")
                 page.locator("#forkNote").fill("Additional note")
@@ -197,7 +211,7 @@ def browser_acceptance():
                 page.locator("#forkAuto").check()
                 expect(page.locator("#forkCount")).to_be_disabled()
                 page.locator("#forkNew").click()
-                expect(page.locator("#forkStatus")).to_contain_text("Branches stopped", timeout=15000)
+                expect(page.locator("#forkStatus")).to_contain_text("Branches stopped", timeout=policy.acceptance.fork_wait_ms)
                 downloads = page.locator("#forkResults button").filter(has_text="example.bin")
                 expect(downloads).to_have_count(3)
                 with page.expect_download() as saved:

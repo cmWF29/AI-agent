@@ -24,8 +24,9 @@ what:
     unclassified historical receipt. Show the receipt and position on the original reader
     for the current decision. A position does not guarantee unchanged content. Keep direct reads.
     Never extract instructions from result text or change a model-selected argument.
-    Index active tool routes and each Checklist's label path and first overview line using the
-    configured embedding model. Later overview lines carry the optional Note, outside the index.
+    Index active tool routes and each Checklist's label path and applicability statement.
+    The overview is a single line naming the situation. Store methods in step and tree.
+    Reject multiline saves with guidance on where to put the procedure. Do not classify prose.
     Use the assignment and model output for automatic discovery. A failed call or repeated
     receipt can also retrieve methods by event and tool name. Never embed a tool return body
     as an automatic query. Neither a match nor a score executes an operation. Keep ticket
@@ -48,6 +49,16 @@ what:
     ranked matches, linked Notes, current frame bindings and explicit discovery, with
     exact lookup through means even without embeddings. Passive ranking alone does not
     load a management schema unless that tool itself ranks or is linked by a Note.
+    For multi-action tools disclose the entry operations in execution.yaml first.
+    List remaining operation names without their parameter trees. Resolve an exact
+    tool.action through means in the eligible catalog before vector lookup. Exact
+    registered tool names take precedence. Loading an operation never executes it.
+    Keep the selected forms through correction. After execution return to the entry
+    forms unless another action was requested. Preserve request-local Note indices.
+    Validate supplied arguments against the disclosed forms before any dispatch.
+    A direct attempt at a deferred operation must name the missing form in its
+    diagnostic and disclose it for correction without executing the failed batch.
+    Preserve the complete contract for manual inspection, routing and tool identity.
     Explicit discovery, command receipts and registered tools keep their related controls.
     Rank eligible deferred tools and controls together. Each definition appears once. Describe program and URL access through exec with its actual argv syntax.
     Program availability, connectivity and retrieved contents require runtime evidence.
@@ -62,7 +73,22 @@ what:
     infer a label change from execution counts. A command edit conflict returns the same current
     definition and per-revision activity as show. Do not retry with a substituted revision.
     For current show/save receipts, derive the invocation from the active command schema.
-    A project command is a callable Hive tool. It installs no host executable.
+    A saved command is a callable Hive tool. It installs no host executable.
+    On this node resolve shared commands and this project's commands through one catalog for
+    discovery, Note links, show and execution. Bind the working directory to the calling ticket.
+    A shared command has one definition, revision, label route and activity record across projects.
+    Save and remove are project-local by default. Require explicit shared scope for shared writes.
+    Never shadow a shared command, expose another project's private command, or override project
+    exclusions. Recheck names and revisions on concurrent edits and again on invocation.
+    Deleting a project must leave shared definitions intact. Fork writes stay in the fork.
+    For a local image service, keep the executable and model paths on the host. Send only
+    the caller's image prompt and rendering parameters to the authenticated loopback service.
+    Never follow redirects or fall back to an external provider. Return the workspace path
+    of each complete image. Generating a file does not publish it to a ticket.
+    A saved command may declare workspace file output. On a successful call expose the
+    eligible publish control with the receipt. Carry this declaration with the receipt,
+    including when a child returns evidence. Never infer a file from stdout, auto-publish
+    it or count an unpublished workspace path as a ticket attachment.
     A definition change resets activity. Keep prior routes visible as stale until explicitly
     rebound or removed. Never index stale labels or apply a previous execution to the new revision.
     Build retrieval text from the declared capability, parameter names and descriptions, permitted

@@ -51,7 +51,7 @@ class SessionRecord(dict):
 def guide(turn, choices, trace):
     from ai_new.modules.agent.todos.private import _recall
     facts, values = _recall.tool_facts(turn, choices, [t["name"] for t in choices], trace)
-    return _contract.assemble(facts, dict(values, number=1))["tools"]
+    return _contract.assemble(facts, dict(values, number=1, started_at=_clock.iso(0)))["tools"]
 
 
 def registered_tools(owner, handlers):

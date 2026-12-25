@@ -1,6 +1,8 @@
 """Compute ticket records. The ticket-* demands orchestrate the lifecycle."""
 from __future__ import annotations
 
+from hive_policy import policy
+
 from .private import _journal, _pure
 
 
@@ -128,6 +130,13 @@ def _err(ctx, code, status, message):
         "code": code, "status": status, "message": message})
 
 
+def _configured_profile(ctx, profile):
+    if profile == "default":
+        return True
+    profiles = (ctx.cfg.get("llm") or {}).get("profiles") or {}
+    return isinstance(profile, str) and bool((profiles.get(profile) or {}).get("model"))
+
+
 def _route_send(ctx, payload):
     """发消息闭环：工单守卫（结单只读）→ 项目守卫（归档只读）→ 解析目标 → 追加 → 派发。
 
@@ -156,9 +165,12 @@ def _route_send(ctx, payload):
     if not sid:
         return _err(ctx, "no_session", 409, tpl.get("pm_started") or "")
     view = _as_handler(_pure.view)(ctx, {"rec": rec})
+    profile = payload.get("llm_profile")
+    if profile is not None and not _configured_profile(ctx, profile):
+        return _err(ctx, "invalid_llm_profile", 400, "Select a configured model before sending.")
     view["effects"] = [
         dict(kind="update", module="agent/logs", path=_journal.path(ctx, sid), fn="tickets.append",
-             args=dict(owner=sid, ticket=tid, text=text, request_id=payload.get("request_id"),
+             args=dict(owner=sid, ticket=tid, text=text, request_id=payload.get("request_id"), llm_profile=profile,
                        interrupt=payload.get("interrupt") is True,
                        acknowledge=payload.get("acknowledge"), now=ctx.api.call("clock.now", {}, caller=None)["ts"])),
         {"kind": "dispatch", "id": "ticket-run", "key": sid, "input": {"id": sid}, "queue": True},
@@ -305,7 +317,7 @@ def _route_create(ctx, payload):
     if meta is not None and not isinstance(meta, dict):
         return _err(ctx, "invalid_ticket_meta", 400, "Ticket meta must be an object.")
     profile = (meta or {}).get("llm_profile", "default")
-    if not isinstance(profile, str) or (profile != "default" and profile not in ctx.cfg.get("llm", {}).get("profiles", {})):
+    if not _configured_profile(ctx, profile):
         return _err(ctx, "invalid_llm_profile", 400, "Select a configured llm_profile or omit it for default.")
     shape = _pure.validate_create(dict(payload, tpl=_msg_tpl(ctx)))
     if shape.get("ok") is False:
@@ -604,7 +616,7 @@ async def _probe(ctx, url, model, generation):
     start = ctx.api.call("clock.now", {}, caller=None)["ts"]
     state = "unreachable"
     try:
-        response = await ctx.api.acall("net.request", dict(url=endpoint, timeout=2, method="GET"), caller=None)
+        response = await ctx.api.acall("net.request", dict(url=endpoint, timeout=policy.tickets.model_probe_seconds, method="GET"), caller=None)
         if response.get("ok") and response.get("status", 200) == 200:
             state = "invalid_response"
             body = ctx.api.call("codec.json_decode", {"text": response["text"]}, caller=None)["value"]
@@ -636,6 +648,8 @@ async def _models(ctx, payload):
             effort = efforts[item["model"]]
             item["reasoning"] = ("on" if effort else "off") if isinstance(effort, bool) else effort
     probe = payload.get("probe")
+    if probe is None and ctx.cfg.get("pc_route") == "local" and any(i["profile"] == "pc" for i in items):
+        items = [item for item in items if item["profile"] != "default"]
     if probe is not None:
         target = next((row for row in items if row["profile"] == probe), None)
         if target is None:
@@ -660,7 +674,7 @@ def _delete(ctx, payload):
         raise ctx.ApiError(message, code="delete_conflict", status=409)
 
     def valid(value):
-        return (isinstance(value, str) and re.fullmatch(r"[\w.-]{1,128}", value)
+        return (isinstance(value, str) and re.fullmatch(rf"[\w.-]{{1,{policy.tickets.id_chars}}}", value)
                 and value not in (".", ".."))
 
     def record(module, path):

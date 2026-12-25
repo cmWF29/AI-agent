@@ -204,8 +204,23 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
         await self.simulate(dict(here=[call]), dict(here=[call]), self.done("finished"))
         self.assertIn("latest receipt", self.prompts[-1])
         self.assertIn("original goal", self.prompts[-1])
-        self.assertIn("archive", self.prompts[-1].lower())
+        self.assertIn("archive", self.prompts[-2].lower())
+        self.assertNotIn("receipt 1/0", self.prompts[-1])
+        self.assertEqual(self.rec["practices"][-1]["result_sources"], ["result/2/1"])
         self.assertEqual(self.rec["sources"]["result/1/0"]["chars"], 40000)
+
+    async def test_large_list_does_not_reappear_when_a_later_batch_is_small(self):
+        original = "catalog entry " * 2500
+        self.results = [original] + [f"new observation {i}" for i in range(8)]
+        calls = [self.direct(("exec", dict(argv=[str(i)]))) for i in range(9)]
+        await self.simulate(*calls, self.done("finished"))
+        for index, prompt in enumerate(self.prompts[2:], 2):
+            self.assertNotIn("catalog entry", prompt)
+            self.assertNotIn("receipt 1/0", prompt)
+            self.assertIn(f"new observation {index-2}", prompt)
+            self.assertEqual(self.rec["practices"][index]["result_sources"], [f"result/{index}/{index-1}"])
+        page = await self.page(2, view="input", result=1, offset=34000, limit=200)
+        self.assertEqual(page["text"], original[34000:34200])
 
     async def test_receipt_fits_alone_but_not_beside_task_and_schemas(self):
         self.limit = 16384
@@ -235,10 +250,12 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
                             for k, parts in mapping.items()))
         self.assertGreater(turn["window"]["removed"], 0)
         raw = _execute.window.resolve(self.ctx, self.rec["sources"]["input/5"])
-        for index in range(36):
+        for index in range(3):
+            self.assertNotIn(f"observation-{index} ", raw)
+        for index in range(3, 36):
             self.assertIn(f"observation-{index} ", raw)
 
-    async def test_truncated_call_retains_assignment_rejection_and_latest_receipt(self):
+    async def test_truncated_call_retains_assignment_and_only_the_latest_rejection(self):
         self.limit = 16384
         self.schema_tokens = 5000
         task = self.rec["meta"]["request"] = "Original requirements. ".ljust(200, "a")
@@ -254,17 +271,17 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(retry["input_map"]["short_input"])
         message = self.prompts[-1]
         self.assertIn(task, message)
-        self.assertIn("Latest command did not run", message)
-        self.assertIn("exec failed · receipt 20/18", message)
+        self.assertIn("Latest command did not run", self.prompts[-2])
+        self.assertIn("exec failed · receipt 20/18", self.prompts[-2])
+        self.assertNotIn("Latest command did not run", message)
+        self.assertNotIn("receipt 20/18", message)
         self.assertIn(self.rec["practices"][-2]["error"], message)
-        sections = retry["input_map"]["message_parts"].values()
-        self.assertEqual(sum(p["length"] for section in sections for p in section), len(message))
-        raw = _execute.window.resolve(self.ctx, self.rec["sources"]["input/22"])
-        pointer = next(p for p in retry["input_map"]["parts"] if p["kind"] == "pointer")
-        start = pointer["start"]
-        self.assertEqual(start, len(task))
-        restored = await self.page(22, view="input", offset=start, limit=150)
-        self.assertEqual(restored["text"], raw[start:start + 150])
+        parts = retry["input_map"]["parts"]
+        self.assertEqual(sum(p["length"] for p in parts), len(message))
+        self.assertEqual({p["kind"] for p in parts}, {"input", "diagnostic"})
+        self.assertNotIn("result_sources", retry)
+        restored = await self.page(21, view="input", offset=len(task), limit=500)
+        self.assertIn("Latest command did not run", restored["text"])
 
     async def test_optional_retry_space_does_not_displace_short_inputs(self):
         self.limit = 16384
@@ -277,7 +294,8 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
         self.assertGreater(retry["window"]["output_tokens"], 6999)
         self.assertEqual(retry["window"]["removed"], 0)
         self.assertIn(task, self.prompts[-1])
-        self.assertIn(self.results[0], self.prompts[-1])
+        self.assertIn(self.results[0], self.prompts[-2])
+        self.assertNotIn(self.results[0], self.prompts[-1])
         self.assertIn(self.rec["practices"][-2]["error"], self.prompts[-1])
 
     async def test_long_rejected_arguments_retain_their_own_archive_range(self):
@@ -290,11 +308,12 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
         retry = self.rec["practices"][-1]
         user = self.prompts[-1]
         self.assertIn("original goal", user)
-        self.assertIn(previous, user)
+        self.assertNotIn(previous, user)
+        self.assertIn(previous, self.prompts[-2])
         self.assertIn(self.rec["practices"][-2]["error"], user)
         self.assertNotIn(large, user)
         self.assertIn("Rejected submission from practice 2", user)
-        parts = [p for section in retry["input_map"]["message_parts"].values() for p in section]
+        parts = retry["input_map"]["parts"]
         self.assertEqual(len(user), sum(p["length"] for p in parts))
         pointer, = [p for p in parts if p["kind"] == "pointer"]
         self.assertTrue(pointer["original"]["submitted"])
@@ -353,7 +372,7 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
                 page = await self.page(3, result=1)
                 self.assertEqual(page["text"], self.results[0])
 
-    async def test_nested_return_survives_another_tool_and_continue(self):
+    async def test_nested_return_reaches_its_caller_once_per_batch(self):
         self.results = ["first observation", "second observation"]
         await self.simulate(self.todo("child goal"), self.direct(("exec", {})), self.todo("nested goal"),
                             self.done("private finding"), self.todo("next question"), self.direct(("exec", {})),
@@ -363,8 +382,11 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("child goal", nested)
         self.assertIn("private finding", resumed)
         self.assertIn("second observation", other)
-        for value in ("first observation", "private finding", "second finding"):
-            self.assertEqual(last.count(value), 1)
+        self.assertIn("first observation", child)
+        self.assertNotIn("first observation", resumed)
+        self.assertNotIn("first observation", last)
+        self.assertNotIn("private finding", last)
+        self.assertEqual(last.count("second finding"), 1)
         self.assertIn("child report", final)
         self.assertNotIn("private finding", final)
         self.assertEqual(self.rec["summary"], "final")

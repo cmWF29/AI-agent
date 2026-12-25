@@ -1,11 +1,11 @@
 <!doctype html>
-<html lang="en"><head>
+<html lang="en" data-settings='{{console_settings}}'><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <title>Hive</title>
-<link rel="stylesheet" href="/practice.css?v=hive35">
-<script defer src="/assets/js-yaml.min.js"></script><script defer src="/assets/markdown-it.min.js?v=15.2.0"></script><script defer src="/practice.js?v=hive35"></script>
-<script defer src="/workspace.js?v=hive33"></script><script defer src="/compare.js?v=hive38"></script></head><body>
+<link rel="stylesheet" href="/practice.css?v=policy">
+<script defer src="/assets/js-yaml.min.js"></script><script defer src="/assets/markdown-it.min.js?v=15.2.0"></script><script defer src="/practice.js?v=policy"></script>
+<script defer src="/workspace.js?v=policy"></script><script defer src="/compare.js?v=policy"></script></head><body>
 <button id="veil" aria-label="Close sidebar" hidden></button>
 <nav id="side" aria-label="Workspace">
 <div class="line brand"><strong><i data-icon="hive"></i>Hive</strong><button id="menu" aria-label="Collapse sidebar" data-icon="side"></button></div>
@@ -47,8 +47,8 @@
 <div id="bottom">
 <button id="latest" aria-label="Scroll to latest" hidden data-icon="down"></button>
 <div id="meter" hidden><button id="allRounds" title="Ticket activity" aria-label="Ticket activity" data-icon="list"></button><button id="lastRound"></button><button id="roundIssues"></button></div><form id="send">
-<textarea id="message" rows="1" aria-label="Message Hive" placeholder="Ask Hive to do something…"></textarea>
-<div class="line"><label id="chooser"><i data-icon="model"></i><select id="model" aria-label="Model"></select></label><span id="bound"></span><span id="context"></span>
+<textarea id="message" rows="{{composer_rows}}" aria-label="Message Hive" placeholder="Ask Hive to do something…"></textarea>
+<div class="line"><label id="chooser"><i data-icon="model"></i><select id="model" aria-label="Model"></select></label><span id="context"></span>
 <button id="redirect" type="button" hidden>Interrupt &amp; send</button><button id="submit" aria-label="Send" data-icon="up"></button></div>
 </form><div id="hint"></div><div id="recent" hidden></div>
 </div>
@@ -61,11 +61,13 @@
 <dialog id="compare" aria-labelledby="compareTitle">
 <div class="line"><h1 id="compareTitle">Compare prompts</h1><button data-dismiss data-icon="close" aria-label="Close comparison"></button></div>
 <p id="compareSource"></p>
+<label>Run with <select id="compareProfile"></select></label>
+<p id="profileNotice" hidden></p>
 <div id="recordedOutput"></div>
 <div class="line" id="compareModes"><button id="singleMode" aria-pressed="true">Single decision</button><button id="forkMode" aria-pressed="false">Fork checkpoint</button></div>
 <section id="forkPanel" hidden>
 <p>Branches use the same tools as tickets. Files, project commands, labels, call history and Checklist edits stay in the branch. Save the trace to keep a record.</p>
-<label>Experiment <select id="forkStudy"><option value="text">Recorded prompt and Note</option><option value="rebuild">Current prompts and recall</option><option value="layout">Tool receipt layout</option><option value="learn">Practice, reflect and repeat</option></select></label>
+<label>Experiment <select id="forkStudy"><option value="control">Recorded input · one branch</option><option value="text">Recorded prompt and Note</option><option value="rebuild">Current prompts and recall</option><option value="layout">Tool receipt layout</option><option value="learn">Practice, reflect and repeat</option></select></label>
 <p id="forkLearning" hidden>Run the task, apply the reflection Checklist, then repeat from the same checkpoint. Only private Checklist changes carry over. No new files, messages or Memory carry over.</p>
 <div id="forkText"><p id="forkSource">Start with the recorded input. Later rounds use current retrieval and tools.</p><p>Each addition applies to its own branch at every decision.</p>
 <div class="comparison">
@@ -75,12 +77,12 @@
 </div>
 <p id="forkLayout" hidden>Compare the original input, task before receipts, and native tool messages. Applies at each decision containing a task and complete local receipts. Other inputs stay unchanged.</p>
 <div class="line compareRun">
-<label>Decisions per branch <input id="forkCount" type="number" value="6" min="1" required></label>
+<label>Decisions per branch <input id="forkCount" type="number" min="1" required></label>
 <label><input type="checkbox" id="forkAuto"> Run until each branch returns</label>
 <button id="forkNew" class="primary">Run three branches</button><button id="forkMore" hidden>Continue</button>
 <button id="forkStop" hidden>Stop after decision</button><button id="forkExport" hidden>Save trace</button>
 </div>
-<small>Control uses no edits. Each branch runs commands in a separate workspace. Only checkpoint inputs and private publications are available. Unbound tools report errors. Download branch files before closing. No changes go to the original ticket. Continue within 30 minutes.</small>
+<small>Control uses no edits. Each branch runs commands in a separate workspace. Only checkpoint inputs and private publications are available. Unbound tools report errors. Download branch files before closing. No changes go to the original ticket. Paused branches expire after <span id="forkLifetime"></span> idle minutes.</small>
 <p id="forkStatus" role="status"></p><div id="forkResults"></div>
 </section>
 <section id="singlePanel">
@@ -93,10 +95,11 @@
 <label>B · Variant<textarea id="editedPrompt" dir="auto" spellcheck="false"></textarea></label>
 </div>
 <div class="line compareRun">
-<label>Pairs <input type="number" id="pairCount" min="1" step="1" value="1" required></label>
+<label>Pairs <input type="number" id="pairCount" min="1" step="1" required></label>
+<button id="sampleOnce">Replay A once</button>
 <button id="samplePrompts" class="primary">Run comparison</button><button id="stopSamples" hidden>Stop after sample</button>
 </div>
-<small>Both sides start from the recorded input. Edit either side. Each pair runs on the PC without executing tools or changing the ticket.</small>
+<small>Both sides start from the recording. Single decisions never execute tools or change the ticket.</small>
 <p role="status" id="compareStatus"></p>
 <div id="compareResults"></div>
 </section>

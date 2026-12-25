@@ -8,8 +8,10 @@ create a dependency cycle because store needs ctx first.
 """
 from __future__ import annotations
 
+from hive_policy import policy
+
 import copy
-from functools import lru_cache
+from functools import cache
 from hashlib import sha256
 import tempfile
 import yaml
@@ -34,7 +36,7 @@ def _data_dir():
     return module / "data"
 
 
-@lru_cache(maxsize=1)
+@cache
 def _oss_encoding():
     """Use the preinstalled tiktoken vocabulary. Never bootstrap downloads during inference."""
     cache = os.environ.get("TIKTOKEN_CACHE_DIR", os.environ.get("DATA_GYM_CACHE_DIR",
@@ -53,7 +55,9 @@ def _oss_encoding():
 
 def resolve(base, overlay, profile):
     """Bind the node role to a shared deployment profile before any module starts."""
-    cfg = _deep_merge(base, overlay)
+    cfg = _deep_merge(_deep_merge(policy.defaults.values(), base), overlay)
+    if profile:
+        profile = _deep_merge(policy.pc.values(), profile)
     route = cfg.get("pc_route")
     if not profile and route is None:
         return cfg

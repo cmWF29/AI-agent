@@ -30,6 +30,38 @@ def ordered(offered, direct, previous):
     return [offered[name] for name in order if name in offered]
 
 
+def actions(spec):
+    return next((p["variants"] for p in spec.get("params", ())
+                 if p["name"] == "action" and "variants" in p), {})
+
+
+def disclose(spec, requested=()):
+    name = spec["name"]
+    entry = contract.input_policy().get("entry_actions", {}).get(name)
+    variants = actions(spec)
+    if not entry or not variants or "binding" in spec:
+        return spec
+    if set(entry) - variants.keys():
+        raise ValueError(f"{name}: unknown entry action")
+    visible = {k: v for k, v in variants.items() if k in entry or k in requested}
+    hidden = [k for k in variants if k not in visible]
+    if not hidden:
+        return spec
+    keys = {k for form in visible.values() for kind in ("required", "optional") for k in form.get(kind, ())}
+    params = []
+    for p in spec["params"]:
+        if p["name"] == "action":
+            selector = dict(p, variants=visible)
+            selector.pop("desc", None)
+            selector.pop("enum", None)
+            params.append(selector)
+        elif p.get("required") or p["name"] in keys:
+            params.append(p)
+    desc = spec["desc"] if visible.keys() - set(entry) else contract.section("disclosure")["entry"][name]
+    directory = contract.text("disclosure", "directory", name=name, actions=", ".join(hidden), example=hidden[0])
+    return dict(spec, params=params, desc=desc + " " + directory)
+
+
 def checklist_choices(spec, bindings):
     if not bindings:
         return spec
@@ -42,6 +74,8 @@ def checklist_choices(spec, bindings):
                        desc=contract.text("recall", "index_description")))
     forms = [dict(fields, enum={"action": [action]}) for action, fields in variants.items()]
     for action in ("open", "run"):
+        if action not in variants:
+            continue
         fields = ["index" if k == "checklist_id" else k
                   for k in variants[action].get("required", [])] or ["index"]
         forms.append(dict(required=fields, enum={"action": [action]}))
@@ -120,7 +154,8 @@ def description(spec):
         stats = spec["activity"]
         key = "observed" if stats["calls"] else "unobserved"
         guide = contract.text("project_command", "callable", signature=" | ".join(synopsis(spec)))
-        return guide + " " + contract.text("project_command", key, purpose=contract.codec().dumps(desc, ensure_ascii=False), **stats)
+        scope = "Shared" if spec.get("binding", {}).get("project") == "*" else "Project"
+        return guide + " " + contract.text("project_command", key, scope=scope, purpose=contract.codec().dumps(desc, ensure_ascii=False), **stats)
     if spec.get("workspace"):
         desc += " " + contract.text("descriptions", "workspace", cwd=spec["workspace"])
     return f"[{spec['host']}] {desc}" if spec.get("host") else desc
@@ -131,7 +166,7 @@ def _record(**fields):
 
 
 def correction(tools):
-    choices = [_record(name=dict(type="string", enum=[fn["name"]]), arguments=fn["parameters"])
+    choices = [_record(name=dict(type="string", enum=[fn["name"]]), arguments=expand(fn["parameters"]))
                for fn in (tool["function"] for tool in tools)]
     calls = dict(type="array", minItems=1, items=dict(anyOf=choices))
     schema = dict(anyOf=[_record(calls=calls), _record(reply=dict(type="string", minLength=1))])
@@ -142,6 +177,32 @@ def correction_tools(schema):
     choices = schema["anyOf"][0]["properties"]["calls"]["items"]["anyOf"]
     return [dict(function=dict(name=c["properties"]["name"]["enum"][0],
                                parameters=c["properties"]["arguments"])) for c in choices]
+
+
+def expand(params):
+    if "anyOf" not in params or "properties" not in params:
+        return params
+    common = {k: {a: v for a, v in prop.items() if a != "description"}
+              for k, prop in params["properties"].items()}
+    return dict(params, anyOf=[
+        dict(form, properties={k: {**common[k], **prop} for k, prop in form["properties"].items()})
+        for form in params["anyOf"]])
+
+
+def native_signatures(tools):
+    result = signatures(tools)
+    for row in result:
+        params = row["function"]["parameters"]
+        forms = params.get("anyOf", [])
+        if len(forms) == 1:
+            params.update(expand(params)["anyOf"][0])
+            del params["anyOf"]
+        else:
+            for form in forms:
+                for k, prop in form["properties"].items():
+                    shared = params["properties"][k]
+                    form["properties"][k] = {a: v for a, v in prop.items() if shared.get(a) != v}
+    return result
 
 
 def signatures(tools):

@@ -1,6 +1,8 @@
 """Implement HTTP service with the standard library's ThreadingHTTPServer."""
 from __future__ import annotations
 
+from hive_policy import policy
+
 import gzip
 import socket
 import ssl
@@ -12,15 +14,15 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 _CONSOLE = "/api/rpc/demand_engine/run"
-_DEFAULT_BODY_LIMIT = 8 * 1024 * 1024
-_DISCARD_LIMIT = 8 * 1024 * 1024
-_DISCARD_TIMEOUT = 0.25
+_DEFAULT_BODY_LIMIT = policy.defaults.server.max_body_bytes
+_DISCARD_LIMIT = policy.http.discard_bytes
+_DISCARD_TIMEOUT = policy.http.discard_seconds
 
 
 class _Server(ThreadingHTTPServer):
     """控制台一页会并发拉起几十个静态资源，默认 backlog=5 会把跨公网的突发连接丢进重试。"""
     daemon_threads = True
-    request_queue_size = 128
+    request_queue_size = policy.http.queue_size
     tls_ctx = None
 
     def process_request_thread(self, request, client_address):
@@ -42,7 +44,7 @@ def _is_loopback(host):
 def setup(ctx):
     """只建服务、绑端口，不接请求（接请求发生在 start 阶段）。"""
     host = ctx.cfg.get("server", {}).get("host", "127.0.0.1")
-    port = int(ctx.cfg.get("server", {}).get("port", 8787))
+    port = int(ctx.cfg.get("server", {}).get("port", policy.defaults.server.port))
     # 对外监听却不要求登录 = 匿名可读一切（store 面放开时更甚）。默认配置只服务本机开发，
     # 这里把"绑了外网地址还免鉴权"改成启动期硬失败：宁可起不来，也不静默敞口。
     auth = (ctx.cfg.get("server") or {}).get("auth") or {}
@@ -278,12 +280,12 @@ def _make_handler(ctx):
             压缩门限走配置，小响应不白付压缩开销。
             """
             floor = int(ctx.api.call("config.get", {"key": "web.gzip_min_bytes"},
-                                     caller=None, direct=True).get("value") or 0)
+                                     caller=None, direct=True).get("value") or policy.defaults.web.gzip_min_bytes)
             if len(data) < floor:
                 return data, False
             if "gzip" not in (self.headers.get("Accept-Encoding") or "").lower():
                 return data, False
-            return gzip.compress(data, 6), True
+            return gzip.compress(data, policy.http.gzip_level), True
 
         def _json_ok(self, obj):
             out = ctx.codec.yaml_encode_flow({"ok": True, **obj} if isinstance(obj, dict) else obj)
@@ -328,7 +330,7 @@ def _make_handler(ctx):
                 conn.shutdown(socket.SHUT_WR)
                 deadline = time.monotonic() + _DISCARD_TIMEOUT
                 remaining = _DISCARD_LIMIT
-                buf = bytearray(64 * 1024)
+                buf = bytearray(policy.http.discard_buffer)
                 while remaining:
                     timeout = deadline - time.monotonic()
                     if timeout <= 0:

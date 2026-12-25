@@ -10,6 +10,13 @@ what:
   claim: Run the direct ticket system
   promise: The console selects declared demands. A ticket owns one journal. Todo controls serial execution
     and return. Models choose actions. The runtime validates structure and reports actual outcomes.
+  settings_contract: >-
+    Read numeric operating policy from this demand and the owning checkpoint demand.
+    The bootstrap reads the selected data root once per process. Reject missing or
+    invalid values. Profile and node deployment overrides remain explicit. Project
+    only public console fields into HTML. Keep protocol codes, unit conversions,
+    indexes and test examples separate from configurable behavior. Verify changes
+    with numeric-policy, including previously unconfigured defaults and model switches.
   forbidden:
   - Continuing after a failed call or effect.
   - Running a retrieved suggestion without a model decision.
@@ -20,3 +27,221 @@ how:
       input: {}
     calls: []
     payload: {}
+settings:
+  console:
+    mobile_px: 820
+    medium_px: 1100
+    timeline_px: 950
+    narrow_px: 480
+    compact_px: 380
+    reduced_px: 1330
+    dialog_px: 520
+    phone_px: 375
+    short_px: 550
+    dense_px: 460
+    transition_ms: 120
+    call_fold_chars: 480
+    value_fold_chars: 420
+    value_fold_lines: 9
+    intent_fold_chars: 520
+    reply_fold_chars: 550
+    input_fold_chars: 1600
+    download_release_ms: 60000
+    compare_release_ms: 30000
+    follow_margin_px: 75
+    history_group: 30
+    title_preview_chars: 150
+    quick_refresh_ms: 6000
+    file_page_chars: 16000
+    active_ms: 1200
+    idle_ms: 2500
+    poll_ms: 350
+    flash_ms: 3700
+    project_name_chars: 100
+    workspace_chars: 1024
+    confirmation_chars: 180
+    summary_chars: 1000
+    note_rows: 3
+    composer_rows: 1
+    panel_px: 650
+    model_refresh_ms: 5000
+    timeline_page: 60
+    timeline_tail_px: 35
+    timeline_margin_px: 40
+    request_id_words: 4
+  tickets:
+    id_chars: 128
+    title_chars: 200
+    note_chars: 4000
+    model_probe_seconds: 2
+  recall:
+    tools: 3
+    checklists: 3
+    archive: 3
+    prior_turns: 3
+    memory: 10
+    page_chars: 1000
+    inline_chars: 160
+    source_list: 20
+    dialogue_page: 8
+    passage_chars: 1800
+    passage_break: 900
+    passage_overlap: 96
+    index_page: 128
+    embedding_batch: 8
+    score_decimals: 6
+  context:
+    output_reserve: 2048
+    reserve_divisor: 4
+    retry_growth: 256
+    retry_divisor: 2
+    reader_divisor: 8
+    archive_divisor: 2
+    repetition_count: 3
+    action_overhead: 32
+    inline_margin: 144
+    ascii_per_token: 3
+    oss_frame: 128
+    oss_message: 16
+    remote_frame: 64
+    remote_message: 8
+    schema_padding_percent: 10
+    tokenizer_cache: 4
+    active_ancestors: 2
+  engine:
+    violations: 400
+    parse_cache: 2000
+    expression_depth: 12
+  session:
+    retry_after_seconds: 1
+    guard_max_seconds: 86400
+    guard_max_entries: 10000
+    write_attempts: 8
+    key_chars: 64
+    token_chars: 128
+    nonce_bytes: 32
+    nonce_floor: 8
+    nonce_ceiling: 4096
+  command:
+    name_chars: 64
+    output_chars: 524288
+    read_bytes: 65536
+    timeout_seconds: 300
+    poll_seconds: 0.1
+    isolated_processes: 64
+    job_memory_mb: 4096
+    probe_seconds: 5
+    probe_processes: 4
+    probe_wait: 10
+  http:
+    discard_bytes: 8388608
+    discard_seconds: 0.25
+    discard_buffer: 65536
+    queue_size: 128
+    gzip_level: 6
+  net:
+    pool_size: 8
+    idle_seconds: 90
+    retries: 2
+    timeout_seconds: 60
+    retry_initial: 0.5
+    retry_ceiling: 2.0
+    relay_chunk: 65536
+    renderer_error_chars: 350
+  storage:
+    journal_workers: 1
+    claim_wait_seconds: 0
+    lock_seconds: 30.0
+    lock_poll: 0.01
+    lock_multiplier: 20
+    archive_cache: 64
+    read_bytes: 65536
+    path_chars: 1024
+    segment_chars: 255
+    replace_attempts: 200
+    read_attempts: 100
+    retry_initial: 0.002
+    retry_ceiling: 0.05
+    retry_multiplier: 2
+    vector_partition: 4096
+    sqlite_seconds: 30
+    mmap_bytes: 268435456
+  acceptance:
+    page_seconds: 2
+    api_seconds: 3
+    startup_seconds: 15
+    shutdown_seconds: 5
+    probe_interval: 0.1
+    diagnostic_chars: 1500
+    browser_ms: 5000
+    fork_wait_ms: 15000
+    git_seconds: 30
+    join_seconds: 5
+    worker_seconds: 2
+    release_seconds: 4
+    process_seconds: 10
+  defaults:
+    server:
+      port: 8787
+      max_body_bytes: 1048576
+      auth:
+        ttl: 86400
+        login_guard:
+          max_failures: 5
+          window_seconds: 600
+          lock_seconds: 900
+          max_entries: 2000
+    llm:
+      context_length: 16384
+      timeout: 120
+      temperature: 0.3
+      pricing:
+        input_cache_hit: 0.04
+        input_cache_miss: 2.0
+        output: 8.0
+    runtime:
+      session_workers: 4
+      api_workers: 16
+      future_timeout: 30
+    sessions:
+      context:
+        tool_output_chars: 6000
+      reconcile:
+        interval_s: 900
+    exec:
+      error_chars: 400
+    todos:
+      embedding_timeout: 60
+    web:
+      gzip_min_bytes: 1024
+    artifacts:
+      max_bytes: 262144
+  pc:
+    ports:
+      chat: 11435
+      embedding: 11434
+      relay: 11439
+      forwarded: 11434
+    resident:
+      parallel: 2
+      startup_attempts: 60
+      startup_interval_ms: 500
+      probe_timeout: 2
+    relay:
+      connect_timeout: 3
+      ssh_timeout: 10
+      alive_interval: 15
+      alive_count: 3
+      retry_initial: 1
+      retry_max: 30
+      retry_reset: 60
+    llm:
+      profiles:
+        pc:
+          keep_alive: -1
+          context_length: 16384
+          num_batch: 704
+          timeout: 300
+    todos:
+      embedding_keep_alive: -1
+      embedding_gpu_layers: 12

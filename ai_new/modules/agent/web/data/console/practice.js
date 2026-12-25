@@ -1,4 +1,5 @@
 "use strict";
+const hiveSettings=Object.freeze(JSON.parse(document.documentElement.dataset.settings));
 const $ = id => document.getElementById(id);
 const esc = v => String(v ?? "").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;");
 
@@ -54,7 +55,7 @@ function fold(label,path,contents,style="",open=false,ref=""){
 function piece(label,path,value,style="",open=true,ref=""){
     const text=typeof value==="string"?value:JSON.stringify(value,null,2)??"";
     const raw='<div class="value" dir="auto">'+esc(text).replaceAll("\r","&#13;")+'</div>';
-    const long=Array.from(text).length>420||text.split("\n").length>9;
+    const long=Array.from(text).length>hiveSettings.value_fold_chars||text.split("\n").length>hiveSettings.value_fold_lines;
     return fold(label,path,raw,"piece "+style,open&&!long,ref);
 }
 function modelText(value){
@@ -62,7 +63,7 @@ function modelText(value){
     if(typeof data?.done?.input==="string"){
         const text=data.done.input;
         const content='<div class="prose markdown" dir="auto">'+renderText(text)+'</div>';
-        return '<section class="intent"><small>Done</small>'+(text.length>520?fold("View full output","",content):content)+'</section>'+piece("Original model output","",value,"",false);
+        return '<section class="intent"><small>Done</small>'+(text.length>hiveSettings.intent_fold_chars?fold("View full output","",content):content)+'</section>'+piece("Original model output","",value,"",false);
     }
     const items=Array.isArray(data?.todos)?[...data.todos,...(Array.isArray(data.following)?data.following:[])]:[];
     const fields={goal:"Goal",context:"Context",constraints:"Constraints",expected_output:"Expected output"};
@@ -73,7 +74,7 @@ function modelText(value){
             Object.entries(fields).map(([key,title])=>'<div class="prose" dir="auto"><small>'+title+'</small><br>'+esc(t.input[key])+'</div>').join("");
         const tools=names.length?'<div class="toolnames">'+icon("model")+esc(names.join(" · "))+'</div>':"";
         return '<section class="intent"><small>Model assignment · Todo '+(i+1)+'</small>'+
-           (JSON.stringify(t.input).length>520?fold("Todo input","",body):body)+tools+(t.receive?.length?'<small>Receives from Todo '+esc(t.receive.join(", "))+'</small>':"")+(names.length?piece("Tool arguments","",t.tools,"",false):"")+'</section>';
+           (JSON.stringify(t.input).length>hiveSettings.intent_fold_chars?fold("Todo input","",body):body)+tools+(t.receive?.length?'<small>Receives from Todo '+esc(t.receive.join(", "))+'</small>':"")+(names.length?piece("Tool arguments","",t.tools,"",false):"")+'</section>';
     });
     return '<p class="reading">These are the model’s instructions. Check Execution for tool results and Files for saved work.</p>'+rows.join("")+piece("Original model output","",value,"",false);
 }
@@ -161,7 +162,7 @@ function messageRows(d,list,system){
                 const back=part.number&&part.number!==d.practice_id?jump(part.number,"Source"):"";
                 const style=part.kind==="input"?"user":part.kind==="result"&&!part.ok?"bad":part.kind==="memory_quote"||part.kind==="result"&&part.name==="memory"?"recall":"result";
                 const text='<div class="value" dir="auto">'+esc(content).replaceAll("\r","&#13;")+'</div>';
-                return fold(label,"",text+back,"piece "+style,(part.kind==="input"||part.kind==="previous_user"||part===latest)&&content.length<=1600);
+                return fold(label,"",text+back,"piece "+style,(part.kind==="input"||part.kind==="previous_user"||part===latest)&&content.length<=hiveSettings.input_fold_chars);
             });
             if(offset===chars.length)return rows.join("");
         }
@@ -291,7 +292,7 @@ const paths={
 const icon=name=>'<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+paths[name]+'"/></svg>';
 const state={id:"",tickets:[],timeline:null,number:0,version:0};
 let sending=false,pending,refreshing=false,revision=0,drawn="",lastDetail="",lastFiles="",listVersion=0;
-const drafts=new Map(),mobile=matchMedia("(max-width:820px)");
+const drafts=new Map(),mobile=matchMedia("(max-width:"+hiveSettings.mobile_px+"px)");
 const project=()=>$("project").value;
 const draftKey=()=>state.id||"new/"+state.project;
 const capacity=n=>n?(n%1024===0?n/1024+"K":n.toLocaleString()):"";
@@ -363,11 +364,14 @@ function fileActions(path){
     return '<div class="fileActions"><button class="file" data-path="'+name+'">'+icon("file")+'<span>'+name+'</span>'+icon("forward")+'</button>'+
         '<button class="saveFile" data-path="'+name+'" data-download aria-label="Download '+name+'">Download</button></div>';
 }
-async function downloadOriginal(id,path){
+async function originalBytes(id,path){
     const data=await api("ticket-download",{id,path});
     const file=data.result||data;
     if(!file.exists||typeof file.value!=="string")throw Error("This file is no longer available.");
-    saveBytes(path.split("/").at(-1),Uint8Array.from(atob(file.value),c=>c.charCodeAt(0)));
+    return Uint8Array.from(atob(file.value),c=>c.charCodeAt(0));
+}
+async function downloadOriginal(id,path){
+    saveBytes(path.split("/").at(-1),await originalBytes(id,path));
 }
 function saveBytes(name,bytes){
     const link=document.createElement("a");
@@ -376,7 +380,7 @@ function saveBytes(name,bytes){
     document.body.append(link);
     link.click();
     link.remove();
-    setTimeout(()=>URL.revokeObjectURL(link.href),60000);
+    setTimeout(()=>URL.revokeObjectURL(link.href),hiveSettings.download_release_ms);
 }
 function thread(tr){
     const inbound=[{content:tr.goal||tr.input},...tr.messages.filter(m=>m.kind!=="delivery")];
@@ -403,8 +407,10 @@ function thread(tr){
         const actions=lookups?plural(lookups,"lookup")+" · "+plural(tools.length-lookups,"other call"):plural(tools.length,"tool call");
         const errors=batch.filter(roundIssue).length;
         const stops=batch.filter(t=>t.status==="interrupted").length;
-        const note=(stops?" · "+stops+" interrupted":"")+" · "+actions+(errors?" · "+errors+" with errors":"");
         const live=last===tr.turns.at(-1)&&phase(tr)==="Working";
+        const running=live&&runningTool(tr);
+        const status=running?(tools.length?actions+" recorded · ":"")+"Running "+esc(running):actions;
+        const note=(stops?" · "+stops+" interrupted":"")+" · "+status+(errors?" · "+errors+" with errors":"");
         html+='<details class="activity" data-first="'+batch[0].number+'"><summary>'+
             (live?'<span class="dot"></span>Working · ':"")+label+note+'</summary>'+batch.map(step).join("")+'</details>';
         batch=[];
@@ -427,7 +433,7 @@ function thread(tr){
                 '<div class="publicationCount">Ticket Files published in this branch · '+m.published_count+'</div>':"";
             const files=published+(m.files||[]).map(fileActions).join("");
             html+='<article class="reply"><button class="author" data-round="'+t.number+'">'+icon("hive")+origin+icon("forward")+'</button>'+
-                (t.caller&&(text.length>550||text.split("\n").length>9)?fold("View full reply",text.length.toLocaleString()+" characters",content,"long"):content)+files+
+                (t.caller&&(text.length>hiveSettings.reply_fold_chars||text.split("\n").length>hiveSettings.value_fold_lines)?fold("View full reply",text.length.toLocaleString()+" characters",content,"long"):content)+files+
                 '<button class="saveReply" data-reply="'+m.index+'" aria-label="Download Markdown reply from round '+t.number+'">Download .md</button></article>';
         }
     }
@@ -439,34 +445,42 @@ function thread(tr){
 }
 function position(){
     const el=$("scroll");
-    $("latest").hidden=el.scrollHeight-el.scrollTop-el.clientHeight<75;
+    $("latest").hidden=el.scrollHeight-el.scrollTop-el.clientHeight<hiveSettings.follow_margin_px;
 }
 function composer(){
     const tr=state.timeline;
     const locked=currentProject()?.archived||state.id&&(!tr||["closed","frozen","archived"].includes(tr.status));
     $("send").hidden=!!locked;
-    $("chooser").hidden=!!state.id;
+    const picker=$("model");
+    picker.disabled=!!locked||sending;
+    picker.title=state.id?"Model for your next message":"Model for this ticket";
     $("message").placeholder=state.id?"Send a follow-up…":"Ask Hive to do something…";
-    $("submit").disabled=!!locked||sending||!$("message").value.trim()||!project()||!state.id&&!$("model").value;
+    $("submit").disabled=!!locked||sending||!$("message").value.trim()||!project()||!picker.value;
     const busy=tr&&["Working","Starting","Queued","Needs attention"].includes(phase(tr));
     $("redirect").hidden=!busy;
     $("redirect").disabled=$("submit").disabled;
     $("submit").disabled||=!!tr?.uncertain||!!tr?.interrupting||!!tr?.issue;
     $("submit").setAttribute("aria-label",busy?"Queue message":"Send");
     $("submit").title=busy?"Queue after current work":"Send";
-    const last=tr?.turns.findLast(t=>t.inference?.think!=null);
-    const effort=last?" · #"+last.number+" think "+last.inference.think:"";
-    $("bound").textContent=(tr?.model||"")+(tr?.profile==="pc"?" · PC":"")+effort;
-    $("bound").title=$("bound").textContent;
-    const used=tr?.turns.findLast(t=>t.usage?.total_tokens)?.usage.total_tokens;
-    const size=tr?.capacity||(!state.id?Number($("model").selectedOptions[0]?.dataset.capacity):0);
+    const changed=tr&&picker.value!==modelChoice(tr);
+    const used=!changed&&tr?.turns.findLast(t=>t.usage?.total_tokens)?.usage.total_tokens;
+    const size=Number(picker.selectedOptions[0]?.dataset.capacity);
     $("context").textContent=(used?used.toLocaleString()+" / ":"")+capacity(size)+(size?" context":"");
     $("context").title="Most recent recorded round usage and configured context capacity";
     const hint=tr?.issue&&!tr?.uncertain&&!locked?"Pause and resume to retry an interrupted request, or interrupt to replace unfinished work.":tr?.uncertain?"Check the last tool’s effects before replacing unfinished work. It will not be replayed.":busy&&!locked?
         (tr.queued?tr.queued+" queued · ":"")+"Enter queues a follow-up. Interrupt replaces unfinished work at the next safe point.":!state.id&&$("model").value==="pc"?"Inference on your PC · Files and exec on this server":"";
-    $("hint").textContent=hint||(state.id?state.id+(locked?(tr?.status==="frozen"?" · Resume to send a message":tr?" · Read only":" · Loading…"):""):(mobile.matches?"":"Enter to send · Shift + Enter for a new line"));
+    const change=changed&&!locked?(busy?"Running on ":"Last model ")+tr.model+". Selection applies to your next message.":"";
+    $("hint").textContent=[hint,change].filter(Boolean).join(" ")||(state.id?state.id+(locked?(tr?.status==="frozen"?" · Resume to send a message":tr?" · Read only":" · Loading…"):""):(mobile.matches?"":"Enter to send · Shift + Enter for a new line"));
+}
+function modelChoice(tr){
+    const options=Array.from($("model").options);
+    if(!tr)return options.find(o=>o.value==="pc")?.value||options[0]?.value||"";
+    const profile=tr.profile||"default";
+    return options.find(o=>o.value===profile)?.value||
+        (profile==="default"&&options.some(o=>o.value==="pc"&&o.dataset.model===tr.model)?"pc":"");
 }
 function paint(tr){
+    if(tr&&!state.timeline)$("model").value=modelChoice(tr);
     state.timeline=tr;
     document.body.classList.toggle("empty",!state.id&&!state.page);
     $("welcome").hidden=!!state.id;
@@ -482,7 +496,7 @@ function paint(tr){
     updateShell();
     paintMeter(tr);
     monitor(tr);
-    const stamp=tr?JSON.stringify([tr.turns.length,tr.turns.at(-1),tr.messages.length,tr.queued,tr.interrupting,tr.messages.at(-1)?.content?.length,phase(tr)]):"";
+    const stamp=tr?JSON.stringify([tr.turns.length,tr.turns.at(-1),tr.messages.length,tr.queued,tr.interrupting,tr.messages.at(-1)?.content?.length,phase(tr),runningTool(tr)]):"";
     const html=stamp===state.threadStamp?drawn:tr?thread(tr):"";
     state.threadStamp=stamp;
     if(html!==drawn){
@@ -542,6 +556,7 @@ async function openTicket(id="",number=0){
     state.version++;
     state.page="";
     state.id=id;
+    if(!id)$("model").value=modelChoice(null);
     state.project=project();
     $("message").value=drafts.get(draftKey())||"";
     closeDetail();
@@ -557,6 +572,23 @@ async function openTicket(id="",number=0){
 function jump(n,text){
     return n?'<button class="jump" data-round="'+n+'">'+esc(text+" #"+n)+'</button>':"";
 }
+function methodLinks(d){
+    const choices=d.origins?.state?.checklist_choices||[];
+    const offered=new Set(d.offered||[]);
+    const rows=[];
+    for(const choice of choices){
+        const note=d.note_matches?.find(n=>n.id===choice.id&&n.revision===choice.revision);
+        if(!note?.tools?.length)continue;
+        const missing=note.tools.filter(name=>!offered.has(name));
+        const available=note.tools.filter(name=>offered.has(name));
+        rows.push('<li><b>'+esc(note.path?.join(" / ")||choice.id)+'</b>'+
+            (missing.length?'<div class="missingTool">Not offered in this round · '+esc(missing.join(", "))+'</div>':"")+
+            (available.length?'<div>Offered · '+esc(available.join(", "))+'</div>':"")+'</li>');
+    }
+    if(!rows.length)return "";
+    return '<section class="methodLinks"><strong>Tools linked to visible Notes</strong><ul>'+rows.join("")+
+        '</ul><small>Availability is specific to this request. See Execution for calls and results.</small></section>';
+}
 function roundView(d,t){
     const wires=d.wire?.length?d.wire:[{}];
     let html='<div class="trail">'+jump(t.caller,"Caller")+jump(t.previous,"Previous in Todo")+'<small>'+esc(t.kind+" · "+t.status)+'</small></div>';
@@ -571,10 +603,10 @@ function roundView(d,t){
     if(ancestors.length>1){
         const chain=ancestors.reverse();
         let trail="";
-        for(let index=0;index<chain.length;index+=30){
-            const slice=chain.slice(index,index+30);
+        for(let index=0;index<chain.length;index+=hiveSettings.history_group){
+            const slice=chain.slice(index,index+hiveSettings.history_group);
             const links=slice.map(x=>jump(x.number,"Round")).join("");
-            trail+=chain.length<=30?links:fold("Depth "+index+"–"+(index+slice.length-1),"",links);
+            trail+=chain.length<=hiveSettings.history_group?links:fold("Depth "+index+"–"+(index+slice.length-1),"",links);
         }
         html+=fold("Todo path","Depth "+chain.length,trail);
     }
@@ -582,6 +614,8 @@ function roundView(d,t){
         const body=json(wire.request);
         const tag=wires.length>1?" · "+(i+1)+" of "+wires.length:"";
         html+='<h2 data-anchor="input">'+icon("down")+'Model input'+tag+'</h2>';
+        if(body?.model)html+='<div class="reading">'+esc(body.model)+'</div>';
+        html+=methodLinks(d);
         if(body?.options && body?.messages && (body.tools || body.format)){
             html+='<button class="compareOpen" data-compare="'+i+'">Compare prompts'+icon("forward")+'</button>';
         }
@@ -696,21 +730,21 @@ async function submit(interrupt=false){
     composer();
     try{
         let created=id;
-        const profile=id?null:$("model").value;
+        const profile=$("model").value;
         const acknowledge=interrupt===true?state.timeline?.uncertain:undefined;
         const signature=JSON.stringify([project(),id,profile,text,interrupt===true,acknowledge]);
         if(!pending||pending.signature!==signature)
-            pending={signature,key:Array.from(crypto.getRandomValues(new Uint32Array(4)),n=>n.toString(16).padStart(8,"0")).join("")};
-        if(id)await api("ticket-message",{id,text,interrupt:interrupt===true,acknowledge,request_id:pending.key});
+            pending={signature,key:Array.from(crypto.getRandomValues(new Uint32Array(hiveSettings.request_id_words)),n=>n.toString(16).padStart(8,"0")).join("")};
+        if(id)await api("ticket-message",{id,text,llm_profile:profile,interrupt:interrupt===true,acknowledge,request_id:pending.key});
         else{
-            const result=await api("ticket-create",{project:project(),goal:text,title:Array.from(text).slice(0,150).join("").replace(/\s+\S*$/,s=>Array.from(text).length>150?"":s),request_id:pending.key,meta:{llm_profile:profile}});
+            const result=await api("ticket-create",{project:project(),goal:text,title:Array.from(text).slice(0,hiveSettings.title_preview_chars).join("").replace(/\s+\S*$/,s=>Array.from(text).length>hiveSettings.title_preview_chars?"":s),request_id:pending.key,meta:{llm_profile:profile}});
             created=result.id||result.rec?.id;
             if(!created)throw Error("Creation was not acknowledged. Refresh tickets.");
         }
         pending=null;
         if(state.version!==version)return;
         if($("message").value===text)$("message").value="";
-        state.quickUntil=performance.now()+6000;
+        state.quickUntil=performance.now()+hiveSettings.quick_refresh_ms;
         await Promise.all([id?refresh():openTicket(created),tickets()]);
     }finally{sending=false;composer();}
 }
@@ -804,12 +838,39 @@ async function start(){
         preview.textContent="";
         $("fileSearch").hidden=$("filePaging").hidden=true;
         dialog.showModal();
+        const imageType=/\.(png|jpe?g|webp)$/i.exec(path)?.[1].toLowerCase();
+        if(imageType){
+            $("filePosition").textContent="Loading image…";
+            preview.classList.remove("markdown");
+            let bitmap;
+            const fresh=()=>current===fileVersion&&id===state.id&&dialog.open;
+            try{
+                const bytes=await originalBytes(id,path);
+                if(!fresh())return;
+                const type="image/"+(imageType==="jpg"?"jpeg":imageType);
+                bitmap=await createImageBitmap(new Blob([bytes],{type}));
+                if(!fresh())return;
+                const canvas=document.createElement("canvas");
+                canvas.width=bitmap.width;
+                canvas.height=bitmap.height;
+                canvas.setAttribute("role","img");
+                canvas.setAttribute("aria-label",path);
+                canvas.getContext("2d").drawImage(bitmap,0,0);
+                preview.replaceChildren(canvas);
+                preview.scrollTop=preview.scrollLeft=0;
+                $("filePosition").textContent=bitmap.width+" × "+bitmap.height+" · "+bytes.length.toLocaleString()+" bytes";
+                $("download").onclick=handle(()=>saveBytes(path.split("/").at(-1),bytes));
+            }catch(error){
+                if(fresh())$("filePosition").textContent="Preview unavailable. Download the original to inspect it.";
+            }finally{bitmap?.close();}
+            return;
+        }
         async function read(offset=0,keyword="",back=false){
             const attempt=++serial;
             const fresh=()=>attempt===serial&&current===fileVersion&&id===state.id&&dialog.open;
             $("filePosition").textContent="Reading…";
             try{
-                const r=await api("ticket-file",{id,path,offset,limit:Math.max(16000,keyword.length),keyword:keyword||undefined});
+                const r=await api("ticket-file",{id,path,offset,limit:Math.max(hiveSettings.file_page_chars,keyword.length),keyword:keyword||undefined});
                 if(!fresh())return;
                 const file=r.result||r;
                 if(!file.exists)throw Error("File no longer available.");
@@ -885,12 +946,12 @@ async function start(){
         }finally{state.pausing=false;$("pause").disabled=!!state.timeline?.pausing;}
     });
     $("logout").onclick=handle(async()=>{
-        try{await api("auth-logout",{token:decodeURIComponent(document.cookie.split("; ").find(x=>x.startsWith("hive_token="))?.slice(11)||"")});}
+        try{await api("auth-logout",{token:decodeURIComponent(document.cookie.split("; ").find(x=>x.startsWith("hive_token="))?.slice("hive_token=".length)||"")});}
         finally{cookie("");location.replace("/login.html");}
     });
     const [projects,models,auth]=await Promise.all([api("projects-list"),api("ticket-models"),api("auth-status")]);
     populateProjects(projects.items);
-    $("model").innerHTML=models.items.map(m=>'<option value="'+esc(m.profile)+'" data-capacity="'+esc(m.capacity)+'">'+esc(m.model+(m.profile==="default"?"":" · "+m.profile)+(m.reasoning?" · think "+m.reasoning:""))+'</option>').join("");
+    $("model").innerHTML=models.items.map(m=>'<option value="'+esc(m.profile)+'" data-model="'+esc(m.model)+'" data-capacity="'+esc(m.capacity)+'">'+esc(m.model+(m.profile==="pc"?" · PC":m.profile==="default"?"":" · "+m.profile)+(m.reasoning?" · think "+m.reasoning:""))+'</option>').join("");
     if(models.items.some(m=>m.profile==="pc"))$("model").value="pc";
     $("logout").hidden=!auth.enabled;
     await locate();
@@ -901,7 +962,7 @@ async function start(){
         const active=state.timeline&&["Starting","Working","Queued"].includes(phase(state.timeline));
         const fast=active&&state.view==="chat"&&!state.number&&performance.now()<(state.quickUntil||0);
         if(!fast&&performance.now()<nextRefresh)return;
-        nextRefresh=performance.now()+(active?1200:2500);
+        nextRefresh=performance.now()+(active?hiveSettings.active_ms:hiveSettings.idle_ms);
         if(!state.id||state.timeline?.status==="closed"){
             if(state.tickets.some(t=>busyTicket(t))){
                 refreshing=true;
@@ -912,7 +973,7 @@ async function start(){
 
         refreshing=true;
         try{await refresh();}catch(e){banner(e.message);}finally{refreshing=false;}
-    },350);
+    },hiveSettings.poll_ms);
 }
 if($("login"))signIn();
 else document.addEventListener("DOMContentLoaded",()=>handle(start)());

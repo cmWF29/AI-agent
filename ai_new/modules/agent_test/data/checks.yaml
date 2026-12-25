@@ -1,4 +1,13 @@
 checks:
+- id: numeric-policy
+  title: Keep executable numeric policy in demand YAML
+  module: test_numeric_policy
+  kind: contract
+  enabled: true
+  demands: [platform-contract, ticket-fork, ticket-compare, todo-prompt, todo-tools, ticket-run]
+  expect: Application sources declare no local numeric settings. All public defaults come from the same boot snapshot.
+  on_failure: Move the value to the owning demand, bind every consumer and vary the setting in a test.
+  forbidden_fix: Do not hide a setting in a constant, a fallback, an exemption or a driver override.
 - id: architecture
   title: Protect the executable ticket boundary
   module: test_minimal_contract
@@ -107,7 +116,11 @@ checks:
   - todo-infer
   - todo-operation
   - todo-publish
-  expect: A child returns to its caller. Restart retains the recorded effects.
+  expect: >-
+    Return each new batch once to its caller. Preserve its execution order and source IDs.
+    Corrections contain the current assignment and latest rejection. Earlier batches must
+    remain readable in Memory and Archive without being replayed as current observations.
+    Restart retains the recorded effects.
   on_failure: Locate the first mismatched frame and the persisted receipt.
   forbidden_fix: Never replay a completed write to hide lost state.
 - id: tool-retrieval

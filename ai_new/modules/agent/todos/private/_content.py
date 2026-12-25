@@ -1,4 +1,6 @@
 """Separate retrieval text from archived provider and Todo protocol bytes."""
+
+from hive_policy import policy
 import re
 
 from . import _contract as contract
@@ -68,7 +70,7 @@ def evidence(turn, side, key, text, split):
             prefix = clean[:len(clean) - len(raw)]
             for start, fragment in split(raw):
                 yield base + start, fragment, prefix + fragment
-        elif len(raw) <= 1800:
+        elif len(raw) <= policy.recall.passage_chars:
             yield base, raw, clean
         else:
             spans = [(a, b, v) for a, b, v in value_spans(raw) if v and v in clean]

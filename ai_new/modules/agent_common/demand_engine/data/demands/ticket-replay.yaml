@@ -16,11 +16,20 @@ what:
     A new user input has no implicit predecessor. Preserve triggering and receiving round IDs and show
     the owner of each tool duration. Expose committed revision, depth, recovery count, queue and pending
     invocation separately from the worker's current activity. A checkpoint proves persistence only.
+    In the conversation and progress meter distinguish a running tool from recorded calls.
+    Take its name only from the transition matching the active invocation. Do not count it
+    as a returned result or show zero calls while it runs.
     Show the last recorded request's thinking setting with its round number, when available.
     Show measured model timing separately from transport time. Missing measurements stay unknown.
+    In the round inspector, show the recorded model and the tool links of the Notes actually
+    visible in that request. Distinguish offered tools from missing links and from execution.
+    Never use another project's tool registry as evidence of availability here.
     For a reply with recorded tool calls, show the count of distinct Ticket Files published by its branch
     separately from reply text and from the current ticket inventory. Never derive publication from prose.
     Leave this count absent when the delivery has no file evidence.
+    Preview published PNG, JPEG and WebP files from their original ticket bytes in the file
+    dialog. Show decoded dimensions and retain the original download even on a decoding error.
+    Do not load external URLs from reply text or treat preview pixels as the original file.
     Render user-visible replies and Markdown ticket previews as safe Markdown with no raw HTML, remote image loads or executable links. Display each delegated goal, context, constraints and expected output next to its calls. Show every explicit child delivery in order, including equal replies. Keep raw practice evidence unchanged. Offer a local Markdown download of each message as delivered, independent of published Ticket Files.
 how:
   do:

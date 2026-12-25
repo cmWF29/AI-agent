@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from hive_policy import policy
+
 
 
 import os
@@ -22,11 +24,11 @@ PLATFORM = "nt" if os.name == "nt" else "posix"
 
 
 
-def replace_file(src, dst, attempts=200):
+def replace_file(src, dst, attempts=policy.storage.replace_attempts):
 
     """原子改名；Windows 上杀软/读句柄短暂占用目标时退避重试，不把并发放大成写失败。"""
 
-    delay = 0.002
+    delay = policy.storage.retry_initial
 
     for i in range(attempts):
 
@@ -44,7 +46,7 @@ def replace_file(src, dst, attempts=200):
 
             time.sleep(delay)
 
-            delay = min(delay * 2, 0.05)
+            delay = min(delay * policy.storage.retry_multiplier, policy.storage.retry_ceiling)
 
 
 
@@ -125,9 +127,9 @@ def _read_text_once(path):
     return Path(path).read_text(encoding="utf-8")
 
 
-def read_text(path, attempts=100):
+def read_text(path, attempts=policy.storage.read_attempts):
     """读文本；Windows 上目标正被原子改名/杀软扫描时短暂占用，退避重读。"""
-    delay = 0.002
+    delay = policy.storage.retry_initial
     for i in range(attempts):
         try:
             return _read_text_once(path)
@@ -135,7 +137,7 @@ def read_text(path, attempts=100):
             if PLATFORM != "nt" or i + 1 >= attempts:
                 raise
             time.sleep(delay)
-            delay = min(delay * 2, 0.05)
+            delay = min(delay * policy.storage.retry_multiplier, policy.storage.retry_ceiling)
 
 
 

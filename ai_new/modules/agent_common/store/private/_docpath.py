@@ -5,13 +5,15 @@ URL-encoded and double-encoded traversal, UNC paths, null bytes, Windows reserve
 """
 from __future__ import annotations
 
+from hive_policy import policy
+
 import re
 import urllib.parse
 
 from . import _panel
 
-MAX_PATH_LEN = 1024
-MAX_SEG_LEN = 255
+MAX_PATH_LEN = policy.storage.path_chars
+MAX_SEG_LEN = policy.storage.segment_chars
 
 _WIN_RESERVED = {"CON", "PRN", "AUX", "NUL"}
 _WIN_RESERVED |= {"COM%d" % i for i in range(1, 10)}

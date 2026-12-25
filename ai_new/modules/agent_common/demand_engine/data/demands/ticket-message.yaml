@@ -11,6 +11,7 @@ input:
   id: str
   text: str
   request_id: str?
+  llm_profile: str?
   interrupt: bool?
   acknowledge: str?
 what:
@@ -21,6 +22,10 @@ what:
     even after consumption or restart. Reject key reuse with different input. Identical text with a new
     key is a separate instruction. A wake-up may be repeated without repeating the instruction.
     Acknowledgement belongs only to the specified uncertain invocation.
+    Bind an explicitly selected model profile to this message under the same journal lock.
+    Apply it when its root begins, including after a restart or interruption. Preserve the
+    active task and its descendants while another message waits. Omission keeps the current
+    profile. Reject an unknown profile or a changed profile on the same request ID.
   errors: [A conflicting retry must not enqueue, interrupt or dispatch work.]
 how:
   do:
@@ -31,6 +36,7 @@ how:
       text:
         get: input.text
       request_id: {get: input.request_id}
+      llm_profile: {get: input.llm_profile}
       acknowledge:
         get: input.acknowledge
       interrupt:
@@ -52,6 +58,7 @@ how:
     payload:
       tickets.send:
         request_id: {get: input.request_id}
+        llm_profile: {get: input.llm_profile}
 effects:
   modules:
     agent/logs:

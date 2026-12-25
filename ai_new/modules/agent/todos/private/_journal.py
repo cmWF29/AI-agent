@@ -1,4 +1,6 @@
 """Keep the running ticket separate from the saved practices it can inspect."""
+
+from hive_policy import policy
 import asyncio
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
@@ -64,7 +66,7 @@ class Writer:
     """One ordered stream per running ticket. A barrier observes all earlier failures."""
 
     def __init__(self):
-        self.pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="ticket-write")
+        self.pool = ThreadPoolExecutor(max_workers=policy.storage.journal_workers, thread_name_prefix="ticket-write")
         self.texts = {}
         self.jobs = []
         self.background = None
@@ -252,7 +254,7 @@ class Stack:
 
     def published(self):
         self.pending.clear()
-        self.active = {i: v for i, v in self.active.items() if i >= self.depth - 2}
+        self.active = {i: v for i, v in self.active.items() if i >= self.depth - policy.context.active_ancestors}
 
 
 class Session(dict):
@@ -287,7 +289,8 @@ class Session(dict):
         changes.extend(("frame", k, v) for k, v in stack.pending.items())
         for number, turn in turns.pending.items():
             changes.append(("practice", number, turn))
-            brief = {k: turn[k] for k in ("practice_id", "input_kind", "status", "tool", "caller", "operation", "dependencies", "inference")
+            brief = {k: turn[k] for k in ("practice_id", "input_kind", "status", "tool", "caller", "operation", "dependencies", "inference",
+                                        "started_at", "responded_at")
                      if k in turn}
             brief["returned"] = (turn.get("dispatch") or {}).get("returned")
             brief.update(executed=turn.get("executed"), usage=turn.get("usage"), timings_ms=turn.get("timings_ms"),

@@ -331,8 +331,24 @@ def decision(result, tools, turn):
     return [], text
 
 
+def _assignment(args, spec, field, changes):
+    fields = spec["properties"]["input"]["required"]
+    if isinstance(args.get("input"), dict):
+        repeated = sorted(set(fields).intersection(args, args["input"]))
+        conflicts = [k for k in repeated if args[k] != args["input"][k]]
+        if conflicts:
+            raise ValueError(contract.text("repair", "handoff_conflict", path=field, fields=", ".join(conflicts)))
+        if repeated:
+            args = {k: v for k, v in args.items() if k not in repeated}
+            changes.append(contract.text("repair", "handoff_duplicates", path=field, fields=", ".join(repeated)))
+    if "input" not in args and fields and set(fields) <= args.keys():
+        args = dict({k: v for k, v in args.items() if k not in fields}, input={k: args[k] for k in fields})
+        changes.append(contract.text("repair", "handoff", path=field))
+    return args
+
+
 def parse_native(calls, tools, turn):
-    offered = {t["function"]["name"]: t["function"]["parameters"] for t in tools}
+    offered = {t["function"]["name"]: _schema.expand(t["function"]["parameters"]) for t in tools}
     changes = []
     operations = []
     try:
@@ -362,24 +378,19 @@ def parse_native(calls, tools, turn):
             if name == "todo" and isinstance(args, dict) and args.get("receive", []) is None:
                 args = {k: v for k, v in args.items() if k != "receive"}
                 changes.append(contract.text("decode", "receive"))
-            if name == "todo" and isinstance(args, dict):
-                fields = set(spec["properties"]["input"]["required"])
-                if isinstance(args.get("input"), dict):
-                    repeated = sorted(fields.intersection(args, args["input"]))
-                    conflicts = [k for k in repeated if args[k] != args["input"][k]]
-                    if conflicts:
-                        raise ValueError(contract.text("repair", "handoff_conflict", path=field,
-                                                       fields=", ".join(conflicts)))
-                    if repeated:
-                        args = {k: v for k, v in args.items() if k not in repeated}
-                        changes.append(contract.text("repair", "handoff_duplicates", path=field,
-                                                     fields=", ".join(repeated)))
-                if set(args) - {"receive"} == fields:
-                    args = dict(input={k: v for k, v in args.items() if k in fields},
-                                **({"receive": args["receive"]} if "receive" in args else {}))
-                    changes.append(contract.text("repair", "handoff", path=field))
+            if isinstance(args, dict) and args.get("action") in turn.get("deferred_actions", {}).get(name, ()):
+                turn["requested_action"] = dict(name=name, action=args["action"])
+                raise ValueError(contract.text("disclosure", "retry", **turn["requested_action"]))
+            run = name == "checklist" and isinstance(args, dict) and args.get("action") == "run"
+            if (name == "todo" or run) and isinstance(args, dict):
+                args = _assignment(args, spec, field, changes)
             args = _normalize(args, spec, field, changes,
                               single_labels=contract.section("single_label_fields").get(name, ()))
+            if run and not {"index", "checklist_id"}.intersection(args):
+                indices = spec["properties"].get("index", {}).get("enum", [])
+                values = ", ".join(contract.text("repair", "method_index", value=i) for i in indices)
+                allowed = contract.text("repair", "method_indices", values=values) if indices else ""
+                raise ValueError(contract.text("repair", "missing_method", path=field, indices=allowed))
             item = dict(name=name, arguments=args)
             _validate_slot(item, spec, path, offered)
             operations.append(item)

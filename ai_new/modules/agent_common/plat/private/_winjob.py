@@ -9,6 +9,8 @@ Linux 用 bwrap mount namespace；Windows 没有等价 namespace，用 Job Objec
 """
 from __future__ import annotations
 
+from hive_policy import policy
+
 import os
 import subprocess
 import sys
@@ -206,12 +208,12 @@ def probe():
                   "code": "unsupported_platform", "engine": "job-object"}
         return dict(_STATE)
     try:
-        with Job(active_processes=4) as job:
+        with Job(active_processes=policy.command.probe_processes) as job:
             proc = subprocess.Popen([sys.executable, "-c", "pass"],
                                     stdout=subprocess.DEVNULL,
                                     stderr=subprocess.DEVNULL)
             assigned = job.assign(proc.pid)
-            proc.wait(timeout=10)
+            proc.wait(timeout=policy.command.probe_wait)
         _STATE = {"supported": True, "verified": bool(assigned),
                   "code": "" if assigned else "assign_failed",
                   "engine": "job-object"}

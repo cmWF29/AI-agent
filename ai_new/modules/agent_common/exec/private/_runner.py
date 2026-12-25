@@ -6,6 +6,8 @@ synchronous wrapper bridges internal and legacy callers to the process-wide even
 """
 from __future__ import annotations
 
+from hive_policy import policy
+
 import asyncio
 import os
 import posixpath
@@ -17,10 +19,10 @@ from pathlib import Path
 from ai_new.modules.agent_common import plat
 
 # Limit retained characters separately for stdout and stderr. Report truncation.
-DEFAULT_OUT_CHARS = 524288
+DEFAULT_OUT_CHARS = policy.command.output_chars
 
 
-async def _read_text(stream, chunk=65536):
+async def _read_text(stream, chunk=policy.command.read_bytes):
     """Read output in chunks and split lines without relying on the stream line limit."""
     pending = b""
     while True:
@@ -254,7 +256,7 @@ async def _run_process(ctx, payload):
             candidate = os.path.abspath(candidate)
             argv[0] = candidate
 
-    limit = float(payload.get("timeout") or 300)
+    limit = float(payload.get("timeout") or policy.command.timeout_seconds)
     cancel = payload.get("cancel") or {}
     runtime = getattr(ctx, "runtime", None)
     if cancel and runtime is not None and runtime.cancelled(cancel.get("key") or cancel.get("id"), cancel.get("since")):
@@ -378,7 +380,7 @@ async def _run_process(ctx, payload):
             await proc.wait()
             break
         try:
-            await asyncio.wait_for(proc.wait(), timeout=min(remaining, 0.1))
+            await asyncio.wait_for(proc.wait(), timeout=min(remaining, policy.command.poll_seconds))
         except asyncio.TimeoutError:
             pass
     if job is not None:
@@ -404,7 +406,7 @@ async def _run_process(ctx, payload):
         if candidate is not None:
             result["path_lookup"] = candidate
         cap = int(ctx.api.call("config.get", {"key": "exec.error_chars"},
-                               caller=None).get("value") or 0)
+                               caller=None).get("value") or policy.defaults.exec.error_chars)
         reason = (err or out or "Process exited with code %s" % code).strip()
         if io_errors:
             reason = "\n".join(io_errors)

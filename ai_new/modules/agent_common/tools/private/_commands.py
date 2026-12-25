@@ -1,7 +1,10 @@
+
+from hive_policy import policy
 import re
 
 
 STORE = dict(module="agent_common/tools", path="project-commands.yaml")
+SHARED = "*"
 RESERVED = {"memory", "todo", "means", "done", "session_recall", "archive", "publish"}
 
 
@@ -10,6 +13,13 @@ def read(ctx):
     if row.get("bad") or row.get("ok") is False:
         raise ValueError("Cannot read project tool definitions.")
     return row.get("value")
+
+
+def available(rows, project):
+    if not project:
+        return {}
+    rows = rows or {}
+    return {**rows.get(project, {}), **rows.get(SHARED, {})}
 
 
 def command(row):
@@ -58,6 +68,10 @@ def definition(ctx, project, name, args):
     if not isinstance(argv, list) or not argv or not all(isinstance(x, str) for x in argv) or not argv[0].strip():
         raise ValueError("Supply argv as a list of strings starting with an executable.")
     spec = dict(project=project, name=name, desc=desc.strip(), argv=argv)
+    if type(args.get("workspace_files", False)) is not bool:
+        raise ValueError("workspace_files must be true or false.")
+    if args.get("workspace_files"):
+        spec["workspace_files"] = True
     text = ctx.api.call("codec.json_encode", dict(value=spec), caller=None)["text"]
     spec["revision"] = ctx.api.call("codec.digest", dict(text=text), caller=None)["hex"]
     return spec
@@ -66,20 +80,30 @@ def definition(ctx, project, name, args):
 def change(ctx, project, args, reserved):
     name, action = args.get("name"), args.get("action")
     old = read(ctx)
-    items = (old or {}).get(project, {})
+    visible = available(old, project)
     if action == "list":
-        return dict(ok=True, names=sorted(items))
-    if not isinstance(name, str) or not re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", name):
-        raise ValueError("Use a tool name of 1 to 64 letters, digits, hyphens or underscores.")
-    current = command(items.get(name))
+        return dict(ok=True, names=sorted(set(visible) - reserved))
+    if not isinstance(name, str) or not re.fullmatch(rf"[A-Za-z0-9_-]{{1,{policy.command.name_chars}}}", name):
+        raise ValueError(f"Use a tool name of 1 to {policy.command.name_chars} letters, digits, hyphens or underscores.")
     if action == "show":
-        return dict(ok=True, **snapshot(items.get(name)))
+        return dict(ok=True, **snapshot(visible.get(name) if name not in reserved else None))
     if action not in ("save", "remove"):
         raise ValueError("Choose list, show, save or remove.")
     if action == "save" and name in reserved:
         raise ValueError("That name is reserved or unavailable in this project. Choose another name.")
+    scope = args.get("scope", "project")
+    if scope not in ("project", "shared"):
+        raise ValueError("Choose project or shared scope.")
+    if scope == "shared":
+        project = SHARED
     wanted = definition(ctx, project, name, args) if action == "save" else None
     while True:
+        if project != SHARED and name in (old or {}).get(SHARED, {}):
+            raise ValueError("This command is shared. Inspect it before editing with scope=shared.")
+        if project == SHARED and wanted and any(name in group for key, group in (old or {}).items() if key != SHARED):
+            raise ValueError("A project already owns this name. Choose an unused shared name.")
+        items = (old or {}).get(project, {})
+        current = command(items.get(name))
         if current == wanted:
             return dict(ok=True, name=name, changed=False, definition=current)
         if args.get("revision") != (current or {}).get("revision"):
@@ -102,8 +126,6 @@ def change(ctx, project, args, reserved):
         if not result.get("conflict"):
             return dict(ok=False, code=result.get("code"), error="The project tool change was not committed.")
         old = result["current"]
-        items = (old or {}).get(project, {})
-        current = command(items.get(name))
 
 
 def expose(ctx, project, catalog, reserved):
@@ -111,7 +133,7 @@ def expose(ctx, project, catalog, reserved):
     if not project or runner is None:
         return
     manager = {"managed_by": "project_tool"} if any(t["name"] == "project_tool" for t in catalog) else {}
-    for name, spec in ((read(ctx) or {}).get(project) or {}).items():
+    for name, spec in available(read(ctx), project).items():
         if name in reserved or ctx.tools.has(name):
             continue
         catalog.append(dict(name=name, module="project_command", process=runner["process"], **manager,

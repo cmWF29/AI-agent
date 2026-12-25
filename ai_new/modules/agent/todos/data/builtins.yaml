@@ -229,7 +229,8 @@ checklist:
     desc: New prefix for move.
   - name: overview
     type: string
-    desc: The Note shown to future decisions. First line names the situation to match. On the next line give the action that helps. Only the first line and labels affect ranking.
+    pattern: '^[^\r\n]+$'
+    desc: One line for future decisions describing only when the Checklist applies. Put all actions, examples, questions and techniques in step or tree.
   - name: step
     type: string
     desc: First executable step. Store each additional step separately in tree. Keep the current deliverable out of the library.
@@ -237,7 +238,7 @@ checklist:
     type: list
     items:
       type: string
-      pattern: '^[A-Za-z0-9_-]{1,64}$'
+      pattern: '^[A-Za-z0-9_-]{1,{command.name_chars}}$'
     desc: Exact names. This Note offers eligible tools. Their new receipts surface this Note. Links never run calls. Omit to retain, [] to clear. Includes inherit links.
   - name: tree
     type: list

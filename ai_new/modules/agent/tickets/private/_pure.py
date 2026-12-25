@@ -1,6 +1,8 @@
 """Shape tickets, transition state, attach roles and child tickets and fill message templates without disk or clock access."""
 from __future__ import annotations
 
+from hive_policy import policy
+
 
 def _glob_one(text, pattern):
     """`*` `?` 通配，纯字符比较，不借标准库。"""
@@ -154,7 +156,7 @@ def validate_create(p):
     project = p.get("project")
     if project is not None and not isinstance(project, str):
         return _bad("bad_project", 400, _tpl_text(p, "bad_project_type"))
-    for key, cap in (("title", 200), ("goal", None), ("task", None), ("default_title", 200)):
+    for key, cap in (("title", policy.tickets.title_chars), ("goal", None), ("task", None), ("default_title", policy.tickets.title_chars)):
         _, err = _opt_text(p, key, cap)
         if err:
             return err
@@ -409,6 +411,6 @@ def edit_record(p):
         return dict(ok=False, error="Ticket changed or is read-only. Reopen its details.")
     title = p["title"].strip()
     note = p["note"].strip()
-    if not title or len(title) > 200 or len(note) > 4000:
-        return dict(ok=False, error="Use a title of 1 to 200 characters and a note of up to 4000.")
+    if not title or len(title) > policy.tickets.title_chars or len(note) > policy.tickets.note_chars:
+        return dict(ok=False, error=f"Use a title of 1 to {policy.tickets.title_chars} characters and a note of up to {policy.tickets.note_chars}.")
     return dict(rec, title=title, workspace_note=note, edit_version=p["version"] + 1, updated=p["now"])

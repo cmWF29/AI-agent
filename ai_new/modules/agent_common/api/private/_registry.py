@@ -1,6 +1,8 @@
 """Bind local handlers, enforce API schemas and check the identity of nested callers."""
 from __future__ import annotations
 
+from hive_policy import policy
+
 import asyncio
 import concurrent.futures
 import contextvars
@@ -58,7 +60,7 @@ class Registry:
             with self._loop_lock:
                 if self._sync_pool is None:
                     self._sync_pool = concurrent.futures.ThreadPoolExecutor(
-                        max_workers=self._cfg_int("api_workers", 32), thread_name_prefix="api")
+                        max_workers=self._cfg_int("api_workers", policy.defaults.runtime.api_workers), thread_name_prefix="api")
         return self._sync_pool
 
     def _ensure_loop(self):
@@ -319,7 +321,7 @@ class Registry:
                     "Undeclared call from %s to %s. Check the owning demand and internal-calls.yaml. "
                     "Do not grant access to an entire module."
                     % (owner, name), code="internal_call_unregistered", status=403)
-            if len(self._violations) < 400:
+            if len(self._violations) < policy.engine.violations:
                 self._violations.append({"caller": owner, "route": name})
             return
         raise self.ctx.ApiError(

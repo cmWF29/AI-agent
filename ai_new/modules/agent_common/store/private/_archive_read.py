@@ -1,6 +1,8 @@
 """Read scoped files. Cache character offsets only, never file contents."""
 from __future__ import annotations
 
+from hive_policy import policy
+
 import base64
 import codecs
 import os
@@ -14,7 +16,7 @@ def _version(stream):
     return stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns
 
 
-@lru_cache(maxsize=64)
+@lru_cache(maxsize=policy.storage.archive_cache)
 def _layout(path, version):
     decoder = codecs.getincrementaldecoder("utf-8")()
     offsets = [(0, 0)]
@@ -23,7 +25,7 @@ def _layout(path, version):
         if _version(stream) != version:
             raise OSError("File changed while opening a page. Read the current file again.")
         try:
-            while block := stream.read(65536):
+            while block := stream.read(policy.storage.read_bytes):
                 chars += len(decoder.decode(block))
                 offsets.append((chars, stream.tell() - len(decoder.getstate()[0])))
             decoder.decode(b"", final=True)
@@ -38,7 +40,7 @@ def _find(stream, offsets, version, start, keyword):
     decoder = codecs.getincrementaldecoder("utf-8")()
     carry = ""
     found = None
-    while block := stream.read(max(65536, len(keyword))):
+    while block := stream.read(max(policy.storage.read_bytes, len(keyword))):
         text = carry + decoder.decode(block)
         pos = text.find(keyword, max(0, start - first))
         if pos >= 0:

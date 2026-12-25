@@ -11,6 +11,7 @@ routes:
       id: str
       number: int
       exchange: int
+      target_profile: str?
       cursor: str?
       layout: str?
       rebuild: bool?
@@ -25,6 +26,7 @@ routes:
     in:
       wire: Wire[]?
       exchange: int
+      target_profile: str?
       edits: PromptEdit[]
       prompts: map
       execution: map

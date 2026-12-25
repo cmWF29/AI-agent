@@ -1,4 +1,6 @@
 """The checklist tool manages experience under editable label paths."""
+
+from hive_policy import policy
 import re
 from . import _contract
 from ._pure import check_library_text
@@ -95,7 +97,7 @@ def compose(rows, item, key):
 
 def tool_names(names):
     if not isinstance(names, list) or any(
-            not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", name)
+            not isinstance(name, str) or not re.fullmatch(rf"[A-Za-z0-9_-]{{1,{policy.command.name_chars}}}", name)
             for name in names):
         raise ValueError("Supply tools as a list of exact tool names, without arguments.")
     return list(dict.fromkeys(names))
@@ -120,6 +122,11 @@ def check_revision(args, expected):
         raise ValueError("Missing or stale revision. Open the current path, review the entry and supply its revision. No changes saved.")
 
 
+def situation(overview):
+    lines = (overview or "").strip().splitlines()
+    return lines[0].strip() if lines else ""
+
+
 def save(ctx, rows, item, ticket):
     path = prefix(item.get("path", []))
     step = item.get("step")
@@ -132,9 +139,9 @@ def save(ctx, rows, item, ticket):
     issues = []
     if not path:
         issues.append('Missing top-level "path". Supply the label path as a nonempty array, including on revisions.')
-    if not isinstance(overview, str) or not overview.strip():
-        issues.append('Supply one nonblank top-level "overview" describing when the whole method helps '
-                      'and what it achieves. Put each part of the method in its own "step". Hive formats the Note.')
+    if not isinstance(overview, str) or not overview.strip() or len(overview.splitlines()) != 1 or "\n" in overview or "\r" in overview:
+        issues.append('Supply one nonblank top-level "overview" line describing only when the method applies. '
+                      'Put the procedure in "step" and "tree". Hive formats the Note.')
     if not isinstance(step, str) or not step.strip():
         issues.append('Missing top-level "step". Set "step" to the root text alongside "path" and "tree". '
                       'An item named root inside "tree" is a child and cannot fill this field.')

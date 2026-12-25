@@ -1,0 +1,81 @@
+"""Run a local image service or deliver its output into the calling workspace."""
+import base64
+import binascii
+import json
+import subprocess
+import sys
+import uuid
+from http.client import HTTPConnection, HTTPException
+from pathlib import Path
+
+import yaml
+
+if __package__ in (None, ""):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from hive_policy import policy
+
+
+
+def serve(root, config):
+    argv = [str(root / config["server"]), "--listen-ip", "127.0.0.1",
+            "--listen-port", str(config["port"]), "--api-key-file", str(root / "service.key"),
+            "--autodl", "off", *config["arguments"]]
+    with (root / "service.log").open("wb") as stream:
+        return subprocess.call(argv, cwd=root, stdout=stream, stderr=stream,
+                               creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+
+
+def decode_png(encoded):
+    if not isinstance(encoded, str):
+        raise ValueError("Expected base64 image text from the local renderer.")
+    payload = encoded.removeprefix("data:image/png;base64,")
+    data = base64.b64decode(payload, validate=True)
+    if not data.startswith(b"\x89PNG\r\n\x1a\n") or not data.endswith(b"IEND\xaeB`\x82"):
+        raise ValueError(f"Invalid PNG from the local renderer ({len(data)} decoded bytes).")
+    return data
+
+
+def render(root, config, prompt):
+    key = (root / "service.key").read_text(encoding="ascii").strip()
+    if not key:
+        raise ValueError("Missing local service credential.")
+    body = json.dumps(dict(config["render"], prompt=prompt), ensure_ascii=False).encode()
+    conn = HTTPConnection("127.0.0.1", config["port"], timeout=config["timeout"])
+    try:
+        conn.request("POST", "/sdapi/v1/txt2img", body, {
+            "Content-Type": "application/json", "Authorization": "Bearer " + key})
+        response = conn.getresponse()
+        raw = response.read()
+        if response.status != 200:
+            raise ValueError(f"Local renderer returned HTTP {response.status}: {raw[:policy.net.renderer_error_chars].decode(errors='replace')}")
+    finally:
+        conn.close()
+    outputs = json.loads(raw).get("images")
+    if not isinstance(outputs, list) or not outputs:
+        raise ValueError("Local renderer returned no image data.")
+    paths = []
+    for data in map(decode_png, outputs):
+        path = Path("image-" + uuid.uuid4().hex + ".png")
+        with path.open("xb") as stream:
+            stream.write(data)
+        paths.append(dict(path=path.name, bytes=len(data)))
+    return dict(location="workspace", published=False, images=paths)
+
+
+def main(argv):
+    mode, settings, *values = argv
+    path = Path(settings).resolve()
+    config = yaml.safe_load(path.read_bytes())
+    if mode == "serve":
+        return serve(path.parent, config)
+    if mode != "render" or len(values) != 1 or not values[0].strip():
+        raise ValueError("Pass one complete image prompt as a single string in argv.")
+    print(json.dumps(render(path.parent, config, values[0])))
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except (OSError, HTTPException, ValueError, binascii.Error) as exc:
+        sys.exit(f"Local image generation failed: {exc}")

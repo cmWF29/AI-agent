@@ -1,4 +1,6 @@
 """Exercise ticket ownership without starting Hive or calling a model."""
+
+from hive_policy import policy
 import asyncio
 from concurrent.futures import ThreadPoolExecutor
 import subprocess
@@ -91,7 +93,7 @@ class SessionOwnershipTest(unittest.TestCase):
 
         def delayed(*args):
             entered.set()
-            if not release.wait(3):
+            if not release.wait(policy.acceptance.api_seconds):
                 raise TimeoutError("Preparation could not overlap the write")
             return _execute.checkpoint(*args)
 
@@ -135,7 +137,7 @@ class SessionOwnershipTest(unittest.TestCase):
                 return dict(value=json.loads(args["text"]))
             if name == "store.write_text":
                 entered.set()
-                if not release.wait(3):
+                if not release.wait(policy.acceptance.api_seconds):
                     raise TimeoutError("The archive blocked the ticket")
                 raise OSError("disk full")
             self.fail(name)
@@ -195,7 +197,7 @@ class SessionOwnershipTest(unittest.TestCase):
             executed.append(data["id"])
             if data["id"] == "active":
                 started.set()
-                release.wait(5)
+                release.wait(policy.acceptance.join_seconds)
             else:
                 finished.set()
 
@@ -205,7 +207,7 @@ class SessionOwnershipTest(unittest.TestCase):
 
         try:
             send("first", "active")
-            self.assertTrue(started.wait(2))
+            self.assertTrue(started.wait(policy.acceptance.worker_seconds))
             send("second", "removed")
             self.assertEqual(runner.worker_state("second"), "queued")
             self.assertTrue(runner.stop("second")["ok"])
@@ -213,7 +215,7 @@ class SessionOwnershipTest(unittest.TestCase):
             self.assertTrue(send("first", "next")["interrupted"])
             self.assertTrue(runner.cancelled("first", 1))
             release.set()
-            self.assertTrue(finished.wait(2))
+            self.assertTrue(finished.wait(policy.acceptance.worker_seconds))
         finally:
             release.set()
             runner._session_pool.shutdown()
@@ -230,7 +232,7 @@ class SessionOwnershipTest(unittest.TestCase):
         async def run(ctx, request):
             if request["input"]["id"] == 1:
                 entered.set()
-                if not release.wait(4):
+                if not release.wait(policy.acceptance.release_seconds):
                     raise TimeoutError("Second ticket blocked by the first")
             return await ctx.api.acall("test.echo", request["input"])
 
@@ -239,12 +241,12 @@ class SessionOwnershipTest(unittest.TestCase):
         with ThreadPoolExecutor(max_workers=2) as pool:
             slow = pool.submit(self.ctx.runtime._run_demand, "ticket-run", {"id": 1})
             try:
-                self.assertTrue(entered.wait(2))
+                self.assertTrue(entered.wait(policy.acceptance.worker_seconds))
                 fast = pool.submit(self.ctx.runtime._run_demand, "ticket-run", {"id": 2})
-                self.assertEqual(fast.result(timeout=2), {"id": 2})
+                self.assertEqual(fast.result(timeout=policy.acceptance.worker_seconds), {"id": 2})
             finally:
                 release.set()
-            self.assertEqual(slow.result(timeout=2), {"id": 1})
+            self.assertEqual(slow.result(timeout=policy.acceptance.worker_seconds), {"id": 1})
         registry._executor().shutdown()
 
     def test_recovery_write_failure_cannot_skip_other_owners(self):
@@ -309,7 +311,7 @@ class SessionOwnershipTest(unittest.TestCase):
                     self.assertTrue(acquired)
             finally:
                 process.kill()
-                process.wait(timeout=10)
+                process.wait(timeout=policy.acceptance.process_seconds)
         retry = owner.recover(self.ctx, {})
         competing = owner.recover(self.ctx, {})
         self.assertEqual(self.apply(retry)["resumed"], [SID])

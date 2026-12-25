@@ -24,6 +24,8 @@ what:
     final Ollama event. Never infer the effort of a historical request from current configuration.
     A native Ollama tool parser rejection returns the provider diagnostic to this frame with zero
     dispatches. Do not extract an executable call from partial output or retry transport failures as syntax errors.
+    Archive every decoded provider event in order, including terminal events after long
+    generations. The recorded stream and the decoder must see the same events.
     A tool-enabled profile may reserve native stream delimiters. On a normal stop, if the final
     nonempty content fragment is exactly the reserved end token and its start token is absent
     from content, reject the entire submission through the parser error path. Preserve the
@@ -44,10 +46,9 @@ what:
     for Chat Completions arguments and paired tool_use and tool_result blocks for Messages.
     After a malformed native decision or bare tool-shaped JSON, send the rejection back to
     the same frame. On a schema_retry profile, the next decision uses JSON Schema instead
-    of native functions. During this correction, send earlier calls and receipts in order
-    as labelled data without native call or tool message fields. Preserve earlier arguments,
-    assistant text and receipts within the window and keep their sources distinct from the
-    current assignment. Do not index the call wrappers as new input.
+    of native functions. Return only the current assignment and latest rejection with the
+    rejected submission. Never reattach accepted calls, prior rejections or earlier receipts.
+    Earlier practice remains retrievable through Memory and Archive.
     The model selects calls or a literal reply. If the corrected response
     itself fails format validation, keep the correction channel for the next attempt. Preserve
     the identical-rejection stop and restore native calls after a valid correction.
@@ -64,8 +65,11 @@ what:
     Never run a text example. A deliberate literal reply remains available through the reply field.
     Use the same offered operations and validators. Never run rejected text or select between
     conflicting inputs. Journal both attempts and restore native calls after the correction.
-    For duplicated Todo fields keep identical strings inside input only. Name conflicting
+    For Todo and checklist.run, wrap a complete flat assignment under input without
+    changing its values or its siblings. Keep identical strings inside input only. Name conflicting
     fields and reject the entire batch before dispatch. Preserve the original submission.
+    Never choose a method. If a run has no selector, describe the offered Note indices,
+    the explicit Checklist ID alternative and the input structure in the correction.
     Reject incomplete batches before effects. Preserve model thinking settings and never execute reasoning text.
     Require the original offered schema and runtime checks before dispatch. Journal the original
     response and each repair. Never guess an argument, recipient or tool name.

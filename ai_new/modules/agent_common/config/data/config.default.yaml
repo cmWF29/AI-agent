@@ -1,7 +1,5 @@
 server:
   host: 127.0.0.1
-  port: 8787
-  max_body_bytes: 1048576
   token: ''
   version: 0.1.0
   auth:
@@ -9,13 +7,8 @@ server:
     username: admin
     password_hash: ''
     salt: ''
-    ttl: 86400
     login_guard:
       enabled: true
-      max_failures: 5
-      window_seconds: 600
-      lock_seconds: 900
-      max_entries: 2000
   tls:
     enabled: false
     cert: ''
@@ -23,31 +16,18 @@ server:
 api:
   internal_call_mode: enforce
 llm:
-  context_length: 16384
   ollama_reasoning_effort: {}
   profiles: {}
   base_url: ''
   api_key: ''
   model: ''
-  timeout: 120
-  temperature: 0.3
-  pricing:
-    input_cache_hit: 0.04
-    input_cache_miss: 2.0
-    output: 8.0
-net:
-  stream_lines: 4000
-runtime:
-  session_workers: 4
-  api_workers: 16
-  future_timeout: 30
+  pricing: {}
+runtime: {}
 sessions:
   context:
-    tool_output_chars: 6000
     resume_on_boot: true
   reconcile:
     enabled: true
-    interval_s: 900
 tickets:
   paths:
     record: projects/{project}/tickets/{id}/ticket.yaml
@@ -60,10 +40,8 @@ tickets:
     walk_pattern: '*/tickets/*/ticket.yaml'
     root: projects
 exec:
-  error_chars: 400
   windows_checkpoint_runtime: {}
-todos:
-  embedding_timeout: 60
+todos: {}
 projects:
   paths:
     record: '{id}.yaml'
@@ -74,12 +52,10 @@ auth:
   paths:
     session: sessions/{token}.yaml
 web:
-  gzip_min_bytes: 1024
   paths:
     console: console/{rel}
   bundle: []
 artifacts:
-  max_bytes: 262144
   paths:
     public: public
     project: projects/{project}

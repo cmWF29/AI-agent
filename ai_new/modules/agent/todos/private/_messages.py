@@ -65,6 +65,8 @@ def visible_fragments(focus):
 
 
 def compose(focus, system):
+    if focus.get("response_format") and focus.get("actions"):
+        raise ValueError("A correction cannot replay accepted calls.")
     messages = [dict(role="system", content=system)]
     sections, origins, used = {}, [], set()
     batch = None
@@ -97,13 +99,6 @@ def compose(focus, system):
                 messages[-1]["content"] += value
                 items.append(part)
                 continue
-        if action and focus.get("response_format"):
-            recorded = contract.codec().dumps(dict(content=action["text"], call=action["function"]),
-                                              ensure_ascii=False, separators=(",", ":"))
-            text = "\n\n" + contract.text("user", "prior_call", id=part["invocation"], recorded=recorded)
-            add("user", text, dict(kind="prior_call", number=part["number"], invocation=part["invocation"]))
-            add("user", value, part)
-            continue
         if action:
             owner = part["number"]
             if owner != batch:

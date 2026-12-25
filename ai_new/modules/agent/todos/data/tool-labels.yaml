@@ -31,7 +31,7 @@ tools:
     ticket: null
     author: teacher
   checklist:
-    signature: 9569bc73d9f436785387893947248a548c2c4bc21f6c685617f46e75a46c5ffc
+    signature: 74464b0a4376c7734648fd42fe882151922ad7fb6ba6918b85381009f5408ccd
     labels:
     - checklist
     path: []
@@ -85,7 +85,7 @@ tools:
     - - List custom commands available in this project
     author: teacher
     ticket: null
-    signature: 51a0abde624d3c77e3a09b2f5a0b0eedcbd9dd80e5b7cdedf957a8e8068c8074
+    signature: ad22a73748ad2305fc858739c65698c49cd2d51e21ec6c7c08ab62bcf3faf145
   ticket_close:
     labels: []
     path: []

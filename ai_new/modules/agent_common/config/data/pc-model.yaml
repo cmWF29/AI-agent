@@ -1,23 +1,8 @@
-ports:
-  chat: 11435
-  embedding: 11434
-  relay: 11439
-  forwarded: 11434
+ports: {}
 resident:
-  parallel: 2
   flash_attention: true
   kv_cache: q8_0
-  startup_attempts: 60
-  startup_interval_ms: 500
-  probe_timeout: 2
-relay:
-  connect_timeout: 3
-  ssh_timeout: 10
-  alive_interval: 15
-  alive_count: 3
-  retry_initial: 1
-  retry_max: 30
-  retry_reset: 60
+relay: {}
 llm:
   profiles:
     pc:
@@ -25,15 +10,9 @@ llm:
       think: true
       schema_retry: true
       tool_delimiters:
-        start: '<|tool_call_start|>'
-        end: '<|tool_call_end|>'
-        error: 'Unmatched tool terminator in the reply. No calls ran. Use a native call for an operation or plain text for a reply.'
-      keep_alive: -1
+        start: <|tool_call_start|>
+        end: <|tool_call_end|>
+        error: Unmatched tool terminator in the reply. No calls ran. Use a native call for an operation or plain text for a reply.
       input_estimator: o200k_base
-      context_length: 16384
-      num_batch: 704
-      timeout: 300
 todos:
   embedding_model: qwen3-embedding:0.6b
-  embedding_keep_alive: -1
-  embedding_gpu_layers: 12

@@ -1,6 +1,8 @@
 """Manage the tool registry and output policy."""
 from __future__ import annotations
 
+from hive_policy import tool_parameters
+
 import asyncio
 
 
@@ -21,7 +23,8 @@ class ToolRegistry:
             fn = handlers.pop(name, None)
             if callable(fn) == bool(record.get("demand")):
                 raise ValueError(f"{owner}/{path} {name} needs exactly one handler or demand")
-            params = record["params"]
+            params = tool_parameters(record["params"])
+            record = dict(record, params=params)
             fields = [param["name"] for param in params]
             if not record["desc"].strip() or len(fields) != len(set(fields)):
                 raise ValueError(f"Check description and duplicate parameters for {owner}/{path} {name}")

@@ -1,9 +1,11 @@
 """Execute ordered calls, conditional blocks and list assembly."""
 from __future__ import annotations
 
+from hive_policy import policy
+
 from . import _effects
 
-_MAX_DEPTH = 12
+_MAX_DEPTH = policy.engine.expression_depth
 
 LEGAL_STATEMENT_ORDER = ("when", "append", "call")
 LEGAL_STATEMENTS = frozenset(LEGAL_STATEMENT_ORDER)

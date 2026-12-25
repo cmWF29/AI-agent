@@ -43,10 +43,12 @@ what:
     dispatch and replay. Never infer missing values. Done remains text. Each child may deliver its own return to the user independently.
     State the context and return boundaries of sibling and nested Todos. The model determines the work,
     delegation, retries and completion. Neither tool status nor a file publication determines task success.
-    Report branch receipt counts, and confirmed publish calls when publication is available. Distinguish newly received failures from
-    earlier ones, including evidence returned by children. Keep optional copying instructions on the parameter.
-    Start with the system message and this frame's input. Replay accepted calls as assistant
-    messages and their complete observations as tool messages linked by call ID. Preserve
+    Report counts and publication status only for newly returned receipts, including child evidence.
+    Keep optional copying instructions on the parameter.
+    Start with the system message and this Todo's input. Include selected sibling outputs on entry.
+    On continuation include only the batch now returning to this frame, identified by its issuing
+    practice even when descendants ran between calls. Pair these calls as assistant
+    messages with their observations as tool messages linked by call ID. Preserve
     output order, batch boundaries, public accompanying text, accepted arguments and errors.
     Keep every call, result ID and status. Within one request show identical result bodies
     for the same tool and status once, at the latest visible receipt. Point older receipts
@@ -69,7 +71,10 @@ what:
     Explain the schema only on that retry. Todo only delegates.
     Direct calls and sibling assignments execute serially in response order. Only an explicit child return
     with deliver=true also publishes the child's text. Tool calls take precedence over accompanying prose.
-    Keep the original assignment and order receipts and completed batches by practice.
+    Keep earlier practice in Memory and Archive. Never replay the accumulated frame on
+    continuation or correction. Apply the same boundary to retrieval queries and receipt IDs.
+    Tool availability and live paging cursors survive a return independently of its text.
+    Keep saved command grants bound to the registered revision.
     For a new user input with Ticket Files, bind the declared reader and disclose the initial count.
     Keep paths and file contents out of the automatic prompt. A list or a read requires a tool call.
     After a confirmed publication keep the reader available for inspection. Do not claim completeness
@@ -80,15 +85,15 @@ what:
     task completion or the merit of repeating an action. Keep these notices out of Memory
     and retrieval queries. Keep repeated calls and their original results in the archive.
     Measure the final messages including call arguments before admission. Under window pressure
-    retire older actions in order. A reference replaces an entire call and result together.
+    retire earlier actions in the returning batch in order. A reference replaces an entire call and result together.
     Preserve receipt IDs and Archive locations. Never send orphaned calls or results.
     Keep the response contract, argument meanings, available actions and observed state in the
-    prompt and tool definitions. Keep working methods in editable Checklists. Separate retrieval
-    cues from short, optional experience in the overview, with detailed questions in the tree.
+    prompt and tool definitions. A Note describes only when the Checklist applies.
+    Keep guidance, questions, examples and procedures in the executable steps.
     Cover capability probes, assumptions in handoffs, document coverage, repeated reads, writing,
     inspecting and delivering files without choosing a workflow or inferring success.
     Give a child its assignment and explicitly selected sibling replies. When a batch returns,
-    keep the caller's assignment visible. Under pressure archive earlier history and child
+    keep the caller's assignment visible. Under pressure archive earlier batch items and child
     receipts before the latest assignment and reply. Preserve the paired Todo call and return
     whenever they fit. Archive the active request last when it cannot fit on its own.
     For missing or invalid arguments, return the affected field description from
@@ -120,6 +125,10 @@ what:
     only while the embedding model digest and settings match. Check cancellation between segments.
     Archive blocks that exceed the entire input budget on their own before displacing smaller blocks.
     Show the Archive argument values beside the tool name, without a simulated tool call.
+    Present only the selected operations of each multi-action tool. Name deferred
+    operations and give the exact means lookup syntax. Derive the native request,
+    context estimate and correction grammar from the same selection. Factor common
+    field constraints out of native alternatives without relaxing validation.
     Offer the window method by request index like other Notes. Keep its revision in replay. A child can
     return plain text. File creation and publishing have distinct observable receipts.
     For remaining overflow replace blocks in recorded order when a reference saves space.
@@ -147,8 +156,8 @@ what:
     expected JSON type and parser diagnostic. Never guess the contents of malformed arguments.
     No rejected operation ran. Exclude private reasoning from feedback,
     Memory and tool search. Drop this diagnostic after the decision is replaced.
-    A trailing diagnostic does not change receipt order. Preserve the current assignment, concrete
-    rejection and most recent result when they fit. Extra generation headroom on a retry is a soft
+    Preserve the current assignment and concrete rejection. No previous receipt accompanies
+    a rejection. Extra generation headroom on a retry is a soft
     target. Archive oversized parts with their original offsets, leaving short diagnostics visible.
     A saved search and a declared result reader remain usable with the receipt at each return,
     independently of the three suggestions, within the current ticket catalog.
@@ -171,9 +180,17 @@ what:
     each call. Keep diagnostics outside embedding text, passage offsets and similarity scores.
     Identify a provider parse failure without reproducing its raw stream in recalled text.
     Rank each matching Memory passage independently, including multiple passages from the same
-    practice and side. Return up to three immediately. Keep all later ranks readable by search ID.
+    practice and side. Explicit Memory search returns up to three immediately. Keep all later ranks readable by search ID.
     Separate literal matches from similar prior user inputs drawn from the ticket Memory ranking.
     Keep score, speaker and source practice visible. No change to the saved ordering or paging of either search.
+    Present selected automatic quotations in practice order, input before output. Keep the
+    preparation time of the current practice visible. Stamp each recalled passage with
+    its practice number and the time Hive prepared that input or received that output.
+    Use ISO 8601 with an explicit offset. For automatic quotes show elapsed whole seconds
+    when both clocks are known and ordered. Mark absent historical times as unknown.
+    Preserve timestamps on replay and keep them outside embedding text. Keep the
+    ranking for window eviction. The conversation index does not establish which excerpts
+    have been seen. Identify the current assignment separately from historical requests.
     On a new follow-up show the count and up to three similar prior turn IDs. A child ranks
     prior turns from its own assignment, without inheriting the parent's query, index or text.
     Keep the prior conversation index independent of automatic practice Memory. On every
@@ -183,9 +200,11 @@ what:
     evolving query one unit vector each when distinct. Use the normalized sum and record
     the length of the assignment prefix. Use the complete query alone for an absent or
     identical assignment or cancelling vectors. Keep explicit searches and event queries literal.
-    Show up to three distinct original passages with source, practice and similarity.
-    Skip exact text already visible and call arguments already replayed in this frame.
-    This includes an accepted correction envelope whose calls are being replayed.
+    Automatic Memory shows up to recall.memory_count distinct original passages with
+    source, practice and similarity. Drop lower ranks first when the window is full.
+    Skip exact matches to complete visible sections or call names, and call arguments
+    paired with the returning batch. A substring of a different value is not a duplicate.
+    This includes a corrected call when it returns its receipt.
     In automatic quotes skip overlapping ranges of the same practice, side and field.
     Keep disjoint passages eligible and continue down the ranking to fill available slots.
     Do not change explicit Memory results, Archive or retrieval ranks.
@@ -226,7 +245,10 @@ what:
     process receipts, including saved commands. Preserve the recorded body for failures
     and all other tools. Read the binding at execution time, even if the command was
     renamed or removed. Keep citations in the model's own text.
-    Match by label path and first overview line. Show the whole overview without injecting method steps.
+    Match by label path and the same situation shown in the Note. Exclude method steps and
+    later lines from legacy overviews on every passive path, including fallback and retries.
+    Label paths can contain instructions. Keep them in search, replay and explicit reads.
+    A passive Note carries only the situation, its lookup reference, origin and tool availability.
   inputs: [Current frame facts, prompt text from agent/todos/prompts.yaml, literal substitution values]
   forbidden: [Executing a match, interpolating inserted data twice, inventing a prior turn, forcing a review after Done]
   observable: [Ordered system sections with conditional fragments and an independently labelled user input]
@@ -359,7 +381,7 @@ how:
     given:
       input:
         facts: {root: true}
-        values: {number: 1, names: memory}
+        values: {number: 1, started_at: '2026-12-25T09:00:00+08:00', names: memory}
     calls: [todos.compose]
     payload:
       todos.compose:

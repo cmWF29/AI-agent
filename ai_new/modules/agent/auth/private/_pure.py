@@ -1,13 +1,15 @@
 """Compare credentials, build sessions and check validity using only the standard library. No disk or clock access."""
 from __future__ import annotations
 
+from hive_policy import policy
+
 import hmac
 import re
 
 
 DEFAULT_USERNAME = "admin"
 DEFAULT_PASSWORD = "123456"
-_TOKEN_RE = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
+_TOKEN_RE = re.compile(rf"^[A-Za-z0-9_-]{{1,{policy.session.token_chars}}}$")
 
 
 def valid_token(p):
@@ -120,8 +122,8 @@ def throttle_keys(p):
     IP 键挡住单点爆破；IP+账号键挡住同一出口内换账号；没有 peer 的内部直调
     才退到账号键，且只在进程内/受信调用链出现。
     """
-    peer = str(p.get("peer") or "").strip()[:64]
-    user = str(p.get("username") or "").strip()[:64]
+    peer = str(p.get("peer") or "").strip()[:policy.session.key_chars]
+    user = str(p.get("username") or "").strip()[:policy.session.key_chars]
     keys = []
     if peer:
         keys.append("ip:" + peer)
@@ -160,10 +162,10 @@ def throttle_update(p):
     keys = [str(k) for k in (p.get("keys") or [])]
     now = float(p.get("now") or 0)
     cfg = p.get("cfg") or {}
-    max_failures = int(cfg.get("max_failures") or 5)
-    window = int(cfg.get("window_seconds") or 600)
-    lock = int(cfg.get("lock_seconds") or 900)
-    max_entries = int(cfg.get("max_entries") or 2000)
+    max_failures = int(cfg.get("max_failures") or policy.defaults.server.auth.login_guard.max_failures)
+    window = int(cfg.get("window_seconds") or policy.defaults.server.auth.login_guard.window_seconds)
+    lock = int(cfg.get("lock_seconds") or policy.defaults.server.auth.login_guard.lock_seconds)
+    max_entries = int(cfg.get("max_entries") or policy.defaults.server.auth.login_guard.max_entries)
     if p.get("success"):
         for key in keys:
             entries.pop(key, None)
