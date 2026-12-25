@@ -1,8 +1,10 @@
 """Re-sample one immutable model request without entering the ticket execution loop."""
+from copy import deepcopy
+
 from . import _context, _contract, _format, _frames, _graph, _schema
 
 
-def _field(body, edit):
+def _field(body, edit, request=None):
     if "message" in edit:
         pos = edit["message"]
         if "tool" in edit or "parameter" in edit or not 0 <= pos < len(body["messages"]):
@@ -11,7 +13,10 @@ def _field(body, edit):
         if message["role"] not in ("user", "system") or not isinstance(message["content"], str):
             raise ValueError("Only system and user message text can change.")
         return message, "content"
-    matches = [t["function"] for t in body.get("tools", []) if t["function"]["name"] == edit.get("tool")]
+    tools = body.get("tools", [])
+    if not tools and request and request.get("response_format"):
+        tools = request["response_format"]["json_schema"]["schema"].get("x-hive-tools", [])
+    matches = [t["function"] for t in tools if t["function"]["name"] == edit.get("tool")]
     if len(matches) != 1:
         raise ValueError("Select a tool offered in this recording.")
     field = matches[0]
@@ -28,27 +33,39 @@ def _request(ctx, payload):
     if not 0 <= index < len(wires):
         raise ValueError("No model request recorded at this position.")
     body = ctx.codec.loads(wires[index]["request"])
-    if not isinstance(body, dict) or not body.get("messages") or not isinstance(body.get("options"), dict):
-        raise ValueError("Select a recorded PC request.")
-    seen = set()
-    for edit in payload["edits"]:
-        field, key = _field(body, edit)
-        if (id(field), key) in seen or field.get(key, "") != edit["original"]:
-            raise ValueError("Prompt text changed or the same field was edited twice. Reopen the round.")
-        seen.add((id(field), key))
-        field[key] = edit["text"]
-    options = body["options"]
-    request = dict(llm_profile="pc", messages=body["messages"], replay_request=body)
-    if "num_predict" in options:
-        request["output_tokens"] = options["num_predict"]
-    if "temperature" in options:
-        request["temperature"] = options["temperature"]
+    if not isinstance(body, dict) or not body.get("messages"):
+        raise ValueError("Select a recorded model request.")
+    request = dict(llm_profile="pc", messages=body["messages"])
+    options = body.get("options")
+    if isinstance(options, dict):
+        if "num_predict" in options:
+            request["output_tokens"] = options["num_predict"]
+        if "temperature" in options:
+            request["temperature"] = options["temperature"]
+    recorded = payload.get("recorded")
+    archived_format = deepcopy(recorded.get("response_format")) if isinstance(recorded, dict) else None
     if body.get("tools"):
-        request["tools"] = body["tools"]
+        request["tools"] = deepcopy(body["tools"])
+    elif archived_format:
+        request["response_format"] = archived_format
+    elif body.get("response_format"):
+        request["response_format"] = deepcopy(body["response_format"])
     elif body.get("format"):
         request["response_format"] = dict(type="json_schema", json_schema=dict(schema=body["format"]))
     else:
         raise ValueError("This recording has no supported decision format.")
+    seen = set()
+    for edit in payload["edits"]:
+        field, key = _field(body, edit, request)
+        if (id(field), key) in seen or field.get(key, "") != edit["original"]:
+            raise ValueError("Prompt text changed or the same field was edited twice. Reopen the round.")
+        seen.add((id(field), key))
+        field[key] = edit["text"]
+    if isinstance(options, dict):
+        body = dict(body, messages=request["messages"])
+        if request.get("tools"):
+            body["tools"] = request["tools"]
+        request["replay_request"] = body
     return request
 
 
@@ -56,8 +73,8 @@ def target(ctx, payload, request):
     profile = payload.get("target_profile") or "pc"
     if profile == "pc":
         return
-    if not request.get("tools") or request.get("response_format"):
-        raise ValueError("Switch profiles on a native tool request. This recording uses a local correction grammar.")
+    if not (request.get("tools") or request.get("response_format")):
+        raise ValueError("This recording has no recorded decision contract.")
     config = _context.model_config(ctx, dict(llm_profile=profile))
     if not config.get("model") or not config.get("base_url"):
         raise ValueError("The selected model profile is not configured.")

@@ -96,11 +96,11 @@ checks:
   expect: >-
     Trace every declared argument through the schema, usage guidance, receipt and return.
     Check the visible Note indices in both channels and the immutable method revision at dispatch.
-    Retain the order of still-visible tools. Check system boundaries and receipt origins after a PC split.
+    Retain the order of still-visible tools. Check system boundaries and receipt origins without provider-specific splits.
     Reject incomplete forms. Keep long arguments readable after the context window is reduced.
-    Enforce the correction schema on provider-native calls too. A schema_first profile
-    submits every decision through the strict JSON Schema channel, including replay of
-    accepted calls and receipts. Preserve escaped text in quoted arguments and reject
+    Enforce the correction schema on provider-native calls too. Every profile submits every
+    decision through the strict JSON Schema channel by default, including replay of accepted
+    calls and receipts; only explicit legacy tests opt out. Preserve escaped text in quoted arguments and reject
     ambiguous batches before dispatch. Keep examples inert. Preserve a single literal label
     in declared path arrays. Keep format correction active through another malformed response. Attach the recorded reason to recalled rejections.
     Decode the selected operation unchanged. Match optional Notes on new inputs and returns,
@@ -414,4 +414,14 @@ checks:
   - ticket-get
   expect: Accept a demand ID and an object input.
   on_failure: Inspect the console request envelope.
+  forbidden_fix: Do not bypass the failing boundary or weaken the expected outcome.
+
+- id: remote-store
+  module: test_remote_store
+  title: Share storage and claims across nodes
+  kind: unit
+  enabled: true
+  demands: []
+  expect: Remote storage routes, exclusive claims and vector indexes stay consistent over HTTP RPC.
+  on_failure: Inspect the node RPC boundary and shared storage semantics.
   forbidden_fix: Do not bypass the failing boundary or weaken the expected outcome.

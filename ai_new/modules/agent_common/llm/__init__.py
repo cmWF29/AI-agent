@@ -119,8 +119,9 @@ def _encode_call(ctx, payload, stream):
     if not enc.get("ok"):
         return enc
     local = _client.is_ollama(cfgv.get("base_url"), ctx.cfg["llm"].get("ollama_ports", ()))
-    if structured and (not local or payload.get("tools")):
-        return dict(ok=False, code="llm_bad_payload", error="Structured text requires Ollama without native tools.")
+    if structured and payload.get("tools"):
+        return dict(ok=False, code="llm_bad_payload",
+                    error="A structured decision cannot also send native tools. Offer operations in the decision schema only.")
     if local and (structured or payload.get("tools")):
         data = enc["payload"]
         capacity = cfgv.get("context_length", ctx.cfg["llm"].get("context_length"))

@@ -341,9 +341,10 @@ function step(t){
     const elapsed=timings?.model!=null?" · "+(Object.values(timings).reduce((s,n)=>s+n,0)/1000).toFixed(2)+"s":"";
     const meta=(t.caller?"From #"+t.caller:"Root")+elapsed;
     const extra=t.failures?.length?" · Tool error":t.status==="waiting"?" · Waiting":"";
-    return '<button class="step '+(bad?"bad ":"")+(state.number===t.number?"selected":"")+'" data-round="'+t.number+'">'+
+    const role=t.todo?.role&&t.todo.role!=="root"?" · "+t.todo.role:"";
+    return '<button class="step '+(bad?"bad ":"")+(state.number===t.number?"selected":"")+'" style="--depth:'+(t.depth||0)+'" data-round="'+t.number+'">'+
         '<span class="num">#'+t.number+'</span><span class="path">'+branch+'</span><b>'+esc(action+(tools&&tools!==action&&!(tools==="done"&&(t.collected||t.delivered))?" · "+tools:""))+
-        '</b><small>'+esc(meta+extra)+'</small>'+icon("forward")+'</button>';
+        '</b><small>'+esc(meta+role+extra)+'</small>'+icon("forward")+'</button>';
 }
 const markdown = window.markdownit && window.markdownit({html:false,breaks:true,linkify:false}).disable("image");
 if(markdown){

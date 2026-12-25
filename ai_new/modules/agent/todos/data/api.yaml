@@ -26,6 +26,7 @@ routes:
   todos.compare:
     in:
       wire: Wire[]?
+      recorded: map?
       exchange: int
       target_profile: str?
       edits: PromptEdit[]

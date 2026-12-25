@@ -757,6 +757,7 @@ def setup(ctx):
         root = os.environ.get("AI_NEW_DATA")
         ctx.data_root = Path(root) if root else None
     from . import _remote
+    ctx.node_rpc = lambda route, payload: _remote.server_call(ctx, route, payload)
     remote = _remote.enabled()
     if remote:
         token = (os.environ.get("AI_NEW_STORE_TOKEN")

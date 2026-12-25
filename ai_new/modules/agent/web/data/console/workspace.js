@@ -467,6 +467,7 @@ function setTracking(on){
 function resetMonitor(){
     state.view="chat";
     state.pageStart=state.pageEnd=null;
+    state.activity="tree";
     state.files=null;
     state.fileHTML="";
     state.fileError="";
@@ -551,7 +552,7 @@ function graphRow(t){
 }
 function drawEdges(){
     const list=$("activityList");
-    if(!state.graph||!list.clientWidth)return;
+    if(state.activity!=="graph"||!list.clientWidth)return;
     list.querySelector(".connectors")?.remove();
     const rows=Array.from(list.querySelectorAll(".vertex"));
     const y=new Map(rows.map(row=>[row.dataset.node,row.offsetTop+row.firstElementChild.offsetHeight/2]));
@@ -598,12 +599,70 @@ function runDetails(){
         finally{btn.disabled=false;}
     };
 }
+function todoTree(turns){
+    const nodes=new Map();
+    for(const t of turns){
+        const meta=t.todo||{};
+        const id=meta.id||(t.caller?"legacy-child-"+t.caller:"legacy-root");
+        if(!nodes.has(id))nodes.set(id,{id,role:"root",parent:null,goal:"",rounds:[],children:[],first:t.number});
+        const node=nodes.get(id);
+        node.rounds.push(t);
+        node.first=Math.min(node.first,t.number);
+        if(meta.role&&meta.role!=="run")node.role=meta.role;
+        if(meta.role==="root")node.role="root";
+        if(meta.goal)node.goal=meta.goal;
+        if(meta.parent!==undefined)node.parent=meta.parent;
+        else if(!meta.id&&t.caller)node.parent="legacy-child-"+t.caller;
+        if(!meta.id&&!t.caller)node.role="root";
+    }
+    const roots=[],count={n:0};
+    const sort=nodes=>{nodes.sort((a,b)=>a.first-b.first);for(const node of nodes){count.n++;sort(node.children);}};
+    for(const node of nodes.values()){
+        const parent=node.parent&&nodes.get(node.parent);
+        if(parent&&parent!==node)parent.children.push(node);else roots.push(node);
+    }
+    sort(roots);
+    return {roots,count:count.n};
+}
+function todoNode(node,tr,depth){
+    const rounds=node.rounds,last=rounds.at(-1)||{};
+    const role=node.role==="root"?"Root Todo":node.role==="step"?"Checklist step":node.role==="child"?"Child Todo":node.role==="run"?"Checklist run":"Todo";
+    const title=node.goal||(node.role==="root"?(tr.goal||tr.title||"User request"):role+" #"+(rounds[0]?.number||node.first));
+    const chips=rounds.map(t=>{
+        const label=t.operation||t.kind||"round";
+        return '<button type="button" class="todoRound '+(roundIssue(t)?"bad ":"")+(state.number===t.number?"selected":"")+'" data-round="'+t.number+'" title="Round #'+t.number+' · '+esc(label)+'">#'+t.number+'<span>'+esc(label)+'</span></button>';
+    }).join("");
+    const children=node.children.map(child=>todoNode(child,tr,depth+1)).join("");
+    const summary=rounds.length?plural(rounds.length,"round")+(last.status?" · "+last.status:""):"";
+    return '<article class="todoNode '+(rounds.some(roundIssue)?"bad ":"")+'" data-todo="'+esc(node.id)+'" style="--todo-depth:'+depth+'">'+
+        '<header class="todoHead"><span class="todoRole" data-role="'+esc(node.role||"root")+'">'+esc(role)+'</span><b>'+esc(title)+'</b><small>'+esc(summary)+'</small></header>'+
+        (chips?'<div class="todoRounds">'+chips+'</div>':'')+
+        (children?'<div class="todoChildren">'+children+'</div>':'')+'</article>';
+}
 function drawHistory(move=false){
     const tr=state.timeline;
+    const mode=state.activity||"tree";
     metrics(tr);
     $("checkpoint").textContent=tr.queued?"Queued "+tr.queued+" · Details":"Run details";
-    $("timeMode").setAttribute("aria-pressed",String(!state.graph));
-    $("graphMode").setAttribute("aria-pressed",String(!!state.graph));
+    $("treeMode").setAttribute("aria-pressed",String(mode==="tree"));
+    $("timeMode").setAttribute("aria-pressed",String(mode==="time"));
+    $("graphMode").setAttribute("aria-pressed",String(mode==="graph"));
+    const list=$("activityList");
+    list.classList.toggle("graph",mode==="graph");
+    list.classList.toggle("tree",mode==="tree");
+    if(mode==="tree"){
+        const tree=todoTree(tr.turns);
+        $("range").textContent=tree.count?plural(tree.count,"Todo")+" · "+numberLabel(tr.turns.length)+" rounds":"0 Todos";
+        $("older").disabled=$("newer").disabled=true;
+        state.prevPage=state.nextPage=null;
+        const html=tree.roots.map(node=>todoNode(node,tr,0)).join("")||'<p>No Todos recorded yet.</p>';
+        if(state.activityHTML!==html||!list.firstChild){
+            const top=list.scrollTop;
+            list.innerHTML=state.activityHTML=html;
+            list.scrollTop=top;
+        }
+        return;
+    }
     const query=$("findRound").value.toLowerCase().trim().replace(/^#/,"");
     const numeric=/^\d+$/.test(query);
     const filter=roundFilters[$("kind").value];
@@ -619,9 +678,7 @@ function drawHistory(move=false){
     $("older").disabled=!start;
     $("newer").disabled=end>=total;
     $("range").textContent=total?(start+1)+"–"+end+" of "+numberLabel(total):"0 matches";
-    const list=$("activityList");
-    list.classList.toggle("graph",!!state.graph);
-    const html=rows.map(state.graph?graphRow:step).join("")||'<p>No rounds match this filter.</p>';
+    const html=rows.map(mode==="graph"?graphRow:step).join("")||'<p>No rounds match this filter.</p>';
     const atEnd=list.scrollHeight-list.scrollTop-list.clientHeight<hiveSettings.timeline_tail_px;
     if(state.activityHTML!==html||!list.firstChild){
         const top=list.scrollTop;
@@ -634,8 +691,9 @@ function drawHistory(move=false){
 
 function setupMonitor(){
     resetMonitor();
-    $("graphMode").onclick=()=>{state.graph=true;drawHistory();};
-    $("timeMode").onclick=()=>{state.graph=false;drawHistory();};
+    $("treeMode").onclick=()=>{state.activity="tree";drawHistory();};
+    $("graphMode").onclick=()=>{state.activity="graph";drawHistory();};
+    $("timeMode").onclick=()=>{state.activity="time";drawHistory();};
     $("checkpoint").onclick=runDetails;
     new ResizeObserver(drawEdges).observe($("activityList"));
     $("views").onclick=handle(e=>{

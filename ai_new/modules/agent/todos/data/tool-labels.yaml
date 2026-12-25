@@ -45,7 +45,8 @@ tools:
     - - What should I consider before taking this action?
     - - List known patterns for planning, troubleshooting and reviewing work
     - - Methods
-      - Store and reuse procedures for future tasks, maintain checklists of actions and reasoning steps
+      - Store and reuse procedures for future tasks, maintain checklists of actions
+        and reasoning steps
     - - Browse saved ways of doing a task · Inspect a practice pattern by ID and revision
     ticket: T-20261216-0088
   context:
@@ -62,7 +63,8 @@ tools:
       - Inspect context size, page saved inputs or examine another search rank
     - - List saved tool observations and input source IDs for later reading
     - - How much space remains in the context window
-    - - Check the running model and token budget · Inspect further candidates from an earlier search
+    - - Check the running model and token budget · Inspect further candidates from
+        an earlier search
     author: teacher
     ticket: null
     signature: a3dd75ce75714f18c41d39fcdf48231cbf789d5a6b15a1a0613469527bead7e7
@@ -100,7 +102,8 @@ tools:
     - - Tickets
       - Close the whole work ticket permanently with a verdict
     - - Terminate the whole work order
-    - - Mark the ticket finished after acceptance · End this entire ticket with a final verdict
+    - - Mark the ticket finished after acceptance · End this entire ticket with a
+        final verdict
     author: teacher
     ticket: null
     signature: de3529cf18ab2c9844105a686830707e70bbd458b27d952236933602054d6836
@@ -118,7 +121,8 @@ tools:
       - Append a note to the work ticket history
     - - Add an update to this ticket history
     - - Record a note on the current job without closing it
-    - - Leave a progress comment on the work order · Append a message to the ticket log
+    - - Leave a progress comment on the work order · Append a message to the ticket
+        log
     author: teacher
     ticket: null
     signature: f04fcd335c6ac2eefbef93a7c68b9f24da4ba16acedb46d33e05ef53e8175f6e
@@ -167,7 +171,8 @@ tools:
     - - Create a downloadable file with the supplied text or lines
     - - Copy a finished file from the workspace to Ticket Files for the user
     - - Save the content as a file and deliver the attachment
-    - - Save a copy of text or data as a downloadable ticket attachment with the requested name
+    - - Save a copy of text or data as a downloadable ticket attachment with the requested
+        name
     - - Write the exact contents to a text file for download
     - - Attach a finished report, slide deck, archive, or image to a ticket reply
     - - Create a new file for the recipient using the given content and filename
@@ -185,7 +190,7 @@ tools:
     ticket: null
     author: teacher
   memory:
-    signature: 7c2e6ffb4af77f19ab6500dbbbc1eb9624d1a170fba156070c31dc65ddd93016
+    signature: aeec4781ecf6527eb73ef1f8eb1c7515d01143c4c361812009fc87427b02d13f
     labels: []
     path: []
     paths:
@@ -210,7 +215,7 @@ tools:
     ticket: null
     author: teacher
   todo:
-    signature: a27c9942f20e37b23c73f04cfb1451268be01308408c922083ef903ffd067dd7
+    signature: b1ca78319c25a6a143c2abccab65181aa15909eaae102a4adfa67b7edc991211
     labels: []
     path: []
     paths:

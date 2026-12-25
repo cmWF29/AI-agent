@@ -57,7 +57,13 @@ def restore(ctx, payload):
     turn = {k: recorded[k] for k in keys if k in recorded}
     turn.update(status="doing", messages=[], tool_calls=[], timings_ms=dict(tools=0))
     wires = _replay.wires(ctx, recorded, head["id"], [])
-    request = _compare._request(ctx, dict(wire=wires, exchange=payload["exchange"], edits=[]))
+    archived = None
+    if recorded.get("input_ref"):
+        try:
+            archived = ctx.codec.loads(_context.resolve(ctx, recorded["input_ref"]))
+        except (KeyError, ValueError, TypeError):
+            archived = None
+    request = _compare._request(ctx, dict(wire=wires, exchange=payload["exchange"], edits=[], recorded=archived))
     return revision, rec, turn, request
 
 
@@ -241,6 +247,31 @@ def observation_time(rec, saved):
     return next(iter(stamps), None)
 
 
+_GRAMMAR_KEYS = frozenset((
+    "type", "properties", "required", "items", "additionalProperties", "anyOf", "oneOf",
+    "allOf", "enum", "const", "minProperties", "maxProperties", "minItems", "maxItems",
+    "minLength", "maxLength", "pattern", "minimum", "maximum", "exclusiveMinimum",
+    "exclusiveMaximum", "format",
+))
+
+
+def _grammar(schema):
+    if not isinstance(schema, dict):
+        return schema
+    result = {}
+    for key, value in schema.items():
+        if key not in _GRAMMAR_KEYS:
+            continue
+        if key == "properties":
+            value = {name: _grammar(field) for name, field in value.items()}
+        elif key == "items":
+            value = _grammar(value)
+        elif key in ("anyOf", "oneOf", "allOf"):
+            value = [_grammar(branch) for branch in value]
+        result[key] = value
+    return result
+
+
 def restored_read(ctx, saved, request, model):
     calls = saved["calls"]
     if (saved["state"] != "ready" or not saved.get("rebuilt") or saved.get("text")
@@ -265,17 +296,37 @@ def restored_read(ctx, saved, request, model):
     if recorded != messages:
         position = next((i for i, pair in enumerate(zip(recorded, messages), 1) if pair[0] != pair[1]), None)
         raise ValueError(f"The checkpoint input changed at message {position or 'count'}. No operation ran.")
+
     def definition(tool):
         fn = tool if "input_schema" in tool else tool["function"]
         schema = fn["input_schema"] if "input_schema" in fn else fn.get("parameters") or {"type": "object"}
         # Other descriptions can name the previous private workspace.
         return fn["name"], schema, fn.get("description") if fn["name"] == "checklist" else None
 
-    if list(map(definition, original["tools"])) != list(map(definition, request["tools"])):
-        raise ValueError("The offered tools or their schemas have changed.")
+    def offered_tools(payload):
+        if payload.get("tools"):
+            return payload["tools"]
+        fmt = payload.get("response_format")
+        schema = fmt["json_schema"]["schema"] if fmt else payload.get("format")
+        if not schema:
+            return None
+        try:
+            return _schema.correction_tools(schema)
+        except (KeyError, TypeError, ValueError):
+            return None
+
+    original_tools, current_tools = offered_tools(original), offered_tools(request)
+    if original_tools is not None and current_tools is not None:
+        if list(map(definition, original_tools)) != list(map(definition, current_tools)):
+            raise ValueError("The offered tools or their schemas have changed.")
+    elif original.get("format") and request.get("response_format"):
+        grammar = _grammar(request["response_format"]["json_schema"]["schema"])
+        if original["format"] != grammar:
+            raise ValueError("The offered tools or their schemas have changed.")
+    else:
+        raise ValueError("This recording has no comparable decision contract.")
     read = dict(type="function", id=call["id"], function=dict(name="checklist", arguments=fn["arguments"]))
     return dict(content="", tool_calls=[read], finish="tool_calls", usage=saved.get("usage"))
-
 
 class Branch:
     def __init__(self, ctx, payload):

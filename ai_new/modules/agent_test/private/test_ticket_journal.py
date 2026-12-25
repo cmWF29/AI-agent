@@ -96,11 +96,13 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
         if route == "llm.input_size":
             if not self.exact:
                 return dict(ok=True, exact=False)
-            overhead = self.schema_tokens if p.get("tools") else 0
+            overhead = self.schema_tokens if (p.get("tools") or p.get("response_format")) else 0
             return dict(ok=True, exact=True, capacity=self.limit, input_tokens=overhead + len(json.dumps(p["messages"])) // 3)
         self.assertEqual(route, "llm.chat")
         self.prompts.append("".join(m["content"] or "" for m in p["messages"][1:]))
         step = next(self.answers)
+        if p.get("response_format") and isinstance(step, str):
+            step = json.dumps(dict(reply=step))
         reply = step if isinstance(step, dict) and "finish" in step else native_reply(step)
         return dict(reply, wire=dict(request=self.prompts[-1], response=json.dumps(reply)))
 
@@ -358,7 +360,7 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
             for number, prompt in enumerate(self.prompts, 1):
                 wire = json.loads(self.files[f"wire/offline/practice-{number}.jsonl"])["wire"]
                 self.assertEqual(wire["request"], prompt)
-            self.assertEqual(json.loads(wire["response"]), native_reply(self.done("final")))
+            self.assertEqual(json.loads(wire["response"]), native_reply(json.dumps(dict(reply="final"))))
             from ai_new.modules.agent.todos.private import _replay
             ticket = dict(id="T", pm="offline", project="P")
             with (patch.object(_replay, "_record", side_effect=[ticket, dict(saved)]),

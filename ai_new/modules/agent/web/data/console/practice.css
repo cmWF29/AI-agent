@@ -475,6 +475,24 @@ main>header{padding:4px 9px;gap:4px;height:57px}
 #activityToolbar button{padding:6px 10px;border-radius:7px;font-size:13px;color:var(--sub);min-height:34px}
 #activityToolbar button[aria-pressed=true]{background:white;box-shadow:0 1px 3px #20212124;color:inherit;font-weight:600}
 #activityToolbar #checkpoint{color:var(--green)}
+#activityList:not(.graph) .step{padding-left:calc(8px + var(--depth,0) * 13px)}
+#activityList.tree{padding:2px 0}
+#activityList .todoNode{padding:10px calc(10px + var(--todo-depth,0) * 2px) 10px calc(10px + var(--todo-depth,0) * 6px);border-bottom:1px solid #edf0f3}
+#activityList .todoHead{display:flex;align-items:center;gap:8px;min-width:0;font-size:13px}
+#activityList .todoHead b{flex:1;min-width:0;font-weight:600;color:#333;overflow-wrap:anywhere;line-height:1.4}
+#activityList .todoHead small{flex:none;color:var(--sub);font-size:11px;text-align:right}
+.todoRole{flex:none;font-size:11px;line-height:1.5;padding:2px 6px;border-radius:5px;background:var(--wash);color:var(--sub)}
+.todoRole[data-role=root]{background:#e8f5f0;color:#166f52}
+.todoRole[data-role=child]{background:#eef2ff;color:#4656a8}
+.todoRole[data-role=step]{background:#fff4e5;color:#99601a}
+#activityList .todoRounds{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px}
+#activityList .todoRound{display:inline-flex;gap:3px;align-items:center;padding:3px 7px;min-height:28px;border:1px solid var(--line);border-radius:7px;background:#fff;font-size:11px;color:var(--sub)}
+#activityList .todoRound span{max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#activityList .todoRound.selected{background:#e8f5f0;border-color:#b8dfd1;color:#166f52}
+#activityList .todoRound.bad{color:var(--red);border-color:#eccaca}
+#activityList .todoChildren{margin:8px 0 0 6px;padding-left:10px;border-left:2px solid #e1e8ec}
+#activityList .todoChildren>.todoNode{border-bottom:0;margin:0 0 6px;padding:8px 8px 8px calc(8px + var(--todo-depth,0) * 2px);background:#fafcfd;border-radius:8px}
+#activityList .todoChildren>.todoNode:last-child{margin-bottom:0}
 #activityList.graph{position:relative}
 #activityList .vertex{padding:0 0 8px 44px;border-bottom:1px solid var(--line)}
 #activityList .vertex .step{border:0;min-height:38px;padding-inline:4px}
@@ -485,7 +503,7 @@ main>header{padding:4px 9px;gap:4px;height:57px}
 .edges .edge{color:var(--sub);font-size:12px;gap:4px;padding:4px;min-height:28px}
 .edges .edge b{color:var(--green);font-weight:500}
 #activityList .connectors{width:46px;height:auto;display:block;position:absolute;top:0;left:0;fill:none;stroke:#16825d;stroke-width:1.4;pointer-events:none;opacity:.72}
-@media(max-width:{{dense_px}}px){#activityToolbar button{padding-inline:6px;font-size:12px}#activityList .vertex .step small{display:none}.edges .edge{min-height:34px}}
+@media(max-width:{{dense_px}}px){#activityToolbar button{padding-inline:6px;font-size:12px}#activityList .vertex .step small,#activityList .todoHead small{display:none}.edges .edge{min-height:34px}#activityList .todoHead{gap:5px}#activityList .todoRound span{max-width:96px}}
 #editor .runFacts .fact,#nodeReport .fact{padding-block:2px}
 #editor #nodeReport p{margin:4px 0}
 #preview{width:min(760px,94%)}

@@ -50,7 +50,7 @@ model_input:
     step: child
     reflection: reflection
   system: [base, rules, tools, notes, scores, state, guidance]
-  split_system_after: {pc: rules}
+  split_system_after: {}
   variable_schemas: [checklist, done, next_page, session_recall]
   # Tool definitions and the JSON decision grammar are mutually exclusive on the
 # provider wire. A schema-first or corrected decision may replay paired calls and

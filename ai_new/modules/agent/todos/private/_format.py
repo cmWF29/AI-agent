@@ -298,7 +298,8 @@ def correction(text, tools, turn):
     except graph.Gap:
         raise
     except (TypeError, ValueError, RecursionError) as exc:
-        raise graph.Gap(contract.text("repair", "invalid")) from exc
+        reason = envelope_error(text, tools, turn)
+        raise graph.Gap(reason or contract.text("repair", "invalid")) from exc
     if isinstance(value, dict) and set(value) == {"calls"} and isinstance(value["calls"], list):
         rows = value["calls"]
         if all(isinstance(row, dict) and set(row) == {"name", "arguments"} for row in rows):

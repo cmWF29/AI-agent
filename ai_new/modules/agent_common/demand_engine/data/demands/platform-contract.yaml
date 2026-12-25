@@ -80,6 +80,7 @@ settings:
     archive: 3
     prior_turns: 3
     memory: 10
+    memory_list: 20
     page_chars: 1000
     inline_chars: 160
     source_list: 20
@@ -123,6 +124,14 @@ settings:
     cas_retries: 8
     event_limit: 20
     id_chars: 64
+    remote_timeout_seconds: 120
+    remote_attempts: 2
+    remote_error_chars: 300
+    claim_ttl_floor_seconds: 20
+    lease_claim_factor: 2
+    renew_min_seconds: 2
+    renew_max_seconds: 6
+    renew_divisor: 3
   session:
     retry_after_seconds: 1
     guard_max_seconds: 86400

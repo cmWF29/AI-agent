@@ -339,8 +339,15 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
     selections = {}
     for choice in frame.get("action_requests", ()):
         selections.setdefault(choice["name"], []).append(choice["action"])
-    names = dict.fromkeys([*direct, *frame["available"], *restored, *requested, *selections,
-                           *registered, *suggested, *linked])
+    variable = contract.input_policy()["variable_schemas"]
+    base_names = dict.fromkeys([*direct, *frame["available"], *restored, *requested, *selections,
+                                *registered, *suggested, *linked])
+    disclosed = frame.get("disclosed_contracts") or {}
+    retained_tools = [name for name, signature in disclosed.items()
+                      if name not in base_names and name in eligible and name not in variable
+                      and name not in turn.get("deferred_actions", {})
+                      and signature == labels.signature(ctx, eligible[name])]
+    names = dict.fromkeys([*base_names, *retained_tools])
     if history.get("turns"):
         names["session_recall"] = None
     if "diagnostic" in frame:
@@ -359,9 +366,16 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
         turn["conversation_index"] = history
         scores = {r["turn"]: r["cosine"] for r in history["turns"]}
         compact_index = bool(scores) and retained
+        briefs = []
+        for row in history["turns"]:
+            words = " ".join(str(row.get("text", "")).split())
+            if len(words) > policy.recall.inline_chars:
+                words = words[:policy.recall.inline_chars - 1] + "…"
+            briefs.append(f"- Turn {row['turn']}: {words}")
         facts.update(indexed_history=bool(scores) and not compact_index, retained_history=compact_index,
                      unranked_history=not scores)
-        values.update(prior_turns=history["count"], turn_ids=str(list(scores)), turn_scores=str(list(scores.values())))
+        values.update(prior_turns=history["count"], turn_ids=str(list(scores)),
+                      turn_briefs="\n".join(briefs), dialogue_page=policy.recall.dialogue_page)
     caller = frame["caller"]
     required = [] if caller else remaining(rec)
     if receipts:
@@ -376,9 +390,9 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
     values.update(file_count=turn.get("file_count", 0))
     model_cfg = window.model_config(ctx, session)
     retry = bool(frame.get("diagnostic", {}).get("schema_retry")) and bool(model_cfg.get("schema_retry"))
-    schema_first = bool(model_cfg.get("schema_first"))
+    schema_first = bool(model_cfg.get("schema_first", True))
     facts.update(
-        scores=bool(suggestions or any("cosine" in m for m in turn.get("note_matches", []))),
+        scores=False,
         notes=bool(turn.get("note_matches")), note_error=bool(turn.get("note_error")),
         child=state["scope"] == "child", root=state["origin"] == "root",
         followup=state["scope"] == "followup", interrupt=state["scope"] == "interrupt",
@@ -454,9 +468,6 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
             turn["retry_after_repetition"] = diagnostic["repeated_suffix"]
         elif diagnostic.get("truncated") or contract.text("diagnostics", "length") in diagnostic.get("text", ""):
             focus["retry_output"] = diagnostic.get("output_tokens", 0)
-    scores = recall.tool_scores(trace.get("ranking", [])[:policy.recall.tools]) if suggestions else ""
-    if scores:
-        focus["tool_scores"] = scores + " " + contract.text("recall", "matched_input")
     messages = await window.fit(ctx, session, focus, turn, "", top, note, render=render)
     if any(m.get("source") == "reflection" for m in matches or ()):
         frame["reflection_practice"] = number
@@ -464,7 +475,12 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
               "Requested" if item["name"] in requested else
               "Suggested" if item["name"] in suggested else
               "Note " + ", ".join(linked[item["name"]]) if item["name"] in linked else
-              "Receipt " + registered[item["name"]] if item["name"] in registered else "Available") for item in top}
+              "Receipt " + registered[item["name"]] if item["name"] in registered else
+              "Retained in frame" if item["name"] in retained_tools else "Available") for item in top}
+    contracts = frame.setdefault("disclosed_contracts", {})
+    for item in top:
+        if origin[item["name"]].startswith("Note "):
+            contracts[item["name"]] = labels.signature(ctx, item)
     turn.update(request=number, offered=list(origin), tool_sources=origin, operation_names=list(origin),
                 deferred_tools=[name for name in eligible if name not in origin])
     turn["command_revisions"] = {op["name"]: op["binding"]["revision"] for op in top
@@ -773,7 +789,6 @@ def interpret(ctx, rec, turn, result, tools, session=None):
         frame.pop("diagnostic", None)
         frame.pop("action_requests", None)
         frame["available"] = {}
-        frame.pop("registrations", None)
         if items and not done:
             frame.setdefault("submissions", []).append(dict(
                 number=number, ids=[str(call.get("id") or "") for call in calls],
@@ -957,8 +972,16 @@ def new_turn(rec, frame):
     kind = "child" if frame["path"] else "user"
     if frame.get("previous"):
         kind = "retry" if "diagnostic" in frame else "resume"
+    if not frame.get("todo_id"):
+        frame["todo_id"] = f"todo-{number}"
+        frame["todo_role"] = "root"
+        frame["todo_parent"] = None
+        frame["todo_index"] = 1
     turn = dict(id=f"practice/{number}", practice_id=number, status="doing", attempt=number,
-                tool="", tool_calls=[], messages=[], usage=None, input_kind=kind)
+                tool="", tool_calls=[], messages=[], usage=None, input_kind=kind,
+                todo=dict(id=frame["todo_id"], parent=frame.get("todo_parent"),
+                          role=frame.get("todo_role", "child" if frame["path"] else "root"),
+                          goal=frame.get("todo_goal"), index=frame.get("todo_index", 1)))
     if frame["caller"]:
         turn["caller"] = frame["caller"]
     turn["dependencies"] = frames.dependencies(frame)

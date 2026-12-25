@@ -724,7 +724,7 @@ def manual(spec, action=None):
 def tool_matches(ctx, query, matches, info):
     lines = [contract.text("recall", "discovered")]
     if info.get("method") == "Cosine similarity":
-        lines.append(contract.text("tool_matches", "ranking") + contract.section("system")["rules"]["scores"])
+        lines.append(contract.text("tool_matches", "ranking"))
     else:
         lines.append(contract.text("tool_matches", "exact"))
     ranked = {hit["candidate"]: hit for hit in info["matches"]}
@@ -739,9 +739,6 @@ def tool_matches(ctx, query, matches, info):
         route = matched_route(hit)
         lines.append(f"Rank {hit['rank']}{score} · {name}{route} — {description(tool)}".rstrip(" —"))
         lines.extend(call_guide(tool))
-    scores = tool_scores(ranked[t["name"]] for t in matches if t["name"] in ranked)
-    if scores:
-        lines.extend([contract.text("tool_matches", "scores"), scores])
     if info.get("label_error"):
         lines.append(info["label_error"])
     if info.get("next"):
@@ -1035,6 +1032,41 @@ async def search_memory(ctx, rec, args, view, trace):
         trace["vector_error"] = str(exc) or type(exc).__name__
 
 
+async def browse_memory(ctx, rec, args, view, trace):
+    """List latest whole practices without asking the embedding index for a query."""
+    docs = memory_documents(ctx, rec, rec.get("practices") or [], view, args)
+    grouped = {}
+    for key, doc in docs.items():
+        origin = doc["origin"]
+        grouped.setdefault(origin["number"], []).append((key, doc))
+    numbers = sorted(grouped)
+    selected, count = [], 0
+    for number in reversed(numbers):
+        rows = grouped[number]
+        rows.sort(key=lambda item: 0 if item[1]["origin"]["view"] == "input" else 1)
+        if selected and count + len(rows) > policy.recall.memory_list:
+            break
+        selected.insert(0, number)
+        count += len(rows)
+        if count >= policy.recall.memory_list:
+            break
+    chosen = [item for number in selected for item in grouped[number]]
+    ranking = []
+    for rank, (key, doc) in enumerate(chosen, 1):
+        origin = doc["origin"]
+        row = dict(candidate=key, rank=rank, number=origin["number"], view=origin["view"],
+                   part=origin.get("part", "digest"), offset=0, limit=len(doc["text"]),
+                   chars=len(doc["text"]), status=origin.get("status", "unknown"),
+                   operation=origin.get("operation", ""), origin=origin.get("origin", ""),
+                   text=doc["original"], exact=True)
+        row.update({k: origin[k] for k in ("source_practice", "observed_at") if k in origin})
+        ranking.append(row)
+    trace.update(collection="practices", method="Listing", population=len(docs), selected=selected,
+                 ranking=ranking)
+    if selected and numbers and selected[0] > numbers[0]:
+        trace["next_before"] = selected[0]
+
+
 def matching_lines(raw, term, start, limit):
     """Pack whole matching lines. A cursor inside a long line continues its unread suffix."""
     if not isinstance(term, str) or not term:
@@ -1213,7 +1245,7 @@ async def conversation_index(ctx, rec, turn, query):
             note["error"] = trace["vector_error"]
         else:
             for lead in prior_user_leads(ctx, rows, trace):
-                note["turns"].append(dict(turn=lead["turn"], cosine=lead["cosine"]))
+                note["turns"].append(dict(turn=lead["turn"], text=lead["user"], cosine=lead["cosine"]))
     except Exception as exc:
         note["error"] = str(exc) or type(exc).__name__
     return note
@@ -1247,7 +1279,10 @@ async def lookup(ctx, rec, args, session, invocation):
     extra = sorted(set(args) - {"query", "before", "tool"})
     if extra:
         raise graph.Gap(contract.text("lookup", "unknown_fields", fields=", ".join(extra)))
-    if not isinstance(args.get("query"), str) or not args["query"].strip():
+    query = args.get("query", "")
+    if query is None:
+        query = ""
+    if not isinstance(query, str):
         raise graph.Gap(contract.text("lookup", "query"))
     if "before" in args and (type(args["before"]) is not int or args["before"] < 1):
         raise graph.Gap(contract.text("lookup", "before"))
@@ -1255,20 +1290,27 @@ async def lookup(ctx, rec, args, session, invocation):
         raise graph.Gap(contract.text("lookup", "tool"))
     number = session["practice_id"]
     prior_practices(rec, decision_record(rec, number), args)
-    trace = dict(query=args["query"], collection="practices",
+    args["query"] = query
+    trace = dict(query=query, collection="practices", session=rec["id"],
                  filters=dict(view=view, **{k: args[k] for k in ("before", "tool", "exclude_assignment") if k in args}))
-    await search_memory(ctx, rec, args, view, trace)
+    if query.strip():
+        await search_memory(ctx, rec, args, view, trace)
+    else:
+        await browse_memory(ctx, rec, args, view, trace)
     info = labels.record_search(ctx, session, trace, session.get("search_id", session["practice_id"]), invocation)
     info["filters"] = trace["filters"]
-    if "meta" in rec and view != "output" and not trace.get("vector_error"):
+    if trace.get("next_before"):
+        info["next_before"] = trace["next_before"]
+        info["read"] = contract.text("lookup", "more", before=trace["next_before"])
+    if query.strip() and "meta" in rec and view != "output" and not trace.get("vector_error"):
         try:
             leads = prior_user_leads(ctx, dialogue.turns(rec), trace)
             if leads:
                 info["user_leads"] = leads
         except Exception as exc:
             info["related_error"] = str(exc) or type(exc).__name__
-    if not trace["population"] and not trace.get("vector_error"):
-        info["observation"] = contract.text("lookup", "no_match")
+    if not trace.get("population") and not trace.get("vector_error"):
+        info["observation"] = contract.text("lookup", "no_match" if query.strip() else "no_records")
     return info
 
 

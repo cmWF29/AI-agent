@@ -491,8 +491,18 @@ class LlmTest(unittest.TestCase):
         self.assertNotIn("tool_choice", body)
         self.assertNotIn("response_format", body)
         self.assertEqual(body["messages"], payload["messages"])
-        invalid = dict(payload, response_format=dict(json_schema=dict(schema=schema)))
-        self.assertFalse(asyncio.run(llm._prepare_call(ctx, invalid))["ok"])
+        both = dict(payload, response_format=dict(json_schema=dict(schema=schema)))
+        self.assertFalse(asyncio.run(llm._prepare_call(ctx, both))["ok"])
+        net.assert_called_once()
+        structured = dict(messages=[dict(role="user", content="Read.")],
+                          response_format=dict(json_schema=dict(schema=schema)))
+        prepared = asyncio.run(llm._prepare_call(ctx, structured))
+        self.assertTrue(prepared["ok"])
+        self.assertEqual(prepared["url"], _client.DEEPSEEK + "/v1/messages")
+        self.assertNotIn("tools", prepared["payload"])
+        self.assertNotIn("response_format", prepared["payload"])
+        self.assertNotIn("format", prepared["payload"])
+        self.assertGreater(prepared["payload"]["max_tokens"], 1)
         net.assert_called_once()
 
     def test_local_counter_includes_tool_schema_and_never_loads_a_remote_tokenizer(self):

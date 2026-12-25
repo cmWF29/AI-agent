@@ -31,12 +31,12 @@ what:
     Verify that the native definitions or JSON correction grammar expose exactly the
     recorded names in order. Use the pre-adapter source map for providers which split
     the system role from messages or merge consecutive tool results. Preserve raw wire data.
-    Begin every decision with the five functions of semantic praxis in any order.
-    Memory recovers contextual meanings. Todo plans and orchestrates practice.
-    Means includes an extensible toolset and behavioral and cognitive checklists.
-    Shell (exec) can explore beyond that toolset. Done expresses the outcome.
+    Begin every decision with the Hive architecture contract: the current Todo Input,
+    the offered tools, Memory/Archive/session_recall roles, child Todo isolation,
+    autonomy for ordinary investigation, and the Markdown reply contract. Do not add
+    persona, philosophical slogans, or a repeated feature manifesto.
     Identify the obligation to respond to the user only in the root frame.
-    Keep these meanings separate from the currently offered calls and their wire protocol.
+    Keep those contract meanings separate from the currently offered calls and their wire protocol.
     A child assignment requires goal, context, constraints and expected_output as nonblank strings. Explain each field in the native tool definition before the first call.
     The same field help explains how to express no
     additional limits before dispatch and after rejection. Preserve fields in order across
@@ -65,15 +65,15 @@ what:
     never the parent's query or memory. Its caller receives the returned reply and
     evidence under the originating Todo call.
     Never reconstruct a child's private sequence as the caller's own operations.
-    Expose available native functions directly on a native channel. A schema_first
-    profile offers the same operations through a strict JSON Schema decision on every
-    turn; ordinary text remains a literal reply. A bare operation envelope, including an isolated tool_call tag or an offered function with
+    Every profile uses the strict JSON Schema decision by default; provider adapters
+    may apply the grammar where supported. The offered operations are the same on
+    every turn; ordinary text remains a literal reply. A bare operation envelope, including an isolated tool_call tag or an offered function with
     named or positional arguments, needs a fresh decision. Recognize bare done calls even when
     deferred. Never execute a prose envelope. On correction, keep the rejected turn's eligible
     definitions and disclose all eligible tools explicitly named by a rejected batch.
     Report newly available definitions from the actual correction request. Do not infer
     a tool from prose, execute on discovery or bypass a policy restriction. Allow a literal reply.
-    Explain the schema on every schema-first turn and on retry. Todo only delegates.
+    Explain the JSON decision contract on every turn and on retry. Todo only delegates.
     Direct calls and sibling assignments execute serially in response order. Only an explicit child return
     with deliver=true also publishes the child's text. Tool calls take precedence over accompanying prose.
     Keep earlier practice in Memory and Archive. Never replay the accumulated frame on
@@ -213,7 +213,7 @@ what:
     the query; inputs and outputs of one practice keep separate ranks. Explicit Memory search
     returns up to three immediately. Keep all later ranks readable by search ID.
     Separate literal matches from similar prior user inputs drawn from the ticket Memory ranking.
-    Keep score, origin and source practice visible. No change to the saved ordering or paging of either search.
+    Keep origin and source practice visible; keep cosine scores in journal traces, not in model-visible text. No change to the saved ordering or paging of either search.
     Present selected automatic records in practice order, input before output. Keep the
     preparation time of the current practice visible. Stamp each record with
     its practice number and the time Hive prepared that input or received that output.

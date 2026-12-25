@@ -105,7 +105,7 @@ def _archive(ctx, turn, rec, *, input_only=False, pair=False):
         "guidance_omitted", "retrieval", "messages", "offered", "reused_contracts", "with_results",
         "note_error", "provider_error", "decision_mode", "repeated_suffix", "retry_after_repetition",
         "note_lookup", "memory_lookup", "tool_lookup", "operation_names", "inserted_note", "tool_sources", "matched_documents", "paged", "action",
-        "transitions", "copied_receipt", "destination", "closure_transitions", "observations", "inline_returns", "format_changes", "format_repairs", "dependencies"
+        "transitions", "copied_receipt", "destination", "closure_transitions", "observations", "inline_returns", "format_changes", "format_repairs", "dependencies", "todo"
     ) if k in turn}
     issues = []
     for key, dest in (("input_ref", "input"), ("exchange_ref", "exchange")):
@@ -160,7 +160,10 @@ def _archive(ctx, turn, rec, *, input_only=False, pair=False):
         detail = with_output(detail)
         if detail.get("inline_returns"):
             detail["inline_returns"] = [with_output(row) for row in detail["inline_returns"]]
-        detail["input"] = dict(messages=(detail.get("input") or {}).get("messages", []))
+        raw_input = detail.get("input") or {}
+        kept = {k: raw_input[k] for k in ("messages", "tools", "response_format") if k in raw_input}
+        kept["messages"] = raw_input.get("messages", [])
+        detail["input"] = kept
         for receipt in detail.get("observations", {}).values():
             if receipt.get("ref"):
                 try:
@@ -245,6 +248,7 @@ def replay(ctx, payload):
         depth = depths.get(caller, -1) + 1
         depths[n] = depth
         timeline.append(dict(number=n, kind=t["input_kind"], status=t["status"], depth=depth,
+                             todo=t.get("todo"),
                              started_at=ctx.clock.iso_value(t["started_at"]) if t.get("started_at") is not None else None,
                              responded_at=ctx.clock.iso_value(t["responded_at"]) if t.get("responded_at") is not None else None,
                              dependencies=t.get("dependencies"), previous=t.get("previous_in_frame"), executed=t.get("executed"), usage=t.get("usage"), timings_ms=t.get("timings_ms"),

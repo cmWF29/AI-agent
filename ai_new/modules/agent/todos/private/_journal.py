@@ -290,7 +290,7 @@ class Session(dict):
         for number, turn in turns.pending.items():
             changes.append(("practice", number, turn))
             brief = {k: turn[k] for k in ("practice_id", "input_kind", "status", "tool", "caller", "operation", "dependencies", "inference",
-                                        "started_at", "responded_at")
+                                        "started_at", "responded_at", "todo")
                      if k in turn}
             brief["returned"] = (turn.get("dispatch") or {}).get("returned")
             brief.update(executed=turn.get("executed"), usage=turn.get("usage"), timings_ms=turn.get("timings_ms"),

@@ -163,7 +163,9 @@ def checklist_batch(parent, item, snapshot, session, started):
     frame.update(owner=owner, batch=batch, returns=[], checklist_run=dict(
         checklist_id=method, revision=version, step_ids=labels, started=started,
         context_reader="context" in session["catalog"],
-        guidance=session["catalog"]["checklist"]["returns"]["run"]))
+        guidance=session["catalog"]["checklist"]["returns"]["run"]),
+        todo_id=parent.get("todo_id", f"todo-{owner}") + "/run-" + str(len(parent["results"])),
+        todo_parent=parent.get("todo_id", f"todo-{owner}"), todo_role="run", todo_goal=method)
     transition(frame, "continue_batch", practice=owner, count=len(batch))
     return frame
 
@@ -302,6 +304,14 @@ def child(frame):
     recipient = create(args, frame["owner"], path, frame)
     if "checklist_run" in frame:
         recipient["step_method"] = frame["checklist_run"]["checklist_id"]
+        recipient.update(todo_id=frame.get("todo_id", f"todo-{frame['owner']}") + "/step-" + str(index + 1),
+                         todo_parent=frame.get("todo_parent"), todo_role="step",
+                         todo_goal=frame["checklist_run"]["step_ids"][index], todo_index=index + 1)
+    else:
+        parent_id = frame.get("todo_id", f"todo-{frame['owner']}")
+        goal = args["input"].get("goal") if isinstance(args.get("input"), dict) else None
+        recipient.update(todo_id=parent_id + "/" + str(index + 1), todo_parent=parent_id,
+                         todo_role="child", todo_goal=goal, todo_index=index + 1)
     recipient["received"] = [dict(frame["returns"][k-1], slot=k-1) for k in args.get("receive", [])]
     return recipient
 

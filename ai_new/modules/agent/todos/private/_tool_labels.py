@@ -137,14 +137,18 @@ def record_search(ctx, session, trace, number, invocation):
     session["sources"][key] = window.archive(ctx, window.call(ctx, "codec.json_encode", value=trace)["text"])
     session["search_source"] = key
     ranking = trace["ranking"]
-    shown = ranking if trace["collection"] == "routes" else ranking[:policy.recall.checklists if trace["collection"] == "checklists" else policy.recall.tools]
+    if trace["collection"] == "practices":
+        shown = ranking if trace.get("method") == "Listing" else ranking[:policy.recall.tools]
+    else:
+        shown = ranking if trace["collection"] == "routes" else ranking[:policy.recall.checklists if trace["collection"] == "checklists" else policy.recall.tools]
     info = dict(search=number, collection=trace["collection"], population=trace["population"],
                 method=trace["method"], ranked=len(ranking), more_ranked=len(ranking) > len(shown),
                 matches=ranked_entries(shown))
     if trace["collection"] == "practices":
         info["matches"] = [window.candidate(ctx, hit, trace) for hit in shown]
     if shown and trace["collection"] in ("practices", "checklists", "tools"):
-        info["guidance"] = window.search_guidance(trace["collection"], trace["method"])
+        info["guidance"] = (contract.text("search_guidance", "listing") if trace.get("method") == "Listing"
+                            else window.search_guidance(trace["collection"], trace["method"]))
     elif not shown:
         key_name = "empty_" + trace["collection"]
         if key_name not in contract.section("search_guidance"):

@@ -158,8 +158,7 @@ def present(text, parts):
                                       turns=encode([r["turn"] for r in rows]), next=encode(page["next_start"]))
         summary = value[:part["prefix"]] + selection
         if page.get("user_leads"):
-            scores = {r["turn"]: r["cosine"] for r in page["user_leads"]}
-            summary += "\n" + contract.text("conversation", "related", scores=encode(scores))
+            summary += "\n" + contract.text("conversation", "related")
             for r in page["user_leads"]:
                 name = "partial_record" if r["partial"] else "user_record"
                 if r.get("same_as_current"):

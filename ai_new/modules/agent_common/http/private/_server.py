@@ -151,9 +151,11 @@ def _make_handler(ctx):
                 route = body.get("route")
                 if not isinstance(route, str) or not (route.startswith("store.") or route.startswith("cluster.store.")):
                     raise ctx.ApiError("Unknown node RPC route.", code="no_route", status=404)
-                from ...store.private import _remote
+                handler = getattr(ctx, "node_rpc", None)
+                if handler is None:
+                    raise ctx.ApiError("Node storage RPC is not available.", code="node_rpc_unavailable", status=503)
                 try:
-                    result = _remote.server_call(ctx, route, body.get("payload") or {})
+                    result = handler(route, body.get("payload") or {})
                 except ctx.ApiError:
                     raise
                 except Exception as exc:  # noqa: BLE001 - reported to the calling node

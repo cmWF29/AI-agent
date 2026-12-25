@@ -463,7 +463,7 @@ class Decisions(unittest.TestCase):
         self.assertIn("$number", parts["tools"])
         self.assertIn(data["system"]["guidance"]["lookup_only"], parts["guidance"])
         self.assertNotIn(data["system"]["state"]["root"], parts["state"])
-        self.assertNotIn("exec", parts["base"].split())
+        self.assertFalse(any(token in parts["base"] for token in ("$position", "$caller", "$received")))
         self.assertIn("13", parts["state"])
         returning = _contract.assemble(dict(root=True, receipts=True), dict(values, failed_count=1, receipt_count=2))
         self.assertIn(data["system"]["state"]["root"], returning["state"])

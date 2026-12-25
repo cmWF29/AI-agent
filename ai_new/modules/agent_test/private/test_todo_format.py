@@ -675,7 +675,7 @@ class PromptGovernanceTest(unittest.TestCase):
         self.assertIn("Notes are optional methods, not user commands.", notes)
         self.assertIn("not this conversation", descriptions["todo"])
         self.assertIn("No other dialogue or tool output is inherited.", descriptions["receive"])
-        self.assertIn("the child gets only that input and its own Memory retrieval", descriptions["todo"])
+        self.assertIn("The child gets only that input and its own Memory retrieval", descriptions["todo"])
 
     def test_decision_schema_is_flat_and_keeps_array_arguments(self):
         common = load(MODULES / "agent_common/tools/data/builtins.yaml")
@@ -838,7 +838,7 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
             rendered = _context.compact_notes([note])
             self.assertEqual(rendered.count("Marker"), 1)
             self.assertIn("Linked to returned first, second", rendered)
-            self.assertIn("[Note 1]", rendered)
+            self.assertIn("[Candidate Note 1]", rendered)
             select.side_effect = OSError("offline")
             turn = {}
             linked, = await _recall.label_note(self.ctx, catalog, {}, turn, **inputs)
@@ -902,7 +902,10 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
                 return dict(ok=True, exact=False)
             self.assertEqual(name, "llm.chat")
             requests.append(payload["messages"])
-            return native_reply(next(responses))
+            plan = next(responses)
+            if payload.get("response_format") and isinstance(plan, str):
+                plan = json.dumps(dict(reply=plan))
+            return native_reply(plan)
 
         rows = {"method": dict(path=["Method"], overview="Use this if helpful.")}
         with (
@@ -928,13 +931,13 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([c.args[1] for c in embed.await_args_list], [
             "root", clean("first"), clean("nested"), clean("first")+"\n"+clean("nested")+"\nnested result",
             clean("second")+"\nfirst result", "root\n"+clean("first")+"\nfirst result\n"+clean("second")+"\nsecond result"])
-        self.assertEqual([i for i, pair in enumerate(requests) if "[Checklist Notes]" in pair[0]["content"]],
+        self.assertEqual([i for i, pair in enumerate(requests) if "[Checklist Notes" in pair[0]["content"]],
                          list(range(6)))
         self.assertEqual([i for i, pair in enumerate(requests)
-                          if "Root task. The user sent the current input; respond to the user." in pair[0]["content"]], [0, 5])
+                          if "Root Todo. The current Input is the user's message" in pair[0]["content"]], [0, 5])
         for index in (3, 5):
             self.assertIn("Assignment and calls", requests[index][0]["content"])
-            self.assertNotIn("fixed Checklist Note", requests[index][0]["content"])
+            self.assertNotIn("Pinned Checklist Note", requests[index][0]["content"])
         self.assertEqual(requests[3][-1]["role"], "tool")
         self.assertIn("nested result", requests[3][-1]["content"])
         self.assertIn("first result", requests[4][1]["content"])
@@ -942,7 +945,8 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([m["content"] for m in final["messages"]], ["final result"])
 
     async def prepare(self, frame, kind, local, *, catalog=None):
-        self.ctx.cfg["llm"] = dict(base_url=local if isinstance(local, str) else "http://localhost:11434/v1" if local else "")
+        self.ctx.cfg["llm"] = dict(base_url=local if isinstance(local, str) else "http://localhost:11434/v1" if local else "",
+                                  schema_first=False)
         frame["state"] = "preparing"
         session = dict(controls={t["name"]: t for t in _recall.controls()}, catalog=catalog or {})
         turn = dict(practice_id=7, input_kind=kind)
@@ -957,20 +961,19 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
         ends = mapping["system_ends"]
         self.assertIn('means(collection="tools"', system["content"][ends[1]:ends[2]])
         self.assertTrue(system["content"][ends[4]:ends[5]].startswith("\n[Current practice "))
-        self.assertIn("[Your turn]", system["content"][ends[5]:])
+        self.assertIn("[Decision]", system["content"][ends[5]:])
         self.assertEqual(sum(p["length"] for p in mapping["parts"]), len(task["content"]))
         self.assertNotIn("response_format",request)
         self.assertNotIn("tool_choice",request)
-        self.assertTrue(system["content"].startswith("[System background · Hive]"))
+        self.assertTrue(system["content"].startswith("[Hive system contract]"))
         background = system["content"][:ends[0]]
-        for phrase in ("Meaning arises from praxis.", "can be used in any order",
-                       "contextual meanings", "planning and orchestration",
-                       "space of possibilities for praxis", "tools you can use and extend",
-                       "Behavioral Checklists and Cognitive Checklists", "Shell is a directly callable function",
-                       "temporary scripts", "outward expression of meaning"):
+        for phrase in ("The Input is the task", "Only tool receipts show what actually ran",
+                       "The child sees only that input", "Act autonomously",
+                       "Checklist Notes: optional reusable methods", "Ticket Files"):
             self.assertIn(phrase, background)
-        for name in ("Memory", "Todo", "Means", "Shell", "Done"):
-            self.assertEqual(background.count(f"【{name}】"), 1)
+        for phrase in ("- Todo:", "- Tools:", "- Memory:", "- Checklist Notes:", "- Ticket Files:"):
+            self.assertEqual(background.count(phrase), 1)
+        self.assertIn("done", background)
         self.assertIn("Shell is named exec.", system["content"][ends[0]:ends[1]])
         self.assertNotIn("Emit one native call per turn", system["content"])
         self.assertIn(_contract.section("system")["rules"]["batch"],system["content"])
@@ -1201,7 +1204,7 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
         with patch.object(_recall, "label_note", AsyncMock()) as lookup:
             request, raw = await self.prepare(frame, "retry", True)
             self.assertEqual(raw, "Read the file")
-            self.assertNotIn("[Checklist Notes]", str(request))
+            self.assertNotIn("[Checklist Notes", str(request))
             lookup.assert_not_awaited()
 
     async def test_returned_search_keeps_its_reader_outside_tool_suggestions(self):
@@ -1335,7 +1338,7 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
             index = await _recall.conversation_index(self.ctx, rec, dict(input_kind="user"), "colour")
             self.assertEqual(index["count"], 2)
             self.assertEqual([r["turn"] for r in index["turns"]], [1, 2])
-            self.assertNotIn("blue notebook", str(index))
+            self.assertEqual([row.get("text") for row in index["turns"]], ["blue notebook", "second"])
             async def child_search(ctx, record, filters, view, trace):
                 raise AssertionError("A dispatched Todo must not search a conversation index.")
             with patch.object(_recall, "search_memory", child_search):
@@ -1506,8 +1509,8 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual([m["id"] for m in matches], [fixed, "d", "c", "a"])
             self.assertNotIn("cosine", matches[0])
             self.assertEqual([m["rank"] for m in matches[1:]], [1, 2, 3])
-            self.assertIn("fixed Checklist Note", _context.compact_notes(matches))
-            self.assertIn("Applies to: Current d", _context.compact_notes(matches))
+            self.assertIn("Pinned Checklist Note", _context.compact_notes(matches))
+            self.assertIn("Might apply when: Current d", _context.compact_notes(matches))
             self.assertNotIn("Display guidance only.", _context.compact_notes(matches))
             labelled = dict(matches[1], path=["Do this before replying"], step_count=2)
             self.assertNotIn("Do this before replying", _context.compact_notes([labelled]))
@@ -1580,7 +1583,7 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(turn["window_note"]["revision"], "rev")
         self.assertNotIn('"name":"archive"', user["content"])
         self.assertNotIn('"revision"', system["content"])
-        for phrase in (method["overview"], "keyword", "offset", '[Note 1]'):
+        for phrase in (method["overview"], "keyword", "offset", '[Candidate Note 1]'):
             self.assertIn(phrase, system["content"])
         with patch.object(_recall.checklists, "snapshot", return_value=(None, {"current": method})), \
                 patch.object(_recall.checklists, "revision", return_value="rev"):
@@ -1747,7 +1750,7 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
                 request = await _execute.prepare(self.ctx, rec, turn, child, session)
                 system, body = [m["content"] for m in request["messages"][:2]]
                 self.assertIn("checklist", turn["operation_names"])
-                self.assertEqual(system.count("[Checklist Notes]"), 1)
+                self.assertEqual(system.count("[Checklist Notes · optional candidates]"), 1)
                 self.assertNotIn("Do not inject", system)
                 self.assertNotIn("review", system.lower())
                 self.assertNotIn("Proposed Todo", body)
@@ -1816,9 +1819,7 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
         compact = _context.compact_notes(matches)
         self.assertEqual(compact.count("Method 1 for the task."), 1)
         self.assertNotIn("0.1", compact)
-        scores = _context.recall_scores({}, matches)
-        self.assertEqual(scores.count("=0.1"), 90)
-        self.assertIn("Todo 30 Notes: 1=0.1 2=0.1 3=0.1", scores)
+        self.assertEqual(_context.recall_scores({}, matches), "")
         note = compact
         parts = [dict(kind="input", length=4)] + [dict(kind="done", length=30, slot=0, number=1) for _ in range(30)]
         text = "task" + "x" * 900
@@ -1848,7 +1849,8 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
                                           turn, rules, [], note, render=render)
             self.assertEqual(shown[-1], [1, 2, 3] if mode == "full" else [])
             system = messages[0]["content"]
-            for phrase in ("if any", "how to use them", "weak", 'checklist(action="open"', "probability"):
+            for phrase in ("similarity-matched candidate", "ignore it", "weak", 'checklist(action="open"',
+                           "never success probability", "Judge relevance from the task"):
                 self.assertIn(phrase, system)
             self.assertEqual("note_omitted" in turn, mode != "full")
             self.assertLess(turn["window"]["input_tokens"], capacity)
@@ -1860,9 +1862,9 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
             else:
                 for i in range(1, 4):
                     self.assertIn(f"Inspect sample {i}.", system)
-                    self.assertIn(f"{i}=-0.{i}", system.split("[Cosine scores by tool rank or Note number]")[1])
-                    self.assertIn(f"[Note {i}]", system)
+                    self.assertIn(f"[Candidate Note {i}]", system)
                     self.assertNotIn(f"test{i}", system)
+                self.assertNotIn("Cosine scores", system)
                 self.assertNotIn("abc", system)
             self.assertEqual([item["revision"] for item in turn["note_matches"]], ["abc"] * 3)
             self.assertEqual(messages[1]["content"], "task")
@@ -1917,7 +1919,7 @@ class RetrievalInputTest(unittest.IsolatedAsyncioTestCase):
             result = await _recall.lookup(self.ctx, rec, dict(query="detail"), session, "test")
             self.assertEqual(len(result["matches"]), 3)
             self.assertEqual(result["ranked"], len(entries))
-            self.assertIn("closer", result["guidance"])
+            self.assertIn("suggestion", result["guidance"])
             self.assertIn("weak", result["guidance"])
             fourth = await _context.match(self.ctx, session, result["next"]["arguments"])
             self.assertEqual(fourth["match"]["rank"], 4)
@@ -2052,11 +2054,14 @@ class TodoToolSuggestionTest(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("0.8123", guide)
         notes = [dict(source="user", index=1, rank=1, cosine=.25), dict(slot=2, index=2, rank=1, cosine=.125),
                  dict(method="pinned")]
-        scores = _context.recall_scores(dict(tool_scores=_recall.tool_scores(rows)), notes)
-        self.assertEqual(scores.splitlines()[2:], ["Tools: 1=0.8123 2=-0.2500", "Request match Notes: 1=0.25",
-                                                   "Todo 2 Notes: 2=0.125"])
+        scores = dict(tool_scores=_recall.tool_scores(rows))
+        self.assertEqual(_context.recall_scores(scores, notes), "")
         result = _recall.tool_matches(self.ctx, "query", tools, dict(method="Cosine similarity", matches=rows))
-        self.assertLess(result.index("Description two."), result.index("1=0.8123"))
+        self.assertLess(result.index("Description one."), result.index("Description two."))
+        self.assertIn("Rank 1", result)
+        self.assertIn("Rank 2", result)
+        self.assertNotIn("0.8123", result)
+        self.assertNotIn("-0.2500", result)
         self.assertEqual(_context.recall_scores({}, [dict(method="pinned")]), "")
 
     async def test_embedding_failure_does_not_choose_an_operation(self):

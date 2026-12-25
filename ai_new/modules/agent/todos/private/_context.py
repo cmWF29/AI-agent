@@ -633,14 +633,9 @@ def ranked_heading(match):
 
 
 def recall_scores(focus, matches):
-    groups = {}
-    for match in matches:
-        if "cosine" in match:
-            groups.setdefault(note_origin(match), []).append(f"{match['index']}={match['cosine']}")
-    lines = [focus["tool_scores"]] if focus.get("tool_scores") else []
-    lines.extend(contract.text("recall", "note_scores", origin=key, scores=" ".join(scores))
-                 for key, scores in groups.items())
-    return "\n" + contract.text("recall", "scores") + "\n" + "\n".join(lines) if lines else ""
+    # Similarity scores stay in journal traces for debugging; the model receives
+    # ordered candidates and decides relevance from their content.
+    return ""
 
 
 def linked_text(match):
@@ -750,9 +745,8 @@ def memory_quotes(focus, turn, messages, mapped):
                 time = contract.text("recall", "memory_elapsed", at=time, seconds=hit["elapsed_seconds"])
             lines.append(contract.text("recall", "memory_row", number=hit["number"],
                                        scope=hit.get("scope", contract.text("recall", "memory_unknown")),
-                                       origin=source, part=hit["part"], offset=hit["offset"],
-                                       status=hit["status"], time=time,
-                                       score=hit.get("cosine", "exact")))
+                                       origin=source, part=hit["part"], chars=hit.get("chars", len(hit["text"])),
+                                       status=hit["status"], time=time))
             body = hit["text"]
             quote = contract.template("recall", "memory_line")
             lines.extend(quote.substitute(line=line) for line in body.splitlines() or [""])

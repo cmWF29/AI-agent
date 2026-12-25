@@ -46,6 +46,7 @@ how:
   - call: todos.compare
     with:
       wire: {get: saved.detail.wire}
+      recorded: {get: saved.detail.input}
       exchange: {get: input.exchange}
       edits: {get: input.edits}
       target_profile: {get: input.target_profile}

@@ -39,12 +39,17 @@ class RpcError(RuntimeError):
     pass
 
 
+def _claim_ttl():
+    return max(policy.nodes.claim_ttl_floor_seconds,
+               float(policy.nodes.lease_ttl_seconds) * policy.nodes.lease_claim_factor)
+
+
 class Client:
     def __init__(self, ctx, url, token):
         self.ctx = ctx
         self.url = url.rstrip("/")
         self.token = token
-        self.timeout = 120
+        self.timeout = policy.nodes.remote_timeout_seconds
 
     def _connection(self):
         parsed = urllib.parse.urlsplit(self.url)
@@ -76,7 +81,7 @@ class Client:
         body = json.dumps({"route": route, "payload": payload}, ensure_ascii=False).encode("utf-8")
         parsed = urllib.parse.urlsplit(self.url)
         path = (parsed.path.rstrip("/") or "") + "/api/node/rpc"
-        for attempt in range(2):
+        for attempt in range(policy.nodes.remote_attempts):
             conn = self._connection()
             try:
                 conn.request("POST", path, body=body, headers={
@@ -93,7 +98,7 @@ class Client:
                 raise RpcError("Store RPC connection failed: %s" % exc) from exc
             out = self.ctx.codec.yaml_decode(raw.decode("utf-8"))
             if response.status != 200 or not out.get("ok"):
-                message = out.get("error") or raw.decode("utf-8", "replace")[:300]
+                message = out.get("error") or raw.decode("utf-8", "replace")[:policy.nodes.remote_error_chars]
                 if attempt == 0 and response.status >= 500:
                     self._drop()
                     continue
@@ -220,7 +225,9 @@ class RemoteClaim:
         return self.acquired
 
     def _renew(self):
-        while not self._stop.wait(max(2.0, min(6.0, self.storage.claim_ttl / 3.0))):
+        delay = max(policy.nodes.renew_min_seconds,
+                    min(policy.nodes.renew_max_seconds, self.storage.claim_ttl / policy.nodes.renew_divisor))
+        while not self._stop.wait(delay):
             try:
                 self.storage.rpc("cluster.store.claim.renew", {
                     "module": self.module, "key": self.key, "token": self.token})
@@ -245,7 +252,7 @@ class RemoteStorage:
         self.ctx = ctx
         self.client = client
         self.local = local_storage
-        self.claim_ttl = max(20.0, float(policy.nodes.lease_ttl_seconds) * 2.0)
+        self.claim_ttl = _claim_ttl()
 
     def rpc(self, route, payload):
         return self.client.call(route, payload)
@@ -455,12 +462,12 @@ def server_call(ctx, route, payload):
                     return {"acquired": row is None}
                 if row is not None and row["token"] != payload.get("token"):
                     return {"acquired": False}
-                ttl = max(20.0, float(policy.nodes.lease_ttl_seconds) * 2.0)
+                ttl = _claim_ttl()
                 _CLAIMS[key] = {"token": payload.get("token"), "expires": now + ttl}
                 return {"acquired": True}
             if op == "renew":
                 if row is not None and row["token"] == payload.get("token"):
-                    row["expires"] = now + max(20.0, float(policy.nodes.lease_ttl_seconds) * 2.0)
+                    row["expires"] = now + _claim_ttl()
                     return {"renewed": True}
                 return {"renewed": False}
             if op == "release":

@@ -140,6 +140,11 @@ structures:
     returns: TodoReturn[]?
     tools_ms: number?
     waiting: str?
+    todo_id: str?
+    todo_parent: str?
+    todo_role: str?
+    todo_goal: str?
+    todo_index: int?
   ConversationIndex:
     count: int
     turns: map[]
@@ -239,6 +244,7 @@ structures:
     caller: int?
     operation: str?
     returned: int?
+    todo: map?
   ForkReceipt:
     continued_from: str?
     repeat_of: str?
@@ -619,6 +625,8 @@ structures:
     file_count: int?
     prior_turns: int?
     turn_ids: str?
+    turn_briefs: str?
+    dialogue_page: int?
     turn_scores: str?
     number: int
     names: str

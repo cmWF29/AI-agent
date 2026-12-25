@@ -263,20 +263,30 @@ def messages_events(items):
     yield dict(choices=[dict(delta={}, finish_reason=mapped.get(finish, finish))], usage=usage)
 
 
+GRAMMAR_KEYS = {
+    "type", "properties", "required", "items", "additionalProperties", "anyOf", "oneOf",
+    "allOf", "enum", "const", "minProperties", "maxProperties", "minItems", "maxItems",
+    "minLength", "maxLength", "pattern", "minimum", "maximum", "exclusiveMinimum",
+    "exclusiveMaximum", "format",
+}
+
+
 def ollama_grammar(schema):
-    """Keep constraints and property names. The prompt already describes the operations."""
+    """Keep only grammar constraints. Prompts describe operations; internal metadata stays local."""
     if not isinstance(schema, dict):
         return schema
     result = {}
     for key, value in schema.items():
-        if key == "description":
+        if key not in GRAMMAR_KEYS:
             continue
         if key == "properties":
             value = {name: ollama_grammar(field) for name, field in value.items()}
         elif key == "items":
             value = ollama_grammar(value)
-        elif key == "anyOf":
-            value = [ollama_grammar(branch) for branch in value]
+        else:
+            for branch_key in ("anyOf", "oneOf", "allOf"):
+                if key == branch_key:
+                    value = [ollama_grammar(branch) for branch in value]
         result[key] = value
     return result
 
