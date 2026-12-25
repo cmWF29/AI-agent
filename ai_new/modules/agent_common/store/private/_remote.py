@@ -95,6 +95,7 @@ class Client:
             if response.status != 200 or not out.get("ok"):
                 message = out.get("error") or raw.decode("utf-8", "replace")[:300]
                 if attempt == 0 and response.status >= 500:
+                    self._drop()
                     continue
                 raise RpcError(str(message))
             value = out.get("value") if isinstance(out.get("value"), dict) else {}
@@ -304,8 +305,9 @@ class RemoteStorage:
         return self.rpc("cluster.store.remove_unowned_history", {"plan": plan})
 
     def unused_sources(self, removed, retained):
-        return self.rpc("cluster.store.unused_sources", {
+        rows = self.rpc("cluster.store.unused_sources", {
             "removed": list(removed), "retained": list(retained)})
+        return set(rows or [])
 
 
 def _local_route(name, ctx, payload):
@@ -335,13 +337,44 @@ def _local_route(name, ctx, payload):
     return fn(payload) if name == "store.id" else fn(ctx, payload)
 
 
+def _write_workspace_text(storage, ctx, payload):
+    """Write to this node's ticket workspace, then mirror the artifact to shared storage."""
+    from pathlib import Path
+    from . import _files
+    pid = str(payload.get("project") or "").strip()
+    tid = str(payload.get("ticket") or "").strip()
+    rel = str(payload.get("path") or "").replace("\\", "/").lstrip("/")
+    text = str(payload.get("text") or "")
+    if not pid or not rel:
+        return {"ok": False, "code": "missing_scope"}
+    ws = ctx.api.call("projects.workspace", {"id": pid, "ticket": tid}, caller=None)
+    if not ws.get("ok"):
+        return {"ok": False, "code": ws.get("code") or "workspace_unavailable",
+                "error": ws.get("error") or ""}
+    if ws.get("mode") != "root":
+        mp = payload.get("module_path") or ("projects/%s/tickets/%s/%s" % (pid, tid, rel))
+        return storage.rpc("store.write_text", {"module": "agent/artifacts", "path": mp, "text": text})
+    if ".." in rel.split("/"):
+        return {"ok": False, "code": "path_escape"}
+    base = Path(ws["dirs"]["tickets"] if tid else ws["dirs"]["artifacts"])
+    target = (base / rel).resolve(strict=False)
+    root = Path(ws["root"]).resolve(strict=False)
+    try:
+        target.relative_to(root)
+    except ValueError:
+        return {"ok": False, "code": "escape"}
+    _files.ensure_dir(target.parent)
+    _files.write_text_atomic(target, text)
+    mp = payload.get("module_path") or ("projects/%s/tickets/%s/%s" % (pid, tid, rel))
+    storage.rpc("store.write_text", {"module": "agent/artifacts", "path": mp, "text": text})
+    return {"ok": True, "written": True, "path": str(target)}
+
+
 def proxy_route(name, storage, ctx, payload):
-    """Workspace-scoped routes stay local when a checkpoint workspace is active."""
-    if _branch.active.get() and name in ("store.workspace", "store.ticket_output"):
-        return _local_route(name, ctx, payload)
-    if name == "store.ticket_output":
-        return _local_route(name, ctx, payload)
-    if _branch.active.get() and name == "store.write_workspace_text":
+    """Keep checkpoint snapshots and node-local workspaces on the executing node."""
+    if name == "store.write_workspace_text":
+        return _write_workspace_text(storage, ctx, payload)
+    if _branch.active.get() or name in ("store.workspace", "store.ticket_output"):
         return _local_route(name, ctx, payload)
     return storage.rpc(name, payload)
 
@@ -455,5 +488,5 @@ def server_call(ctx, route, payload):
     if route == "cluster.store.remove_unowned_history":
         return ctx.storage.remove_unowned_history(payload["plan"])
     if route == "cluster.store.unused_sources":
-        return ctx.storage.unused_sources(payload["removed"], payload["retained"])
+        return sorted(ctx.storage.unused_sources(payload["removed"], payload["retained"]))
     raise ValueError("Unknown remote store operation: %s" % route)
