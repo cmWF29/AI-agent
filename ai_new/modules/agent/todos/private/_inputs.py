@@ -80,7 +80,7 @@ def check(messages, mapping, channel):
     for index, message in enumerate(messages[user:], user):
         role = message["role"]
         key = f"messages.{index}.{role}"
-        if role not in policy["messages"] or (channel == "json_schema" and role != "user"):
+        if role not in policy["messages"]:
             raise ValueError(f"Undeclared role for {channel} at {key}.")
         if pending and role != "tool":
             raise ValueError(f"Missing tool receipt before {key}.")

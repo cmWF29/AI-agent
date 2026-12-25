@@ -339,9 +339,11 @@ class Decisions(unittest.TestCase):
                        parts=[dict(kind="input", length=4)],
                        message_parts={"messages.3.tool": [dict(kind="result", length=6)]})
         _inputs.check(messages, mapping, "native")
+        _inputs.check(messages, mapping, "json_schema")
         _inputs.check(messages[:2], mapping, "json_schema")
-        for broken, channel in ((messages[:-1], "native"), (messages, "json_schema"),
+        for broken, channel in ((messages[:-1], "native"), (messages[:-1], "json_schema"),
                                 (messages[:-1] + [dict(messages[-1], tool_call_id="b")], "native"),
+                                (messages[:-1] + [dict(messages[-1], tool_call_id="b")], "json_schema"),
                                 (messages[:-1] + [dict(messages[-1], content="extra")], "native")):
             with self.assertRaises(ValueError):
                 _inputs.check(broken, mapping, channel)

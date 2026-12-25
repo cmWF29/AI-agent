@@ -45,18 +45,21 @@ what:
     message bodies and compact tool definitions with framing. Report the estimator and fall back
     to the character estimate if the vocabulary is unavailable. Do not fetch it at inference time.
     Do not send an inference request to measure input size.
-    Offer native functions with argument schemas on normal requests. Keep the thinking channel.
+    Offer native functions with argument schemas on normal requests unless the profile
+    selects schema_first. A schema_first profile uses the strict JSON Schema decision
+    grammar on every turn and replays paired calls and receipts as messages. Keep the thinking channel.
     Transport the current Todo's completed assistant calls and matching tool results in order.
     Send argument objects to Ollama and tool names on its result messages. Use JSON strings
     for Chat Completions arguments and paired tool_use and tool_result blocks for Messages.
     After a malformed native decision or bare tool-shaped JSON, send the rejection back to
-    the same frame. On a schema_retry profile, the next decision uses JSON Schema instead
+    the same frame. On a schema_retry profile without schema_first, the next decision uses JSON Schema instead
     of native functions. Return only the current assignment and latest rejection with the
     rejected submission. Never reattach accepted calls, prior rejections or earlier receipts.
     Earlier practice remains retrievable through Memory and Archive.
     The model selects calls or a literal reply. If the corrected response
     itself fails format validation, keep the correction channel for the next attempt. Preserve
-    the identical-rejection stop and restore native calls after a valid correction.
+    the identical-rejection stop and restore native calls after a valid correction unless
+    the profile selects schema_first.
     A completed native batch can arrive instead of formatted text even with response_format set.
     Normalize the calls, then enforce the full correction schema locally for either channel.
     Journal a native fallback. Reject concurrent nonblank content on that retry.
@@ -69,7 +72,8 @@ what:
     Empty completed replies and standalone tool envelopes in the text channel request correction.
     Never run a text example. A deliberate literal reply remains available through the reply field.
     Use the same offered operations and validators. Never run rejected text or select between
-    conflicting inputs. Journal both attempts and restore native calls after the correction.
+    conflicting inputs. Journal both attempts and restore native calls after the correction
+    unless the profile selects schema_first.
     For Todo and checklist.run, wrap a complete flat assignment under input without
     changing its values or its siblings. Keep identical strings inside input only. Name conflicting
     fields and reject the entire batch before dispatch. Preserve the original submission.

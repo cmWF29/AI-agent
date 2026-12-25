@@ -65,14 +65,15 @@ what:
     never the parent's query or memory. Its caller receives the returned reply and
     evidence under the originating Todo call.
     Never reconstruct a child's private sequence as the caller's own operations.
-    Expose available native functions directly. Ordinary text and fenced examples remain replies.
-    A bare operation envelope, including an isolated tool_call tag or an offered function with
+    Expose available native functions directly on a native channel. A schema_first
+    profile offers the same operations through a strict JSON Schema decision on every
+    turn; ordinary text remains a literal reply. A bare operation envelope, including an isolated tool_call tag or an offered function with
     named or positional arguments, needs a fresh decision. Recognize bare done calls even when
     deferred. Never execute a prose envelope. On correction, keep the rejected turn's eligible
     definitions and disclose all eligible tools explicitly named by a rejected batch.
     Report newly available definitions from the actual correction request. Do not infer
     a tool from prose, execute on discovery or bypass a policy restriction. Allow a literal reply.
-    Explain the schema only on that retry. Todo only delegates.
+    Explain the schema on every schema-first turn and on retry. Todo only delegates.
     Direct calls and sibling assignments execute serially in response order. Only an explicit child return
     with deliver=true also publishes the child's text. Tool calls take precedence over accompanying prose.
     Keep earlier practice in Memory and Archive. Never replay the accumulated frame on
@@ -289,6 +290,14 @@ how:
     value: {section: rules, key: always, template: {get: input.text.rules.always}}
   - append: selected
     value: {section: rules, key: batch, template: {get: input.text.rules.batch}}
+  - when: {get: input.facts.native}
+    do:
+    - append: selected
+      value: {section: rules, key: native, template: {get: input.text.rules.native}}
+  - when: {get: input.facts.schema_decision}
+    do:
+    - append: selected
+      value: {section: rules, key: schema, template: {get: input.text.rules.schema}}
   - when: {get: input.facts.schema_retry}
     do:
     - append: selected

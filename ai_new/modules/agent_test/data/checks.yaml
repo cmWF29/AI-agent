@@ -98,10 +98,11 @@ checks:
     Check the visible Note indices in both channels and the immutable method revision at dispatch.
     Retain the order of still-visible tools. Check system boundaries and receipt origins after a PC split.
     Reject incomplete forms. Keep long arguments readable after the context window is reduced.
-    Enforce the correction schema on provider-native calls too. Preserve escaped text in
-    quoted arguments and reject ambiguous batches before dispatch. Keep examples inert.
-    Preserve a single literal label in declared path arrays. Keep format correction active
-    through another malformed response. Attach the recorded reason to recalled rejections.
+    Enforce the correction schema on provider-native calls too. A schema_first profile
+    submits every decision through the strict JSON Schema channel, including replay of
+    accepted calls and receipts. Preserve escaped text in quoted arguments and reject
+    ambiguous batches before dispatch. Keep examples inert. Preserve a single literal label
+    in declared path arrays. Keep format correction active through another malformed response. Attach the recorded reason to recalled rejections.
     Decode the selected operation unchanged. Match optional Notes on new inputs and returns,
     including visible results, without adding model turns or executing a match.
   on_failure: Compare the decision, frame parts, search query, selected Notes and actual model input.

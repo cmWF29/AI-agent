@@ -601,6 +601,8 @@ structures:
     lookup_only: bool?
     rejected: bool?
     schema_retry: bool?
+    schema_decision: bool?
+    native: bool?
   PromptFragment:
     section: str
     key: str

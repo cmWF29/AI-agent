@@ -65,7 +65,7 @@ def visible_fragments(focus):
 
 
 def compose(focus, system):
-    if focus.get("response_format") and focus.get("actions"):
+    if focus.get("response_format") and focus.get("actions") and not focus.get("schema_replay"):
         raise ValueError("A correction cannot replay accepted calls.")
     messages = [dict(role="system", content=system)]
     sections, origins, used = {}, [], set()

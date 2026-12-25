@@ -1393,6 +1393,61 @@ class TicketPathTest(TicketFixture):
         self.assertEqual([row["depth"] for row in replay["turns"]], [0, 0, 1, 0])
         self.assertEqual([row["content"] for row in replay["messages"]], ["delivered"])
 
+    def test_schema_first_uses_strict_json_schema_on_every_decision(self):
+        self.ctx.cfg["llm"]["schema_first"] = True
+        self.ctx.cfg["llm"]["schema_retry"] = True
+        self.invoke("projects-create", name="demo")
+        ticket = self.invoke("ticket-create", project="demo", goal="Observe a result")
+        first = dict(name="means", arguments=dict(collection="manual", query="memory"))
+        replies = iter([json.dumps(dict(calls=[first])), json.dumps(dict(reply="recorded"))])
+        requests = []
+
+        async def chat(ctx, payload):
+            requests.append(payload)
+            result = native_reply(next(replies))
+            return dict(result, wire=dict(request=json.dumps(payload), response=json.dumps(result)))
+
+        self.ctx.api.substitute("llm.chat", chat)
+        self.ctx.runtime._run_demand("ticket-run", {"id": ticket["pm"]})
+        self.assertEqual([bool(p.get("tools")) for p in requests], [False, False])
+        self.assertEqual([bool(p.get("response_format")) for p in requests], [True, True])
+        schema = requests[0]["response_format"]["json_schema"]["schema"]
+        self.assertEqual(len(schema.get("anyOf", [])), 2)
+        names = [tool["function"]["name"] for tool in _schema.correction_tools(schema)]
+        self.assertIn("means", names)
+        self.assertIn("todo", names)
+        for payload in requests:
+            system = payload["messages"][0]["content"]
+            self.assertIn("[JSON decision]", system)
+            self.assertNotIn("[JSON correction]", system)
+            self.assertNotIn("Use native calls", system)
+            self.assertNotIn("$forms", system)
+        self.assertEqual([m["role"] for m in requests[0]["messages"]], ["system", "user"])
+        self.assertEqual([m["role"] for m in requests[1]["messages"]], ["system", "user", "assistant", "tool"])
+        self.assertEqual(requests[1]["messages"][2]["tool_calls"][0]["function"], first)
+
+    def test_schema_first_keeps_schema_grammar_after_malformed_output(self):
+        self.ctx.cfg["llm"]["schema_first"] = True
+        self.ctx.cfg["llm"]["schema_retry"] = True
+        self.invoke("projects-create", name="demo")
+        ticket = self.invoke("ticket-create", project="demo", goal="Observe a result")
+        replies = iter(["not a json decision", json.dumps(dict(reply="returned"))])
+        requests = []
+
+        async def chat(ctx, payload):
+            requests.append(payload)
+            result = native_reply(next(replies))
+            return dict(result, wire=dict(request=json.dumps(payload), response=json.dumps(result)))
+
+        self.ctx.api.substitute("llm.chat", chat)
+        self.ctx.runtime._run_demand("ticket-run", {"id": ticket["pm"]})
+        self.assertEqual([bool(p.get("tools")) for p in requests], [False, False])
+        self.assertEqual([bool(p.get("response_format")) for p in requests], [True, True])
+        self.assertIn("[JSON decision]", requests[0]["messages"][0]["content"])
+        self.assertIn("[JSON correction]", requests[1]["messages"][0]["content"])
+        self.assertEqual([m["role"] for m in requests[1]["messages"]], ["system", "user"])
+        self.assertIn("not a json decision", requests[1]["messages"][1]["content"])
+
     @scripted_tools("memory")
     def test_rejection_stays_in_correction_and_explicit_memory_outside_child_input(self):
         self.ctx.cfg["llm"]["schema_retry"] = True

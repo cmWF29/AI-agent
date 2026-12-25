@@ -373,6 +373,9 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
     facts.update(ticket_files=bool(turn.get("file_count")), file_error=bool(turn.get("file_error")),
                  empty_files=turn.get("file_count") == 0 and not turn.get("file_error"))
     values.update(file_count=turn.get("file_count", 0))
+    model_cfg = window.model_config(ctx, session)
+    retry = bool(frame.get("diagnostic", {}).get("schema_retry")) and bool(model_cfg.get("schema_retry"))
+    schema_first = bool(model_cfg.get("schema_first"))
     facts.update(
         scores=bool(suggestions or any("cosine" in m for m in turn.get("note_matches", []))),
         notes=bool(turn.get("note_matches")), note_error=bool(turn.get("note_error")),
@@ -383,13 +386,14 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
         reflection=state["scope"] == "reflection", required=bool(required),
         receipts=bool(receipts), no_calls=with_results and not receipts,
         lookup_only=bool(receipts) and all(r["name"] == "means" for r in receipts),
-        rejected="diagnostic" in frame)
+        rejected="diagnostic" in frame,
+        native=not schema_first and not retry,
+        schema_decision=schema_first and not retry)
     values.update(number=number, started_at=contract.iso(turn["started_at"]),
                   caller=caller, received=len(current.get("received", [])),
                   method=frame.get("step_method"),
                   position=int(frame["path"].rsplit("/", 1)[1]) + 1 if caller else 0,
                   required=", ".join(required), note_error=turn.get("note_error"))
-    retry = frame.get("diagnostic", {}).get("schema_retry") and window.model_config(ctx, session).get("schema_retry")
 
     def render(visible, overflow):
         offered = original.copy()
@@ -417,10 +421,14 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
             offered["checklist"] = dict(spec, desc=spec.get("desc", "") + " " + contract.text("recall", scope))
         top[:] = _schema.ordered(offered, direct, previous)
         flags, menu = recall.tool_facts(turn, top, suggested, trace, eligible)
-        if retry:
+        if retry or schema_first:
             focus["response_format"] = _schema.correction(_schema.signatures(top))
             turn["decision_mode"] = "json_schema"
-            flags["schema_retry"] = True
+            if retry:
+                flags["schema_retry"] = True
+            else:
+                flags["schema_decision"] = True
+                focus["schema_replay"] = True
             menu["forms"] = "\n".join(" | ".join(_schema.synopsis(op)) + " " + _schema.description(op) for op in top)
         disclosed = [name for name in requested if name in offered and name not in restored]
         facts["disclosed"] = bool(disclosed)
