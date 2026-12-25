@@ -207,9 +207,9 @@ def note_tools(matches, catalog, controls):
     return links
 
 
-async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", recorded_inventory=None):
+async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", recorded_inventory=None, replay_time=None):
     number = turn["practice_id"]
-    turn["started_at"] = contract.timestamp()
+    turn["started_at"] = contract.timestamp() if replay_time is None else replay_time
     if turn["input_kind"] == "user":
         meta = rec["meta"]
         meta["before_done"] = frames.requirements(meta, {**session["catalog"], **session["controls"]})

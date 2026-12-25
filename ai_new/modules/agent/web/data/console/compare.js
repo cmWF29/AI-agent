@@ -196,7 +196,7 @@ function comparePrompts(id,detail,exchange){
 function forkTrace(row){
     const names=row.calls.map(c=>(c.function||c).name).join(" → ");
     const status=[row.rebuilt?"Rebuilt input":"",row.layout==="unchanged"?"Original layout":row.layout,row.layout_reason,row.note_omitted?"Note omitted":"",
-        row.returned?"Child returned":"",row.delivered?"Private reply":"",
+        row.restored?"Restored read · no new inference":"",row.returned?"Child returned":"",row.delivered?"Private reply":"",
         row.diagnostic?"Diagnostic":"",row.repairs?.length?"Repaired":""].filter(Boolean);
     for(const r of row.receipts){
         if(r.continued_from)status.push("Continued "+r.continued_from);
@@ -221,7 +221,9 @@ function checkpointFork(dialog,session,origin){
         count=$("forkCount"),prompt=$("forkPrompt"),note=$("forkNote"),status=$("forkStatus"),
         results=$("forkResults"),single=$("singleMode"),fork=$("forkMode");
     const current=()=>dialog.open&&dialog.comparison===session;
-    const automatic=$("forkAuto");
+    const automatic=$("forkAuto"),file=$("forkImport"),saved=$("forkSaved"),restore=$("forkRestore");
+    file.value="";saved.replaceChildren();
+    let choices=[];
     $("forkLifetime").textContent=hiveSettings.idle_minutes;
     automatic.checked=hiveSettings.until_return;
     automatic.onchange=()=>{count.disabled=automatic.checked;};
@@ -247,6 +249,8 @@ function checkpointFork(dialog,session,origin){
         busy=on;start.hidden=on;stop.hidden=!on;stop.disabled=false;
         $("compareProfile").disabled=single.disabled=study.disabled=automatic.disabled=prompt.disabled=note.disabled=on;
         count.disabled=on||automatic.checked;
+        file.disabled=saved.disabled=on;
+        restore.disabled=on||!choices.length||branches.some(b=>b.cursor);
         save.hidden=on||!branches.some(b=>b.rows.length);
         more.hidden=on||!branches.some(b=>b.cursor);
     }
@@ -328,6 +332,39 @@ function checkpointFork(dialog,session,origin){
             }
         }
     }
+    file.onchange=async()=>{
+        choices=[];saved.replaceChildren();restore.disabled=true;
+        const source=file.files[0];
+        if(!source)return;
+        try{
+            const trace=JSON.parse(await source.text());
+            if(!current()||file.files[0]!==source)return;
+            if(!["id","number","exchange"].every(k=>trace.origin[k]===origin[k]))throw Error("Select this checkpoint's trace.");
+            choices=trace.branches.filter(b=>b.edit?.rebuild&&!b.edit.prompt&&!b.edit.note&&!b.edit.layout&&!b.edit.learn&&
+                b.rows?.length===1&&b.rows[0].state==="ready"&&b.rows[0].receipts?.length===1&&
+                b.rows[0].receipts[0].name==="checklist"&&b.rows[0].receipts[0].arguments.action==="open");
+            if(!choices.length)throw Error("No paused first Checklist read in this trace.");
+            for(const b of choices)saved.add(new Option(b.name+" · "+b.edit.target_profile));
+            status.textContent="Select the matching model profile before restoring.";
+        }catch(e){choices=[];status.textContent=e.message;}
+        controls(busy);
+    };
+    restore.onclick=async()=>{
+        const choice=choices[saved.selectedIndex],profile=$("compareProfile").value;
+        if(!choice||busy||branches.some(b=>b.cursor))return;
+        if(choice.edit.target_profile!==profile){status.textContent="Select the saved profile first.";return;}
+        controls(true);status.textContent="Verifying saved Checklist read…";
+        try{
+            const edit={target_profile:profile,rebuild:true};
+            const {cursor,...row}=await api("ticket-fork",{...origin,...edit,restore_open:choice.rows[0]});
+            if(!current()){if(cursor)api("ticket-fork",{...origin,cursor,discard:true}).catch(()=>{});return;}
+            const branch={name:"Restored "+choice.name,edit,rows:[row],cursor};
+            branches=[branch];
+            results.innerHTML="<section><h2></h2>"+forkTrace(row)+"</section>";
+            status.textContent="Checklist read verified. Continue to request the next decision.";
+        }catch(e){status.textContent="Restore failed. "+e.message;}
+        finally{if(current()){controls(false);branches.forEach(paint);}}
+    };
     start.onclick=()=>run(true);more.onclick=()=>run(false);
     stop.onclick=()=>{stopping=true;stop.disabled=true;};
     save.onclick=()=>{

@@ -83,6 +83,12 @@
 <button id="forkStop" hidden>Stop after decision</button><button id="forkExport" hidden>Save trace</button>
 </div>
 <small>Control uses no edits. Each branch runs commands in a separate workspace. Only checkpoint inputs and private publications are available. Unbound tools report errors. Download branch files before closing. No changes go to the original ticket. Paused branches expire after <span id="forkLifetime"></span> idle minutes.</small>
+<details><summary>Restore a paused Checklist read</summary>
+<p>Choose a saved trace from this checkpoint and the same model profile. Only an unedited rebuild paused immediately after opening a Checklist can be restored. The read is checked again privately. Continue starts the next model request.</p>
+<label>Saved trace <input type="file" id="forkImport" accept=".json,application/json"></label>
+<label>Branch <select id="forkSaved"></select></label>
+<button id="forkRestore" disabled>Restore without model call</button>
+</details>
 <p id="forkStatus" role="status"></p><div id="forkResults"></div>
 </section>
 <section id="singlePanel">

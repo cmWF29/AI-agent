@@ -253,6 +253,8 @@ structures:
     sha256: str
     content: str
   ForkStep:
+    prepared_at: number?
+    restored: bool?
     target_profile: str?
     phase: str?
     next_phase: str?

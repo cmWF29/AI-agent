@@ -172,6 +172,32 @@ class DisclosurePathTest(TicketFixture):
         self.assertIn("observation", self.requests[2])
         self.assertEqual(self.turn_messages[2][2]["tool_calls"][0]["function"]["arguments"], run["arguments"])
 
+    def test_restore_read_after_discard_checks_the_actual_receipt_without_inference(self):
+        self.ctx.cfg["llm"].setdefault("profiles", {})["pc"] = dict(model="fixture", context_length=16384)
+        self.ctx.cfg["todos"]["embedding_model"] = ""
+        self.invoke("projects-create", name="demo")
+        ticket = self.invoke("ticket-create", project="demo", goal="Original")
+        self.steps = iter(["original reply"])
+        self.ctx.runtime._run_demand("ticket-run", {"id": ticket["pm"]})
+        source = dict(id=ticket["id"], number=1, exchange=0)
+        before = self.invoke("ticket-replay", id=ticket["id"])
+        self.steps = iter([dict(here=[dict(name="checklist", arguments=dict(action="open", index=1))]), "next reply"])
+        saved = self.invoke("ticket-fork", **source, rebuild=True)
+        self.invoke("ticket-fork", **source, discard=True, cursor=saved.pop("cursor"))
+        for change in (dict(revision=0), dict(receipts=[]), dict(calls=[dict(type="function", id="fake",
+                       function=dict(name="exec", arguments={}))]), dict(request=dict(saved["request"], messages=[]))):
+            failure = self.ctx.demand_engine.run_callable("ticket-fork", dict(source, rebuild=True,
+                                                          restore_open=dict(saved, **change)))
+            self.assertFalse(failure["ok"])
+        restored = self.invoke("ticket-fork", **source, rebuild=True, restore_open=saved)
+        self.assertTrue(restored["restored"])
+        self.assertEqual(restored["receipts"], saved["receipts"])
+        self.assertEqual(len(self.requests), 2)
+        final = self.invoke("ticket-fork", **source, cursor=restored["cursor"])
+        self.assertEqual(final["output"], "next reply")
+        self.assertIn(saved["receipts"][0]["text"], self.requests[-1])
+        self.assertEqual(self.invoke("ticket-replay", id=ticket["id"])["turns"], before["turns"])
+
     def test_checkpoint_run_keeps_snapshot_and_collects_nested_runs_once(self):
         path = self.directory / "agent/todos/label-tree.yaml"
         library = load(path)

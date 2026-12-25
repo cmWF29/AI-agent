@@ -10,6 +10,7 @@ input:
   exchange: int
   target_profile: str?
   cursor: str?
+  restore_open: map?
   layout: str?
   rebuild: bool?
   learn: bool?
@@ -97,6 +98,11 @@ what:
     across model changes. Sampling requires an explicit choice. Distinguish a pause
     from root return. Consume each cursor once and use idle_minutes for both the
     expiration timer and the displayed lifetime.
+    After cursor loss, accept a saved first decision from an unedited rebuild that only
+    opened a Checklist. Reconstruct the private frame and its Memory observation time.
+    Match the checkpoint, profile, visible input, Note revisions and actual read receipt.
+    Never execute uploaded commands or inject saved receipts as tool results. Mark the
+    restored step, charge no new inference for it and continue normally on request.
   errors: [Reject incompatible recordings or continuations without restarting the original ticket.]
 how:
   do:
@@ -113,6 +119,7 @@ how:
       exchange: {get: input.exchange}
       target_profile: {get: input.target_profile}
       cursor: {get: input.cursor}
+      restore_open: {get: input.restore_open}
       layout: {get: input.layout}
       rebuild: {get: input.rebuild}
       learn: {get: input.learn}

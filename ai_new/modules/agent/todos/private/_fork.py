@@ -225,6 +225,58 @@ def recorded_files(turns):
     return None
 
 
+def observation_time(rec, saved):
+    if saved.get("prepared_at") is not None:
+        return saved["prepared_at"]
+    stamps = set()
+    for hit in (saved.get("memory_lookup") or {}).get("shown", []):
+        if "elapsed_seconds" in hit:
+            source = _recall.decision_record(rec, hit["number"])
+            seen = _context.observation_time(source, hit["view"])
+            if seen is None or _contract.iso(seen) != hit["observed_at"] or type(hit["elapsed_seconds"]) is not int:
+                raise ValueError("Invalid Memory observation time.")
+            stamps.add(int(seen) + hit["elapsed_seconds"])
+    if len(stamps) > 1:
+        raise ValueError("Inconsistent Memory times in the saved step.")
+    return next(iter(stamps), None)
+
+
+def restored_read(ctx, saved, request, model):
+    calls = saved["calls"]
+    if (saved["state"] != "ready" or not saved.get("rebuilt") or saved.get("text")
+            or saved["finish"] != "tool_calls" or len(calls) != 1 or saved.get("phase")
+            or saved.get("layout") or saved.get("diagnostic")):
+        raise ValueError("Select a pending, unedited Checklist open from a rebuilt checkpoint.")
+    call = calls[0]
+    fn = call["function"]
+    args = fn["arguments"]
+    if isinstance(args, str):
+        args = ctx.codec.loads(args)
+    if (call.get("type") != "function" or fn["name"] != "checklist" or not isinstance(args, dict)
+            or args.get("action") != "open" or not isinstance(call.get("id"), str)):
+        raise ValueError("Only a read-only Checklist open can be restored.")
+    original = saved["request"]
+    if original.get("model", model) != model:
+        raise ValueError("The saved model differs from the selected model.")
+    messages = request["messages"]
+    recorded = original["messages"]
+    if "system" in original:
+        recorded = [dict(role="system", content=original["system"]), *recorded]
+    if recorded != messages:
+        position = next((i for i, pair in enumerate(zip(recorded, messages), 1) if pair[0] != pair[1]), None)
+        raise ValueError(f"The checkpoint input changed at message {position or 'count'}. No operation ran.")
+    def definition(tool):
+        fn = tool if "input_schema" in tool else tool["function"]
+        schema = fn["input_schema"] if "input_schema" in fn else fn.get("parameters") or {"type": "object"}
+        # Other descriptions can name the previous private workspace.
+        return fn["name"], schema, fn.get("description") if fn["name"] == "checklist" else None
+
+    if list(map(definition, original["tools"])) != list(map(definition, request["tools"])):
+        raise ValueError("The offered tools or their schemas have changed.")
+    read = dict(type="function", id=call["id"], function=dict(name="checklist", arguments=fn["arguments"]))
+    return dict(content="", tool_calls=[read], finish="tool_calls", usage=saved.get("usage"))
+
+
 class Branch:
     def __init__(self, ctx, payload):
         self.revision, self.rec, self.first, self.request = restore(ctx, payload)
@@ -290,10 +342,15 @@ class Branch:
         _execute.advance(self.rec, frame, ctx)
         self.phase = "reflection"
 
-    async def decision(self, ctx):
+    async def decision(self, ctx, saved=None):
         rec = self.rec
         frame = rec["stack"][-1]
         inventory = None
+        if saved is not None and (not self.rebuild or self.prompt or self.note or self.layout or self.phase
+                or self.step or saved["step"] != 1 or saved["revision"] != self.revision
+                or saved["number"] != self.source[1] or saved["target_profile"] != self.profile
+                or saved["path"] != frame["path"]):
+            raise ValueError("The saved decision does not match this checkpoint and profile.")
         if self.first and self.rebuild:
             reset_preparation(rec, self.first)
             inventory = {k: self.first[k] for k in ("file_count", "file_error", "file_listing") if k in self.first}
@@ -314,7 +371,8 @@ class Branch:
             if _context.model_config(ctx, session).get("model") != self.model:
                 raise ValueError("The selected model changed during this fork.")
             request = await _execute.prepare(ctx, rec, turn, frame, session, prompt=self.prompt,
-                                             extra_note=self.note, recorded_inventory=inventory)
+                                             extra_note=self.note, recorded_inventory=inventory,
+                                             replay_time=observation_time(rec, saved) if saved is not None else None)
             tools = request["tools"]
             if "response_format" in request:
                 del request["tools"]
@@ -330,7 +388,9 @@ class Branch:
             _recall.record(ctx, turn, request["messages"], request.get("tools"), request.get("response_format"))
         rec["meta"]["practice_seq"] = turn["practice_id"]
         rec["in_flight"] = turn
-        if "replay_request" in request:
+        if saved is not None:
+            result = restored_read(ctx, saved, request, self.model)
+        elif "replay_request" in request:
             result = await ctx.api.acall("llm.chat", request, caller=None)
         else:
             result = await _contract.run("todo-infer", request)
@@ -342,6 +402,10 @@ class Branch:
                    request=inputs, text=result.get("content") or "", calls=deepcopy(result.get("tool_calls") or []),
                    receipts=[], finish=result.get("finish") or "", usage=result.get("usage"),
                    inference=wire.get("inference"))
+        if turn.get("started_at") is not None:
+            row["prepared_at"] = turn["started_at"]
+        if saved is not None:
+            row.update(request=saved["request"], restored=True)
         if inventory is not None:
             row["rebuilt"] = True
         if "memory_lookup" in turn:
@@ -436,6 +500,9 @@ class Forks:
             with _contract.bind(payload["prompts"], ctx.demand_engine, payload["execution"], ctx.codec, ctx.clock):
                 with self.lock:
                     cursor = payload.get("cursor")
+                    saved = payload.get("restore_open")
+                    if saved is not None and cursor:
+                        raise ValueError("A saved step starts a branch. Do not combine it with a cursor.")
                     if cursor:
                         claimed = self.waiting.get(cursor)
                         if (not claimed or claimed[0] <= _contract.now()
@@ -454,7 +521,16 @@ class Forks:
             with _contract.bind(branch.prompts, ctx.demand_engine, branch.policy, ctx.codec, ctx.clock), \
                     _journal.private_archive(branch.texts, vectors=branch.vectors):
                 with branch.space.activate():
-                    row = await branch.decision(ctx)
+                    try:
+                        row = await branch.decision(ctx, saved)
+                    except (TypeError, AttributeError, OverflowError, OSError) as exc:
+                        if saved is None:
+                            raise
+                        raise ValueError("Invalid saved Checklist step.") from exc
+                    if saved is not None and (row["state"] != "ready" or not row["receipts"]
+                            or row.get("notes") != saved.get("notes") or row["receipts"] != saved["receipts"]
+                            or not all(r["ok"] for r in row["receipts"])):
+                        raise ValueError("The actual Checklist read or Note revisions differ from the trace.")
                 branch.step += 1
                 row.update(step=branch.step, revision=branch.revision, target_profile=branch.profile)
                 if branch.phase:
