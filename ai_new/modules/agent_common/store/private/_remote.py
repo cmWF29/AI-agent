@@ -331,7 +331,8 @@ def _local_route(name, ctx, payload):
         "store.ticket_output": _panel._route_ticket_output,
         "store.write_workspace_text": _panel._route_write_workspace_text,
     }
-    return handlers[name](ctx, payload)
+    fn = handlers[name]
+    return fn(payload) if name == "store.id" else fn(ctx, payload)
 
 
 def proxy_route(name, storage, ctx, payload):
