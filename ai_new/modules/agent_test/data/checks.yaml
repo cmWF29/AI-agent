@@ -168,6 +168,11 @@ checks:
     asserts: Keep an original that fits when its marked excerpt costs more. Expand the retained prefix in rank order with each body ahead of its observations.
     on_failure: Compare the locally measured quote, excerpt notice, observations and final mapped input against the reserved budget.
     forbidden_fix: Do not remove the excerpt notice, detach receipt status or change the ranking or the configured digest size.
+  - test: test_selector_distinguishes_assignment_from_activity_without_changing_search
+    demands: [todo-prompt, todo-tools]
+    asserts: Show the assignment once before optional activity and numbered situations. Preserve the literal search query and candidate order.
+    on_failure: Compare the original assignment span, query, bound templates and measured selector request.
+    forbidden_fix: Never infer a boundary from words in the input or rank a method by its subject.
   - test: test_receipt_failure_and_repeat_are_selectable_without_forcing_notes
     demands: [todo-prompt, todo-tools]
     asserts: Include linked and event candidates in selection. Honor the selected order or an empty choice and retain the vector fallback on failure.
@@ -550,6 +555,16 @@ checks:
   on_failure: Follow the ticket and practice IDs from the first failed demand through the journal, submitted call, receipt and next request.
   forbidden_fix: Do not fabricate a receipt, replay a write or force the model to choose an operation.
   cases:
+  - test: test_selector_templates_from_library_reach_only_the_local_selection
+    demands: [library-control, todo-prompt, ticket-run, ticket-replay]
+    asserts: Validate variable counts and write access before saving. Use the edited activity template only when new activity reaches the selector.
+    on_failure: Compare the Library revision, recorded vector query, selector messages and actual main request.
+    forbidden_fix: Never edit data directly or add selector instructions to the main request.
+  - test: test_local_note_selection_reaches_the_remote_ticket_without_the_selector_conversation
+    demands: [todo-prompt, todo-infer, ticket-run, ticket-replay]
+    asserts: The local wire request puts the assignment before the situations. Only the selected Note reaches the main decision.
+    on_failure: Compare the recorded selection with both provider requests and the selected Note.
+    forbidden_fix: Do not move the selector prompt or its answer into the main conversation.
   - test: test_schedule_once_reaches_only_the_selected_followup
     demands: [ticket-schedule, ticket-due, ticket-message, ticket-run, ticket-replay]
     asserts: With no schedule, read no journals. A single due message reaches one follow-up with its exact text and selected model.

@@ -32,6 +32,12 @@ def template(group, key):
     return Template(section(group)[key])
 
 
+def template_variables(spec):
+    """Retain repeated bindings when comparing a template with its contract."""
+    return sorted(m["named"] or m["braced"] for m in spec.pattern.finditer(spec.template)
+                  if m["named"] or m["braced"])
+
+
 def text(group, key, /, **values):
     return template(group, key).substitute(values)
 

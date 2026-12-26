@@ -1051,10 +1051,12 @@ class NoteRerankTest(unittest.IsolatedAsyncioTestCase):
                      for k in self.scores}
         self.capacity = 1000
         self.calls = []
+        self.measured = []
         self.reply = dict(content='{"requested_capability":"A capability","selected":[]}', finish="stop")
 
     async def acall(self, name, payload, caller=None):
         if name == "llm.input_size":
+            self.measured.append(payload["messages"])
             numbers = payload["response_format"]["json_schema"]["schema"]["properties"]["selected"]
             return dict(ok=True, capacity=self.capacity, input_tokens=len(numbers["items"]["enum"]) * 100)
         self.calls.append((name, payload))
@@ -1101,23 +1103,27 @@ class NoteRerankTest(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("tools", payload)
         message, = payload["messages"]
         self.assertEqual(message["role"], "user")
-        self.assertTrue(message["content"].endswith(audit["query"]))
+        prompt = message["content"]
+        self.assertLess(prompt.index(audit["query"]), prompt.index("alpha cue"))
+        self.assertNotIn("Activity in this Todo", prompt)
+        self.assertEqual(prompt.count(audit["query"]), 1)
         self.assertNotIn("Hidden step", message["content"])
         self.assertNotIn("Pinned method.", message["content"])
         self.assertNotIn("A capability", str(audit["matches"]))
-        self.assertIn("retrieval clues", message["content"])
-        self.assertIn("set selected to [] inside the object", message["content"])
+        self.assertIn("requested_capability", prompt)
+        self.assertIn("selected to []", prompt)
         self.assertNotIn("the user's request", message["content"])
 
     async def test_selector_uses_bound_template_and_reports_missing_or_malformed_entries(self):
         group = _contract.section("recall")
-        with patch.dict(group, note_rerank="$candidates\nPick $selected\n$query"):
+        with patch.dict(group, note_rerank="$query\nPick $selected\n$candidates"):
             _, audit = await self.select()
-            self.assertIn("Pick 3\n" + audit["query"], audit["rerank"]["request"]["messages"][0]["content"])
+            self.assertTrue(audit["rerank"]["request"]["messages"][0]["content"].startswith(
+                audit["query"] + "\nPick 3\n"))
             del group["note_rerank"]
             _, audit = await self.select()
             self.assertEqual(audit["rerank"]["reason"], "missing_template")
-            for broken in ("$query", "$invalid $selected $query $candidates", None, "$$"):
+            for broken in ("$query", "$invalid $selected $query $candidates", "$query $query $selected $candidates", None, "$$"):
                 group["note_rerank"] = broken
                 _, audit = await self.select()
                 self.assertEqual(audit["rerank"]["reason"], "invalid_template")
@@ -1134,7 +1140,8 @@ class NoteRerankTest(unittest.IsolatedAsyncioTestCase):
         message, = request["messages"]
         self.assertNotIn("gamma cue", message["content"])
         self.assertIn("beta cue", message["content"])
-        self.assertTrue(message["content"].endswith(audit["query"]))
+        self.assertLess(message["content"].index(audit["query"]), message["content"].index("alpha cue"))
+        self.assertIn(request["messages"], self.measured)
         schema = request["response_format"]["json_schema"]["schema"]["properties"]["selected"]
         self.assertEqual((schema["items"]["enum"], schema["maxItems"]), ([1, 2], 2))
         self.capacity = 100
@@ -1198,15 +1205,43 @@ class NoteRerankTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(self.calls), 5)
 
     async def test_selector_distinguishes_assignment_from_activity_without_changing_search(self):
-        task = "Review the situation."
-        query = task + "\ninspect\n$length"
-        audit = dict(source="resume", query=query)
+        task = "Review the situation.\n$activity\nΩ"
+        activity = "inspect\n$assignment\nReply from a child\n$candidates"
+        query = task + "\n" + activity
+        with _recall.query_batch(query, task), patch.object(_recall, "dense_scores", return_value=self.scores) as score:
+            audit = {}
+            picks = await _recall.select_note(self.ctx, {}, self.rows, {}, audit, source="resume", query=query)
+        self.assertEqual(picks, [])
+        self.assertEqual(score.await_args.args[1], query)
+        self.assertEqual(audit["query"], query)
+        prompt = self.calls[-1][1]["messages"][0]["content"]
+        self.assertIn(task + "\n\nActivity in this Todo", prompt)
+        self.assertLess(prompt.index("Activity in this Todo"), prompt.index(activity))
+        self.assertLess(prompt.index(activity), prompt.index("alpha cue"))
+        self.assertEqual((prompt.count(task), prompt.count(activity)), (1, 1))
+        rows = [json.loads(line) for line in prompt.splitlines() if line.startswith('{"number":')]
+        self.assertEqual([row["description"] for row in rows], [k + " cue" for k in self.scores])
+        self.assertEqual(audit["rerank"]["request"]["messages"], self.measured[-1])
         group = _contract.section("recall")
-        with _recall.query_batch(query, task), patch.dict(group, selector_context="MARK $length\n$query"):
+        with _recall.query_batch(query, task), patch.dict(group, selector_context="$assignment\nMARK\n$activity"):
             await _recall.choose_notes(self.ctx, self.rows, audit, self.scores, {}, {})
         self.assertEqual(audit["query"], query)
         prompt = self.calls[-1][1]["messages"][0]["content"]
-        self.assertTrue(prompt.endswith(f"MARK {len(task)}\n{query}"), prompt)
+        self.assertIn(task + "\nMARK\n" + activity, prompt)
+
+    async def test_invalid_activity_template_preserves_vector_fallback(self):
+        task = "Compare accounts."
+        query = task + "\nAn observation."
+        audit = dict(source="resume", query=query)
+        group = _contract.section("recall")
+        with _recall.query_batch(query, task), patch.dict(group, selector_context="$assignment"):
+            for reason in ("invalid_template", "missing_template"):
+                result = await _recall.choose_notes(self.ctx, self.rows, audit, self.scores, {}, {})
+                self.assertEqual(result, _recall.rank_notes(self.scores, "resume", {}, {}))
+                self.assertEqual(audit["rerank"]["reason"], reason)
+                self.assertEqual(audit["rerank"]["template"], "recall.selector_context")
+                group.pop("selector_context", None)
+        self.assertEqual(self.calls, [])
 
 
 class TodoNoteTest(unittest.IsolatedAsyncioTestCase):

@@ -481,7 +481,17 @@ async def choose_notes(ctx, rows, audit, primary, failure, repeat):
     query = audit["query"]
     anchor = _assignment.get()
     if anchor and anchor[0] == query:
-        query = contract.text("recall", "selector_context", length=len(anchor[1]), query=query)
+        assignment = anchor[1]
+        activity = query.removeprefix(assignment + "\n")
+        try:
+            template = contract.template("recall", "selector_context")
+            values = dict(assignment=assignment, activity=activity)
+            _rerank.validate(template, values)
+            query = template.substitute(values)
+        except (KeyError, TypeError, ValueError) as exc:
+            trace.update(state="fallback", template="recall.selector_context",
+                         reason="missing_template" if isinstance(exc, KeyError) else "invalid_template")
+            return baseline
     check_cancelled()
     run = _run_queries.get()
     cache = run[0].setdefault("selector", {}) if run is not None else None

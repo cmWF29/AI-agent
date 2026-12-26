@@ -2,6 +2,9 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
+
+import yaml
 
 from _prompt_fixture import MODULES
 from _text_gate import SourceGraph, bindings, sources, surfaces, template_errors
@@ -23,6 +26,18 @@ class ModelText(unittest.TestCase):
     def test_template_contracts(self):
         issues = sorted(set(bindings(self.graph, MODULES)))
         self.assertFalse(issues, "\n".join(issues))
+
+    def test_selector_variables_are_checked_at_both_substitutions(self):
+        prompts = MODULES / "agent/todos/data/prompts.yaml"
+        read = Path.read_bytes
+        data = yaml.safe_load(read(prompts))
+        for key in ("selector_context", "note_rerank"):
+            data["recall"][key] += " $typo"
+        changed = yaml.safe_dump(data).encode()
+        with patch.object(Path, "read_bytes", lambda path: changed if path == prompts else read(path)):
+            issues = "\n".join(bindings(self.graph, MODULES))
+        self.assertIn("recall.selector_context", issues)
+        self.assertIn("recall.note_rerank", issues)
 
     def test_new_paths(self):
         cases = (

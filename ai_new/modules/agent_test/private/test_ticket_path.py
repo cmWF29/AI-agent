@@ -581,6 +581,68 @@ class LibraryPathTest(TicketFixture):
         self.assertNotIn("fixture_tool", str(self.library("tools")))
         self.assertEqual(self.requests, [])
 
+    def test_selector_templates_from_library_reach_only_the_local_selection(self):
+        from ai_new.modules.agent_common.config.private import _loader
+
+        initial = self.library("prompts")
+        recall = initial["prompts"]["recall"]
+        self.assertIn("$query", recall["note_rerank"])
+        template = "$assignment\nACTIVITY_MARKER\n$activity"
+        change = dict(action="template", group="recall", name="selector_context", text=template,
+                      revision=initial["revision"], confirm=True)
+
+        def reject(error, **fields):
+            payload = dict(project="demo", section="prompts", change=dict(change, **fields))
+            result = self.ctx.demand_engine.run_callable("library-control", payload)
+            self.assertFalse(result["ok"])
+            self.assertIn(error, str(result["failed"]))
+
+        self.assertIn("$activity", recall["selector_context"])
+        self.invoke("projects-archive", id="demo", archived=True)
+        self.assertEqual(self.library("prompts"), initial)
+        reject("Archived projects are read only")
+        self.invoke("projects-archive", id="demo", archived=False)
+        reject("Invalid template", text="$assignment $")
+        reject("variables and their counts", text="$assignment")
+        reject("variables and their counts", text=template + " $assignment")
+        self.assertEqual(self.library("prompts"), initial)
+        self.library("prompts", change=change)
+        reject("The library changed")
+        updated = self.library("prompts")["prompts"]["recall"]
+        self.assertEqual(updated, dict(recall, selector_context=template))
+        self.assertEqual(self.requests, [])
+
+        profile = load(MODULES / "agent_common/config/data/pc-model.yaml")
+        resolved = _loader.resolve({}, {"pc_route": "local"}, profile)
+        self.ctx.cfg["pc_route"] = resolved["pc_route"]
+        self.ctx.cfg["todos"]["note_rerank"] = resolved["todos"]["note_rerank"]
+        self.ctx.cfg["llm"].update(resolved["llm"])
+        selectors = []
+
+        async def chat(ctx, payload):
+            if not payload.get("local_only"):
+                return await self.fake_chat(ctx, payload)
+            selectors.append(payload["messages"][0]["content"])
+            choice = dict(requested_capability="fixture", selected=[])
+            return dict(ok=True, finish="stop", content=json.dumps(choice), wire=dict(request="{}", response="{}"))
+
+        self.ctx.api.substitute("llm.chat", chat)
+        self.steps = iter([dict(todos=[dict(input="child")]), "returned", "delivered"])
+        goal = "Compare accounts."
+        ticket = self.invoke("ticket-create", project="demo", goal=goal)
+        result = self.ctx.runtime._run_demand("ticket-run", {"id": ticket["pm"]})
+        self.assertTrue(result["ok"], str(result.get("failed"))[:500])
+        turn = self.invoke("ticket-replay", id=ticket["id"], number=3, pair=True)["detail"]
+        self.assertEqual(turn["status"], "done")
+        lookup = turn["note_lookup"]
+        self.assertEqual(len(selectors), 3, lookup.get("rerank"))
+        self.assertNotIn("ACTIVITY_MARKER", str(selectors[:2]))
+        self.assertIn(goal + "\nACTIVITY_MARKER\n", selectors[-1])
+        self.assertIn("returned", selectors[-1])
+        self.assertNotIn("ACTIVITY_MARKER", lookup["query"])
+        self.assertEqual(lookup["rerank"]["request"]["messages"][0]["content"], selectors[-1])
+        self.assertNotIn("ACTIVITY_MARKER", str(self.turn_messages))
+
     def test_template_change_and_bound_memory(self):
         data = self.library("prompts")
         text = data["prompts"]["base"]["always"] + "\nSYSTEM_MARKER"
@@ -732,8 +794,10 @@ class DisclosurePathTest(TicketFixture):
         self.assertNotIn("tools", local)
         self.assertIn("Candidate alpha.", local["messages"][0]["content"])
         self.assertIn("Candidate beta.", local["messages"][0]["content"])
-        self.assertTrue(local["messages"][0]["content"].endswith("Probe the selection boundary."))
+        prompt = local["messages"][0]["content"]
+        self.assertLess(prompt.index("Probe the selection boundary."), prompt.index("Candidate alpha."))
         trace = turn["note_lookup"]["rerank"]
+        self.assertEqual(trace["request"]["messages"], local["messages"])
         self.assertEqual(trace["selected"], [2])
         self.assertEqual(trace["requested_capability"], "selector diagnostic")
         self.assertNotIn("selector private fixture", str(trace))
@@ -742,6 +806,7 @@ class DisclosurePathTest(TicketFixture):
         self.assertEqual([m["role"] for m in main["messages"]], ["system", "user"])
         self.assertIn("Candidate beta.", main["messages"][0]["content"])
         self.assertNotIn("Candidate alpha.", str(main))
+        self.assertNotIn("requested_capability", str(main))
         self.assertNotIn("selector diagnostic", str(main))
         self.assertNotIn("selector private fixture", str(main))
         self.assertEqual(turn["status"], "done")

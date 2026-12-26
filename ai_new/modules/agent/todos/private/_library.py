@@ -157,7 +157,8 @@ def methods(ctx, project, tools, visible, change):
 def prompts(ctx, data, execution, change):
     system = data["system"]
     groups = dict(system, summary=data["summary"], skill=data["skill"],
-                  recall={k: data["recall"][k] for k in ("note", "method_link", "note_question", "note_rerank", "linked", "unavailable")},
+                  recall={k: data["recall"][k] for k in ("note", "method_link", "note_question", "note_rerank",
+                                                        "selector_context", "linked", "unavailable")},
                   controls={row["name"]: row["desc"] for row in data["controls"]})
     revision = check(ctx, change, data)
     if change is None:
@@ -171,8 +172,7 @@ def prompts(ctx, data, execution, change):
         template = Template(value)
         if not template.is_valid():
             raise ValueError("Invalid template. Escape literal dollar signs with $$.")
-        return sorted(m["named"] or m["braced"] for m in template.pattern.finditer(value)
-                      if m["named"] or m["braced"])
+        return _contract.template_variables(template)
 
     if variables(current) != variables(text):
         raise ValueError("Preserve the original template variables and their counts.")

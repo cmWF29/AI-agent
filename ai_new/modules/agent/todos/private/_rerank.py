@@ -28,12 +28,16 @@ def remember_inventory(url, rows):
         snapshot[url] = rows
 
 
+def validate(template, values):
+    if contract.template_variables(template) != sorted(values):
+        raise ValueError("Invalid selector template")
+
+
 def request(profile, query, candidates, limit):
     lines = [contract.codec().dumps(item, ensure_ascii=False, separators=(",", ":")) for item in candidates]
     template = contract.template("recall", "note_rerank")
     values = dict(query=query, candidates="\n".join(lines), selected=limit)
-    if not isinstance(template.template, str) or set(template.get_identifiers()) != values.keys():
-        raise ValueError("recall.note_rerank")
+    validate(template, values)
     text = template.substitute(values)
     numbers = dict(type="array", maxItems=limit, uniqueItems=True,
                    items=dict(type="integer", enum=[item["number"] for item in candidates]))

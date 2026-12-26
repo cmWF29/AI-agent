@@ -37,6 +37,10 @@ what:
     Only allow command registration, replacement and removal with server authentication
     enabled and both exec and project_tool available. Use the same revision and name
     checks as project_tool. An imported method cannot define or change a command.
+    Expose both the Note selector prompt and its optional activity section in Library.
+    Preserve each template variable and its count on edits. Reject malformed templates,
+    stale revisions and writes from archived projects. Use saved templates on the next
+    selection without changing vector queries or the main Todo prompt.
     Validate system template bindings before updating prompts. Show Memory only for the
     selected project's bound ticket. Retain the journal as evidence. Index updates use
     the configured local embedding service on explicit request and do not train weights.

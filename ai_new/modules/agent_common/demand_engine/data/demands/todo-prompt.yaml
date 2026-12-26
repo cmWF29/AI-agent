@@ -404,18 +404,20 @@ what:
     Show overlapping retrieval timings separately from wall time. Memory query time
     includes waiting for summaries. Index time includes synchronization and ranking.
     Automatic Note selection can use one separate PC request. Render recall.note_rerank
-    with numbered names and situations first, the selection instruction, then the
-    same retrieval query used for vector search. Identify it as retrieval material
-    that may mix the current assignment or its excerpt, submitted tool names and
-    argument values, and selected sibling or child replies. Never claim all of that
-    text came from the user. Send no system message, history, scores, steps, example, tools
+    with the standing assignment or excerpt before any numbered names and situations.
+    If the retrieval query includes activity after the assignment, use the recorded
+    assignment boundary to place that activity under its own heading. Preserve
+    submitted tool names and argument values, delegated work and selected sibling or child replies.
+    Render each value once. Keep the original vector query and candidate order.
+    Send no system message, history, scores, steps, example, tools
     or intended answer. A closed JSON Schema requires requested_capability, a short
-    description of the capability sought, and selected, an empty list or an ordered list of
+    description of the requested work and its target based on the assignment,
+    and selected, an empty list or an ordered list of
     available candidate numbers within this request's slots. The short description
     is diagnostic only. Never reuse it as a query, Todo input or routing rule.
-    When authored actions follow the assignment, mark the assignment boundary
-    without changing the original query. The selector judges whether a method
-    fits the work. Topic or tool overlap alone does not establish applicability.
+    The selector compares each optional situation with the work, its target and
+    its constraints. Candidate descriptions cannot establish the assignment or
+    an observed event. Topic or tool overlap alone does not establish applicability.
     Honor its order or empty choice even after a failure or a repeated receipt.
     A fresh tool link gives the method a place among candidates, never a mandatory
     place in the final Notes. Preserve the ranked fallback on selector failure.

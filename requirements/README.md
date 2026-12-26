@@ -80,9 +80,10 @@ Automatic Notes can take a second selection pass on the managed PC. The
 `todos.note_rerank.enabled` and the selector's own `think` flag. The platform demand
 owns the candidate count and reuses `recall.checklists` for final slots. Inspect
 `note_lookup.rerank` for selection or fallback. The selector gets one fresh request
-with numbered descriptions first and the current retrieval query last. Depending
-on the frame, this can include delegated input, submitted tool names and arguments
-or a returned child result. The selector's
+with the current assignment or excerpt first. A separate section carries any
+submitted tool names and arguments, delegated work or authored replies from other
+Todos in the retrieval query. Numbered candidate situations follow in retrieval order.
+The selector's
 short description of the requested capability stays in Diagnostics. A method
 runs only when the Todo calls it.
 
