@@ -20,6 +20,8 @@ STORE = dict(module="agent/todos", path="tool-labels.yaml")
 
 def signature(ctx, tool):
     spec = {k: tool.get(k) for k in ("name", "module", "desc", "params")}
+    if tool.get("mcp"):
+        spec["mcp"] = tool["mcp"]
     if "forms" in tool:
         spec["forms"] = tool["forms"]
     if tool.get("result_reader"):

@@ -34,12 +34,12 @@ _CURRENT_CLAIM = ContextVar("remote_store_claim", default=None)
 
 # Missing entries are intentionally treated as mutations.
 _READS = frozenset({
-    "store.exists", "store.read", "store.glob", "store.walk", "store.walk_text",
+    "store.exists", "store.read", "store.read_heads", "store.glob", "store.walk", "store.walk_text",
     "store.read_text", "store.read_page", "store.read_bytes",
     "cluster.store.journal.first_revision", "cluster.store.journal.read",
     "cluster.store.journal.changes", "cluster.store.journal.expand",
     "cluster.store.vector.cursor", "cluster.store.vector.known", "cluster.store.vector.scores",
-    "cluster.store.vector.ranking", "cluster.store.vector.lookup",
+    "cluster.store.vector.ranking", "cluster.store.vector.lookup", "cluster.store.vector_inventory",
     "cluster.store.sources", "cluster.store.history_inventory", "cluster.store.unused_sources",
 })
 
@@ -406,6 +406,11 @@ class RemoteStorage:
             return self.local.journal(module, ref)
         return RemoteJournal(self, module, ref)
 
+    def vector_inventory(self, module, collections, owner=None):
+        if module != "agent/logs":
+            raise ValueError(module_text("agent_common/store", "vector_owner"))
+        return self.rpc("cluster.store.vector_inventory", dict(collections=collections, owner=owner))
+
     def vectors(self, module, collection, identity, dimensions):
         if module != "agent/logs":
             raise ValueError(module_text("agent_common/store", "vector_owner"))
@@ -474,6 +479,8 @@ def _local_route(name, ctx, payload):
 
 def proxy_route(name, storage, ctx, payload):
     """Apply branch isolation before consulting the executing node's workspace."""
+    if name == "store.read_text" and payload.get("module") == "agent/web":
+        return _local_route(name, ctx, payload)
     if _branch.active.get() or name in ("store.workspace", "store.ticket_output", "store.write_workspace_text"):
         result = _local_route(name, ctx, payload)
         if (name == "store.read_text" and not result.get("exists")
@@ -537,6 +544,8 @@ def _serve(ctx, route, payload):
         log = _journal(ctx, payload["module"], payload["uid"], payload["revision"])
         return ctx.storage.publish(payload["module"], payload["path"], log,
                                    payload["expected"], payload["head"], payload["changes"])
+    if route == "cluster.store.vector_inventory":
+        return ctx.storage.vector_inventory("agent/logs", payload["collections"], payload.get("owner"))
     if route.startswith("cluster.store.vector."):
         op = route.rsplit(".", 1)[1]
         index = _vector(ctx, payload)

@@ -114,6 +114,8 @@ def _preview(result, request):
                         turn["recorded_string_notes"] = True
                     break
         operations, reply = _format.decision(result, tools, turn)
+        if "note_responses" in turn:
+            display["note_responses"] = turn["note_responses"]
         if not operations:
             return dict(display, verdict="Reply", text=reply, repairs=turn.get("format_repairs", []))
         _frames.schedule(operations)

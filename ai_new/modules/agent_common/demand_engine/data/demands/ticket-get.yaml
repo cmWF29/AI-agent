@@ -11,7 +11,9 @@ input:
   id: str
 what:
   claim: Show a ticket
-  promise: Resolve a unique ticket and expose its state and history.
+  promise: >-
+    Resolve a unique ticket and expose its state and history. Show only the public
+    creation options from saved metadata. Leave missing legacy options absent.
 how:
   do:
   - call: tickets.record_path

@@ -14,6 +14,18 @@ input:
 what:
   claim: Apply project exclusions and each executor's session eligibility before recall.
   promise: >-
+    Overlap the journal's summary refresh with the independent query embedding.
+    Wait for both before choosing the index. Its identity must use the completed
+    snapshot generation and fallback state. Serialize journal cursor changes.
+    MCP servers provide ordinary external tools. Only the operator configures
+    HTTPS endpoints and eligible project IDs. Synchronize their paginated tools/list
+    snapshots explicitly with scripts/local.py --sync-mcp --data DATA_ROOT.
+    Publish a complete snapshot atomically. A failed sync leaves the prior snapshot
+    untouched. Never contact servers during recall. Build a namespaced offer from
+    the pinned description and input schema. Apply normal project exclusions,
+    vector discovery, Note links and progressive disclosure. Omit remote tools
+    in private forks. A Skill may reference these operations without installing
+    a server, exposing the ticket or adding an orchestration layer.
     A reader may declare returns.cursor as offset or start. Only a successful, advancing
     next_offset or next_start in its structured result can bind next_page() in that same Todo.
     The previous call supplies the source and remaining arguments. Preserve the keyword
@@ -170,6 +182,10 @@ what:
     Omit automatic recommendations requiring prior practice while the journal is empty.
     Keep manual lookup, receipt readers and explicit Note links available.
     An exact name wins without embedding, including publish when exec is available.
+    In a tools lookup, one or more literal eligible tool.action identifiers select
+    those forms for the next decision even alongside search words. Match whole
+    identifiers only. Do not infer actions from prose or dispatch them. Report
+    unknown forms of named eligible tools and keep manual and method lookup separate.
     Capability search ranks both sets. Use the configured embedding model's retrieval
     instruction for tool and method queries. Preserve the original query and record the
     instruction separately. Keep it out of Memory, indexed documents and model messages.
@@ -191,7 +207,11 @@ what:
     Describe Checklist writes as changes to a method library. The path names categories.
     Opening a method exposes its steps. Saving one neither executes the steps nor creates
     a workspace file or a delivery. State how to distinguish creation from revision and
-    what a save receipt confirms. Keep publication and file operations independent.
+    what a save receipt confirms. Return the exact committed method fields alongside
+    the ID and revision in the same successful save receipt. Use the snapshot accepted
+    by compare-and-swap so a concurrent edit cannot replace the evidence. A path may
+    contain multiple methods. Never merge different submissions by meaning.
+    Keep publication and file operations independent.
     A saved search reports how many positions exist and how many are displayed.
     Reserve current system operations and registered tools. A retired name alone must not
     hide a project tool or prevent it from being required before completion.

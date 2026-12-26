@@ -4,6 +4,7 @@ missing_name: Supply a project name. No project was created.
 project_archived: Archived project. Read only; no change was made.
 workspace_default_root: Default workspace
 root_unavailable: Project path unavailable. Check the configured root.
+active_archive: Pause or finish running and queued tickets before archiving this project.
 active_workspace: Pause running tickets before changing workspace.
 ticket_suffix: /<ticket-id>
 root_name: Project root

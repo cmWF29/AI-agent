@@ -240,33 +240,45 @@ def tool_record(turn):
                          receipts=", ".join(receipt_states(turn)) or empty)
 
 
-def digests(turn, parts, limit):
-    """One compressed record per practice: authored input, model decision and receipt status."""
-    result = dict(input="", output="", source={}, calls_only=False, summarized=False)
+def mapped_inputs(turn, parts):
     mapping = turn.get("input_map") or {}
     mapped = mapping.get("message_parts") or {}
-    first, chunks, source = True, [], {}
+    first = True
     for key, text in (parts.get("input") or {}).items():
-        if not isinstance(key, str) or not key.endswith(".user"):
+        if not isinstance(key, str) or not isinstance(text, str):
             continue
         spans = mapped.get(key)
-        if spans is None:
-            spans = mapping.get("parts") if first else None
-        first = False
-        if not spans:
-            if mapping:
-                continue
-            spans = [dict(kind="input", length=len(text))]
+        if key.endswith(".user"):
+            if spans is None and first:
+                spans = mapping.get("parts")
+            first = False
+            if not mapping:
+                spans = [dict(kind="input", length=len(text))]
+        if spans:
+            yield key, text, spans
+
+
+def authored_inputs(turn, parts):
+    for key, text, spans in mapped_inputs(turn, parts):
+        if not key.endswith(".user"):
+            continue
         for part, start, raw in sections(text, spans):
             if part["kind"] not in ("input", "assignment", "done", "received") or replayed_input(turn, part):
                 continue
             if part["kind"] in ("done", "received") and part.get("authored_chars") is not None:
                 raw = raw[:part["authored_chars"]]
-            value = compact(assignment_text(part, raw))
-            if not value:
-                continue
-            chunks.append(value)
-            source = source or digest_source(part)
+            value = assignment_text(part, raw)
+            if value.strip():
+                yield part, value
+
+
+def digests(turn, parts, limit):
+    """One compressed record per practice: authored input, model decision and receipt status."""
+    result = dict(input="", output="", source={}, calls_only=False, summarized=False)
+    chunks, source = [], {}
+    for part, value in authored_inputs(turn, parts):
+        chunks.append(compact(value))
+        source = source or digest_source(part)
     if chunks:
         result["input"] = clip(contract.text("memory_labels", "input") + " / ".join(chunks), limit)
         result["source"] = source
@@ -296,12 +308,8 @@ def material(turn, parts, records, limit, receipt_chars):
     """The current assignment may repeat in a continuation without becoming a new input record."""
     request = _unfooter(records["input"], contract.text("memory_labels", "input"))
     action = records["output"]
-    mapping = (turn.get("input_map") or {}).get("message_parts") or {}
     results = []
-    for key, spans in mapping.items():
-        text = (parts.get("input") or {}).get(key)
-        if not isinstance(text, str):
-            continue
+    for _, text, spans in mapped_inputs(turn, parts):
         for part, _, raw in sections(text, spans):
             if part.get("kind") in ("input", "assignment") and not request:
                 request = clip(compact(assignment_text(part, raw)), policy.recall.digest_chars)

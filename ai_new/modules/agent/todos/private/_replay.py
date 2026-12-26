@@ -100,6 +100,7 @@ def _archive(ctx, turn, rec, *, input_only=False, pair=False):
         "practice_id", "input_kind", "page_from", "status", "previous_in_frame", "caller", "task", "operation",
         "error", "dispatch", "return_to", "receipt", "delivery", "retry_of", "usage", "window", "timings_ms", "retrieval_ms",
         "file_count", "file_error", "note_matches", "note_omitted", "notes_outside_window", "window_note", "count_probes",
+        "note_response_indices", "note_questions", "note_responses",
         "guidance_omitted", "retrieval", "messages", "offered", "reused_contracts", "with_results",
         "note_error", "provider_error", "decision_mode", "repeated_suffix", "retry_after_repetition",
         "note_lookup", "memory_lookup", "tool_lookup", "operation_names", "inserted_note", "tool_sources", "matched_documents", "paged", "action",
@@ -170,7 +171,7 @@ def _archive(ctx, turn, rec, *, input_only=False, pair=False):
                     issues.append(str(exc))
         return detail
     if input_only:
-        for key in ("messages", "delivery", "receipt", "operation", "error", "dispatch", "return_to", "usage"):
+        for key in ("messages", "note_responses", "delivery", "receipt", "operation", "error", "dispatch", "return_to", "usage"):
             detail.pop(key, None)
         detail["wire"] = [dict(request=w.get("request")) for w in detail.get("wire", [])]
         if any(w["request"] for w in detail["wire"]):
@@ -249,7 +250,7 @@ def replay(ctx, payload):
                              todo=t.get("todo"),
                              started_at=ctx.clock.iso_value(t["started_at"]) if t.get("started_at") is not None else None,
                              responded_at=ctx.clock.iso_value(t["responded_at"]) if t.get("responded_at") is not None else None,
-                             dependencies=t.get("dependencies"), previous=t.get("previous_in_frame"), executed=t.get("executed"), usage=t.get("usage"), timings_ms=t.get("timings_ms"),
+                             dependencies=t.get("dependencies"), previous=t.get("previous_in_frame"), executed=t.get("executed"), usage=t.get("usage"), timings_ms=t.get("timings_ms"), retrieval_ms=t.get("retrieval_ms"),
                              inference=t.get("inference"), failures=t.get("failures"), slots=t.get("slots"), collected=t.get("collected"),
                              delivered=t.get("delivered"), caller=caller, operation=t.get("operation") or t.get("tool"),
                              returned=t.get("returned", (t.get("dispatch") or {}).get("returned"))))
@@ -259,6 +260,8 @@ def replay(ctx, payload):
             continue
         message = {k: entry[k] for k in ("kind", "content", "files", "practice", "invocation",
                                          "interrupt", "root_round", "superseded") if k in entry}
+        if entry["kind"] == "delivery" and isinstance(entry.get("operations"), list):
+            message["actions"] = [dict(name=r["name"], ok=r["ok"]) for r in entry["operations"]]
         if entry["kind"] == "delivery" and entry.get("operations") and isinstance(entry.get("files"), list):
             message["published_count"] = len(set(entry["files"]))
         messages.append(message)
@@ -279,6 +282,8 @@ def replay(ctx, payload):
     return dict(id=tid, title=ticket.get("title"), project=ticket.get("project"), stack=stack, checkpoint=checkpoint,
                 queued=len(queue), interrupting=any(m.get("interrupt") for m in queue),
                 uncertain=rec.get("pending_tool") if meta.get("recovery") else None,
+                limits=meta.get("limits"), consumed=meta.get("consumed"), lifetime=meta.get("lifetime"),
+                exceeded=meta.get("exceeded"), pause_reason=(ticket.get("frozen") or {}).get("reason"),
                 pausing=pausing, workspace_note=ticket.get("workspace_note"), edit_version=ticket.get("edit_version", 0),
                 profile=profile, model=cfg.get("model"), capacity=cfg.get("context_length"), goal=ticket.get("goal"),
                 status="frozen" if ticket.get("frozen") and ticket.get("status") != "closed" else ticket.get("status"),

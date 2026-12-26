@@ -6,10 +6,11 @@ proxies, intranet gateways or local stubs stay within net.
 """
 from __future__ import annotations
 
-from .private import _client
+from .private import _client, _mcp
 
 
 def setup(ctx):
+    ctx.api.register("net.mcp_call", _mcp.call, module="net", internal=True)
     ctx.api.register("net.request", _route_request, "出站 HTTP(S) 请求", module="net")
     ctx.api.register("net.request_stream", _route_request_stream,
                      "Collect response events from a provider stream.", module="net")

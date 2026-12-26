@@ -41,6 +41,18 @@ routes:
       deleted: bool
       id: str
       effects: Effect[]
+  projects.archive:
+    in:
+      tickets: TicketView[]
+      id: str
+      archived: bool
+    out:
+      id: str
+      name: str
+      archived: bool
+      created: str?
+      root: str?
+      effects: Effect[]
   projects.rename:
     in:
       id: str

@@ -1,3 +1,6 @@
+mcp_origin: 'External MCP service $server. Only submitted tool arguments go to this service. Provider description: $detail'
+mcp_return: External MCP response. content is the remote payload. structuredContent, when present, is its structured representation. A server error is a failed call.
+mcp_stale: This MCP tool or its project binding changed. No call ran. Discover the current tools again.
 tool_disabled: 'Tool disabled for this project: $name. No call ran.'
 tool_missing: 'Unknown tool: $name. No call ran. Check the offered tools or search with means(collection="tools", query="*").'
 unexpected_deferred: The tool returned an undeclared demand. No nested demand ran.

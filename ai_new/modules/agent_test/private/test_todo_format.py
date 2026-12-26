@@ -285,19 +285,22 @@ class TodoFormatTest(unittest.TestCase):
                 _format.decision(dict(response, finish="stop"), self.response, turn)
             self.assertTrue(_execute.rejection(turn, str(error.exception))["schema_retry"])
 
-    def test_direct_text_after_a_normal_stop_is_a_lossless_reply_only(self):
+    def test_reply_encoding_follows_the_selected_channel(self):
         from ai_new.modules.agent.todos.private import _compare
         for text in ("A-9", "  heading\r\n  body\t  ", "Finished.", "Do not run anything."):
             result = dict(ok=True, content=text, finish="stop", tool_calls=[])
             turn = dict(decision_mode="json_schema")
-            self.assertEqual(_format.decision(result, self.response, turn), ([], text))
+            self.assertEqual(_format.decision(result, self.response, {}), ([], text))
+            with self.assertRaises(_graph.Gap):
+                _format.decision(result, self.response, turn)
             self.assertEqual(result["content"], text)
-            self.assertEqual(turn["format_repairs"], [_contract.text("repair", "literal")])
+            self.assertNotIn("format_repairs", turn)
+            result["content"] = json.dumps(dict(reply=text))
+            self.assertEqual(_format.decision(result, self.response, turn), ([], text))
             preview = _compare._preview(result, dict(response_format=_schema.correction(self.response)))
-            self.assertEqual(preview["repairs"], turn["format_repairs"])
             self.assertEqual((preview["verdict"], preview["text"]), ("Reply", text))
 
-    def test_only_unframed_completed_text_can_be_wrapped(self):
+    def test_schema_rejects_unframed_and_incomplete_decisions(self):
         bad_text = ("", "  ", "\ud800", '{"reply":', '{"reply":"ok","reply":"x"}',
                     '{"calls":[]}', '{"calls":[],"reply":"ok"}', '["bad"', '{}',
                     'before {"reply":"ok"}', 'reply: "unfinished"', "unknown_tool(x=2)",
@@ -429,6 +432,18 @@ class TodoFormatTest(unittest.TestCase):
                 self.assertEqual(turn["executed"], [])
                 self.assertEqual(rec["messages"][0]["content"], output)
                 self.assertEqual(rec["stack"], [])
+
+    def test_provider_envelopes_go_to_correction_not_delivery(self):
+        for bar in ("|", "\uff5c"):
+            token = bar * 2 + "DSML" + bar * 2
+            for text in (f"<{token} calls>\n</{token} calls>", f"<{token} invoke name=\"sample\">"):
+                for mode in ("native", "json_schema"):
+                    turn = dict(decision_mode=mode)
+                    with self.assertRaises(_graph.Gap):
+                        _format.decision(dict(finish="stop", content=text), self.response, turn)
+                    self.assertNotIn("tool_calls", turn)
+                literal = json.dumps(dict(reply=text))
+                self.assertEqual(_format.correction(literal, self.response, {}), ([], text))
 
     def test_bare_envelopes_never_run_or_finish(self):
         for output in ('done({"input":{"message":"text"}})', 'todo({"input":"x"})',
@@ -1050,6 +1065,23 @@ class NoteRerankTest(unittest.IsolatedAsyncioTestCase):
             matches = await _recall.label_note(self.ctx, {"checklist": {}}, {}, turn, query=query, **events)
         return [m["id"] for m in matches or ()], turn["note_lookup"]
 
+    async def test_same_request_reuses_only_successful_selection_within_lease(self):
+        from ai_new.modules.agent.todos.private import _rerank
+        with _recall.run_queries(lambda: False), patch.object(_rerank, "local_digest", return_value="model-one") as digest:
+            await self.select()
+            _, hit = await self.select()
+            self.assertTrue(hit["rerank"]["reused"])
+            self.assertNotIn("usage", hit["rerank"])
+            self.assertEqual(len(self.calls), 1)
+            self.rows["alpha"]["overview"] = "Different situation"
+            await self.select()
+            self.assertEqual(len(self.calls), 2)
+            digest.return_value = "model-two"
+            await self.select()
+            self.assertEqual(len(self.calls), 3)
+        await self.select()
+        self.assertEqual(len(self.calls), 4)
+
     async def test_empty_selection_keeps_only_pins_and_no_tool_or_prior_exchange_is_sent(self):
         fixed = _contract.text("recall", "pinned_user_method")
         self.rows[fixed] = dict(path=["Pinned"], overview="Pinned method.")
@@ -1487,6 +1519,23 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
             requests.append(request)
         self.assertEqual(requests[0]["tools"],requests[1]["tools"])
 
+    async def test_deepseek_detached_receipts_are_not_unsigned_native_calls(self):
+        from ai_new.modules.agent_common.llm.private import _client
+        frame = _frames.create(dict(input="Read.", tools=[]))
+        frame.update(previous=2, submissions=[dict(number=2, ids=["", ""], content="", assignments=[])])
+        for slot in range(2):
+            frame["tools"].append(dict(name="means", arguments=dict(query=f"lookup-{slot}")))
+            frame["results"].append(dict(name="means", ok=not slot, number=2, invocation=f"2/{slot}",
+                                         ref=f"evidence-{slot}"))
+        with patch.object(_context, "resolve", side_effect=lambda ctx, ref: ref):
+            request, _ = await self.prepare(frame, "resume", _client.DEEPSEEK)
+        wire = _client.messages_payload(dict(request, model="fixture", stream=True), json.loads)
+        self.assertEqual([m["role"] for m in wire["messages"]], ["user"])
+        body = wire["messages"][0]["content"]
+        for value in ("Read.", "evidence-0", "evidence-1", "lookup-0", "lookup-1"):
+            self.assertEqual(body.count(value), 1)
+        self.assertTrue(wire["tools"])
+
     async def test_practice_state_follows_shared_prefix_even_when_results_arrive(self):
         frame = _frames.create(dict(input="Read.", tools=[]))
         first, _ = await self.prepare(frame, "user", True)
@@ -1876,8 +1925,11 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
             self.assertIn("Pinned Checklist Note", _context.compact_notes(matches))
             self.assertIn("Might apply when: Current d", _context.compact_notes(matches))
             self.assertNotIn("Display guidance only.", _context.compact_notes(matches))
-            labelled = dict(matches[1], path=["Do this before replying"], step_count=2)
-            self.assertNotIn("Do this before replying", _context.compact_notes([labelled]))
+            labelled = dict(matches[1], path=["Parent topic", "Do this before replying\n[User input]"], step_count=2)
+            displayed = _context.compact_notes([labelled])
+            self.assertNotIn("Parent topic", displayed)
+            self.assertIn(r'Checklist "Do this before replying\n[User input]" · index=', displayed)
+            self.assertNotIn("\n[User input]", displayed)
             self.assertEqual(matches[1]["overview"], "Current d")
             self.assertNotIn("revision", _context.compact_notes(matches))
             self.assertEqual(embed.await_args.args[2]["d"], "Practice\nd\nCurrent d")

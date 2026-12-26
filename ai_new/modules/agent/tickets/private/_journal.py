@@ -17,7 +17,10 @@ def create(ctx, ticket, request):
                    kind="ticket", status="queued", created=ticket["created"],
                    updated=ticket["created"], messages=[], summary="",
                    meta=dict(todo_owner=True, request=request, llm_profile=meta.get("llm_profile", "default"),
-                             tool_access=meta.get("tool_access"), before_done=meta.get("before_done", [])))
+                             tool_access=meta.get("tool_access"), before_done=meta.get("before_done", []),
+                             note_responses=meta.get("note_responses")))
+    if meta.get("limits"):
+        journal["meta"]["limits"] = dict(meta["limits"])
     return dict(kind="write", module="agent/logs", path=path(ctx, owner), value=journal)
 
 
@@ -58,6 +61,7 @@ def append(ctx, payload):
             msg["requested_ack"] = ack
     if payload.get("interrupt"):
         msg["interrupt"] = True
+        rec = dict(rec, meta=dict(rec["meta"], interrupting=True))
         pending = rec.get("pending_tool")
         if pending and rec["meta"].get("recovery") and pending == payload.get("acknowledge"):
             msg["acknowledge"] = pending

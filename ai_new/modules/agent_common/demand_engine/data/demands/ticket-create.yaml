@@ -20,6 +20,24 @@ what:
     with unchanged inputs. Reserve the next ticket number once on the storage node under a
     shared bucket lock. Honor the highest observed baseline across nodes and restarts.
     A failed submission may leave a gap. Never reuse a reserved number.
+    Accept the user's message alone. Keep optional execution settings behind a
+    separate disclosure. Never require the user to name a method or tool.
+    Let the owner supply a title, goal and separate task in the composer. Scope options
+    to the new project draft. Limit automatic titles to the smaller of the preview
+    length and ticket title capacity in Unicode code points. Report an overlong
+    manual title without truncation. Offer the normal catalog, the read subset
+    and no catalog tools. Keep Todo controls separate from catalog access. Allow
+    completion prerequisites by operation name and validate them before dispatch.
+    For an eligible tool with action variants, also offer its declared actions.
+    When the owner explicitly requires a qualified action such as checklist.run,
+    credit only its successful return. A lookup, preview or another action on the
+    same tool cannot stand in for it. Leave ordinary tickets unconstrained.
+    Offer structured public Note responses as a new-ticket option. Save the chosen
+    mode in the ticket and journal. Use the effective tickets.note_responses setting
+    only when creating a ticket without an explicit choice. Leave older journals unchanged.
+    Accept optional positive limits on main rounds, executed tool slots, reported main tokens,
+    active seconds and estimated main inference CNY. Omitted limits mean unlimited.
+    Select the configured default profile for new drafts, falling back to the local alias.
   nfr:
   - Reject invalid requests before writing the ticket.
 how:

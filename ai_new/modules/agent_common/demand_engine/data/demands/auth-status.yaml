@@ -10,7 +10,9 @@ inherit:
 input: {}
 what:
   claim: Show the current login status
-  promise: Report the current console identity and authentication state.
+  promise: >-
+    Show the configured username, login and legacy token status. Surface an active
+    default password warning independently of transient operation errors.
 how:
   do:
   - call: auth.status

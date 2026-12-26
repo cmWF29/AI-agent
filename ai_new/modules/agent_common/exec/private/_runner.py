@@ -87,6 +87,18 @@ def _virtual_path(raw, label):
     return norm, None
 
 
+def _resolver_mount(private, resolver=Path("/etc/resolv.conf")):
+    if private or not resolver.is_symlink():
+        return []
+    try:
+        target = resolver.resolve(strict=True)
+        if target.is_relative_to("/run") and target.is_file():
+            return ["--ro-bind", str(target), str(target)]
+    except (OSError, RuntimeError):
+        pass
+    return []
+
+
 def _bwrap_command(payload, cwd):
     """Wrap the invocation in a bwrap mount namespace using the explicit sandbox settings."""
     sandbox = payload.get("sandbox") or {}
@@ -156,6 +168,7 @@ def _bwrap_command(payload, cwd):
     for path in ("/usr", "/bin", "/sbin", "/lib", "/lib64", "/etc"):
         if Path(path).exists():
             args += ["--ro-bind", path, path]
+    args += _resolver_mount(sandbox.get("private"))
     args += ["--", "/usr/bin/env", "-i",
              "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
              "HOME=" + mount, "TMPDIR=/tmp"]

@@ -361,7 +361,7 @@ def _archive_note(ctx, focus, turn):
                 return guidance
             if row.get("tools"):
                 audit["tools"] = checklists.tool_names(row["tools"])
-            audit.update(overview=checklists.situation(row["overview"]), method="window", source="window",
+            audit.update(overview=checklists.situation(row["overview"]), method="window", source="window", path=row["path"],
                          step_count=1 + len(row.get("tree", [])))
             audit["index"] = 1 + max((m.get("index", 0) for m in turn.get("note_matches", [])), default=0)
             return guidance
@@ -681,6 +681,10 @@ def _note_blocks(matches, note_responses):
     for group in methods.values():
         first = group[0]
         headings = " ".join(note_heading(m) for m in group)
+        if first.get("path"):
+            title = contract.codec().dumps(first["path"][-1], ensure_ascii=False)
+            link = contract.text("recall", "method_link", title=title, index=first["index"])
+            headings = link + " " + headings
         note = contract.text("recall", "note", headings=headings, index=first["index"],
                              overview=checklists.situation(first["overview"]))
         yield first, contract.text("recall", "note_question", note=note) if note_responses else note
@@ -752,6 +756,10 @@ def memory_quotes(focus, turn, messages, mapped):
             body = hit["text"]
             quote = contract.template("recall", "memory_line")
             lines.extend(quote.substitute(line=line) for line in body.splitlines() or [""])
+            for observation in hit.get("observation_quotes", ()):
+                lines.append(contract.text("recall", "memory_observation",
+                                           name=observation["name"], invocation=observation["invocation"]))
+                lines.extend(quote.substitute(line=line) for line in observation["text"].splitlines())
         lines.append(contract.text("recall", "memory_end"))
     elif audit.get("state") == "unavailable" and not focus.get("omit_memory_error"):
         lines = [contract.text("recall", "memory_error")]
@@ -767,7 +775,8 @@ async def fit(ctx, session, focus, turn, system, tools, note=None, *, render=Non
     previous = None
     archive_note = ""
     deferred = ""
-    _messages.bind(focus)
+    if not focus.get("detached_receipts"):
+        _messages.bind(focus)
     offset = 0
     for index, part in enumerate(focus["parts"]):
         length = part["length"]
@@ -803,8 +812,8 @@ async def fit(ctx, session, focus, turn, system, tools, note=None, *, render=Non
         if focus.get("actions"):
             messages, mapped = _messages.compose(focus, background)
         else:
-            content, mapped = input_text(focus)
-            messages = [dict(role="system", content=background), dict(role="user", content=content)]
+            body, mapped = input_text(focus)
+            messages = [dict(role="system", content=background), dict(role="user", content=body)]
         memory_quotes(focus, turn, messages, mapped)
         if schemas:
             _inputs.split_system(messages, focus, session.get("llm_profile"))
@@ -825,8 +834,17 @@ async def fit(ctx, session, focus, turn, system, tools, note=None, *, render=Non
                 turn["note_omitted"] = contract.text("fit", "note_full")
             break
         if focus.get("memories"):
-            focus["memories"].pop()
-            turn["memory_lookup"]["omitted"] = "window"
+            for hit in reversed(focus["memories"]):
+                if hit.get("observation_quotes"):
+                    hit.pop("observation_quotes")
+                    break
+                if hit.get("view") and len(hit["text"]) > policy.recall.digest_chars:
+                    hit.update(text=content.clip(hit["text"], policy.recall.digest_chars),
+                               limit=policy.recall.digest_chars, excerpt=True)
+                    break
+            else:
+                focus["memories"].pop()
+                turn["memory_lookup"]["omitted"] = "window"
             continue
         if turn.get("memory_lookup", {}).get("state") == "unavailable" and not focus.get("omit_memory_error"):
             focus["omit_memory_error"] = True
@@ -854,7 +872,8 @@ async def fit(ctx, session, focus, turn, system, tools, note=None, *, render=Non
     focus["mapped_parts"] = mapped
     if "memory_lookup" in turn:
         audit = turn["memory_lookup"]
-        audit["shown"] = [dict({k: v for k, v in hit.items() if k != "text"}, index=i)
+        audit["shown"] = [dict({k: v for k, v in hit.items() if k not in ("text", "observation_quotes")}, index=i,
+                               observations=[q["invocation"] for q in hit.get("observation_quotes", ())])
                           for i, hit in enumerate(ordered_quotes(focus.get("memories", [])), 1)]
         if audit["state"] == "matched":
             audit["state"] = "shown" if audit["shown"] else "outside_window"

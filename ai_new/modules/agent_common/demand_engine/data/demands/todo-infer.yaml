@@ -16,11 +16,16 @@ input:
 what:
   claim: Forward the prepared messages, model profile and current decision contract once.
   promise: >-
+    A Todo return is a new decision with the current assignment and its latest receipts.
+    For DeepSeek Messages, present detached receipts through the mapped input path.
+    Do not fabricate a native assistant tool-use turn or replay private thinking
+    from a different request. Use the same representation for sizing and submission.
     Keep the raw response. Before accepting decoded JSON or native arguments, check that
     every field and value round-trips through UTF-8. Reject unpaired surrogates at their
     field with a recoverable error before scheduling any action. Never repair content.
-    A complete square-bracket tool_call envelope in plain text, like its angle-bracket
-    equivalent, requests protocol correction. Never execute the text as a tool call.
+    A bare provider tool envelope (square or angle tool_call, DSML calls or invoke)
+    requests protocol correction. Never wrap an incomplete provider marker as a
+    completed decision or execute prose. An explicit reply remains literal text.
     Source provider rejection and correction text from agent_common/llm/messages.yaml
     and network diagnostics from agent_common/net/messages.yaml. Keep raw model
     text and provider errors separate from fixed adapter guidance.
@@ -51,21 +56,25 @@ what:
     message bodies and compact tool definitions with framing. Report the estimator and fall back
     to the character estimate if the vocabulary is unavailable. Do not fetch it at inference time.
     Do not send an inference request to measure input size.
+    Sizing and generation share the provider request representation. Keep
+    generation-only options outside the sizing contract. Validate the typed
+    sizing route with both native tools and structured output before dispatch.
     For an independent local_only selection, require the managed PC profile on the
-    configured loopback or forwarded Ollama endpoint. Estimate one user message
-    offline. Forward only that message and the requested output grammar. Apply
+    configured loopback or forwarded Ollama endpoint. Allow one independent user message
+    with an optional preceding system contract for structured summaries. Estimate it
+    offline. Forward only that input and the requested output grammar. Apply
     local_think only to this independent call, otherwise retain the resident setting.
     Never load credentials, reuse a ticket provider, attach
     a conversation or offer tools in this call. Reject incompatible requests before
     transport. The selector reads only final content. The main decision stays on
     the ticket's chosen model.
-    Every normal decision uses the strict JSON Schema decision contract: {"calls":[...]}
+    Each structured decision uses the strict JSON Schema decision contract: {"calls":[...]}
     or {"reply":"..."}. Bind each call name to its own argument object including required fields,
     variants and forbidden extras. No other offered tool can widen its permitted inputs.
     Use disjoint closed objects with required fields for the two decisions. Grammar
     encoders need not enforce property counts. Read both this form and the prior
     property-count schema in recorded exchanges without changing the recorded request.
-    Only a private fork with note_responses enabled and visible indexed Notes
+    Only a ticket or private fork with note_responses enabled and visible indexed Notes
     adds note_responses before calls or reply in both forms. Its keys are exactly
     the visible indices as strings. Each value is a closed object containing all
     model_input.note_response_fields from execution.yaml. The model independently
@@ -76,7 +85,7 @@ what:
     text and native calls that omit them. No repair fabricates a response. Keep
     the original submission and record the validated map separately from the
     reply or calls. No extra inference, private reasoning or content judgment is required.
-    For the experiment each Note field description in both decision branches is the
+    Each required Note field description in both decision branches is the
     exact numbered situation and question shown beside that Note in this request.
     Local models receive an Ollama grammar with those public descriptions. Strip
     internal markers and other schema metadata. Remote providers receive the
@@ -87,7 +96,10 @@ what:
     nested object fields. Share each parameter shape across variants of that tool.
     Never send native tool definitions beside a structured decision request. Replay accepted
     calls and their receipts as paired messages. Keep provider thinking channels intact.
-    Profiles may set schema_first=false only for an explicit legacy test path.
+    Default to native calls for native_tool_endpoints that do not transmit the
+    decision grammar. Honor explicit profile settings and mandatory Note responses.
+    Send the actual tools and input schemas in native mode and validate selections
+    against the current offer. Never execute text that imitates provider calls.
     Transport the current Todo's completed assistant calls and matching tool results in order.
     Send argument objects to Ollama and tool names on its result messages. Use JSON strings
     for Chat Completions arguments and paired tool_use and tool_result blocks for Messages.
@@ -98,7 +110,7 @@ what:
     Earlier practice remains retrievable through Memory and Archive.
     The model selects calls or a literal reply. If the corrected response itself fails format
     validation, keep the correction contract for the next attempt. Preserve the
-    identical-rejection stop. An explicit legacy schema_first=false profile may restore native
+    identical-rejection stop. A schema_first=false profile may restore native
     calls after a valid correction.
     A completed native batch can arrive instead of formatted text even with response_format set.
     Normalize the calls, then enforce the full correction schema locally for either channel.
@@ -106,15 +118,11 @@ what:
     Record only actual structural repairs and channel fallbacks in repair diagnostics,
     including in previews and checkpoint branches.
     Journal a native fallback. Reject concurrent nonblank content on that retry.
-    A provider may also finish directly in the assistant text channel without activating
-    a requested grammar. On a normal stop with no native calls, wrap unframed nonblank
-    text in the reply field verbatim and validate that object against the same schema.
-    Record this repair in the live journal, comparisons and private forks. Preserve the
-    original provider response. Do not submit another request or replay prior effects.
-    Never wrap a tool expression, reserved delimiter, damaged object or array, mixed
-    envelope, invalid Unicode, truncated generation or provider error. Require an
-    explicit reply object for ambiguous text. Leave decisions about completion and
-    relevance to the model. The reply does not prove an action was performed.
+    A provider stop does not declare a reply. In JSON mode require an explicit reply
+    or valid calls even if the provider did not enforce its grammar. Reject other text
+    for correction without replaying earlier effects. Native mode accepts plain replies.
+    Apply this distinction in the live journal, comparisons and private forks.
+    Preserve the original response. A reply does not prove that an action ran.
     Only decode stringified containers in declared object or array positions. For declared
     label path fields accept one nonblank string as one literal label. Never split labels,
     coerce other arrays, or treat malformed JSON containers as labels. Record each conversion.

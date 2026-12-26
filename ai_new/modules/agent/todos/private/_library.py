@@ -1,9 +1,10 @@
-"""Owner console for active, revision-bound catalog data. No tool or chat execution."""
+"""Owner console for active, revision-bound catalogs and explicit local previews."""
 
 from string import Template
 
 from . import _contract, _execute, _journal, _label_tree, _practice, _recall, _replay, _tool_labels
 from ._context import call
+from . import _skill
 
 SOURCE_FIELDS = ("source", "version", "adaptation", "license_url", "license")
 
@@ -155,8 +156,8 @@ def methods(ctx, project, tools, visible, change):
 
 def prompts(ctx, data, execution, change):
     system = data["system"]
-    groups = dict(system, summary=data["summary"],
-                  recall={k: data["recall"][k] for k in ("note", "note_question", "note_rerank", "linked", "unavailable")},
+    groups = dict(system, summary=data["summary"], skill=data["skill"],
+                  recall={k: data["recall"][k] for k in ("note", "method_link", "note_question", "note_rerank", "linked", "unavailable")},
                   controls={row["name"]: row["desc"] for row in data["controls"]})
     revision = check(ctx, change, data)
     if change is None:
@@ -250,6 +251,10 @@ async def manage(ctx, payload):
                 return prompts(ctx, data, execution, change)
             tools, stored, visible = catalog(ctx, project, execution)
             if section == "methods":
+                if change and change["action"] == "adapt":
+                    old, rows = _label_tree.snapshot(ctx)
+                    revision = check(ctx, change, [project, list(rows), old, visible])
+                    return dict(revision=revision, result=await _skill.preview(ctx, change.get("text"), tools))
                 return methods(ctx, project, tools, visible, change)
             if section == "indexes":
                 return await indexes(ctx, project, tools, visible, change)

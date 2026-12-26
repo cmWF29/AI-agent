@@ -99,12 +99,23 @@ class ModuleData:
         lock_dir = self.root / ".locks"
         lock_dir.mkdir(parents=True, exist_ok=True)
         return lock_dir / (_files.safe_id(rel) + ".lock")
-    def write_text_locked(self, rel, text):
-        """覆盖写：跨进程锁 → 进程内锁 → 原子改名。"""
-        real = (self.root / rel).resolve(strict=False)
-        with _xlock.lock_file(str(self._lock_path(rel))):
+    def write_text_locked(self, rel, text, *, expected=...):
+        """Compare optional prior text under both locks before atomic replacement."""
+        target = self.root / rel
+        real = target.resolve(strict=False)
+        if expected is not ... and (real.parent != self.root.resolve() or target.is_symlink()
+                                    or (self.root / ".locks").resolve() != self.root.resolve() / ".locks"):
+            raise ValueError("Use a regular file in the module root.")
+        lock = self._lock_path(rel)
+        if expected is not ... and (lock.is_symlink() or lock.exists() and lock.stat().st_nlink != 1):
+            raise ValueError("Use a regular lock file.")
+        with _xlock.lock_file(str(lock)):
             with _doclock.locked(real):
-                return _files.write_text_atomic(real, text)
+                if expected is not ...:
+                    if real.is_symlink() or (_files.read_text(real) if real.exists() else None) != expected:
+                        return False
+                _files.write_text_atomic(real, text)
+                return True
 
     # ---- 删除 ----
 
@@ -117,6 +128,11 @@ class Storage:
 
     def message_catalog(self, module):
         return _route_read(self.ctx, dict(module=module, path="messages.yaml"))["value"]
+
+    def vector_inventory(self, module, collections, owner=None):
+        from ._vectors import inventory
+        _guard(self.ctx, module, "vectors")
+        return inventory(_source_dir(module, self.ctx.data_root) / "vectors", collections, owner)
 
     def vectors(self, module, collection, identity, dimensions):
         from ._vectors import VectorIndex
@@ -404,6 +420,27 @@ def _route_read(ctx, payload):
     return {"value": out["value"], "exists": True}
 
 
+def _route_read_heads(ctx, payload):
+    """Project scalar fields beside storage, keeping request order even on a missing row."""
+    module = payload["module"]
+    items = []
+    for request in payload["requests"]:
+        record = _route_read(ctx, dict(module=module, path=request["path"]))["value"]
+        fields = {}
+        for key in payload["fields"]:
+            value = record
+            for part in key.split("."):
+                value = value.get(part) if isinstance(value, dict) else None
+            if isinstance(value, (str, bool, int, float)):
+                fields[key] = value
+        busy = False
+        if request.get("claim"):
+            with ctx.storage.claim(module, request["claim"], inspecting=True) as available:
+                busy = not available
+        items.append(dict(fields=fields, busy=busy))
+    return dict(items=items)
+
+
 def _route_cas(ctx, payload):
     """比较并交换 JSON/YAML 记录：跨进程锁内比对当前值，只有仍等于 expected 才落盘。
 
@@ -555,7 +592,8 @@ def _route_walk(ctx, payload):
         return {"rows": []}
     rows = []
     pattern = _guard_pattern(ctx, payload.get("pattern") or "*/**/*")
-    for item in sorted(base.rglob(pattern)):
+    walk = base.glob if payload.get("recursive") is False else base.rglob
+    for item in sorted(walk(pattern)):
         if not item.is_file():
             continue
         out = ctx.codec.yaml_decode(item.read_text(encoding="utf-8"))
@@ -774,6 +812,7 @@ def _route_workspace(ctx, payload):
 
 ROUTES = {
     "store.id": _route_id, "store.next_seq": _route_next_seq, "store.exists": _route_exists,
+    "store.read_heads": _route_read_heads,
     "store.read": _route_read, "store.write": _route_write, "store.update": _route_update,
     "store.cas": _route_cas, "store.remove": _route_remove, "store.glob": _route_glob,
     "store.walk": _route_walk, "store.walk_text": _route_walk_text,

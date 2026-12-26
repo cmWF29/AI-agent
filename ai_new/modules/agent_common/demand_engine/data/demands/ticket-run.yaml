@@ -13,6 +13,9 @@ what:
   claim: Run one bound ticket stack
   promise: >-
     A paused, closed, missing or mismatched journal cannot start a practice.
+    Keep the ticket's recorded Note response mode on every decision, including
+    follow-ups, child work, corrections and resume. A legacy journal without that
+    option continues to use ordinary Notes.
     Read fixed diagnostics and tool receipts from the owning module's messages.yaml.
     Bind the active storage context for the ticket. A fork reads its own copied catalogs
     and fails on a missing definition. Never substitute a live catalog for a missing copy.
@@ -27,6 +30,12 @@ what:
     Cancelling a queued owner must not run its pending work after a worker becomes free.
     Bind the worker and its ordered journal writes to the acquired execution lease.
     Check the lease before invoking tools, submitting inference and writing a checkpoint.
+    Account for work across messages on the same ticket. Before the next request or tool,
+    pause on an exhausted owner limit. Never interrupt an already started operation.
+    Use the configured per-million hit, miss and output rates for DeepSeek. Local inference
+    has zero provider cost. Suspend on missing metering when an applicable limit requires it.
+    Resume grants a fresh allowance only after an automatic limit pause. Preserve lifetime usage.
+    Never infer progress or task completion from these counters.
     Stop on lease loss and leave the last confirmed journal available to recovery.
 how:
   do:

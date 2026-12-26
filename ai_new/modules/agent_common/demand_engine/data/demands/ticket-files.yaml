@@ -16,6 +16,7 @@ what:
   claim: List ticket deliverables
   promise: List visible file paths relative to this ticket, without reading contents.
     Filter before paging. Returned paths can be passed unchanged to ticket-file.
+    Expose a glob pattern, offset and page size in Files. Keep preview paging independent.
 how:
   do:
   - call: tickets.record_path

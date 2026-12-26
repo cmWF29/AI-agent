@@ -94,6 +94,8 @@ def browser_acceptance():
     import threading
     from playwright.sync_api import expect, sync_playwright
     from test_ticket_path import TicketPathTest
+    from test_console_settings import browser_settings
+    from _console_library import browser_library
 
     case = TicketPathTest("test_interleaved_native_calls_return_in_issue_order")
     try:
@@ -102,7 +104,8 @@ def browser_acceptance():
         case.ctx.cfg["llm"].setdefault("profiles", {})["pc"] = dict(
             model="fixture", context_length=16384, schema_first=False)
         case.test_interleaved_native_calls_return_in_issue_order()
-        case.ctx.cfg["llm"].setdefault("profiles", {})["alternate"] = dict(model="fixture-alternate")
+        case.ctx.cfg["llm"].setdefault("profiles", {})["alternate"] = dict(
+            model="fixture-alternate", base_url="http://localhost:11434/v1", context_length=16384)
         ticket = case.invoke("ticket-list", project="demo")["items"][0]
         case.invoke("artifacts-write", layer="ticket", project="demo", ticket=ticket["id"],
                     path="Notes.txt", content="Start\n" + "x"*16003 + "Needle one\nNeedle two")
@@ -118,6 +121,19 @@ def browser_acceptance():
                 errors = []
                 page.on("pageerror", lambda error: errors.append(str(error)))
                 page.goto(f"http://127.0.0.1:{host.server_address[1]}/#project/demo")
+                expect(page.locator("#scopeFilter")).to_be_visible()
+                expect(page.locator("#storedStatus")).to_have_count(0)
+                expect(page.locator("#account")).to_contain_text("Legacy token")
+                page.evaluate("""()=>showAccount({enabled:true,username:"owner",legacy:true,
+                              default_password:true,warning:"Local fixture warning"})""")
+                expect(page.locator("#authWarning")).to_contain_text("Default or empty password")
+                expect(page.locator("#account")).to_contain_text("Account owner")
+                page.evaluate("""async()=>showAccount(await api("auth-status"))""")
+                page.locator("#scopeFilter").select_option(label="Closed")
+                expect(page.locator("#results")).to_contain_text("No matches")
+                page.locator("#scopeFilter").select_option(label="All activity")
+                expect(page.locator("#results")).to_contain_text("Mixed")
+                case.assertTrue(page.locator(".filters").evaluate("el=>el.scrollWidth<=el.clientWidth"))
                 case.assertEqual(page.evaluate("""() => {
                     const rows = [{prompt_tokens:80,cache_hit_tokens:60},
                                   {prompt_tokens:20,cache_hit_tokens:0},
@@ -127,20 +143,34 @@ def browser_acceptance():
                             usageStats([rows[1]]).pct,usageStats([rows[2]]).pct];
                 }"""), [400, 100, "60.0%", 2, "0.0%", "—"])
                 page.get_by_text("Mixed", exact=True).last.click()
-                expect(page.locator(".reply .publicationCount")).to_have_text("0 files published by this branch")
+                expect(page.locator(".reply")).not_to_contain_text("0 files published")
+                expect(page.locator("#messages details.activity summary").first).to_have_text("View activity")
+                expect(page.locator("#messages details.activity > small").first).to_be_hidden()
+                expect(page.locator(".reply .actionLog summary")).to_contain_text("recorded")
+                expect(page.locator(".reply .actionLog ol")).to_be_hidden()
+                page.locator(".reply .actionLog summary").click()
+                expect(page.locator(".reply .actionLog ol")).to_be_visible()
                 expect(page.locator("#meter")).to_be_hidden()
                 expect(page.locator("#pause")).to_be_hidden()
                 page.locator("#info").click()
                 expect(page.locator('[data-action="pauseTicket"]')).to_be_visible()
                 page.keyboard.press("Escape")
                 expect(page.locator(".reply [data-copy]")).to_be_visible()
-                expect(page.locator("#ticketNo")).to_have_text("#" + ticket["id"].split("-")[-1])
+                expect(page.locator("#ticketNo")).to_have_text("#" + ticket["id"].removeprefix("T-"))
                 page.locator("#message").fill("Unsent text")
                 page.keyboard.press("Control+k")
                 expect(page.locator("#filter")).to_be_focused()
                 expect(page.locator(".ticket[aria-current=page]")).to_be_visible()
+                browser_settings(page, case)
+                browser_library(page, case)
                 page.locator("#cluster").click()
                 expect(page.locator("#clusterDialog")).to_be_visible()
+                expect(page.locator("#clusterList")).to_contain_text("Heartbeat expiry")
+                page.locator('#clusterList [name="reason"]').first.fill("Testing drain")
+                page.locator('[data-node-action="drain"]').first.click()
+                expect(page.locator("#clusterList")).to_contain_text("Testing drain")
+                page.locator('[data-node-action="online"]').first.click()
+                expect(page.locator('[data-node-action="drain"]').first).to_be_visible()
                 page.keyboard.press("Escape")
                 if width == 375:
                     page.keyboard.press("Escape")
@@ -153,6 +183,19 @@ def browser_acceptance():
                     return element.scrollWidth<=element.clientWidth;
                 })"""))
                 page.locator('[data-view="files"]').click()
+                expect(page.locator('#fileListFilter [name="limit"]')).to_have_value(str(policy.console.file_page_items))
+                page.locator('#fileListFilter [name="pattern"]').fill("**/*.md")
+                page.locator("#fileListFilter button").first.click()
+                expect(page.locator("#fileRows")).to_contain_text("No matching files")
+                page.locator('#fileListFilter [name="pattern"]').fill("**/*.txt")
+                page.locator('#fileListFilter [name="limit"]').fill("1")
+                page.locator('#fileListFilter [name="offset"]').fill("1")
+                page.locator("#fileListFilter button").first.click()
+                expect(page.locator("#fileRows")).to_contain_text("Offset exceeds")
+                page.locator("#fileListPrev").click()
+                expect(page.locator("#fileRange")).to_contain_text("1–1 of 1 file")
+                case.assertTrue(page.locator("#files").evaluate("el=>el.scrollWidth<=el.clientWidth"))
+                page.locator("#clearFileList").click()
                 page.locator('#files .file').first.click()
                 expect(page.locator("#contents")).to_contain_text("Start")
                 page.locator("#fileNext").click()
@@ -218,6 +261,24 @@ def browser_acceptance():
                 check.assertIn("quoted text", replay["recall"])
                 check.assertIn("Original model output", replay["reply"])
                 check.assertIn("Requested example", replay["tool"])
+                evidence = page.evaluate("""()=>{
+                    const choices=[{index:2,id:"internal-id",revision:"internal-key"}];
+                    const detail={origins:{state:{checklist_choices:choices}},note_matches:[
+                        {...choices[0],path:["Review","Library name"]}],decision_mode:"json_schema",
+                        messages:[{content:JSON.stringify({calls:[{name:"checklist",arguments:{action:"open",index:2}}]})}]};
+                    const wire={format:{anyOf:[{required:["reply"]},{required:["calls"]}]}};
+                    return [noteContract(detail,wire),noteContract({...detail,note_response_indices:[2]},{}),
+                        checklistEvidence(detail),checklistEvidence({...detail,observations:{
+                            "1/0":{name:"checklist",operation:"checklist.open",ok:false}}})];
+                }""")
+                check.assertIn("Optional Notes", evidence[0])
+                check.assertIn("Note 2 · Review / Library name", evidence[0])
+                check.assertNotIn("internal-", "".join(evidence))
+                check.assertIn("Hive requires Note responses", evidence[1])
+                check.assertIn("No provider grammar", evidence[1])
+                check.assertIn("Requested checklist.open", evidence[2])
+                check.assertIn("No Checklist receipt recorded", evidence[2])
+                check.assertIn("checklist.open failed", evidence[3])
                 blocks = page.evaluate("""() => {
                     const body = {
                         messages: [
@@ -438,11 +499,163 @@ def browser_acceptance():
                     case.assertEqual(attempts[0], attempts[1])
                     case.assertEqual(attempts[0][1], 200)
                     case.assertEqual(page.locator("#messages").inner_text().count(text), 1)
+                    page.unroute("**/rpc/demand_engine/run", lose_first_response)
+                    browser_ticket_options(page, case)
                 case.assertFalse(errors, errors)
                 page.close()
             browser.close()
     finally:
         case.doCleanups()
+
+
+def browser_ticket_options(page, case):
+    """Drive ticket options through the real console, with the fixture as the model."""
+    from concurrent.futures import ThreadPoolExecutor
+    import json
+    from playwright.sync_api import expect
+
+    page.locator("#new").click()
+    page.locator("#message").fill("Goal")
+    for cap, preview in ((64, 150), (150, 64)):
+        actual = page.evaluate("""settings=>[automaticTitle("字".repeat(65),settings),
+            automaticTitle("😀".repeat(65),settings)]""", dict(title_chars=cap, title_preview_chars=preview))
+        case.assertEqual(actual, ["字" * 64, "😀" * 64])
+    models = case.ctx.cfg["llm"]["profiles"]
+    page.locator("#model").select_option("alternate")
+    expect(page.locator("#hint")).to_contain_text("Charges may apply")
+    page.locator("#overview").click()
+    expect(page.locator("#results")).to_contain_text("Mixed")
+    page.locator("#new").click()
+    expect(page.locator("#message")).to_have_value("Goal")
+    expect(page.locator("#model")).to_have_value("alternate")
+    models["alternate"]["model"] = "new-offline-model"
+    page.locator("#refresh").click()
+    expect(page.locator("#model")).to_have_value("")
+    expect(page.locator("#submit")).to_be_disabled()
+    page.locator("#model").select_option("pc")
+    page.locator("#ticketOptions").click()
+    expect(page.locator("#noteResponses")).to_be_checked(checked=policy.tickets.note_responses)
+    expect(page.locator("#noteResponses")).to_be_hidden()
+    expect(page.locator("#requiredTool")).to_be_hidden()
+    manual = "😀" * (policy.tickets.title_chars + 1)
+    page.locator('#change [name="title"]').fill(manual)
+    page.locator('#change [type="submit"]').click()
+    expect(page.locator("#editorError")).to_contain_text(str(policy.tickets.title_chars))
+    expect(page.locator('#change [name="title"]')).to_have_value(manual)
+    page.locator('#change [name="title"]').fill("Options test")
+    page.locator("#advancedTicket summary").click()
+    page.locator('#change [name="task"]').fill("Independent task")
+    page.locator('#change [name="tool_access"]').select_option("read")
+    expect(page.locator('#requiredTool option[value="exec"]')).to_have_count(0)
+    page.locator('#change [name="before_done"]').fill("publish")
+    page.locator('#change [type="submit"]').click()
+    page.locator("#submit").click()
+    expect(page.locator("#banner")).to_be_visible()
+    expect(page.locator("#message")).to_have_value("Goal")
+    page.locator("#ticketOptions").click()
+    page.locator('#change [name="before_done"]').fill("")
+    page.locator("#requiredTool").select_option("session_recall")
+    page.locator('#change [type="submit"]').click()
+    page.locator("#submit").click()
+    expect(page.locator("#title")).to_have_text("Options test")
+    expect(page.locator("#messages")).to_contain_text("Independent task")
+    page.locator("#info").click()
+    expect(page.locator("#editorTitle")).to_have_text("Ticket details")
+    expect(page.locator("#editor")).to_contain_text("Read tools and context")
+    expect(page.locator("#editor")).to_contain_text("session_recall")
+    page.keyboard.press("Escape")
+    page.locator("#pause").click()
+    page.locator('#change [name="reason"]').fill("Review input")
+    page.locator('#change [type="submit"]').click()
+    expect(page.locator("#pause")).to_have_text("Resume")
+    page.locator("#info").click()
+    expect(page.locator("#editorTitle")).to_have_text("Ticket details")
+    expect(page.locator("#editor")).to_contain_text("Review input")
+    page.keyboard.press("Escape")
+    page.locator("#new").click()
+    page.locator("#message").fill("Public responses")
+    page.locator("#ticketOptions").click()
+    expect(page.locator('#change [name="tool_access"]')).to_have_value("")
+    expect(page.locator('#change [name="before_done"]')).to_have_value("")
+    page.locator("#advancedTicket summary").click()
+    page.locator("#noteResponses").check()
+    page.locator('#change [type="submit"]').click()
+    page.locator("#submit").click()
+    expect(page.locator("#title")).to_have_text("Public responses")
+    ticket = case.invoke("ticket-get", id=page.url.split("#")[-1])
+    case.assertTrue(ticket["options"]["note_responses"])
+    def replies():
+        for text in ("Delivered", "Compared", "Forked"):
+            indices = re.findall(r"\[Candidate Note (\d+)\]", case.systems[-1])
+            case.assertTrue(indices)
+            value = dict(applies_to_current_practice="no", use_checklist="no", how=None)
+            yield json.dumps(dict(reply=text, note_responses={i: value for i in indices}))
+
+    case.steps = replies()
+    with ThreadPoolExecutor() as worker:
+        run = worker.submit(case.ctx.runtime._run_demand, "ticket-run", {"id": ticket["pm"]}).result()
+    case.assertTrue(run["ok"])
+    page.locator("#sync").click()
+    expect(page.locator(".reply .prose")).to_contain_text("Delivered")
+    page.locator('[data-view="activity"]').click()
+    page.locator("#activityList [data-round]").first.click()
+    expect(page.locator("details").filter(has=page.locator(".noteContract")).last).to_contain_text("Hive requires Note responses")
+    expect(page.locator(".checklistEvidence")).to_contain_text("Validated response")
+    expect(page.locator(".checklistEvidence")).to_contain_text("No Checklist receipt recorded")
+    page.locator("#trace [data-compare]").first.click()
+    expect(page.locator("#compareSource")).to_contain_text("JSON Schema")
+    page.locator("#compareProfile").select_option("alternate")
+    expect(page.locator("#profileNotice")).to_contain_text("Provider charges")
+    page.locator("#sampleOnce").click()
+    expect(page.locator("#compareResults")).to_contain_text("Compared")
+    expect(page.locator("#compareResults")).to_contain_text("Validated response")
+    page.locator("#forkMode").click()
+    page.locator("#forkNew").click()
+    expect(page.locator("#forkResults")).to_contain_text("Forked")
+    expect(page.locator("#forkResults")).to_contain_text("alternate")
+    page.locator("#compareProfile").select_option("pc")
+    page.locator("#forkStudy").select_option("rebuild")
+    page.locator("#forkResponses").check()
+    page.locator("#forkAuto").uncheck()
+    page.locator("#forkCount").fill("1")
+
+    def paired():
+        yield dict(here=[dict(name="checklist", arguments=dict(action="open", index=1))])
+        yield next(replies())
+        yield "Restored control"
+
+    case.steps = paired()
+    page.locator("#forkNew").click()
+    expect(page.locator("#forkMore")).to_be_visible()
+    with page.expect_download() as saved:
+        page.locator("#forkExport").click()
+    trace = json.loads(saved.value.path().read_text("utf8"))
+    case.assertFalse(trace["branches"][0]["edit"]["note_responses"])
+    case.assertFalse(trace["branches"][0]["rows"][0]["note_responses_enabled"])
+    case.assertTrue(trace["branches"][1]["rows"][0]["note_responses_enabled"])
+    page.keyboard.press("Escape")
+    page.locator("#trace [data-compare]").first.click()
+    page.locator("#forkMode").click()
+    page.locator("#forkPanel > details > summary").click()
+    page.locator("#forkImport").set_input_files(saved.value.path())
+    expect(page.locator("#forkSaved option")).to_have_count(1)
+    count = len(case.requests)
+    with page.expect_request(lambda r: r.method == "POST" and "restore_open" in (r.post_data or "")) as restoration:
+        page.locator("#forkRestore").click()
+    case.assertIs(json.loads(restoration.value.post_data)["input"]["note_responses"], False)
+    expect(page.locator("#forkStatus")).to_contain_text("Checklist read verified")
+    case.assertEqual(count, len(case.requests))
+    page.locator("#forkMore").click()
+    expect(page.locator("#forkResults")).to_contain_text("Restored control")
+    with page.expect_download() as exported:
+        page.locator("#forkExport").click()
+    branch = json.loads(exported.value.path().read_text("utf8"))["branches"][0]
+    case.assertFalse(branch["edit"]["note_responses"])
+    case.assertTrue(branch["rows"][0]["restored"])
+    case.assertTrue(all(row["note_responses_enabled"] is False for row in branch["rows"]))
+    case.assertEqual(branch["rows"][-1]["state"], "returned")
+    case.assertTrue(case.invoke("ticket-get", id=ticket["id"])["options"]["note_responses"])
+    page.keyboard.press("Escape")
 
 
 if __name__ == "__main__":

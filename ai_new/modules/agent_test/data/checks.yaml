@@ -1,4 +1,13 @@
 checks:
+- id: console-settings
+  title: Stage protected console changes for the next process
+  module: test_console_settings
+  kind: integration
+  enabled: true
+  demands: [settings-control, platform-contract, ticket-fork, ticket-models]
+  expect: Check deployment boundaries, revision conflicts, managed routes, profile creation and real startup values.
+  on_failure: Compare current values with the staged override and launch a fresh process on the isolated data root.
+  forbidden_fix: Never return a raw configuration, bypass authentication or mutate a running model.
 - id: prompt-sources
   title: Keep fixed model text in YAML across every production module
   module: test_prompt_sources
@@ -321,8 +330,10 @@ checks:
   - auth-login
   - auth-logout
   - auth-status
+  - library-control
   - nodes-control
   - nodes-list
+  - projects-archive
   - projects-create
   - projects-delete
   - projects-list

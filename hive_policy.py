@@ -102,7 +102,7 @@ def _validate(values, prefix=""):
         key = prefix + name
         if isinstance(value, dict):
             _validate(value, key + ".")
-        elif key == "fork.until_return":
+        elif key in {"fork.until_return", "tickets.note_responses"}:
             if type(value) is not bool:
                 raise ValueError(f"{key} requires a boolean")
         else:
@@ -121,7 +121,34 @@ def _validate(values, prefix=""):
                 raise ValueError(f"{key} must be positive")
 
 
-def load_policy(directory):
+def settings_path(directory):
+    if directory == _MODULES / "agent_common/demand_engine/data/demands":
+        root = _MODULES / "agent_common/config/data"
+    else:
+        root = directory.parent.parent / "config"
+    if root.resolve() != root.parent.resolve() / root.name or root.is_symlink():
+        raise ValueError("Expected a regular configuration directory.")
+    path = root / "console-overrides.yaml"
+    if path.is_symlink() or path.exists() and (not path.is_file() or path.stat().st_nlink != 1):
+        raise ValueError("Expected a regular settings file.")
+    return path
+
+
+def read_settings(directory):
+    path = settings_path(directory)
+    if not path.exists():
+        return {}
+    values = yaml.safe_load(path.read_bytes())
+    if not isinstance(values, dict):
+        raise ValueError("Expected an override mapping.")
+    return values
+
+
+def controls(directory):
+    return yaml.safe_load((directory / "settings-control.yaml").read_bytes())["controls"]
+
+
+def load_policy(directory, overrides=None):
     def read(name):
         path = directory / (name + ".yaml")
         doc = yaml.safe_load(path.read_bytes())
@@ -131,6 +158,26 @@ def load_policy(directory):
 
     groups = read("platform-contract")
     groups["fork"] = read("ticket-fork")
+    for group, key in (("tickets", "note_responses"), ("console", "file_page_items")):
+        if key not in groups.get(group, {}):
+            raise ValueError(f"Missing {group}.{key} in {directory}/platform-contract.yaml. "
+                             "Stage matching demand YAML and console assets before starting Hive.")
+    if overrides is None:
+        overrides = read_settings(directory)
+    if overrides:
+        editable = {path for fields in controls(directory)["policy"].values() for path in fields}
+        for key, value in overrides.items():
+            if key.startswith("policy."):
+                path = key.removeprefix("policy.")
+                if path not in editable:
+                    raise ValueError("Unknown policy setting.")
+                parent = groups
+                *parts, leaf = path.split(".")
+                for part in parts:
+                    parent = parent[part]
+                if leaf not in parent or isinstance(value, dict):
+                    raise ValueError("Unknown policy field.")
+                parent[leaf] = value
     _validate(groups)
     result = Settings(groups)
     recall = result.recall
@@ -152,12 +199,20 @@ def load_policy(directory):
 
 def console_settings(settings):
     return dict(settings.console.values(), title_chars=settings.tickets.title_chars,
+                note_responses=settings.tickets.note_responses,
                 note_chars=settings.tickets.note_chars, until_return=settings.fork.until_return,
                 sample_decisions=settings.fork.sample_decisions, comparison_pairs=settings.fork.comparison_pairs,
                 idle_minutes=settings.fork.idle_minutes)
 
 
-policy = load_policy(demand_directory())
+_startup_directory = demand_directory()
+_startup_settings = read_settings(_startup_directory)
+policy = load_policy(_startup_directory, _startup_settings)
+
+
+def startup_settings(directory):
+    """Use the same boot revision in configuration and policy, including staged test roots."""
+    return dict(_startup_settings) if directory == _startup_directory else read_settings(directory)
 
 
 def tool_parameters(params):

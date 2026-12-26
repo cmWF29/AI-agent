@@ -42,6 +42,23 @@ class VectorIndexTest(unittest.IsolatedAsyncioTestCase):
         self.enterContext(patch.object(_recall, "embed", embed))
         self.tag = self.enterContext(patch.object(_recall, "fingerprint", AsyncMock(return_value="model-a")))
 
+    async def test_embedding_overlaps_refresh_but_index_uses_the_finished_generation(self):
+        import asyncio
+        entered = asyncio.Event()
+        trace = {}
+        async def refresh(*args):
+            await asyncio.wait_for(entered.wait(), 2)
+            trace["summaries"] = dict(generation="fresh", fallback="fallback")
+            return {"summary": "ready"}
+        async def embed(*args):
+            entered.set()
+            return [[1., 0.]]
+        with patch.object(_recall, "summary_snapshot", refresh), patch.object(_recall, "embed", embed), \
+                patch.object(self.ctx.storage, "vectors") as open_index:
+            summaries, _ = await _recall.memory_query(self.ctx, {}, "text", ["p", "t", "s"], trace, "s")
+        self.assertEqual(summaries, {"summary": "ready"})
+        self.assertEqual(open_index.call_args.args[2][-2:], ["fresh", "fallback"])
+
     async def test_capabilities_share_a_query_but_memory_uses_unmodified_text(self):
         model, prefix = next(iter(_contract.section("capability_queries").items()))
         self.ctx.cfg["todos"]["embedding_model"] = model

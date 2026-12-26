@@ -322,7 +322,7 @@ class Session(dict):
                      if k in turn}
             brief["returned"] = (turn.get("dispatch") or {}).get("returned")
             brief.update(executed=turn.get("executed"), usage=turn.get("usage"), timings_ms=turn.get("timings_ms"),
-                         previous_in_frame=turn.get("previous_in_frame"),
+                         retrieval_ms=turn.get("retrieval_ms"), previous_in_frame=turn.get("previous_in_frame"),
                          slots=(turn.get("dispatch") or {}).get("slots"),
                          delivered=bool(turn.get("delivery")), collected=bool(turn.get("return_to")),
                          failures=[r["name"] for r in turn.get("observations", {}).values() if not r.get("ok")])

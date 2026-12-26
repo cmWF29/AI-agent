@@ -291,6 +291,8 @@ def _route_unfreeze(ctx, payload):
     guard = _pure.guard_open({"rec": rec, "tpl": tpl})
     if guard.get("ok") is False:
         return _err(ctx, guard.get("code"), guard.get("status"), guard.get("error"))
+    if _project_state(ctx, rec.get("project")).get("archived"):
+        return _err(ctx, "project_archived", 409, tpl.get("project_archived") or "")
     sess_rows = _ticket_sessions(ctx, rec)
     now = ctx.api.call("clock.now", {}, caller=None)
     for _, session in sess_rows:
@@ -777,17 +779,22 @@ def _edit(ctx, payload):
 def _screen(ctx, payload):
     result = _as_handler(_pure.screen)(ctx, payload)
     path = _cfg_logs(ctx).get("session")
-    for row in result["items"]:
-        owner = row.get("pm")
-        if not owner or not path or row["status"] == "closed":
+    rows = [row for row in result["items"] if path and row.get("pm") and row["status"] != "closed"]
+    if not rows:
+        return result
+    requests = [dict(path=path.format(id=row["pm"]), claim=row["pm"] if row.get("frozen") else None)
+                for row in rows]
+    fields = ["id", "ticket", "project", "status", "meta.role_state", "meta.blocked.reason",
+              "meta.recovery", "meta.practice_seq", "meta.llm_profile", "meta.interrupting"]
+    heads = ctx.api.call("store.read_heads", dict(module="agent/logs", requests=requests, fields=fields), caller=None)
+    for row, head in zip(rows, heads["items"], strict=True):
+        record = head["fields"]
+        if any(record.get(key) != row[name] for key, name in (("ticket", "id"), ("project", "project"), ("id", "pm"))):
             continue
-        record = ctx.api.call("store.read", dict(module="agent/logs", path=path.format(id=owner)), caller=None)
-        session = record.get("value") or {}
-        if session.get("ticket") != row["id"] or session.get("project") != row["project"]:
-            continue
-        meta = session.get("meta") or {}
-        row.update(phase=meta.get("role_state"), rounds=meta.get("practice_seq"), profile=meta.get("llm_profile"))
+        blocked = record.get("meta.blocked.reason") or record.get("meta.recovery")
+        row.update(queued=record.get("status") == "queued", interrupting=bool(record.get("meta.interrupting")),
+                   phase="blocked" if blocked else record.get("meta.role_state"),
+                   rounds=record.get("meta.practice_seq"), profile=record.get("meta.llm_profile"))
         if row.get("frozen"):
-            with ctx.storage.claim("agent/logs", owner, inspecting=True) as available:
-                row["pausing"] = not available
+            row["pausing"] = head["busy"]
     return result

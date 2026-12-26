@@ -46,7 +46,7 @@ class WebPanel:
             raise ctx.ApiError("资源不存在: %s" % rel, code="no_asset", status=404)
         ctype = _pure.mime({"path": rel})["type"]
         content = out.get("value") or ""
-        if rel == "practice.css":
+        if rel in ("practice.css", "settings.css", "library.css"):
             values = policy.console.values()
             values.update(desktop_min_px=policy.console.mobile_px + 1, wide_min_px=policy.console.medium_px + 1)
             for key, value in values.items():
@@ -57,7 +57,7 @@ class WebPanel:
             content = content.replace("{{composer_rows}}", str(policy.console.composer_rows))
             content = content.replace("{{console_settings}}", public.replace("'", "&#39;"))
             return dict(content=content, content_type=ctype, no_cache=True)
-        return {"content": content, "content_type": ctype}
+        return {"content": content, "content_type": ctype, "no_cache": rel.endswith(".js") and "/" not in rel}
 
 
 def _join(ctx, part):

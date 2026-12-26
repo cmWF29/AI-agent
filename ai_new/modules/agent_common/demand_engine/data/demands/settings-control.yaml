@@ -5,6 +5,7 @@ enabled: true
 callable: true
 inherit: [platform-contract]
 input:
+  restart: bool?
   revision: str?
   changes: SettingChange[]?
   create: ProfileSource?
@@ -23,12 +24,15 @@ what:
     keys and the environment authoritative. Stage one validated revision atomically
     in the active configuration directory. Use it only after a fresh startup.
     Report ordinary Note responses separately from the optional rebuilt fork contract.
+    Restart only this console process after acknowledging an explicit request with the current
+    settings revision. Reject mixed edits and busy workers. Do not restart peers.
     Provider temperature is request-specific and price declarations do not bill tickets.
   errors: [Reject stale revisions, unavailable references, incompatible routes and invalid values before writing.]
 how:
   do:
   - call: config.settings
     with:
+      restart: {get: input.restart}
       revision: {get: input.revision}
       changes: {get: input.changes}
       create: {get: input.create}
@@ -41,11 +45,20 @@ how:
 controls:
   labels:
     tickets.note_responses: Require Note responses on new tickets
+    assignment_edge_chars: Characters preserved at each end of a long assignment
+    gzip_level: HTTP compression level
+    gzip_min_bytes: Minimum HTTP response size for compression (bytes)
+    title_preview_chars: Automatic ticket title length (characters)
+    output_reserve: Tokens reserved for generation
+    active_ancestors: Parent Todos visible to the model
+    schema_padding_percent: Extra space for tool schemas (percent)
+    tokenizer_cache: Token count cache entries
     schema_first: Schema first
     provider: Provider
     schema_retry: Retry with JSON Schema
     note_rerank.enabled: Rerank Notes
     note_rerank.think: Selector thinking
+    summary_think: PC memory summary thinking
     note_rerank.candidates: Note candidates
     checklists: Final Checklist slots
     enabled: Reconcile interrupted tickets
@@ -127,6 +140,7 @@ controls:
       todos.embedding_keep_alive: residency
       todos.embedding_gpu_layers: layers
       todos.summary_profile: summary
+      todos.summary_think: bool
       todos.note_rerank.enabled: bool
       todos.note_rerank.think: bool
     Recovery:
@@ -140,7 +154,7 @@ controls:
       sessions.context.tool_output_chars: size
       exec.error_chars: size
       artifacts.max_bytes: size
-    Web console:
+    Display and transfer:
       web.gzip_min_bytes: size
     Inference:
       llm.deepseek_thinking: deepseek
@@ -220,7 +234,7 @@ controls:
       storage.retry_multiplier: count
       storage.sqlite_seconds: timeout
       storage.mmap_bytes: size
-    Web console:
+    Display and transfer:
       http.gzip_level: compression
       http.queue_size: count
       tickets.title_chars: size

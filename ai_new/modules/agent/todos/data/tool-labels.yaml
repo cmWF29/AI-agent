@@ -32,7 +32,7 @@ tools:
     ticket: null
     author: teacher
   checklist:
-    signature: f12932cb527f9be36b0e846567169c8dd75beaa7983ffbbd565874e7458efd7a
+    signature: 062cae1a07c3f7e73e048d7184acbacd6c10e8de24b3ee84d655d69464fe7f07
     labels:
     - checklist
     path: []
@@ -41,6 +41,8 @@ tools:
     - - Open the steps behind a Checklist Note by its current number
     - - Run a saved Checklist as a sequence of Todos and collect each step's output
     - - Create or revise a procedure from experience
+    - - Save a reusable method and inspect its committed steps and revision
+    - - Adapt a SKILL.md into a reusable Checklist with linked tools and prerequisites
     - - Check a method revision or read its instructions
     - - What should I consider before taking this action?
     - - List known patterns for planning, troubleshooting and reviewing work
@@ -218,7 +220,7 @@ tools:
     ticket: null
     author: teacher
   todo:
-    signature: b93ec6097a2fc4399ea5824efb04fd86a1b5ba05bf2b6736d165b5db5648da6f
+    signature: 81657d4a097715864b9ae26e987bff64f5590c5f34ccae8b9971f8de229f0b6d
     labels: []
     path: []
     paths:

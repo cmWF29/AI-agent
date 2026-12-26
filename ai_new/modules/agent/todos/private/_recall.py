@@ -193,9 +193,8 @@ async def full_query(ctx, scope, text, trace):
     return unit(total)
 
 
-async def vector_queries(ctx, query, scope, trace, journal=None):
-    endpoint, model = settings(ctx)
-    trace["model"] = model
+async def query_embedding(ctx, query, scope, trace):
+    trace["model"] = settings(ctx)[1]
     async def identify():
         try:
             return await shared("digest", fingerprint, ctx)
@@ -203,14 +202,36 @@ async def vector_queries(ctx, query, scope, trace, journal=None):
             return None
 
     digest = await identify()
-    target = await query_vector(ctx, scope, query, trace, digest)
     anchor = _assignment.get()
     if anchor and anchor[0] == query:
-        task = await query_vector(ctx, scope, anchor[1], {}, digest)
+        target, task = await asyncio.gather(query_vector(ctx, scope, query, trace, digest),
+                                            query_vector(ctx, scope, anchor[1], {}, digest))
         combined = [a + b for a, b in zip(task, target, strict=True)]
         if any(combined):
             target = unit(combined)
             trace["assignment_chars"] = len(anchor[1])
+    else:
+        target = await query_vector(ctx, scope, query, trace, digest)
+    return target, digest
+
+
+async def vector_queries(ctx, query, scope, trace, journal=None):
+    target, digest = await query_embedding(ctx, query, scope, trace)
+    return vector_index(ctx, scope, trace, target, digest, journal)
+
+
+async def memory_query(ctx, rec, query, scope, trace, journal):
+    outcomes = await asyncio.gather(summary_snapshot(ctx, rec, trace), query_embedding(ctx, query, scope, trace),
+                                    return_exceptions=True)
+    for value in outcomes:
+        if isinstance(value, BaseException):
+            raise value
+    summaries, (target, digest) = outcomes
+    return summaries, vector_index(ctx, scope, trace, target, digest, journal)
+
+
+def vector_index(ctx, scope, trace, target, digest, journal):
+    endpoint, model = settings(ctx)
     identity = None
     cache = trace["cache"] = dict(model_digest=digest, backend="sqlite-vec", hits=0, indexed=0)
     if digest:
@@ -449,7 +470,9 @@ async def choose_notes(ctx, rows, audit, primary, failure, repeat):
         trace.update(state="reserved", selected=[])
         return reserved
     check_cancelled()
-    selected = await _rerank.choose(ctx, audit["query"], rows, ids, limit, options, trace)
+    run = _run_queries.get()
+    cache = run[0].setdefault("selector", {}) if run is not None else None
+    selected = await _rerank.choose(ctx, audit["query"], rows, ids, limit, options, trace, cache)
     check_cancelled()
     if selected is None:
         return baseline
@@ -1073,13 +1096,16 @@ async def search_memory(ctx, rec, args, view, trace):
     try:
         if not settings(ctx):
             raise graph.Gap(contract.text("vector_messages", "missing_model"))
-        summaries = await summary_snapshot(ctx, rec, trace)
-        target, index = await vector_queries(ctx, query, scope, trace, turns.log.uid)
+        started = contract.now()
+        summaries, (target, index) = await memory_query(ctx, rec, query, scope, trace, turns.log.uid)
+        embedded = contract.now()
+        trace["query_ms"] = round(1000 * (embedded - started))
         trace["journal"] = dict(id=turns.log.uid, revision=turns.log.revision)
         with index as db:
             await sync_memory(ctx, rec, db, trace["cache"], summaries=summaries)
             exact = "" if trace.get("automatic") else query.strip()
             count, hits = db.ranking(target, view, args, exact, turns.log.revision)
+        trace["index_ms"] = round(1000 * (contract.now() - embedded))
         trace.update(passages=count, population=len(hits), selected=[row[0] for row in hits[:policy.recall.archive]])
         for i, (key, score, origin) in enumerate(hits, 1):
             row = dict(candidate=key, rank=i, **origin)
@@ -1234,6 +1260,54 @@ def memory_scope(source):
     return contract.text("recall", "memory_root" if source.get("input_kind") else "memory_unknown")
 
 
+def observation_quotes(ctx, source, visible):
+    observations = source.get("observations") or {}
+    for key, receipt in observations.items():
+        if not isinstance(receipt, dict):
+            continue
+        name = receipt.get("name") or receipt.get("operation")
+        if not name:
+            continue
+        ref = receipt.get("ref")
+        if (not isinstance(ref, dict) or "digest" not in ref or "chars" not in ref
+                or ref["chars"] > policy.recall.summary_receipt_chars
+                or content.replayed_input(source, dict(receipt, kind="result", name=name))):
+            continue
+        try:
+            raw = window.resolve(ctx, ref)
+        except graph.Gap:
+            continue
+        if raw and raw not in visible and len(raw) == ref["chars"]:
+            yield dict(name=receipt.get("operation") or name,
+                       invocation=receipt.get("invocation") or key, text=raw)
+
+
+def automatic_quote(ctx, rec, passage, source, record):
+    """Resolve a ranked key against the same journal or private fork."""
+    if passage.get("part") != "digest" or not source.get("input_ref"):
+        return passage
+    if passage["view"] == "input":
+        parts = record.get("parts") if record.get("turn") is source else None
+        if parts is None:
+            parts = window.experience(ctx, rec["id"], source)
+        spans = list(content.authored_inputs(source, parts))
+        if not spans:
+            return None
+        text = content.join(value for _, value in spans)
+        return dict(passage, text=text, chars=len(text), limit=len(text),
+                    excerpt=any(part.get("excerpt") for part, _ in spans))
+    decisions = []
+    for reply, calls in content.submitted_decisions(source):
+        if isinstance(reply, str) and reply.strip():
+            decisions.append(reply)
+        decisions.extend(content.call_text(call) for call in calls)
+    text = content.join(decisions)
+    if not text:
+        return None
+    return dict(passage, origin="model_output", matched_origin=passage["origin"],
+                text=text, chars=len(text), limit=len(text), tool_record=content.tool_record(source))
+
+
 async def active_memory(ctx, rec, turn, query, visible: set[str]):
     number = turn["practice_id"]
     filters = dict(query=query)
@@ -1257,19 +1331,27 @@ async def active_memory(ctx, rec, turn, query, visible: set[str]):
                 audit[field] = trace[field]
         if trace.get("vector_error"):
             raise graph.Gap(trace["vector_error"])
-        seen, matches, record = set(), [], {}
+        seen, matches, record, attached = set(), [], {}, set()
         audit["ranked"] = len(trace["ranking"])
         for hit in trace["ranking"]:
             if hit.get("view") == "output" and (hit.get("status") not in (None, "done") or hit.get("calls_only")):
                 audit["omitted_submissions"] = audit.get("omitted_submissions", 0) + 1
                 continue
             passage = window.candidate(ctx, hit, trace, record=record)
-            text = passage.get("text", "")
-            if not text.strip() or text in visible or text in seen:
-                continue
-            seen.add(text)
             source = record.get("turn") if record.get("number") == str(hit["number"]) else None
             source = source or decision_record(rec, hit["number"])
+            passage = automatic_quote(ctx, rec, passage, source, record)
+            if not passage:
+                continue
+            text = passage.get("text", "")
+            observations = source.get("observations") or {}
+            key = (passage.get("origin"), text, passage.get("tool_record"), tuple(observations))
+            if not text.strip() or text in visible or key in seen:
+                continue
+            seen.add(key)
+            if observations and hit["number"] not in attached:
+                passage["observation_quotes"] = list(observation_quotes(ctx, source, visible))
+                attached.add(hit["number"])
             stamp = window.observation_time(source, hit["view"])
             current = turn.get("started_at")
             if stamp is not None:

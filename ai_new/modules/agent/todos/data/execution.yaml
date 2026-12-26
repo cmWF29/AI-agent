@@ -19,9 +19,13 @@ transitions:
   blocked: {retry_length: preparing, retry_request: preparing, retry_prepare: preparing}
 
 direct_tools: [todo, means, exec]
+skill_preview:
+  profile: pc
+  think: false
 
 # Project the same frame transitions into the next model request. No text matching.
 model_input:
+  detached_receipt_endpoints: [https://api.deepseek.com/anthropic]
   receipt_fields:
     ticket_note: [ok, ticket, project, note, history_count, code, error]
   requires_ticket_files:
@@ -34,6 +38,8 @@ model_input:
     checklist: [list, open, run]
     tool_labels: [inspect]
     project_tool: [list, show]
+  receipt_actions:
+    checklist.adapt: [checklist.save]
   preparing:
     assembled: ready
     collected: batch_return
@@ -57,7 +63,8 @@ model_input:
     use_checklist: *note_choice
     how: {anyOf: [{type: string, minLength: 1}, {type: "null"}]}
   signature_help:
-    todo: [input.constraints, receive]
+    todo: [input.constraints, input.expected_output, receive]
+    checklist: [input.expected_output, markdown]
   # Tool definitions and the JSON decision grammar are mutually exclusive on the
 # provider wire. A schema-first or corrected decision may replay paired calls and
 # receipts as messages; the schema grammar constrains the next decision.

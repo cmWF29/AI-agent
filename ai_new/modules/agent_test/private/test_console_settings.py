@@ -220,6 +220,20 @@ finally:
                 urllib.request.urlopen(request, timeout=policy.acceptance.api_seconds)
             self.assertEqual(error.exception.code, 403)
 
+    def test_restart_needs_idle_current_revision_without_edits(self):
+        from unittest.mock import Mock, patch
+        self.start()
+        revision = self.view["revision"]
+        self.reject(restart=True, revision=revision)
+        self.ctx.request_restart = Mock()
+        self.reject(restart=True, revision="stale")
+        self.reject(restart=True, revision=revision, changes=[])
+        with patch.object(self.ctx.runtime, "active_keys", return_value={"busy"}):
+            self.reject(restart=True, revision=revision)
+        self.get(restart=True, revision=revision)
+        self.assertTrue(self.view["restarting"])
+        self.ctx.request_restart.assert_not_called()
+
     def test_one_writer_per_revision_and_node_precedence(self):
         self.start()
         revision = self.view["revision"]

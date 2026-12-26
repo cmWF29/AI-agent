@@ -13,15 +13,23 @@ import yaml
 
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from hive_policy import policy
+from hive_policy import demand_directory, policy, settings_path, startup_settings
 
 
 
 def resident_settings():
-    profile = Path(__file__).resolve().parents[1] / "ai_new/modules/agent_common/config/data/pc-model.yaml"
+    directory = demand_directory()
+    profile = settings_path(directory).with_name("pc-model.yaml")
     config = yaml.safe_load(profile.read_bytes())
     pc = config["llm"]["profiles"]["pc"]
     pc.update(policy.pc.llm.profiles.pc.values())
+    overrides = startup_settings(directory)
+    for name in ("model", "keep_alive", "context_length", "num_batch", "timeout"):
+        key = "profile.pc." + name
+        if key in overrides:
+            pc[name] = overrides[key]
+    if "todos.embedding_model" in overrides:
+        config["todos"]["embedding_model"] = overrides["todos.embedding_model"]
     for group in ("resident", "relay", "ports"):
         config[group].update(getattr(policy.pc, group).values())
     return {

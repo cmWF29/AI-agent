@@ -21,7 +21,10 @@ what:
     sampling settings. Reject changed PC settings before sending. An explicit target uses
     its own provider encoding, model options and window. Keep all recorded input text
     and native tool schemas. Reject incompatible formats without silently falling back.
-    Show the actual submitted request and usage. Offer a single unchanged sample without
+    Offer configured targets for recorded schema and native decisions. Warn that
+    target providers receive the request and may charge for each sample.
+    Show the actual submitted request, validated public Note responses and usage.
+    Offer a single unchanged sample without
     requiring artificial edits or a second paid request.
     Run exactly one inference per sample. Display the reply or proposed calls, validation
     and repairs. Never dispatch a call, retry, append to a ticket, change its checkpoint,

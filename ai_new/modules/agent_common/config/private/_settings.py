@@ -312,6 +312,14 @@ class Snapshot:
             text = path.read_text(encoding="utf8") if path.exists() else None
             revision = self._revision(text)
             staged = self._snapshot(ctx, yaml.safe_load(text) if text is not None else {})
+            if payload.get("restart"):
+                if payload.get("revision") != revision or any(payload.get(k) is not None for k in ("changes", "create", "remove")):
+                    raise Invalid("Reload settings before restarting. Submit edits separately.")
+                if not callable(getattr(ctx, "request_restart", None)):
+                    raise Invalid("This host does not support a console restart.")
+                if ctx.runtime.active_keys():
+                    raise Invalid("This node has active work. Pause it or wait before restarting.")
+                return dict(staged._view(revision), restarting=True)
             if not (payload.get("changes") or payload.get("create") or payload.get("remove") is not None):
                 return staged._view(revision)
             if payload.get("revision") == revision:

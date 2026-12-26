@@ -247,7 +247,8 @@ def envelope_error(text, tools, turn=None):
     """Detect a whole operation envelope. Never convert assistant prose into a call."""
     text = text.strip()
     offered = {"done", *(t["function"]["name"] for t in tools), *(turn or {}).get("deferred_tools", ())}
-    if ((text.startswith("<tool_call>") and text.endswith("</tool_call>"))
+    if (re.match(r"<(?:\|\||\uff5c\uff5c)DSML(?:\|\||\uff5c\uff5c)\s*(?:function_calls|calls|invoke)\b", text)
+            or (text.startswith("<tool_call>") and text.endswith("</tool_call>"))
             or (text.startswith("[tool_call]") and text.endswith("[/tool_call]"))):
         return contract.text("repair", "bare")
     if text.endswith(")") and text.partition("(")[0].strip() in offered:
@@ -302,18 +303,6 @@ def _check_correction(value, tools, indices, note_questions=None):
         raise graph.Gap(_invalid_decision(indices)) from exc
 
 
-def _unframed(text):
-    """Reserve structural syntax for explicit decisions, including partial submissions."""
-    value = text.strip()
-    if not value or value.startswith(('"', "'", "\ufeff")):
-        return False
-    if any(token in value for token in ("{", "}", "[", "]", "```", "~~~", "<|", "|>")):
-        return False
-    if re.search(r"</?(?:tool_call|think)|(?:^|\n)\s*[\w.-]+\s*\(", value):
-        return False
-    return not re.search(r"""(?:^|\s)["']?(?:calls|reply|name|arguments|tool_calls)["']?\s*:""", value)
-
-
 def correction(text, tools, turn):
     indices = turn.get("note_response_indices", ())
     try:
@@ -323,12 +312,7 @@ def correction(text, tools, turn):
     except (TypeError, ValueError, RecursionError) as exc:
         if indices:
             raise graph.Gap(_invalid_decision(indices)) from exc
-        reason = envelope_error(text, tools, turn)
-        if reason or not isinstance(exc, ValueError) or not _unframed(text):
-            raise graph.Gap(reason or contract.text("repair", "invalid")) from exc
-        require_utf8(text, "reply")
-        value = dict(reply=text)
-        turn.setdefault("format_repairs", []).append(contract.text("repair", "literal"))
+        raise graph.Gap(envelope_error(text, tools, turn) or contract.text("repair", "invalid")) from exc
     legacy = turn.get("recorded_string_notes", False)
     if indices:
         responses = value.get("note_responses") if isinstance(value, dict) else None

@@ -115,6 +115,11 @@ class RemoteStoreTest(unittest.TestCase):
 
     def test_store_routes_proxy_and_retry_transient_failure(self):
         self.storage.rpc("store.write", {"module": "agent/demo", "path": "a.yaml", "value": {"n": 1}})
+        before = _Handler.requests
+        projection = self.storage.rpc("store.read_heads", dict(module="agent/demo",
+            requests=[dict(path="a.yaml"), dict(path="missing.yaml")], fields=["n"]))
+        self.assertEqual(projection["items"], [dict(fields=dict(n=1), busy=False), dict(fields={}, busy=False)])
+        self.assertEqual(_Handler.requests, before + 1)
         read = self.storage.rpc("store.read", {"module": "agent/demo", "path": "a.yaml"})
         self.assertEqual(read["value"], {"n": 1})
         self.assertTrue(read["exists"])
@@ -158,6 +163,18 @@ class RemoteStoreTest(unittest.TestCase):
                 self.assertFalse(local_claim)
         with local.claim("agent/logs", "owner-shared") as recovered:
             self.assertTrue(recovered)
+
+    def test_vector_inventory_stays_with_the_bound_ticket(self):
+        owner = ["demo", "first", "session"]
+        identity = [owner, "private-host", "fixture", "digest", None, "journal"]
+        with self.storage.vectors("agent/logs", "memory", identity, 2) as db:
+            db.update({"private": [1, 0]})
+        rows = self.storage.vector_inventory("agent/logs", ["memory"], owner)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["vectors"], 1)
+        self.assertNotIn("private", str(rows))
+        self.assertEqual(self.storage.vector_inventory("agent/logs", ["memory"], ["demo", "other", "session"]), [])
+        self.assertEqual(self.storage.vector_inventory("agent/logs", ["memory"]), [])
 
     def test_vector_index_round_trip(self):
         index = self.storage.vectors("agent/logs", "memory", ["p", "t", "s"], 3)

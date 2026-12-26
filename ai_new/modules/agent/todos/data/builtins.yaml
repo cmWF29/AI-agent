@@ -150,23 +150,26 @@ tool_labels:
 checklist:
   returns:
     summary: This receipt concerns the method library only. No steps ran.
+    adapt: Draft only. Review prerequisites separately. To persist the method, submit the reviewed proposal to checklist.save.
     run: All steps returned. Step replies are model claims; tool receipts show what actually ran and returned.
-    save: No callable tool was registered, no steps ran, and no file was created or delivered. A save reports the change,
-      method ID and revision.
+    save: 'Committed method below. The change is created, updated or unchanged. To edit it, use ids[0] as checklist_id with revision. No steps ran and no file was created.'
     open: Reading a method executes no steps. {X} stands for the chosen subject.
     read: This is the last step. {X} stands for the chosen subject.
     next: next reads the next step. {X} stands for the chosen subject.
     conflict: Open the current entry to get its revision before editing.
   result_reader: checklist
   desc: Run a saved method with input. Each step runs as a Todo in its own context and returns here in order. open only inspects;
-    read returns one step; list browses saved methods. save stores an English method with path, overview and step; omit ID
-    and revision to create one, or supply both to edit. move and remove edit the method library.
+    read returns one step; list browses saved methods. adapt converts SKILL.md into a proposed method and prerequisites.
+    save returns the committed English method. Path groups methods. Omit ID and revision to create, supply both to edit.
+    move and remove edit the method library.
   params:
   - name: action
     type: string
     required: true
     variants:
       list: {}
+      adapt:
+        required: [markdown]
       run:
         required:
         - checklist_id
@@ -194,6 +197,7 @@ checklist:
         - include
         - checklist_id
         - revision
+        together: [checklist_id, revision]
       move:
         required:
         - path
@@ -203,6 +207,9 @@ checklist:
         required:
         - checklist_id
         - revision
+  - name: markdown
+    type: string
+    desc: Complete SKILL.md text from a source you inspected. The local model proposes steps. Nothing is installed or run.
   - name: path
     type: list
     items:
@@ -240,7 +247,7 @@ checklist:
         type: string
         minLength: 1
         pattern: \S
-        description: What the recipient should return to you.
+        description: Describe what information or deliverable to return, leaving the actual outcome open.
     desc: For run only. Every step receives this common Todo assignment, its own instruction and selected earlier outputs.
       Include the context it needs.
   - name: step_index

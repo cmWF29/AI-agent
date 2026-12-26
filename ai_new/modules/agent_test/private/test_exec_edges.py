@@ -14,6 +14,24 @@ from ai_new.modules.agent_common.exec import _route_run, setup
 from ai_new.modules.agent_common.exec.private import _runner as r
 
 
+class ResolverTest(unittest.TestCase):
+    def test_network_mount_is_one_file_only_and_never_private(self):
+        resolver = mock.Mock()
+        target = resolver.resolve.return_value
+        target.__str__ = mock.Mock(return_value="/run/systemd/resolve/stub-resolv.conf")
+        self.assertEqual(r._resolver_mount(True, resolver), [])
+        resolver.resolve.assert_not_called()
+        self.assertEqual(r._resolver_mount(False, resolver), ["--ro-bind", str(target), str(target)])
+        target.is_relative_to.assert_called_once_with("/run")
+        target.is_relative_to.return_value = False
+        self.assertEqual(r._resolver_mount(False, resolver), [])
+        target.is_relative_to.return_value = True
+        target.is_file.return_value = False
+        self.assertEqual(r._resolver_mount(False, resolver), [])
+        resolver.resolve.side_effect = FileNotFoundError()
+        self.assertEqual(r._resolver_mount(False, resolver), [])
+
+
 class Reader:
     def __init__(self, lines=None, exc=None):
         self.lines = list(lines or [])

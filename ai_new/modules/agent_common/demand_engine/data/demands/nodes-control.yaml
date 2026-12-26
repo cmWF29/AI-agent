@@ -19,7 +19,8 @@ what:
     Loss of a remote storage claim also stops the owner. A remote mutation carries
     its claim into the storage node, which checks ownership under the admission lock.
     An operation already in progress may have taken effect. Recover its journal
-    without automatically repeating unconfirmed external effects.
+    without automatically repeating unconfirmed external effects. Allow an operator
+    reason on membership events. Explain removal deletes the node record.
 how:
   do:
   - call: nodes.control

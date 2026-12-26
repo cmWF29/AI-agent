@@ -2,13 +2,16 @@ console:
 - auth-login
 - auth-logout
 - auth-status
+- library-control
 - nodes-control
 - nodes-list
+- projects-archive
 - projects-create
 - projects-delete
 - projects-list
 - projects-rename
 - projects-set-root
+- settings-control
 - ticket-close
 - ticket-compare
 - ticket-fork

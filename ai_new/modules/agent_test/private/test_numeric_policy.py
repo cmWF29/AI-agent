@@ -342,8 +342,8 @@ class NumericPolicy(unittest.TestCase):
             settings["command"].update(timeout_seconds=67)
             settings["recall"].update(page_chars=713, checklists=5)
             settings["pc"]["todos"]["note_rerank"]["candidates"] = 37
-            settings["console"].update(poll_ms=803)
-            settings["tickets"].update(title_chars=41)
+            settings["console"].update(poll_ms=803, file_page_items=19)
+            settings["tickets"].update(title_chars=41, note_responses=True)
             settings["defaults"]["runtime"]["session_workers"] = 11
             settings["pc"]["llm"]["profiles"]["pc"]["num_batch"] = 219
             for row in (platform, fork):
@@ -364,7 +364,9 @@ cfg = _loader.resolve(base, {'pc_route':'local'}, pc)
 fields = yaml.safe_load(Path('ai_new/modules/agent_common/tools/data/builtins.yaml').read_bytes())
 arg = next(p for p in tool_parameters(fields['exec']['params']) if p['name']=='timeout')
 web = console_settings(policy)
-print(json.dumps([web['until_return'], web['sample_decisions'], web['idle_minutes'], web['poll_ms'],
+print(json.dumps([web['note_responses'],_pure.canonical_options({})['note_responses'],
+                  _pure.canonical_options({'note_responses':False})['note_responses'],web['file_page_items'],
+                  web['until_return'], web['sample_decisions'], web['idle_minutes'], web['poll_ms'],
                   web['title_chars'], _fork.idle_seconds(), _contract.output_reserve(65536),
                   cfg['runtime']['session_workers'], cfg['llm']['num_batch'], arg['desc'],
                   _runner.policy.command.timeout_seconds, _pure.policy.tickets.title_chars,
@@ -374,8 +376,15 @@ print(json.dumps([web['until_return'], web['sample_decisions'], web['idle_minute
                                    text=True, env=dict(os.environ, AI_NEW_DATA=temp, PYTHONUTF8="1"),
                                    timeout=hive_policy.policy.acceptance.startup_seconds)
             self.assertEqual(reply.returncode, 0, reply.stderr)
-            self.assertEqual(json.loads(reply.stdout), [False, 13, 7, 803, 41, 420, 337, 11, 219,
+            self.assertEqual(json.loads(reply.stdout), [True, True, False, 19, False, 13, 7, 803, 41, 420, 337, 11, 219,
                                                        "Timeout in seconds. Defaults to 67.", 67, 41, 37, 5])
+            for group, field in (("tickets", "note_responses"), ("console", "file_page_items")):
+                value = settings[group].pop(field)
+                (directory / "platform-contract.yaml").write_text(yaml.safe_dump(platform), encoding="utf8")
+                with self.assertRaisesRegex(ValueError, field):
+                    hive_policy.load_policy(directory)
+                settings[group][field] = value
+            (directory / "platform-contract.yaml").write_text(yaml.safe_dump(platform), encoding="utf8")
             for bad in (0, True, "60", -3):
                 fork["settings"]["idle_minutes"] = bad
                 (directory / "ticket-fork.yaml").write_text(yaml.safe_dump(fork), encoding="utf8")

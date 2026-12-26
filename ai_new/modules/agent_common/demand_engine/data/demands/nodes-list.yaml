@@ -9,7 +9,8 @@ what:
   claim: List cluster nodes and active ticket leases.
   promise: >-
     Read shared node heartbeats and leases. Report liveness, operator desired state,
-    load and active tickets without mutating membership.
+    load and active tickets without mutating membership. Show heartbeat age and expiry,
+    the latest membership event and its recorded reason.
 how:
   do:
   - call: nodes.list

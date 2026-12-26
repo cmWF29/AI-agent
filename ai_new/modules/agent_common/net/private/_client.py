@@ -62,7 +62,7 @@ def _build_request(method, host, path, headers, body):
     raw = _raw_body(body)
     if body is not None:
         hdrs["Content-Length"] = str(len(raw))
-    lines = ["%s %s HTTP/1.1" % (method, path)]
+    lines = [" ".join((method, path, "HTTP/1.1"))]
     for k, v in hdrs.items():
         lines.append("%s: %s" % (k, v))
     head = ("\r\n".join(lines) + "\r\n\r\n").encode("utf-8")

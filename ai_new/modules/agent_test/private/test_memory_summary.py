@@ -93,6 +93,35 @@ class MemorySummaryTest(unittest.IsolatedAsyncioTestCase):
     def saved(self):
         return self.api.rows[("agent/logs", "summaries/ticket-1.yaml")]
 
+    async def test_local_summary_thinking_is_independent_and_part_of_the_cache(self):
+        self.ctx.cfg.update(pc_route="relay", todos=dict(summary_profile="pc", summary_think=False))
+        await _summary.ensure(self.ctx, self.rec, {})
+        request = self.api.requests[-1]
+        self.assertTrue(request["local_only"])
+        self.assertIs(request["local_think"], False)
+        self.assertEqual([m["role"] for m in request["messages"]], ["system", "user"])
+        self.ctx.cfg["todos"]["summary_think"] = True
+        await _summary.ensure(self.ctx, self.rec, {})
+        self.assertEqual(len(self.api.requests), 2)
+        self.assertIs(self.api.requests[-1]["local_think"], True)
+        self.assertEqual(_summary.local_options(self.ctx, "default"), {})
+
+    def test_detached_receipts_reach_summary_without_becoming_authored_inputs(self):
+        task, receipt, quote = "Compare.", "Record persisted.", "Historical claim."
+        spans = [dict(kind="memory_quote", length=len(quote)),
+                 dict(kind="result", length=len(receipt), name="example", invocation="1/a"),
+                 dict(kind="input", length=len(task))]
+        data = dict(input={"messages.1.user": quote + receipt + task})
+        current = dict(self.turn, input_kind="resume", previous_in_frame=1, input_map=dict(parts=spans))
+        records = _summary.content.digests(current, data, 500)
+        self.assertEqual(records["input"], "")
+        detached = _summary.material(current, data, records)
+        self.assertIn(receipt, detached)
+        self.assertIn(task, detached)
+        self.assertNotIn(quote, detached)
+        current["input_map"]["message_parts"] = {"messages.1.user": spans}
+        self.assertEqual(detached, _summary.material(current, data, records))
+
     def counts(self, trace, generated=1, cached=0, failed=0):
         stats = trace["summaries"]
         self.assertEqual((stats["generated"], stats["cached"], stats["failed"]), (generated, cached, failed))
@@ -355,6 +384,64 @@ class MemorySummaryTest(unittest.IsolatedAsyncioTestCase):
                 self.assertNotIn("input from model_output", text)
                 self.assertIn("Tool receipts: exec 2/0 ok", text)
 
+    async def test_automatic_quotes_expand_authored_input_and_label_unexecuted_claim(self):
+        original = "Header\n" + ("x" * _recall.policy.recall.digest_chars) + "\n  final instructions"
+        prior = plain_turn(1, "Already saved")
+        prior["messages"][0]["content"] = original
+        rec = dict(id="private", project="P", ticket="T", practices=[prior])
+        self.api.reply = '{"durable":true,"task":"Save","outcome":"Invented receipt"}'
+        async def scores(ctx, query, documents, scope, trace):
+            self.assertNotIn("final instructions", documents["practice/1/input/digest/0"]["text"])
+            return {key: 1.0 for key in documents}
+        with _journal.private_archive({}, vectors={}), patch.object(_recall, "settings", return_value=True), \
+                patch.object(_recall, "score_documents", scores):
+            hits = await _recall.active_memory(self.ctx, rec, dict(practice_id=2), "previous", set())
+        first, second = _context.ordered_quotes(hits)
+        self.assertEqual(first["text"], original)
+        self.assertEqual(second["text"], "Already saved")
+        self.assertEqual(second["origin"], "model_output")
+        self.assertEqual(second["tool_record"], "Submitted: none recorded · Tool receipts: none recorded")
+        messages = [{}, {"content": "Next input"}]
+        _context.memory_quotes(dict(memories=hits), {}, messages, [])
+        self.assertNotIn("Invented receipt", messages[1]["content"])
+        self.assertIn(">   final instructions", messages[1]["content"])
+
+    def test_only_small_authoritative_receipts_are_attached_after_selection(self):
+        ref = dict(digest="fixture", chars=len("Found A"))
+        batch = {"3/1": dict(name="exec", ref=ref),
+                 "3/2": dict(name="archive", ref=ref),
+                 "3/3": dict(name="exec", ref=dict(ref, chars=_recall.policy.recall.summary_receipt_chars+1)),
+                 "3/4": dict(name="exec", text="Claim")}
+        prior = dict(observations=batch)
+        with patch.object(_context, "resolve", return_value="Found A") as read:
+            quotes = list(_recall.observation_quotes(self.ctx, prior, set()))
+            read.assert_called_once_with(self.ctx, ref)
+            self.assertEqual(quotes, [dict(name="exec", invocation="3/1", text="Found A")])
+            self.assertFalse(list(_recall.observation_quotes(self.ctx, prior, {"Found A"})))
+        hit = dict(number=3, view="output", part="digest", offset=0,
+                   origin="model_output", text="exec()", observation_quotes=quotes)
+        messages = [{}, dict(content="Task")]
+        _context.memory_quotes(dict(memories=[hit]), {}, messages, [])
+        self.assertIn("[Recorded tool observation · 3/1 · exec]\n> Found A", messages[1]["content"])
+
+    async def test_one_sided_match_still_carries_its_own_observation_once(self):
+        prior = turn(1)
+        prior["observations"]["1"]["ref"] = dict(digest="fixture", chars=len("File A"))
+        rec = dict(id="private", project="P", ticket="T", practices=[prior])
+        for sides in (["input"], ["output"], ["input", "output"], ["output", "input"]):
+            async def ranked(ctx, rec, filters, view, trace):
+                trace["ranking"] = [dict(number=1, view=side, part="digest", offset=0, text=side,
+                                         origin="user_input" if side == "input" else "model_output")
+                                    for side in sides]
+            with patch.object(_recall, "settings", return_value=True), patch.object(
+                    _recall, "search_memory", ranked), patch.object(_context, "resolve", return_value="File A"):
+                hits = await _recall.active_memory(self.ctx, rec, dict(practice_id=2), "query", set())
+            self.assertEqual(len(hits), len(sides))
+            self.assertEqual(hits[0]["observation_quotes"][0]["text"], "File A")
+            messages = [{}, dict(content="Next")]
+            _context.memory_quotes(dict(memories=hits), {}, messages, [])
+            self.assertEqual(messages[1]["content"].count("File A"), 1)
+
     async def test_fork_summary_pairs_only_the_originating_calls_and_receipts_with_its_claim(self):
         submitted = [dict(function=dict(name=name, arguments={})) for name in ("context", "exec", "publish")]
         self.turn.update(decision_mode="json_schema", tool_calls=submitted,
@@ -393,7 +480,9 @@ class MemorySummaryTest(unittest.IsolatedAsyncioTestCase):
             text = messages[1]["content"]
             self.assertEqual(text.count(manual["tool_record"]), 1)
             self.assertNotIn("done", text)
-            self.assertIn("> Outcome:", text)
+            self.assertNotIn("> Outcome:", text)
+            self.assertIn("model decision", text)
+            self.assertIn("publish()", text)
             self.assertEqual(text[mapped[0]["length"]:], "Current input")
             self.assertEqual(len(self.api.requests), 1)
             shown = [dict(index=1, **{k: v for k, v in hits[0].items() if k != "text"})]

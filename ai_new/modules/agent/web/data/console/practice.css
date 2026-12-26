@@ -520,7 +520,10 @@ body:has(#detail:not([hidden])) #open{display:none}
 .fileActions{display:flex;align-items:center;gap:3px;margin:8px 0;min-width:0;border:1px solid var(--line);border-radius:13px;padding:3px}
 .fileActions .file,#files .fileActions .file{display:flex;align-items:center;gap:9px;flex:1;min-width:0;text-align:start;margin:0;padding:10px;border:0;font-size:14px}
 .fileActions .saveFile{padding:10px;color:var(--sub);min-width:41px;min-height:41px}
-.reply .publicationCount{margin-top:16px;font-size:13px;color:var(--sub)}
+.reply .actionLog{display:block;margin-top:10px;font-size:13px;color:var(--sub);overflow-wrap:anywhere}
+.actionLog summary,#advancedTicket summary{cursor:pointer;padding:6px 0}
+.actionLog ol{padding-inline-start:1.5em}
+#advancedTicket[open]{display:grid;gap:12px}
 .replyTools{display:flex;margin:4px 0 0 -6px;gap:1px}
 .replyTools button{padding:7px;color:var(--sub);min-height:32px}
 .replyTools svg{width:16px;height:16px}
@@ -654,6 +657,43 @@ body:has(#detail:not([hidden])) #open{display:none}
 #side footer{gap:4px}
 #side footer button{gap:7px;padding:8px;font-size:13px;white-space:nowrap}
 #side footer button svg{width:16px;height:16px}
+#admin{border-top:1px solid var(--line);padding-top:6px}
+#admin button{flex:1;justify-content:start;gap:7px;font-size:13px}
+#account{padding:5px 9px 10px;overflow-wrap:anywhere}
+#authWarning,#profileNotice{padding:9px 14px;background:#fff7e7;color:#844806;font-size:13px;overflow-wrap:anywhere}
+#authWarning{max-height:20dvh;overflow:auto}
+#ticketOptions{flex:none;gap:5px;padding:5px 7px}
+#draftOptions{font-size:13px;color:var(--green);overflow-wrap:anywhere;text-align:center;max-height:12dvh;overflow:auto;padding-top:7px}
+#clusterList .field input{height:auto}
+#change:has(#noteResponses) footer{position:sticky;bottom:0;background:white;border-top:1px solid var(--line);padding-block:8px}
+#change:has(#noteResponses) p{font-size:13px}
+#change:has(#noteResponses) label:has(#noteResponses){margin-top:7px;padding-bottom:0}
+#clusterList .intent{overflow-wrap:anywhere}
+.filters:has(#storedStatus){flex-wrap:wrap}
+#storedStatus{border:1px solid #dedfdf;border-radius:10px;padding:9px;font-size:13px;min-height:40px}
+#fileListFilter{display:flex;gap:10px;align-items:end;flex-wrap:wrap}
+#fileListFilter label{display:grid;gap:4px;font-size:13px;color:var(--sub);flex:1 1 5rem;min-width:0}
+#fileListFilter label:first-child{flex:4 1 14rem}
+#fileListFilter input{border:1px solid #dedfdf;border-radius:9px;padding:9px;width:100%;color:var(--ink)}
+#fileListFilter button{min-height:40px}
+#fileListPages{padding:8px 0;border-bottom:1px solid var(--line);gap:4px;color:var(--sub);font-size:13px}
+#fileRange{text-align:center;font-variant-numeric:tabular-nums}
+#trace .noteContract,#trace .checklistEvidence{margin:10px 0;padding:7px 12px;font-size:13px;border-left:2px solid var(--green);overflow-wrap:anywhere}
+#trace .noteContract small,#trace .checklistEvidence small{display:block;margin-top:4px}
+#trace .noteContract ul{margin:6px 0 0;list-style:none;padding:0}
+#trace .checklistEvidence p{margin:6px 0}
+#trace .checklistEvidence .absent{color:var(--gold)}
+#compareProfile{flex:1;max-width:100%;text-overflow:ellipsis}
+@media(max-width:{{panel_px}}px){
+    .filters:has(#storedStatus)>.lookup,#fileListFilter label:first-child{flex-basis:100%}
+    #storedStatus,.filters:has(#storedStatus)>select{flex:1}
+    #fileListFilter{gap:6px}
+    #fileListFilter label{flex-basis:4rem}
+    #ticketOptions i{display:none}
+}
+@media(max-height:{{short_px}}px){
+    #tickets{flex:1 0 8rem}
+}
 @media(max-width:{{mobile_px}}px){
     #side .project select{font-size:14px;text-overflow:ellipsis}
     #clusterDialog{padding:16px}
@@ -665,3 +705,13 @@ body:has(#detail:not([hidden])) #open{display:none}
     #history:has(#summary details[open]) #summary{max-height:30dvh;overflow-y:auto}
     #trace .compareOpen,#checkpoint{min-height:40px}
 }
+
+#manager footer,#roundBar,.ss-head{flex-wrap:wrap}
+#manager footer{gap:.4rem}
+#side .ticket{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:.6rem;row-gap:.2rem}
+#side .ticket>span{min-width:0;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+#side .ticket .short{grid-column:2;text-align:left}
+#count{font-size:.75rem;font-weight:400;letter-spacing:normal}
+.pauseNotice{margin:1rem auto;padding:.85rem 1rem;border:1px solid var(--line);border-radius:.75rem;line-height:1.55;overflow-wrap:anywhere}
+#roundMode[aria-pressed=true]{color:white;background:#303030}
+#roundBar button{white-space:nowrap}

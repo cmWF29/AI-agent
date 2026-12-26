@@ -1,4 +1,5 @@
 pyyaml
+mcp==1.30.0
 fastjsonschema
 sqlite-vec==0.1.9
 tiktoken==0.14.0

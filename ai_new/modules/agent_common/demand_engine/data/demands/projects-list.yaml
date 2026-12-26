@@ -10,13 +10,17 @@ inherit:
 input: {}
 what:
   claim: List projects
-  promise: Read project records for the console.
+  promise: >-
+    Read top-level project records only. Never scan nested workspaces as project metadata.
+    Reuse the initial project list during navigation. Nodes serve their own version of
+    the console assets while keeping project and ticket data on shared storage.
 how:
   do:
   - call: store.walk
     with:
       module:
         lit: agent/projects
+      recursive: {lit: false}
       root:
         lit: ''
       pattern:

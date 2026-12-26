@@ -17,6 +17,9 @@ what:
     Seed only Git-tracked module data outside the checkout on first launch. Include the
     shared tool and Checklist indexes. Never copy ticket Memory, journals, credentials
     or machine-specific command paths. Never replace a populated data directory.
+    Refresh release vectors through the Library index operation with repository
+    inputs only. Bind no public listener, start no worker and read no ticket.
+    Replace only the selected seed and only if its embedding identity matches.
     For a fresh Windows installation, detect the pinned standalone checkpoint runtime
     on PATH or accept its explicit file. Verify its digest before staging it outside
     the writable workspaces. Do not modify host command resolution.
@@ -24,10 +27,14 @@ what:
     its command on the destination and keep its credential in the private data root.
     A node may set pc_timeout for its request deadline. Reject conflicting copies of a managed
     profile before startup.
+    Probe local chat and embedding inventories without sending a prompt, including from a remote-model ticket.
     Show the PC route once in the composer when it also supplies the local default.
     Keep the default alias valid for earlier tickets and explicit service checks. Distinguish
     separate providers even when they advertise the same model name. Allow the user to
     choose a configured model for new tickets and for the next message on an existing ticket.
+    Refresh the offline list on workspace refresh, after service checks and on the
+    model refresh interval. Preserve selection by profile and model. Require a new
+    choice if it disappears or changes. Warn about shared inputs and provider charges.
     Include the configured reasoning effort when defined for the model. Listing profiles is offline. On explicit request check generation residency and embedding inventory
     independently on configured loopback services. Do not load models, send a prompt or return addresses,
     credentials or private provider responses. Relay chat inventory to the chat service and tags to embeddings.
@@ -35,6 +42,8 @@ what:
     relay or emit a successful stream terminator after a short upstream read.
   errors: [Keep the other observation on partial failure. Never switch models automatically.]
 installation:
+  index_build:
+    server: {host: 127.0.0.1, port: 0}
   checkpoint:
     executable: busybox.exe
     sha256: 95343c871869cc0ab57ecec26b2f9af0370eb9c954f7e5ddd017163e4e0d09a0

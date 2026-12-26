@@ -83,7 +83,27 @@ def checklist_choices(spec, bindings):
     return dynamic
 
 
+def _alternatives(name, forms):
+    for form in forms:
+        if "together" not in form:
+            yield form
+            continue
+        group = form["together"]
+        optional = form.get("optional", [])
+        if not group or len(set(group)) != len(group) or not set(group) <= set(optional):
+            raise ValueError(contract.text("schema_errors", "fields", name=name, form=form))
+        base = dict(form, optional=[key for key in optional if key not in group])
+        del base["together"]
+        yield base
+        yield dict(base, required=base.get("required", []) + group)
+
+
 def arguments(spec):
+    if spec.get("module") == "mcp":
+        schema = deepcopy(spec["input_schema"])
+        schema.setdefault("required", [])
+        schema.setdefault("properties", {})
+        return schema
     params = spec.get("params", [])
     props = {p["name"]: field(p) for p in params}
     fixed = [p["name"] for p in params if p.get("required")]
@@ -110,7 +130,7 @@ def arguments(spec):
         return dict(type="object", properties=props, required=fixed, additionalProperties=False)
     choices = []
     used = set()
-    for form in forms:
+    for form in _alternatives(name, forms):
         required = fixed + form.get("required", [])
         keys = required + form.get("optional", [])
         if len(set(keys)) != len(keys) or set(keys) - props.keys() or form.keys() - {"required", "optional", "enum"}:
@@ -158,7 +178,7 @@ def _shape(prop):
             text = name if field.get("type") == "string" else name + ":" + _shape(field)
             fields.append(text if name in prop.get("required", ()) else "[" + text + "]")
         return "{" + ",".join(fields) + "}"
-    return kind
+    return "|".join(kind) if isinstance(kind, list) else kind
 
 
 def decision_forms(schema, help_fields):
@@ -227,7 +247,7 @@ def note_response_schema(indices, note_questions=None):
     return result
 
 
-def correction(tools, note_indices=(), *, note_questions=None):
+def correction(tools, note_indices=(), *, note_questions=None, allow_reply=True):
     canonical = []
     choices = []
     for tool in tools:
@@ -238,8 +258,9 @@ def correction(tools, note_indices=(), *, note_questions=None):
     calls = dict(type="array", minItems=1,
                  items=dict(anyOf=choices) if len(choices) > 1 else choices[0])
     prefix = dict(note_responses=note_response_schema(note_indices, note_questions)) if note_indices else {}
-    schema = dict(anyOf=[_record(**prefix, calls=calls),
-                         _record(**prefix, reply=dict(type="string", minLength=1))])
+    schema = dict(anyOf=[_record(**prefix, calls=calls)])
+    if allow_reply:
+        schema["anyOf"].append(_record(**prefix, reply=dict(type="string", minLength=1)))
     schema["x-hive-tools"] = canonical
     return dict(type="json_schema", json_schema=dict(name="decision", strict=True, schema=schema))
 

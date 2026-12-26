@@ -4,8 +4,11 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <title>Hive</title>
 <link rel="stylesheet" href="/practice.css?v=policy">
+<link rel="stylesheet" href="/settings.css?v=policy">
+<link rel="stylesheet" href="/library.css?v=policy">
 <script defer src="/assets/js-yaml.min.js"></script><script defer src="/assets/markdown-it.min.js?v=15.2.0"></script><script defer src="/practice.js?v=policy"></script>
-<script defer src="/workspace.js?v=policy"></script><script defer src="/compare.js?v=policy"></script></head><body>
+<script defer src="/workspace.js?v=policy"></script><script defer src="/compare.js?v=policy"></script>
+<script defer src="/settings.js?v=policy"></script><script defer src="/library.js?v=policy"></script></head><body>
 <button id="veil" aria-label="Close sidebar" hidden></button>
 <nav id="side" aria-label="Workspace">
 <div class="line brand"><strong><i data-icon="hive"></i>Hive</strong><button id="menu" aria-label="Collapse sidebar" data-icon="side"></button></div>
@@ -15,6 +18,8 @@
 <div class="projectRow"><label class="project"><i data-icon="folder"></i><select id="project" aria-label="Project"></select></label><button id="overview" aria-label="Project overview" title="Project overview" data-icon="forward"></button></div>
 <div class="line"><h2>Tickets <span id="count"></span></h2><button id="manage" aria-label="Manage tickets" title="Manage tickets" data-icon="list"></button></div>
 <div id="tickets"></div>
+<div class="line" id="admin"><button id="open-library"><i data-icon="books"></i>Library</button><button id="open-settings"><i data-icon="settings"></i>Settings</button></div>
+<small id="account"></small>
 <footer><button id="cluster"><i data-icon="nodes"></i>Nodes</button><button id="refresh" data-icon="refresh" aria-label="Refresh workspace" title="Refresh workspace"></button><button id="logout" hidden>Sign out</button></footer>
 </nav>
 <main>
@@ -29,6 +34,7 @@
 </div><button id="sync" title="Refresh ticket"></button>
 </div>
 </div>
+<div id="authWarning" role="alert" hidden></div>
 <div role="status" hidden id="flash"></div><div id="banner" role="alert" hidden></div>
 <div id="attention" hidden><button id="issueDetail"><i data-icon="alert"></i><span id="issueText"></span><i data-icon="forward"></i></button></div>
 <section id="history" hidden aria-label="Ticket activity">
@@ -42,7 +48,16 @@
 <div id="activityList"></div>
 <div id="pages"><button id="older" aria-label="Earlier rounds"><i data-icon="back"></i>Earlier</button><span id="range"></span><button id="newer" aria-label="Later rounds">Later<i data-icon="forward"></i></button></div>
 </section>
-<section id="files" hidden aria-label="Ticket files"></section><div id="scroll"><div id="conversation">
+<section id="files" hidden aria-label="Ticket files">
+<div class="fileShelf"><h2>Ticket files</h2>
+<form id="fileListFilter">
+<label>Path pattern<input type="search" name="pattern" placeholder="All files · e.g. **/*.txt"></label>
+<label>Offset<input type="number" name="offset" min="0" required></label>
+<label>Page size<input type="number" name="limit" min="1" required></label>
+<button class="primary">Apply</button><button type="button" id="clearFileList">Reset</button>
+</form>
+<div class="line" id="fileListPages"><button id="fileListPrev">Previous</button><span id="fileRange" role="status"></span><button id="fileListNext">Next</button></div>
+<div id="fileRows"></div></div></section><div id="scroll"><div id="conversation">
 <section id="welcome"><h1>What should we work on?</h1><p id="startHint"></p></section>
 <div id="messages"></div>
 
@@ -52,20 +67,21 @@
 <div id="meter" hidden><button id="allRounds" title="Ticket activity" aria-label="Ticket activity" data-icon="list"></button><button id="lastRound"></button><button id="roundIssues"></button></div><form id="send">
 <textarea id="message" rows="{{composer_rows}}" aria-label="Message Hive" placeholder="Ask Hive to do something…"></textarea>
 <div class="line"><label id="chooser"><i data-icon="model"></i><select id="model" aria-label="Model"></select></label><span id="context"></span>
+<button id="ticketOptions" type="button" aria-label="New ticket options" aria-haspopup="dialog"><i data-icon="settings"></i>Options</button>
 <button id="redirect" type="button" hidden>Interrupt &amp; send</button><button id="submit" aria-label="Send" data-icon="up"></button></div>
-</form><div id="hint"></div><div id="recent" hidden></div>
+</form><div id="draftOptions" hidden></div><div id="hint"></div><div id="recent" hidden></div>
 </div>
 </main>
 <aside id="detail" aria-label="Round inspector" hidden>
 <header><button id="roundBack" title="Back to ticket" aria-label="Back to ticket"><i data-icon="back"></i>Ticket</button><button id="prev" aria-label="Previous round" data-icon="back"></button><form id="jumpForm"><label>Round <input id="round" aria-label="Inspect round" inputmode="numeric" pattern="[0-9]+" required autocomplete="off" size="5"></label><button id="goRound" type="submit" hidden>Go</button></form><button id="next" aria-label="Next round" data-icon="forward"></button><button id="follow" aria-pressed="false" title="Track the newest recorded round">Follow</button><button id="close" aria-label="Close inspector" data-icon="close"></button></header>
-<div id="roundBar"><button data-section="input">Input</button><button data-section="output">Output</button><button data-section="effects">Execution</button><button id="expandRound">Expand all</button></div>
+<div id="roundBar"><button data-section="input">Input</button><button data-section="output">Output</button><button data-section="effects">Execution</button><button id="roundMode" aria-pressed="false">Developer</button><button id="expandRound">Expand all</button></div>
 <div id="trace" tabindex="0"></div></aside>
 <dialog id="editor" aria-labelledby="editorTitle"><div class="line"><h1 id="editorTitle"></h1><button data-dismiss data-icon="close" aria-label="Close details"></button></div><div id="panel"></div><p role="alert" id="editorError" hidden></p></dialog>
 <dialog id="compare" aria-labelledby="compareTitle">
 <div class="line"><h1 id="compareTitle">Compare prompts</h1><button data-dismiss data-icon="close" aria-label="Close comparison"></button></div>
 <p id="compareSource"></p>
 <label>Run with <select id="compareProfile"></select></label>
-<p id="profileNotice" hidden></p>
+<p id="profileNotice" role="status"></p>
 <div id="recordedOutput"></div>
 <div class="line" id="compareModes"><button id="singleMode" aria-pressed="true">Single decision</button><button id="forkMode" aria-pressed="false">Fork checkpoint</button></div>
 <section id="forkPanel" hidden>
@@ -91,7 +107,7 @@
 </div>
 <small>Control uses no edits. Each branch runs commands in a separate workspace. Only checkpoint inputs and private publications are available. Unbound tools report errors. Download branch files before closing. No changes go to the original ticket. Paused branches expire after <span id="forkLifetime"></span> idle minutes.</small>
 <details><summary>Restore a paused Checklist read</summary>
-<p>Choose a saved trace from this checkpoint and the same model profile. Only an unedited rebuild paused immediately after opening a Checklist can be restored. The read is checked again privately. Continue starts the next model request.</p>
+<p>Choose a trace from this checkpoint and profile. Only an unedited rebuild paused after one native Checklist open without required Note responses can be restored. Hive repeats the read privately. Continue starts the next model request.</p>
 <label>Saved trace <input type="file" id="forkImport" accept=".json,application/json"></label>
 <label>Branch <select id="forkSaved"></select></label>
 <button id="forkRestore" disabled>Restore without model call</button>
@@ -123,7 +139,7 @@
 <div id="clusterList"></div>
 <footer><button id="clusterRefresh">Refresh</button><button data-dismiss>Close</button></footer></dialog>
 <dialog id="manager"><div class="line"><h1>Manage tickets</h1><button data-dismiss aria-label="Close" data-icon="close"></button></div>
-<p id="scope"></p><label><input type="checkbox" id="all">Select all</label><div id="selection"></div><footer><button data-dismiss>Cancel</button><button class="danger" id="review">Delete selected</button></footer></dialog>
+<p id="scope"></p><label><input type="checkbox" id="all">Select all</label><div id="selection"></div><footer><button data-dismiss>Cancel</button><button id="bulkPause">Pause selected</button><button id="bulkClose">Close selected</button><button class="danger" id="review">Delete selected</button></footer></dialog>
 <dialog id="confirm"><h1 id="question"></h1><p id="warning"></p><p id="problem" role="alert"></p><footer><button data-dismiss>Cancel</button><button class="danger" id="erase">Delete permanently</button></footer></dialog>
 <dialog id="preview"><div class="line"><h1 id="filename"></h1><button data-dismiss aria-label="Close" data-icon="close"></button></div><form id="fileSearch" class="line" role="search"><input id="fileQuery" type="search" placeholder="Exact text · case sensitive" aria-label="Find exact text"><button>Find</button></form>
 <div id="filePosition" role="status"></div>

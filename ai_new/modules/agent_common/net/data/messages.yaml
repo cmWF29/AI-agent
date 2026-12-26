@@ -1,3 +1,12 @@
+mcp_endpoint: Use an operator-configured HTTPS endpoint without credentials or a query.
+mcp_inline: MCP input requires an inline schema.
+mcp_alias: Use a stable alphanumeric server alias with optional hyphens.
+mcp_name: 'Duplicate or unsupported MCP name: $name'
+mcp_shape: 'Expected named MCP parameters: $name'
+mcp_cursor: MCP tools/list repeated a cursor.
+mcp_stale: MCP configuration or tool contract changed. No call ran. Discover the current tool again.
+mcp_failure: 'MCP transport failed ($kind). Execution is unconfirmed. Check the remote state before repeating a write.'
+mcp_arguments: 'Invalid MCP arguments at $path. No call ran. Check the offered parameter schema.'
 timeout: Read or write timeout.
 connection_closed: Connection closed.
 bad_trailers: Incomplete HTTP trailers

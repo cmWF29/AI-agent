@@ -6,7 +6,7 @@ from hive_policy import module_text, policy
 import platform
 import re
 
-from .private import _registry, _pure, _commands
+from .private import _registry, _pure, _commands, _mcp
 
 
 def setup(ctx):
@@ -18,6 +18,7 @@ def setup(ctx):
                      module="tools", internal=True)
     ctx.api.register("tools.pick", _route_pick,
                      "List available built-in and project tools subject to project exclusions.", module="tools")
+    ctx.api.register("tools.manage_command", _manage_command, module="tools", internal=True)
     ctx.tools.install("agent_common/tools", exec=_tool_exec, fetch_url=_fetch_url, project_tool=_project_tool)
     return ctx.tools
 
@@ -137,6 +138,19 @@ def _project_tool(ctx, args, session=None):
         return dict(ok=False, code="project_tool", error=str(exc))
 
 
+def _manage_command(ctx, payload):
+    """Reuse the saved-command handler without dispatching or returning executable bindings."""
+    project = payload["project"]
+    if not ctx.cfg["server"]["auth"].get("enabled") or "project_tool" in _exclusions(ctx, project):
+        return dict(ok=False, code="unavailable", error="Command registration is unavailable.")
+    args = dict(payload["command"], name=payload["name"], revision=payload.get("revision"),
+                action="remove" if payload["remove"] else "save")
+    result = _project_tool(ctx, args, session=dict(project=project))
+    if not result.get("ok"):
+        return dict(ok=False, code=result["code"], error=result["error"])
+    return dict(changed=result["changed"])
+
+
 def _route_pick(ctx, payload):
     """Combine registered tools and apply project exclusions."""
     session = payload.get("session")
@@ -152,6 +166,7 @@ def _route_pick(ctx, payload):
                 if location.get("ok") and location.get("cwd"):
                     item["workspace"] = (location.get("sandbox") or {}).get("cwd") or location["cwd"]
     _commands.expose(ctx, payload.get("project"), picked["items"], reserved)
+    _mcp.expose(ctx, payload.get("project"), picked["items"], reserved)
     return picked
 
 
@@ -164,6 +179,8 @@ async def _route_execute(ctx, payload):
         raise ctx.ApiError(module_text("agent_common/tools", "tool_disabled", name=name), code="no_tool", status=404)
     catalog = (session or {}).get("catalog") or {}
     selected = catalog.get(name, {})
+    if selected.get("module") == "mcp" and selected.get("name") == name:
+        return await _mcp.execute(ctx, session["project"], selected, payload["args"])
     if selected.get("module") == "project_command":
         project = session.get("project")
         current = _commands.command(_commands.available(_commands.read(ctx), project).get(name))

@@ -43,7 +43,8 @@ what:
     If the inventory is unknown or a later publish invalidated it, return a diagnostic.
     Never open a live file for a branch.
     Label the rebuilt first decision and keep the selected model. Do not reuse old matches.
-    An opt-in note_responses experiment belongs to a rebuilt branch only. Its default is off.
+    Preserve the original ticket's response contract on replay and continuation.
+    Only an explicit rebuild may override note_responses for a private comparison.
     Preserve the chosen mode on continuations, including child decisions and retries.
     At each decision bind the response contract to the Note positions actually visible after
     window fitting. Export the exact displayed questions by index and show each beside
@@ -54,8 +55,12 @@ what:
     indices and responses separately from execution receipts. A response establishes
     no relevance, adoption or execution.
     Do not import a Checklist read into or from a response experiment.
+    When importing the unedited control's first native Checklist open, preserve
+    the control's explicit disabled response mode across restoration and continuation,
+    including when the source ticket requires public responses.
     Default to the recorded PC profile. Allow explicit selection of another configured
-    profile for the whole branch. Re-encode native messages and tools for its provider.
+    profile for the whole branch, including recorded schema decisions. Disclose the
+    data shared and possible charges. Re-encode native messages and tools for its provider.
     Keep the input intact on the first recorded decision. Refuse incompatible recordings
     without dispatch. Mark the profile in the trace and bind it across continuations.
     Support a single control branch without running two additional experiments.

@@ -182,6 +182,17 @@ def _make_handler(ctx):
                 verdict = ctx.api.call("auth.verify", {"token": _extract_token(self)}, direct=True)
                 if not verdict.get("allow"):
                     raise ctx.ApiError("Sign in again.", code="unauthorized", status=401)
+            if name in ("settings-control", "library-control"):
+                host = self.headers.get("Host", "")
+                origin = self.headers.get("Origin")
+                local = (verdict.get("mode") == "open" and _is_loopback(self.client_address[0])
+                         and _is_loopback(urllib.parse.urlsplit("//" + host).hostname))
+                if (self.headers.get_content_type() not in ("application/yaml", "application/json")
+                        or self.headers.get("Sec-Fetch-Site", "same-origin") != "same-origin"
+                        or origin and origin not in ("http://" + host, "https://" + host)
+                        or verdict.get("mode") != "session" and not local):
+                    raise ctx.ApiError("Use the signed-in console or local development host.",
+                                       code="console_access", status=403)
             result = ctx.api.call("demand_engine.run", dict(id=name, input=args),
                                   caller="platform:http", direct=True)
             if isinstance(result, dict) and result.get("ok") is False:
@@ -202,6 +213,9 @@ def _make_handler(ctx):
                 self._json_error(ctx.ApiError(reason, code=code, status=status))
                 return
             self._json_ok({"result": result})
+            if name == "settings-control" and args.get("restart") and (result.get("result") or {}).get("restarting"):
+                self.wfile.flush()
+                ctx.request_restart()
 
         def _read_json_body(self):
             # 只处理读请求阶段的 413，业务层也可能返回相同状态。

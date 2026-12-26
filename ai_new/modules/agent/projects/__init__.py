@@ -1,7 +1,7 @@
 """Manage project profiles with pure functions. Demands retrieve and persist data."""
 from __future__ import annotations
 
-from hive_policy import module_text
+from hive_policy import module_text, policy
 
 from .private import _pure
 
@@ -55,8 +55,16 @@ def setup(ctx):
     ctx.api.register("projects.set_root", _route_set_root, "设置项目路径：校验绝对路径→写档案→回执", module="projects")
     ctx.api.register("projects.workspace", _route_workspace, "解析项目工作区：公共层与工单隔离目录", module="projects")
     ctx.api.register("projects.remove", _route_remove, "删除项目：purge 真删，否则归档", module="projects")
+    ctx.api.register("projects.archive", _route_archive, "Archive or restore without removing files", module="projects")
     ctx.api.register("projects.rename", _route_rename, "项目改名：查重→迁档→工单引用改挂", module="projects")
     return True
+
+
+def _project_key(ctx, name):
+    if name.isascii():
+        return name
+    key = ctx.api.call("codec.digest", dict(text=name), caller=None)["hex"]
+    return "project-" + key[:policy.console.project_suffix_chars]
 
 
 def _route_create(ctx, payload):
@@ -65,7 +73,7 @@ def _route_create(ctx, payload):
         return {"ok": False, "code": "missing_name", "status": 400,
                 "error": module_text("agent/projects", "missing_name")}
     paths = _cfg_paths(ctx)
-    pid = ctx.api.call("store.id", {"value": name}, caller=None)
+    pid = ctx.api.call("store.id", {"value": _project_key(ctx, name)}, caller=None)
     root = _project_root(ctx, pid.get("id"), payload.get("root"))
     now = ctx.api.call("clock.now", {}, caller=None)
     rec = _as_handler(_pure.build)(ctx, {
@@ -288,6 +296,25 @@ def _route_remove(ctx, payload):
     return out
 
 
+def _route_archive(ctx, payload):
+    pid = ctx.api.call("store.id", {"value": payload["id"]}, caller=None)["id"]
+    paths = _cfg_paths(ctx)
+    path = _record(paths, pid)
+    rec = ctx.api.call("store.read", dict(module="agent/projects", path=path), caller=None).get("value")
+    if not rec or rec.get("id") != payload["id"]:
+        return ctx.api.call("projects.missing", dict(id=pid, tpl=_msg_tpl(ctx).get("missing")), caller=None)
+    if payload["archived"]:
+        items = payload["tickets"]
+        if any(t.get("pausing") or (not t.get("frozen") and t["status"] != "closed"
+               and (t.get("phase") == "working" or t.get("queued")
+                    or (t.get("pm") and not t.get("phase")))) for t in items):
+            raise ctx.ApiError(module_text("agent/projects", "active_archive"), code="busy", status=409)
+    updated = dict(rec, archived=payload["archived"], updated=ctx.api.call("clock.now", {}, caller=None)["ts"])
+    view = _timed(_pure.view)(ctx, {"rec": updated})
+    view["effects"] = [dict(kind="write", module="agent/projects", path=path, value=updated)]
+    return view
+
+
 def _route_rename(ctx, payload):
     """改名只改显示名，项目 id 是稳定身份，不跟着名字漂移。
 
@@ -309,7 +336,7 @@ def _route_rename(ctx, payload):
         tpl = _msg_tpl(ctx).get("missing_name") or ""
         return {"ok": False, "code": "missing_name", "status": 400,
                 "error": tpl}
-    target = ctx.api.call("store.id", {"value": name}, caller=None).get("id") or ""
+    target = ctx.api.call("store.id", {"value": _project_key(ctx, name)}, caller=None).get("id") or ""
     if target and target != pid:
         ex = ctx.api.call("store.exists", {"module": "agent/projects",
             "path": _record(paths, target)}, caller=None)

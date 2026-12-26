@@ -1,6 +1,11 @@
 comment: Internal calls made by aggregate capabilities, in addition to demand steps. Platform capabilities
   alone may import their native dependencies.
 capabilities:
+  todos.library:
+    calls: [tools.pick, tools.manage_command, store.id, store.read, store.read_text, store.cas, codec.digest,
+            codec.json_encode, codec.json_decode, config.get, tickets.record_path, net.request, llm.input_size, llm.chat]
+  tools.manage_command:
+    calls: [store.read, store.cas, projects.override_parts, codec.digest, codec.json_encode]
   todos.fork:
     calls:
     - exec.run
@@ -80,13 +85,21 @@ capabilities:
     - projects.workspace
   projects.create:
     calls:
+    - codec.digest
     - store.id
     - store.workspace
     - clock.now
     - store.exists
     - store.write
+  projects.archive:
+    calls:
+    - store.id
+    - store.read
+    - projects.missing
+    - clock.now
   projects.rename:
     calls:
+    - codec.digest
     - store.id
     - store.read
     - projects.missing
@@ -122,6 +135,8 @@ capabilities:
     - clock.now
     - codec.nonce
     - store.write
+  tickets.screen:
+    calls: [config.get, store.read_heads]
   tickets.models:
     calls: [net.request, codec.json_decode, clock.now]
   tickets.create:
@@ -157,10 +172,15 @@ capabilities:
     - tickets.apply_freeze
   tools.pick:
     calls:
+    - codec.digest
     - store.read
     - projects.override_parts
   tools.execute:
     calls:
+    - net.mcp_call
+    - codec.digest
+    - llm.input_size
+    - llm.chat
     - exec.run
     - projects.override_parts
     - projects.workspace

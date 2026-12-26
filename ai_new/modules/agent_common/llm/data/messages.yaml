@@ -1,3 +1,5 @@
+proxy_estimate: o200k_base proxy + framing
+character_estimate: character estimate
 recorded_arguments: Expected a JSON object for the recorded tool arguments.
 missing_url: Configure the model base_url.
 invalid_messages: Expected an array of message objects.
@@ -47,7 +49,7 @@ argument_type: Expected a string fragment for tool arguments.
 duplicate_id: Duplicate stream tool call ID.
 incomplete_call: Incomplete tool call without a name.
 local_profile: Local selection requires the managed PC model and its loopback route. No fallback was used.
-local_messages: Send one independent user message without tools, history or connection overrides.
+local_messages: Send one independent user message with an optional preceding system contract. Omit tools, history and connection overrides.
 unknown_profile: Unknown ticket model profile.
 local_replay: Local selection cannot replay another request.
 local_grammar: Local selection requires an output grammar.

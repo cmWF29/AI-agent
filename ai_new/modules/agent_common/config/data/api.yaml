@@ -1,5 +1,19 @@
 module: config
 routes:
+  config.settings:
+    in:
+      restart: bool?
+      revision: str?
+      changes: SettingChange[]?
+      create: ProfileSource?
+      remove: str?
+    out:
+      revision: str
+      fields: SettingField[]
+      sources: str[]
+      custom: str[]
+      restarting: bool?
+      pending: bool
   config.get:
     in:
       profile: str?

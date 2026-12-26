@@ -36,9 +36,10 @@ def _local_error(ctx, payload, cfg):
         return dict(ok=False, code="llm_bad_profile",
                     error=module_text("agent_common/llm", "local_profile"))
     messages = payload.get("messages")
-    if (not isinstance(messages, list) or len(messages) != 1 or not isinstance(messages[0], dict)
-            or messages[0].get("role") != "user" or not isinstance(messages[0].get("content"), str)
-            or set(messages[0]) != {"role", "content"}
+    if (not isinstance(messages, list)
+            or any(not isinstance(m, dict) or set(m) != {"role", "content"}
+                   or not isinstance(m["content"], str) for m in messages)
+            or [m["role"] for m in messages] not in (["user"], ["system", "user"])
             or any(payload.get(k) is not None for k in ("base_url", "api_key", "model", "tools", "tool_choice"))):
         return dict(ok=False, code="llm_bad_payload",
                     error=module_text("agent_common/llm", "local_messages"))
@@ -127,6 +128,11 @@ def _encode_call(ctx, payload, stream):
             return dict(ok=False, code="llm_bad_payload", error=module_text("agent_common/llm", "local_grammar"))
     elif payload.get("local_think") is not None:
         return dict(ok=False, code="llm_bad_payload", error=module_text("agent_common/llm", "local_think"))
+    return _encode_request(ctx, payload, stream, cfg, local_think=payload.get("local_think"))
+
+
+def _encode_request(ctx, payload, stream, cfg, *, local_think=None):
+    """Read only fields common to the two typed request contracts."""
     cfgv = dict(cfg)
     if "llm_profile" not in payload:
         for key in ("base_url", "api_key", "model"):
@@ -176,8 +182,8 @@ def _encode_call(ctx, payload, stream):
         if cfgv.get("keep_alive") is not None:
             enc["payload"]["keep_alive"] = cfgv["keep_alive"]
         effort = data.get("reasoning_effort")
-        if payload.get("local_think") is not None:
-            effort = payload["local_think"]
+        if local_think is not None:
+            effort = local_think
         if effort is not None:
             enc["payload"]["think"] = False if effort == "none" else effort
     if enc.get("ok") and payload.get("output_tokens") is not None and not enc["url"].endswith("/api/chat"):
@@ -218,16 +224,16 @@ async def _input_size(ctx, payload):
         if vocabulary is not None:
             definitions = ctx.codec.dumps(payload.get("tools") or [], ensure_ascii=False, separators=(",", ":"))
             estimate = _oss_size(cfg, payload, vocabulary, definitions, ctx.codec)
-            estimate["method"] = "o200k_base proxy + framing"
+            estimate["method"] = module_text("agent_common/llm", "proxy_estimate")
             return estimate
-        return dict(ok=True, exact=False, method="character estimate")
+        return dict(ok=True, exact=False, method=module_text("agent_common/llm", "character_estimate"))
     if cfg.get("input_tokenizer") == "o200k_base":
         definitions = ctx.api.call("codec.json_encode", {"value": payload["tools"]}, caller=None)["text"] if payload.get("tools") else ""
         vocab = ctx.oss_encoding() if hasattr(ctx, "oss_encoding") else None
         return _oss_size(cfg, payload, vocab, definitions, ctx.codec)
     if str(cfg.get("base_url") or "").rstrip("/") != _client.DEEPSEEK:
         return dict(ok=True, exact=False)
-    enc = _encode_call(ctx, payload, True)
+    enc = _encode_request(ctx, payload, True, cfg)
     if not enc.get("ok"):
         return enc
     return _measure(ctx, enc, payload)

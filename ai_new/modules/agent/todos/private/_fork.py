@@ -32,7 +32,7 @@ def restore(ctx, payload):
     if any(p["practice_id"] >= number for p in prior):
         raise ValueError("The checkpoint contains a later decision.")
     root = max([1] + [p["practice_id"] for p in prior + [recorded] if p.get("input_kind") == "user"])
-    meta = {k: deepcopy(head["meta"][k]) for k in ("request", "tool_access", "before_done") if k in head["meta"]}
+    meta = {k: deepcopy(head["meta"][k]) for k in ("request", "tool_access", "before_done", "note_responses") if k in head["meta"]}
     meta.update(practice_seq=number, request_number=root, successful=[], llm_profile="pc", todo_owner=True)
     rec = {k: head[k] for k in ("id", "project", "ticket", "kind") if k in head}
     rec.update(stack=stack, sources=log.read("source"), practices=prior, messages=[], meta=meta, todos=[])
@@ -52,6 +52,7 @@ def restore(ctx, payload):
                 _execute.credit_receipt(rec, r)
     keys = ("id", "file_error", "file_count", "file_listing", "page_from", "result_sources", "practice_id", "attempt", "caller", "previous_in_frame", "input_kind", "destination",
             "conversation_index", "retrieval", "decision_mode", "input_map", "model_profile", "tool_sources",
+            "note_response_indices", "note_questions",
             "window", "offered", "note_matches", "window_note", "inserted_note", "dependencies", "command_revisions", "operation_names",
             "memory_lookup", "command_bindings", "started_at", "deferred_tools", "deferred_actions")
     turn = {k: recorded[k] for k in keys if k in recorded}
@@ -369,6 +370,11 @@ class Branch:
         self.note_responses = payload.get("note_responses")
         if self.note_responses and not self.rebuild:
             raise ValueError("Note responses require a checkpoint rebuild.")
+        if self.rec["meta"].get("note_responses"):
+            if self.note_responses is False and not self.rebuild:
+                raise ValueError("Changing the recorded Note response contract requires a rebuild.")
+            if self.note_responses is None:
+                self.note_responses = True
         self.phase = "practice" if payload.get("learn") else None
         if self.phase and (not self.rebuild or self.layout or self.note or self.prompt):
             raise ValueError("Learning requires an unedited checkpoint rebuild.")

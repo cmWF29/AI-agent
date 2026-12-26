@@ -122,7 +122,7 @@ def encode(base_url=None, api_key=None, model=None, messages=None,
         payload["temperature"] = temp
     headers = {"Content-Type": "application/json"}
     if api_key:
-        headers["Authorization"] = "Bearer " + str(api_key)
+        headers["Authorization"] = " ".join(("Bearer", str(api_key)))
     return {"ok": True, "url": base + "/chat/completions",
             "headers": headers, "payload": payload}
 

@@ -1,5 +1,25 @@
 module: todos
 routes:
+  todos.library:
+    in:
+      section: str
+      project: str?
+      ticket: str?
+      change: LibraryChange?
+      prompts: map
+      execution: map
+    out:
+      revision: str
+      methods: LibraryMethod[]?
+      tools: LibraryTool[]?
+      commands: bool?
+      disabled: str[]?
+      prompts: map?
+      execution: map?
+      indexes: LibraryIndex[]?
+      model: str?
+      records: map[]?
+      result: map?
   todos.purge_reviews:
     in:
       project: str

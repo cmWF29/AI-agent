@@ -21,6 +21,15 @@ what:
     when work ends. Offer pause in ticket details when idle and in the header during
     active work. Keep the node list, activity, inspector and return controls reachable
     on a phone without horizontal page scrolling. Switching views must preserve unsent text.
+    Resolve the displayed state from closure, pause, issues, queue and live journal phase
+    in that order for lists, filters and detail. Show open and total counts and dated IDs.
+    Keep storage status available only to explicit API filters. Show the pause reason,
+    consumption and recovery action in Conversation. Download Markdown by recorded round.
+    Start the inspector collapsed and allow a developer to expand the original evidence.
+    Batch journal header and pause lease reads at the storage node. Project only the
+    requested state fields and validate each ticket, owner and project before presenting them.
+    Never transfer conversation bodies to build a listing.
+    Support bulk pause and permanent close with individual results and a shared verdict and summary.
 how:
   do:
   - call: config.get

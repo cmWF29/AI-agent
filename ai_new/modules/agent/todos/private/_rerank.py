@@ -1,5 +1,8 @@
 """A local, independent choice among already eligible vector candidates."""
 
+import asyncio
+
+from hive_policy import policy
 from . import _contract as contract
 from . import _journal
 from . import _label_tree as checklists
@@ -91,7 +94,25 @@ def selection(result, schema, trace):
     return picks
 
 
-async def choose(ctx, query, rows, ids, limit, options, trace):
+async def local_digest(ctx, profile):
+    llm = ctx.cfg["llm"]
+    cfg = llm if profile == "default" else llm["profiles"][profile]
+    url = cfg.get("base_url", "").rstrip("/")
+    if url not in {f"http://{host}:{port}/v1" for host in ("localhost", "127.0.0.1")
+                   for port in llm.get("ollama_ports", ())}:
+        return None
+    try:
+        reply = await ctx.api.acall("net.request", dict(url=url.removesuffix("/v1") + "/api/tags",
+            method="GET", timeout=policy.tickets.model_probe_seconds), caller=None)
+        if reply.get("ok"):
+            for row in contract.codec().loads(reply["text"])["models"]:
+                if row.get("name") in (cfg["model"], cfg["model"] + ":latest"):
+                    return row.get("digest")
+    except Exception:
+        return None
+
+
+async def choose(ctx, query, rows, ids, limit, options, trace, cache=None):
     """None means the selector was unavailable. An empty list is a valid decision."""
     trace.update(state="fallback", candidates=ids, measurements=[])
     started = contract.now()
@@ -105,8 +126,24 @@ async def choose(ctx, query, rows, ids, limit, options, trace):
         _journal.require_owner()
         payload["local_think"] = options["think"]
         trace["request"] = payload
-        result = await ctx.api.acall("llm.chat", payload, caller=None)
-        picks = selection(result, payload["response_format"]["json_schema"]["schema"], trace)
+        schema = payload["response_format"]["json_schema"]["schema"]
+        signature = (tuple(ids), payload)
+        digest = None
+        if cache is not None and cache.get("signature") == signature:
+            digest = await local_digest(ctx, options["profile"])
+            if digest and cache["digest"] == digest:
+                trace.update(cache["selection"], reused=True)
+                return [ids[n - 1] for n in trace["selected"]]
+        _journal.require_owner()
+        if cache is not None and cache.get("signature") != signature:
+            result, digest = await asyncio.gather(ctx.api.acall("llm.chat", payload, caller=None),
+                                                  local_digest(ctx, options["profile"]))
+        else:
+            result = await ctx.api.acall("llm.chat", payload, caller=None)
+        picks = selection(result, schema, trace)
+        if digest and picks is not None:
+            cache.update(signature=signature, digest=digest, selection={k: trace[k] for k in
+                         ("response", "requested_capability", "selected", "state") if k in trace})
         return None if picks is None else [ids[n - 1] for n in picks]
     except _journal.WriteError:
         raise

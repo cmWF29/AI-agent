@@ -116,11 +116,16 @@ window.openLibrary=async function(){
             input("receive","Receive IDs",JSON.stringify(row.receive||[]))+'</div>'+input("instruction","Instruction",row.step,true)+
             btn("earlier","Move up")+btn("later","Move down")+btn("drop","Delete step","bad")+'</fieldset>';
     }
-    function method(row={},i){
+    function method(row={},i,preview){
         const existing=i!==undefined, source=row.provenance||{}, links=row.tools||[];
         const eligible=data.tools.map(t=>t.name);
         const names=[...new Set([...links,...eligible])];
         editor().innerHTML='<h3>'+(existing?"Edit Checklist":"Install a Skill")+'</h3>'+
+            (preview?'<details open><summary>Prerequisites · unverified</summary><ul>'+
+                preview.prerequisites.map(s=>'<li>'+esc(s)+'</li>').join("")+'</ul>'+
+                '<p>No commands ran. Check dependencies in a project ticket before relying on this method.</p></details>'+
+                '<details><summary>Original SKILL.md</summary><pre>'+esc(preview.markdown)+'</pre></details>'+
+                btn("revise","Review source"):"")+
             '<p>The path and situation help Hive recall an optional Note. Running the Checklist is a separate decision.</p>'+
             input("path","Path · separate levels with spaced slashes",(row.path||[]).join(" / "))+
             input("overview","When it applies · one line",row.overview)+input("root","First step",row.step,true)+
@@ -133,6 +138,7 @@ window.openLibrary=async function(){
             '<div class="lib-actions">'+(existing?btn("remove","Remove","bad")+btn("export","Export JSON"):"")+
             btn("save",existing?"Save Checklist":"Install Checklist","primary")+'</div>';
         editor().oninput=edit;
+        if(preview)bind("revise",()=>{if(discard())sourceEditor(preview.markdown,source.source);});
         bind("add",()=>{
             get(".lib-steps").insertAdjacentHTML("beforeend",step({}));
             get("fieldset:last-child input").focus();
@@ -170,9 +176,30 @@ window.openLibrary=async function(){
                 "Share this method across all projects? Review every instruction and tool link. Remove secrets and private ticket data. No step runs during installation.");
         });
     }
+    function sourceEditor(markdown="",origin="SKILL.md"){
+        get("[aria-current=true]")?.removeAttribute("aria-current");
+        message();
+        dirty=!!markdown;
+        editor().innerHTML='<h3>Adapt a Skill</h3><p>Review the source before sending it to the local model. Remove private data. Only the proposed method is shared if you install it.</p>'+
+            input("origin","Source path or URL",origin)+input("markdown","SKILL.md",markdown,true)+
+            btn("adapt","Preview with local model","primary");
+        editor().scrollTop=0;
+        editor().oninput=edit;
+        bind("adapt",()=>run(async()=>{
+            const text=val("markdown"), source=val("origin").trim();
+            if(!source||!text.trim())throw Error("Provide the source and Markdown.");
+            message("Preparing a local draft…");
+            const change={action:"adapt",revision:data.revision,confirm:true,text};
+            const {result}=await api("library-control",{...read(),change});
+            method({...result.proposal,provenance:{source}},undefined,{markdown:text,prerequisites:result.prerequisites});
+            editor().scrollTop=0;
+            dirty=true;
+            message("Draft only. Review the source, prerequisites, steps and links before installing.");
+        }));
+    }
     function methods(){
-        const actions='<div>'+btn("create","New Checklist")+btn("import","Import Skill")+
-            '<input hidden type="file" accept=".json,application/json"></div>';
+        const actions='<div>'+btn("source","Paste SKILL.md")+btn("import","Import file")+btn("create","New Checklist")+
+            '<input hidden type="file" accept=".md,text/markdown,.json,application/json"></div>';
         browser(data.methods.map(row=>({row,title:row.path.join(" / "),detail:row.overview,haystack:JSON.stringify(row)})),
             ({row},i)=>method(row,i),actions,"Start a Checklist or import a reviewed method JSON file.");
         const start=row=>{
@@ -182,15 +209,18 @@ window.openLibrary=async function(){
             dirty=true;
         };
         bind("create",()=>{if(discard()){message();start({});}});
+        bind("source",()=>{if(discard())sourceEditor();});
         const file=get('[type="file"]');
         bind("import",()=>{
             if(!discard())return;
-            message("Choose a decomposed method JSON file. Script files and raw SKILL.md are not imported.");
+            message("Choose SKILL.md or a reviewed Checklist JSON file.");
             file.value="";
             file.click();
         });
         file.onchange=()=>run(async()=>{
-            const doc=JSON.parse(await file.files[0].text()), row=doc?.row||doc;
+            const chosen=file.files[0], text=await chosen.text();
+            if(/\.md$/i.test(chosen.name))return sourceEditor(text,chosen.name);
+            const doc=JSON.parse(text), row=doc?.row||doc;
             const keys=["path","step","overview","tree","tools","provenance","ticket"];
             const strings=a=>Array.isArray(a)&&a.every(x=>typeof x==="string");
             if(!row||!strings(row.path)||!strings(row.tools??[])||typeof row.step!=="string"||typeof row.overview!=="string"||

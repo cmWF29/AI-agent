@@ -12,6 +12,10 @@ input:
 what:
   claim: Each decision sees the current frame, available operations and applicable guidance.
   promise: >-
+    Expose each pending owner-selected operation with its actual parameters on the
+    root Todo. Until the required receipts arrive, omit terminal actions and the
+    JSON reply branch. Preserve all intermediate choices and Note fields. Restore
+    normal return forms on completion. Never transfer this requirement to a child.
     Project each preparing transition through execution.yaml model_input. Preserve the
     entry event, the current frame's recipient, and the difference between a Checklist
     step and a caller. Distinguish new input, interruption, child and tool returns,
@@ -28,7 +32,7 @@ what:
     evidence and Archive references. Keep the original status values in records.
     Render missing Memory and lookup metadata using the configured fallback labels.
     Reject unmapped sections and unpaired native calls before inference.
-    On an opt-in private fork, bind public Note responses to the current request's
+    When enabled for a ticket or private fork, bind public Note responses to the current request's
     visible Checklist indices after fitting, including correction requests. Place
     one question beside each visible situation. Ask whether it applies to the
     current practice and whether and how the model would use that Checklist.
@@ -63,6 +67,11 @@ what:
     prescribe another operation or propose a strategy. A stored procedure belongs to
     a Checklist. Quoted material and model summaries keep their distinct sources.
     Identify the obligation to respond to the user only in the root frame.
+    Users describe outcomes in their own terms. Hive owns discovery and use of its
+    internal interfaces. Ask the user for missing decisions, never for protocol fields.
+    A requested output describes what to return. It cannot establish a result.
+    Use the same field definition for native calls, compact signatures and corrections.
+    A shared assignment describes the whole method. Each step returns its own work.
     Keep those contract meanings separate from the currently offered calls and their wire protocol.
     A child assignment requires goal, context, constraints and expected_output as nonblank strings. Explain each field in the native tool definition before the first call.
     The same field help explains how to express no
@@ -101,7 +110,7 @@ what:
     explanations from the offered definition alongside its signature. Distinguish a tool's
     search rank from a Note or Memory selection index. Omit empty guidance. Attribute
     rejection to that submission alone, preserving the status of earlier operations.
-    Ordinary text remains a literal reply. A bare operation envelope, including an isolated tool_call tag or an offered function with
+    Native ordinary text remains a literal reply. A bare operation envelope, including an isolated tool_call tag or an offered function with
     named or positional arguments, needs a fresh decision. Recognize bare done calls even when
     deferred. Never execute a prose envelope. On correction, keep the rejected turn's eligible
     definitions and disclose all eligible tools explicitly named by a rejected batch.
@@ -158,7 +167,10 @@ what:
     distinct methods by best similarity per method.
     Show the winning source. Run the searches together, sharing cold index work. A secondary
     search failure must not discard primary matches. Do not pin a method or schedule a retry.
-    Keep revisions and label paths in replay. Present each overview once with its invocation ID.
+    Keep revisions and full label paths in replay. Pair each visible situation with its
+    Checklist name (the last label) and its current call index. Preserve distinct indices
+    for distinct methods even with identical names. Do not include step instructions.
+    Show the Markdown parameter contract when the adapt action is available.
     Record the authored length before appending a receipt to a child reply. Preserve that boundary
     for the parent and any receiving sibling. Deliver and archive the original full reply.
     Keep every received tool result in Archive. Fact memory indexes only what reached the model.
@@ -245,13 +257,17 @@ what:
     success, failure or unknown status. Distinguish missing receipts from unavailable
     historical records. The practice state describes one turn. No state certifies task
     completion. Do not infer effects from a summary or a submitted call. Keep durable
-    summaries of pure calls eligible. Apply this to automatic quotes, explicit searches,
+    summaries of pure calls eligible. Apply this to explicit searches,
     listings, later matches and output digest reads. Evict an automatic quote and its
     record together. Never append this display record to the summary, embedding text
     or digest used to check the summary cache. Never copy receipt bodies into it.
     Before inference, verify that the fitted Memory section pairs each quoted model
     summary with the matching practice header and recorded statuses in display order.
     Scope summary reuse to the ticket journal, source material, model profile and configuration,
+    including the independent PC summary thinking flag. Project the same task and received
+    evidence into summary material for detached receipts and separate tool messages.
+    Use the first user message's fallback spans when no role map exists. Exclude recalled
+    quotations and keep received evidence out of the authored input digest. Scope reuse to the
     templates, schema and configured lengths. A managed PC and its relay share a summary
     and ticket vector identity across transport addresses and timeouts. Keep the thinking
     setting, model, embedding digest and journal in their respective cache keys.
@@ -300,8 +316,23 @@ what:
     evolving query one unit vector each when distinct. Use the normalized sum and record
     the length of the assignment prefix. Use the complete query alone for an absent or
     identical assignment or cancelling vectors. Keep explicit searches and event queries literal.
-    Automatic Memory shows up to recall.memory distinct compressed records with scope,
-    practice, status and similarity. Drop lower ranks first when the window is full.
+    Automatic Memory ranks the same digests but expands only the selected sources.
+    Quote the authored input from its mapped spans, preserving whitespace. On an
+    output hit use the recorded decision with its own submitted names and observation
+    statuses. After ranking, a hit on either side of a practice carries that
+    practice's complete small tool observations once, on the highest ranked
+    retained side. Label observations separately from the speaker and bind them
+    by invocation. Use up to recall.summary_receipt_chars per receipt. Resolve
+    only the recorded reference from this ticket. Skip a receipt already present
+    in the current batch, recalled history and unavailable or oversized bodies.
+    Keep these quotations outside the ranking, summary and status ledger. Drop
+    them before shortening their associated decision under window pressure.
+    Keep model summaries as search keys and explicit lookup results only.
+    Never present a generated outcome as an automatic observation. Do not assess
+    whether a reply is true. Keep the quoted source and ledger together on eviction.
+    Display up to recall.memory distinct records. When the window is full, shorten
+    expanded quotes to marked excerpts with Archive indices before dropping records
+    from the bottom of the ranking. Do not change stored digests or rankings.
     Skip exact matches to complete visible sections. A substring of a different value
     is not a duplicate.
     Number visible automatic Memory quotes from one in presentation order after window fitting.
@@ -320,6 +351,13 @@ what:
     once. Never interpret inserted content as a second template. Direct tool calls
     without an active ticket use the deployed catalog. A missing entry on a bound
     ticket cannot silently fall through to repository defaults.
+    Overlap assignment and full query embeddings. Within one worker lease only, reuse
+    the last successful local Note selection on an identical request with the same model digest.
+    Recheck the local tag, fitted request, ordered candidates, selection limit and model settings.
+    Never cache a failure. Report reuse separately without attributing another generation.
+    On a new request overlap selector generation with local model identification.
+    Show overlapping retrieval timings separately from wall time. Memory query time
+    includes waiting for summaries. Index time includes synchronization and ranking.
     Automatic Note selection can use one separate PC request. Render recall.note_rerank
     with numbered names and situations first, the selection instruction, then the
     same retrieval query used for vector search. Identify it as retrieval material
@@ -401,6 +439,18 @@ how:
     do:
     - append: selected
       value: {section: rules, key: note_responses, template: {get: input.text.rules.note_responses}}
+  - when: {get: input.facts.pending_native}
+    do:
+    - append: selected
+      value: {section: rules, key: pending_native, template: {get: input.text.rules.pending_native}}
+  - when: {get: input.facts.pending_notes}
+    do:
+    - append: selected
+      value: {section: rules, key: pending_notes, template: {get: input.text.rules.pending_notes}}
+  - when: {get: input.facts.pending_calls}
+    do:
+    - append: selected
+      value: {section: rules, key: pending_calls, template: {get: input.text.rules.pending_calls}}
   - when: {get: input.facts.schema_signatures}
     do:
     - append: selected

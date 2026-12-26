@@ -58,6 +58,11 @@ def dispatch(frame):
     return item, path, invocation
 
 
+def qualified_actions(spec):
+    return [spec["name"] + "." + action for p in spec.get("params", ()) if p["name"] == "action"
+            for action in p.get("variants", {})]
+
+
 def requirements(bindings, catalog=None):
     names = bindings.get("before_done", [])
     if not isinstance(names, list) or any(not isinstance(n, str) or not n.strip() for n in names):
@@ -65,6 +70,9 @@ def requirements(bindings, catalog=None):
     required = list(dict.fromkeys(n.strip() for n in names))
     if catalog is not None:
         available = set(catalog).difference({"memory", "ticket_close", "done"})
+        for name in tuple(available):
+            if catalog[name]:
+                available.update(qualified_actions(catalog[name]))
         available.update(("memory.query", "archive", "todo", "todo.delegate", "means"))
         unknown = [n for n in required if n not in available]
         if unknown:
@@ -500,6 +508,10 @@ def assemble(ctx, frame):
 
     for receipt in frame.get("received", []):
         slot = receipt["slot"]
+        if frame.get("step_method") and "evidence" in receipt:
+            if not receipt["evidence"]:
+                append("evidence", heading_for("no_operation"), number=receipt["number"], slot=slot)
+            append_evidence(slot, receipt, checklist_call=receipt["invocation"])
         heading = heading_for("received", position=slot+1, number=receipt["number"])
         append("received", heading + window.resolve(ctx, receipt["ref"]), prefix=len(heading),
                name="done", number=receipt["number"], slot=slot, invocation=receipt["invocation"],

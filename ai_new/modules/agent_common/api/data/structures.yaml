@@ -3,6 +3,78 @@ extensible:
 - Journal
 - JournalMeta
 structures:
+  LibraryStep:
+    id: str
+    parent: str?
+    step: str
+    receive: str[]?
+  LibrarySource:
+    source: str?
+    version: str?
+    adaptation: str?
+    license_url: str?
+    license: str?
+  LibraryMethod:
+    path: str[]
+    overview: str
+    step: str
+    tree: LibraryStep[]
+    tools: str[]
+    provenance: LibrarySource?
+  LibraryChange:
+    revision: str
+    confirm: bool
+    action: str
+    name: str?
+    position: int?
+    method: LibraryMethod?
+    paths: list?
+    group: str?
+    text: str?
+    query: str?
+    command: LibraryCommand?
+  LibraryCommand:
+    scope: str
+    description: str?
+    argv: str[]?
+    workspace_files: bool?
+  LibraryTool:
+    name: str
+    read: bool
+    scope: str
+    description: str
+    params: map[]
+    returns: map?
+    paths: list
+    stale: bool
+    workspace_files: bool?
+  LibraryIndex:
+    collection: str
+    dimensions: int
+    vectors: int
+    passages: int
+    cursor: int
+    model: str
+  ProfileSource:
+    name: str
+    source: str
+  SettingChange:
+    key: str
+    value: str|number|bool?
+    reset: bool?
+  SettingField:
+    group: str
+    key: str
+    label: str
+    current: str|number|bool?
+    next: str|number|bool?
+    source: str
+    origin: str
+    kind: str
+    options: str[]?
+    min: number?
+    max: number?
+    override: bool
   Project:
     id: str
     name: str
@@ -40,7 +112,15 @@ structures:
     frozen: map?
     workspace_note: str?
     edit_version: int?
+  HeadRequest:
+    path: str
+    claim: str?
+  HeadProjection:
+    fields: map
+    busy: bool
   TicketView:
+    interrupting: bool?
+    queued: bool?
     id: str
     project: str
     pm: str?
@@ -84,11 +164,17 @@ structures:
     path: str
     reason: str
   JournalMeta:
+    interrupting: bool?
+    limits: WorkLimits?
+    consumed: WorkLimits?
+    lifetime: WorkLimits?
+    exceeded: str?
     todo_owner: bool
     request: str?
     llm_profile: str?
     tool_access: str?
     before_done: str[]?
+    note_responses: bool?
     serial: bool?
     role_state: str?
     practice_seq: int?
@@ -195,7 +281,26 @@ structures:
     state: str
     model: str?
     elapsed_ms: int?
+  DeliveryAction:
+    name: str
+    ok: bool
+  ConversationMessage:
+    kind: str
+    content: str?
+    practice: int?
+    files: str[]?
+    invocation: str?
+    interrupt: bool?
+    root_round: int?
+    superseded: bool?
+    published_count: int?
+    actions: DeliveryAction[]?
   Timeline:
+    limits: WorkLimits?
+    consumed: WorkLimits?
+    lifetime: WorkLimits?
+    exceeded: str?
+    pause_reason: str?
     id: str
     title: str
     project: str
@@ -214,7 +319,7 @@ structures:
     state: str?
     issue: str|map?
     input: str?
-    messages: map[]
+    messages: ConversationMessage[]
     turns: Turn[]
     checkpoint: TicketCheckpoint?
   TicketCheckpoint:
@@ -241,6 +346,7 @@ structures:
     executed: str[]?
     usage: map?
     timings_ms: map?
+    retrieval_ms: map?
     failures: str[]?
     slots: int?
     collected: bool?
@@ -310,6 +416,7 @@ structures:
     original: str
     text: str
   PromptSample:
+    note_responses: map?
     target_profile: str?
     request: map?
     verdict: str
@@ -396,6 +503,8 @@ structures:
     capacity_tokens: int?
   Tool:
     name: str
+    mcp: McpBinding?
+    input_schema: map?
     process: bool?
     managed_by: str?
     workspace: str?
@@ -408,12 +517,23 @@ structures:
     returns: ToolReturns?
     binding: map?
     route: map?
+  McpBinding:
+    server: str
+    tool: str
+    revision: str
+  McpReceipt:
+    ok: bool
+    content: map[]?
+    structuredContent: map?
+    error: str?
+    code: str?
   ProjectToolActivity:
     calls: int
     ok_count: int
     by_code: map
     last_code: int|str?
   ToolReturns:
+    adapt: str?
     run: str?
     failure: str?
     cursor: str?
@@ -497,6 +617,12 @@ structures:
     guidance: str
     started: number
   ChecklistReceipt:
+    proposal: LibraryMethod?
+    overview: str?
+    step: str?
+    tree: LibraryStep[]?
+    prerequisites: str[]?
+    saved: bool?
     steps: ChecklistStep[]?
     receive: str[]?
     ok: bool
@@ -578,10 +704,18 @@ structures:
   FileText:
     path: str
     text: str
+  WorkLimits:
+    rounds: int?
+    tools: int?
+    tokens: int?
+    seconds: number?
+    cny: number?
   TicketOptions:
+    limits: WorkLimits?
     llm_profile: str?
     tool_access: str?
     before_done: str[]?
+    note_responses: bool?
   Cancellation:
     id: str
     since: number
@@ -617,6 +751,9 @@ structures:
     schema_retry: bool?
     schema_decision: bool?
     schema_signatures: bool?
+    pending_calls: bool?
+    pending_notes: bool?
+    pending_native: bool?
     note_responses: bool?
     native: bool?
   PromptFragment:
@@ -684,6 +821,7 @@ structures:
   ToolResult:
     submission_index: int?
     disclosed_action: ToolAction?
+    disclosed_actions: ToolAction[]?
     counts_for_completion: bool?
     step_returns: TodoReturn[]?
     detail: str?

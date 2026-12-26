@@ -7,7 +7,7 @@ window.openSettings=async function(){
     dialog.innerHTML=`
         <div class="ss-head">
             <h1 id="settingsHeading">System settings</h1>
-            <button id="ssReload">Reload</button><button aria-label="Close settings" id="ssClose">${icon("close")}</button>
+            <button id="ssRestart" disabled>Restart node</button><button id="ssReload">Reload</button><button aria-label="Close settings" id="ssClose">${icon("close")}</button>
         </div>
         <div class="ss-layout">
             <div class="ss-menu">
@@ -31,7 +31,7 @@ window.openSettings=async function(){
         "Inference":"Model settings apply to new requests after restart. Replay keeps recorded parameters. DeepSeek thinking applies only to its Messages adapter.",
         "Recovery":"Startup recovery checks interrupted tickets. Periodic checks use the reconciliation interval in seconds.",
         "Execution and files":"Output limits affect future receipts and file reads. Changing a limit does not rewrite history.",
-        "Web console":"Restart Hive and reload the browser to pick up new display and timing defaults.",
+        "Display and transfer":"These settings control display length, refresh timing and compression of HTTP responses. Folding a long reply leaves the original content intact.",
         "Deployment":"Path templates, credentials and executable bindings are managed on the host. Counts show configured path templates.",
         "Fork defaults":"These defaults initialize the comparison and checkpoint controls. Existing experiments retain their choices."
     };
@@ -44,6 +44,7 @@ window.openSettings=async function(){
         status.classList.toggle("bad",error);
         $("ssSave").disabled=$("ssUndo").disabled=busy||!changes.size;
         $("ssReload").disabled=busy;
+        $("ssRestart").disabled=busy||!data||!!changes.size;
         $("ssClose").disabled=busy;
         body.inert=busy;
     }
@@ -68,11 +69,18 @@ window.openSettings=async function(){
         return '<input '+attr+' required value="'+esc(value)+'" '+(numeric?
             'type="number" min="'+f.min+'" max="'+f.max+'" step="'+(f.kind==="int"?"1":"any")+'"':"")+'>'+reset;
     }
+    const sourceLabel=s=>s?.endsWith(".yaml")?"Deployment default":s;
+    function fieldHint(f){
+        const key=f.key.split(".").at(-1),scope=f.key.split(".").slice(0,-1).pop();
+        const units=key.endsWith("_ms")?"milliseconds":key.endsWith("_chars")?"characters":key.endsWith("_bytes")?"bytes":key.endsWith("_seconds")?"seconds":"";
+        const range=f.min!=null?numberLabel(f.min)+"–"+numberLabel(f.max):"";
+        return [scope?.replaceAll("_"," "),range,units].filter(Boolean).join(" · ");
+    }
     function row(f){
         const changed=f.current!==f.next;
         return '<div class="ss-row'+(changed?' ss-pending':'')+'"><div><strong>'+esc(f.label)+'</strong><small>'+
-            esc(f.key)+'</small></div><div><b>'+esc(display(f.current))+'</b><small>'+esc(f.origin)+
-            '</small></div><div><div class="ss-control">'+editor(f)+'</div><small>'+esc(f.source)+'</small></div></div>';
+            esc(fieldHint(f))+'</small></div><div><b>'+esc(display(f.current))+'</b><small title="'+esc(f.key)+'">'+esc(sourceLabel(f.origin))+
+            '</small></div><div><div class="ss-control">'+editor(f)+'</div><small>'+esc(sourceLabel(f.source))+'</small></div></div>';
     }
     function render(){
         const query=search.value.trim().toLowerCase();
@@ -132,6 +140,11 @@ window.openSettings=async function(){
         try{
             data=await api("settings-control",input?{revision:data.revision,...input}:{});
             changes.clear();
+            if(data.restarting){
+                update("Restart requested. Reload this page when this node reconnects. Other nodes are unchanged.");
+                $("ssClose").disabled=false;
+                return;
+            }
             if(input?.create)section="Profile · "+input.create.name;
             render();
             busy=false;update();
@@ -139,6 +152,9 @@ window.openSettings=async function(){
             busy=false;update(error.message,true);
         }
     }
+    $("ssRestart").onclick=()=>{
+        if(!busy&&!changes.size&&confirm("Restart the node serving this page? You will disconnect briefly. Other nodes will keep their current settings."))request({restart:true});
+    };
     $("ssReload").onclick=()=>{if(!dirty())request();};
     $("ssUndo").onclick=()=>{changes.clear();render();update();};
     $("ssSave").onclick=()=>{

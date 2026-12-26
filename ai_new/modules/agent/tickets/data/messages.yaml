@@ -1,3 +1,4 @@
+invalid_limits: Use positive limits and whole numbers for rounds, tool calls and tokens. Leave unused fields blank.
 close_accepted: Accepted
 close_verdict_required: Set verdict to accepted or rejected in the structured request. A conclusion in the message alone does
   not close the ticket; the ticket remains open.

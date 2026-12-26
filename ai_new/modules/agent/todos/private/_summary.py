@@ -22,6 +22,14 @@ def profile(ctx):
     return name.strip() if isinstance(name, str) and name.strip() else None
 
 
+def local_options(ctx, name):
+    if name == "pc" and ctx.cfg.get("pc_route") in ("local", "relay"):
+        flag = ctx.cfg["todos"].get("summary_think")
+        if type(flag) is bool:
+            return dict(local_only=True, local_think=flag)
+    return {}
+
+
 @contextmanager
 def snapshots():
     """Share one remote summary read across the views of this decision only."""
@@ -59,7 +67,9 @@ def identity(ctx):
         if name == "pc" and ctx.cfg.get("pc_route") in ("local", "relay"):
             config = {k: v for k, v in config.items() if k not in ("base_url", "timeout")}
             key["managed_pc"] = True
-            key["thinking"] = llm.get("ollama_reasoning_effort", {}).get(config.get("model"))
+            key["thinking"] = local_options(ctx, name).get(
+                "local_think", llm.get("ollama_reasoning_effort", {}).get(config.get("model")))
+        key["material"] = "mapped-receipts"
         key.update(profile=name, model_config=config, templates=contract.section("summary"), schema=SCHEMA,
                    chars=policy.recall.summary_chars, material=policy.recall.summary_material,
                    receipt=policy.recall.summary_receipt_chars)
@@ -138,6 +148,7 @@ async def request(ctx, profile_name, turn, material_text, stats):
     user = contract.text("summary", "user", number=str(turn["practice_id"]),
                          status=turn["status"], material=material_text)
     payload = dict(llm_profile=profile_name,
+                   **local_options(ctx, profile_name),
                    response_format=dict(type="json_schema", json_schema=dict(schema=SCHEMA)),
                    messages=[dict(role="system", content=system), dict(role="user", content=user)])
     _journal.require_owner()

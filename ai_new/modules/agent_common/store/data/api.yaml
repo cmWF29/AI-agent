@@ -33,6 +33,13 @@ routes:
       bucket: str
     out:
       seq: int
+  store.read_heads:
+    in:
+      module: str
+      requests: HeadRequest[]
+      fields: str[]
+    out:
+      items: HeadProjection[]
   store.read:
     in:
       required: bool?
@@ -91,6 +98,7 @@ routes:
       removed: bool
   store.walk:
     in:
+      recursive: bool?
       module: str
       pattern: str?
       root: str?

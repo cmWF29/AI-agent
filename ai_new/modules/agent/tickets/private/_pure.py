@@ -1,6 +1,8 @@
 """Shape tickets, transition state, attach roles and child tickets and fill message templates without disk or clock access."""
 from __future__ import annotations
 
+import math
+
 from hive_policy import module_text, policy
 
 
@@ -141,6 +143,8 @@ def request_input(rec, task):
 
 
 def canonical_options(options):
+    if options.get("note_responses") is None:
+        options = dict(options, note_responses=policy.tickets.note_responses)
     if "before_done" in options:
         return dict(options, before_done=list(dict.fromkeys(s.strip() for s in options["before_done"])))
     return dict(options)
@@ -165,6 +169,13 @@ def validate_create(p):
         return _bad("bad_input", 400, _tpl_text(p, "bad_meta"))
     if "on_input" in (meta or {}):
         return _bad("bad_input", 400, module_text("agent/tickets", "retired_input"))
+    limits = (meta or {}).get("limits", {})
+    if not isinstance(limits, dict) or any(
+            key not in ("tokens", "rounds", "tools", "seconds", "cny")
+            or type(value) not in ((float, int) if key in ("seconds", "cny") else (int,))
+            or value <= 0 or (isinstance(value, float) and not math.isfinite(value))
+            for key, value in limits.items()):
+        return _bad("bad_input", 400, module_text("agent/tickets", "invalid_limits"))
     required = (meta or {}).get("before_done", [])
     if not isinstance(required, list) or any(not isinstance(s, str) or not s.strip() for s in required):
         return _bad("bad_input", 400, module_text("agent/tickets", "invalid_before_done"))
@@ -232,7 +243,10 @@ def present(p):
         tid = p.get("id") or ""
         return err({"code": "not_found", "status": 404,
                     "message": tpl.format(id=tid) if tpl else ""})
-    return view({"rec": rec})
+    metadata = rec.get("meta") or {}
+    options = {k: metadata[k] for k in ("llm_profile", "tool_access", "before_done", "note_responses", "limits")
+               if k in metadata}
+    return dict(view({"rec": rec}), options=options)
 
 
 def screen(p):
@@ -351,6 +365,10 @@ def unfreezep(p):
         meta = dict(s.get("meta") or {})
         if str((meta.get("blocked") or {}).get("reason") or "") == FREEZE_REASON:
             meta.pop("blocked", None)
+            if meta.pop("exceeded", None):
+                meta["consumed"] = {}
+                meta.pop("role_state", None)
+                s["status"] = "queued"
             if meta.get("serial") and (meta.get("recovery") or s.get("in_flight")):
                 meta["resume_request"] = meta.get("practice_seq")
             s["meta"] = meta

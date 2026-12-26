@@ -5,6 +5,7 @@ import importlib
 import threading
 import yaml
 import os
+import sys
 import time
 import traceback
 from pathlib import Path
@@ -104,6 +105,8 @@ def main(argv=None):
     try:
         _build(ctx)
         _await_serve(ctx)
+        if getattr(ctx, "restarting", False):
+            os.execv(sys.executable, [sys.executable, *sys.orig_argv[1:]])
         return 0
     except Exception:
         # 组合根不做"记录失败"这种业务，失败就原样打到 stderr 让进程退出码说话
@@ -130,6 +133,11 @@ def _await_serve(ctx):
 
     # 信号档位按 OS 收口到 plat：POSIX 注册 SIGINT/SIGTERM；Windows 只注册
     # SIGINT（SIGTERM 经 TerminateProcess 直达进程，不跑 Python 处理器）。
+    def request_restart():
+        ctx.restarting = True
+        stopped.set()
+
+    ctx.request_restart = request_restart
     ctx.install_stop_handler(_stop)
     stopped.wait()
     try:

@@ -12,7 +12,7 @@ input:
   root: str?
 what:
   claim: Create a project
-  promise: Reject a conflicting project identifier and persist its record.
+  promise: Reject a conflicting project identifier and persist its record. Keep Unicode display names. Encode non-ASCII names as stable ASCII identifiers.
 how:
   do:
   - call: projects.create

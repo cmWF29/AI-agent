@@ -12,7 +12,9 @@ input:
   reason: str?
 what:
   claim: Pause a ticket
-  promise: Stop only the matching owner and mark its unfinished work as paused.
+  promise: >-
+    Stop only the matching owner and mark its unfinished work as paused. Allow an
+    optional pause reason and show the stored reason in ticket details.
 how:
   do:
   - call: tickets.freeze

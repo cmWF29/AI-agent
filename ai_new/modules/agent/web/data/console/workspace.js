@@ -3,8 +3,8 @@ const listViews=new Map();
 let projects=[],restoring=false,flashTimer,selectionVersion=0;
 const currentProject=()=>projects.find(p=>p.id===project());
 const owners=rows=>Object.fromEntries(rows.map(t=>[t.id,t.pm??null]));
-const ticketStatus=t=>t.status==="closed"?"Closed":t.frozen?t.pausing?"Pausing…":"Paused":({working:"Working",completed:"Ready",blocked:"Needs attention"}[t.phase]|| (t.status==="queued"?"Queued":"Open"));
-const busyTicket=t=>["Working","Pausing…","Queued"].includes(ticketStatus(t));
+const ticketStatus=phase;
+const busyTicket=t=>["Starting","Interrupting…","Working","Pausing…","Queued"].includes(ticketStatus(t));
 const plural=(n,noun)=>n+" "+noun+(n===1?"":"s");
 const dateLabel=value=>{
     if(!value)return "—";
@@ -13,7 +13,8 @@ const dateLabel=value=>{
 };
 const statusTag=text=>'<span class="tag" data-phase="'+esc(text)+'">'+esc(text)+'</span>';
 const action=(name,label,svg="",style="")=>'<button type="button" class="'+style+'" data-action="'+name+'">'+(svg?icon(svg):"")+esc(label)+'</button>';
-const field=(name,label,value="",length=hiveSettings.title_chars,required=false)=>'<label class="field">'+esc(label)+'<input name="'+name+'" value="'+esc(value)+'" maxlength="'+length+'" '+(required?'required':'')+'></label>';
+const field=(name,label,value="",length=hiveSettings.title_chars,required=false)=>'<label class="field">'+esc(label)+'<input name="'+name+'" value="'+esc(value)+'" '+
+    (name==="title"?"":'maxlength="'+length+'" ')+(required?'required':'')+'></label>';
 const pairRow=(name,value)=>'<div class="fact"><dt>'+esc(name)+'</dt><dd>'+esc(value||"—")+'</dd></div>';
 function flash(message){
     $("flash").textContent=message;$("flash").hidden=false;
@@ -37,7 +38,7 @@ function backToTicket(){
     if(history.state?.parent==="#"+state.id)history.back();
     else{state.number=0;history.replaceState({},"","#"+state.id);closeDetail();}
 }
-async function locate(){
+async function locate(initialCatalog){
     const [section,n]=location.hash.slice(1).split("/").map(decodeURIComponent);
     const page=section==="projects"||section==="project"?section:"";
     const id=page||section==="new"?"":section;
@@ -49,8 +50,8 @@ async function locate(){
             if(found?.project)chosen=found.project;
         }
         if(projects.some(p=>p.id===chosen))$("project").value=chosen;
-        if(!projects.length||page==="projects")return await showPage("projects");
-        if(page==="project"||(!id&&currentProject()?.archived))return await showPage("project");
+        if(!projects.length||page==="projects")return await showPage("projects",initialCatalog);
+        if(page==="project"||(!id&&currentProject()?.archived))return await showPage("project",initialCatalog);
         await tickets();
         if(id&&!state.tickets.some(t=>t.id===id)){
             await showPage("project");
@@ -69,7 +70,7 @@ function updateShell(){
     $("up").setAttribute("aria-label",over?"Back to projects":"Back to project");
     $("crumb").hidden=home;
     $("crumb").textContent=over?"Projects":p?.name||"Projects";
-    $("ticketNo").textContent=state.id?"#"+state.id.split("-").at(-1):"";
+    $("ticketNo").textContent=state.id?"#"+state.id.replace(/^T-/,""):"";
     $("ticketNo").title=state.id;
     $("overview").disabled=!p;
     $("project").title=p?.name||"Select a project";
@@ -82,15 +83,16 @@ function updateShell(){
         document.title=$("title").textContent+" · Hive";
     }
 }
-async function showPage(page){
+async function showPage(page,initialCatalog){
     if(mobile.matches)sidebar(false);
-    if(!state.page){drafts.set(draftKey(),$("message").value);$("message").value="";}
+    rememberDraft();
+    $("message").value="";
     const version=++state.version;
     state.id="";state.page=page;state.project=project();
     resetMonitor();closeDetail();paint(null);
     $("collection").onscroll=null;
     $("collection").innerHTML='<div class="library">Loading…</div>';
-    const [catalog,listed]=await Promise.all([api("projects-list"),api("ticket-list")]);
+    const [catalog,listed]=await Promise.all([initialCatalog||api("projects-list"),api("ticket-list")]);
     if(version!==state.version)return;
     const chosen=project();
     populateProjects(catalog.items,chosen);
@@ -108,7 +110,8 @@ async function showPage(page){
         (home?"":'<div class="root">'+icon("folder")+'<span>'+esc(p.root||"Default Hive workspace")+'</span></div>')+
         '<div class="filters"><label class="lookup">'+icon("search")+'<input type="search" id="lookup" aria-label="Filter list" placeholder="'+
         (home?"Search projects or paths":"Search title, goal, note or ID")+'"></label><select id="scopeFilter" aria-label="Filter status">'+
-        (home?["All projects","Active","Archived"]:["All tickets","Working","Ready","Needs attention","Open","Paused","Queued","Closed"]).map(x=>'<option>'+x+'</option>').join("")+'</select></div>'+
+        (home?["All projects","Active","Archived"]:["All activity","Working","Ready","Needs attention","Open","Paused","Queued","Starting","Interrupting…","Pausing…","Closed"]).map(x=>'<option>'+x+'</option>').join("")+'</select>'+
+        '</div>'+
         '<div id="results"></div>'+(home?'<details id="storage"><summary>Model activity &amp; history</summary><div id="counts"></div></details>':'')+'</section>';
     if(home){
         $("storage").onclick=e=>e.stopPropagation();
@@ -151,6 +154,7 @@ async function showPage(page){
     const remember=()=>listViews.set(viewKey,{query:$("lookup").value,index:$("scopeFilter").selectedIndex,scroll:$("collection").scrollTop});
     $("lookup").oninput=$("scopeFilter").onchange=()=>{remember();showRows();};
     showRows();
+    if(version!==state.version)return;
     $("collection").scrollTop=saved.scroll||0;
     $("collection").onscroll=()=>{if($("lookup"))remember();};
 }
@@ -167,8 +171,9 @@ function showRows(){
         return ['<div class="entry"><button data-open="'+esc(item.id)+'">'+icon(home?"folder":"file")+'<span><b>'+esc(home?item.name:item.title)+'</b><small>'+esc(meta)+'</small></span>'+(home?"":'<small class="when">'+esc(dateLabel(item.updated||item.created))+'</small>')+statusTag(tag)+'</button>'+
             '<button class="dots" aria-label="'+(home?"Project settings ":"Ticket details ")+esc(item.id)+'" data-settings="'+esc(item.id)+'">'+icon("more")+'</button></div>'];
     });
-    const content=rows.join("")||'<div class="blank">'+icon(home?"folder":"file")+'<h3>'+(data.length?"No matches":home?"Create your first project":"No tickets yet")+'</h3><p>'+
-        (data.length?"Try a different search or filter.":home?"Give your work a name and choose where Hive can work.":"Start a ticket to see its conversation and rounds here.")+'</p></div>';
+    const filtered=data.length;
+    const content=rows.join("")||'<div class="blank">'+icon(home?"folder":"file")+'<h3>'+(filtered?"No matches":home?"Create your first project":"No tickets yet")+'</h3><p>'+
+        (filtered?"Try a different search or filter.":home?"Give your work a name and choose where Hive can work.":"Start a ticket to see its conversation and rounds here.")+'</p></div>';
     if($("results").innerHTML!==content)$("results").innerHTML=content;
 }
 async function refreshList(){
@@ -183,7 +188,8 @@ async function refreshList(){
     const total=state.tickets.filter(t=>ticketStatus(t)!=="Closed").length;
     const description=document.querySelector(".libtop p");
     if(description)description.textContent=over?p.id+" · "+(p.archived?"Archived":total+" open")+" · "+state.tickets.length+" total":plural(projects.length,"project")+" · "+plural(state.all.length,"ticket");
-    showRows();paintTickets();
+    paintTickets();
+    showRows();
 }
 function editor(title,body){
     $("editorTitle").textContent=title;
@@ -210,7 +216,11 @@ function editForm(title,html,fn){
         const values=Object.fromEntries(new FormData(f));
         button.disabled=true;
         $("editorError").hidden=true;
-        try{await fn(values);}catch(err){panelError(err);}finally{button.disabled=false;}
+        try{
+            if(values.title&&Array.from(values.title.trim()).length>hiveSettings.title_chars)
+                throw Error("The title can contain up to "+hiveSettings.title_chars+" characters.");
+            await fn(values);
+        }catch(err){panelError(err);}finally{button.disabled=false;}
     };
 }
 function panelError(err){
@@ -218,6 +228,68 @@ function panelError(err){
     $("editorError").textContent=err.message;
     $("editorError").hidden=false;
     $("editorError").scrollIntoView({block:"nearest"});
+}
+const limitLabels={rounds:"Model rounds",tools:"Tool operations",tokens:"Input + output tokens",seconds:"Active seconds",cny:"Estimated DeepSeek cost (CNY)"};
+async function ticketOptions(){
+    const key=project(),old=draftOptions.get(key)||{};
+    const body='<p>Describe what you need in the message box. These settings are optional.</p>'+
+        field("title","Title",old.title||"")+
+        '<details'+(old.limits?' open':'')+'><summary>Resource limits</summary><p>Blank means unlimited. Hive pauses between operations. A request can exceed a limit. Tokens and estimated cost cover main model requests only, excluding recall and external tools. Resume after a limit grants the same allowance again.</p>'+
+        Object.entries(limitLabels).map(([k,label])=>'<label class="field">'+label+'<input type="number" min="0" step="'+(["seconds","cny"].includes(k)?"any":"1")+'" name="'+k+'" value="'+esc(old.limits?.[k]??"")+'" placeholder="Unlimited"></label>').join("")+'</details>'+
+        '<details id="advancedTicket"'+(old.task||old.tool_access||old.before_done?.length||old.note_responses!==undefined?' open':'')+'><summary>Advanced execution settings</summary>'+
+        '<label class="field">Separate task<textarea name="task" rows="'+hiveSettings.note_rows+'">'+esc(old.task)+'</textarea></label>'+
+        '<label><input type="checkbox" name="note_responses" id="noteResponses">Require a response to each visible Note</label>'+
+        '<p>Hive checks each response locally. The model can decline or remain undecided. Running a Checklist stays optional.</p>'+
+        '<label class="field">Tool catalog<select name="tool_access"><option value="">All eligible tools</option><option value="read">Read tools and context</option><option value="none">No catalog tools</option></select></label>'+
+        '<p>Todo controls remain available. This filter provides no filesystem isolation.</p>'+
+        '<label class="field">Required before completion<textarea name="before_done" rows="'+hiveSettings.note_rows+'" placeholder="Operation names, one per line">'+esc(old.before_done?.join("\n"))+'</textarea></label>'+
+        '<p>Each selected operation must return successfully before the final reply. This checks execution only.</p>'+
+        '<label class="field">Add operation<select id="requiredTool"><option value="">Loading suggestions…</option></select></label>'+
+        '</details><button type="button" id="resetOptions">Clear options</button>';
+    editForm("New ticket options",form(body,"Apply options"),async values=>{
+        const required=[...new Set(values.before_done.split(/[,\n]/).map(v=>v.trim()).filter(Boolean))];
+        const caps=Object.fromEntries(Object.keys(limitLabels).filter(k=>values[k]).map(k=>[k,Number(values[k])]));
+        if(Object.values(caps).some(v=>!Number.isFinite(v)||v<=0))throw Error("Use positive limits or leave blank.");
+        draftOptions.set(key,{limits:Object.keys(caps).length?caps:undefined,title:values.title.trim()||undefined,task:values.task.trim()?values.task:undefined,
+            tool_access:values.tool_access||undefined,before_done:required.length?required:undefined,
+            note_responses:!!values.note_responses});
+        $("editor").close();
+        composer();
+    });
+    const fields=$("change").elements,select=$("requiredTool");
+    const access=fields.namedItem("tool_access"),required=fields.namedItem("before_done");
+    access.value=old.tool_access||"";
+    $("noteResponses").checked=old.note_responses??hiveSettings.note_responses;
+    $("resetOptions").onclick=()=>{
+        for(const k of Object.keys(limitLabels))fields.namedItem(k).value="";
+        fields.namedItem("title").value=fields.namedItem("task").value=required.value=access.value="";
+        $("noteResponses").checked=hiveSettings.note_responses;
+        access.onchange?.();
+    };
+    select.onchange=()=>{
+        if(!select.value)return;
+        required.value=[...new Set([...required.value.split(/[,\n]/).map(v=>v.trim()).filter(Boolean),select.value])].join("\n");
+        select.value="";
+    };
+    try{
+        const {tools}=await api("library-control",{section:"tools",project:key});
+        access.onchange=()=>{
+            const names=new Set(["memory.query","archive","todo","todo.delegate","means"]);
+            for(const row of tools){
+                if(["memory","ticket_close","done"].includes(row.name))continue;
+                if(!access.value||row.read&&(access.value==="read"||row.scope==="control")){
+                    names.add(row.name);
+                    for(const action of Object.keys(row.params.find(p=>p.name==="action")?.variants||{}))
+                        names.add(row.name+"."+action);
+                }
+            }
+            select.replaceChildren(new Option("Choose an operation…",""),...[...names].sort().map(name=>new Option(name,name)));
+        };
+        access.onchange();
+    }catch{
+        select.replaceChildren(new Option("Unavailable · enter names above",""));
+        select.disabled=true;
+    }
 }
 function deleteText(id,count,whole){
     const list=plural(count,"ticket");
@@ -258,6 +330,7 @@ function projectEditor(p){
     editor("Project settings",'<dl>'+pairRow("Name",p.name)+pairRow("Project ID",p.id)+pairRow("Created",dateLabel(p.created))+pairRow("Workspace",p.root||"Default Hive workspace")+pairRow("Tickets",rows.length+" total · "+open.length+" not closed")+'</dl>'+
         (p.archived?'<p>Archived projects are read-only.</p>':
         '<div class="actions">'+action("rename","Rename","new","quiet")+action("folder","Change workspace","folder","quiet")+'</div>')+
+        '<section><p>Archiving keeps files and tickets. Restore to use this project again.</p>'+action("archive",p.archived?"Restore project":"Archive project","folder","quiet")+'</section>'+
         '<section class="risk">'+
         '<h3>Delete project</h3><p>Removes the project and its '+plural(rows.length,"ticket")+'. Workspace files stay on disk.</p>'+action("removeProject","Review deletion","","destructive")+'</section>');
 }
@@ -266,7 +339,7 @@ function projectAction(key){
     if(key==="settings")return projectEditor(currentProject());
     if(key==="projectBack")return projectEditor(p);
     if(key==="create")return editForm("New project",form(field("name","Project name","",hiveSettings.project_name_chars,true)+
-        '<p>The name sets a permanent project ID. You can change the display name later.</p>'+field("root","Workspace path (optional)","",hiveSettings.workspace_chars)+
+        '<p>Hive assigns a permanent ID. Non-ASCII names use an automatic ID. You can change the display name later.</p>'+field("root","Workspace path (optional)","",hiveSettings.workspace_chars)+
         '<p>Use an absolute folder path or leave blank for the default Hive workspace.</p>',"Create project"),async v=>{
         if(!v.name.trim())throw Error("Enter a project name.");
         const r=await api("projects-create",{name:v.name.trim(),root:v.root.trim()});
@@ -274,6 +347,10 @@ function projectAction(key){
         await afterProject(r.id,"Project created");
     });
     const back=["projectBack","Back to settings"];
+    if(key==="archive")return editForm(p.archived?"Restore project?":"Archive project?",form("<p>"+esc(p.name)+" · Tickets and files stay in place. Paused tickets stay paused.</p>",p.archived?"Restore":"Archive",...back),async()=>{
+        await api("projects-archive",{id:p.id,archived:!p.archived});
+        await afterProject(p.id,p.archived?"Project restored":"Project archived");
+    });
     if(key==="rename")return editForm("Rename project",form(field("name","Display name",p.name,hiveSettings.project_name_chars,true)+
         '<p>The project ID, ticket links and files stay in place.</p>',"Save name",...back),async v=>{
         if(!v.name.trim())throw Error("Enter a name.");
@@ -296,6 +373,7 @@ function projectAction(key){
                 if(!result.deleted)throw Error("Deletion was not confirmed. Refresh the list.");
                 for(const t of rows)drafts.delete(t.id);
                 drafts.delete("new/"+p.id);
+                draftOptions.delete(p.id);
                 await afterProject("","Project deleted");
             });
         blockBusy(rows);
@@ -311,8 +389,12 @@ async function ticketEditor(id){
     selectedTicket=t;
     const editable=t.status!=="closed"&&!currentProject()?.archived;
     const facts='<dl>'+pairRow("Ticket ID",id)+pairRow("Project",currentProject()?.name)+pairRow("Status",tr?phase(tr):ticketStatus(t))+
+        pairRow("Tool catalog",({read:"Read tools and context",none:"No catalog tools"})[detail.options?.tool_access]||detail.options?.tool_access||"All eligible tools")+
+        pairRow("Required operations",detail.options?.before_done?.join(", ")||"None")+
+        pairRow("Note responses",detail.options?.note_responses?"Required for visible Notes":"Optional Notes")+
+        (tr?.limits?pairRow("Resource use",resourceSummary(tr)):"")+(detail.frozen?pairRow("Paused",dateLabel(detail.frozen.at))+pairRow("Pause reason",detail.frozen.reason):"")+
         pairRow("Created",dateLabel(t.created))+(tr?pairRow("Model",tr.model)+pairRow("Activity",tr.turns.length+" rounds · "+tr.turns.reduce((s,r)=>s+(operationsOf(r).length||0),0)+" calls"):"")+'</dl>';
-    const goal=fold("Original request","",'<div class="prose">'+esc(t.goal)+'</div>',"goal",true);
+    const goal=fold(tr?"Original request":"Original goal","",'<div class="prose">'+esc(tr?.input||t.goal||t.title)+'</div>',"goal",true);
     const body=facts+goal+field("title","Title",t.title,hiveSettings.title_chars,true)+
         '<label class="field">Workspace note<textarea name="note" rows="'+hiveSettings.note_rows+'" maxlength="'+hiveSettings.note_chars+'" placeholder="Add context for your own reference">'+esc(t.workspace_note)+'</textarea></label>'+
         '<p>These edits organize your workspace. To change the task, send a follow-up in the conversation. The original request stays intact.</p>';
@@ -327,6 +409,23 @@ async function ticketEditor(id){
         $("editor").close();
         if(state.page)await showPage(state.page);else{await tickets();await refresh();}
         flash("Changes saved");
+    });
+}
+function bulkAction(close){
+    const ids=checked(),pid=project(),verb=close?"Close":"Pause";
+    $("manager").close();
+    const detail=close?'Closing is permanent. These tickets cannot resume or receive messages.':'You can resume each paused ticket separately.';
+    const fields=close?'<label class="field">Verdict<select name="verdict" required><option value="">Choose a verdict</option><option value="accepted">Accepted</option><option value="rejected">Rejected</option></select></label>'+field("summary","Closing summary","",hiveSettings.summary_chars,true):field("reason","Pause reason (optional)","");
+    editForm(verb+" selected tickets",form("<p>"+detail+"</p><p>"+esc(ids.join(", "))+"</p>"+fields,verb+" selected"),async values=>{
+        const failed=[];
+        for(const id of ids){
+            try{await api(close?"ticket-close":"ticket-freeze",{id,...values});}
+            catch(error){failed.push(id+" · "+error.message);}
+        }
+        $("editor").close();
+        if(pid===project()){await tickets();if(state.page)await showPage(state.page);else if(state.id)await refresh();}
+        if(failed.length)editor("Some tickets did not change","<p>"+failed.map(esc).join("<br>")+"</p>");
+        else flash((close?"Closed ":"Paused ")+plural(ids.length,"ticket"));
     });
 }
 function finishTicket(){
@@ -354,6 +453,7 @@ function setupWorkspace(){
     $("projects").onclick=handle(()=>showPage("projects"));
     $("overview").onclick=handle(()=>showPage("project"));
     setupMonitor();
+    setupFileList();
     $("info").onclick=handle(()=>ticketEditor(state.id));
     $("crumb").onclick=$("up").onclick=handle(()=>{
         const dest=state.page==="project"?"projects":"project";
@@ -387,7 +487,9 @@ function setupWorkspace(){
         }catch(error){panelError(error);}finally{button.disabled=false;}
     };
     setInterval(()=>{
-        if(state.page&&!document.hidden&&!document.querySelector("dialog[open]")&&!refreshing){
+        if(!state.initialized||document.hidden||document.querySelector("dialog[open]")||sending)return;
+        refreshModels().catch(e=>banner("Could not refresh models. "+e.message));
+        if(state.page&&!refreshing){
             refreshing=true;
             refreshList().catch(e=>banner(e.message)).finally(()=>refreshing=false);
         }
@@ -418,7 +520,7 @@ function paintMeter(tr){
     if(!tail)return;
     const failed=turns.filter(roundIssue);
     const labels={waiting_model:"Waiting for model",waiting_tool:"Running tool",preparing:"Preparing input",slots:"Processing tools",
-        children:"Processing Todos",waiting_child:"Waiting for Todo",returning:"Returning output",blocked:"Blocked"};
+        children:"Working on subtasks",waiting_child:"Waiting for a subtask",returning:"Returning output",blocked:"Blocked"};
     const running=runningTool(tr);
     const label=running?"Running "+running:phase(tr)==="Working"?(tail.status==="doing"?"Waiting for model":labels[tr.stack.at(-1)?.state]||"Working"):phase(tr);
     $("lastRound").textContent="Round "+tail.number+" · "+label;
@@ -468,6 +570,7 @@ function metrics(tr){
     if(open&&$("summary").querySelector("details"))$("summary").querySelector("details").open=true;
 }
 function issueReason(tr){
+    if(tr.status==="frozen")return pausedText(tr);
     const issue=tr.issue;
     if(!issue)return tr.state==="blocked"?"Inspect the last recorded round for details.":"";
     return typeof issue==="string"?issue:issue.missing?.join?.(" ")||issue.reason||issue.message||JSON.stringify(issue);
@@ -482,9 +585,7 @@ function resetMonitor(){
     state.view="chat";
     state.pageStart=state.pageEnd=null;
     state.activity="tree";
-    state.files=null;
-    state.fileHTML="";
-    state.fileError="";
+    resetFileList();
     state.stale=false;
     state.synced=null;
     state.chatTop=null;
@@ -495,7 +596,7 @@ function resetMonitor(){
     $("summary").textContent="";
     delete $("summary").dataset.summary;
     $("recent").hidden=true;
-    $("files").textContent="";
+    $("fileRows").textContent="";
     $("files").scrollTop=0;
     setTracking(false);
 }
@@ -514,13 +615,13 @@ function monitor(tr){
     $("history").hidden=!show||view!=="activity";
     $("files").hidden=!show||view!=="files";
     $("scroll").hidden=$("bottom").hidden=!!state.page||view!=="chat";
-    $("attention").hidden=!show||!issueReason(tr)||view==="files";
+    $("attention").hidden=!show||(view==="chat"&&tr.status==="frozen")||!issueReason(tr)||view==="files";
     $("startHint").textContent=currentProject()?.name||project();
     if(!show){recentTicket();return;}
     for(const button of $("views").querySelectorAll("[data-view]"))
         button.setAttribute("aria-pressed",String(button.dataset.view===view));
     $("roundCount").textContent=numberLabel(tr.turns.length);
-    $("fileCount").textContent=state.files?numberLabel(state.files.length):"";
+    $("fileCount").textContent=state.files?(state.fileQuery.pattern?"Matched ":"")+numberLabel(state.files.total):"";
     $("issueText").textContent=issueReason(tr);
     const label=state.stale?"Retry":state.synced?state.synced.toLocaleTimeString("en-GB"):"Syncing…";
     $("sync").textContent=label;
@@ -549,12 +650,62 @@ function showView(view,filter){
         position();
     }
 }
+let fileListVersion=0;
+function resetFileList(){
+    fileListVersion++;
+    state.files=null;
+    state.fileHTML=state.fileError=lastFiles="";
+    state.fileQuery={pattern:"",offset:0,limit:hiveSettings.file_page_items};
+    const fields=$("fileListFilter").elements;
+    for(const [key,value] of Object.entries(state.fileQuery))fields.namedItem(key).value=String(value);
+}
+function setupFileList(){
+    const form=$("fileListFilter"),fields=form.elements;
+    const load=query=>{
+        state.fileQuery=query;
+        state.files=null;
+        state.fileError=lastFiles="";
+        fields.namedItem("offset").value=String(query.offset);
+        drawFiles();
+        return loadFiles();
+    };
+    form.onsubmit=handle(()=>{
+        const {pattern,offset,limit}=Object.fromEntries(new FormData(form));
+        if(![offset,limit].every(v=>Number.isSafeInteger(Number(v))))throw Error("Choose whole numbers within the browser’s safe integer range.");
+        return load({pattern,offset:Number(offset),limit:Number(limit)});
+    });
+    fields.namedItem("pattern").oninput=fields.namedItem("limit").oninput=()=>fields.namedItem("offset").value=String(0);
+    $("clearFileList").onclick=handle(()=>{resetFileList();return load(state.fileQuery);});
+    $("fileListPrev").onclick=handle(()=>load({...state.fileQuery,offset:Math.max(0,state.files.offset-state.fileQuery.limit)}));
+    $("fileListNext").onclick=handle(()=>load({...state.fileQuery,offset:state.files.next_offset}));
+}
+async function loadFiles(){
+    const request=++fileListVersion,id=state.id,tr=state.timeline;
+    if(!tr||tr.id!==id)return;
+    const query=state.fileQuery;
+    const stamp=JSON.stringify([id,tr.checkpoint?.revision??tr.turns.length,phase(tr),query]);
+    if(lastFiles===stamp&&!(state.view==="files"&&phase(tr)==="Working"))return;
+    try{
+        const page=await api("ticket-files",{id,...query});
+        if(request!==fileListVersion)return;
+        state.files=page;
+        lastFiles=stamp;
+        state.fileError="";
+    }catch(e){
+        if(request!==fileListVersion)return;
+        state.files=null;
+        state.fileError="Could not refresh files. "+e.message;
+    }
+    monitor(state.timeline);
+}
 function drawFiles(){
-    const files=state.files;
-    const message=state.fileError||(!files?"Loading files…":!files.length?"Files saved to this ticket will appear here.":"");
-    const html='<div class="fileShelf"><h2>Ticket files</h2>'+(message?'<p>'+esc(message)+'</p>':"")+
-        (files||[]).map(f=>fileActions(f.path)).join("")+'</div>';
-    if(html!==state.fileHTML){$("files").innerHTML=html;state.fileHTML=html;}
+    const page=state.files;
+    const message=state.fileError||(!page?"Loading files…":page.items.length?"":page.total?"Offset exceeds the available files.":state.fileQuery.pattern?"No matching files.":"Files saved to this ticket will appear here.");
+    $("fileRange").textContent=!page?"":(page.items.length?(page.offset+1)+"–"+(page.offset+page.items.length)+" of ":"")+plural(page.total,"file");
+    $("fileListPrev").disabled=!page?.offset;
+    $("fileListNext").disabled=!page?.has_more;
+    const html=message?'<p>'+esc(message)+'</p>':page.items.map(f=>fileActions(f.path)).join("");
+    if(html!==state.fileHTML){$("fileRows").innerHTML=html;state.fileHTML=html;}
 }
 const pageSize=hiveSettings.timeline_page;
 function graphRow(t){
@@ -594,23 +745,36 @@ function runDetails(){
         ["Queued",tr.queued],["Model",tr.model],["Window",capacity(tr.capacity)]];
     const durations={};
     for(const t of tr.turns)for(const [part,ms] of Object.entries(t.timings_ms||{}))durations[part]=(durations[part]||0)+ms;
+    const retrieval={};
+    for(const t of tr.turns)for(const [source,parts] of Object.entries(t.retrieval_ms||{})){
+        for(const [key,ms] of Object.entries(parts))if(Number.isFinite(ms)){
+            const label=({selector:"Note selection",summaries:"Memory summaries",tools:"Tools",checklists:"Checklists",memory:"Memory"})[source]||source;
+            const name=label+({query_ms:" · query",index_ms:" · index"}[key]||"");
+            retrieval[name]=(retrieval[name]||0)+ms;
+        }
+    }
+    const breakdown=Object.entries(retrieval).map(([name,ms])=>pairRow(name,(ms/1000).toFixed(2)+" s")).join("");
     const seconds=Object.entries(durations).map(([key,ms])=>pairRow(key,(ms/1000).toFixed(2)+" s")).join("");
     editor("Run details",'<dl class="runFacts">'+info.map(([key,value])=>pairRow(key,String(value??"—"))).join("")+'</dl>'+
         (seconds?'<h3>Recorded time</h3><dl class="runFacts">'+seconds+'</dl>':"")+
-        '<button type="button" id="probeModel" class="primary">Check model services</button><div role="status" id="nodeReport"></div>');
+        (breakdown?'<h3>Inside recall</h3><p>Steps overlap. Memory query time includes waiting for summaries. These times are part of recall, not additional work.</p><dl class="runFacts">'+breakdown+'</dl>':"")+
+        '<button type="button" id="probeModel" class="primary">Check local model services</button><div role="status" id="nodeReport"></div>');
     const btn=$("probeModel"),report=$("nodeReport");
     btn.onclick=async()=>{
         btn.disabled=true;
         report.textContent="Checking the configured services…";
         try{
-            const result=await api("ticket-models",{probe:tr.profile});
-            const row=result.items.find(item=>item.profile===tr.profile);
+            const result=await api("ticket-models",{probe:state.modelItems?.some(m=>m.profile==="pc")?"pc":tr.profile});
+            const row=result.items.find(item=>item.generation);
             const text=service=>service?[service.model,service.state.replaceAll("_"," "),
                 service.elapsed_ms!=null?service.elapsed_ms+" ms":""].filter(Boolean).join(" · "):"Unavailable";
-            report.innerHTML='<dl>'+pairRow("Generation",text(row?.generation))+pairRow("Embeddings",text(row?.embedding))+
-                '</dl><p>Checks loaded chat models and installed embedding models. No prompt was sent.</p>';
+            report.innerHTML='<dl>'+pairRow("Local chat",text(row?.generation))+pairRow("Embeddings",text(row?.embedding))+
+                '</dl><p>Checks local Ollama model lists only. External chat providers are excluded. No prompt was sent.</p>';
         }catch(error){report.textContent=error.message;}
-        finally{btn.disabled=false;}
+        finally{
+            try{await refreshModels();}catch(error){report.append(" Could not refresh models. "+error.message);}
+            btn.disabled=false;
+        }
     };
 }
 function todoTree(turns){
@@ -780,6 +944,12 @@ function setupMonitor(){
     $("roundBar").onclick=e=>{
         const target=e.target.closest("[data-section]")?.dataset.section;
         if(target)$("trace").querySelector('[data-anchor="'+target+'"]')?.scrollIntoView({block:"start"});
+    };
+    $("roundMode").onclick=()=>{
+        const developer=$("roundMode").getAttribute("aria-pressed")!=="true";
+        $("roundMode").setAttribute("aria-pressed",String(developer));
+        for(const el of $("trace").querySelectorAll("details"))el.open=developer&&!el.closest(".inspectorStats");
+        $("expandRound").textContent="Expand all";
     };
     $("expandRound").onclick=()=>{
         const open=$("expandRound").textContent==="Expand all";

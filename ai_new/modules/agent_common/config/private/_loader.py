@@ -56,11 +56,15 @@ def _oss_encoding():
         return None
 
 
-def resolve(base, overlay, profile, *, node_overlay=False):
+def resolve(base, overlay, profile, *, node_overlay=False, settings=policy):
     """Bind the node role to a shared deployment profile before any module starts."""
-    cfg = _deep_merge(_deep_merge(policy.defaults.values(), base), overlay)
+    cfg = _deep_merge(_deep_merge(settings.defaults.values(), base), overlay)
+    llm = cfg.get("llm", {})
+    for provider in (llm, *llm.get("profiles", {}).values()):
+        if (provider.get("base_url") or "").rstrip("/") in llm.get("native_tool_endpoints", ()):
+            provider.setdefault("schema_first", False)
     if profile:
-        profile = _deep_merge(policy.pc.values(), profile)
+        profile = _deep_merge(settings.pc.values(), profile)
     route = cfg.get("pc_route")
     if not profile and route is None:
         return cfg
@@ -99,11 +103,11 @@ def resolve(base, overlay, profile, *, node_overlay=False):
     if shortlist is not None:
         if (not isinstance(shortlist, dict) or type(shortlist.get("enabled")) is not bool
                 or type(shortlist.get("think")) is not bool or shortlist.get("profile") != "pc"
-                or shortlist.get("candidates") != policy.pc.todos.note_rerank.candidates
+                or shortlist.get("candidates") != settings.pc.todos.note_rerank.candidates
                 or type(shortlist.get("candidates")) is not int or "selected" in shortlist):
             raise ValueError("Set note_rerank.enabled, think and profile pc in pc-model.yaml. "
                              "Candidate and selection limits belong to platform-contract.yaml.")
-        vectors["note_rerank"] = dict(shortlist, selected=policy.recall.checklists)
+        vectors["note_rerank"] = dict(shortlist, selected=settings.recall.checklists)
     profiles = llm.setdefault("profiles", {})
     efforts = llm.setdefault("ollama_reasoning_effort", {})
     if (not node_overlay and ("pc" in profiles or pc["model"] in efforts or
@@ -138,19 +142,12 @@ def _node_overlay():
 
 
 def setup(ctx):
+    from . import _settings
     ctx.oss_encoding = _oss_encoding
-    base = _read(ctx, "config.default.yaml")
-    local = _node_overlay()
-    overlay = _deep_merge(_read(ctx, "config.yaml"), local)
-    ctx.cfg = resolve(base, overlay, _read(ctx, "pc-model.yaml"), node_overlay=bool(local))
-    if "server" not in ctx.cfg:
-        ctx.cfg["server"] = {}
-    _apply_env(ctx.cfg)
-    # 指名读取回的是真值（编排要拿它调能力），因此 HTTP 面必须收口：
-    # 否则任意控制台会话都能读出 auth.password_hash / server.token。
-    # 不传 key 的脱敏视图由 config.explain / 控制台参数页承担。
+    active = _settings.startup(ctx)
+    ctx.cfg = active.cfg
+    ctx.api.register("config.settings", active.handle, module="config", internal=True)
     ctx.api.register("config.get", _route_get, "读取脱敏配置", module="config", internal=True)
-    # 写配置能改鉴权开关与口令摘要：只给需求树在进程内调用，不走 HTTP。
 
 
 def _apply_env(cfg):

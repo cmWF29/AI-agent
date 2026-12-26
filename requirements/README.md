@@ -2,6 +2,51 @@
 
 [Console operations](../ai_new/modules/agent_common/demand_engine/data/console.yaml) and [startup recovery](../ai_new/modules/agent_common/boot/data/profiles.yaml) are the entry points. [Demand YAML](../ai_new/modules/agent_common/demand_engine/data/demands) defines intent, ordered steps, expected calls and allowed effects. The model chooses the work. Hive preserves the input, executes the selected operation and returns its receipt.
 
+## Review system settings
+
+Use **Settings** in the sidebar to compare this process with the next startup.
+[settings-control](../ai_new/modules/agent_common/demand_engine/data/demands/settings-control.yaml)
+declares the editable fields and validation ranges. An authenticated console session
+or the loopback-only open console can save changes. Node access tokens cannot.
+Saving checks the deployment revision and writes a single
+`agent_common/config/console-overrides.yaml` in the selected data root.
+Every process sharing that root reads the override on startup. Reset removes an
+override on save. Restart affected Hive processes and reload the browser.
+Review the running column after restart. If a deployment change invalidates a profile
+reference, reconcile the override with the new deployment before starting.
+
+Create profiles from configured services. Credentials and addresses stay on the host.
+The local default aliases PC. Relay keeps a separate default. Profiles copied from
+PC follow its model on the relay. A saved local model choice becomes active again
+when the route returns to local mode unless reset. Configure the PC resident
+and relay processes with the matching data root and restart them for model changes.
+An embedding change can require new indexes. A saved setting does not prove service
+availability or rebuild any index. Ordinary tickets can override their Note response
+default when created. A rebuilt fork has its own independent choice.
+
+## Adapt a Skill
+
+Open **Library → Skills & Notes** in the signed-in console. Import a Markdown file
+or paste the source, then choose **Preview with local model**. Hive uses the same
+local-only preview for the tool action `checklist.adapt`. Supply the source text in
+`markdown`. The draft contains a proposed situation, linked tools, ordered steps
+and a separate list of unverified prerequisites. Each step initially receives the
+preceding output. Review those dependencies before sharing the method.
+
+Install a reviewed draft with **Install Checklist** or `checklist.save`. Check its
+contents on reload or with `checklist.open`. Commands and dependencies remain separate
+project operations. Use an authorized project ticket for installation and verification.
+**Indexes → Sync and search** checks the active embedding service and retrieval order.
+For a release, `python scripts/local.py --refresh-seed tools` or
+`--refresh-seed checklists` runs the same Library operation on the packaged data.
+It uses local embeddings and excludes live projects and conversations.
+Only `checklist.run` starts the declared steps. Check their actual receipts.
+
+For guided practice the owner may select an action in **New ticket options →
+Required before completion**. The root receives that form until a successful receipt
+returns. A successful run records collection of all steps, including any failed tools.
+Leave this option empty when assessing independent choice.
+
 ## Change a numeric setting
 
 Edit [platform settings](../ai_new/modules/agent_common/demand_engine/data/demands/platform-contract.yaml)

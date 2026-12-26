@@ -113,6 +113,10 @@ def input_policy():
     return _active.get()[2]["model_input"]
 
 
+def skill_options():
+    return _active.get()[2]["skill_preview"]
+
+
 def note_choices():
     choices = input_policy()["note_response_fields"]["applies_to_current_practice"]["enum"]
     return ", ".join(codec().dumps(choice) for choice in choices)

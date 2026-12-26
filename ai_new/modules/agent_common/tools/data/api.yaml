@@ -1,12 +1,21 @@
 module: tools
 routes:
+  tools.manage_command:
+    in:
+      project: str
+      name: str
+      revision: str?
+      command: LibraryCommand
+      remove: bool
+    out:
+      changed: bool
   tools.execute:
     in:
       args: map
       defer: bool?
       name: str
       session: ToolSession?
-    out: Deferred|Process|CommandReceipt|ContextReceipt|ChecklistReceipt|LabelReceipt
+    out: Deferred|Process|CommandReceipt|ContextReceipt|ChecklistReceipt|LabelReceipt|McpReceipt
   tools.pick:
     in:
       session: ToolSession?

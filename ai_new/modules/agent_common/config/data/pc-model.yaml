@@ -19,6 +19,7 @@ llm:
 todos:
   embedding_model: qwen3-embedding:0.6b
   summary_profile: pc
+  summary_think: false
   note_rerank:
     enabled: true
     profile: pc

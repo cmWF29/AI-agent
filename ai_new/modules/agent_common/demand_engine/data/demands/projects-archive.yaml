@@ -1,0 +1,60 @@
+id: projects-archive
+title: Archive or restore a project
+tags:
+- project
+- write
+enabled: true
+callable: true
+inherit:
+- platform-contract
+input:
+  id: str
+  archived: bool
+what:
+  claim: Archive or restore a project
+  promise: Preserve the workspace, tickets and project ID. Pause or finish active work first. Restoring does not resume tickets.
+how:
+  do:
+  - call: config.get
+    with: {key: {lit: tickets.paths}}
+    as: tp
+  - call: store.walk
+    with:
+      module: {lit: agent/tickets}
+      root: {get: tp.value.walk_root}
+      pattern: {get: tp.value.walk_pattern}
+    as: rows
+  - call: tickets.screen
+    with:
+      project: {get: input.id}
+      rows: {get: rows.rows}
+    as: tickets
+  - call: projects.archive
+    with:
+      tickets: {get: tickets.items}
+      id:
+        get: input.id
+      archived:
+        get: input.archived
+    as: out
+  - call: runtime.apply
+    with:
+      effect:
+        get: out.effects
+      echo:
+        get: out
+    as: applied
+  expect:
+    given:
+      input: {}
+    calls:
+    - config.get
+    - store.walk
+    - tickets.screen
+    - projects.archive
+    - runtime.apply
+    payload: {}
+effects:
+  modules:
+    agent/projects:
+    - write

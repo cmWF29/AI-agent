@@ -4,6 +4,7 @@ from hive_policy import policy
 import asyncio
 from copy import deepcopy
 import logging
+import re
 
 from . import _schema
 from . import _journal as journal
@@ -88,11 +89,16 @@ def checkpoint(ctx, path, before, rec):
         old = before["messages"]
         new = current["messages"]
         extra = new[len(old):]
+        expected = dict(before, messages=new, updated=current["updated"])
+        if any(m.get("interrupt") for m in extra):
+            expected["meta"] = dict(before["meta"], interrupting=True)
         if (not extra or new[:len(old)] != old or
                 any(m.get("kind") not in ("human", "assignment") for m in extra) or
-                dict(before, messages=new, updated=current["updated"]) != current):
+                expected != current):
             raise graph.Gap(contract.text("journal_errors", "reconcile"))
         rec["messages"].extend(deepcopy(extra))
+        if any(m.get("interrupt") for m in extra):
+            rec["meta"]["interrupting"] = True
         before = current
 
 
@@ -238,6 +244,8 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
     for receipt in receipts:
         if receipt.get("disclosed_action"):
             request_action(frame, **receipt["disclosed_action"])
+        for choice in receipt.get("disclosed_actions", ()):
+            request_action(frame, **choice)
     if "publish" in controls:
         for receipt in receipts:
             if receipt.get("workspace_files") and receipt.get("ok"):
@@ -304,6 +312,10 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
         for name, row in (("tools", trace), ("memory", turn.get("memory_lookup")), ("checklists", turn.get("note_lookup")),
                           ("failed_calls", turn.get("note_lookup", {}).get("failure")),
                           ("repeated_calls", turn.get("note_lookup", {}).get("repeat"))) if row}
+    for name, part in (("selector", (turn.get("note_lookup") or {}).get("rerank")),
+                       ("summaries", (turn.get("memory_lookup") or {}).get("summaries"))):
+        if part and "elapsed_ms" in part:
+            turn["retrieval_ms"][name] = dict(elapsed_ms=part["elapsed_ms"])
     if matches:
         turn["note_matches"] = matches
         frame["available"].setdefault("checklist", number)
@@ -337,10 +349,25 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
     registered = {name: grant["invocation"] for name, grant in registrations.items()
                   if catalog.get(name, {}).get("binding", {}).get("revision") == grant["revision"]}
     linked = note_tools(matches or [], catalog, controls)
+    continuations = contract.input_policy().get("receipt_actions", {})
+    for receipt in receipts:
+        if receipt.get("ok"):
+            for target in continuations.get(receipt.get("operation"), ()):
+                name, _, action = target.partition(".")
+                if name in eligible and action in _schema.actions(eligible[name]):
+                    request_action(frame, name, action)
     requested = frame.get("diagnostic", {}).get("requested_tools", ())
     selections = {}
     for choice in frame.get("action_requests", ()):
         selections.setdefault(choice["name"], []).append(choice["action"])
+    caller = frame["caller"]
+    required = [] if caller else remaining(rec)
+    for operation in required:
+        name, _, action = operation.partition(".")
+        if name in eligible:
+            selections.setdefault(name, []).append(action)
+    if required:
+        state["pending_operations"] = list(required)
     names = dict.fromkeys([*direct, *frame["available"], *restored, *requested, *selections,
                           *registered, *suggested])
     if history.get("turns"):
@@ -371,8 +398,6 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
                      unranked_history=not scores)
         values.update(prior_turns=history["count"], turn_ids=str(list(scores)),
                       turn_briefs="\n".join(briefs), dialogue_page=policy.recall.dialogue_page)
-    caller = frame["caller"]
-    required = [] if caller else remaining(rec)
     if receipts:
         failures = sum(not r["ok"] for r in receipts)
         fresh = [r["invocation"] for r in failed]
@@ -384,6 +409,8 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
                  empty_files=turn.get("file_count") == 0 and not turn.get("file_error"))
     values.update(file_count=turn.get("file_count", 0))
     model_cfg = window.model_config(ctx, session)
+    endpoint = (model_cfg.get("base_url") or "").rstrip("/")
+    focus["detached_receipts"] = endpoint in contract.input_policy()["detached_receipt_endpoints"]
     retry = bool(frame.get("diagnostic", {}).get("schema_retry")) and bool(model_cfg.get("schema_retry"))
     schema_first = bool(model_cfg.get("schema_first", True))
     facts.update(
@@ -422,6 +449,9 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
         bindings = window.note_bindings(visible)
         if bindings:
             offered.setdefault("checklist", catalog["checklist"])
+        if required:
+            for terminal in ("done", "ticket_close"):
+                offered.pop(terminal, None)
         deferred = {}
         for name, spec in offered.items():
             projected = _schema.disclose(spec, selections.get(name, ()))
@@ -443,9 +473,8 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
             turn["note_questions"] = window.note_questions(visible)
         if retry or schema_first or note_indices:
             signatures = _schema.signatures(top)
-            focus["response_format"] = (
-                _schema.correction(signatures, note_indices, note_questions=turn["note_questions"])
-                if note_indices else _schema.correction(signatures))
+            focus["response_format"] = _schema.correction(
+                signatures, note_indices, note_questions=turn.get("note_questions"), allow_reply=not required)
             turn["decision_mode"] = "json_schema"
             if not retry:
                 focus["schema_replay"] = True
@@ -462,6 +491,10 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
             focus.pop("response_format", None)
             focus.pop("schema_replay", None)
             turn.pop("decision_mode", None)
+        if required:
+            structured = bool(focus.get("response_format"))
+            flags.update(native=False, schema_decision=False, schema_retry=False, note_responses=False,
+                         pending_native=not structured, pending_calls=structured, pending_notes=bool(note_indices))
         disclosed = [name for name in requested if name in offered and name not in restored]
         facts["disclosed"] = bool(disclosed)
         values["disclosed"] = ", ".join(disclosed)
@@ -499,6 +532,7 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
                 deferred_tools=[name for name in eligible if name not in origin])
     turn["command_revisions"] = {op["name"]: op["binding"]["revision"] for op in top
                                  if op.get("module") == "project_command"}
+    turn["mcp_revisions"] = {op["name"]: op["mcp"]["revision"] for op in top if op.get("mcp")}
     correction = focus.get("response_format")
     signatures = _schema.signatures(top) if correction else _schema.native_signatures(top)
     state.update(channel="json_schema" if correction else "native",
@@ -525,6 +559,8 @@ def credit_receipt(rec, receipt):
     if receipt["ok"] and receipt.get("counts_for_completion", True):
         name = receipt["name"]
         succeeded(rec, "memory.query" if name == "memory" else name)
+        if receipt.get("operation") in rec["meta"].get("before_done", ()):
+            succeeded(rec, receipt["operation"])
 
 
 def remaining(rec):
@@ -548,14 +584,21 @@ async def search(ctx, frame, session, args, invocation):
         raise graph.Gap(contract.text("search", "query"))
     catalog = session["catalog"]
     lookup = labels.eligible(session) if collection != "checklists" else catalog
-    name, _, action = target.rpartition(".")
-    if collection == "tools" and target not in lookup and name in lookup and (variants := _schema.actions(lookup[name])):
-        if action not in variants:
-            raise graph.Gap(contract.text("disclosure", "missing", name=name, action=action, actions=", ".join(variants)))
-        session["disclosed_action"] = dict(name=name, action=action)
-        session["offered_by_lookup"] = [name]
-        frame["available"].setdefault(name, session["practice_id"])
-        return contract.text("disclosure", "selected", name=name, action=action)
+    if collection == "tools" and target not in lookup:
+        identifiers = re.findall(r"(?<![\w.-])([\w-]+)\.([\w-]+)(?![\w-]|\.[\w-])", target)
+        selected = []
+        for name, action in dict.fromkeys(identifiers):
+            if name not in lookup or not (variants := _schema.actions(lookup[name])):
+                continue
+            if action not in variants:
+                raise graph.Gap(contract.text("disclosure", "missing", name=name, action=action, actions=", ".join(variants)))
+            selected.append(dict(name=name, action=action))
+        if selected:
+            session["disclosed_actions"] = selected
+            session["offered_by_lookup"] = list(dict.fromkeys(row["name"] for row in selected))
+            for name in session["offered_by_lookup"]:
+                frame["available"].setdefault(name, session["practice_id"])
+            return "\n".join(contract.text("disclosure", "selected", **row) for row in selected)
     if collection == "manual":
         parts = target.split(maxsplit=1)
         spec = lookup.get(parts[0])
@@ -720,6 +763,8 @@ def native_validation(ctx, frame, turn, tools, calls, session):
         if name in variable or seen[name] != labels.signature(ctx, spec):
             continue
         reused[name] = spec
+        if spec.get("mcp"):
+            turn.setdefault("mcp_revisions", {})[name] = spec["mcp"]["revision"]
         if spec.get("module") == "project_command":
             turn.setdefault("command_revisions", {})[name] = spec["binding"]["revision"]
     if not reused:
@@ -896,6 +941,8 @@ def redirect(rec):
         meta.pop("blocked", None)
         for skipped in queue[:index]:
             skipped["superseded"] = True
+        if not any(m.get("interrupt") for m in queue[index + 1:]):
+            meta.pop("interrupting", None)
         meta["human_count"] = meta.get("human_count", 0) + index
         start(rec)
         return True
@@ -1031,6 +1078,10 @@ async def execute_slot(ctx, rec, frame, policy, invocation, ticket_path, started
     current = session["catalog"].get(name) or {}
     journal.require_owner()
     try:
+        expected = owner.get("mcp_revisions", {}).get(name)
+        if expected or current.get("mcp"):
+            if journal.is_private() or not expected or expected != current.get("mcp", {}).get("revision"):
+                raise graph.Gap(contract.text("invoke", "stale_mcp", item_name=name))
         revision = owner.get("command_revisions", {}).get(name)
         if revision is None:
             revision = owner.get("command_bindings", {}).get(name, {}).get("revision")
@@ -1075,6 +1126,9 @@ def receive_slot(ctx, rec, frame, session, invocation, value, began, ticket_path
                    sources=rec["sources"] if "context" in session["catalog"] else None)
     receipt = frame["results"][-1]
     receipt["operation"] = frames.operation(item)
+    action = item["arguments"].get("action")
+    if action and spec and name + "." + str(action) in frames.qualified_actions(spec):
+        receipt["operation"] = name + "." + str(action)
     if "submission_index" in item:
         receipt["submission_index"] = item["submission_index"]
     frames.receipt_state(ctx, frame, spec, value)
@@ -1084,8 +1138,8 @@ def receive_slot(ctx, rec, frame, session, invocation, value, began, ticket_path
         receipt["file"] = value["file"]
     if session.get("offered_by_lookup"):
         receipt["offered"] = session["offered_by_lookup"]
-    if ok and session.get("disclosed_action"):
-        receipt["disclosed_action"] = session.pop("disclosed_action")
+    if ok and session.get("disclosed_actions"):
+        receipt["disclosed_actions"] = session.pop("disclosed_actions")
     if ok and name == "project_tool" and isinstance(value, dict) and value.get("definition"):
         definition = value["definition"]
         receipt["command_ref"] = dict(name=definition["name"], revision=definition["revision"])
@@ -1163,12 +1217,59 @@ async def run_serial(ctx, payload, before, policy):
             return await _drive(ctx, payload, before, policy, writer)
 
 
+def account(meta, event=None, **usage):
+    if meta.get("limits"):
+        for bucket in ("consumed", "lifetime"):
+            totals = dict(meta.get(bucket) or {})
+            if event:
+                totals[event] = totals.get(event, 0) + 1
+            for key, value in usage.items():
+                totals[key] = totals.get(key, 0) + value
+            meta[bucket] = totals
+
+
+def meter_response(ctx, meta, usage):
+    limits = meta.get("limits")
+    if not limits:
+        return
+    cfg = window.model_config(ctx, meta)
+    model = str(cfg.get("model", "")).lower()
+    endpoint = (cfg.get("base_url") or "").rstrip("/")
+    local = endpoint in {f"http://{host}:{port}/v1" for host in ("localhost", "127.0.0.1")
+                         for port in ctx.cfg["llm"].get("ollama_ports", ())}
+    prices = ctx.cfg["llm"].get("pricing") if "deepseek" in model and not local else None
+    usage = usage or {}
+    inbound, outbound = usage.get("prompt_tokens"), usage.get("completion_tokens")
+    tokens = usage.get("total_tokens")
+    if inbound is not None and outbound is not None:
+        tokens = inbound + outbound
+    amount = 0
+    if prices and inbound is not None and outbound is not None:
+        hits = max(0, min(inbound, usage.get("cache_hit_tokens") or 0))
+        amount = (hits * prices["input_cache_hit"] + (inbound - hits) * prices["input_cache_miss"]
+                  + outbound * prices["output"]) / policy.tickets.pricing_unit_tokens
+    elif "cny" in limits and not local:
+        meta["exceeded"] = "cost unavailable"
+    if tokens is None and "tokens" in limits:
+        meta["exceeded"] = "usage unavailable"
+    account(meta, "rounds", cny=amount)
+    if tokens is not None:
+        account(meta, tokens=tokens)
+
+
+def limit_reached(meta, state):
+    spent = meta.get("consumed") or {}
+    return meta.get("exceeded") or next((key for key, cap in (meta.get("limits") or {}).items()
+                                         if (state == "preparing" or key in ("tools", "seconds")) and spent.get(key, 0) >= cap), None)
+
+
 async def _drive(ctx, payload, before, policy, writer):
     rec = journal.Session(ctx, before)
     writer.archive_id = rec.log.uid
     initialize(ctx, rec)
     meta, path = rec["meta"], payload["path"]
     meta.setdefault("llm_profile", payload.get("llm_profile", "default"))
+    measured = contract.now()
     resume_truncated(rec)
     started = call(ctx, "clock.now")["ts"]
     active = rec.pop("in_flight", None)
@@ -1196,6 +1297,10 @@ async def _drive(ctx, payload, before, policy, writer):
             before = await writer.save(checkpoint, ctx, path, before, rec)
         redirect(rec)
         if not (rec.get("stack") or "next_input" in rec or pending(rec)):
+            if meta.get("limits"):
+                now = contract.now()
+                account(meta, seconds=max(0, now - measured))
+                measured = now
             meta["role_state"], rec["status"] = "completed", "idle"
             before = await writer.save(checkpoint, ctx, path, before, rec)
             if pending(rec):
@@ -1212,6 +1317,17 @@ async def _drive(ctx, payload, before, policy, writer):
             state = frame["state"]
             if advance(rec, frame, ctx):
                 continue
+            if meta.get("limits") and state in ("preparing", "slots"):
+                now = contract.now()
+                account(meta, seconds=max(0, now - measured))
+                measured = now
+                reached = limit_reached(meta, state)
+                if reached:
+                    meta.update(exceeded=reached, role_state="blocked")
+                    rec["status"] = "idle"
+                    stored = await writer.save(checkpoint, ctx, path, before, rec)
+                    await demand(ctx, "ticket-freeze", dict(id=rec["ticket"], reason=contract.text("drive", "limit", resource=reached)))
+                    return dict(ok=True, rec=stored)
             if state == "slots":
                 invocation = dispatch_slot(rec, frame)
                 before = await writer.save(checkpoint, ctx, path, before, rec)
@@ -1221,6 +1337,7 @@ async def _drive(ctx, payload, before, policy, writer):
                     continue
                 frame = rec["stack"][-1]
                 closed = await execute_slot(ctx, rec, frame, policy, invocation, payload["ticket_path"], started)
+                account(meta, "tools")
                 completed_action = True
                 if closed:
                     return dict(ok=True, rec=await writer.save(checkpoint, ctx, path, before, rec))
@@ -1231,7 +1348,8 @@ async def _drive(ctx, payload, before, policy, writer):
                 begin = contract.now()
                 times = turn["timings_ms"] = dict(tools=0)
                 session = await environment(ctx, rec, policy, number)
-                request = await prepare(ctx, rec, turn, frame, session)
+                request = await prepare(ctx, rec, turn, frame, session,
+                                        note_responses=bool(meta.get("note_responses")))
                 meta["practice_seq"] = number
                 rec["in_flight"] = turn
                 before = await writer.save(checkpoint, ctx, path, before, rec)
@@ -1256,6 +1374,7 @@ async def _drive(ctx, payload, before, policy, writer):
                     result = await contract.run("todo-infer", request)
                 finally:
                     times["model"] = round(1000 * (contract.now() - submitted))
+                meter_response(ctx, meta, result.get("usage"))
                 interpret(ctx, rec, turn, result, validation_tools, session)
                 rec["practices"].append(rec.pop("in_flight"))
                 completed_action = True

@@ -71,6 +71,8 @@ function sampleOutput(sample){
         sample.inference?.generation_ms!=null?(sample.inference.generation_ms/1000).toFixed(2)+" s generation":""];
     let html="<small>"+esc(stats.filter(Boolean).join(" · "))+"</small>";
     if(sample.diagnostic)html+='<p class="sampleError">'+esc(sample.diagnostic)+'</p>';
+    for(const [index,response] of Object.entries(sample.note_responses||{}))
+        html+=fold("Note "+index,"Validated response",publicNoteResponse(response));
     for(const row of sample.calls){
         const op=row.function||row;
         html+=callPreview(op);
@@ -90,23 +92,25 @@ function comparePrompts(id,detail,exchange){
     const baseline=$("originalPrompt"),session={};dialog.comparison=session;
     const target=$("compareProfile"),notice=$("profileNotice"),once=$("sampleOnce");
     target.replaceChildren(new Option("Recorded PC · "+body.model,"pc"));
-    if(body.tools?.length)for(const option of $("model").options){
-        if(option.value!=="pc")target.add(new Option(option.textContent,option.value));
+    for(const option of $("model").options){
+        if(option.value&&option.value!=="pc")target.add(new Option(option.textContent,option.value));
     }
+    const warning=()=>{
+        notice.textContent=target.selectedOptions[0].textContent+" receives the messages, Memory, Notes, tool definitions and receipts. Provider charges may apply for each decision. Continuing a fork keeps its starting profile.";
+    };
     target.onchange=()=>{
-        notice.hidden=target.value==="pc";
-        notice.textContent="This profile receives the messages, Memory, Notes and tool definitions. Provider settings and charges apply. Continuing a fork keeps its starting profile.";
-        if(!notice.hidden){
+        warning();
+        if(target.value!=="pc"){
             $("forkStudy").value="control";$("forkStudy").onchange();
         }
     };
-    notice.hidden=true;
+    warning();
     $("compareTitle").textContent="Compare prompts · Round "+number;
     const thinking=typeof body.think==="boolean"?(body.think?"on":"off"):body.think??"default";
-    $("compareSource").textContent=body.model+" · "+(body.options.num_ctx??"Default")+" context · Thinking "+thinking;
+    $("compareSource").textContent=body.model+" · "+wireChannel(body)+" · "+(body.options.num_ctx??"Default")+" context · Thinking "+thinking;
     $("recordedOutput").innerHTML=saved && detail.wire.length===1?
         fold("Recorded output",detail.operation||detail.status,sampleOutput({
-            calls:saved.tool_calls||[],text:saved.content,finish:saved.finish,usage:detail.usage,
+            calls:saved.tool_calls||[],text:saved.content,finish:saved.finish,usage:detail.usage,note_responses:detail.note_responses,
             inference:detail.wire[exchange].inference,diagnostic:detail.error})):"";
     picker.replaceChildren(...fields.map((field,i)=>new Option(field.title,i)));
     const preferred=fields.findIndex(f=>f.title==="Response rules");
@@ -178,7 +182,8 @@ function comparePrompts(id,detail,exchange){
                     if(pair[0]&&pair[1])group.firstElementChild.textContent+=" · "+comparePair(...pair);
                     const label=sampleLabel(sample);
                     counts[side].set(label,(counts[side].get(label)||0)+1);
-                    group.lastElementChild.children[side].innerHTML="<strong>"+sides[side]+" · "+esc(label)+"</strong>"+sampleOutput(sample);
+                    group.lastElementChild.children[side].innerHTML="<strong>"+sides[side]+" · "+esc(label)+"</strong>"+sampleOutput(sample)+
+                        (sample.request?piece("Submitted request",sample.target_profile,sample.request,"",false):"");
                     samples++;
                 }
             }
@@ -210,7 +215,7 @@ function decisionNotes(row){
     const required=row.note_response_indices||[],responses=row.note_responses||{};
     const shown=(row.notes||[]).filter(m=>m.shown);
     const indices=row.note_responses_enabled?required:shown.map(m=>m.index);
-    const title=row.note_responses_enabled?"Note responses · "+required.length+" required":"Control · standard response format";
+    const title=row.note_responses_enabled?"Note responses · "+required.length+" required":"Control · standard response format · Optional Notes";
     const rows=indices.map(index=>{
         const match=shown.find(m=>m.index===index),response=responses[index];
         const question=row.note_responses_enabled&&row.note_questions?.[index];
@@ -256,7 +261,7 @@ function forkTrace(row,paired=false){
     }
     if(row.output!=null)html+=piece("Root output","Private",row.output);
     if(paired||row.note_responses_enabled){
-        html+=fold("Decision details",row.finish||"",sampleOutput({...row,calls:[],diagnostic:null,text:""})+
+        html+=fold("Decision details",row.finish||"",sampleOutput({...row,calls:[],diagnostic:null,text:"",note_responses:null})+
             (row.text?piece("Original model output","",row.text):""));
     }
     return fold((row.phase?row.phase+" · ":"")+"Round "+row.number+" · "+(names||row.operation||row.finish),
@@ -281,6 +286,7 @@ function checkpointFork(dialog,session,origin){
     }
     single.onclick=()=>mode(false);fork.onclick=()=>mode(true);mode(false);
     const study=$("forkStudy"),responses=$("forkResponses");
+    for(const option of study.options)option.disabled=origin.exchange!==0&&["rebuild","learn"].includes(option.value);
     responses.checked=false;
     study.value="text";
     function studyOptions(){
@@ -398,10 +404,15 @@ function checkpointFork(dialog,session,origin){
             const trace=JSON.parse(await source.text());
             if(!current()||file.files[0]!==source)return;
             if(!["id","number","exchange"].every(k=>trace.origin[k]===origin[k]))throw Error("Select this checkpoint's trace.");
-            choices=trace.branches.filter(b=>b.edit?.rebuild&&!b.edit.note_responses&&!b.edit.prompt&&!b.edit.note&&!b.edit.layout&&!b.edit.learn&&
-                b.rows?.length===1&&b.rows[0].state==="ready"&&b.rows[0].receipts?.length===1&&
-                b.rows[0].receipts[0].name==="checklist"&&b.rows[0].receipts[0].arguments.action==="open");
-            if(!choices.length)throw Error("No paused first Checklist read in this trace.");
+            choices=trace.branches.filter(({edit,rows})=>{
+                const row=rows?.[0],receipt=row?.receipts?.[0],call=row?.calls?.[0];
+                return edit?.rebuild&&!edit.note_responses&&!edit.prompt&&!edit.note&&!edit.layout&&!edit.learn&&
+                    rows?.length===1&&row?.state==="ready"&&row.rebuilt&&!row.note_responses_enabled&&
+                    !row.text&&row.finish==="tool_calls"&&!row.phase&&!row.layout&&!row.diagnostic&&
+                    row.calls?.length===1&&call?.type==="function"&&call.function?.name==="checklist"&&
+                    row.receipts?.length===1&&receipt?.ok&&receipt.name==="checklist"&&receipt.arguments?.action==="open";
+            });
+            if(!choices.length)throw Error("No paused first native Checklist read in this trace.");
             for(const b of choices)saved.add(new Option(b.name+" · "+b.edit.target_profile));
             status.textContent="Select the matching model profile before restoring.";
         }catch(e){choices=[];status.textContent=e.message;}
@@ -414,6 +425,7 @@ function checkpointFork(dialog,session,origin){
         controls(true);status.textContent="Verifying saved Checklist read…";
         try{
             const edit={target_profile:profile,rebuild:true};
+            if(choice.edit.note_responses===false||choice.rows[0].note_responses_enabled===false)edit.note_responses=false;
             const {cursor,...row}=await api("ticket-fork",{...origin,...edit,restore_open:choice.rows[0]});
             if(!current()){if(cursor)api("ticket-fork",{...origin,cursor,discard:true}).catch(()=>{});return;}
             const branch={name:"Restored "+choice.name,edit,rows:[row],cursor};

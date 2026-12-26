@@ -119,9 +119,11 @@ def _check_note_contract(turn, messages, correction, indices):
     variants = (correction or {}).get("json_schema", {}).get("schema", {}).get("anyOf", [])
     questions = turn.get("note_questions", {})
     expected = _schema.note_response_schema(indices, questions) if indices else None
+    shapes = {("note_responses", "calls")}
+    if not turn["input_map"].get("state", {}).get("pending_operations"):
+        shapes.add(("note_responses", "reply"))
     if (turn["note_response_indices"] != indices
-            or (indices and {tuple(form["properties"]) for form in variants}
-                != {("note_responses", "calls"), ("note_responses", "reply")})
+            or (indices and {tuple(form["properties"]) for form in variants} != shapes)
             or (not indices and questions)
             or any(form["properties"].get("note_responses") != expected
                    or ("note_responses" in form["required"]) != bool(indices) for form in variants)):
@@ -142,6 +144,10 @@ def _check_note_contract(turn, messages, correction, indices):
         offset = start + len(question) + 1
 
 
+def has_ledger(hit):
+    return hit.get("origin") == "model_summary" or "matched_origin" in hit
+
+
 def memory_header(index, hit):
     source = hit["origin"]
     status = ""
@@ -150,6 +156,8 @@ def memory_header(index, hit):
     if summary:
         source = contract.text("recall", "memory_summary", profile=hit.get("summary_profile") or unknown,
                                source=hit.get("source_origin") or unknown)
+    elif has_ledger(hit):
+        source = contract.text("recall", "memory_decision")
     else:
         status = contract.text("recall", "memory_turn", status=hit.get("status") or unknown)
     time = hit.get("observed_at") or contract.text("recall", "memory_time_unknown")
@@ -158,13 +166,15 @@ def memory_header(index, hit):
     header = contract.text("recall", "memory_row", index=index, number=hit["number"], time=time,
                            scope=hit.get("scope", contract.text("recall", "memory_unknown")),
                            origin=source, chars=hit.get("chars", len(hit.get("text", ""))), status=status)
-    if summary:
+    if has_ledger(hit):
         header += "\n" + (hit.get("tool_record") or contract.text("recall", "memory_unavailable"))
+    if hit.get("excerpt"):
+        header += "\n" + contract.text("recall", "memory_excerpt", index=index, view=hit["view"])
     return header
 
 
 def check_memory_records(shown, messages, mapping):
-    if not any(hit.get("origin") == "model_summary" for hit in shown):
+    if not any(has_ledger(hit) for hit in shown):
         return
     first = mapping["parts"][0]
     if first["kind"] != "memory_quote":
@@ -173,7 +183,7 @@ def check_memory_records(shown, messages, mapping):
     quote = user[:first["length"]]
     offset = 0
     for hit in shown:
-        if hit.get("origin") != "model_summary":
+        if not has_ledger(hit):
             continue
         header = "\n" + memory_header(hit["index"], hit) + "\n"
         start = quote.find(header, offset)

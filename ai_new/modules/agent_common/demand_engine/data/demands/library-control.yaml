@@ -14,7 +14,17 @@ what:
   promise: >-
     Read the current data root. Inspect without inference. Bind each edit to a confirmed
     revision, reject stale submissions and preserve unrelated fields. Install one reviewed
-    Checklist at a time from structured data. Keep provenance outside the model input.
+    Checklist at a time from structured data. Adapt raw SKILL.md only on explicit
+    request through the same local preview as checklist.adapt. Return the proposed
+    situation, steps, links and prerequisites for review. Keep the original source
+    visible in the editor. Preview never installs packages, executes steps or writes
+    a method. Require a separate confirmed install against the original revision.
+    Keep provenance outside the model input.
+    During a release, scripts/local.py --install-skill NAME selects a reviewed
+    built-in method by its unique final path label. Use the same library-control
+    revision and install operation in an existing data root. Never replace an
+    operator edit. Repeating an unchanged install is a no-op. Refresh the
+    Checklist vector index after installation without altering model weights.
     Preserve project exclusions, hide fixed command arguments and never execute a command.
     Only allow command registration, replacement and removal with server authentication
     enabled and both exec and project_tool available. Use the same revision and name

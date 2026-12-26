@@ -216,6 +216,7 @@ routes:
       rec: Ticket?
       tpl: str?
     out:
+      options: TicketOptions?
       id: str
       project: str
       pm: str?

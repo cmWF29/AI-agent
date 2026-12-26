@@ -60,7 +60,7 @@ function piece(label,path,value,style="",open=true,ref=""){
 }
 function modelText(value){
     const data=json(value);
-    if(data&&Object.keys(data).length===1){
+    if(data&&Object.keys(data).filter(k=>k!=="note_responses").length===1){
         if(typeof data.reply==="string")return piece("Reply","",data.reply,"user")+
             piece("Original model output","",value,"",false);
         if(Array.isArray(data.calls)&&data.calls.length&&data.calls.every(call=>
@@ -104,7 +104,7 @@ function systemSections(o,value,index){
 function systemRows(d,value,path,index=0){
     const o=d.origins||{},rows=systemSections(o,value,index);
     if(!rows.length)return piece("System prompt",path,value,"",false);
-    const matches=o.state?.checklist_choices||d.note_matches||[];
+    const matches=o.state?.checklist_choices||[];
     const sources={base:"How Hive works",rules:d.decision_mode==="json_schema"?"Response format and tool signatures":"Response rules",state:"Current task and workspace",
         tools:o.parts?"Tool discovery":"Round instruction",
         notes:matches.length?fromRound(o.note_at)+"Checklist Notes":"Checklist guidance",
@@ -115,13 +115,9 @@ function systemRows(d,value,path,index=0){
     const notes=rows.find(row=>row.key==="notes");
     const system=rows.map(({key,text})=>
         piece(sources[key]||key,"",text,"",false)).join("");
-    const noteTitle=matches.length?matches.length+" Checklist Notes":"Checklist guidance";
-    const topics=matches.map(choice=>{
-        const note=d.note_matches?.find(n=>n.id===choice.id&&n.revision===choice.revision);
-        return note?.path?.at(-1);
-    }).filter(Boolean);
+    const noteTitle=matches.length?plural(matches.length,"Checklist Note"):"Checklist guidance";
     return fold(index?"Current system context":"System prompt",path,system,"group")
-        +(notes?piece(noteTitle,topics.join(", "),notes.text,"recall noteList",false):"");
+        +(notes?piece(noteTitle,"Model-visible text",notes.text,"recall noteList",false):"");
 
 }
 function toolRow(d,tool,i){
@@ -321,6 +317,7 @@ function outputView(d,wire){
 }
 
 const paths={
+ books:"M3 4h4v16H3zM10 4h3v16h-3zM15 5l3-1 4 15-3 1z",
  copy:"M9 9h11v12H9a2 2 0 0 1-2-2V11a2 2 0 0 1 2-2ZM4 15V5a2 2 0 0 1 2-2h10v3",
  download:"M12 3v11m-4-4 4 4 4-4M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3",
  nodes:"M3 4h18v6H3zM3 14h18v6H3zM7 7h1m-1 10h1",
@@ -354,14 +351,14 @@ function sidebar(open){
     document.querySelector("main").inert=open&&mobile.matches;
 }
 function paintTickets(){
-    $("count").textContent=state.tickets.length;
+    $("count").textContent=state.tickets.filter(t=>phase(t)!=="Closed").length+" open · "+state.tickets.length+" total";
     $("manage").disabled=!state.tickets.length||!!currentProject()?.archived;
     const q=$("filter").value.toLowerCase();
     const html=state.tickets.filter(t=>(t.title+" "+t.id).toLowerCase().includes(q)).map(t=>{
         const active=t.id===state.id;
         const status=active&&state.timeline?phase(state.timeline):ticketStatus(t);
         return '<button class="ticket '+(active?"on":"")+'" data-id="'+esc(t.id)+'" aria-current="'+(active?"page":"false")+'" title="'+esc(t.id+" · "+status+" · "+t.title)+'">'+
-           '<small data-phase="'+esc(status)+'">'+esc(status)+'</small><span>'+esc(t.title||t.id)+'</span><small class="short">#'+esc(t.id.split("-").at(-1))+'</small></button>';
+           '<small data-phase="'+esc(status)+'">'+esc(status)+'</small><span>'+esc(t.title||t.id)+'</span><small class="short">#'+esc(t.id.replace(/^T-/,""))+'</small></button>';
     }).join("")||"<p>"+(q?"No matching tickets":"No tickets yet")+"</p>";
     if(state.sidebarHTML!==html)$("tickets").innerHTML=state.sidebarHTML=html;
     if(!state.id&&!state.page)recentTicket();
@@ -375,13 +372,29 @@ async function tickets(){
     paintTickets();
 }
 function phase(tr){
-    if(tr.status==="frozen")return tr.pausing?"Pausing…":"Paused";
+    const state=tr.state||tr.phase;
     if(tr.status==="closed")return "Closed";
-    if(tr.issue||tr.state==="blocked")return "Needs attention";
+    if(tr.status==="frozen"||tr.frozen)return tr.pausing?"Pausing…":"Paused";
+    if(tr.issue||state==="blocked")return "Needs attention";
     if(tr.interrupting)return "Interrupting…";
-    if(tr.queued&&tr.state!=="working")return "Queued";
-    if(tr.state==="completed")return "Ready";
-    return tr.state==="working"?"Working":"Starting";
+    if((tr.queued||tr.status==="queued")&&state!=="working")return "Queued";
+    if(state==="completed")return "Ready";
+    if(state==="working")return "Working";
+    return tr.status==="open"?"Open":"Starting";
+}
+function resourceSummary(tr){
+    const totals=tr.lifetime||{};
+    return Object.entries(limitLabels).filter(([key])=>tr.limits?.[key]||totals[key]).map(([key,label])=>{
+        const cap=tr.limits?.[key];
+        const format=value=>key==="cny"?Number(value||0).toLocaleString("en-US",{maximumFractionDigits:hiveSettings.usage_decimals}):numberLabel(value||0);
+        return label+" "+(cap?format(tr.consumed?.[key])+" / "+cap+" · ":"")+format(totals[key])+" total";
+    }).join(" · ");
+}
+function pausedText(tr){
+    if(tr.pausing)return "Pausing. Waiting for the current operation to release the ticket.";
+    const reason=tr.pause_reason?.trim();
+    return tr.exceeded?"Automatic pause · "+tr.exceeded+". "+resourceSummary(tr)+". Resume grants another allowance. Close via ticket details to end work.":
+        "Paused manually"+(reason&&reason!=="manual_freeze"?" · "+reason:"")+". Select Resume to continue.";
 }
 function step(t){
     const tools=operationsOf(t).join(", ");
@@ -434,8 +447,16 @@ function saveBytes(name,bytes){
     link.remove();
     setTimeout(()=>URL.revokeObjectURL(link.href),hiveSettings.download_release_ms);
 }
+function deliveryActions(actions){
+    if(!Array.isArray(actions))return "";
+    if(!actions.length)return '<small class="actionLog">No tool calls recorded for this reply</small>';
+    const failed=actions.filter(a=>!a.ok).length;
+    const title=plural(actions.length,"action")+" recorded"+(failed?" · "+failed+" failed":"");
+    return '<details class="actionLog"><summary>'+esc(title)+'</summary><ol>'+
+        actions.map(a=>'<li>'+esc(a.name)+' · '+(a.ok?'Returned':'Failed')+'</li>').join("")+'</ol></details>';
+}
 function thread(tr){
-    const inbound=[{content:tr.goal||tr.input},...tr.messages.filter(m=>m.kind!=="delivery")];
+    const inbound=[{content:tr.input||tr.goal},...tr.messages.filter(m=>m.kind!=="delivery")];
     const delivery=tr.messages.filter(m=>m.kind==="delivery");
     const entries=new Map();
     for(const [index,m] of delivery.entries()){
@@ -462,9 +483,9 @@ function thread(tr){
         const live=last===tr.turns.at(-1)&&phase(tr)==="Working";
         const running=live&&runningTool(tr);
         const status=running?(tools.length?actions+" recorded · ":"")+"Running "+esc(running):actions;
-        const note=(stops?" · "+stops+" interrupted":"")+" · "+status+(errors?' <span class="issueCount">'+errors+' with errors</span>':"");
+        const note=(stops?" · "+stops+" interrupted":"")+" · "+status+(errors?' · <span class="issueCount">'+plural(errors,"round")+' with errors</span>':"");
         html+='<details class="activity" data-first="'+batch[0].number+'"><summary>'+
-            (live?'<span class="dot"></span>Working · ':"")+label+note+'</summary>'+batch.map(step).join("")+'</details>';
+            (live?'<span class="dot"></span>Working':"View activity")+'</summary><small>'+label+note+'</small>'+batch.map(step).join("")+'</details>';
         batch=[];
     };
     for(const t of tr.turns){
@@ -478,14 +499,12 @@ function thread(tr){
         batch.push(t);
         for(const m of entries.get(t.number)||[]){
             flush();
-            const origin=t.caller?"Child Todo · Round "+t.number+" · Caller #"+t.caller:"Hive · Round "+t.number;
+            const origin=t.caller?"Hive · Partial reply":"Hive";
             const text=String(m.content??"");
             const content='<div class="prose markdown" dir="auto">'+renderText(text)+'</div>';
-            const published=Number.isInteger(m.published_count)?
-                '<div class="publicationCount">'+plural(m.published_count,"file")+' published by this branch</div>':"";
-            const files=published+(m.files||[]).map(fileActions).join("");
+            const files=(m.files||[]).map(fileActions).join("");
             html+='<article class="reply"><button class="author" data-round="'+t.number+'">'+icon("hive")+origin+icon("forward")+'</button>'+
-                (t.caller&&(text.length>hiveSettings.reply_fold_chars||text.split("\n").length>hiveSettings.value_fold_lines)?fold("View full reply",text.length.toLocaleString()+" characters",content,"long"):content)+files+
+                (t.caller&&(text.length>hiveSettings.reply_fold_chars||text.split("\n").length>hiveSettings.value_fold_lines)?fold("View full reply",text.length.toLocaleString()+" characters",content,"long"):content)+files+deliveryActions(m.actions)+
                 '<div class="replyTools"><button data-copy="'+m.index+'" aria-label="Copy reply from round '+t.number+'" title="Copy reply">'+icon("copy")+'</button>'+
                 '<button class="saveReply" data-reply="'+m.index+'" aria-label="Download Markdown reply from round '+t.number+'" title="Download Markdown">'+icon("download")+'</button></div></article>';
         }
@@ -494,11 +513,27 @@ function thread(tr){
     if(!sequence)add();
     while(sequence<inbound.length)add();
     for(const m of entries.get(undefined)||[])html+='<article class="reply markdown">'+renderText(m.content)+'</article>';
+    if(tr.status==="frozen")html+='<p class="pauseNotice">'+esc(pausedText(tr))+'</p>';
+    else if(tr.status!=="closed"&&!delivery.length&&tr.turns.length)
+        html+='<p class="pauseNotice">'+esc(phase(tr))+' · '+plural(tr.turns.length,"round")+' recorded. No reply yet. Open Activity to see the work.</p>';
     return html;
 }
 function position(){
     const el=$("scroll");
     $("latest").hidden=el.scrollHeight-el.scrollTop-el.clientHeight<hiveSettings.follow_margin_px;
+}
+const draftOptions=new Map();
+function rememberDraft(){
+    if(state.page||!state.project)return;
+    const key=draftKey(),active=$("model").selectedOptions[0],text=$("message").value;
+    if(text||!state.id&&draftOptions.has(state.project)){
+        drafts.set(key,{text,profile:active?.value,model:active?.dataset.model});
+    }else drafts.delete(key);
+}
+function draftModel(tr){
+    const draft=drafts.get(draftKey());
+    if(!draft)return modelChoice(tr);
+    return Array.from($("model").options).find(o=>o.value===draft.profile&&o.dataset.model===draft.model)?.value||"";
 }
 function composer(){
     const tr=state.timeline;
@@ -508,7 +543,15 @@ function composer(){
     picker.disabled=!!locked||sending;
     picker.title=state.id?"Model for your next message":"Model for this ticket";
     $("message").placeholder=state.id?"Send a follow-up…":"Ask Hive to do something…";
-    $("submit").disabled=!!locked||sending||!$("message").value.trim()||!project()||!picker.value;
+    const options=!state.id&&draftOptions.get(project());
+    $("ticketOptions").hidden=!!state.id;
+    $("ticketOptions").disabled=sending;
+    const summary=state.id?"":[options?.title,options?.task&&"Separate task",options?.tool_access==="read"?"Read tools":options?.tool_access?"No catalog tools":"",
+        options?.limits?"Resource limits on":"",options?.before_done?.length?"Required · "+options.before_done.join(", "):"",
+        options&&options.note_responses!==hiveSettings.note_responses?"Custom execution settings":""].filter(Boolean).join(" · ");
+    $("draftOptions").textContent=summary;
+    $("draftOptions").hidden=!summary||!!locked;
+    $("submit").disabled=!!locked||sending||!($("message").value.trim()||options?.title||options?.task)||!project()||!picker.value;
     const busy=tr&&["Working","Starting","Queued","Needs attention"].includes(phase(tr));
     $("redirect").hidden=!busy;
     $("redirect").disabled=$("submit").disabled;
@@ -521,19 +564,48 @@ function composer(){
     $("context").textContent=(used?used.toLocaleString()+" / ":"")+capacity(size);
     $("context").title="Most recent recorded round usage and configured context capacity";
     const hint=tr?.issue&&!tr?.uncertain&&!locked?"Pause and resume to retry an interrupted request, or interrupt to replace unfinished work.":tr?.uncertain?"Check the last tool’s effects before replacing unfinished work. It will not be replayed.":busy&&!locked?
-        (tr.queued?tr.queued+" queued · ":"")+"Enter queues a follow-up. Interrupt replaces unfinished work at the next safe point.":!state.id&&$("model").value==="pc"?"Inference on your PC · Files and exec on this server":"";
-    const change=changed&&!locked?(busy?"Running on ":"Last model ")+tr.model+". Selection applies to your next message.":"";
+        (tr.queued?tr.queued+" queued · ":"")+"Enter queues a follow-up. Interrupt replaces unfinished work at the next safe point.":!state.id&&$("model").value==="pc"?"Model on your PC · Files and commands on this server":"";
+    const change=locked?"":!picker.value?"Model unavailable or changed. Select a model before sending.":
+        changed||!tr&&picker.value!=="pc"?(changed?(busy?"Running on ":"Last model ")+tr.model+". Selection applies to your next message. ":"")+
+        "This provider receives your request, retrieved records, method descriptions and tool data. Charges may apply.":"";
     $("hint").textContent=[hint,change].filter(Boolean).join(" ")||(state.id&&locked?(tr?.status==="frozen"?"Resume to send a message":tr?"Read only":"Loading…"):"");
+}
+let modelRequest=0;
+async function refreshModels(){
+    const serial=++modelRequest;
+    const {items}=await api("ticket-models");
+    if(serial!==modelRequest)return;
+    const picker=$("model"),active=picker.selectedOptions[0];
+    const signature=JSON.stringify(items);
+    if(state.modelList===signature)return;
+    const initial=state.modelList==null;
+    state.modelItems=items;
+    state.modelList=signature;
+    const keep=items.find(m=>m.profile===active?.value&&m.model===active.dataset.model);
+    picker.replaceChildren(...items.map(m=>{
+        const option=new Option(m.model+" · "+(m.profile==="pc"?"PC":m.profile)+(m.reasoning?" · think "+m.reasoning:""),m.profile);
+        option.dataset.model=m.model;
+        option.dataset.capacity=m.capacity??"";
+        return option;
+    }));
+    picker.value=initial?modelChoice(null):keep?.profile||"";
+    if(!picker.value){
+        const pending=new Option("Select model…","");
+        pending.disabled=true;
+        picker.prepend(pending);
+        picker.value="";
+    }
+    composer();
 }
 function modelChoice(tr){
     const options=Array.from($("model").options);
-    if(!tr)return options.find(o=>o.value==="pc")?.value||options[0]?.value||"";
+    if(!tr)return options.find(o=>o.value==="default")?.value||options.find(o=>o.value)?.value||"";
     const profile=tr.profile||"default";
     return options.find(o=>o.value===profile)?.value||
         (profile==="default"&&options.some(o=>o.value==="pc"&&o.dataset.model===tr.model)?"pc":"");
 }
 function paint(tr){
-    if(tr&&!state.timeline)$("model").value=modelChoice(tr);
+    if(tr&&!state.timeline)$("model").value=draftModel(tr);
     state.timeline=tr;
     document.body.classList.toggle("empty",!state.id&&!state.page);
     $("welcome").hidden=!!state.id;
@@ -588,30 +660,17 @@ async function refresh(){
     paint(tr);
     if(state.number&&tr.turns.length)await inspect(state.follow?tr.turns.at(-1).number:state.number,true);
     if(version!==state.version||key!==revision)return;
-    const fingerprint=id+":"+(tr.checkpoint?.revision??tr.turns.length)+":"+phase(tr);
-    if(lastFiles!==fingerprint||state.view==="files"&&phase(tr)==="Working"){
-        try{
-            const files=await api("ticket-files",{id});
-            if(version!==state.version||key!==revision)return;
-            lastFiles=fingerprint;
-            state.files=files.items||[];
-            state.fileError="";
-        }catch(e){
-            if(version!==state.version||key!==revision)return;
-            state.fileError="Could not refresh files. "+e.message;
-        }
-        monitor(tr);
-    }
+    await loadFiles();
 }
 async function openTicket(id="",number=0){
     if(mobile.matches)sidebar(false);
-    if(!state.page)drafts.set(draftKey(),$("message").value);
+    rememberDraft();
     state.version++;
     state.page="";
     state.id=id;
-    if(!id)$("model").value=modelChoice(null);
     state.project=project();
-    $("message").value=drafts.get(draftKey())||"";
+    if(!id)$("model").value=draftModel(null);
+    $("message").value=drafts.get(draftKey())?.text||"";
     closeDetail();
     lastFiles="";
     state.scrollNew=true;
@@ -643,6 +702,48 @@ function wireChannel(body){
     if(body?.response_format?.type==="json_object")return "JSON mode sent";
     return "No wire schema recorded";
 }
+function noteMatch(d,choice){
+    return [...(d.note_matches||[]),d.window_note].find(n=>n&&n.id===choice.id&&n.revision===choice.revision&&n.index===choice.index);
+}
+function noteContract(d,body){
+    const choices=d.origins?.state?.checklist_choices;
+    if(!choices?.length)return "";
+    const schema=body.format??body.response_format?.json_schema?.schema;
+    const forms=schema?.anyOf||schema?.oneOf||(schema?.properties?[schema]:[]);
+    const required=forms.filter(form=>form?.required?.includes("note_responses"));
+    const indices=[...new Set(required.flatMap(form=>form.properties?.note_responses?.required||[]))];
+    const expected=d.note_response_indices||[];
+    const rule=expected.length?"Hive requires Note responses · "+expected.join(", "):
+        required.length?"Note responses required by provider schema":"Optional Notes · no response required";
+    const provider=required.length?(required.length===forms.length?"Provider schema requires Note responses":"Some provider formats require Note responses")+
+        (indices.length?" · "+indices.join(", "):""):forms.length?"Provider schema has no required Note responses":"No provider grammar for Note responses recorded";
+    const names=choices.map(choice=>{
+        const name=noteMatch(d,choice)?.path?.join(" / ");
+        return '<li>Note '+esc(choice.index)+' · '+esc(name||"Name unavailable")+'</li>';
+    });
+    return fold("Note requirements",rule,'<div class="noteContract"><small>'+esc(provider)+'</small><small>Library names added by the console. Expand Checklist Notes for the recorded text.</small><ul>'+names.join("")+'</ul></div>');
+}
+function checklistEvidence(d){
+    const message=d.messages?.at(-1);
+    const raw=json(message?.content);
+    const calls=message?.tool_calls?.length?message.tool_calls:d.decision_mode==="json_schema"&&Array.isArray(raw?.calls)?raw.calls:[];
+    const proposals=[];
+    for(const [position,item] of calls.entries()){
+        const fn=item?.function||item;
+        if(fn?.name!=="checklist")continue;
+        const args=json(fn.arguments);
+        proposals.push(piece("Requested checklist"+(args?.action?"."+args.action:""),
+            Number.isInteger(args?.index)?"Note "+args.index:"Call "+(position+1),args,"call",false));
+    }
+    const receipts=Object.values(d.observations||{}).filter(r=>r.name==="checklist"||r.operation?.startsWith("checklist."));
+    if(!proposals.length&&!receipts.length&&!d.origins?.state?.checklist_choices?.length)return "";
+    const summary=proposals.length?plural(proposals.length,"Checklist request"):
+        message?"No Checklist request identified":"No recorded decision";
+    const receiptStatus=receipts.length?receipts.map(r=>(r.operation||r.name)+(r.ok===true?" succeeded":r.ok===false?" failed":" unknown")).join(", "):"No Checklist receipt recorded";
+    const responses=(d.note_response_indices||[]).map(i=>fold("Note "+i,d.note_responses?.[i]!=null?"Validated response":"No validated response",
+        (d.note_questions?.[i]?piece("Recorded question","",d.note_questions[i]):"")+publicNoteResponse(d.note_responses?.[i]),"",true)).join("");
+    return '<div class="checklistEvidence"><b>'+esc(summary)+'</b> · '+esc(receiptStatus)+'<small>This round only. Opening a Checklist reads it. Running it starts its steps.</small>'+responses+proposals.join("")+'</div>';
+}
 function methodLinks(d){
     const choices=d.origins?.state?.checklist_choices||[];
     const offered=new Set(d.offered||[]);
@@ -657,11 +758,11 @@ function methodLinks(d){
         rows.push('<li><b>'+esc(name)+'</b> · '+esc(source)+'</li>');
     }
     for(const choice of choices){
-        const note=d.note_matches?.find(n=>n.id===choice.id&&n.revision===choice.revision);
+        const note=noteMatch(d,choice);
         if(!note?.tools?.length)continue;
         const missing=note.tools.filter(name=>!offered.has(name));
         const available=note.tools.filter(name=>offered.has(name));
-        rows.push('<li><b>Note '+esc(choice.index)+' · '+esc(note.path?.join(" / ")||"Checklist")+'</b>'+
+        rows.push('<li><b>Note '+esc(choice.index)+' · linked tools</b>'+
             (missing.length?'<div class="missingTool">Not offered in this round · '+esc(missing.join(", "))+'</div>':"")+
             (available.length?'<div>Offered · '+esc(available.join(", "))+'</div>':"")+'</li>');
     }
@@ -680,6 +781,7 @@ function noteRerank(trace){
     const timing=Number.isFinite(trace.elapsed_ms)?" · "+trace.elapsed_ms+" ms":"";
     const message=trace.request?.messages?.[0]?.content;
     let body="";
+    if(trace.reused)body+="<p>Same request and model. Reused the previous selection in this run. No new generation.</p>";
     if(trace.reason)body+=piece("Reason","",trace.reason,"bad");
     if(picks){
         if(typeof trace.requested_capability==="string")
@@ -721,7 +823,7 @@ function roundView(d,t){
             html+='<button class="compareOpen" data-compare="'+i+'">Compare prompts'+icon("forward")+'</button>';
         }
         html+='</div>';
-        if(body?.messages)html+=inputView(d,body);
+        if(body?.messages)html+=inputView(d,body)+noteContract(d,body);
         else if(wire.request)html+=piece("Request","",wire.request);
         else if(d.input?.messages?.length)html+=inputView(d,d.input);
         else html+='<small>Request not yet recorded</small>';
@@ -738,6 +840,7 @@ function roundView(d,t){
         if(wire.request||wire.response)diagnostics+=fold("Raw exchange"+tag,"",piece("Request","",wire.request)+piece("Response","",wire.response));
     }
     html+='<h2 data-anchor="effects">'+icon("forward")+'What happened next</h2>';
+    html+=checklistEvidence(d);
     if(d.copied_receipt)html+=piece("Output copied from receipt","",d.copied_receipt);
     const repairs=d.format_repairs||d.format_changes;
     if(repairs?.length)html+=piece("Format handling","",repairs,"",false);
@@ -828,7 +931,7 @@ async function inspect(number,update=false){
         const ticket=state.id;
         button.onclick=handle(()=>comparePrompts(ticket,r.detail,Number(button.dataset.compare)));
     }
-    [...$("trace").querySelectorAll("details")].forEach((el,i)=>{if(i<open.length)el.open=open[i];});
+    [...$("trace").querySelectorAll("details")].forEach((el,i)=>{el.open=i<open.length?open[i]:$("roundMode").getAttribute("aria-pressed")==="true"&&el.open;});
     $("trace").scrollTop=top;
     if(t.status!=="doing")lastDetail=key;
 }
@@ -843,9 +946,15 @@ function closeDetail(){
     for(const el of document.querySelectorAll(".step.selected"))el.classList.remove("selected");
     setURL();
 }
+function automaticTitle(source,settings=hiveSettings){
+    const cap=Math.min(settings.title_preview_chars,settings.title_chars);
+    const chars=Array.from(source);
+    const preview=chars.slice(0,cap).join("");
+    return chars.length>cap?preview.replace(/\s+\S*$/,""):preview;
+}
 async function submit(interrupt=false){
     const text=$("message").value,id=state.id,version=state.version;
-    if(sending||$(interrupt===true?"redirect":"submit").disabled||!text.trim())return;
+    if(sending||$(interrupt===true?"redirect":"submit").disabled)return;
     if(interrupt===true&&!confirm("Replace the unfinished task and any queued messages with this instruction? Completed actions will not be undone. Check any unconfirmed tool effects first."))return;
     sending=true;
     composer();
@@ -853,17 +962,22 @@ async function submit(interrupt=false){
         let created=id;
         const profile=$("model").value;
         const acknowledge=interrupt===true?state.timeline?.uncertain:undefined;
-        const signature=JSON.stringify([project(),id,profile,text,interrupt===true,acknowledge]);
+        const options=!id&&draftOptions.get(project())||{};
+        const signature=JSON.stringify([project(),id,profile,text,options,interrupt===true,acknowledge]);
         if(!pending||pending.signature!==signature)
             pending={signature,key:Array.from(crypto.getRandomValues(new Uint32Array(hiveSettings.request_id_words)),n=>n.toString(16).padStart(8,"0")).join("")};
         if(id)await api("ticket-message",{id,text,llm_profile:profile,interrupt:interrupt===true,acknowledge,request_id:pending.key});
         else{
-            const result=await api("ticket-create",{project:project(),goal:text,title:Array.from(text).slice(0,hiveSettings.title_preview_chars).join("").replace(/\s+\S*$/,s=>Array.from(text).length>hiveSettings.title_preview_chars?"":s),request_id:pending.key,meta:{llm_profile:profile}});
+            const {title,task,tool_access,before_done,limits,note_responses=hiveSettings.note_responses}=options;
+            const source=text.trim()||task||title;
+            const result=await api("ticket-create",{project:project(),goal:text.trim()?text:undefined,title:title||automaticTitle(source),
+                task,request_id:pending.key,meta:{llm_profile:profile,tool_access,before_done,limits,note_responses}});
             created=result.id||result.rec?.id;
             if(!created)throw Error("Creation was not acknowledged. Refresh tickets.");
         }
         pending=null;
         if(state.version!==version)return;
+        if(!id)draftOptions.delete(project());
         if($("message").value===text)$("message").value="";
         state.quickUntil=performance.now()+hiveSettings.quick_refresh_ms;
         await Promise.all([id?refresh():openTicket(created),tickets()]);
@@ -875,6 +989,9 @@ function selection(){
     const n=checked().length;
     $("all").indeterminate=n>0&&n!==boxes().length;
     $("all").checked=n>0&&n===boxes().length;
+    const rows=state.tickets.filter(t=>checked().includes(t.id));
+    $("bulkPause").disabled=!n||rows.some(t=>!["Working","Starting","Queued","Needs attention"].includes(phase(t)));
+    $("bulkClose").disabled=!n||rows.some(t=>!["Ready","Paused"].includes(phase(t)));
     $("review").disabled=!n;
     $("review").textContent=n?"Delete selected ("+n+")":"Delete selected";
 }
@@ -912,6 +1029,15 @@ async function erase(){
     finally{$("erase").disabled=false;}
 }
 const nodeLabels={online:"Online",draining:"Draining",offline:"Offline"};
+function showAccount(auth){
+    $("logout").hidden=!auth.enabled;
+    $("account").textContent=[auth.enabled?"Login enabled":"Login disabled",auth.username&&"Account "+auth.username,
+        auth.legacy?"Legacy token enabled":"Legacy token off"].filter(Boolean).join(" · ");
+    const warning=auth.default_password?"Default or empty password. Change the password before exposing this console to others.":auth.warning;
+    $("authWarning").hidden=!warning;
+    $("authWarning").textContent=warning||"";
+    $("authWarning").title=auth.warning||"";
+}
 function nodeTime(value){
     if(!value)return "never";
     return new Date(Number(value)*1000).toLocaleString();
@@ -922,25 +1048,28 @@ function paintCluster(result){
         $("clusterList").innerHTML='<p class="reading">No nodes registered yet.</p>';
         return;
     }
-    $("clusterList").innerHTML=rows.map(n=>{
+    $("clusterList").innerHTML='<p>Heartbeat expiry · '+esc(result.ttl_seconds)+' s</p>'+rows.map(n=>{
         const actions=[];
         if(n.state!=="online")
             actions.push('<button data-node-action="online" data-node-id="'+esc(n.id)+'">Bring online</button>');
-        if(n.state==="online")
+        if(n.state==="online"||!n.alive&&n.desired_state!=="draining")
             actions.push('<button data-node-action="drain" data-node-id="'+esc(n.id)+'">Drain</button>');
-        if(n.state!=="offline")
+        if(n.desired_state!=="offline")
             actions.push('<button data-node-action="offline" data-node-id="'+esc(n.id)+'">Take offline</button>');
         if(n.removable)
             actions.push('<button class="danger" data-node-action="remove" data-node-id="'+esc(n.id)+'">Remove</button>');
         const tickets=(Array.isArray(n.leases)?n.leases:[]).map(l=>esc(l.ticket||l.owner)).join(", ");
-        const load=n.load||{};
+        const load=n.load||{},event=n.last_event;
         return '<section class="intent"><small>'+esc(nodeLabels[n.state]||n.state)+(n.is_self?" · this node":"")+
             '</small><h2>'+esc(n.name||n.id)+'</h2><p><code>'+esc(n.id)+'</code>'+
             (n.endpoint?' · '+esc(n.endpoint):'')+'</p><small>Heartbeat '+esc(nodeTime(n.last_seen))+
             ' · active tickets '+esc(n.active_tickets)+' · sessions '+esc(load.active_sessions??"")+'</small>'+
+            '<small>Desired · '+esc(nodeLabels[n.desired_state]||n.desired_state)+' · '+(n.alive?"Alive":"Not alive")+
+            ' · heartbeat age '+esc(n.heartbeat_age_s==null?"unknown":Math.ceil(n.heartbeat_age_s)+" s")+'</small>'+
+            '<p>Last event · '+(event?esc(event.action)+" · "+esc(nodeTime(event.at))+(event.reason?" · "+esc(event.reason):""):"None")+'</p>'+
             (tickets?'<p>Tickets: '+tickets+'</p>':'')+
             (n.reason?'<small>'+esc(n.reason)+'</small>':'')+
-            (actions.length?'<div class="line">'+actions.join("")+'</div>':'')+'</section>';
+            (actions.length?'<label class="field">Reason for state change (optional)<input name="reason"></label><div class="line">'+actions.join("")+'</div>':'')+'</section>';
     }).join("");
 }
 async function refreshCluster(){
@@ -953,10 +1082,12 @@ async function showCluster(){
 }
 async function clusterAction(button){
     const id=button.dataset.nodeId, action=button.dataset.nodeAction;
+    if(action==="remove"&&!confirm("Delete the stopped node record for "+id+"? Its event history will be removed."))return;
+    const reason=action==="remove"?undefined:button.closest("section").querySelector('[name="reason"]').value.trim()||undefined;
     button.disabled=true;
     $("clusterError").hidden=true;
     try{
-        await api("nodes-control",{id,action});
+        await api("nodes-control",{id,action,reason});
         await refreshCluster();
     }catch(e){
         $("clusterError").textContent=e.message;
@@ -973,9 +1104,14 @@ async function start(){
     $("scroll").onscroll=position;
     $("latest").onclick=()=>{$("scroll").scrollTop=$("scroll").scrollHeight;};
     setupWorkspace();
+    $("open-settings").onclick=handle(()=>window.openSettings());
+    $("open-library").onclick=handle(()=>window.openLibrary());
+    $("ticketOptions").onclick=handle(ticketOptions);
     $("new").onclick=handle(()=>openTicket());
     $("filter").oninput=paintTickets;
     $("manage").onclick=handle(manage);
+    $("bulkPause").onclick=()=>bulkAction(false);
+    $("bulkClose").onclick=()=>bulkAction(true);
     $("cluster").onclick=handle(showCluster);
     $("clusterRefresh").onclick=handle(refreshCluster);
     $("clusterList").onclick=e=>{
@@ -988,8 +1124,8 @@ async function start(){
     $("erase").onclick=erase;
     $("refresh").onclick=handle(async()=>{
         if(!state.initialized)return location.reload();
-        if(state.page)return showPage(state.page);
-        await tickets();lastFiles="";await refresh();
+        lastFiles="";
+        await Promise.all([refreshModels(),state.page?showPage(state.page):Promise.all([tickets(),refresh()])]);
     });
     $("project").onchange=handle(async()=>{
         localStorage.setItem("hive.project",project());
@@ -1082,7 +1218,7 @@ async function start(){
         $("fileSearch").onsubmit=event=>{event.preventDefault();read(0,$("fileQuery").value);};
         await read();
     });
-    $("files").onclick=openFile;
+    $("fileRows").onclick=openFile;
     function go(e){
         if(e.target.closest("[data-path]"))return openFile(e);
         const copy=e.target.closest("button[data-copy]");
@@ -1102,7 +1238,7 @@ async function start(){
         if(reply){
             const index=Number(reply.dataset.reply);
             const message=state.timeline.messages.filter(m=>m.kind==="delivery")[index];
-            if(message)saveBytes(state.id+"-reply-"+(index+1)+".md",message.content??"");
+            if(message)saveBytes(state.id+"-round-"+(message.practice??index+1)+".md",message.content??"");
             return;
         }
         const el=e.target.closest("button[data-round]");
@@ -1140,24 +1276,30 @@ async function start(){
     };
     $("send").onsubmit=handle(()=>submit());
     $("redirect").onclick=handle(()=>submit(true));
-    $("pause").onclick=handle(async()=>{
+    async function changePause(id,resume,reason){
         state.pausing=true;
         $("pause").disabled=true;
         try{
-            await api(state.timeline.status==="frozen"?"ticket-unfreeze":"ticket-freeze",{id:state.id});
+            await api(resume?"ticket-unfreeze":"ticket-freeze",{id,reason});
+            if(id!==state.id)return;
+            if(!resume)$("editor").close();
             await refresh();await tickets();
         }finally{state.pausing=false;$("pause").disabled=!!state.timeline?.pausing;}
+    }
+    $("pause").onclick=handle(()=>{
+        const id=state.id;
+        if(state.timeline.status==="frozen")return changePause(id,true);
+        editForm("Pause ticket?",form('<p>'+esc(state.timeline.title)+'</p><label class="field">Pause reason (optional)<input name="reason"></label>',"Pause ticket"),
+            values=>changePause(id,false,values.reason.trim()||undefined));
     });
     $("logout").onclick=handle(async()=>{
         try{await api("auth-logout",{token:decodeURIComponent(document.cookie.split("; ").find(x=>x.startsWith("hive_token="))?.slice("hive_token=".length)||"")});}
         finally{cookie("");location.replace("/login.html");}
     });
-    const [projects,models,auth]=await Promise.all([api("projects-list"),api("ticket-models"),api("auth-status")]);
+    const [projects,auth]=await Promise.all([api("projects-list"),api("auth-status"),refreshModels()]);
     populateProjects(projects.items);
-    $("model").innerHTML=models.items.map(m=>'<option value="'+esc(m.profile)+'" data-model="'+esc(m.model)+'" data-capacity="'+esc(m.capacity)+'">'+esc(m.model+(m.profile==="pc"?" · PC":m.profile==="default"?"":" · "+m.profile)+(m.reasoning?" · think "+m.reasoning:""))+'</option>').join("");
-    if(models.items.some(m=>m.profile==="pc"))$("model").value="pc";
-    $("logout").hidden=!auth.enabled;
-    await locate();
+    showAccount(auth);
+    await locate(projects);
     state.initialized=true;
     let nextRefresh=0;
     setInterval(async()=>{

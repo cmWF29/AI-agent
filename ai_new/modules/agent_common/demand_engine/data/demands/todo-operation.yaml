@@ -14,11 +14,26 @@ what:
     The current contract supplies the fixed wording of result and error messages.
     A receipt keeps the actual operation values separate from its YAML instructions.
   promise: >-
+    For an offered MCP tool recheck its project, endpoint and contract at execution.
+    Send only its original name and validated arguments via Streamable HTTP.
+    Preserve remote content and structuredContent separately. Return isError as
+    failure, never treat content as instructions or a deferred demand. Do not
+    automatically retry an uncertain call. The caller decides what follows.
     Run the selected tool once. Only a registered demand binding can request deferred execution.
-    A Checklist Note offers a method. Open and read inspect it. Only explicit checklist run
+    A Checklist Note offers a method. Open and read inspect it. Explicit checklist adapt
+    uses the local model to propose a method from supplied Markdown and the eligible
+    tool catalog. Reject incomplete responses, invalid links and malformed steps.
+    Return an editable save proposal and prerequisites without performing either.
+    A successful preview offers the save form beside that receipt. Offer it
+    only for eligible tools. Disclosing a form never schedules an operation.
+    In both the model schema and tool manual, create a Checklist without an ID or
+    revision, or update one with both. Never infer the missing half of a reference.
+    Dependency installation uses the existing explicit execution boundary. Only explicit checklist run
     binds the caller's Todo input to a snapshot of one method. Dispatch its root step and
     each declared step in depth-first order using the ordinary serial Todo stack. Pass
-    only declared earlier returns to a step. Preserve call order, nested work, delivery
+    only declared earlier returns to a step. Each selected step returns its reply
+    and actual operation receipts together. Mark the absence of operations and do
+    not count an inherited receipt as the recipient's own action. Preserve call order, nested work, delivery
     and the pinned revision across checkpoints. Resume the original call with every
     labeled output and its recorded tool receipts only after all steps return. Keep
     each operation's invocation, status, body and provenance across nested returns.
@@ -33,6 +48,9 @@ what:
     tool may return its own code and diagnostics. A nonzero process exit or termination fails even when its wrapper
     reports success. Keep structured exit status and diagnostics. Never parse status from arbitrary text
     or infer task completion from a zero exit. Carry that explanation beside the receipt. Preserve the raw output for Archive.
+    In a network-enabled Linux workspace, keep the host DNS resolver usable when
+    /etc/resolv.conf links into /run. Bind only its target file read-only, never
+    the host runtime directory. Keep private checkpoint execution offline.
     Offer fetch_url as a single-URL HTTP(S) read using the same process runner, workspace,
     cancellation and execution exclusions as exec. Pass the literal address once. Disable
     curl configuration and URL expansion. Restrict redirects to HTTP(S). Return the body

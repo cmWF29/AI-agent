@@ -367,7 +367,8 @@ def operate(ctx, args, session=None):
             prior = previous.get(keys[0])
             change = "created" if prior is None else "unchanged" if prior == saved else "updated"
             return dict(ok=True, change=change, ids=keys, revision=revision(ctx, saved),
-                        path=saved["path"], tools=saved.get("tools", []), child_steps=len(saved.get("tree", [])))
+                        path=saved["path"], tools=saved.get("tools", []), child_steps=len(saved.get("tree", [])),
+                        overview=saved["overview"], step=saved["step"], tree=saved.get("tree", []))
         return dict(ok=True, ids=keys)
     except ValueError as exc:
         return dict(ok=False, code="label_tree", error=str(exc))

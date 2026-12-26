@@ -16,12 +16,18 @@ server:
 api:
   internal_call_mode: enforce
 llm:
+  native_tool_endpoints: [https://api.deepseek.com/anthropic]
   ollama_reasoning_effort: {}
   profiles: {}
   base_url: ''
   api_key: ''
   model: ''
   pricing: {}
+mcp:
+  servers:
+    learn:
+      url: https://learn.microsoft.com/api/mcp
+      projects: []
 runtime: {}
 sessions:
   context:

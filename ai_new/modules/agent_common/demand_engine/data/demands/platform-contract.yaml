@@ -43,6 +43,8 @@ how:
     payload: {}
 settings:
   console:
+    project_suffix_chars: 12
+    usage_decimals: 6
     mobile_px: 820
     medium_px: 1100
     timeline_px: 950
@@ -67,6 +69,7 @@ settings:
     title_preview_chars: 150
     quick_refresh_ms: 6000
     file_page_chars: 16000
+    file_page_items: 50
     active_ms: 1200
     idle_ms: 2500
     poll_ms: 350
@@ -84,6 +87,8 @@ settings:
     timeline_margin_px: 40
     request_id_words: 4
   tickets:
+    pricing_unit_tokens: 1000000
+    note_responses: false
     id_chars: 128
     title_chars: 200
     note_chars: 4000

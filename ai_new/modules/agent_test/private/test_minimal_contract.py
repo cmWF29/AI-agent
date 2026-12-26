@@ -5,6 +5,8 @@ import copy
 from types import SimpleNamespace
 import unittest
 from unittest.mock import AsyncMock
+from tree_sitter import Language, Parser
+import tree_sitter_javascript
 
 from _prompt_fixture import DEMANDS, MODULES, bind_case, engine_for, fixture, load
 from ai_new.modules.agent.todos.private import _content, _context, _contract, _frames, _graph, _inputs, _schema as tool_schema
@@ -45,7 +47,35 @@ def tool_targets(tool):
     return (target,) if target else ()
 
 
+def console_calls(source):
+    parser = Parser(Language(tree_sitter_javascript.language()))
+    tree = parser.parse(source.encode())
+    if tree.root_node.has_error:
+        raise AssertionError("Check console JavaScript syntax")
+
+    def targets(node):
+        if node.type == "ternary_expression":
+            for field in ("consequence", "alternative"):
+                yield from targets(node.child_by_field_name(field))
+        elif node.type == "string":
+            yield node.text.decode()[1:-1]
+        else:
+            raise AssertionError("Use explicit console demand names in api() calls")
+
+    stack = [tree.root_node]
+    while stack:
+        node = stack.pop()
+        if node.type == "call_expression" and node.child_by_field_name("function").text == b"api":
+            yield from targets(node.child_by_field_name("arguments").named_children[0])
+        stack.extend(node.named_children)
+
+
 class Boundaries(unittest.TestCase):
+    def test_console_calls_exclude_labels_and_payloads(self):
+        source = """const label = "only-a-label"; // api("comment")
+                    api(flag ? "start" : "stop", {id:"payload"});"""
+        self.assertEqual(set(console_calls(source)), {"start", "stop"})
+
     def test_checks_are_owned(self):
         directory = MODULES / "agent_test"
         rows = load(directory / "data/checks.yaml")["checks"]
@@ -117,8 +147,8 @@ class Boundaries(unittest.TestCase):
         console = load(DEMANDS.parent / "console.yaml")["console"]
         defaults = load(MODULES / "agent_common/boot/data/profiles.yaml")
         files = {f.stem: load(f) for f in DEMANDS.glob("*.yaml")}
-        js = "\n".join(f.read_text(encoding="utf8") for f in (MODULES / "agent/web/data/console").glob("*.js"))
-        referenced = set(re.findall(r'["\']((?:ticket|projects|auth|nodes)-[a-z-]+)["\']', js))
+        referenced = {name for f in (MODULES / "agent/web/data/console").glob("*.js")
+                      for name in console_calls(f.read_text(encoding="utf8"))}
         self.assertEqual(set(console), referenced, "Trace console operations to the web client")
         self.assertEqual(len(set(console)), len(console))
         suite = MODULES / "agent_test/private/test_ticket_path.py"
@@ -365,7 +395,9 @@ class Decisions(unittest.TestCase):
                 selector = field["name"]
                 choices = schema["properties"][selector].get("enum")
                 self.assertEqual(choices, list(field["variants"]), name)
-                for option, action in zip(schema["anyOf"], choices, strict=True):
+                actions = [action for action, variant in field["variants"].items()
+                           for _ in range(2 if variant.get("together") else 1)]
+                for option, action in zip(schema["anyOf"], actions, strict=True):
                     self.assertEqual(option["properties"][selector]["enum"], [action])
                     for prop in option["properties"].values():
                         self.assertNotIn("description", prop)

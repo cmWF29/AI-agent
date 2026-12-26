@@ -12,6 +12,12 @@ what:
   claim: Inspect a ticket timeline or a recorded request, response, retrieval evidence, return and next input.
   promise: >-
     Resolve the session through its ticket and never rerun a model or tool during playback.
+    Keep the model reply separate from recorded actions. In Conversation expose a
+    collapsed record for that delivery only, in execution order, with operation names
+    and returned statuses. Do not infer completion or failure of the user's goal.
+    Preserve the difference between an empty record and missing historical evidence.
+    Keep round counts and diagnostics inside Activity. Do not announce empty file
+    inventories in replies. List only actual attachments.
     Show reported cached input tokens divided by the sum of prompt tokens in measured
     decisions, with measured and total round counts. Preserve explicit zero and mark
     missing counters as unknown. Do not combine model, vector and summary cache counts.
@@ -42,7 +48,13 @@ what:
     numbers. Keep internal fingerprints out of the navigation and cache counters. Keep
     the full request and response available as recorded, including malformed decisions.
     Show the actual tool names, matching subset, optional Notes and source rounds for
-    visible Memory before unfolding technical details. Preserve message order. Show a
+    visible Memory before unfolding technical details. Label library paths as console
+    metadata outside the exact Note text. Show whether each recorded response schema
+    requires Note responses. Report Checklist requests and observed open or run
+    receipts separately, including failures and missing results. Distinguish a local
+    Note response requirement from an actual provider grammar. Show the saved
+    questions and validated responses separately from the raw output.
+    Preserve message order. Show a
     provider's separate system instructions before conversation blocks. Keep tool
     results associated with the issuing call even in a user-role envelope. Read typed
     response blocks and their streamed deltas in order. Show the observed effect and

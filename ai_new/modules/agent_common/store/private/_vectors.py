@@ -203,6 +203,34 @@ class VectorIndex:
         return len(ranked), [(name, -score, json.loads(origin)) for score, name, origin in ranked]
 
 
+def inventory(root, collections, owner):
+    """Read counters without loading extensions, exposing paths or returning another ticket's rows."""
+    from contextlib import closing
+    rows = []
+    for collection in ("tools", "checklists", "memory"):
+        if collection not in collections or (collection == "memory" and not owner):
+            continue
+        for path in sorted((root / collection).glob("*.sqlite3")):
+            if not path.resolve().is_relative_to(root.resolve()) or path.is_symlink():
+                continue
+            try:
+                with closing(sqlite3.connect(path.absolute().as_uri() + "?mode=ro", uri=True)) as db:
+                    db.execute("PRAGMA trusted_schema=OFF")
+                    db.execute("BEGIN")
+                    raw, cursor = db.execute("SELECT identity, cursor FROM state").fetchone()
+                    _, kind, identity, dimensions = json.loads(raw)
+                    if (kind != collection or not identity or identity[0] != (owner or collection)
+                            or VectorIndex(root, kind, identity, dimensions).path != path):
+                        continue
+                    rows.append(dict(collection=collection, dimensions=dimensions, model=identity[2],
+                                     cursor=cursor, vectors=db.execute("SELECT COUNT(*) FROM content").fetchone()[0],
+                                     passages=db.execute("SELECT COUNT(*) FROM passages").fetchone()[0]))
+            except (sqlite3.Error, ValueError, IndexError, TypeError, KeyError):
+                # Identity could not be established. Do not expose an unowned index.
+                continue
+    return rows
+
+
 def remove_memory(root, owner):
     from contextlib import closing
     for path in root.glob("*.sqlite3"):

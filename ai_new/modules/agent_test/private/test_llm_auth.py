@@ -14,6 +14,21 @@ from ai_new.modules.agent import auth
 
 
 class RelayTest(unittest.TestCase):
+    def test_native_endpoint_default_respects_overrides_and_local_profiles(self):
+        import yaml
+        from ai_new.modules.agent_common.config.private import _loader
+
+        config = Path(__file__).resolve().parents[2] / "agent_common/config/data"
+        base = yaml.safe_load((config / "config.default.yaml").read_bytes())
+        remote = dict(base_url=_client.DEEPSEEK + "/")
+        profiles = dict(explicit=dict(remote, schema_first=True), other=dict(base_url="http://localhost"))
+        selected = _loader.resolve(base, {"llm": dict(remote, profiles=profiles)}, {})["llm"]
+        self.assertFalse(selected["schema_first"])
+        self.assertTrue(selected["profiles"]["explicit"]["schema_first"])
+        self.assertNotIn("schema_first", selected["profiles"]["other"])
+        base["llm"]["native_tool_endpoints"] = []
+        self.assertNotIn("schema_first", _loader.resolve(base, {"llm": remote}, {})["llm"])
+
     def selection_fixture(self, route):
         import yaml
         from ai_new.modules.agent_common.config.private import _loader
@@ -69,6 +84,11 @@ class RelayTest(unittest.TestCase):
                     self.assertIs(body["think"], value is not False)
                     self.assertNotIn("tools", body)
                 ordinary = dict(request, local_only=False)
+                summary = dict(request, local_think=False, messages=[
+                    dict(role="system", content="Summarize."), *request["messages"]])
+                summary_body = llm._encode_call(ctx, summary, True)["payload"]
+                self.assertIs(summary_body["think"], False)
+                self.assertEqual(summary_body["messages"], summary["messages"])
                 self.assertIs(llm._encode_call(ctx, ordinary, True)["payload"]["think"], True)
                 self.assertFalse(llm._encode_call(ctx, dict(ordinary, local_think=False), True)["ok"])
                 self.assertEqual(len(requests), 3)

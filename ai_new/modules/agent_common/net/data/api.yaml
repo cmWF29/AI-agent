@@ -1,5 +1,14 @@
 module: net
 routes:
+  net.mcp_call:
+    in:
+      project: str
+      binding: McpBinding
+      description: str
+      schema: map
+      url: str
+      arguments: map
+    out: McpReceipt
   net.request:
     in:
       body: str|bytes?
