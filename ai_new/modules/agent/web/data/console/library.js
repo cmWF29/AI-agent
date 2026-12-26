@@ -11,7 +11,8 @@ window.openLibrary=async function(){
         '</div><div class="lib-status" role="status"></div><div class="lib-content"></div>';
     document.body.append(dialog);
     const get=selector=>dialog.querySelector(selector), content=get(".lib-content"), status=get(".lib-status");
-    let section="methods", data, dirty=false, busy=false, ticket=state.id||undefined;
+    const navigation=dialog.querySelectorAll("[data-tab], [data-reload], [data-close]");
+    let section="methods", data, latestRead, dirty=false, busy=false, ticket=state.id||undefined;
     const list=s=>s.split("\n").map(v=>v.trim()).filter(Boolean);
     const parts=s=>s.split(" / ").map(v=>v.trim()).filter(Boolean);
     const paths=a=>a.map(path=>path.join(" / ")).join("\n");
@@ -28,24 +29,46 @@ window.openLibrary=async function(){
     function discard(){
         return !busy&&(!dirty||confirm("Discard unsaved library changes?"));
     }
+    function lock(value){
+        busy=content.inert=value;
+        for(const el of navigation)el.disabled=value;
+    }
     async function run(fn){
         if(busy)return;
-        busy=true;
-        content.inert=true;
+        lock(true);
         message("Working…");
-        try{await fn();}
+        try{return await fn();}
         catch(error){message(error.message,true);}
-        finally{content.inert=false;busy=false;}
+        finally{lock(false);}
     }
     get("[data-close]").onclick=()=>{if(discard())dialog.close();};
     dialog.oncancel=e=>{if(!discard())e.preventDefault();};
-    dialog.onclose=()=>dialog.remove();
+    const origin=history.state, address=location.href;
+    dialog.allowHistory=()=>{
+        // popstate arrives after traversal. Undo a declined move without replacing its destination.
+        if(location.href===address&&history.state?.position===origin?.position)return false;
+        if(discard())return true;
+        const delta=origin?.position-history.state?.position;
+        if(delta)history.go(delta);
+        else history.pushState(origin,"",address);
+        return false;
+    };
+    function beforeUnload(event){
+        if(!dialog.open||(!dirty&&!busy))return;
+        event.preventDefault();
+        event.returnValue=true;
+    }
+    window.addEventListener("beforeunload",beforeUnload);
+    dialog.onclose=()=>{
+        window.removeEventListener("beforeunload",beforeUnload);
+        dialog.remove();
+    };
     dialog.showModal();
-    get("[data-reload]").onclick=()=>{if(discard())run(()=>load());};
+    get("[data-reload]").onclick=()=>{if(discard())load();};
     for(const el of dialog.querySelectorAll("[data-tab]"))el.onclick=()=>{
         if(!discard())return;
         section=el.dataset.tab;
-        run(()=>load());
+        load();
     };
     function render(){
         if(section==="methods")methods();
@@ -54,31 +77,43 @@ window.openLibrary=async function(){
         if(section==="indexes")indexes();
         if(section==="memory")memory();
     }
-    async function load(){
+    async function load(saved=false){
+        const request=read();
+        latestRead=request;
+        const current=()=>dialog.open&&latestRead===request;
         dirty=false;
+        message("Working…");
         for(const el of dialog.querySelectorAll("[data-tab]"))el.setAttribute("aria-pressed",String(el.dataset.tab===section));
         content.replaceChildren();
         content.classList.toggle("single",section==="indexes");
-        if(section==="memory"&&!ticket)data={records:[],indexes:[]};
-        else data=await api("library-control",read());
-        message();
-        render();
+        try{
+            const result=section==="memory"&&!ticket?{records:[],indexes:[]}:await api("library-control",request);
+            if(!current())return;
+            data=result;
+            message();
+            render();
+            if(saved)message("Saved. The library now shows the current revision.");
+        }catch(error){
+            if(!current())return;
+            if(section==="memory"&&ticket){
+                ticket=undefined;
+                data={records:[],indexes:[]};
+                memory();
+            }
+            message((saved?"Saved. Reload failed. ":"")+error.message,true);
+        }
     }
     async function save(change,risk){
         if(!confirm(risk))return;
-        await run(async()=>{
+        const refresh=await run(async()=>{
             const result=await api("library-control",{...read(),change:{...change,confirm:true,revision:data.revision}});
             if(change.action==="sync"){
                 data=result;
                 indexes();
                 message("Index sync complete.");
-            }else{
-                dirty=false;
-                try{await load();}
-                catch(e){throw Error("Saved. Reload failed. "+e.message);}
-                message("Saved. The library now shows the current revision.");
-            }
+            }else return true;
         });
+        if(refresh)await load(true);
     }
     function browser(rows,draw,actions="",empty="No items."){
         content.innerHTML='<div class="lib-browse">'+actions+'<input type="search" placeholder="Find in '+esc(sections[section])+
@@ -335,11 +370,8 @@ window.openLibrary=async function(){
         },selector,ticket?"No completed Memory records.":"Select a ticket in this project to view its Memory.");
         get('[name="bound"]').onchange=()=>{
             ticket=val("bound")||undefined;
-            run(async()=>{
-                try{await load();}
-                catch(e){ticket=undefined;await load();throw e;}
-            });
+            load();
         };
     }
-    await run(()=>load());
+    await load();
 };

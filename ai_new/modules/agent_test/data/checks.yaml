@@ -865,6 +865,7 @@ checks:
   demands:
   - auth-status
   - settings-control
+  - library-control
   - ticket-create
   - ticket-message
   - ticket-schedule
@@ -884,7 +885,9 @@ checks:
     full keyboard cycles inside the inspector, fractional limits, pause allowances in each view
     and restoration of file views on both screen sizes. Check explicit follow-up model
     selection, independent drafts, revision conflicts, cancellation and one-time delivery
-    with local timestamps in the assembled console.
+    with local timestamps in the assembled console. Verify Library navigation and close
+    during reads, late successes and failures, draft confirmation and disabled navigation
+    during saves. Check history cancellation and retry in both directions and the unload warning.
   on_failure: >-
     Compare each recorded request and response with the draft, route and visible state in the
     assembled console. Rerun py -3.13 -B test_start.py --only web-panel --browser.

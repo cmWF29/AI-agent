@@ -54,7 +54,9 @@ function routeURL(replaceEntry=false){
     const next=routeHash();
     if(next===location.hash)return;
     const replace=replaceEntry||!location.hash||state.number&&history.state?.inspect;
-    const data={inspect:!!state.number,parent:replace?history.state?.parent:location.hash};
+    const position=history.state?.position??0;
+    const data={inspect:!!state.number,parent:replace?history.state?.parent:location.hash,
+        position:replace?position:position+1};
     history[replace?"replaceState":"pushState"](data,"",location.pathname+next);
 }
 function backToTicket(){
@@ -127,7 +129,7 @@ async function locate(initialCatalog){
     }finally{
         if(route===pendingRoute){
             pendingRoute=null;
-            history.replaceState({...history.state,inspect:!!state.number},"",location.pathname+routeHash());
+            history.replaceState({position:0,...history.state,inspect:!!state.number},"",location.pathname+routeHash());
         }
     }
 }
@@ -584,6 +586,8 @@ function setupWorkspace(){
         }
     },hiveSettings.model_refresh_ms);
     window.onpopstate=handle(async()=>{
+        const catalog=$("catalog");
+        if(catalog?.open&&!catalog.allowHistory())return;
         state.preview=null;
         for(const dialog of document.querySelectorAll("dialog[open]"))dialog.close();
         await locate();

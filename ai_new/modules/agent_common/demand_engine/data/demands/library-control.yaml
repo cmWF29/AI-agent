@@ -13,8 +13,14 @@ what:
   claim: Offer explicit owner edits to the same catalogs used by ticket execution.
   promise: >-
     Read the current data root. Inspect without inference. Bind each edit to a confirmed
-    revision, reject stale submissions and preserve unrelated fields. Install one reviewed
-    Checklist at a time from structured data. Preserve the language of user-authored
+    revision, reject stale submissions and preserve unrelated fields. Allow tab changes,
+    reload and close during reads. Only the latest read of the open dialog may update
+    the view or report an error. Confirm before discarding edits and disable navigation
+    during saves, imports and previews. Apply the same protections to browser history.
+    Keep the current address, content and history entries when navigation is declined.
+    Follow the selected destination when accepted. Request the browser's unload warning
+    while edits or operations are pending. Install one reviewed Checklist at a time
+    from structured data. Preserve the language of user-authored
     methods and tool labels in storage, loading and retrieval. Validate the same
     references and revisions in every language. Adapt raw SKILL.md only on explicit
     request through the same local preview as checklist.adapt. Return the proposed
