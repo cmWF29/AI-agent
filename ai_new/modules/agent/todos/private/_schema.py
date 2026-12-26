@@ -207,11 +207,22 @@ def _call_form(fn):
                    arguments=parameters)
 
 
-def note_response_schema(indices):
-    return _record(**{str(index): dict(type="string", minLength=1) for index in indices})
+def note_response_schema(indices, note_questions=None):
+    fields = {str(index): dict(type="string", minLength=1) for index in indices}
+    result = _record(**fields)
+    if note_questions is not None:
+        if not isinstance(note_questions, dict) or note_questions.keys() != fields.keys():
+            raise ValueError("Note response contract differs from visible question keys.")
+        for key, field in fields.items():
+            question = note_questions[key]
+            if not isinstance(question, str) or not question.strip():
+                raise ValueError("Note response contract requires a visible question for each field.")
+            field["description"] = question
+        result["x-hive-public-descriptions"] = True
+    return result
 
 
-def correction(tools, note_indices=()):
+def correction(tools, note_indices=(), *, note_questions=None):
     canonical = []
     choices = []
     for tool in tools:
@@ -221,7 +232,7 @@ def correction(tools, note_indices=()):
         choices.append(_call_form(fn))
     calls = dict(type="array", minItems=1,
                  items=dict(anyOf=choices) if len(choices) > 1 else choices[0])
-    prefix = dict(note_responses=note_response_schema(note_indices)) if note_indices else {}
+    prefix = dict(note_responses=note_response_schema(note_indices, note_questions)) if note_indices else {}
     schema = dict(anyOf=[_record(**prefix, calls=calls),
                          _record(**prefix, reply=dict(type="string", minLength=1))])
     schema["x-hive-tools"] = canonical

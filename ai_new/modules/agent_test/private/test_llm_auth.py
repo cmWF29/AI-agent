@@ -467,6 +467,58 @@ class LlmTest(unittest.TestCase):
             self.assertEqual(pc["messages"][1:], api["messages"])
             self.assertEqual(pc["format"], _client.ollama_grammar(fmt["json_schema"]["schema"]))
 
+    def test_public_note_questions_reach_the_submitted_provider_request(self):
+        from ai_new.modules.agent.todos.private import _context, _format, _schema
+        from ai_new.modules.agent_test.private._prompt_fixture import bind_case
+        bind_case(self)
+        ctx = self.ctx()
+        ctx.cfg["llm"].update(profiles={
+            "pc": dict(base_url="http://localhost:11435/v1", model="local"),
+            "remote": dict(base_url=_client.DEEPSEEK, model="remote", api_key="unused")})
+        matches = [dict(id="first", index=2, revision="one", method="pinned", overview='An "exact" value.'),
+                   dict(id="other", index=5, revision="two", method="window", overview="Another situation.")]
+        questions = _context.note_questions(matches)
+        tools = _schema.signatures([dict(name="probe", params=[
+            dict(name="query", required=True, desc="Internal parameter annotation")])])
+        fmt = _schema.correction(tools, [2, 5], note_questions=questions)
+        prompt = _context.compact_notes(matches, note_responses=True)
+        messages = [dict(role="system", content=prompt), dict(role="user", content="Inspect.")]
+        responses = {"2": "Unused.", "5": "Uncertain."}
+        output = json.dumps(dict(note_responses=responses, reply="Done."))
+        sent = []
+
+        def capture(request):
+            sent.append(json.loads(request["body"]))
+            if request["url"].endswith("/api/chat"):
+                return dict(ok=True, items=[dict(message=dict(content=output), done=True, done_reason="stop")])
+            return dict(ok=True, items=[
+                dict(type="message_start", message=dict(usage=dict(input_tokens=200))),
+                dict(type="content_block_start", index=0, content_block=dict(type="text", text="")),
+                dict(type="content_block_delta", index=0, delta=dict(type="text_delta", text=output)),
+                dict(type="content_block_stop", index=0),
+                dict(type="message_delta", delta=dict(stop_reason="end_turn"), usage=dict(output_tokens=32)),
+                dict(type="message_stop")])
+
+        ctx.routes["net"] = capture
+        for profile in ("pc", "remote"):
+            result = asyncio.run(llm._route_chat(ctx, dict(llm_profile=profile, response_format=fmt,
+                                                          messages=messages)))
+            turn = dict(decision_mode="json_schema", note_response_indices=[2, 5], note_questions=questions)
+            self.assertEqual(_format.decision(result, tools, turn), ([], "Done."))
+            self.assertEqual(turn["note_responses"], responses)
+        pc, remote = sent
+        self.assertEqual(pc["messages"][0]["content"], prompt)
+        self.assertEqual(remote["system"], prompt)
+        self.assertFalse({"format", "tools", "response_format"}.intersection(remote))
+        self.assertNotIn("tools", pc)
+        self.assertNotIn("x-hive-", str(pc["format"]))
+        self.assertNotIn("Internal parameter annotation", str(pc["format"]))
+        for branch in pc["format"]["anyOf"]:
+            fields = branch["properties"]["note_responses"]["properties"]
+            self.assertEqual({k: v["description"] for k, v in fields.items()}, questions)
+            for field in fields.values():
+                self.assertIn(field["description"], prompt)
+
     def test_ollama_never_erases_native_calls(self):
         call = dict(function=dict(name="tool.exec", arguments=dict(argv=["echo"])))
         first = dict(message=dict(content="", tool_calls=[call]), done=False)

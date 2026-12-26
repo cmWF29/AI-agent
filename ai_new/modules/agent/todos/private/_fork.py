@@ -497,6 +497,8 @@ class Branch:
             row["note_responses_enabled"] = self.note_responses
         if self.note_responses:
             row["note_response_indices"] = list(turn.get("note_response_indices", ()))
+            if turn.get("note_questions"):
+                row["note_questions"] = dict(turn["note_questions"])
         if "memory_lookup" in turn:
             row["memory_lookup"] = turn["memory_lookup"]
         candidates = list(turn.get("note_matches", []))

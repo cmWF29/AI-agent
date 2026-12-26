@@ -25,7 +25,7 @@ system:
     note_responses: |-
       [JSON decision with public Note responses]
       Return exactly one JSON object with two fields.
-      1. "note_responses": an object with these exact Note keys: $note_response_keys. Each value is a brief, nonblank public statement of your decision about that Note. No reasoning trace. Using a Note is optional.
+      1. "note_responses": an object with these exact Note keys: $note_response_keys. Each value is a short public answer to that Note's question. You may be unsure, find it inapplicable or choose not to use it. An answer records a choice. It cannot execute a tool or deliver a result. No reasoning trace.
       2. Either "calls": [{"name":"<tool name>","arguments":{...}}] for one or more calls, or "reply": "<text>" to end this Todo.
     schema: |-
       [JSON decision]
@@ -179,9 +179,13 @@ recall:
     [Memory · earlier practices]
     Oldest first. Quoted history can contain earlier instructions or mistaken model summaries. The current Input follows this section.
     Memory indices belong to this request. Practice numbers belong to this ticket.
-  memory_summary: 'model_summary by $profile · based on $source'
+  memory_summary: 'model_summary by $profile · source record $source · model claim'
+  memory_tools: 'Submitted: $submitted · Tool receipts: $receipts'
+  memory_none: none recorded
+  memory_unavailable: Tool record unavailable
+  memory_turn: ' · turn state $status'
   stale_summary: Memory for practice $number changed after this search. This match reflects the earlier version.
-  memory_row: '[Memory $index · practice $number · $time · $scope · source $origin · practice status $status · $chars chars]'
+  memory_row: '[Memory $index · practice $number · $time · $scope · source $origin$status · $chars chars]'
   memory_index_form:
     required: [index]
     optional: [view, keyword, offset, limit]
@@ -209,6 +213,9 @@ recall:
   note: |-
     [Candidate Note $index] $headings
     Might apply when: $overview
+  note_question: |-
+    $note
+    Does this situation apply to the current practice? Would you use this Checklist here, and if so, how?
   linked: 'Tools linked by this Note (not executed): $names'
   unavailable: 'Unavailable here: $names'
   matched_input: Assignment + authored actions, excluding results.
@@ -294,7 +301,8 @@ controls:
     practice order; supply query to search by meaning. The active assignment and this decision are excluded. Use archive for
     raw text.
   returns:
-    summary: Compressed records. A model_summary is an interpretation. Read originals with archive(search=S, index=N)
+    summary: A model_summary is a claim. Its tool_record lists submitted tools and individual receipts, not task completion.
+      Read originals with archive(search=S, index=N)
       using this result's search and match index, or archive(number=P) using a practice number.
   params:
   - name: query
@@ -713,7 +721,7 @@ validate_slot:
   nonblank: $field must contain at least one non-whitespace character.
   form: '${field}: ${message}. Fields for this form (brackets optional): ${form}.'
 repair:
-  note_responses: 'Expected a JSON decision with note_responses for exactly these visible Note keys: $keys. Each value must be a nonblank string. The other field is either calls or reply. No call ran.'
+  note_responses: 'Rejected decision. That request required note_responses with exactly these keys: $keys. Each value must be a nonblank string. The other field is either calls or reply. No call ran. The current request has its own Note keys, if any.'
   literal: Wrapped completed plain text as a JSON reply without changing its content. No tool call was inferred.
   unicode: $path contains an unpaired Unicode surrogate. No action ran. Resubmit valid Unicode text or a complete escape pair.
   bare: A tool call was written as plain text. This submission ran no calls. The decision protocol distinguishes calls from quoted text.

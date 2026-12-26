@@ -344,6 +344,13 @@ def browser_acceptance():
                 case.assertTrue(shown[0])
                 case.assertEqual(shown[0], shown[1])
                 case.assertEqual(trace["branches"][1]["rows"][0]["note_response_indices"], [i for i, _ in shown[1]])
+                case.assertNotIn("note_questions", trace["branches"][0]["rows"][0])
+                expect(pair.first.locator(".noteQuestion")).to_have_count(0)
+                experiment = trace["branches"][1]["rows"][0]
+                questions = [experiment["note_questions"][str(i)] for i in experiment["note_response_indices"]]
+                case.assertEqual(pair.last.locator(".noteQuestion").all_text_contents(), questions)
+                for question in questions:
+                    case.assertIn(question, experiment["request"]["messages"][0]["content"])
                 rendered = page.evaluate("""() => {
                     const action = {name:"example", arguments:{mode:"read"}};
                     const row = {number:1, request:{}, calls:[], receipts:[], note_responses_enabled:true,
@@ -353,13 +360,19 @@ def browser_acceptance():
                     const executed = forkTrace({...row,note_responses:{2:"Applicable"},
                         receipts:[{invocation:"1/0",name:"example",arguments:action.arguments,
                                    header:"Read failed",text:"Unavailable",ok:false}]},true);
-                    return [rejected,executed];
+                    const source = forkTrace({...row,note_questions:{2:"Exact <literal> question?"}},true);
+                    return [rejected,executed,source];
                 }""")
                 case.assertNotIn("Hidden candidate", rendered[0])
                 case.assertIn("No validated response recorded", rendered[0])
                 case.assertIn("Missing response", rendered[0])
                 case.assertIn("0 receipts", rendered[0])
                 case.assertIn("Note 2", rendered[1])
+                case.assertNotIn("noteQuestion", rendered[1])
+                case.assertIn("Exact &lt;literal&gt; question?", rendered[2])
+                case.assertNotIn("<literal>", rendered[2])
+                case.assertNotIn("Visible candidate", rendered[2])
+                case.assertIn("No validated response recorded", rendered[2])
                 case.assertIn("Applicable", rendered[1])
                 case.assertIn("1 receipt", rendered[1])
                 case.assertIn("Read failed", rendered[1])

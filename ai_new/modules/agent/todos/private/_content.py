@@ -195,6 +195,34 @@ def submitted_decisions(turn):
         yield text, message.get("tool_calls") or ()
 
 
+def receipt_states(turn):
+    observations = turn.get("observations") or {}
+    if not isinstance(observations, dict):
+        return
+    for key, receipt in observations.items():
+        if isinstance(receipt, dict):
+            name = receipt.get("operation") or receipt.get("name") or "tool"
+            ok = receipt.get("ok")
+            status = "ok" if ok is True else "failed" if ok is False else "unknown"
+            yield f"{name} {receipt.get('invocation') or key} {status}"
+
+
+def tool_record(turn):
+    """Project only the originating turn. Never derive a receipt from a submitted call."""
+    if not any(key in turn for key in ("observations", "tool_calls", "messages")):
+        return contract.text("recall", "memory_unavailable")
+    calls = turn.get("tool_calls") or [item for _, items in submitted_decisions(turn) for item in items]
+    names = []
+    for call in calls:
+        if isinstance(call, dict):
+            function = call.get("function") or call
+            if isinstance(function, dict) and function.get("name"):
+                names.append(str(function["name"]))
+    empty = contract.text("recall", "memory_none")
+    return contract.text("recall", "memory_tools", submitted=", ".join(names) or empty,
+                         receipts=", ".join(receipt_states(turn)) or empty)
+
+
 def digests(turn, parts, limit):
     """One compressed record per practice: authored input, model decision and receipt status."""
     result = dict(input="", output="", source={}, calls_only=False, summarized=False)
@@ -235,12 +263,7 @@ def digests(turn, parts, limit):
         pieces = [piece for piece in pieces if piece]
         result["calls_only"] = bool(pieces) and not helped
         if pieces:
-            receipts = []
-            for receipt in (turn.get("observations") or {}).values():
-                if isinstance(receipt, dict):
-                    name = receipt.get("operation") or receipt.get("name") or "tool"
-                    receipts.append(f"{name} {receipt.get('invocation', '')} "
-                                    f"{'ok' if receipt.get('ok') else 'failed'}")
+            receipts = list(receipt_states(turn))
             ledger = clip("Receipts: " + ", ".join(receipts), limit) if receipts else ""
             room = limit - len(ledger) - 1 if ledger else limit
             decision = clip("Decision: " + " / ".join(pieces), room) if room > 0 else ""

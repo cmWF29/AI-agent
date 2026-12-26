@@ -129,15 +129,12 @@ def digests_from(ctx, uid, turn, parts, *, summaries=None):
                 summary_profile=item["profile"], summarized_at=item["generated_at"])
 
 
-def digest(ctx, sid, turn, uid=None):
-    records = digests(ctx, sid, turn, uid)
-    return dict(input=records["input"], output=records["output"])
-
-
 def recalled_passage(ctx, trace, row, record=None):
     if "text" in row:
         fields = (*MEMORY_SOURCE, "observed_at")
         source = {k: row[k] for k in fields if k in row}
+        if source.get("origin") == "model_summary":
+            source["tool_record"] = row.get("tool_record") or contract.text("recall", "memory_unavailable")
         return dict(text=row["text"], **(source if "origin" in source else passage_source({}, row)))
     number = str(row["number"])
     if record is None:
@@ -158,7 +155,10 @@ def recalled_passage(ctx, trace, row, record=None):
     else:
         body = record["parts"][row["view"]][row["part"]]
     start = row.get("offset", 0)
-    return dict(text=body[start:start + row["limit"]], **passage_source(turn, row))
+    source = passage_source(turn, row)
+    if source["origin"] == "model_summary":
+        source["tool_record"] = content.tool_record(turn)
+    return dict(text=body[start:start + row["limit"]], **source)
 
 
 def candidate(ctx, row, trace, *, record=None):
@@ -169,6 +169,8 @@ def candidate(ctx, row, trace, *, record=None):
     if "part" in row:
         hit.update(recalled_passage(ctx, trace, row, record))
         hit.setdefault("observed_at", None)
+        if hit["origin"] == "model_summary":
+            hit.pop("status", None)
     else:
         hit["notice"] = "Historical archive ranking. Use archive with the recorded number and view."
     return hit
@@ -665,18 +667,27 @@ def visible_notes(turn):
     return [m for m in matches if (m.get("index"), m["id"], m["revision"]) in visible]
 
 
-def compact_notes(matches):
+def _note_blocks(matches, note_responses):
     number_notes(matches)
     methods = {}
     for match in matches:
         key = match["id"], match["revision"]
         methods.setdefault(key, []).append(match)
-    lines = [contract.text("recall", "notes")] if methods else []
     for group in methods.values():
+        first = group[0]
         headings = " ".join(note_heading(m) for m in group)
-        lines.append(contract.text("recall", "note", headings=headings, index=group[0]["index"],
-                                   overview=checklists.situation(group[0]["overview"])) + linked_text(group[0]))
-    return "\n".join(lines)
+        note = contract.text("recall", "note", headings=headings, index=first["index"],
+                             overview=checklists.situation(first["overview"]))
+        yield first, contract.text("recall", "note_question", note=note) if note_responses else note
+
+
+def note_questions(matches):
+    return {str(match["index"]): text for match, text in _note_blocks(matches, True)}
+
+
+def compact_notes(matches, *, note_responses=False):
+    blocks = [text + linked_text(match) for match, text in _note_blocks(matches, note_responses)]
+    return "\n".join([contract.text("recall", "notes"), *blocks]) if blocks else ""
 
 
 def has_returns(focus):
@@ -731,17 +742,7 @@ def memory_quotes(focus, turn, messages, mapped):
     if matches:
         lines = [contract.text("recall", "memory_title")]
         for index, hit in enumerate(ordered_quotes(matches), 1):
-            source = hit["origin"]
-            if source == "model_summary":
-                source = contract.text("recall", "memory_summary", profile=hit["summary_profile"],
-                                       source=hit["source_origin"])
-            time = hit.get("observed_at") or contract.text("recall", "memory_time_unknown")
-            if hit.get("observed_at") and "elapsed_seconds" in hit:
-                time = contract.text("recall", "memory_elapsed", at=time, seconds=hit["elapsed_seconds"])
-            lines.append(contract.text("recall", "memory_row", index=index, number=hit["number"],
-                                       scope=hit.get("scope", contract.text("recall", "memory_unknown")),
-                                       origin=source, chars=hit.get("chars", len(hit["text"])),
-                                       status=hit["status"], time=time))
+            lines.append(_inputs.memory_header(index, hit))
             body = hit["text"]
             quote = contract.template("recall", "memory_line")
             lines.extend(quote.substitute(line=line) for line in body.splitlines() or [""])
@@ -755,7 +756,7 @@ def memory_quotes(focus, turn, messages, mapped):
     mapped.insert(0, dict(kind="memory_quote", length=len(prefix)))
 
 
-async def fit(ctx, session, focus, turn, system, tools, note=None, *, render=None):
+async def fit(ctx, session, focus, turn, system, tools, note=None, *, render=None, note_responses=False):
     capacity = session.get("capacity_tokens")
     previous = None
     archive_note = ""
@@ -773,7 +774,7 @@ async def fit(ctx, session, focus, turn, system, tools, note=None, *, render=Non
     outside = contract.text("recall", "outside")
     pinned = [m for m in turn.get("note_matches", []) if m.get("method") == "pinned"]
     if pinned:
-        outside = compact_notes(pinned) + "\n" + outside
+        outside = compact_notes(pinned, note_responses=note_responses) + "\n" + outside
     while True:
         overflow = turn.get("window_note", {})
         visible = list(pinned if deferred else turn.get("note_matches", []))
@@ -789,7 +790,7 @@ async def fit(ctx, session, focus, turn, system, tools, note=None, *, render=Non
             schemas = [] if correction else _schema.native_signatures(tools)
             tool_cost = estimate(_json(ctx, schemas))
         hint = "\n" + focus["resume"] if has_returns(focus) else ""
-        appendix = compact_notes([overflow]) if show_window else ""
+        appendix = compact_notes([overflow], note_responses=note_responses) if show_window else ""
         combined = "\n".join(n for n in (note, archive_note, appendix) if n)
         scores = recall_scores(focus, visible)
         background = _inputs.system(focus, system, combined, scores, hint)

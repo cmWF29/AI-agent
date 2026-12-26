@@ -353,7 +353,7 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
         controls["next_page"] = page
         top.append(page)
     if matches:
-        note = window.compact_notes(matches)
+        note = window.compact_notes(matches, note_responses=note_responses)
     focus["receipt_notice"] = frames.receipt_notice(current, turn)
     original = {spec["name"]: spec for spec in top}
     facts, values = {}, {}
@@ -440,8 +440,12 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
         note_indices = [choice["index"] for choice in bindings] if note_responses else []
         if note_responses:
             turn["note_response_indices"] = note_indices
+            turn["note_questions"] = window.note_questions(visible)
         if retry or schema_first or note_indices:
-            focus["response_format"] = _schema.correction(_schema.signatures(top), note_indices)
+            signatures = _schema.signatures(top)
+            focus["response_format"] = (
+                _schema.correction(signatures, note_indices, note_questions=turn["note_questions"])
+                if note_indices else _schema.correction(signatures))
             turn["decision_mode"] = "json_schema"
             if not retry:
                 focus["schema_replay"] = True
@@ -480,7 +484,8 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
             turn["retry_after_repetition"] = diagnostic["repeated_suffix"]
         elif diagnostic.get("truncated") or contract.text("diagnostics", "length") in diagnostic.get("text", ""):
             focus["retry_output"] = diagnostic.get("output_tokens", 0)
-    messages = await window.fit(ctx, session, focus, turn, "", top, note, render=render)
+    messages = await window.fit(ctx, session, focus, turn, "", top, note, render=render,
+                                note_responses=note_responses)
     if any(m.get("source") == "reflection" for m in matches or ()):
         frame["reflection_practice"] = number
     origin = {item["name"]: ("System" if item["name"] in direct else

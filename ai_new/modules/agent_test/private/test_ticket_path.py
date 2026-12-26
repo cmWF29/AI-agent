@@ -142,6 +142,7 @@ class DisclosurePathTest(TicketFixture):
         self.assertNotIn("note_responses_enabled", plain)
         control = self.invoke("ticket-fork", **start, rebuild=True, note_responses=False)
         self.assertFalse(control["note_responses_enabled"])
+        self.assertNotIn("note_questions", control)
         self.assertNotIn("note_responses", str(control["request"]["format"]))
         self.assertEqual(control["output"], "control")
         action = dict(name="checklist", arguments=dict(action="open", index=1))
@@ -151,6 +152,10 @@ class DisclosurePathTest(TicketFixture):
         rejected = self.invoke("ticket-fork", **start, rebuild=True, note_responses=True)
         self.assertTrue(rejected["note_responses_enabled"])
         self.assertEqual(rejected["note_response_indices"], [1])
+        self.assertEqual(list(rejected["note_questions"]), ["1"])
+        question = rejected["note_questions"]["1"]
+        self.assertIn(question, rejected["request"]["messages"][0]["content"])
+        self.assertIn(rejected["notes"][0]["overview"], question)
         self.assertIn("note_responses", str(rejected["request"]["format"]))
         self.assertEqual(rejected["notes"], control["notes"])
         self.assertEqual([n["index"] for n in rejected["notes"] if n["shown"]], [1])
@@ -164,6 +169,7 @@ class DisclosurePathTest(TicketFixture):
         accepted = self.invoke("ticket-fork", **start, cursor=rejected["cursor"])
         self.assertTrue(accepted["note_responses_enabled"])
         self.assertEqual(accepted["note_responses"], responses)
+        self.assertIn(accepted["note_questions"]["1"], accepted["request"]["messages"][0]["content"])
         self.assertEqual([r["name"] for r in accepted["receipts"]], ["checklist"])
         self.assertTrue(accepted["receipts"][0]["ok"])
         def continuations():
@@ -183,9 +189,11 @@ class DisclosurePathTest(TicketFixture):
             self.assertEqual(returned["depth"], depth)
             shown = sorted({n["index"] for n in returned.get("notes", []) if n["shown"]})
             self.assertEqual(returned["note_response_indices"], shown)
+            self.assertEqual(set(returned.get("note_questions", {})), {str(i) for i in shown})
             self.assertEqual(set(returned.get("note_responses", {})), {str(i) for i in shown})
             if depth:
                 self.assertFalse(shown)
+                self.assertNotIn("note_questions", returned)
                 self.assertNotIn("note_responses", str(returned["request"]["format"]))
         self.assertEqual(returned["state"], "returned")
         self.assertEqual(returned["output"], "complete")

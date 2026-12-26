@@ -200,10 +200,14 @@ function decisionNotes(row){
     const title=row.note_responses_enabled?"Note responses · "+required.length+" required":"Control · standard response format";
     const rows=indices.map(index=>{
         const match=shown.find(m=>m.index===index),response=responses[index];
+        const question=row.note_responses_enabled&&row.note_questions?.[index];
+        const prompt=typeof question==="string"&&question.trim()?
+            '<p class="noteQuestion" dir="auto">'+esc(question)+'</p>':
+            '<strong>Note '+esc(String(index))+'</strong> '+esc(match?.overview||"Description unavailable");
         const value=typeof response==="string"&&response.trim()?
             '<p dir="auto"><b>Response</b> '+esc(response)+'</p>':
             row.note_responses_enabled?'<p class="absent">No validated response recorded</p>':"";
-        return '<div><strong>Note '+esc(String(index))+'</strong> '+esc(match?.overview||"Description unavailable")+value+'</div>';
+        return '<div>'+prompt+value+'</div>';
     });
     return '<div class="decisionNotes"><b>'+title+'</b>'+(rows.join("")||
         '<p>No visible Notes recorded.</p>')+'</div>';

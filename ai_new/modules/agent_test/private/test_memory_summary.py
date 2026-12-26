@@ -7,7 +7,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from ai_new.modules.agent_test.private._prompt_fixture import bind_case
-from ai_new.modules.agent.todos.private import _context, _contract, _journal, _recall, _summary
+from ai_new.modules.agent.todos.private import _content, _context, _contract, _inputs, _journal, _recall, _summary
 
 
 class Rec(dict):
@@ -327,6 +327,91 @@ class MemorySummaryTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("model_summary by pc", messages[1]["content"])
         self.assertIn("K-1", messages[1]["content"])
         self.assertIn("K-9", messages[1]["content"])
+        self.assertNotIn("tool_record", hits[0])
+        self.assertEqual(hits[1]["tool_record"], "Submitted: exec · Tool receipts: exec 1/0 ok")
+        self.assertNotIn("status", hits[1])
+        self.assertIn(hits[1]["tool_record"], messages[1]["content"])
+        self.assertNotIn(hits[1]["tool_record"], second["text"])
+
+    async def test_continuation_summary_labels_the_record_not_the_origin_of_the_assignment(self):
+        for kind in ("resume", "retry"):
+            current = turn(2, text="Original user request")
+            current.update(input_kind=kind, previous_in_frame=1, observations={
+                "2/0": dict(operation="exec", invocation="2/0", ok=True)})
+            raw = parts(current)["input"]["messages.0.user"]
+            current["input_map"] = dict(message_parts={"messages.0.user": [dict(kind="input", length=len(raw))]})
+            rec = dict(id=kind, practices=[current])
+            with self.subTest(kind=kind), _journal.private_archive({}, vectors={}):
+                trace = {}
+                await _recall.browse_memory(self.ctx, rec, {}, "exchange", trace)
+                row, = trace["ranking"]
+                self.assertEqual(row["source_origin"], "model_output")
+                self.assertIn("Original user request", self.api.requests[-1]["messages"][1]["content"])
+                match = _context.candidate(self.ctx, row, trace)
+                messages = [{}, {"content": "Next input"}]
+                _context.memory_quotes(dict(memories=[match]), {}, messages, [])
+                text = messages[1]["content"]
+                self.assertIn("source record model_output · model claim", text)
+                self.assertNotIn("input from model_output", text)
+                self.assertIn("Tool receipts: exec 2/0 ok", text)
+
+    async def test_fork_summary_pairs_only_the_originating_calls_and_receipts_with_its_claim(self):
+        submitted = [dict(function=dict(name=name, arguments={})) for name in ("context", "exec", "publish")]
+        self.turn.update(decision_mode="json_schema", tool_calls=submitted,
+                         observations={"1/0": dict(operation="context.status", invocation="1/0", ok=True),
+                                       "1/1": dict(name="exec", invocation="1/1", ok=False, text="RAW-BODY")})
+        self.turn["messages"][-1].update(content='{"note_responses":{"1":"NOTE-REPLY"},"calls":[]}', tool_calls=[])
+        rec = dict(id="private", project="P", ticket="T", practices=[self.turn])
+        trace = dict(collection="practices")
+        current = dict(practice_id=2, previous_in_frame=1)
+        query = "practice/1/output/digest/0"
+        with _journal.private_archive({}, vectors={}):
+            await _recall.search_memory(self.ctx, rec, dict(query=query), "output", trace)
+            row, = trace["ranking"]
+            manual = _context.candidate(self.ctx, row, trace)
+            self.assertEqual(manual["tool_record"], "Submitted: context, exec, publish · "
+                             "Tool receipts: context.status 1/0 ok, exec 1/1 failed")
+            self.assertNotIn("publish 1/2", manual["tool_record"])
+            self.assertNotIn("RAW-BODY", str(manual))
+            material = self.api.requests[0]["messages"][1]["content"]
+            self.assertNotIn("NOTE-REPLY", material)
+            self.assertNotIn("RAW-BODY", material)
+            self.assertIn("context.status 1/0 ok, exec 1/1 failed", material)
+            recorded = _recall.read_archive(self.ctx, rec, dict(number=1, part="digest", view="output"))
+            self.assertEqual(recorded["tool_record"], manual["tool_record"])
+            self.assertEqual(recorded["text"], manual["text"])
+            async def scores(ctx, query_text, documents, scope, trace):
+                self.assertEqual(documents[query]["text"], manual["text"])
+                self.assertNotIn("Tool receipts", documents[query]["text"])
+                return {query: 1.0}
+            with patch.object(_recall, "settings", return_value=True), patch.object(_recall, "score_documents", scores):
+                hits = await _recall.active_memory(self.ctx, rec, current, "assignment", set())
+            self.assertEqual(len(hits), 1, current)
+            messages = [dict(role="system"), dict(role="user", content="Current input")]
+            mapped = []
+            _context.memory_quotes(dict(memories=hits), current, messages, mapped)
+            text = messages[1]["content"]
+            self.assertEqual(text.count(manual["tool_record"]), 1)
+            self.assertNotIn("done", text)
+            self.assertIn("> Outcome:", text)
+            self.assertEqual(text[mapped[0]["length"]:], "Current input")
+            self.assertEqual(len(self.api.requests), 1)
+            shown = [dict(index=1, **{k: v for k, v in hits[0].items() if k != "text"})]
+            _inputs.check_memory_records(shown, messages, dict(parts=mapped))
+            messages[1]["content"] = text.replace("exec 1/1 failed", "exec 1/1 ok")
+            with self.assertRaisesRegex(ValueError, "tool record"):
+                _inputs.check_memory_records(shown, messages, dict(parts=mapped))
+
+    async def test_missing_receipt_unknown_status_and_legacy_snapshot_are_distinct(self):
+        self.turn["observations"].clear()
+        record = _content.tool_record
+        self.assertEqual(record(self.turn), "Submitted: exec · Tool receipts: none recorded")
+        self.assertEqual(record(plain_turn(1)), "Submitted: none recorded · Tool receipts: none recorded")
+        self.turn["observations"]["1/0"] = dict(operation="exec", invocation="1/0")
+        self.assertIn("exec 1/0 unknown", record(self.turn))
+        legacy = dict(number=1, origin="model_summary", part="digest", view="output", text="old claim")
+        hit = _context.candidate(self.ctx, legacy, dict(collection="practices"))
+        self.assertEqual(hit["tool_record"], "Tool record unavailable")
 
     async def test_failed_and_invalid_are_retryable_and_valid_negative_is_cached(self):
         self.api.reply = "no durable field"

@@ -61,19 +61,21 @@ class TodoFormatTest(unittest.TestCase):
 
     def test_public_note_responses_are_bound_to_visible_indices_without_mandatory_use(self):
         from ai_new.modules.agent.todos.private import _compare, _content
-        form = _schema.correction(self.response, [2, 5])
+        questions = {"2": "First situation. Apply here?", "5": "Second situation. Apply here?"}
+        form = _schema.correction(self.response, [2, 5], note_questions=questions)
         schema = form["json_schema"]["schema"]
         for branch in schema["anyOf"]:
             self.assertEqual(branch["required"][0], "note_responses")
             field = branch["properties"]["note_responses"]
             self.assertEqual(field["required"], ["2", "5"])
             self.assertFalse(field["additionalProperties"])
+            self.assertEqual({k: v["description"] for k, v in field["properties"].items()}, questions)
         responses = {"2": "Unused", "5": "Undecided"}
         call = dict(name="memory", arguments=dict(query="a"))
         for obj, expected in [(dict(calls=[call]), ([call], None)), (dict(reply="plain"), ([], "plain"))]:
             text = json.dumps(dict(note_responses=responses, **obj))
             result = dict(finish="stop", content=text)
-            turn = dict(decision_mode="json_schema", note_response_indices=[2, 5],
+            turn = dict(decision_mode="json_schema", note_response_indices=[2, 5], note_questions=questions,
                         messages=[dict(role="assistant", content=text)])
             self.assertEqual(_format.decision(result, self.response, turn), expected)
             self.assertEqual(turn["note_responses"], responses)
@@ -83,6 +85,34 @@ class TodoFormatTest(unittest.TestCase):
             self.assertEqual(submitted, [(expected[1] or "", turn.get("tool_calls", ()))])
             preview = _compare._preview(result, dict(response_format=form))
             self.assertIn(preview["verdict"], ("Reply", "Proposed"))
+
+    def test_note_question_contract_checks_the_visible_section_and_both_alternatives(self):
+        from ai_new.modules.agent.todos.private import _inputs
+        questions = {"3": "Current situation. Use here?", "7": "Other situation. Use here?"}
+        messages = [dict(role="system", content="Base\n" + "\n".join(questions.values()))]
+        mapping = dict(system_order=["base", "notes"], system_ends=[4, len(messages[0]["content"])])
+        turn = dict(input_map=mapping, note_response_indices=[3, 7], note_questions=questions)
+        for stale in ({"3": "Missing"}, {**questions, "8": "Extra"}, {**questions, "7": " "}):
+            with self.assertRaisesRegex(ValueError, "Note response contract"):
+                _schema.correction(self.response, [3, 7], note_questions=stale)
+        fmt = _schema.correction(self.response, [3, 7], note_questions=questions)
+        _inputs._check_note_contract(turn, messages, fmt, [3, 7])
+        for replacement in ("Stale", "Extra Other"):
+            mutated = [dict(messages[0], content=messages[0]["content"].replace("Other", replacement))]
+            mapping["system_ends"][-1] = len(mutated[0]["content"])
+            with self.assertRaisesRegex(ValueError, "displayed questions"):
+                _inputs._check_note_contract(turn, mutated, fmt, [3, 7])
+        mapping["system_ends"][-1] = len(messages[0]["content"])
+        missing = json.loads(json.dumps(fmt))
+        missing["json_schema"]["schema"]["anyOf"].pop()
+        with self.assertRaisesRegex(ValueError, "Note response contract"):
+            _inputs._check_note_contract(turn, messages, missing, [3, 7])
+        for index in range(len(fmt["json_schema"]["schema"]["anyOf"])):
+            stale = json.loads(json.dumps(fmt))
+            branch = stale["json_schema"]["schema"]["anyOf"][index]
+            branch["properties"]["note_responses"]["properties"]["7"]["description"] = "Stale"
+            with self.assertRaisesRegex(ValueError, "Note response contract"):
+                _inputs._check_note_contract(turn, messages, stale, [3, 7])
 
     def test_missing_or_invalid_public_responses_block_all_calls_and_literal_repair(self):
         call = dict(name="memory", arguments=dict(query="a"))
@@ -1912,6 +1942,17 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(hit["text"], record["output"])
         self.assertEqual(hit["origin"], "model_output")
 
+    async def test_summary_and_record_are_removed_together_under_pressure(self):
+        hit = dict(number=1, origin="model_summary", summary_profile="pc", source_origin="user_input",
+                   view="output", part="digest", offset=0, text="Claim",
+                   tool_record="Submitted: exec · Tool receipts: " + "exec failed " * 4000)
+        focus = dict(first=2, text="task", parts=[dict(kind="input", length=4)], memories=[hit])
+        turn = dict(memory_lookup=dict(state="matched"))
+        _, user = await _context.fit(self.ctx, dict(capacity_tokens=900), focus, turn, "System", [])
+        self.assertEqual(user["content"], "task")
+        self.assertEqual(turn["memory_lookup"]["state"], "outside_window")
+        self.assertEqual(turn["memory_lookup"]["shown"], [])
+
     async def test_archived_quotes_yield_to_the_current_assignment_under_pressure(self):
         hit = dict(number=1, origin="model_output", status="done", part="assistant.0",
                    offset=0, cosine=1.0, text="Old record " * 4000)
@@ -1946,6 +1987,33 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn('collection="checklists"', system["content"])
         self.assertEqual(len(turn["note_matches"]), 90)
 
+    def test_only_visible_experimental_notes_ask_their_own_question_once(self):
+        sample = dict(index=3, method="pinned", id="fixture", revision="one", source="user",
+                      overview="A $literal scene.\nDo not copy the second line.", tools=["checklist"])
+        matches = [sample, dict(sample, method="linked", via_tools=["checklist"]),
+                   dict(sample, index=6, id="other", method="window", overview="Another scene.")]
+        standard = _context.compact_notes(matches)
+        questions = _context.note_questions(matches)
+        experimental = _context.compact_notes(matches, note_responses=True)
+        self.assertEqual(list(questions), ["3", "6"])
+        for key, scene in (("3", "A $literal scene."), ("6", "Another scene.")):
+            question = questions[key]
+            self.assertIn(f"[Candidate Note {key}]", question)
+            self.assertIn(f"Might apply when: {scene}\nDoes this situation apply to the current practice?", question)
+            self.assertIn("Would you use this Checklist here, and if so, how?", question)
+            self.assertEqual(experimental.count(question), 1)
+            self.assertEqual(standard.count(scene), 1)
+            self.assertNotIn("Tools linked", question)
+        self.assertNotIn("Does this situation apply", standard)
+        self.assertNotIn("Do not copy", experimental)
+        self.assertEqual(_context.compact_notes([], note_responses=True), "")
+        self.assertEqual(_context.note_questions([]), {})
+        with patch.dict(_contract.section("recall"), note_question="$note\nAn updated question?"):
+            updated = _context.note_questions(matches)
+            self.assertEqual(_context.compact_notes(matches), standard)
+            self.assertIn(updated["3"], _context.compact_notes(matches, note_responses=True))
+            self.assertTrue(updated["3"].endswith("An updated question?"))
+
     async def test_experimental_note_keys_follow_window_fitting_and_native_fallback(self):
         from ai_new.modules.agent.todos.private import _inputs
         spec = load(MODULES / "agent/todos/data/builtins.yaml")["checklist"]
@@ -1975,14 +2043,26 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual("response_format" in request, pinned)
             system = request["messages"][0]["content"]
             self.assertEqual("public Note responses" in system, pinned)
+            self.assertNotIn("Test 1.", system)
             if pinned:
                 self.assertIn('exact Note keys: "3"', system)
+                self.assertIn("You may be unsure, find it inapplicable or choose not to use it.", system)
+                self.assertIn("It cannot execute a tool or deliver a result.", system)
+                self.assertEqual(list(turn["note_questions"]), ["3"])
+                question = turn["note_questions"]["3"]
+                self.assertEqual(system.count(question), 1)
+                for branch in request["response_format"]["json_schema"]["schema"]["anyOf"]:
+                    fields = branch["properties"]["note_responses"]["properties"]
+                    self.assertEqual(list(fields), ["3"])
+                    self.assertEqual(fields["3"]["description"], question)
                 self.assertNotIn("Use native tool calls", system)
                 turn["note_response_indices"] = [1, 3]
                 with self.assertRaisesRegex(ValueError, "Note response contract"):
                     _inputs.check_request(turn, request["messages"], request["tools"], request["response_format"])
             else:
                 self.assertIn("Use native tool calls", system)
+                self.assertEqual(turn["note_questions"], {})
+                self.assertNotIn("Does this situation apply", system)
                 self.assertNotIn("decision_mode", turn)
 
     async def test_note_keeps_choice_and_overview_under_pressure(self):

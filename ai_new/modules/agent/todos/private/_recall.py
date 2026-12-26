@@ -953,7 +953,7 @@ def transcript(ctx, row, include_schemas=False, view="exchange"):
     return "\n".join(lines)
 
 
-def memory_documents(ctx, rec, turns, view, filters, *, summaries=None):
+def memory_documents(ctx, rec, turns, view, filters, *, summaries=None, snapshot=False):
     """One compressed record per practice. Raw inputs and receipts stay in Archive."""
     docs = {}
     uid = _summary.uid_for(rec)
@@ -980,6 +980,8 @@ def memory_documents(ctx, rec, turns, view, filters, *, summaries=None):
             elif records["summarized"]:
                 origin.update(origin="model_summary", source_origin=records["source"].get("origin", "model_output"),
                               summary_profile=records["summary_profile"], summarized_at=records["summarized_at"])
+                if snapshot:
+                    origin["tool_record"] = content.tool_record(turn)
             else:
                 origin.update(origin="model_output", calls_only=records["calls_only"])
             if (number == filters.get("exclude_assignment") and side == "input"
@@ -1026,7 +1028,7 @@ async def search_memory(ctx, rec, args, view, trace):
     turns = rec.get("practices")
     if not hasattr(turns, "log"):
         summaries = await summary_snapshot(ctx, rec, trace)
-        docs = memory_documents(ctx, rec, turns, view, args, summaries=summaries)
+        docs = memory_documents(ctx, rec, turns, view, args, summaries=summaries, snapshot=True)
         await ranked(ctx, query, docs, scope, trace)
         for row in trace["ranking"]:
             row["text"] = docs[row["candidate"]]["text"]
@@ -1059,7 +1061,7 @@ async def search_memory(ctx, rec, args, view, trace):
 async def browse_memory(ctx, rec, args, view, trace):
     """List latest whole practices without asking the embedding index for a query."""
     summaries = await summary_snapshot(ctx, rec, trace)
-    docs = memory_documents(ctx, rec, rec.get("practices") or [], view, args, summaries=summaries)
+    docs = memory_documents(ctx, rec, rec.get("practices") or [], view, args, summaries=summaries, snapshot=True)
     grouped = {}
     for key, doc in docs.items():
         origin = doc["origin"]
@@ -1461,12 +1463,18 @@ def archive_source(ctx, rec, args):
         fields = window.experience(ctx, rec["id"], turn)[view]
         if part == "digest":
             uid = _summary.uid_for(rec)
-            value = window.digest(ctx, rec["id"], turn, uid)[view]
+            records = window.digests(ctx, rec["id"], turn, uid)
+            value = records[view]
             if not value:
                 raise graph.Gap(contract.text("read_archive", "unknown_part", view=view, number=key,
                                               part=encode(ctx, part), value=list(fields)))
-            return dict(number=key, view=view, source_practice_status=turn.get("status"), part=part,
-                        **archive_scope(rec, turn, view)), value
+            origin = dict(number=key, view=view, source_practice_status=turn.get("status"), part=part,
+                          **archive_scope(rec, turn, view))
+            if view == "output" and records["summarized"]:
+                origin.update(origin="model_summary", summary_profile=records["summary_profile"],
+                              source_origin=records["source"].get("origin", "model_output"),
+                              tool_record=content.tool_record(turn))
+            return origin, value
         if part not in fields:
             raise graph.Gap(contract.text("read_archive", "unknown_part", view=view, number=key,
                                               part=encode(ctx, part), value=list(fields)))

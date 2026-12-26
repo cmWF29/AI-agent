@@ -23,8 +23,13 @@ what:
     tool definitions or correction schema, and the call-to-receipt bindings after fitting.
     Reject unmapped sections and unpaired native calls before inference.
     On an opt-in private fork, bind public Note responses to the current request's
-    visible Checklist indices after fitting, including correction requests. A Note
-    invites no mandatory adoption or call. Omitted Notes require no response.
+    visible Checklist indices after fitting, including correction requests. Place
+    one question beside each visible situation. Ask whether it applies to the
+    current practice and whether and how the model would use that Checklist.
+    Accept uncertainty, non-applicability and non-use. Distinguish a public choice
+    from a call, a receipt and a task result. Preserve the exact numbered question
+    as the matching response field description. Keep omitted situations out of
+    the question list and schema. Leave ordinary Notes unchanged.
     Record the source key and rendered size of each selected prompt fragment.
     Record substitutions of delegated fields and Checklist steps as character ranges.
     Render caller fields as background for the active step. Use only the literal field
@@ -226,6 +231,17 @@ what:
     model_summary record on the output side only. Label its author profile, practice number
     and original speaker separately. A summary is a model interpretation. The corresponding
     request, reply and observed effects remain independently readable in Archive.
+    Pair each model_summary with a separate record from that same practice in the same
+    journal or fork. Show submitted tool names and recorded invocation, operation and
+    success, failure or unknown status. Distinguish missing receipts from unavailable
+    historical records. The practice state describes one turn. No state certifies task
+    completion. Do not infer effects from a summary or a submitted call. Keep durable
+    summaries of pure calls eligible. Apply this to automatic quotes, explicit searches,
+    listings, later matches and output digest reads. Evict an automatic quote and its
+    record together. Never append this display record to the summary, embedding text
+    or digest used to check the summary cache. Never copy receipt bodies into it.
+    Before inference, verify that the fitted Memory section pairs each quoted model
+    summary with the matching practice header and recorded statuses in display order.
     Scope summary reuse to the ticket journal, source material, model profile and configuration,
     templates, schema and configured lengths. A managed PC and its relay share a summary
     and ticket vector identity across transport addresses and timeouts. Keep the thinking

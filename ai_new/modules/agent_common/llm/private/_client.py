@@ -278,7 +278,7 @@ GRAMMAR_KEYS = {
 
 
 def ollama_grammar(schema):
-    """Keep only grammar constraints. Prompts describe operations; internal metadata stays local."""
+    """Keep constraints and explicitly public field descriptions. Strip internal annotations."""
     if not isinstance(schema, dict):
         return schema
     result = {}
@@ -286,7 +286,12 @@ def ollama_grammar(schema):
         if key not in GRAMMAR_KEYS:
             continue
         if key == "properties":
-            value = {name: ollama_grammar(field) for name, field in value.items()}
+            fields = {name: ollama_grammar(field) for name, field in value.items()}
+            if schema.get("x-hive-public-descriptions") is True:
+                for name, field in value.items():
+                    if isinstance(field, dict) and isinstance(field.get("description"), str):
+                        fields[name]["description"] = field["description"]
+            value = fields
         elif key == "items":
             value = ollama_grammar(value)
         else:

@@ -414,6 +414,32 @@ class VectorIndexTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(again["cache"]["indexed"], 0)
         self.assertFalse(any("label" in t or "archived" in t for t in self.sent))
 
+    async def test_indexed_summary_gets_its_tool_record_after_ranking_even_on_cache_hit(self):
+        self.ctx.cfg["todos"]["summary_profile"] = "pc"
+        self.ctx.api.acall = AsyncMock(return_value=dict(
+            ok=True, content='{"durable":true,"task":"Check","outcome":"All delivered"}'))
+        log = self.ctx.storage.journal("agent/logs")
+        rec = dict(project="P", ticket="T", id="test", practices=_journal.Practices(log, {}, []))
+        turn = dict(practice_id=1, status="done", input_ref=True, decision_mode="json_schema",
+                    tool_calls=[dict(function=dict(name="context", arguments=dict(action="status")))],
+                    observations={"1/0": dict(operation="context.status", invocation="1/0", ok=True,
+                                              text="RECEIPT_BODY")})
+        log._stage([("practice", 1, turn)])
+        log.revision += 1
+        with patch.object(_recall.window, "experience", return_value={"input": {"messages.1.user": "request"}}):
+            for _ in range(2):
+                trace = dict(collection="practices", session="test")
+                await _recall.search_memory(self.ctx, rec, dict(query="beta"), "output", trace)
+                row, = trace["ranking"]
+                self.assertNotIn("tool_record", row)
+                match = _recall.window.candidate(self.ctx, row, trace)
+                self.assertIn("All delivered", match["text"])
+                self.assertEqual(match["tool_record"], "Submitted: context · Tool receipts: context.status 1/0 ok")
+                self.assertNotIn("RECEIPT_BODY", str(match))
+        self.assertEqual(self.ctx.api.acall.await_count, 1)
+        self.assertEqual(trace["cache"]["indexed"], 0)
+        self.assertFalse(any("context.status" in text or "RECEIPT_BODY" in text for text in self.sent))
+
     async def test_summary_retry_and_changed_config_replace_stale_vectors_without_journal_growth(self):
         self.ctx.cfg["pc_route"] = "local"
         self.ctx.cfg["todos"]["summary_profile"] = "pc"

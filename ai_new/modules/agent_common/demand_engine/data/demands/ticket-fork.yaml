@@ -46,8 +46,11 @@ what:
     An opt-in note_responses experiment belongs to a rebuilt branch only. Its default is off.
     Preserve the chosen mode on continuations, including child decisions and retries.
     At each decision bind the response contract to the Note positions actually visible after
-    window fitting. Record the required indices and the model's submitted responses separately
-    from execution receipts. A response establishes no relevance, adoption or execution.
+    window fitting. Export the exact displayed questions by index and show each beside
+    its public response, including questions with no validated response. Keep ordinary
+    controls and older records free of reconstructed questions. Record the required
+    indices and responses separately from execution receipts. A response establishes
+    no relevance, adoption or execution.
     Do not import a Checklist read into or from a response experiment.
     Default to the recorded PC profile. Allow explicit selection of another configured
     profile for the whole branch. Re-encode native messages and tools for its provider.

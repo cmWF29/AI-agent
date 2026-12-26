@@ -291,9 +291,11 @@ def _invalid_decision(indices):
     return contract.text("repair", "invalid")
 
 
-def _check_correction(value, tools, indices):
+def _check_correction(value, tools, indices, note_questions=None):
     try:
-        schema = _schema.correction(tools, indices)["json_schema"]["schema"]
+        form = (_schema.correction(tools, indices, note_questions=note_questions)
+                if note_questions else _schema.correction(tools, indices))
+        schema = form["json_schema"]["schema"]
         fastjsonschema.compile(schema, use_default=False)(value)
     except (TypeError, ValueError, RecursionError, fastjsonschema.JsonSchemaException) as exc:
         raise graph.Gap(_invalid_decision(indices)) from exc
@@ -336,7 +338,10 @@ def correction(text, tools, turn):
         rows = value["calls"]
         if all(isinstance(row, dict) and set(row) == {"name", "arguments"} for row in rows):
             value["calls"] = parse_native([dict(function=row) for row in rows], tools, turn)
-    _check_correction(value, tools, indices)
+    if indices and turn.get("note_questions"):
+        _check_correction(value, tools, indices, turn["note_questions"])
+    else:
+        _check_correction(value, tools, indices)
     if "reply" in value and not value["reply"].strip():
         raise graph.Gap(contract.text("validate", "empty"))
     if indices:

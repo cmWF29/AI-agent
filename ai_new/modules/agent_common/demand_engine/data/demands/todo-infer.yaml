@@ -61,8 +61,11 @@ what:
     text and native calls that omit them. No repair fabricates a response. Keep
     the original submission and record the validated map separately from the
     reply or calls. No extra inference, private reasoning or content judgment is required.
-    Local models receive the schema as an Ollama grammar without
-    schema metadata; remote providers receive the same prompt contract without a grammar field.
+    For the experiment each Note field description in both decision branches is the
+    exact numbered situation and question shown beside that Note in this request.
+    Local models receive an Ollama grammar with those public descriptions. Strip
+    internal markers and other schema metadata. Remote providers receive the
+    same questions in the prompt without a grammar field. Validate both locally.
     Generate visible signatures directly from the selected operation schemas for both
     channels, including correction. Show only available variants, their required and
     optional fields, enum choices and non-string types including array elements and

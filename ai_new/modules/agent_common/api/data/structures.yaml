@@ -267,6 +267,7 @@ structures:
   ForkStep:
     note_responses_enabled: bool?
     note_response_indices: int[]?
+    note_questions: map?
     note_responses: map?
     prepared_at: number?
     restored: bool?
