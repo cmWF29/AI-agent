@@ -114,8 +114,9 @@ def prerequisites(ctx, payload):
 
 
 def controls_for(catalog):
+    """publish writes text of its own; it does not depend on exec or any workspace tool."""
     controls = {t["name"]: t for t in recall.controls()}
-    if "exec" in catalog and "publish" not in catalog:
+    if "publish" not in catalog:
         controls["publish"] = contract.section("publication")
     return controls
 
@@ -401,10 +402,10 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
     if receipts:
         failures = sum(not r["ok"] for r in receipts)
         fresh = [r["invocation"] for r in failed]
-        facts.update(publication="publish" in controls, failure=bool(fresh))
+        publish_count = sum(r["ok"] and bool(r.get("file")) for r in receipts)
+        facts.update(publication=bool(publish_count), failure=bool(fresh))
         values.update(receipt_count=len(receipts), failed_count=failures,
-                      publish_count=sum(r["ok"] and bool(r.get("file")) for r in receipts),
-                      failed_ids=", ".join(fresh))
+                      publish_count=publish_count, failed_ids=", ".join(fresh))
     facts.update(ticket_files=bool(turn.get("file_count")), file_error=bool(turn.get("file_error")),
                  empty_files=turn.get("file_count") == 0 and not turn.get("file_error"))
     values.update(file_count=turn.get("file_count", 0))
@@ -1039,6 +1040,9 @@ def new_turn(rec, frame):
         frame["todo_role"] = "root"
         frame["todo_parent"] = None
         frame["todo_index"] = 1
+    if frame.get("todo_role") == "root" and not frame.get("todo_goal"):
+        # A root Todo is the user message that opened it: message.root_round == number for follow-ups.
+        frame["todo_goal"] = frame.get("input") or ""
     turn = dict(id=f"practice/{number}", practice_id=number, status="doing", attempt=number,
                 tool="", tool_calls=[], messages=[], usage=None, input_kind=kind,
                 todo=dict(id=frame["todo_id"], parent=frame.get("todo_parent"),
@@ -1323,10 +1327,12 @@ async def _drive(ctx, payload, before, policy, writer):
                 measured = now
                 reached = limit_reached(meta, state)
                 if reached:
-                    meta.update(exceeded=reached, role_state="blocked")
+                    meta.update(exceeded=reached)
                     rec["status"] = "idle"
                     stored = await writer.save(checkpoint, ctx, path, before, rec)
-                    await demand(ctx, "ticket-freeze", dict(id=rec["ticket"], reason=contract.text("drive", "limit", resource=reached)))
+                    # origin: this worker pauses itself; freeze must not wait for this running call.
+                    await demand(ctx, "ticket-freeze", dict(id=rec["ticket"], origin=rec["id"],
+                                                            reason=contract.text("drive", "limit", resource=reached)))
                     return dict(ok=True, rec=stored)
             if state == "slots":
                 invocation = dispatch_slot(rec, frame)

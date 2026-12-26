@@ -1764,7 +1764,7 @@ class TicketPathTest(TicketFixture):
         self.assertTrue(result["ok"])
         third = self.requests[2]
         self.assertEqual(third.count("a"*501), 1)
-        self.assertIn("identical to 1/0", third)
+        self.assertIn("matches receipt 1/0", third)
         messages = self.turn_messages[2]
         self.assertEqual([m["role"] for m in messages], ["system","user","assistant","tool"])
         self.assertNotIn("a"*501, messages[1]["content"])
@@ -1872,7 +1872,7 @@ class TicketPathTest(TicketFixture):
         result = self.ctx.runtime._run_demand("ticket-run", {"id": ticket["pm"]})
         self.assertTrue(result["ok"])
         self.assertEqual(["next_page" in s for s in self.offered], [False, True, True, True, False])
-        self.assertIn("identical to 1/0", self.requests[2])
+        self.assertIn("matches receipt 1/0", self.requests[2])
         for n in (2, 3, 4):
             detail = self.invoke("ticket-replay", id=ticket["id"], number=n, pair=True)["detail"]
             event = detail["note_lookup"].get("repeat")
@@ -1942,7 +1942,8 @@ class TicketPathTest(TicketFixture):
             self.assertEqual(final["state"], "returned")
             messages = final["request"]["messages"]
             user, = [m for m in messages if m["role"] == "user"]
-            self.assertTrue(self.current_input(user["content"]).startswith("[User input]\n" + task))
+            standing = "[" + _contract.text("user", "standing", origin="User input") + "]\n"
+            self.assertTrue(self.current_input(user["content"]).startswith(standing + task))
             self.assertEqual(sum(m["role"] == "tool" for m in messages), 1 if mode == "native" else 0)
             self.assertNotIn("MEMORY(1)", messages[-1]["content"])
 
@@ -1961,7 +1962,7 @@ class TicketPathTest(TicketFixture):
         self.assertEqual(roles["tools"], control["tools"])
         system, user, assistant, result = roles["messages"]
         self.assertEqual(system, control["messages"][0])
-        self.assertEqual(user["content"], "[User input]\n" + task)
+        self.assertEqual(user["content"], "[" + _contract.text("user", "standing", origin="User input") + "]\n" + task)
         self.assertEqual(assistant["tool_calls"][0]["function"], query)
         self.assertEqual(result["role"], "tool")
         self.assertEqual(first["messages"][1]["content"], user["content"] + result["content"])
@@ -3114,7 +3115,8 @@ class TicketPathTest(TicketFixture):
             req = deepcopy(request)
             trace = deepcopy(turn)
             self.assertIsNone(asyncio.run(_fork.receipt_layout(self.ctx, req, trace, frame, mode)))
-            self.assertTrue(req["messages"][1]["content"].startswith("[Parent assignment]"))
+            self.assertTrue(req["messages"][1]["content"].startswith(
+                "[" + _contract.text("user", "standing", origin="Parent assignment") + "]"))
             if mode == "native":
                 self.assertEqual(req["messages"][2]["tool_calls"][0]["function"]["arguments"], args)
                 self.assertNotIn(raw, req["messages"][3]["content"])
@@ -3547,7 +3549,7 @@ class TicketPathTest(TicketFixture):
     def test_prerequisites_checked_before_creation(self):
         self.invoke("projects-create", name="demo")
         for meta in (dict(before_done=["no_such_tool"]), dict(before_done=["done"]),
-                     dict(before_done=["ticket_close"]), dict(before_done=["publish"], tool_access="read")):
+                     dict(before_done=["ticket_close"])):
             result = self.ctx.demand_engine.run_callable("ticket-create", dict(project="demo", goal="Test", meta=meta))
             self.assertFalse(result["ok"])
             self.assertNotIn("runtime.apply", result["calls"])
@@ -3691,8 +3693,10 @@ class TicketPathTest(TicketFixture):
         self.assertFalse(self.invoke("ticket-unfreeze", id=tid)["frozen"])
         self.invoke("ticket-message", id=tid, text="Followup")
         self.ctx.runtime._run_demand("ticket-run", {"id": ticket["pm"]})
-        self.assertIn("[Memory · earlier practices]", self.requests[1])
-        self.assertIn("Original", self.requests[1])
+        self.assertIn("[Conversation index", self.systems[1])
+        self.assertIn("Original", self.systems[1])
+        self.assertNotIn("[Memory · earlier practices]", self.requests[1],
+                         "The prior user input is quoted once, through the conversation index.")
         self.assertEqual([self.current_input(t) for t in self.requests], ["[User input]\nOriginal", "[User input]\nFollowup"])
         replay = self.invoke("ticket-replay", id=tid)
         self.assertEqual([m["content"] for m in replay["messages"] if m["kind"] == "delivery"],
@@ -3796,7 +3800,7 @@ class TicketPathTest(TicketFixture):
         self.assertIn("New failed receipts: 2/0/0.", self.systems[3])
         self.assertNotIn("New failed receipts:", self.systems[4])
         self.assertIn("New receipts: 0 failed of 1.", self.systems[4])
-        self.assertNotIn("publish", self.offered[3])
+        self.assertIn("publish", self.offered[3])
         self.assertNotIn("New confirmed publish calls:", self.systems[3])
 
     def test_process_status_drives_recovery_guidance_without_judging_text(self):
@@ -3839,7 +3843,7 @@ class TicketPathTest(TicketFixture):
         self.assertIn("sandbox failed", task["content"])
         self.assertIn("slide.addTitle is not a function", task["content"])
         self.assertIn("New failed receipts:", system["content"])
-        self.assertIn("New confirmed publish calls: 0", system["content"])
+        self.assertNotIn("New confirmed publish calls:", system["content"])
         self.assertIn("New receipts: 1 failed of 1.", system["content"])
         self.assertNotIn("append_full_output", system["content"])
         last = detail(4)["input"]["messages"]

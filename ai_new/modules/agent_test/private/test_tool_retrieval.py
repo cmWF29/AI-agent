@@ -211,10 +211,9 @@ class ToolRetrievalTest(unittest.IsolatedAsyncioTestCase):
                               side_effect=lambda ctx, s, t, n, i: dict(method=t["method"], matches=t["ranking"][:3])):
                 result = await _execute.search(self.ctx, frame, session, dict(collection="tools", query=query), "1/0")
             self.assertEqual(set(frame["available"]), set(session["offered_by_lookup"]))
+            self.assertIn("publish", session["controls"])
             if query in session["controls"]:
                 self.assertIn(query, frame["available"])
-            if "exec" not in catalog:
-                self.assertNotIn("publish", frame["available"])
             return result
 
         catalog = {"exec": dict(name="exec", params=[], desc="Run a program.")}
@@ -225,8 +224,9 @@ class ToolRetrievalTest(unittest.IsolatedAsyncioTestCase):
         await search(catalog, "deliver a file")
         self.assertTrue(any(text.startswith("publish") for text in self.sent))
         result = await search({}, "publish")
-        self.assertNotIn("· publish", result)
-        self.assertNotIn("exact ID", result)
+        self.assertIn("exact ID · publish", result)
+        await search({}, "deliver a file")
+        self.assertTrue(any(text.startswith("publish") for text in self.sent))
 
     async def test_direct_tool_can_win_even_as_the_only_candidate(self):
         runner = dict(name="exec", module="fixture", desc="Read a literal excerpt.", params=[])

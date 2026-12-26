@@ -420,6 +420,17 @@ class FreezeUnfreezeTest(unittest.TestCase):
                          if h["event"] == "freeze"]
         self.assertEqual(len(freeze_events), 1)
 
+    def test_freeze_requested_by_the_running_worker_does_not_stop_that_worker(self):
+        self.ctx.records[("agent/tickets", self.path)] = ticket(pm="s-run")
+        self.ctx.records[("agent/logs", "sessions/s-run.yaml")] = {
+            "id": "s-run", "ticket": "T-1", "project": "P", "meta": {"role_state": "working"}}
+        out = tickets._route_freeze(self.ctx, {"id": "T-1", "reason": "limit", "origin": "s-run"})
+        self.assertTrue(out["ok"])
+        self.assertEqual(out["locked"], ["s-run"])
+        self.assertEqual(self.ctx.runtime.stopped, [])
+        by_path = self.apply_updates(out)
+        self.assertEqual(by_path["sessions/s-run.yaml"]["meta"]["blocked"]["reason"], "manual_freeze")
+
     def test_freeze_guard_paths(self):
         self.assertEqual(tickets._route_freeze(self.ctx, {"id": "T-1"})["code"],
                          "not_found")

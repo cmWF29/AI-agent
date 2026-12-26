@@ -172,8 +172,8 @@ checklists:
     overview: "A recipient may not have access to the delivered file."
   c6bba07508b008f8:
     path:
-    - tools
-    - powerpoint
+    - Delivery
+    - PowerPoint deck
     ticket: T-20261216-0015
     tree: []
     step: "Which viewer can open this exact file? Check its slide order, missing assets, cropped text and placeholders. Do any warnings affect its use? Is this the file just produced? Could an older or partial deck have the same name? What does reopening and rendering it reveal?"
@@ -242,8 +242,8 @@ checklists:
     overview: "A change and its apparent effects have an uncertain timeline."
   3867963f7510f5c8:
     path:
-    - tools
-    - publish
+    - Delivery
+    - PowerPoint deck
     ticket: T-20261216-0025
     tree: []
     step: "What format does the writer accept? Which layout and content should the sample exercise? After generation, which output path, actual slide count and visible contents can I verify? If PptxGenJS is available, a script can create a deck, add a sample slide and save it with writeFile. Can I test that route here? What does reopening the result show?"

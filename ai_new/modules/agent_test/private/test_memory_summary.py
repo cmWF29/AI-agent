@@ -4,7 +4,7 @@ import hashlib
 import json
 import unittest
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 from ai_new.modules.agent_test.private._prompt_fixture import bind_case
 from ai_new.modules.agent.todos.private import _content, _context, _contract, _inputs, _journal, _recall, _summary
@@ -581,6 +581,24 @@ class MemorySummaryTest(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(trace["summaries"]["cached"], round_id)
         self.assertEqual(len(self.api.requests), 1)
         self.assertEqual(self.api.rows, shared)
+
+
+async def test_conversation_index_and_memory_dedupe_by_record_and_source_not_text(self):
+        history = dict(count=1, turns=[dict(turn=1, practice=3, text="same words", cosine=.9)])
+        quotes = [
+            dict(number=3, view="input", origin="user_input", text="same words", scope="root"),
+            dict(number=3, view="output", origin="model_output", text="same words", scope="root"),
+            dict(number=4, view="input", origin="user_input", text="same words", scope="root"),
+            dict(number=3, view="input", origin="model_summary", text="same words", scope="root"),
+        ]
+        turn = {}
+        with patch.object(_recall, "conversation_index", AsyncMock(return_value=history)), \
+                patch.object(_recall, "active_memory", AsyncMock(return_value=list(quotes))):
+            got_history, kept = await _recall.prior_context(None, {}, turn, "q", "q", set())
+        self.assertIs(got_history, history)
+        self.assertEqual([row["origin"] + "@" + str(row["number"]) for row in kept],
+                         ["model_output@3", "user_input@4", "model_summary@3"])
+        self.assertEqual(turn["memory_lookup"], dict(indexed_removed=1))
 
 
 if __name__ == "__main__":

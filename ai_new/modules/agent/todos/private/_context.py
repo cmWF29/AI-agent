@@ -710,16 +710,18 @@ def input_text(focus):
     parts = [dict(part) for part in focus["parts"]]
     boundary = parts[0]["length"]
     text, parts = _dialogue.present(focus["text"], parts)
-    rendered, prefix, suffix = contract.input_block(origin, text[:boundary])
     if focus.get("with_results") and len(parts) > 1 and not focus.get("fresh_assignment"):
         original = parts.pop(0)
         notice = focus.get("receipt_notice")
         heading = ("\n\n" + notice if notice else "") + "\n\n"
+        standing = contract.text("user", "standing", origin=origin)
+        rendered, prefix, suffix = contract.input_block(standing, text[:boundary])
         parts.append(dict(kind="return_guide", number=focus["first"], length=len(heading) + prefix))
         parts.append(original)
         if suffix:
             parts.append(dict(kind="return_guide", number=focus["first"], length=suffix))
         return text[boundary:] + heading + rendered, parts
+    rendered, prefix, suffix = contract.input_block(origin, text[:boundary])
     end = "\n" + contract.text("user", "end", origin=origin) if len(parts) > 1 else ""
     parts[0].update(length=len(rendered) + len(end), prefix=prefix, suffix=suffix + len(end))
     return rendered + end + text[boundary:], parts

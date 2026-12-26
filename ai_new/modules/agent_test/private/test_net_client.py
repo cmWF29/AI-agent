@@ -192,13 +192,13 @@ class NetRoutesTest(unittest.TestCase):
         registered = {}
 
         class Reg:
-            def register(self, name, fn, desc=None, module=None):
+            def register(self, name, fn, desc=None, module=None, **kwargs):
                 registered[name] = fn
 
         ctx = Ctx()
         ctx.api = Reg()
         self.assertTrue(net.setup(ctx))
-        self.assertEqual(sorted(registered), ["net.request", "net.request_stream"])
+        self.assertEqual(sorted(registered), ["net.mcp_call", "net.request", "net.request_stream"])
         with mock.patch.object(n, "arequest", mock.AsyncMock(return_value={"ok": True})) as areq, \
                 mock.patch.object(n, "arequest_stream", mock.AsyncMock(return_value={"ok": True})) as astream:
             self.assertTrue(asyncio.run(registered["net.request"](ctx, {"url": "u"}))["ok"])

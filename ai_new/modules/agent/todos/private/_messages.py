@@ -90,7 +90,10 @@ def compose(focus, system):
     for index, (part, value) in enumerate(visible_fragments(focus)):
         if index == 0:
             if focus.get("origin"):
-                value, prefix, suffix = contract.input_block(focus["origin"], value)
+                origin = focus["origin"]
+                if focus.get("with_results") and not focus.get("fresh_assignment"):
+                    origin = contract.text("user", "standing", origin=origin)
+                value, prefix, suffix = contract.input_block(origin, value)
                 part = dict(part, prefix=prefix, suffix=suffix)
             add("user", value, part)
             continue

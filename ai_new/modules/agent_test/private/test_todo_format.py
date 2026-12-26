@@ -1377,8 +1377,11 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
             help_text = fields["constraints"]["description"]
             self.assertIn('write "none"', help_text)
             self.assertEqual(help_text, _contract.section("argument_help")["todo.input.constraints"])
-            self.assertIn("Fenced code is displayed", request["messages"][0]["content"])
-            self.assertIn("without creating or publishing files", request["messages"][0]["content"])
+            self.assertIn("A reply cannot attach files; fenced code inside it is displayed as text and never run",
+                          request["messages"][0]["content"])
+            self.assertIn("Files enter Ticket Files only through a publish call", request["messages"][0]["content"])
+            self.assertIn("publish stores a file in Ticket Files", request["messages"][0]["content"])
+            self.assertIn("the Todo stays open", request["messages"][0]["content"])
 
     def test_checklist_slot_identity_and_schema_prefix(self):
         spec = dict(name="checklist", **load(MODULES / "agent/todos/data/builtins.yaml")["checklist"])
@@ -1550,7 +1553,26 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([t["function"]["name"] for t in first["tools"]], [t["function"]["name"] for t in resumed["tools"]])
         self.assertNotIn("Receipt", first["messages"][1]["content"])
         self.assertIn("Receipt", resumed["messages"][1]["content"])
-        self.assertTrue(resumed["messages"][1]["content"].endswith("[User input]\nRead."))
+        standing = _contract.text("user", "standing", origin="User input")
+        self.assertTrue(first["messages"][1]["content"].startswith("[User input]\nRead."))
+        self.assertTrue(resumed["messages"][1]["content"].endswith("[" + standing + "]\nRead."))
+        self.assertNotIn("\n[User input]\n", resumed["messages"][1]["content"])
+
+    def test_root_todo_goal_is_the_user_message_that_opened_it(self):
+        rec = dict(meta=dict(practice_seq=3))
+        first = _frames.create(dict(input="Write the CSV file.", tools=[]))
+        turn = _execute.new_turn(rec, first)
+        self.assertEqual(turn["todo"], dict(id="todo-4", parent=None, role="root",
+                                            goal="Write the CSV file.", index=1))
+        rec["meta"]["practice_seq"] = 4
+        same = _execute.new_turn(rec, first)
+        self.assertEqual(same["todo"]["id"], "todo-4")
+        self.assertEqual(same["todo"]["goal"], "Write the CSV file.")
+        rec["meta"]["practice_seq"] = 6
+        second = _frames.create(dict(input="Now publish the table.", tools=[]))
+        follow = _execute.new_turn(rec, second)
+        self.assertEqual(follow["todo"], dict(id="todo-7", parent=None, role="root",
+                                              goal="Now publish the table.", index=1))
 
     async def test_repeated_output_does_not_displace_assignment(self):
         task = "Read the original task. " * 35
@@ -1837,7 +1859,8 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(records["source"], dict(origin="child_reply", source_practice=7))
             self.assertNotIn("first input", body)
             self.assertTrue(body.endswith(task))
-            self.assertLess(body.index("earlier reply"), body.index("[User input]"))
+            self.assertLess(body.index("earlier reply"), body.index("Standing task"))
+            self.assertNotIn("\n[User input]\n", body)
             self.assertEqual(_context.passage_source(turn, dict(view="input", part="digest", offset=0,
                                                                origin="child_reply", source_practice=7)),
                              dict(origin="child_reply", source_practice=7))
@@ -2584,8 +2607,9 @@ class TodoToolSuggestionTest(unittest.IsolatedAsyncioTestCase):
         kinds = ["input", "received", "result", "assignment", "done"]
         parts = [dict(kind=k, length=len(text)) for k, text in zip(kinds, [task, *context])]
         focus = dict(first=6, origin="Parent assignment", text=original, parts=parts, with_results=True)
+        standing = _contract.text("user", "standing", origin="Parent assignment")
         body, mapped = _context.input_text(focus)
-        self.assertEqual(body, "".join(context) + "\n\n[Parent assignment]\n" + task)
+        self.assertEqual(body, "".join(context) + "\n\n[" + standing + "]\n" + task)
         self.assertEqual(focus["text"], original)
         self.assertEqual([p["kind"] for p in focus["parts"]], kinds)
         self.assertEqual([p["kind"] for p in mapped], kinds[1:] + ["return_guide", "input"])
@@ -2594,7 +2618,7 @@ class TodoToolSuggestionTest(unittest.IsolatedAsyncioTestCase):
         pointer = dict(kind="pointer", length=5, start=0, original=parts[0])
         shortened = dict(focus, text="saved" + "".join(context), parts=[pointer, *parts[1:]])
         body, mapped = _context.input_text(shortened)
-        self.assertTrue(body.endswith("[Parent assignment]\nsaved"))
+        self.assertTrue(body.endswith("[" + standing + "]\nsaved"))
         self.assertEqual(mapped[-1], pointer)
         self.assertEqual(sum(p["length"] for p in mapped), len(body))
 
@@ -2612,13 +2636,19 @@ class TodoToolSuggestionTest(unittest.IsolatedAsyncioTestCase):
             messages, native = _messages.compose(fresh, "system")
             self.assertEqual(messages[1]["content"], rendered)
             self.assertEqual(_context.input_text(fresh), (rendered, native))
-            for focus in (fresh, returned, dict(returned, fresh_assignment=True)):
+            standing = _contract.text("user", "standing", origin=origin)
+            standing_rendered = f"[{standing}] {task} [end]"
+            for focus, expected in ((fresh, rendered), (returned, standing_rendered),
+                                    (dict(returned, fresh_assignment=True), rendered)):
                 body, mapped = _context.input_text(focus)
-                self.assertEqual(body.count(rendered), 1)
+                self.assertEqual(body.count(expected), 1)
                 self.assertEqual(len(body), sum(p["length"] for p in mapped))
                 spans = [(offset, raw) for p, offset, raw in _content.sections(body, mapped)
                          if p["kind"] == "input"]
                 self.assertEqual(spans, [(body.index(task), task)])
+            native_returned, _ = _messages.compose(returned, "system")
+            self.assertTrue(native_returned[1]["content"].startswith(standing_rendered))
+            self.assertFalse(native_returned[1]["content"].startswith("[User input]"))
             legacy = [dict(payload, length=len(rendered))]
             self.assertEqual(list(_content.sections(rendered, legacy))[0][2], task)
         with patch.dict(_contract.section("user"), field="[$key] $value [end]"):

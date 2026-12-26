@@ -19,8 +19,11 @@ system:
     always: '[Practice]'
     batch: |-
       Shell is named exec. Calls run in order, even after an error. Each decision receives the current Input and any new receipts or rejection.
+      Each decision is either tool calls or a reply.
+      - A call runs its operation and returns a receipt in the next decision of this Todo. The Todo stays open; after any receipt the model decides again and may call more tools or reply.
+      - publish stores a file in Ticket Files. Its receipt confirms the stored file. It returns like any other receipt and the Todo stays open for the next decision.
+      - A reply ends this Todo: at the root it goes to the user, and a child reply returns to its parent. A reply cannot attach files; fenced code inside it is displayed as text and never run. Files enter Ticket Files only through a publish call.
       - A child or Checklist step has no caller conversation or inherited memory. It works from its Input and Memory retrieval.
-      - A reply ends this Todo without creating or publishing files. Tool calls inside a reply are text only. Fenced code is displayed, never run.
     native: Use native tool calls or a plain-text reply.
     pending_native: 'The caller requires these receipts before return: $required. Use native tool calls.'
     pending_notes: |-
@@ -106,12 +109,12 @@ system:
 receipt:
   returned: returned
   failed: failed
-  same_body: Same returned content as receipt $id. Effects may differ.
+  same_body: Same returned content as receipt $id.
   position: For the same source as receipt $id, the next page starts at $field=$value.
   next_page: Next page of $reader from receipt $id at $field=$value with the same arguments. No parameters.
   page_status: '[Receipt $id · $reader] next_page() continues at $field=$value. Omitting $field on the original reader uses
     its default.'
-  repeat_status: '[Receipt $id] The returned content is identical to $previous. Effects may differ.'
+  repeat_status: '[Receipt $id · $name] Its returned content matches receipt $previous. Each receipt records the call that returned it.'
   stale_page: No matching page in this Todo. The cursor belongs to its original source and offset. No operation ran.
   long: 'Archived arguments $fields. Submitted call: $call.'
 user:
@@ -125,6 +128,7 @@ user:
   root: User input
   legacy_root: Current user input
   child: Parent assignment
+  standing: 'Standing task · quoted from $origin · not a new message'
   input: |-
     [$origin]
     $text
@@ -549,7 +553,7 @@ controls:
 publication:
   name: publish
   desc: Create a downloadable file in Ticket Files. With text or lines, write the supplied content directly; the workspace
-    is unchanged. With path alone, copy an existing workspace file.
+    is unchanged. With path alone, copy an existing workspace file. Returns a receipt and keeps this Todo open for the next decision.
   forms:
   - {}
   - required:

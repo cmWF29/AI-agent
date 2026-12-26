@@ -392,7 +392,7 @@ async function ticketEditor(id){
         pairRow("Tool catalog",({read:"Read tools and context",none:"No catalog tools"})[detail.options?.tool_access]||detail.options?.tool_access||"All eligible tools")+
         pairRow("Required operations",detail.options?.before_done?.join(", ")||"None")+
         pairRow("Note responses",detail.options?.note_responses?"Required for visible Notes":"Optional Notes")+
-        (tr?.limits?pairRow("Resource use",resourceSummary(tr)):"")+(detail.frozen?pairRow("Paused",dateLabel(detail.frozen.at))+pairRow("Pause reason",detail.frozen.reason):"")+
+        (tr?.limits?pairRow("Resource use",resourceSummary(tr)):"")+(detail.frozen?pairRow("Paused",dateLabel(detail.frozen.at))+pairRow("Pause reason",detail.frozen.reason==="manual_freeze"?"Manual pause":detail.frozen.reason):"")+
         pairRow("Created",dateLabel(t.created))+(tr?pairRow("Model",tr.model)+pairRow("Activity",tr.turns.length+" rounds · "+tr.turns.reduce((s,r)=>s+(operationsOf(r).length||0),0)+" calls"):"")+'</dl>';
     const goal=fold(tr?"Original request":"Original goal","",'<div class="prose">'+esc(tr?.input||t.goal||t.title)+'</div>',"goal",true);
     const body=facts+goal+field("title","Title",t.title,hiveSettings.title_chars,true)+
@@ -805,7 +805,9 @@ function todoTree(turns){
 function todoNode(node,tr,depth){
     const rounds=node.rounds,last=rounds.at(-1)||{};
     const role=node.role==="root"?"Root Todo":node.role==="step"?"Checklist step":node.role==="child"?"Child Todo":node.role==="run"?"Checklist run":"Todo";
-    const title=node.goal||(node.role==="root"?(tr.goal||tr.title||"User request"):role+" #"+(rounds[0]?.number||node.first));
+    // A root Todo is the user message that opened it; never borrow another root's or the ticket's goal.
+    const bound=node.role==="root"?((tr.messages||[]).find(m=>m.kind==="human"&&m.root_round===node.first)?.content||(node.first<=1?tr.input:"")):"";
+    const title=node.goal||bound||(node.role==="root"?"User request":role+" #"+(rounds[0]?.number||node.first));
     const chips=rounds.map(t=>{
         const label=t.operation||t.kind||"round";
         return '<button type="button" class="todoRound '+(roundIssue(t)?"bad ":"")+(state.number===t.number?"selected":"")+'" data-round="'+t.number+'" title="Round #'+t.number+' · '+esc(label)+'">#'+t.number+'<span>'+esc(label)+'</span></button>';
@@ -813,7 +815,7 @@ function todoNode(node,tr,depth){
     const children=node.children.map(child=>todoNode(child,tr,depth+1)).join("");
     const summary=rounds.length?plural(rounds.length,"round")+(last.status?" · "+last.status:""):"";
     return '<article class="todoNode '+(rounds.some(roundIssue)?"bad ":"")+'" data-todo="'+esc(node.id)+'" style="--todo-depth:'+depth+'">'+
-        '<header class="todoHead"><span class="todoRole" data-role="'+esc(node.role||"root")+'">'+esc(role)+'</span><b>'+esc(title)+'</b><small>'+esc(summary)+'</small></header>'+
+        '<header class="todoHead"><span class="todoRole" data-role="'+esc(node.role||"root")+'">'+esc(role)+'</span><b title="'+esc(title)+'">'+esc(title)+'</b><small>'+esc(summary)+'</small></header>'+
         (chips?'<div class="todoRounds">'+chips+'</div>':'')+
         (children?'<div class="todoChildren">'+children+'</div>':'')+'</article>';
 }

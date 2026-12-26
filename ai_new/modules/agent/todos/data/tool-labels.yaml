@@ -167,7 +167,7 @@ tools:
     ticket: null
     signature: f49801852a1bc59fdce936194eb57fcbc3854ad918e5f2829a681a36c6f2ff23
   publish:
-    signature: 5bc0eb22a1b667bee79be19bab2af2480a7161b341535b28fd1a30ddfc4c92f6
+    signature: 78fd0fe2eb52798eac326eb0788d7c6a1de034c57b66391d73ae5e7ec2ffab2c
     labels: []
     path: []
     paths:

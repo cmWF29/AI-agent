@@ -338,7 +338,9 @@ const paths={
 const icon=name=>'<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+paths[name]+'"/></svg>';
 const state={id:"",tickets:[],timeline:null,number:0,version:0};
 let sending=false,pending,refreshing=false,revision=0,drawn="",lastDetail="",lastFiles="",listVersion=0;
-const drafts=new Map(),mobile=matchMedia("(max-width:"+hiveSettings.mobile_px+"px)");
+let storedDrafts={};
+try{storedDrafts=JSON.parse(sessionStorage.getItem("hive.drafts")||"{}")||{};}catch{}
+const drafts=new Map(Object.entries(storedDrafts)),mobile=matchMedia("(max-width:"+hiveSettings.mobile_px+"px)");
 const project=()=>$("project").value;
 const draftKey=()=>state.id||"new/"+state.project;
 const capacity=n=>n?(n%1024===0?n/1024+"K":n.toLocaleString()):"";
@@ -351,10 +353,12 @@ function sidebar(open){
     document.querySelector("main").inert=open&&mobile.matches;
 }
 function paintTickets(){
-    $("count").textContent=state.tickets.filter(t=>phase(t)!=="Closed").length+" open · "+state.tickets.length+" total";
+    const q=$("filter").value.trim().toLowerCase();
+    const matched=state.tickets.filter(t=>[t.title,t.id,t.goal,t.summary].join(" ").toLowerCase().includes(q));
+    $("count").textContent=q?matched.length+" of "+state.tickets.length+" tickets":
+        state.tickets.filter(t=>phase(t)!=="Closed").length+" open · "+state.tickets.length+" total";
     $("manage").disabled=!state.tickets.length||!!currentProject()?.archived;
-    const q=$("filter").value.toLowerCase();
-    const html=state.tickets.filter(t=>(t.title+" "+t.id).toLowerCase().includes(q)).map(t=>{
+    const html=matched.map(t=>{
         const active=t.id===state.id;
         const status=active&&state.timeline?phase(state.timeline):ticketStatus(t);
         return '<button class="ticket '+(active?"on":"")+'" data-id="'+esc(t.id)+'" aria-current="'+(active?"page":"false")+'" title="'+esc(t.id+" · "+status+" · "+t.title)+'">'+
@@ -398,7 +402,7 @@ function pausedText(tr){
 }
 function step(t){
     const tools=operationsOf(t).join(", ");
-    const action=t.status==="rejected"?"Rejected output":t.status==="failed"?"Failed":t.status==="interrupted"?"Interrupted":t.delivered?"Delivered":t.collected?"Returned to #"+t.caller:t.slots?"Planned "+plural(t.slots,"Todo"):t.operation==="todo.here"?"Tools in this Todo":t.status==="doing"?"Waiting for model":t.operation||t.kind;
+    const action=t.status==="rejected"?"Rejected output":t.status==="failed"?"Failed":t.status==="interrupted"?"Interrupted":t.delivered?"Reply sent":t.collected?"Returned to #"+t.caller:t.slots?"Planned "+plural(t.slots,"Todo"):t.operation==="todo.here"?"Tools in this Todo":t.status==="doing"?"Waiting for model":t.operation||t.kind;
     const bad=roundIssue(t);
     const branch=t.depth?"↳":"";
     const timings=t.timings_ms;
@@ -529,6 +533,10 @@ function rememberDraft(){
     if(text||!state.id&&draftOptions.has(state.project)){
         drafts.set(key,{text,profile:active?.value,model:active?.dataset.model});
     }else drafts.delete(key);
+    persistDrafts();
+}
+function persistDrafts(){
+    try{sessionStorage.setItem("hive.drafts",JSON.stringify(Object.fromEntries(drafts)));}catch{}
 }
 function draftModel(tr){
     const draft=drafts.get(draftKey());
@@ -979,6 +987,7 @@ async function submit(interrupt=false){
         if(state.version!==version)return;
         if(!id)draftOptions.delete(project());
         if($("message").value===text)$("message").value="";
+        drafts.delete(id||"new/"+state.project);persistDrafts();
         state.quickUntil=performance.now()+hiveSettings.quick_refresh_ms;
         await Promise.all([id?refresh():openTicket(created),tickets()]);
     }finally{sending=false;composer();}
@@ -1023,7 +1032,7 @@ async function erase(){
         $("confirm").close();
         $("manager").close();
         if(removal.ids.includes(state.id))await showPage("project");
-        for(const id of removal.ids)drafts.delete(id);
+        for(const id of removal.ids){drafts.delete(id);}persistDrafts();
         await tickets();if(state.page)await showPage(state.page);flash("Deleted "+plural(removal.ids.length,"ticket"));
     }catch(e){if($("confirm").open)$("problem").textContent=e.message;else banner(e.message);}
     finally{$("erase").disabled=false;}
@@ -1252,7 +1261,9 @@ async function start(){
     };
     $("prev").onclick=handle(relative(-1));
     $("next").onclick=handle(relative(1));
-    $("message").oninput=$("model").onchange=composer;
+    $("message").oninput=()=>{composer();rememberDraft();};
+    $("model").onchange=()=>{composer();rememberDraft();};
+    window.addEventListener("pagehide",rememberDraft);
     $("message").onkeydown=e=>{
         if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing&&!mobile.matches){
             e.preventDefault();$("send").requestSubmit();

@@ -294,7 +294,8 @@ def receipt_notice(frame, turn):
     key = receipt["invocation"]
     lines = []
     if receipt.get("repeat_of"):
-        lines.append(contract.text("receipt", "repeat_status", id=key, previous=receipt["repeat_of"]))
+        lines.append(contract.text("receipt", "repeat_status", id=key, name=receipt["name"],
+                                   previous=receipt["repeat_of"]))
     if turn.get("page_from"):
         _, reader = _last_reader(frame)
         if reader.get("invocation") == turn["page_from"]:

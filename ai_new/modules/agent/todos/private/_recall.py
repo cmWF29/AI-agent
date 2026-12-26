@@ -1241,7 +1241,18 @@ def prior_user_leads(ctx, rows, trace, start=1):
 async def prior_context(ctx, rec, turn, assignment, query, visible: set[str]):
     # The two views share a journal cursor. Do not race two index updates.
     history = await conversation_index(ctx, rec, turn, assignment)
-    return history, await active_memory(ctx, rec, turn, query, visible)
+    memories = await active_memory(ctx, rec, turn, query, visible)
+    # The conversation index already shows the first input of prior user turns.
+    # Drop a Memory quote only when it is the same practice record from the same source.
+    indexed = {row["practice"] for row in history.get("turns", ()) if isinstance(row.get("practice"), int)}
+    if indexed:
+        kept = [quote for quote in memories
+                if not (quote.get("view") == "input" and quote.get("origin") == "user_input"
+                        and quote.get("number") in indexed)]
+        if len(kept) != len(memories):
+            turn.setdefault("memory_lookup", {})["indexed_removed"] = len(memories) - len(kept)
+        memories = kept
+    return history, memories
 
 
 def prior_practices(rec, turn, args):
@@ -1404,7 +1415,7 @@ async def conversation_index(ctx, rec, turn, query):
             note["error"] = trace["vector_error"]
         else:
             for lead in prior_user_leads(ctx, rows, trace):
-                note["turns"].append(dict(turn=lead["turn"], text=lead["user"], cosine=lead["cosine"]))
+                note["turns"].append(dict(turn=lead["turn"], practice=lead["practice"], text=lead["user"], cosine=lead["cosine"]))
     except Exception as exc:
         note["error"] = str(exc) or type(exc).__name__
     return note

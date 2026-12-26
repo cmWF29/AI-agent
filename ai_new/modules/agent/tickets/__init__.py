@@ -267,7 +267,12 @@ def _route_freeze(ctx, payload):
     out = _as_handler(_pure.freezep)(ctx, {
         "rec": rec, "sessions": [r for _p, r in sess_rows], "now": now.get("iso"),
         "reason": payload.get("reason"), "tpl": tpl})
+    origin = payload.get("origin")
     for _p, s in sess_rows:
+        # The worker that hit its own limit is calling this pause; it returns as soon
+        # as the freeze is written. Waiting for it here would wait for this call.
+        if origin and s.get("id") == origin:
+            continue
         ctx.runtime.stop(s.get("id") or "")
     effects = _freeze_effects(ctx, out, sess_rows, now["iso"], True,
                               out["rec"]["frozen"]["reason"] or tpl.get("frozen") or "")
