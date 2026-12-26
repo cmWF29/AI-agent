@@ -1182,6 +1182,9 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
         self.ctx = SimpleNamespace(api=self, cfg={"todos": {"embedding_model": "local", "embedding_url": "http://127.0.0.1:11434/api/embed"}})
 
     def call(self, name, payload, caller=None):
+        if name == "config.get" and payload["key"] == "sessions.context.tool_output_chars":
+            from hive_policy import policy
+            return {"value": policy.defaults.sessions.context.tool_output_chars}
         if name == "codec.digest":
             return {"hex": "fixture"}
         if name == "clock.now":
@@ -1525,19 +1528,45 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
     async def test_deepseek_detached_receipts_are_not_unsigned_native_calls(self):
         from ai_new.modules.agent_common.llm.private import _client
         frame = _frames.create(dict(input="Read.", tools=[]))
-        frame.update(previous=2, submissions=[dict(number=2, ids=["", ""], content="", assignments=[])])
-        for slot in range(2):
-            frame["tools"].append(dict(name="means", arguments=dict(query=f"lookup-{slot}")))
-            frame["results"].append(dict(name="means", ok=not slot, number=2, invocation=f"2/{slot}",
-                                         ref=f"evidence-{slot}"))
-        with patch.object(_context, "resolve", side_effect=lambda ctx, ref: ref):
-            request, _ = await self.prepare(frame, "resume", _client.DEEPSEEK)
+        frame.update(previous=2, local_owner=2, submissions=[dict(number=2, ids=["", "", ""], content="", assignments=[])])
+        queries = ["lookup-0", "lookup-1", "long-query" * 500]
+        sources = {}
+        with patch.object(_context, "resolve", side_effect=lambda ctx, ref: ref), \
+                patch.object(_context, "archive", side_effect=lambda ctx, text: text):
+            for slot, query in enumerate(queries):
+                frame["tools"].append(dict(name="means", arguments=dict(collection="manual", query=query)))
+                _, _, invocation = _frames.dispatch(frame)
+                _frames.receive(self.ctx, frame, invocation, "means", "same observation", 2, True, sources=sources)
+                receipt = frame["results"][-1]
+                receipt["detail"] = "Guidance" if slot == 1 else ""
+                if receipt["detail"]:
+                    receipt["header"] += "\n" + receipt["detail"]
+            _frames.transition(frame, "assembled")
+            reader = load(MODULES / "agent/todos/data/builtins.yaml")["context"]
+            request, _ = await self.prepare(frame, "resume", _client.DEEPSEEK,
+                                            catalog={"context": dict(reader, name="context")})
+            source = frame["results"][-1]["argument_source"]
+            args = dict(action="read", source=source)
+            pages = []
+            while True:
+                _format.parse_native([dict(function=dict(name="context", arguments=args))], request["tools"], {})
+                page = await _context.operate(self.ctx, args, dict(sources=sources))
+                pages.append(page["text"])
+                if page["next_offset"] is None:
+                    break
+                self.assertGreater(page["next_offset"], args.get("offset", 0))
+                args["offset"] = page["next_offset"]
+            self.assertEqual(json.loads("".join(pages)), frame["tools"][-1]["arguments"])
         wire = _client.messages_payload(dict(request, model="fixture", stream=True), json.loads)
         self.assertEqual([m["role"] for m in wire["messages"]], ["user"])
         body = wire["messages"][0]["content"]
-        for value in ("Read.", "evidence-0", "evidence-1", "lookup-0", "lookup-1"):
+        for receipt in frame["results"]:
+            self.assertIn(receipt["header"] + "\nsame observation", body)
+        for value in ("Read.", "Guidance", "lookup-0", "lookup-1"):
             self.assertEqual(body.count(value), 1)
-        self.assertTrue(wire["tools"])
+        self.assertNotIn(queries[-1], body)
+        self.assertIn(source, body)
+        self.assertIn("context", [tool["name"] for tool in wire["tools"]])
 
     async def test_practice_state_follows_shared_prefix_even_when_results_arrive(self):
         frame = _frames.create(dict(input="Read.", tools=[]))
@@ -1583,8 +1612,8 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
         frame["diagnostic"] = _execute.rejection(last, _contract.text("diagnostics", "length"))
         request, _ = await self.prepare(frame, "retry", True)
         system, user = request["messages"]
-        self.assertIn("Parent assignment", user["content"])
-        self.assertTrue(user["content"].startswith("[Parent assignment]\n" + task))
+        standing = _contract.text("user", "standing", origin="Parent assignment")
+        self.assertTrue(user["content"].startswith(f"[{standing}]\n" + task))
         self.assertIn("300 identical", user["content"])
         self.assertNotIn("Saved in Archive", user["content"])
 
@@ -1820,7 +1849,7 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
                               length=len(raw), prefix=len(header), ok=True, slot=slot))
         text += "child interpretation"
         parts.append(dict(kind="done", length=len("child interpretation")))
-        focus = dict(text=text, parts=parts, origin="User input", first=4, with_results=True)
+        focus = dict(text=text, parts=parts, origin="User input", first=4, input_kind="resume")
         body, mapped = _context.input_text(focus)
         self.assertEqual(body.count("no record"), 1)
         self.assertEqual(body.count(words), 1)
@@ -1852,7 +1881,7 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
                      dict(kind=kind, ok=True, prefix=0, length=len(raw), name="session_recall"),
                      dict(kind="done", number=7, length=len(reply), prefix=0)]
             body, mapped = _context.input_text(dict(text=task+raw+reply, parts=parts, origin="User input",
-                                                     first=8, with_results=True))
+                                                     first=8, input_kind="resume"))
             turn = dict(input_map=dict(parts=mapped), status="done")
             records = _recall.content.digests(turn, {"input": {"messages.1.user": body}, "output": {}}, 1000)
             self.assertEqual(records["input"], "Input: child output / active task")
@@ -2606,7 +2635,7 @@ class TodoToolSuggestionTest(unittest.IsolatedAsyncioTestCase):
         original = task + "".join(context)
         kinds = ["input", "received", "result", "assignment", "done"]
         parts = [dict(kind=k, length=len(text)) for k, text in zip(kinds, [task, *context])]
-        focus = dict(first=6, origin="Parent assignment", text=original, parts=parts, with_results=True)
+        focus = dict(first=6, origin="Parent assignment", text=original, parts=parts, input_kind="resume")
         standing = _contract.text("user", "standing", origin="Parent assignment")
         body, mapped = _context.input_text(focus)
         self.assertEqual(body, "".join(context) + "\n\n[" + standing + "]\n" + task)
@@ -2630,7 +2659,7 @@ class TodoToolSuggestionTest(unittest.IsolatedAsyncioTestCase):
         payload = dict(kind="input", length=len(task), number=None)
         fresh = dict(first=1, origin=origin, text=task, parts=[payload])
         receipt = "\n\n[Receipt]\nvalue"
-        returned = dict(fresh, with_results=True, text=task + receipt,
+        returned = dict(fresh, input_kind="resume", text=task + receipt,
                         parts=[payload, dict(kind="result", length=len(receipt), name="exec")])
         with patch.dict(_contract.section("user"), input="[$origin] $text [end]"):
             messages, native = _messages.compose(fresh, "system")
@@ -2639,7 +2668,7 @@ class TodoToolSuggestionTest(unittest.IsolatedAsyncioTestCase):
             standing = _contract.text("user", "standing", origin=origin)
             standing_rendered = f"[{standing}] {task} [end]"
             for focus, expected in ((fresh, rendered), (returned, standing_rendered),
-                                    (dict(returned, fresh_assignment=True), rendered)):
+                                    (dict(returned, input_kind="child"), rendered)):
                 body, mapped = _context.input_text(focus)
                 self.assertEqual(body.count(expected), 1)
                 self.assertEqual(len(body), sum(p["length"] for p in mapped))

@@ -57,6 +57,55 @@ class ConsoleSettings(unittest.TestCase):
         self.assertFalse(result["ok"])
         self.assertEqual(self.file.read_bytes() if self.file.exists() else None, before)
 
+    def test_public_setting_descriptions_and_runtime_constraints(self):
+        import hive_policy
+        from ai_new.modules.agent_common.config.private._settings import Invalid, _catalog
+
+        self.start(pc_route="local")
+        for field in self.fields.values():
+            self.assertTrue(field["label"].strip() and field["description"].strip() and field["section"].strip())
+            if field["kind"] in ("int", "number"):
+                self.assertTrue(field["unit"], field["key"])
+                if field["next"] is not None:
+                    self.assertLessEqual(field["min"], field["next"], field["key"])
+                    self.assertLessEqual(field["next"], field["max"], field["key"])
+        self.assertIn("DeepSeek", self.fields["pricing"]["next"])
+        self.assertNotEqual(self.fields["policy.storage.read_bytes"]["label"],
+                            self.fields["policy.command.read_bytes"]["label"])
+        self.assertTrue(self.fields["policy.storage.read_bytes"]["advanced"])
+        for key, terms in {
+            "artifacts.max_bytes": ("read page", "bytes", "downloads"),
+            "policy.context.active_ancestors": ("cache", "current frame", "journal", "frames"),
+            "sessions.context.tool_output_chars": ("context.read", "metadata", "one character"),
+            "sessions.context.resume_on_boot": ("startup", "periodic", "cluster"),
+            "sessions.reconcile.enabled": ("requires automatic ticket recovery",),
+            "runtime.future_timeout": ("stop request", "pending"),
+            "policy.recall.summary_attempts": ("save", "concurrent"),
+            "policy.recall.dialogue_page": ("user turns",),
+        }.items():
+            with self.subTest(key=key):
+                field = self.fields[key]
+                text = " ".join(field.get(part, "") for part in ("label", "description", "unit")).lower()
+                for term in terms:
+                    self.assertIn(term, text, f"Check {key} against its runtime consumer")
+        controls = hive_policy.controls(hive_policy.demand_directory())
+        controls["config"]["Recovery"]["runtime.undocumented"] = "workers"
+        with self.assertRaisesRegex(Invalid, "Document every setting"):
+            _catalog(controls)
+        padding = "policy.context.schema_padding_percent"
+        self.assertEqual(self.fields[padding]["min"], 0)
+        self.save(**{padding: 0})
+        self.assertEqual(self.fields[padding]["next"], 0)
+        self.assertEqual(hive_policy.load_policy(hive_policy.demand_directory()).context.schema_padding_percent, 0)
+        nodes = policy.nodes
+        for key, value in (("heartbeat_seconds", nodes.ttl_seconds),
+                           ("lease_ttl_seconds", nodes.ttl_seconds - 1),
+                           ("renew_min_seconds", nodes.renew_max_seconds + 1),
+                           ("renew_max_seconds", max(nodes.claim_ttl_floor_seconds,
+                                                     nodes.lease_ttl_seconds * nodes.lease_claim_factor))):
+            with self.subTest(key=key):
+                self.reject(revision=self.view["revision"], changes=[dict(key="policy.nodes." + key, value=value)])
+
     def test_company_profile_uses_deployed_binding_and_independent_wire_mode(self):
         company = dict(base_url="https://private-provider.example/v1", model="chat", api_key="private-credential")
         self.start(pc_route="local", pc_single_server=True, llm=dict(profiles=dict(company=company)))
@@ -129,6 +178,10 @@ finally:
         self.save(pc_route="relay")
         self.assertEqual(self.fields["profile.pc.provider"]["source"], "Managed relay")
         self.assertEqual(self.fields["profile.default.provider"]["next"], "Unconfigured")
+        self.assertEqual(self.fields["profile.default.model"]["next"], "")
+        self.assertEqual(self.fields["profile.default.model"]["kind"], "read")
+        self.assertNotIn("options", self.fields["profile.default.model"])
+        self.assertIn("", self.fields["todos.summary_profile"]["options"])
 
     def test_relay_copies_follow_the_pc_model_through_switch_and_restart(self):
         self.start(pc_route="relay")
@@ -286,6 +339,63 @@ def browser_settings(page, case):
     page.locator("#open-settings").click()
     dialog = page.locator("#systemSettings")
     expect(dialog).to_be_visible()
+    search = page.locator("#ssFind")
+    search.fill("model name")
+    expect(dialog.locator(".ss-context").first).to_contain_text("Profile")
+    expect(dialog.locator("#ssBody")).to_contain_text("Embedding service")
+    search.fill("schema_padding_percent")
+    padding = dialog.locator('[data-key="policy.context.schema_padding_percent"]')
+    expect(padding).to_be_visible()
+    expect(dialog.locator(".ss-range")).to_contain_text("percent")
+    padding.fill("invalid number")
+    search.fill("session_workers")
+    page.locator("#ssSave").click()
+    expect(padding).to_be_focused()
+    expect(padding).to_have_value("invalid number")
+    expect(padding).to_have_attribute("aria-invalid", "true")
+    expect(dialog.locator("#ssStatus")).to_contain_text("Tool schema padding")
+    search.fill("session_workers")
+    workers = dialog.locator('[data-key="runtime.session_workers"]')
+    workers.fill(str(int(workers.input_value()) + 1))
+    expect(dialog.locator("#ssStatus")).to_contain_text("Tool schema padding")
+    dialog.locator("#ssLocate").click()
+    expect(padding).to_be_focused()
+    search.fill("schema_padding_percent")
+    expect(padding).to_have_attribute("aria-invalid", "true")
+    expect(dialog.locator(".ss-error")).to_contain_text("Whole numbers")
+    if page.viewport_size["width"] <= policy.console.mobile_px:
+        dialog.locator("#ssChoose").select_option(label="Recovery")
+        dialog.locator("#ssChoose").select_option(label="Inference")
+    else:
+        dialog.locator('[data-section="Recovery"]').click()
+        dialog.locator('[data-section="Inference"]').click()
+    expect(padding).to_have_attribute("aria-invalid", "true")
+    expect(padding).to_have_value("invalid number")
+    padding.fill("0")
+    expect(padding).not_to_have_attribute("aria-invalid", "true")
+    expect(dialog.locator("#ssStatus")).not_to_contain_text("Tool schema padding")
+    search.fill("heartbeat_seconds")
+    heartbeat = dialog.locator('[data-key="policy.nodes.heartbeat_seconds"]')
+    heartbeat.fill(str(policy.nodes.ttl_seconds))
+    search.fill("price")
+    page.locator("#ssSave").click()
+    expect(heartbeat).to_be_focused()
+    expect(dialog.locator("#ssStatus")).to_contain_text("Heartbeat interval")
+    case.assertTrue(heartbeat.evaluate("""el=>{
+        const rect=el.getBoundingClientRect();
+        return document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2)===el;
+    }"""))
+    search.fill("policy.nodes.ttl_seconds")
+    expiry = dialog.locator('[data-key="policy.nodes.ttl_seconds"]')
+    expiry.fill(str(policy.nodes.ttl_seconds + 1))
+    expect(dialog.locator("#ssStatus")).not_to_contain_text("Heartbeat interval")
+    search.fill("heartbeat_seconds")
+    expect(heartbeat).not_to_have_attribute("aria-invalid", "true")
+    page.locator("#ssUndo").click()
+    expect(dialog.locator("#ssSave")).to_be_disabled()
+    search.fill("pricing")
+    expect(dialog.locator("#ssBody")).to_contain_text("DeepSeek usage estimates")
+    expect(dialog.locator("#ssBody")).not_to_contain_text("No billing consumer")
     page.locator("#ssFind").fill("session_workers")
     field = dialog.locator('[data-key="runtime.session_workers"]')
     expect(field).to_be_visible()

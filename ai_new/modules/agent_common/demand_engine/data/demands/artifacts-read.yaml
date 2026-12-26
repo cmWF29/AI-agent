@@ -12,6 +12,7 @@ input:
   project: str?
   ticket: str?
   path: str
+  revision: str?
   offset: int?
   keyword: str?
   limit: int?
@@ -21,6 +22,7 @@ what:
     Optional literal UTF-8 search starts at a character offset. Distinguish missing files, no match
     and a matching page. Keep file offsets and next match position separate. Reject binary search.
     Resolve the relative path inside the selected scope and return its decoded contents.
+    A supplied revision selects the saved bytes for that exact scoped path.
 how:
   do:
   - call: config.get
@@ -64,6 +66,7 @@ how:
     as: base
   - call: artifacts.rel
     with:
+      revision: {get: input.revision}
       base:
         get: base.base
       path:
@@ -75,6 +78,7 @@ how:
     with:
       module: agent/artifacts
       path: {get: rel.path}
+      revision: {get: input.revision}
       max_bytes: {get: cfg_bytes.value}
       offset: {get: input.offset}
       keyword: {get: input.keyword}

@@ -48,6 +48,7 @@ routes:
     in:
       wire: Wire[]?
       recorded: map?
+      pending_operations: str[]?
       exchange: int
       target_profile: str?
       edits: PromptEdit[]

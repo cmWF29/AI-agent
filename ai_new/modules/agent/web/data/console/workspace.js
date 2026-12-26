@@ -25,21 +25,77 @@ function populateProjects(items,chosen){
     $("project").innerHTML=projects.map(p=>'<option value="'+esc(p.id)+'">'+esc(p.name+(p.archived?" · Archived":""))+'</option>').join("");
     if(projects.some(p=>p.id===chosen))$("project").value=chosen;
 }
-function routeURL(){
+function routeHash(){
     const segment=state.page==="projects"?"projects":state.page==="project"?"project/"+encodeURIComponent(project()):
         state.id?encodeURIComponent(state.id)+(state.number?"/"+state.number:""):"new/"+encodeURIComponent(project());
-    const next="#"+segment;
+    if(!state.id)return "#"+segment;
+    const p=new URLSearchParams();
+    if(state.view!=="chat")p.set("view",state.view);
+    if(state.view==="activity"){
+        if(state.activity!=="tree")p.set("mode",state.activity);
+        if($("kind").value!=="all")p.set("kind",$("kind").value);
+        if($("findRound").value)p.set("q",$("findRound").value);
+    }
+    if(state.view==="files"){
+        const {pattern,offset,limit}=state.fileQuery;
+        if(pattern)p.set("pattern",pattern);
+        if(offset)p.set("offset",offset);
+        if(limit!==hiveSettings.file_page_items)p.set("limit",limit);
+    }
+    if(state.preview){
+        p.set("file",state.preview.path);
+        if(state.preview.reply!=null)p.set("reply",state.preview.reply);
+    }
+    return "#"+segment+(p.size?"?"+p:"");
+}
+function routeURL(replaceEntry=false){
+    const next=routeHash();
     if(restoring||next===location.hash)return;
-    const replace=!location.hash||state.number&&history.state?.inspect;
+    const replace=replaceEntry||!location.hash||state.number&&history.state?.inspect;
     const data={inspect:!!state.number,parent:replace?history.state?.parent:location.hash};
     history[replace?"replaceState":"pushState"](data,"",location.pathname+next);
 }
 function backToTicket(){
-    if(history.state?.parent==="#"+state.id)history.back();
-    else{state.number=0;history.replaceState({},"","#"+state.id);closeDetail();}
+    if(history.state?.inspect&&history.state.parent)history.back();
+    else{closeDetail();routeURL(true);}
+}
+function readRoute(){
+    const [path,params]=location.hash.slice(1).split("?");
+    const [section,n]=path.split("/").map(decodeURIComponent);
+    return {section,n,p:new URLSearchParams(params)};
+}
+async function restoreTicket({n,p}){
+    if(!state.timeline)return;
+    const view=["activity","files"].includes(p.get("view"))?p.get("view"):"chat";
+    if(state.number&&!n)closeDetail();
+    if(view==="activity"){
+        state.activity=["graph","time"].includes(p.get("mode"))?p.get("mode"):"tree";
+        $("kind").value=Object.hasOwn(roundFilters,p.get("kind"))?p.get("kind"):"all";
+        $("findRound").value=p.get("q")||"";
+        state.pageStart=state.pageEnd=null;
+    }
+    if(view==="files"){
+        const offset=Number(p.get("offset")),limit=Number(p.get("limit"));
+        const query={pattern:p.get("pattern")||"",offset:Number.isSafeInteger(offset)&&offset>=0?offset:0,
+            limit:Number.isSafeInteger(limit)&&limit>0?limit:hiveSettings.file_page_items};
+        if(JSON.stringify(query)!==JSON.stringify(state.fileQuery)){
+            resetFileList(query);
+            await loadFiles();
+        }
+    }
+    if(state.view!==view)showView(view);
+    else monitor(state.timeline);
+    if(n)await inspect(Number(n));
+    else if(p.get("file")){
+        const path=p.get("file"),reply=p.get("reply");
+        const row=reply===null?state.files?.items.find(item=>item.path===path):
+            replyAttachments(state.timeline.messages.filter(m=>m.kind==="delivery")[Number(reply)]).find(f=>f.path===path);
+        if(row)await previewFile(path,row.revision,reply);
+        else banner("This file is no longer listed. Open Files to see current downloads.");
+    }
 }
 async function locate(initialCatalog){
-    const [section,n]=location.hash.slice(1).split("/").map(decodeURIComponent);
+    const route=readRoute(),{section,n}=route;
     const page=section==="projects"||section==="project"?section:"";
     const id=page||section==="new"?"":section;
     let chosen=(section==="new"||section==="project")&&n||localStorage.getItem("hive.project");
@@ -56,10 +112,13 @@ async function locate(initialCatalog){
         if(id&&!state.tickets.some(t=>t.id===id)){
             await showPage("project");
             flash("This ticket is no longer available.");
-        }else await openTicket(id,Number(n));
+        }else{
+            await openTicket(id);
+            if(id)await restoreTicket(route);
+        }
     }finally{
         restoring=false;
-        history.replaceState({...history.state,inspect:!!state.number},"",location.pathname+"#"+(state.page==="projects"?"projects":state.page==="project"?"project/"+encodeURIComponent(project()):state.id?state.id+(state.number?"/"+state.number:""):"new/"+encodeURIComponent(project())));
+        history.replaceState({...history.state,inspect:!!state.number},"",location.pathname+routeHash());
     }
 }
 function updateShell(){
@@ -507,11 +566,12 @@ function setupWorkspace(){
         }
     },hiveSettings.model_refresh_ms);
     window.onpopstate=handle(async()=>{
+        state.preview=null;
         for(const dialog of document.querySelectorAll("dialog[open]"))dialog.close();
-        const [id,n]=location.hash.slice(1).split("/");
-        if(state.id&&id===state.id){
+        const route=readRoute();
+        if(state.id&&route.section===state.id){
             restoring=true;
-            try{if(n)await inspect(Number(n));else closeDetail();}finally{restoring=false;}
+            try{await restoreTicket(route);}finally{restoring=false;}
             return;
         }
         await locate();
@@ -621,13 +681,14 @@ function recentTicket(){
         '</small><b>'+esc(last.title||last.id)+'</b></span>'+icon("forward")+'</button>';
 }
 function monitor(tr){
+    pausePanel(tr);
     const show=!!tr&&!state.page;
     const view=state.view||"chat";
     $("views").hidden=!show;
     $("history").hidden=!show||view!=="activity";
     $("files").hidden=!show||view!=="files";
     $("scroll").hidden=$("bottom").hidden=!!state.page||view!=="chat";
-    $("attention").hidden=!show||(view==="chat"&&tr.status==="frozen")||!issueReason(tr)||view==="files";
+    $("attention").hidden=!show||tr.status==="frozen"||!issueReason(tr)||view==="files";
     $("startHint").textContent=currentProject()?.name||project();
     if(!show){recentTicket();return;}
     for(const button of $("views").querySelectorAll("[data-view]"))
@@ -658,17 +719,19 @@ function showView(view,filter){
         state.pageStart=state.pageEnd=null;
     }
     monitor(state.timeline);
+    routeURL();
     if(view==="chat"){
         $("scroll").scrollTop=state.chatEnd?$("scroll").scrollHeight:state.chatTop||0;
         position();
     }
 }
 let fileListVersion=0;
-function resetFileList(){
+function resetFileList(query={pattern:"",offset:0,limit:hiveSettings.file_page_items}){
     fileListVersion++;
     state.files=null;
     state.fileHTML=state.fileError=lastFiles="";
-    state.fileQuery={pattern:"",offset:0,limit:hiveSettings.file_page_items};
+    state.fileQuery=query;
+    $("fileFilters").open=!!query.pattern||!!query.offset||query.limit!==hiveSettings.file_page_items;
     const fields=$("fileListFilter").elements;
     for(const [key,value] of Object.entries(state.fileQuery))fields.namedItem(key).value=String(value);
 }
@@ -676,6 +739,7 @@ function setupFileList(){
     const form=$("fileListFilter"),fields=form.elements;
     const load=query=>{
         state.fileQuery=query;
+        routeURL(true);
         state.files=null;
         state.fileError=lastFiles="";
         fields.namedItem("offset").value=String(query.offset);
@@ -714,10 +778,12 @@ async function loadFiles(){
 function drawFiles(){
     const page=state.files;
     const message=state.fileError||(!page?"Loading files…":page.items.length?"":page.total?"Offset exceeds the available files.":state.fileQuery.pattern?"No matching files.":"Files saved to this ticket will appear here.");
-    $("fileRange").textContent=!page?"":(page.items.length?(page.offset+1)+"–"+(page.offset+page.items.length)+" of ":"")+plural(page.total,"file");
+    const paging=!!(page?.offset||page?.has_more);
+    $("fileRange").textContent=!page?message:(paging&&page.items.length?(page.offset+1)+"–"+(page.offset+page.items.length)+" of ":"")+plural(page.total,"file");
+    $("fileListPages").hidden=!paging;
     $("fileListPrev").disabled=!page?.offset;
     $("fileListNext").disabled=!page?.has_more;
-    const html=message?'<p>'+esc(message)+'</p>':page.items.map(f=>fileActions(f.path)).join("");
+    const html=!page?"":message?'<p>'+esc(message)+'</p>':page.items.map(f=>fileActions(f)).join("");
     if(html!==state.fileHTML){$("fileRows").innerHTML=html;state.fileHTML=html;}
 }
 const pageSize=hiveSettings.timeline_page;
@@ -790,14 +856,14 @@ function runDetails(){
         }
     };
 }
-function todoTree(turns){
+function todoTree(turns,matches){
     const nodes=new Map();
     for(const t of turns){
         const meta=t.todo||{};
         const id=meta.id||(t.caller?"legacy-child-"+t.caller:"legacy-root");
         if(!nodes.has(id))nodes.set(id,{id,role:"root",parent:null,goal:"",rounds:[],children:[],first:t.number});
         const node=nodes.get(id);
-        node.rounds.push(t);
+        if(!matches||matches.has(t))node.rounds.push(t);
         node.first=Math.min(node.first,t.number);
         if(meta.role&&meta.role!=="run")node.role=meta.role;
         if(meta.role==="root")node.role="root";
@@ -806,14 +872,18 @@ function todoTree(turns){
         else if(!meta.id&&t.caller)node.parent="legacy-child-"+t.caller;
         if(!meta.id&&!t.caller)node.role="root";
     }
-    const roots=[],count={n:0};
-    const sort=nodes=>{nodes.sort((a,b)=>a.first-b.first);for(const node of nodes){count.n++;sort(node.children);}};
+    const roots=[];
+    let count=0;
+    function visible(node){
+        node.children=node.children.filter(visible).sort((a,b)=>a.first-b.first);
+        if(node.rounds.length)count++;
+        return node.rounds.length||node.children.length;
+    }
     for(const node of nodes.values()){
         const parent=node.parent&&nodes.get(node.parent);
         if(parent&&parent!==node)parent.children.push(node);else roots.push(node);
     }
-    sort(roots);
-    return {roots,count:count.n};
+    return {roots:roots.filter(visible).sort((a,b)=>a.first-b.first),count};
 }
 function todoNode(node,tr,depth){
     const rounds=node.rounds,last=rounds.at(-1)||{};
@@ -828,7 +898,7 @@ function todoNode(node,tr,depth){
     const children=node.children.map(child=>todoNode(child,tr,depth+1)).join("");
     const summary=rounds.length?plural(rounds.length,"round")+(last.status?" · "+last.status:""):"";
     return '<article class="todoNode '+(rounds.some(roundIssue)?"bad ":"")+'" data-todo="'+esc(node.id)+'" style="--todo-depth:'+depth+'">'+
-        '<header class="todoHead"><span class="todoRole" data-role="'+esc(node.role||"root")+'">'+esc(role)+'</span><b title="'+esc(title)+'">'+esc(title)+'</b><small>'+esc(summary)+'</small></header>'+
+        '<header class="todoHead"><span class="todoRole" data-role="'+esc(node.role||"root")+'">'+esc(chips?role:"Context")+'</span><b title="'+esc(title)+'">'+esc(title)+'</b><small>'+esc(summary)+'</small></header>'+
         (chips?'<div class="todoRounds">'+chips+'</div>':'')+
         (children?'<div class="todoChildren">'+children+'</div>':'')+'</article>';
 }
@@ -843,25 +913,27 @@ function drawHistory(move=false){
     const list=$("activityList");
     list.classList.toggle("graph",mode==="graph");
     list.classList.toggle("tree",mode==="tree");
-    if(mode==="tree"){
-        const tree=todoTree(tr.turns);
-        $("range").textContent=tree.count?plural(tree.count,"Todo")+" · "+numberLabel(tr.turns.length)+" rounds":"0 Todos";
-        $("older").disabled=$("newer").disabled=true;
-        state.prevPage=state.nextPage=null;
-        const html=tree.roots.map(node=>todoNode(node,tr,0)).join("")||'<p>No Todos recorded yet.</p>';
-        if(state.activityHTML!==html||!list.firstChild){
-            const top=list.scrollTop;
-            list.innerHTML=state.activityHTML=html;
-            list.scrollTop=top;
-        }
-        return;
-    }
     const query=$("findRound").value.toLowerCase().trim().replace(/^#/,"");
     const numeric=/^\d+$/.test(query);
     const filter=roundFilters[$("kind").value];
     const matches=tr.turns.filter(t=>filter(t)&&(!query||(numeric?t.number===Number(query):
-        [t.operation,t.kind,t.status,...(t.executed||[])].join(" ").toLowerCase().includes(query))));
+        [t.operation,t.kind,t.status,...operationsOf(t)].join(" ").toLowerCase().includes(query))));
     const total=matches.length;
+    if(mode==="tree"){
+        const tree=todoTree(tr.turns,new Set(matches));
+        $("range").textContent=total?plural(tree.count,"Todo")+" · "+plural(total,"round"):"0 matches";
+        $("older").hidden=$("newer").hidden=true;
+        state.prevPage=state.nextPage=null;
+        const html=tree.roots.map(node=>todoNode(node,tr,0)).join("")||
+            (tr.turns.length?'<p>No rounds match this filter.</p>':'<p>No Todos recorded yet.</p>');
+        if(state.activityHTML!==html||!list.firstChild){
+            const top=list.scrollTop;
+            list.innerHTML=state.activityHTML=html;
+            list.scrollTop=move?0:top;
+        }
+        return;
+    }
+    $("older").hidden=$("newer").hidden=false;
     const last=Math.max(0,total-pageSize);
     const start=Math.min(state.pageStart??last,last);
     const end=Math.min(total,state.pageEnd??start+pageSize);
@@ -884,9 +956,8 @@ function drawHistory(move=false){
 
 function setupMonitor(){
     resetMonitor();
-    $("treeMode").onclick=()=>{state.activity="tree";drawHistory();};
-    $("graphMode").onclick=()=>{state.activity="graph";drawHistory();};
-    $("timeMode").onclick=()=>{state.activity="time";drawHistory();};
+    for(const [button,mode] of [["treeMode","tree"],["graphMode","graph"],["timeMode","time"]])
+        $(button).onclick=()=>{state.activity=mode;state.pageStart=state.pageEnd=null;drawHistory(true);routeURL(true);};
     $("checkpoint").onclick=runDetails;
     new ResizeObserver(drawEdges).observe($("activityList"));
     $("views").onclick=handle(e=>{
@@ -915,10 +986,14 @@ function setupMonitor(){
     $("lastRound").onclick=handle(()=>inspect(state.timeline.turns.at(-1).number));
     $("allRounds").onclick=()=>showView("activity","all");
     $("findRound").oninput=$("kind").onchange=()=>{
-        state.pageStart=state.pageEnd=null;drawHistory(true);
+        state.pageStart=state.pageEnd=null;drawHistory(true);routeURL(true);
     };
     $("findRound").onkeydown=e=>{
-        if(e.key==="Enter"&&$("activityList").querySelectorAll(".step").length===1)$("activityList").querySelector(".step").click();
+        const hits=$("activityList").querySelectorAll(".step,.todoRound");
+        if(e.key==="Enter"&&!e.isComposing&&hits.length===1){
+            e.preventDefault();
+            hits[0].click();
+        }
     };
     const move=page=>{
         state.pageStart=page?.start??null;
@@ -929,7 +1004,7 @@ function setupMonitor(){
     $("newer").onclick=()=>move(state.nextPage);
     $("activityList").onscroll=()=>{
         const list=$("activityList");
-        if(!list.clientHeight||$("findRound").value||state.pageStart!=null)return;
+        if(!state.prevPage||!list.clientHeight||$("findRound").value||state.pageStart!=null)return;
         if(list.scrollTop+list.clientHeight<list.scrollHeight-hiveSettings.timeline_margin_px){
             state.pageStart=state.prevPage.end;
             state.pageEnd=state.pageStart+list.childElementCount;

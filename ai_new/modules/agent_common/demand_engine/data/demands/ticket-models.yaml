@@ -19,9 +19,13 @@ what:
     second launch if a resident holds the lock, another Ollama service is running or
     the port is occupied. Never terminate another service on a failed launch.
     A Hive node connects to the existing listener without launching Ollama.
-    Seed only Git-tracked module data outside the checkout on first launch. Include the
-    shared tool and Checklist indexes. Never copy ticket Memory, journals, credentials
-    or machine-specific command paths. Never replace a populated data directory.
+    First launch and startup upgrades share the release list in boot/data/profiles.yaml.
+    Verify that list against tracked module data in a Git checkout. A packaged release
+    uses the same explicit list without Git. Reject links and paths outside the roots.
+    Include only verified command and MCP defaults and the two named shared vector seeds.
+    Preserve existing indexes and site-specific configuration. Never copy ticket Memory,
+    projects, sessions, journals, overrides, credentials or machine-specific commands.
+    Never provision over a populated data directory.
     Refresh release vectors through the Library index operation with repository
     inputs only. Bind no public listener, start no worker and read no ticket.
     Replace only the selected seed and only if its embedding identity matches.

@@ -1,4 +1,5 @@
 id: projects-set-root
+exclusive: {module: agent/projects, field: id}
 title: Set the workspace root
 tags:
 - project

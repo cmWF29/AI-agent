@@ -93,7 +93,7 @@ class SetupTest(unittest.TestCase):
         for name in ("artifacts.base", "artifacts.rel",
                      "artifacts.viewed", "artifacts.screen",
                       "artifacts.resolve", "artifacts.save",
-                     "artifacts.purge"):
+                     "artifacts.purge", "artifacts.index_change"):
             self.assertIn(name, api.registered)
         self.assertEqual(ctx.tools.demands, [])
         demands = MODULES / "agent_common/demand_engine/data/demands"
@@ -166,7 +166,7 @@ class PurgeTest(unittest.TestCase):
             {"path": "tickets/t9/keep.md", "project": "other", "ticket": "t9"},
         ])
         got = _route_purge(ctx, {"project": "p", "tickets": ["t1"]})
-        entries = got["effects"][0]["value"]["entries"]
+        entries = _pure.index_change(dict(got["effects"][0]["args"], rec=dict(entries=api.index)))["entries"]
         self.assertEqual([e["path"] for e in entries],
                          ["public/keep.md", "tickets/t9/keep.md"])
 
@@ -181,7 +181,7 @@ class PurgeTest(unittest.TestCase):
             got = _route_purge(ctx, {"project": "P", "tickets": ["T1", ""]})
         finally:
             art._cfg_paths = old
-        entries = got["effects"][0]["value"]["entries"]
+        entries = _pure.index_change(dict(got["effects"][0]["args"], rec=dict(entries=api.index)))["entries"]
         self.assertEqual(entries, [], "工单归属字段也要清")
 
     def test_project_purge_without_project_path(self):
@@ -232,7 +232,7 @@ class SaveTest(unittest.TestCase):
                                 "doc_kind": "docs", "source": "system",
                                 "layer": "ticket", "ticket": "t1"})
         self.assertEqual((got["doc_kind"], got["source"]), ("docs", "system"))
-        entry = got["effects"][1]["value"]["entries"][0]
+        entry = got["effects"][0]["args"]["entry"]
         self.assertEqual((entry["doc_kind"], entry["source"]), ("docs", "system"))
         self.assertIn("write_workspace_text", [e["kind"] for e in got["effects"]])
 
@@ -245,8 +245,10 @@ class SaveTest(unittest.TestCase):
         self.assertEqual(got["doc_kind"], "artifact")
         self.assertEqual(got["source"], "llm")
         kinds = [e["kind"] for e in got["effects"]]
-        self.assertEqual(kinds, ["write_text", "write"])
-        entries = got["effects"][1]["value"]["entries"]
+        self.assertEqual(kinds, ["update"])
+        effect = got["effects"][0]
+        self.assertEqual((effect["module_path"], effect["text"]), (got["path"], "\u6587"))
+        entries = _pure.index_change(dict(effect["args"], rec=dict(entries=api.index)))["entries"]
         self.assertEqual(len(entries), 2)
 
     def test_ticket_without_record_rejects_project(self):
@@ -262,7 +264,7 @@ class SaveTest(unittest.TestCase):
         got = _route_save(ctx, {"path": "a.bin", "content": "QUJDRA==",
                                 "encoding": "base64", "layer": "public"})
         self.assertEqual(got["size"], 4)
-        self.assertEqual(got["effects"][0]["kind"], "write_bytes")
+        self.assertEqual(got["effects"][0]["kind"], "update")
         self.assertEqual(got["effects"][0]["hex"], "41424344")
 
     def test_project_layer_missing_scope(self):
@@ -291,7 +293,7 @@ class SaveTest(unittest.TestCase):
         ctx, api = make_ctx()
         api.cfg["artifacts.paths"] = {"public": "pub"}
         got = _route_save(ctx, {"path": "a.md", "layer": "public"})
-        self.assertEqual(got["effects"][1]["path"], "index.yaml")
+        self.assertEqual(got["effects"][0]["path"], "index.yaml")
 
 
 if __name__ == "__main__":

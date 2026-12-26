@@ -41,27 +41,32 @@
 <section id="history" hidden aria-label="Ticket activity">
 <div id="activityToolbar">
 <div role="group" aria-label="Activity format"><button id="treeMode" aria-pressed="true">Todo tree</button><button id="timeMode" aria-pressed="false">Timeline</button><button id="graphMode" aria-pressed="false">Dependencies</button></div>
-<button id="checkpoint" aria-label="Checkpoint and model services">Run details</button>
+<button id="checkpoint" title="Checkpoint and model services">Run details</button>
 </div>
 <div id="summary"></div>
 <div id="filters"><label class="lookup"><i data-icon="search"></i><input id="findRound" type="search" placeholder="Round # or tool" aria-label="Find round or tool"></label>
 <select id="kind" aria-label="Filter rounds"><option value="all">All rounds</option><option value="errors">Errors</option><option value="calls">Tool calls</option><option value="plans">Plans</option><option value="returns">Returns</option><option value="deliveries">Deliveries</option></select></div>
 <div id="activityList"></div>
-<div id="pages"><button id="older" aria-label="Earlier rounds"><i data-icon="back"></i>Earlier</button><span id="range"></span><button id="newer" aria-label="Later rounds">Later<i data-icon="forward"></i></button></div>
+<div id="pages"><button id="older" aria-label="Earlier rounds"><i data-icon="back"></i>Earlier</button><span id="range" role="status"></span><button id="newer" aria-label="Later rounds">Later<i data-icon="forward"></i></button></div>
 </section>
 <section id="files" hidden aria-label="Ticket files">
-<div class="fileShelf"><h2>Ticket files</h2>
+<div class="fileShelf"><div class="line"><h2>Ticket files</h2><span id="fileRange" role="status"></span></div>
+<details id="fileFilters"><summary>Filter files and adjust page size</summary>
 <form id="fileListFilter">
 <label>Path pattern<input type="search" name="pattern" placeholder="All files · e.g. **/*.txt"></label>
 <label>Offset<input type="number" name="offset" min="0" required></label>
 <label>Page size<input type="number" name="limit" min="1" required></label>
 <button class="primary">Apply</button><button type="button" id="clearFileList">Reset</button>
-</form>
-<div class="line" id="fileListPages"><button id="fileListPrev">Previous</button><span id="fileRange" role="status"></span><button id="fileListNext">Next</button></div>
-<div id="fileRows"></div></div></section><div id="scroll"><div id="conversation">
+</form></details>
+<div id="fileRows"></div>
+<div class="line" id="fileListPages"><button id="fileListPrev">Previous</button><button id="fileListNext">Next</button></div>
+</div></section><div id="scroll"><div id="conversation">
 <section id="welcome"><h1>What should we work on?</h1><p id="startHint"></p></section>
 <div id="messages"></div>
-
+<section id="pauseNotice" class="pauseNotice" aria-label="Pause details" hidden>
+<strong id="pauseReason" role="status"></strong><p id="renewal"></p>
+<details id="usageDetails"><summary>Usage and lifetime totals</summary><p id="pauseTotals"></p></details>
+</section>
 </div></div>
 <div id="bottom">
 <button id="latest" aria-label="Scroll to latest" hidden data-icon="down"></button>
@@ -142,8 +147,10 @@
 <dialog id="manager"><div class="line"><h1>Manage tickets</h1><button data-dismiss aria-label="Close" data-icon="close"></button></div>
 <p id="scope"></p><label><input type="checkbox" id="all">Select all</label><div id="selection"></div><footer><button data-dismiss>Cancel</button><button id="bulkPause">Pause selected</button><button id="bulkClose">Close selected</button><button class="danger" id="review">Delete selected</button></footer></dialog>
 <dialog id="confirm"><h1 id="question"></h1><p id="warning"></p><p id="problem" role="alert"></p><footer><button data-dismiss>Cancel</button><button class="danger" id="erase">Delete permanently</button></footer></dialog>
-<dialog id="preview"><div class="line"><h1 id="filename"></h1><button data-dismiss aria-label="Close" data-icon="close"></button></div><form id="fileSearch" class="line" role="search"><input id="fileQuery" type="search" placeholder="Exact text · case sensitive" aria-label="Find exact text"><button>Find</button></form>
+<dialog id="preview" aria-labelledby="filename"><div class="line"><h1 id="filename"></h1><button data-dismiss aria-label="Close" data-icon="close"></button></div>
+<div id="fileVersionLabel"></div>
 <div id="filePosition" role="status"></div>
 <div class="value" id="contents" tabindex="0"></div>
+<details id="fileFind"><summary>Find in file</summary><form id="fileSearch" class="line" role="search"><input id="fileQuery" type="search" placeholder="Exact text · case sensitive" aria-label="Find exact text"><button>Find</button></form></details>
 <div id="filePaging" class="line"><button id="fileBack">Back</button><button id="fileNext">Next page</button><button id="fileMatch">Next match</button></div><footer><button id="download" class="primary">Download original</button></footer></dialog>
 </body></html>

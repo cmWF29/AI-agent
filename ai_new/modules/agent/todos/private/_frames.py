@@ -80,6 +80,11 @@ def requirements(bindings, catalog=None):
     return required
 
 
+def check_completion(pending):
+    if pending:
+        raise graph.Gap(contract.text("interpret", "required") + ", ".join(pending))
+
+
 def duplicate_call(seen, item, location, note=None, codec=None, template=None):
     key = (item["name"], (codec or contract.codec()).dumps(item["arguments"], sort_keys=True, separators=(",", ":")))
     if key not in seen:
@@ -173,7 +178,7 @@ def checklist_batch(parent, item, snapshot, session, started):
         checklist_id=method, revision=version, step_ids=labels, started=started,
         context_reader="context" in session["catalog"],
         guidance=session["catalog"]["checklist"]["returns"]["run"]),
-        todo_id=parent.get("todo_id", f"todo-{owner}") + "/run-" + str(len(parent["results"])),
+        todo_id=parent.get("todo_id", f"todo-{owner}") + f"/run-{owner}-{len(parent['results'])}",
         todo_parent=parent.get("todo_id", f"todo-{owner}"), todo_role="run", todo_goal=method)
     transition(frame, "continue_batch", practice=owner, count=len(batch))
     return frame
@@ -320,7 +325,12 @@ def child(frame):
     else:
         parent_id = frame.get("todo_id", f"todo-{frame['owner']}")
         goal = args["input"].get("goal") if isinstance(args.get("input"), dict) else None
-        recipient.update(todo_id=parent_id + "/" + str(index + 1), todo_parent=parent_id,
+        for span in args.get("authored") or ():
+            if span["field"] == "goal":
+                start = span["start"]
+                goal = args["input"][start:start + span["length"]]
+                break
+        recipient.update(todo_id=parent_id + f"/{frame['owner']}-{index + 1}", todo_parent=parent_id,
                          todo_role="child", todo_goal=goal, todo_index=index + 1)
     recipient["received"] = [dict(frame["returns"][k-1], slot=k-1) for k in args.get("receive", [])]
     return recipient
@@ -472,7 +482,12 @@ def result_header(index, item, receipt, *, ctx=None, sources=None):
     return header
 
 
-def assemble(ctx, frame):
+def paired(receipt, detached):
+    return (not detached and "detail" in receipt and receipt.get("invocation")
+            and not receipt.get("continued_from"))
+
+
+def assemble(ctx, frame, *, detached=False):
     if len(frame["tools"]) != len(frame["results"]):
         raise graph.Gap(contract.text("assemble", "unresolved"))
     def heading_for(key, **values):
@@ -520,7 +535,7 @@ def assemble(ctx, frame):
     def append_result(index, receipt):
         name = receipt["name"]
         body = window.resolve(ctx, receipt["ref"])
-        if "detail" in receipt and receipt.get("invocation") and not receipt.get("continued_from"):
+        if paired(receipt, detached):
             header = contract.text("user", "result", position=index+1, name=name, target="",
                                    status=contract.receipt_status(receipt["ok"]), id=receipt["invocation"])
             if receipt.get("detail"):

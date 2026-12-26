@@ -3,6 +3,8 @@ invalid_data: Check $module/$path for empty or invalid YAML.
 encode_failed: 'YAML encoding failed: $error'
 missing_workspace: No ticket workspace is available.
 empty_path: Supply a relative file path.
+invalid_pair: Supply a distinct file path and exactly one text or hex body for an indexed write.
+invalid_attachment: This saved attachment is unavailable for the specified ticket and path. No other file was returned.
 absolute_path: Rooted and drive paths are not accepted. Use a path relative to workspace, without a drive or leading
   slash.
 path_separator: Use forward slashes between path components.

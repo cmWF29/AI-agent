@@ -30,6 +30,10 @@ what:
     requested state fields and validate each ticket, owner and project before presenting them.
     Never transfer conversation bodies to build a listing.
     Support bulk pause and permanent close with individual results and a shared verdict and summary.
+    Keep status text and the ticket number visible beside a multiline title. Expose full
+    titles on touch and keyboard focus. Show the pause reason and renewed allowance next
+    to Resume. Keep lifetime usage in a separate disclosure. Ready means ready for another
+    message. A ticket state does not verify a requested outcome.
 how:
   do:
   - call: config.get

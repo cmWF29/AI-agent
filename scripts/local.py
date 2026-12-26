@@ -1,4 +1,4 @@
-"""Provision a new local Hive data root from Git and start it without editing the checkout."""
+"""Provision a new local Hive data root from the release and start it outside the checkout."""
 import argparse
 import hashlib
 from contextlib import contextmanager
@@ -90,6 +90,7 @@ def install_skills(root, names):
 def refresh_seed(collection):
     """Build release data through the console's Library operation, without live user data."""
     from ai_new.modules.agent_common.boot.private._boot import Context, _build
+    from ai_new.modules.agent_common.boot.private import _release
 
     if os.environ.get("AI_NEW_DATA"):
         raise ValueError("Run the release build outside a live data root.")
@@ -119,31 +120,9 @@ def refresh_seed(collection):
         finally:
             del os.environ["AI_NEW_DATA"]
         source, = (root / "agent/logs/vectors" / collection).glob("*.sqlite3")
-        target = ROOT / "ai_new/modules/agent/logs/data/vectors" / collection / source.name
-        if not target.is_file() or target.is_symlink() or not target.resolve().is_relative_to(ROOT):
-            raise ValueError("Embedding identity differs from the release seed.")
-        with tempfile.TemporaryDirectory(dir=target.parent) as stage:
-            shutil.copyfile(source, Path(stage) / source.name)
-            (Path(stage) / source.name).replace(target)
+        relative = f"agent/logs/vectors/{collection}/{source.name}"
+        _release.update_seed(ROOT, relative, source.read_bytes())
         print(collection, "indexed", stats["indexed"], "reused", stats["reused"])
-
-
-def seed_files():
-    paths = subprocess.check_output(
-        ["git", "-C", str(ROOT), "ls-files", "-z", "--", "ai_new/modules"],
-        timeout=policy.acceptance.git_seconds).decode("utf-8")
-    for name in paths.split("\0"):
-        if "/data/" not in name:
-            continue
-        source = ROOT / name
-        group, module, data, *parts = source.relative_to(ROOT / "ai_new/modules").parts
-        if group not in ("agent", "agent_common") or data != "data":
-            continue
-        if module == "logs" and Path(*parts).parent.as_posix() not in ("vectors/tools", "vectors/checklists"):
-            continue
-        if source.is_symlink() or not source.resolve().is_relative_to(ROOT) or source.name == "config.yaml":
-            raise ValueError(f"Unexpected seed file {name}")
-        yield source, Path(group, module, *parts)
 
 
 def bind_renderer(stage, destination, images, spec):
@@ -183,7 +162,9 @@ def bind_checkpoint(stage, destination, source, spec):
 
 
 def provision(destination, images=None, checkpoint=None):
-    destination = destination.resolve()
+    from ai_new.modules.agent_common.boot.private._release import checked_path, sync_root
+
+    destination = checked_path(destination).resolve()
     if destination.is_relative_to(ROOT):
         raise ValueError("Keep private Hive data outside the checkout.")
     if destination.exists():
@@ -191,10 +172,7 @@ def provision(destination, images=None, checkpoint=None):
     destination.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=destination.parent) as work:
         stage = Path(tempfile.mkdtemp(dir=work))
-        for source, relative in seed_files():
-            target = stage / relative
-            target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(source, target)
+        sync_root(stage, ROOT)
         demand = stage / "agent_common/demand_engine/demands/ticket-models.yaml"
         install = yaml.safe_load(demand.read_bytes())["installation"]
         config = install["config"]
@@ -210,8 +188,6 @@ def provision(destination, images=None, checkpoint=None):
         if images:
             bind_renderer(stage, destination, images, install["image"])
         stage.rename(destination)
-    from ai_new.modules.agent_common.boot.private._release import sync_root
-    sync_root(destination, ROOT)
 
 
 @contextmanager
@@ -241,11 +217,12 @@ def main():
     args.add_argument("--init-only", action="store_true")
     args.add_argument("--sync-mcp", action="store_true", help="Refresh configured MCP contracts in an existing data root")
     args.add_argument("--install-skill", action="append", help="Install a named built-in Skill in an existing data root")
-    args.add_argument("--refresh-seed", choices=("tools", "checklists"), help="Refresh one release index from Git inputs")
+    args.add_argument("--refresh-seed", choices=("tools", "checklists"), help="Refresh one listed release index and digest")
     options = args.parse_args()
     if options.refresh_seed:
         return refresh_seed(options.refresh_seed)
-    root = options.data.resolve()
+    from ai_new.modules.agent_common.boot.private._release import checked_path
+    root = checked_path(options.data).resolve()
     if options.install_skill:
         return install_skills(root, options.install_skill)
     if options.sync_mcp:

@@ -62,10 +62,20 @@ structures:
     key: str
     value: str|number|bool?
     reset: bool?
+  SettingUpperBound:
+    against: str
+    strict: bool
+    floor: number?
+    factor: number?
   SettingField:
     group: str
     key: str
     label: str
+    section: str
+    description: str
+    advanced: bool
+    unit: str?
+    upper_bound: SettingUpperBound?
     current: str|number|bool?
     next: str|number|bool?
     source: str
@@ -265,6 +275,8 @@ structures:
     fn: str?
     args: map?
     create: bool?
+    return_value: bool?
+    retain: bool?
     text: str?
     hex: str?
     project: str?
@@ -284,11 +296,16 @@ structures:
   DeliveryAction:
     name: str
     ok: bool
+  Attachment:
+    path: str
+    revision: str
+    size: int
   ConversationMessage:
     kind: str
     content: str?
     practice: int?
     files: str[]?
+    attachments: Attachment[]?
     invocation: str?
     interrupt: bool?
     root_round: int?
@@ -437,6 +454,12 @@ structures:
     tool_call_id: str?
     tool_name: str?
     reasoning_content: str?
+  TokenUsage:
+    prompt_tokens: int?
+    completion_tokens: int?
+    total_tokens: int?
+    cache_hit_tokens: int?
+    cache_miss_tokens: int?
   InferenceStats:
     think: bool|str?
     load_ms: number?
@@ -819,6 +842,7 @@ structures:
     revision: str
     invocation: str
   ToolResult:
+    attachment: Attachment?
     submission_index: int?
     disclosed_action: ToolAction?
     disclosed_actions: ToolAction[]?

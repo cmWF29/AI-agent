@@ -18,7 +18,20 @@
 #ssBody p{font-size:13px;max-width:72ch;margin:5px 0 12px}
 #systemSettings input,#systemSettings select{height:36px;min-width:0;width:100%;padding:5px 8px;border:1px solid #dadcdd;border-radius:8px;background:white}
 .ss-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.8fr) minmax(0,1fr);align-items:center;gap:14px;border-top:1px solid var(--line);padding:12px 0;overflow-wrap:anywhere}
-.ss-headings{position:sticky;top:-20px;background:white;z-index:1;font-size:12px;color:var(--sub);margin-top:12px}
+.ss-headings{position:sticky;top:-20px;background:white;z-index:1;font-size:12px;color:var(--sub);margin-top:12px;border-bottom:1px solid var(--line)}
+#ssBody h3,.ss-advanced summary{font-size:14px;color:var(--ink);font-weight:600;margin:0;padding:14px 0}
+.ss-advanced{border-top:1px solid var(--line)}
+.ss-advanced summary{display:flex;align-items:center;gap:5px}
+.ss-advanced summary small{margin-left:auto;font-size:12px}
+#ssBody :is(input,select,button,summary){scroll-margin-top:54px}
+.ss-row .ss-context{color:var(--green);font-weight:600;margin:0 0 5px}
+.ss-row .ss-range{font-variant-numeric:tabular-nums}
+.ss-row .ss-state,.ss-edited>div:last-child small.ss-state{color:var(--gold);font-weight:600}
+.ss-row small:empty{display:none}
+#systemSettings input[aria-invalid=true]{border-color:var(--red);outline:2px solid var(--red);outline-offset:1px}
+#systemSettings .ss-error{color:var(--red);font-size:13px;line-height:1.4}
+.ss-menu :focus-visible,#ssBody :focus-visible{outline:2px solid var(--green);outline-offset:-2px}
+.ss-edited{background:#fff9ee}
 .ss-row strong,.ss-row b{font-weight:500}
 .ss-row small{display:block;margin-top:3px}
 .ss-pending>div:last-child small{color:var(--gold);font-weight:600}
@@ -32,6 +45,10 @@
     .ss-layout{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
     .ss-menu{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;padding:10px 14px;border-right:none}
     .ss-head,.ss-actions{padding:10px 14px;flex-wrap:wrap;gap:4px}
+    .ss-head{padding-top:max(10px,env(safe-area-inset-top))}
+    .ss-actions{padding-bottom:max(10px,env(safe-area-inset-bottom))}
+    #systemSettings input,#systemSettings select{font-size:16px;min-height:40px}
+    .ss-control button{min-height:38px}
     #ssStatus{flex-basis:100%}
     .ss-actions{justify-content:end}
     #ssSections{display:none}

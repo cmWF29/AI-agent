@@ -7,11 +7,15 @@ inherit: [platform-contract]
 input:
   id: str
   path: str
+  revision: str?
 what:
   claim: Return the original artifact bytes.
   promise: >-
     Resolve the project from the ticket and confine the path to its artifact folder.
     Offer direct download from the file list, conversation attachments and preview. Fetch the original bytes for this ticket, including binary and empty files. Report missing files without creating a download.
+    Without a revision, read the latest file. With a revision, require the exact
+    saved bytes for this ticket and path. Reject unavailable, invalid or linked
+    revisions without returning any other file.
 how:
   do:
   - call: config.get
@@ -48,6 +52,7 @@ how:
     as: base
   - call: artifacts.rel
     with:
+      revision: {get: input.revision}
       base:
         get: base.base
       path:
@@ -57,6 +62,7 @@ how:
     as: rel
   - call: store.read_bytes
     with:
+      revision: {get: input.revision}
       module:
         lit: agent/artifacts
       path:

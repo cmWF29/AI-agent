@@ -1,4 +1,5 @@
 id: projects-rename
+exclusive: {module: agent/projects, field: id}
 title: Change a project display name
 tags:
 - project

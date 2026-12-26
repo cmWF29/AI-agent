@@ -105,7 +105,7 @@ def _matching_forms(value, choices):
                 matched.append((option, keys))
             continue
         first = option["required"][0]
-        enum = properties[first].get("enum")
+        enum = _schema.keywords(properties.get(first)).get("enum")
         if first in keys and (not enum or keys[first] in enum):
             matched.append((option, keys))
     if len(matched) <= 1:
@@ -114,7 +114,9 @@ def _matching_forms(value, choices):
 
 
 def _normalize(value, spec, path, changes, *, single_labels=()):
-    if path.endswith(".arguments") and "anyOf" in spec and all(s.get("type") == "object" for s in spec["anyOf"]):
+    spec = _schema.keywords(spec)
+    if (path.endswith(".arguments") and "anyOf" in spec
+            and all(_schema.keywords(s).get("type") == "object" for s in spec["anyOf"])):
         choices = spec["anyOf"]
         if isinstance(value, str) and value.lstrip().startswith("{"):
             value = _container(value, path, "object", changes)
@@ -137,14 +139,14 @@ def _normalize(value, spec, path, changes, *, single_labels=()):
         if dest in seen:
             raise ValueError(contract.text("normalize", "conflict", path=path, dest=dest))
         seen.add(dest)
-        if (child is None and dest != "receive" and dest in props and dest not in spec.get("required", [])
-                and props[dest].get("type") in ("string", "integer", "number", "boolean", "array", "object")):
+        prop = _schema.keywords(props.get(dest))
+        if (child is None and dest != "receive" and dest not in spec.get("required", [])
+                and prop.get("type") in ("string", "integer", "number", "boolean", "array", "object")):
             changes.append(contract.text("normalize", "omitted", path=path, dest=dest))
             continue
         if key != dest:
             changes.append(contract.text("normalize", "renamed", path=path, item_key=key, dest=dest))
-        prop = props.get(dest, {})
-        if (dest in single_labels and prop.get("type") == "array" and prop.get("items", {}).get("type") == "string"
+        if (dest in single_labels and prop.get("type") == "array" and _schema.keywords(prop.get("items")).get("type") == "string"
                 and isinstance(child, str) and child.strip() and not child.lstrip().startswith(("[", "{"))):
             changes.append(contract.text("normalize", "single_label", path=f"{path}.{dest}"))
             child = [child]
@@ -159,7 +161,7 @@ def _field_feedback(reason, tool, field, locations, spec):
         suffix = location.removeprefix(field)
         prop = spec
         for key in suffix.lstrip(".").split("."):
-            prop = prop.get("properties", {}).get(key, {})
+            prop = _schema.keywords(prop.get("properties", {}).get(key))
         notes.append(help_by_path.get(tool + suffix) or prop.get("description"))
     return " ".join([reason, *dict.fromkeys(note for note in notes if note)])
 
@@ -200,7 +202,8 @@ def _validate_slot(slot, spec, path):
     except fastjsonschema.JsonSchemaValueException as exc:
         location = field + exc.name.removeprefix("data")
         if exc.rule == "type" and exc.definition.get("type") == "array":
-            items = exc.definition.get("items", {}).get("type") or contract.text("validate_slot", "item_type")
+            elements = exc.definition.get("items", {})
+            items = (elements.get("type") if isinstance(elements, dict) else None) or contract.text("validate_slot", "item_type")
             reason = contract.text("validate_slot", "array", field=location, items=items)
             raise ValueError(_field_feedback(reason, slot["name"], field, [location], spec)) from exc
         if exc.rule == "required":

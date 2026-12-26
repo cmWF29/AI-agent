@@ -1,4 +1,5 @@
 id: ticket-delete
+exclusive: {module: agent/projects, field: project}
 title: Delete explicitly selected inactive tickets and their private records.
 tags: [ticket, write]
 enabled: true
@@ -14,6 +15,8 @@ what:
   promise: Remove each confirmed session's journal, model summary cache and Memory indexes
     on their storage node. Match leases by exact owner or ticket identity.
     Preserve project files, shared resources and other journals and leases.
+    Apply only the selected removals to the current artifact index under its write lock.
+    Remove all saved reply attachment revisions with the selected ticket.
 how:
   do:
   - call: tickets.delete

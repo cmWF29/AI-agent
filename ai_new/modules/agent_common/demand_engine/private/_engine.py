@@ -4,6 +4,7 @@ from __future__ import annotations
 from hive_policy import module_text, policy
 
 import copy
+from contextlib import nullcontext
 
 from . import _lang
 from . import _schema
@@ -130,6 +131,21 @@ class Engine:
             self.ctx.api.structures.demand(rec["id"], rec.get("input"), data)
         return {"input": data, "caller": "demand_engine"}
 
+    def _admission(self, rec, scope):
+        """Keep the declared storage claim across planning and all deferred effects."""
+        exclusive = rec.get("exclusive") if rec else None
+        if not exclusive:
+            return nullcontext(True)
+        raw = scope["input"][exclusive["field"]]
+        key = self.ctx.api.call("store.id", dict(value=raw), caller=None)["id"]
+        return self.ctx.storage.claim(exclusive["module"], key)
+
+    @staticmethod
+    def _busy(name):
+        reason = dict(ok=False, code="scope_busy", status=409,
+                      error=module_text("agent_common/demand_engine", "scope_busy"))
+        return dict(ok=False, demand=name, result=reason, calls=[], failed=reason)
+
     def _response(self, name, rows):
         if not rows:
             code = "disabled" if rows is None else "empty"
@@ -149,15 +165,21 @@ class Engine:
     def run_callable(self, demand_id, inputs=None):
         rec = self._lookup(demand_id)
         scope = self._scope(rec, inputs)
-        rows = _lang.run(rec["do"], scope, self.ctx.api, self.ctx, demand_id,
-                         contract=rec.get("effects")) if rec else None
+        with self._admission(rec, scope) as available:
+            if not available:
+                return self._busy(demand_id)
+            rows = _lang.run(rec["do"], scope, self.ctx.api, self.ctx, demand_id,
+                             contract=rec.get("effects")) if rec else None
         return self._response(demand_id, rows)
 
     async def arun_callable(self, demand_id, inputs=None):
         rec = self._lookup(demand_id)
         scope = self._scope(rec, inputs)
-        rows = await _lang.arun(rec["do"], scope, self.ctx.api, self.ctx, demand_id,
-                                contract=rec.get("effects")) if rec else None
+        with self._admission(rec, scope) as available:
+            if not available:
+                return self._busy(demand_id)
+            rows = await _lang.arun(rec["do"], scope, self.ctx.api, self.ctx, demand_id,
+                                    contract=rec.get("effects")) if rec else None
         return self._response(demand_id, rows)
 
 

@@ -32,6 +32,9 @@ def rel(p):
     base_dir = p.get("base") or ""
     path = str(p.get("path") or "").replace("\\", "/").lstrip("/")
     tpl = p.get("tpl") or {}
+    if p.get("revision") is not None and (path != p.get("path") or any(
+            not part or part.startswith(".") for part in path.split("/"))):
+        return _bad("bad_path", tpl.get("bad_path") or "")
     if not path or "\x00" in path:
         return _bad("bad_path", tpl.get("bad_path") or "")
     if ".." in path.split("/"):
@@ -101,6 +104,12 @@ def entry(p):
     }
 
 
+def index_change(p):
+    """Apply one publication or purge to the snapshot held by store.update."""
+    args = dict(p, entries=(p.get("rec") or {}).get("entries") or [])
+    return index_upsert(args) if p.get("entry") else index_purge(args)
+
+
 def index_upsert(p):
     """旧清单 entries + 新条目 → 按 path 去重合并；已有条目保留 created，刷新 updated/name。"""
     incoming = p.get("entry") or {}
@@ -110,10 +119,8 @@ def index_upsert(p):
         if not isinstance(row, dict):
             continue
         if row.get("path") == rel:
-            merged = dict(row)
-            merged["updated"] = incoming.get("updated") or merged.get("updated")
-            merged["name"] = incoming.get("name") or merged.get("name")
-            out.append(merged)
+            if not seen:
+                out.append({**row, **incoming, "created": row.get("created") or incoming.get("created")})
             seen = True
         else:
             out.append(row)

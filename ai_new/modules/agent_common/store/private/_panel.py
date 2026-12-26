@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from hive_policy import module_text
 
+from contextlib import contextmanager
 import hashlib
 import uuid
 
@@ -392,6 +393,15 @@ def _route_id(ctx, payload):
     return {"id": _files.safe_id(str(payload.get("value") or ""))}
 
 
+def _route_checkpoint_available(ctx, payload):
+    """Inspect the published revision here, including when the caller uses RPC."""
+    try:
+        journal = ctx.storage.journal(payload["module"], payload["ref"])
+    except ValueError:
+        return dict(available=False)
+    return dict(available=journal.available(payload))
+
+
 def _route_next_seq(ctx, payload):
     return {"seq": ctx.storage.next_seq(payload.get("bucket"), payload.get("baseline"))}
 
@@ -441,6 +451,14 @@ def _route_read_heads(ctx, payload):
     return dict(items=items)
 
 
+@contextmanager
+def cas_lock(path):
+    """Serialize bootstrap merges and runtime CAS writes on the same document."""
+    _files.ensure_dir(path.parent)
+    with _doclock.locked(path.resolve()), _xlock.lock_file(str(path) + ".cas.lock"):
+        yield
+
+
 def _route_cas(ctx, payload):
     """比较并交换 JSON/YAML 记录：跨进程锁内比对当前值，只有仍等于 expected 才落盘。
 
@@ -450,10 +468,9 @@ def _route_cas(ctx, payload):
     """
     _guard(ctx, payload.get("module"), payload.get("path"))
     path = _p(payload.get("module"), payload.get("path"), ctx.data_root)
-    _files.ensure_dir(path.parent)
     expected_provided = "expected" in payload
     expected = payload.get("expected")
-    with _xlock.lock_file(str(path) + ".cas.lock"):
+    with cas_lock(path):
         old_text = _files.read_text(path) if path.exists() else None
         if old_text is None:
             old = None
@@ -529,6 +546,45 @@ def _route_write(ctx, payload):
     return {"written": True, "path": str(path)}
 
 
+def _write_indexed(ctx, payload, index, encoded):
+    """Commit a file and its index under the same writer lock, including on remote nodes."""
+    module, rel = payload["module"], payload["module_path"]
+    _guard(ctx, module, rel)
+    path = _p(module, rel, ctx.data_root)
+    if path.resolve() == index.resolve() or (payload.get("hex") is None) == (payload.get("text") is None):
+        raise ValueError(module_text("agent_common/store", "invalid_pair"))
+    raw = bytes.fromhex(payload["hex"]) if payload.get("hex") is not None else payload["text"].encode("utf-8")
+    space = _branch.active.get()
+    revision = created = None
+    if module == "agent/artifacts":
+        root = _dir_of(module, ctx.data_root)
+        _archive_read.public_path(root, path)
+        if payload.get("retain") and not space:
+            revision, saved = _archive_read.retained_copy(root, path, rel, raw)
+            if not saved.exists():
+                created = saved
+    old = path.read_bytes() if path.is_file() else None
+    try:
+        if created is not None:
+            _files.write_bytes_atomic(created, raw)
+        _files.write_bytes_atomic(path, raw)
+        try:
+            _files.write_text_atomic(index, encoded)
+        except Exception:
+            if old is None:
+                path.unlink(missing_ok=True)
+            else:
+                _files.write_bytes_atomic(path, old)
+            raise
+    except Exception:
+        if created is not None:
+            created.unlink(missing_ok=True)
+        raise
+    if space and module == "agent/artifacts":
+        space.capture(rel, raw)
+    return revision
+
+
 def _route_update(ctx, payload):
     """锁内读改写的原子提交：按当前盘上记录调纯函数，算完立即落盘。
 
@@ -540,8 +596,8 @@ def _route_update(ctx, payload):
     if not fn:
         return {"ok": False, "code": "missing_fn"}
     path = _p(payload.get("module"), payload.get("path"), ctx.data_root)
-    _files.ensure_dir(path.parent)
-    with _xlock.lock_file(str(path) + ".cas.lock"):
+    revision = None
+    with cas_lock(path):
         old_text = _files.read_text(path) if path.exists() else None
         if old_text is None and not payload.get("create"):
             return {"ok": False, "code": "not_found"}
@@ -556,12 +612,29 @@ def _route_update(ctx, payload):
         out = ctx.codec.yaml_encode(result)
         if not out.get("ok"):
             raise ValueError(module_text("agent_common/store", "encode_failed", error=out.get("error")))
-        _files.write_text_atomic(path, out["text"])
-    return {"ok": True, "written": True, "path": str(path), "value": result}
+        if payload.get("module_path") is not None:
+            revision = _write_indexed(ctx, payload, path, out["text"])
+        else:
+            _files.write_text_atomic(path, out["text"])
+    receipt = dict(ok=True, written=True, path=str(path))
+    if revision is not None:
+        receipt["revision"] = revision
+    if payload.get("return_value", True):
+        receipt["value"] = result
+    return receipt
 
 def _route_remove(ctx, payload):
     _guard(ctx, payload.get("module"), payload.get("path"))
     path = _p(payload.get("module"), payload.get("path"), ctx.data_root)
+    if "expected" in payload:
+        with cas_lock(path):
+            if not path.is_file():
+                return dict(removed=False, conflict=True)
+            current = ctx.codec.yaml_decode(_files.read_text(path))
+            if not current.get("ok") or current.get("value") != payload["expected"]:
+                return dict(removed=False, conflict=True)
+            path.unlink()
+            return dict(removed=True, conflict=False)
     if path.is_file():
         path.unlink()
         return {"removed": True}
@@ -654,15 +727,18 @@ def _route_write_workspace_text(ctx, payload):
         return {"ok": False, "code": "missing_scope"}
     mp = payload.get("module_path") or ("projects/%s/tickets/%s/%s" % (pid, tid, rel))
     mirror = {"module": "agent/artifacts", "path": mp, "text": text}
+    # An indexed publication has already committed the module file. A delayed
+    # workspace copy must never overwrite a later publication at that path.
+    indexed = bool(payload.get("module_path"))
     if _branch.active.get():
-        return _route_write_text(ctx, mirror)
+        return dict(written=True, path=mp) if indexed else _route_write_text(ctx, mirror)
     ws = ctx.api.call("projects.workspace", {"id": pid, "ticket": tid}, caller=None)
     if not ws.get("ok"):
         return {"ok": False, "code": ws.get("code") or "workspace_unavailable",
                 "error": ws.get("error") or ""}
     if ws.get("mode") != "root":
         # 旧项目没有 root：证据仍落 artifacts 模块，保持既有读法。
-        return ctx.api.call("store.write_text", mirror, caller=None)
+        return dict(written=True, path=mp) if indexed else ctx.api.call("store.write_text", mirror, caller=None)
     if ".." in rel.split("/"):
         return {"ok": False, "code": "path_escape"}
     base = Path(ws["dirs"]["tickets"] if tid else ws["dirs"]["artifacts"])
@@ -674,8 +750,8 @@ def _route_write_workspace_text(ctx, payload):
         return {"ok": False, "code": "escape"}
     _files.ensure_dir(target.parent)
     _files.write_text_atomic(target, text)
-    # 镜像到 artifacts 模块：artifacts-read 仍按模块根读，不镜像就是空正文。
-    ctx.api.call("store.write_text", mirror, caller=None)
+    if not indexed:
+        ctx.api.call("store.write_text", mirror, caller=None)
     return {"ok": True, "written": True, "path": str(target)}
 
 
@@ -761,16 +837,35 @@ def _workspace_bytes(root, ticket, rel, visible=None):
     return dict(content=base64.b64encode(content).decode("ascii"))
 
 
-def _route_read_page(ctx, payload):
+def _read_location(ctx, payload):
     _guard(ctx, payload["module"], payload["path"])
     path = _p(payload["module"], payload["path"], ctx.data_root)
+    revision = payload.get("revision")
+    try:
+        if payload["module"] == "agent/artifacts":
+            root = _dir_of(payload["module"], ctx.data_root)
+            _archive_read.public_path(root, path)
+            if revision is not None and not _branch.active.get():
+                return _archive_read.attachment_path(root, path, revision)
+        if revision is not None:
+            raise ValueError(module_text("agent_common/store", "invalid_attachment"))
+    except (ValueError, OSError) as exc:
+        raise ctx.ApiError(module_text("agent_common/store", "invalid_attachment"),
+                           code="invalid_attachment", status=400) from exc
+    return path
+
+
+def _route_read_page(ctx, payload):
+    path = _read_location(ctx, payload)
     space = _branch.active.get()
     if space and payload["module"] == "agent/artifacts" and not path.exists() and any(
             path.as_posix().endswith("/" + item["path"]) for item in space.inventory or []):
         raise ctx.ApiError(module_text("agent_common/store", "missing_checkpoint_file"),
                            code="missing_snapshot_bytes", status=409)
     try:
-        return _archive_read.read_page(path, payload.get("offset") or 0, payload.get("limit"), payload["max_bytes"], payload.get("keyword"))
+        return _archive_read.read_page(path, payload.get("offset") or 0, payload.get("limit"),
+                                       payload["max_bytes"], payload.get("keyword"),
+                                       origin=payload["path"], revision=payload.get("revision"))
     except ValueError as exc:
         raise ctx.ApiError(str(exc), code="invalid_page", status=400) from exc
     except OSError as exc:
@@ -779,9 +874,8 @@ def _route_read_page(ctx, payload):
 
 def _route_read_bytes(ctx, payload):
     import base64
-    _guard(ctx, payload.get("module"), payload.get("path"))
-    path = _p(payload.get("module"), payload.get("path"), ctx.data_root)
-    raw = _archive_read.read_bytes_resolved(ctx, path)
+    path = _read_location(ctx, payload)
+    raw = _archive_read.read_bytes_resolved(ctx, path, origin=payload["path"], revision=payload.get("revision"))
     if raw is None:
         return {"value": "", "hex": "", "size": 0, "exists": False}
     return {"value": base64.b64encode(raw).decode(), "hex": raw.hex(),
@@ -811,6 +905,7 @@ def _route_workspace(ctx, payload):
 
 
 ROUTES = {
+    "store.checkpoint_available": _route_checkpoint_available,
     "store.id": _route_id, "store.next_seq": _route_next_seq, "store.exists": _route_exists,
     "store.read_heads": _route_read_heads,
     "store.read": _route_read, "store.write": _route_write, "store.update": _route_update,

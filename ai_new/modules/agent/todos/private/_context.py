@@ -252,13 +252,16 @@ async def source_text(ctx, session, key):
     raise ValueError(contract.text("source_text", "unknown"))
 
 
-def model_config(ctx, session):
+def profile_config(ctx, name):
     cfg = ctx.cfg.get("llm") or {}
+    return cfg if name == "default" else (cfg.get("profiles") or {}).get(name)
+
+
+def model_config(ctx, session):
     name = session.get("llm_profile", "default")
-    if name != "default":
-        cfg = cfg.get("profiles", {}).get(name)
-        if not cfg:
-            raise graph.Gap(contract.text("context_messages", "profile", name=repr(name)))
+    cfg = profile_config(ctx, name)
+    if name != "default" and not cfg:
+        raise graph.Gap(contract.text("context_messages", "profile", name=repr(name)))
     return cfg
 
 
@@ -269,7 +272,7 @@ async def status(ctx, session):
     usage = session.get("last_usage") or {}
     used = usage.get("total_tokens")
     return dict(ok=True, model=model, practice_id=session.get("practice_id"), capacity_tokens=window, last_call=usage or None,
-                remaining_at_last_completion=window-used if isinstance(window, int) and used else None)
+                remaining_at_last_completion=window-used if isinstance(window, int) and used is not None else None)
 
 
 def match_call(source, rank):
@@ -704,24 +707,22 @@ def has_returns(focus):
 
 
 def input_text(focus):
-    origin = focus.get("origin")
+    origin = _messages.input_origin(focus)
     if not origin:
         return focus["text"], list(focus["parts"])
     parts = [dict(part) for part in focus["parts"]]
     boundary = parts[0]["length"]
     text, parts = _dialogue.present(focus["text"], parts)
-    if focus.get("with_results") and len(parts) > 1 and not focus.get("fresh_assignment"):
+    rendered, prefix, suffix = contract.input_block(origin, text[:boundary])
+    if focus.get("input_kind") == "resume" and len(parts) > 1:
         original = parts.pop(0)
         notice = focus.get("receipt_notice")
         heading = ("\n\n" + notice if notice else "") + "\n\n"
-        standing = contract.text("user", "standing", origin=origin)
-        rendered, prefix, suffix = contract.input_block(standing, text[:boundary])
         parts.append(dict(kind="return_guide", number=focus["first"], length=len(heading) + prefix))
         parts.append(original)
         if suffix:
             parts.append(dict(kind="return_guide", number=focus["first"], length=suffix))
         return text[boundary:] + heading + rendered, parts
-    rendered, prefix, suffix = contract.input_block(origin, text[:boundary])
     end = "\n" + contract.text("user", "end", origin=origin) if len(parts) > 1 else ""
     parts[0].update(length=len(rendered) + len(end), prefix=prefix, suffix=suffix + len(end))
     return rendered + end + text[boundary:], parts

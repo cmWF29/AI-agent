@@ -14,7 +14,7 @@ what:
   claim: Append one nonblank note without replacing concurrently recorded history.
   promise: >-
     The note limit applies only to ticket history. It does not limit user messages or Todo input.
-    Retain storage effects in the underlying operation. On success the model sees the ticket,
+    Check the owner and open state under the record lock. On success the model sees the ticket,
     project, saved note and history count without implementation paths or effect instructions.
   inputs: [Ticket ID, note text]
   observable: [Ticket ID, saved note, history count]
@@ -30,23 +30,11 @@ how:
       text:
         get: input.text
     as: out
-  - call: runtime.apply
-    with:
-      effect:
-        get: out.effects
-      echo:
-        get: out
-    as: applied
   expect:
     given:
       input: {id: T-1, text: Reviewed}
     calls:
     - tickets.note_write
-    - runtime.apply
     payload:
       tickets.note_write:
         text: {get: input.text}
-effects:
-  modules:
-    agent/tickets:
-    - write

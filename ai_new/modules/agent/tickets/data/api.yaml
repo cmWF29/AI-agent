@@ -1,5 +1,19 @@
 module: tickets
 routes:
+  tickets.record_event:
+    in:
+      rec: Ticket
+      id: str
+      project: str
+      owner: str?
+      now: str
+      text: str?
+      verdict: str?
+      summary: str?
+      accepted_text: str?
+      rejected_text: str?
+      closed_text: str
+    out: Ticket
   tickets.edit_record:
     in:
       rec: Ticket
@@ -89,7 +103,6 @@ routes:
       rounds: int?
       profile: str?
       pausing: bool?
-      effects: Effect[]
   tickets.create:
     in:
       prerequisite_error: str?
@@ -210,7 +223,6 @@ routes:
       project: str
       note: str
       history_count: int
-      effects: Effect[]
   tickets.present:
     in:
       id: str
@@ -260,6 +272,7 @@ routes:
   tickets.append:
     in:
       rec: Journal
+      available_profiles: str[]
       owner: str
       ticket: str
       text: str

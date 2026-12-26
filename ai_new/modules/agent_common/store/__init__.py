@@ -7,6 +7,8 @@ from __future__ import annotations
 
 from .private import _files, _panel
 
+cas_lock = _panel.cas_lock
+
 
 def setup(ctx):
     """Attach the storage panel to ctx.storage and install four idempotency ledger primitives."""

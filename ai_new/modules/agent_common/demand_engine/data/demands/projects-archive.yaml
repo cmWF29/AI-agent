@@ -1,4 +1,5 @@
 id: projects-archive
+exclusive: {module: agent/projects, field: id}
 title: Archive or restore a project
 tags:
 - project

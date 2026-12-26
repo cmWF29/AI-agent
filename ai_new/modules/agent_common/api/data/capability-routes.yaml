@@ -77,8 +77,8 @@ capabilities:
     - artifacts.base
     - artifacts.rel
     - codec.hex_from_base64
-    - store.write_bytes
-    - store.write_text
+    - store.update
+    - artifacts.index_change
     - scope.clean
     - scope.resolve
     - tickets.record_path
@@ -142,6 +142,8 @@ capabilities:
   tickets.create:
     calls:
     - store.read
+    - store.cas
+    - store.checkpoint_available
     - projects.missing
     - clock.now
     - store.next_seq
@@ -153,7 +155,10 @@ capabilities:
     - config.get
     - store.glob
     - store.read
-    - store.write
+    - store.update
+    - tickets.record_event
+  tickets.note_write:
+    calls: [clock.now, config.get, store.read, store.glob, store.update, tickets.record_event]
   tickets.freeze:
     calls:
     - clock.now
@@ -195,7 +200,8 @@ capabilities:
     calls:
     - artifacts.purge
     - store.read
-    - store.write
+    - store.update
+    - artifacts.index_change
     - store.glob
     - store.remove
     - store.remove_dir

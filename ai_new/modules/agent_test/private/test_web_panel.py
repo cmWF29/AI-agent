@@ -109,6 +109,7 @@ def browser_acceptance():
         ticket = case.invoke("ticket-list", project="demo")["items"][0]
         case.invoke("artifacts-write", layer="ticket", project="demo", ticket=ticket["id"],
                     path="Notes.txt", content="Start\n" + "x"*16003 + "Needle one\nNeedle two")
+        delivery = delivery_fixture(case)
         host = case.ctx.http
         case.assertEqual(host.server_address[0], "127.0.0.1")
         threading.Thread(target=host.serve_forever, daemon=True).start()
@@ -124,7 +125,9 @@ def browser_acceptance():
             case.assertGreater(box["height"], 700)
             case.assertEqual(wide.evaluate("()=>document.querySelector('#collection').parentElement.tagName"), "MAIN")
             case.assertTrue(wide.locator("#collection").evaluate("el=>el.scrollWidth<=el.clientWidth"))
+            browser_retry(wide, case)
             wide.close()
+            browser_delivery(browser, case, *delivery)
             for width, height in ((375, 730), (1152, 754)):
                 page = browser.new_page(viewport=dict(width=width, height=height))
                 page.set_default_timeout(policy.acceptance.browser_ms)
@@ -154,12 +157,20 @@ def browser_acceptance():
                 }"""), [400, 100, "60.0%", 2, "0.0%", "—"])
                 page.get_by_text("Mixed", exact=True).last.click()
                 expect(page.locator(".reply")).not_to_contain_text("0 files published")
-                expect(page.locator("#messages details.activity summary").first).to_have_text("View activity")
+                expect(page.locator(".reply .attachmentCount")).to_have_text("0 attachments")
+                expect(page.locator(".reply .saveReply")).to_have_text("Download reply .md")
+                expect(page.locator(".reply .fileActions")).to_have_count(0)
+                with page.expect_download() as reply:
+                    page.locator(".reply .saveReply").click()
+                case.assertEqual(reply.value.path().read_text("utf-8"), "final reply")
+                case.assertTrue(reply.value.suggested_filename.endswith(".md"))
+                expect(page.locator("#messages details.activity")).to_have_count(1)
                 expect(page.locator("#messages details.activity > small").first).to_be_hidden()
-                expect(page.locator(".reply .actionLog summary")).to_contain_text("recorded")
+                expect(page.locator(".reply .actionLog summary")).to_contain_text("action")
                 expect(page.locator(".reply .actionLog ol")).to_be_hidden()
                 page.locator(".reply .actionLog summary").click()
                 expect(page.locator(".reply .actionLog ol")).to_be_visible()
+                page.locator(".reply .actionLog summary").click()
                 expect(page.locator("#meter")).to_be_hidden()
                 expect(page.locator("#pause")).to_be_hidden()
                 page.locator("#info").click()
@@ -171,6 +182,15 @@ def browser_acceptance():
                 page.keyboard.press("Control+k")
                 expect(page.locator("#filter")).to_be_focused()
                 expect(page.locator(".ticket[aria-current=page]")).to_be_visible()
+                active = page.locator(".ticket[aria-current=page]")
+                case.assertTrue(active.locator("small[data-phase]").evaluate(
+                    "el=>parseFloat(getComputedStyle(el).fontSize)>0"), "The current phase needs visible text.")
+                expect(active.locator(".short")).to_contain_text(ticket["id"].removeprefix("T-"))
+                reveal = page.locator(".ticketRow").filter(has=active).locator(".revealTitle")
+                reveal.press("Enter")
+                expect(reveal).to_have_attribute("aria-expanded", "true")
+                reveal.click()
+                expect(reveal).to_have_attribute("aria-expanded", "false")
                 browser_settings(page, case)
                 browser_library(page, case)
                 page.locator("#cluster").click()
@@ -193,6 +213,10 @@ def browser_acceptance():
                     return element.scrollWidth<=element.clientWidth;
                 })"""))
                 page.locator('[data-view="files"]').click()
+                expect(page.locator('#fileListFilter')).to_be_hidden()
+                expect(page.locator('#fileListPages')).to_be_hidden()
+                expect(page.locator('#fileRows .file small')).to_contain_text("bytes")
+                page.locator("#fileFilters summary").click()
                 expect(page.locator('#fileListFilter [name="limit"]')).to_have_value(str(policy.console.file_page_items))
                 page.locator('#fileListFilter [name="pattern"]').fill("**/*.md")
                 page.locator("#fileListFilter button").first.click()
@@ -203,13 +227,37 @@ def browser_acceptance():
                 page.locator("#fileListFilter button").first.click()
                 expect(page.locator("#fileRows")).to_contain_text("Offset exceeds")
                 page.locator("#fileListPrev").click()
-                expect(page.locator("#fileRange")).to_contain_text("1–1 of 1 file")
+                expect(page.locator("#fileRange")).to_have_text("1 file")
                 case.assertTrue(page.locator("#files").evaluate("el=>el.scrollWidth<=el.clientWidth"))
+                page.locator('#files .file').first.click()
+                expect(page.locator("#contents")).to_contain_text("Start")
+                preview_link = page.url
+                page.reload()
+                expect(page.locator("#contents")).to_contain_text("Start")
+                expect(page.locator('[name="pattern"]')).to_have_value("**/*.txt")
+                expect(page.locator('#fileListFilter [name="limit"]')).to_have_value("1")
+                page.go_back()
+                expect(page.locator("#preview")).to_be_hidden()
+                expect(page.locator("#files")).to_be_visible()
+                page.go_back()
+                expect(page.locator("#message")).to_have_value("Unsent text")
+                page.go_forward()
+                expect(page.locator("#files")).to_be_visible()
+                other = browser.new_page(viewport=page.viewport_size)
+                other.goto(preview_link)
+                expect(other.locator("#contents")).to_contain_text("Start")
+                expect(other.locator('#fileListFilter [name="pattern"]')).to_have_value("**/*.txt")
+                with other.expect_download() as original:
+                    other.locator("#download").click()
+                case.assertEqual(original.value.suggested_filename, "Notes.txt")
+                case.assertEqual(original.value.path().read_bytes(), b"Start\n"+b"x"*16003+b"Needle one\nNeedle two")
+                other.close()
                 page.locator("#clearFileList").click()
                 page.locator('#files .file').first.click()
                 expect(page.locator("#contents")).to_contain_text("Start")
                 page.locator("#fileNext").click()
                 expect(page.locator("#contents")).to_contain_text("Needle two")
+                page.locator("#fileFind summary").click()
                 page.locator("#fileQuery").fill("Needle")
                 page.locator("#fileQuery").press("Enter")
                 expect(page.locator("#contents mark")).to_have_text("Needle")
@@ -222,6 +270,7 @@ def browser_acceptance():
                 page.locator('[data-view="chat"]').click()
                 expect(page.locator("#message")).to_have_value("Unsent text")
                 page.locator('[data-view="activity"]').click()
+                browser_activity(page, case, errors)
                 page.locator("#graphMode").click()
                 page.wait_for_function("""() => {
                     const graph = document.querySelector(".connectors");
@@ -501,6 +550,10 @@ def browser_acceptance():
                     page.locator("#message").fill(text)
                     page.locator("#submit").click()
                     page.locator("#banner").wait_for()
+                    page.reload()
+                    expect(page.locator("#message")).to_have_value(text)
+                    page.locator("#message").fill("")
+                    page.locator("#message").fill(text)
                     page.locator("#submit").click()
                     expect(page.locator("#message")).to_have_value("")
                     page.reload()
@@ -516,6 +569,227 @@ def browser_acceptance():
             browser.close()
     finally:
         case.doCleanups()
+
+
+def delivery_fixture(case):
+    """Publish distinct same-name files and record a real allowance pause in temporary storage."""
+    ticket = case.invoke("ticket-create", project="demo", goal="Published versions")
+    discover = dict(here=[dict(name="means", arguments=dict(collection="tools", query="publish"))])
+    for index, text in enumerate(("Older bytes", "Second")):
+        if index:
+            case.invoke("ticket-message", id=ticket["id"], text="Replace the file")
+        publish = dict(name="publish", arguments=dict(path="Notes.txt", text=text))
+        case.steps = iter([discover, dict(here=[publish]), f"Reply {index}"])
+        case.assertTrue(case.ctx.runtime._run_demand("ticket-run", {"id": ticket["pm"]})["ok"])
+    paused = case.invoke("ticket-create", project="demo", goal="Check allowance", meta=dict(limits=dict(rounds=1)))
+    case.steps = iter([discover])
+    case.ctx.runtime._run_demand("ticket-run", {"id": paused["pm"]})
+    return ticket["id"], paused["id"]
+
+
+def browser_delivery(browser, case, ticket, paused):
+    """Open both original publications, the current ticket file and a paused ticket."""
+    from playwright.sync_api import expect
+
+    root = f"http://127.0.0.1:{case.ctx.http.server_address[1]}/#"
+    replies = case.invoke("ticket-replay", id=ticket)["messages"]
+    revision = replies[0]["attachments"][0]["revision"]
+    page = browser.new_page(viewport=dict(width=390, height=844), has_touch=True)
+    page.set_default_timeout(policy.acceptance.browser_ms)
+    page.goto(root + ticket)
+    expect(page.locator(".reply .attachmentCount")).to_have_text(["1 attachment", "1 attachment"])
+    expect(page.locator(".reply .file").first).to_contain_text("11 bytes")
+    page.locator(".reply .file").first.click()
+    expect(page.locator("#contents")).to_have_text("Older bytes")
+    expect(page.locator("#filePaging")).to_be_hidden()
+    case.assertNotIn(revision, page.url)
+    page.reload()
+    expect(page.locator("#contents")).to_have_text("Older bytes")
+    page.locator("#fileFind summary").click()
+    page.locator("#fileQuery").fill("bytes")
+    page.locator("#fileQuery").press("Enter")
+    expect(page.locator("#contents mark")).to_have_text("bytes")
+    with page.expect_download() as saved:
+        page.locator("#download").click()
+    case.assertEqual(saved.value.path().read_bytes(), b"Older bytes")
+    page.go_back()
+    expect(page.locator("#preview")).to_be_hidden()
+    for button, content in zip(page.locator(".reply .saveFile").all(), [b"Older bytes", b"Second"], strict=True):
+        with page.expect_download() as saved:
+            button.click()
+        case.assertEqual(saved.value.path().read_bytes(), content)
+    page.locator('[data-view="files"]').click()
+    page.locator("#fileRows .file").click()
+    expect(page.locator("#contents")).to_have_text("Second")
+    legacy = page.evaluate("""()=> {
+        const files=["old.txt","new.txt"], saved={path:"new.txt",revision:"v2",size:0};
+        return [replyAttachments({files,attachments:[]}),replyAttachments({files,attachments:[saved]})];
+    }""")
+    case.assertEqual(legacy, [[dict(path="old.txt"), dict(path="new.txt")],
+                              [dict(path="old.txt"), dict(path="new.txt", revision="v2", size=0)]])
+    page.goto(root + paused)
+    expect(page.locator("#pauseNotice #pause")).to_have_text("Resume")
+    expect(page.locator("#pauseReason")).to_contain_text("Model rounds limit reached")
+    expect(page.locator("#renewal")).to_contain_text("Model rounds 1")
+    expect(page.locator("#pauseTotals")).to_be_hidden()
+    page.locator("#usageDetails summary").click()
+    expect(page.locator("#pauseTotals")).to_contain_text("1 total")
+    page.locator("#usageDetails summary").click()
+    for view in ("activity", "files", "chat"):
+        page.locator(f'[data-view="{view}"]').click()
+        expect(page.locator("#pauseNotice #pause")).to_be_visible()
+        expect(page.locator("#pauseReason")).to_be_visible()
+        expect(page.locator("#renewal")).to_be_visible()
+        expect(page.locator("#renewal")).to_contain_text("Model rounds 1")
+    reason = page.evaluate("""()=>pausedText({exceeded:"cny",limits:{cny:0.0001},consumed:{cny:0.00018}})""")
+    case.assertIn("0.00018 of 0.0001", reason.replace(",", "."))
+    page.close()
+
+
+def browser_activity(page, case, errors):
+    """Exercise the same filters, hierarchy and keyboard path on all layouts."""
+    from playwright.sync_api import expect
+
+    hits = page.locator("#activityList .step, #activityList .todoRound")
+    for mode in ("treeMode", "timeMode", "graphMode"):
+        page.locator("#" + mode).click()
+        page.locator("#kind").select_option("errors")
+        expect(hits).to_have_count(1)
+        expect(hits).to_have_attribute("data-round", "1")
+        page.locator("#findRound").fill("#2")
+        expect(hits).to_have_count(0)
+        expect(page.locator("#range")).to_have_text("0 matches")
+        page.locator("#kind").select_option("all")
+        page.locator("#findRound").fill("999999")
+        expect(hits).to_have_count(0)
+        page.locator("#findRound").fill("#2")
+        expect(hits).to_have_count(1)
+        expect(hits).to_have_attribute("data-round", "2")
+        if mode == "treeMode":
+            expect(page.locator(".todoRole").first).to_have_text("Context")
+        page.locator("#findRound").fill("")
+        expect(hits).to_have_count(4)
+    page.locator("#treeMode").click()
+    original = page.viewport_size
+    page.set_viewport_size(dict(width=original["width"], height=360))
+    tree = page.locator("#activityList")
+    case.assertGreater(tree.evaluate("el=>el.scrollHeight-el.clientHeight"), policy.console.timeline_margin_px)
+    for target in ("el.scrollHeight", "0"):
+        tree.evaluate("el=>{el.scrollTop=" + target + ";return new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true))))}")
+    case.assertFalse(errors, "Tree scrolling must not consult timeline pagination. " + repr(errors))
+    page.set_viewport_size(original)
+    page.locator("#kind").focus()
+    page.keyboard.press("Tab")
+    expect(hits.first).to_be_focused()
+    page.keyboard.press("Enter")
+    expect(page.locator('#trace [data-anchor="input"]').first).to_be_visible()
+    if original["width"] <= policy.console.medium_px:
+        expect(page.locator("#close")).to_be_focused()
+        stops = page.locator("#detail button,#detail input,#detail summary,#detail [tabindex]").count()
+        for key in ["Tab", "Shift+Tab"]:
+            for step in range(stops):
+                page.keyboard.press(key)
+                case.assertTrue(page.evaluate("""()=> {
+                    const el=document.activeElement,rect=el.getBoundingClientRect();
+                    return !!el.closest('#detail') && el.contains(document.elementFromPoint(
+                        rect.left+rect.width/2,rect.top+rect.height/2));
+                }"""), f"Inspector focus moved behind the overlay on {key} at {step}.")
+                if page.locator("#close").evaluate("el=>document.activeElement===el"):
+                    break
+            else:
+                case.fail(f"{key} did not cycle through the inspector")
+    page.keyboard.press("Escape")
+    expect(page.locator("#detail")).to_be_hidden()
+    expect(hits.first).to_be_focused()
+    page.locator("#findRound").fill("#2")
+    page.locator("#findRound").press("Enter")
+    expect(page.locator('#trace [data-anchor="input"]').first).to_be_visible()
+    expect(page.locator("#round")).to_have_value("2")
+    page.keyboard.press("Escape")
+    expect(page.locator("#detail")).to_be_hidden()
+    page.locator("#findRound").fill("")
+    page.locator("#timeMode").click()
+    page.locator("#kind").select_option("deliveries")
+    page.locator("#findRound").fill("#4")
+    page.reload()
+    expect(page.locator("#timeMode")).to_have_attribute("aria-pressed", "true")
+    expect(page.locator("#kind")).to_have_value("deliveries")
+    expect(page.locator("#findRound")).to_have_value("#4")
+    expect(hits).to_have_count(1)
+    page.locator("#kind").select_option("all")
+    page.locator("#findRound").fill("")
+
+
+def browser_retry(page, case):
+    """Lose committed replies, edit the draft and retry two distinct pending inputs."""
+    import json
+    from playwright.sync_api import expect
+
+    page.locator("#new").click()
+    goal = "Retry after a lost response"
+    message, model = page.locator("#message"), page.locator("#model")
+    message.fill(goal)
+    default = model.input_value()
+    alternate_title = "Different options for the same goal"
+    attempts = []
+
+    def options(title):
+        page.locator("#ticketOptions").click()
+        page.locator('#change [name="title"]').fill(title)
+        page.locator('#change [type="submit"]').click()
+
+    def lose_response(route):
+        data = json.loads(route.request.post_data or "{}")
+        if data.get("id") != "ticket-create":
+            return route.continue_()
+        response = route.fetch()
+        attempts.append((data["input"]["request_id"], response.status))
+        if len(attempts) <= 3:
+            return route.abort()
+        route.fulfill(response=response)
+
+    page.route("**/rpc/demand_engine/run", lose_response)
+    for edit in ("undo", "switch", "restore"):
+        page.locator("#submit").click()
+        expect(page.locator("#banner")).to_be_visible()
+        page.reload()
+        expect(message).to_have_value(goal)
+        if edit == "undo":
+            message.fill(goal + "?")
+            message.press("Backspace")
+        elif edit == "switch":
+            model.select_option("alternate")
+            options(alternate_title)
+        else:
+            model.select_option(default)
+            options("")
+            message.fill("")
+            page.reload()
+            expect(message).to_have_value("")
+            message.fill(goal)
+    page.locator("#submit").click()
+    expect(page.locator("#title")).to_have_text(goal)
+    first, other = attempts[0][0], attempts[2][0]
+    case.assertNotEqual(first, other)
+    case.assertEqual(attempts, [(first, 200), (first, 200), (other, 200), (first, 200)],
+                     "Reverting the draft must restore its unconfirmed ID. Trace ticket-create "
+                     "request_id. Rerun py -3.13 -B test_start.py --only web-panel --browser")
+    page.locator("#new").click()
+    message.fill(goal)
+    model.select_option("alternate")
+    options(alternate_title)
+    page.locator("#submit").click()
+    expect(page.locator("#title")).to_have_text(alternate_title)
+    case.assertEqual(attempts[-1], (other, 200))
+    titles = [t["title"] for t in case.invoke("ticket-list", project="demo")["items"]]
+    case.assertEqual((titles.count(goal), titles.count(alternate_title)), (1, 1))
+    page.locator("#new").click()
+    model.select_option(default)
+    message.fill(goal)
+    page.locator("#submit").click()
+    expect(page.locator("#title")).to_have_text(goal)
+    case.assertNotEqual(attempts[0][0], attempts[-1][0])
+    page.unroute("**/rpc/demand_engine/run", lose_response)
 
 
 def browser_ticket_options(page, case):

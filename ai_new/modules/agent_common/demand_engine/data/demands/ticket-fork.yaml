@@ -33,7 +33,8 @@ what:
     Check the complete added Note block against the submitted system text, whether carried
     in a system message or a top-level system field. A mention elsewhere does not count.
     Do not mark a correctly decoded decision as repaired.
-    Start at the committed input revision of the selected PC decision. Reuse its request and
+    Start at the waiting_model revision of the selected PC decision. A failed preparation
+    may have registered the same input number earlier. Reuse the submitted request and
     prior stack, including the result slots and page source visible at that decision. Never import later results. Insert optional additions in their own sections.
     By default preserve the recorded first input. On request, reassemble that decision with
     the current prompts, tools and retrieved Notes from the same frame. Keep its practice number,

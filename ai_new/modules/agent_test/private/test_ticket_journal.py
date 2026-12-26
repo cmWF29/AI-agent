@@ -43,7 +43,12 @@ class TicketJournalTest(unittest.TestCase):
                 return dict(items=["sessions/S.yaml"])
             if route == "clock.now":
                 return dict(iso="now")
-            if route == "logs.purge":
+            if route == "store.update":
+                self.assertEqual((payload["module"], payload["path"], payload["fn"]),
+                                 ("agent/tickets", "ticket.yaml", "tickets.record_event"))
+                ticket.update(_pure.record_event(dict(payload["args"], rec=ticket)))
+                return dict(ok=True, written=True, value=ticket)
+            if route in ("logs.purge", "store.remove", "store.remove_dir"):
                 self.fail("Owner logs must survive")
             return getattr(_pure, route.split(".")[1])(payload)
 
@@ -54,7 +59,8 @@ class TicketJournalTest(unittest.TestCase):
                 patch.object(tickets, "_msg_tpl", return_value={}):
             out = _route_close(ctx, dict(id="T", session="S", verdict="accepted"))
         self.assertEqual(out["status"], "closed")
-        self.assertFalse(any(e["kind"] == "remove" for e in out["effects"]))
+        self.assertEqual(ticket["verdict"], "accepted")
+        self.assertEqual([entry["event"] for entry in ticket["history"]], ["closed"])
         ctx.runtime.stop.assert_not_called()
 
 

@@ -5,10 +5,76 @@ from hive_policy import module_text, policy
 
 import base64
 import codecs
+import hashlib
 import os
+import stat
 from bisect import bisect_right
 from functools import lru_cache
 from pathlib import Path
+
+
+_REVISIONS = ".hive-attachments"
+
+
+def _fingerprint(origin):
+    return hashlib.sha256(origin.encode("utf-8") + b"\0")
+
+
+def _unavailable():
+    return ValueError(module_text("agent_common/store", "invalid_attachment"))
+
+
+def public_path(root, path):
+    """Keep the private revision namespace out of ordinary file operations."""
+    for part in path.relative_to(root).parts:
+        if part.rstrip(" .").casefold() == _REVISIONS:
+            raise _unavailable()
+    _regular_location(root, path)
+
+
+def _regular_location(root, path):
+    for current in (path, *path.parents):
+        if current == root:
+            break
+        if current.is_symlink() or current.is_junction():
+            raise _unavailable()
+    if path.exists():
+        record = path.stat(follow_symlinks=False)
+        if record.st_nlink != 1 or not stat.S_ISREG(record.st_mode):
+            raise _unavailable()
+
+
+def attachment_path(root, path, revision):
+    if (not isinstance(revision, str) or len(revision) != len(hashlib.sha256().hexdigest())
+            or any(c not in "0123456789abcdef" for c in revision)):
+        raise _unavailable()
+    saved = path.parent / _REVISIONS / revision
+    _regular_location(root, saved)
+    return saved
+
+
+def retained_copy(root, path, origin, raw):
+    digest = _fingerprint(origin)
+    digest.update(raw)
+    revision = digest.hexdigest()
+    saved = attachment_path(root, path, revision)
+    if saved.exists() and saved.read_bytes() != raw:
+        raise _unavailable()
+    return revision, saved
+
+
+def _verify_revision(stream, origin, revision):
+    if revision is None:
+        return
+    checked = os.fstat(stream.fileno())
+    if not stat.S_ISREG(checked.st_mode) or checked.st_nlink != 1:
+        raise _unavailable()
+    digest = _fingerprint(origin)
+    while block := stream.read(policy.storage.read_bytes):
+        digest.update(block)
+    if digest.hexdigest() != revision:
+        raise _unavailable()
+    stream.seek(0)
 
 
 def _version(stream):
@@ -57,7 +123,7 @@ def _find(stream, offsets, version, start, keyword):
     return found, None
 
 
-def read_page(path, offset, limit, cap, keyword=None):
+def read_page(path, offset, limit, cap, keyword=None, *, origin=None, revision=None):
     if keyword is not None and (not isinstance(keyword, str) or not keyword):
         raise ValueError(module_text("agent_common/store", "empty_keyword"))
     if offset < 0 or (limit is not None and limit <= 0) or cap <= 0:
@@ -66,6 +132,7 @@ def read_page(path, offset, limit, cap, keyword=None):
         return dict(exists=False, size=0, encoding="utf8", text="", total=0, offset=offset)
     with path.open("rb") as stream:
         version = _version(stream)
+        _verify_revision(stream, origin, revision)
         encoding, total, offsets = _layout(path, version)
         match = {}
         if keyword is not None:
@@ -101,11 +168,17 @@ def read_page(path, offset, limit, cap, keyword=None):
         return dict(exists=True, size=version[2], encoding=encoding, text=body, total=total, offset=offset, **match)
 
 
-def read_bytes_resolved(ctx, path):
+def read_bytes_resolved(ctx, path, *, origin=None, revision=None):
     """Read an entire file for download, or return None if missing."""
     p = Path(path)
     if p.is_file():
-        return p.read_bytes()
+        raw = p.read_bytes()
+        if revision is not None:
+            digest = _fingerprint(origin)
+            digest.update(raw)
+            if digest.hexdigest() != revision:
+                raise _unavailable()
+        return raw
     return None
 
 

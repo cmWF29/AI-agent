@@ -27,6 +27,7 @@ def setup(ctx):
     ctx.api.register("tickets.screen", _screen, module="tickets")
     ctx.api.register("tickets.edit", _edit, module="tickets")
     ctx.api.register("tickets.edit_record", _as_handler(_pure.edit_record), module="tickets")
+    ctx.api.register("tickets.record_event", lambda ctx, payload: _pure.record_event(payload), module="tickets")
     ctx.api.register("tickets.cleanup", _cleanup, module="tickets", internal=True)
     ctx.api.register("tickets.storage_status", _storage_status, module="tickets", internal=True)
     ctx.api.register("tickets.models", _models, module="tickets")
@@ -129,13 +130,6 @@ def _err(ctx, code, status, message):
         "code": code, "status": status, "message": message})
 
 
-def _configured_profile(ctx, profile):
-    if profile == "default":
-        return True
-    profiles = (ctx.cfg.get("llm") or {}).get("profiles") or {}
-    return isinstance(profile, str) and bool((profiles.get(profile) or {}).get("model"))
-
-
 def _route_send(ctx, payload):
     """发消息闭环：工单守卫（结单只读）→ 项目守卫（归档只读）→ 解析目标 → 追加 → 派发。
 
@@ -165,16 +159,28 @@ def _route_send(ctx, payload):
         return _err(ctx, "no_session", 409, tpl.get("pm_started") or "")
     view = _as_handler(_pure.view)(ctx, {"rec": rec})
     profile = payload.get("llm_profile")
-    if profile is not None and not _configured_profile(ctx, profile):
-        return _err(ctx, "invalid_llm_profile", 400, module_text("agent/tickets", "select_profile"))
     view["effects"] = [
         dict(kind="update", module="agent/logs", path=_journal.path(ctx, sid), fn="tickets.append",
              args=dict(owner=sid, ticket=tid, text=text, request_id=payload.get("request_id"), llm_profile=profile,
+                       available_profiles=_journal.available_profiles(ctx),
                        interrupt=payload.get("interrupt") is True,
                        acknowledge=payload.get("acknowledge"), now=ctx.api.call("clock.now", {}, caller=None)["ts"])),
         {"kind": "dispatch", "id": "ticket-run", "key": sid, "input": {"id": sid}, "queue": True},
     ]
     return view
+
+
+def _record_event(ctx, rec, tpl, **fields):
+    args = dict(id=rec["id"], project=rec["project"], owner=rec.get("pm"),
+                now=ctx.api.call("clock.now", {}, caller=None)["iso"],
+                closed_text=tpl.get("ticket_closed") or "", **fields)
+    result = ctx.api.call("store.update", dict(module="agent/tickets",
+                          path=_ticket_path(ctx, rec["id"], rec["project"]),
+                          fn="tickets.record_event", args=args), caller=None)
+    if not result.get("ok"):
+        return _err(ctx, result.get("code") or "ticket_changed", result.get("status") or 409,
+                    result.get("error") or module_text("agent/tickets", "ticket_changed"))
+    return result["value"]
 
 
 def _route_note_write(ctx, payload):
@@ -197,20 +203,15 @@ def _route_note_write(ctx, payload):
     text = (shape.get("text") or "").strip()
     if not text:
         return _err(ctx, "empty_text", 400, "")
-    now = ctx.api.call("clock.now", {}, caller=None)
-    rec2 = _pure.note({"rec": rec, "text": text, "now": now.get("iso")})
-    # 写盘不在能力里做：能力只声明 effect，由需求层统一落盘（架构闸会盯这一条）
-    # 回执只留本次备注与条数：整张工单含全部历史，回给模型会被截断成伪失败，
-    # 需要全貌的调用方走 tickets.get / 工单页。
+    rec2 = _record_event(ctx, rec, tpl, text=text)
+    if rec2.get("ok") is False:
+        return rec2
     return {
         "ok": True,
         "ticket": rec2.get("id"),
         "project": rec2.get("project"),
         "note": text,
         "history_count": len(rec2.get("history") or []),
-        "effects": [{"kind": "write", "module": "agent/tickets",
-                     "path": _ticket_path(ctx, rec2.get("id"), rec2.get("project")),
-                     "merge_lists": ["history"], "value": rec2}],
     }
 
 
@@ -322,9 +323,6 @@ def _route_create(ctx, payload):
     meta = payload.get("meta")
     if meta is not None and not isinstance(meta, dict):
         return _err(ctx, "invalid_ticket_meta", 400, module_text("agent/tickets", "invalid_meta"))
-    profile = (meta or {}).get("llm_profile", "default")
-    if not _configured_profile(ctx, profile):
-        return _err(ctx, "invalid_llm_profile", 400, module_text("agent/tickets", "profile_required"))
     shape = _pure.validate_create(dict(payload, tpl=_msg_tpl(ctx)))
     if shape.get("ok") is False:
         return _err(ctx, shape.get("code"), shape.get("status"), shape.get("error"))
@@ -339,7 +337,7 @@ def _route_create(ctx, payload):
     signature = _digest(ctx, {k: v for k, v in payload.items() if k != "prerequisite_error"})
     existing = ctx.api.call("store.read", address, caller=None)
     if existing.get("bad") or existing.get("ok") is False:
-        raise ctx.ApiError(module_text("agent/tickets", "request_unavailable"), code="request_read", status=409)
+        return _err(ctx, "request_read", 409, module_text("agent/tickets", "request_unavailable"))
     first = existing.get("value")
     if first is None:
         view = _create(ctx, payload)
@@ -350,14 +348,14 @@ def _route_create(ctx, payload):
         if saved.get("ok"):
             return view
         first = saved.get("current")
-    if not first or first.get("signature") != signature:
-        raise ctx.ApiError(module_text("agent/tickets", "request_conflict"),
-                           code="request_conflict", status=409)
+    if not isinstance(first, dict) or not isinstance(first.get("ticket"), str) or not first["ticket"]:
+        return _err(ctx, "request_read", 409, module_text("agent/tickets", "request_unavailable"))
+    if first.get("signature") != signature:
+        return _err(ctx, "request_conflict", 409, module_text("agent/tickets", "request_conflict"))
     tid = first["ticket"]
-    view = _reuse_created(ctx, tid)
-    if not view or (not view["rec"].get("pm")):
-        raise ctx.ApiError("Creation pending or interrupted. Reconcile " + tid + " before retrying.",
-                           code="request_incomplete", status=409)
+    view = _reuse_created(ctx, tid, project)
+    if not view:
+        return _err(ctx, "request_incomplete", 409, module_text("agent/tickets", "request_incomplete", ticket=tid))
     return view
 
 
@@ -366,14 +364,22 @@ def _digest(ctx, value):
     return ctx.api.call("codec.digest", dict(text=text), caller=None)["hex"]
 
 
-def _reuse_created(ctx, ticket_id):
+def _reuse_created(ctx, ticket_id, project=None):
     """重放：按票据 id 读回原单并出视图，不再落盘、不再派发。"""
     if not ticket_id:
         return None
     row = ctx.api.call("store.read", {
-        "module": "agent/tickets", "path": _ticket_path(ctx, ticket_id)}, caller=None)
+        "module": "agent/tickets", "path": _ticket_path(ctx, ticket_id, project)}, caller=None)
     rec = row.get("value")
-    if not rec:
+    if (not isinstance(rec, dict) or rec.get("id") != ticket_id or not isinstance(rec.get("pm"), str) or not rec["pm"]
+            or rec.get("project") != project or row.get("bad")):
+        return None
+    owner = rec["pm"]
+    saved = ctx.api.call("store.read", dict(module="agent/logs", path=_journal.path(ctx, owner)), caller=None)
+    journal = saved.get("value")
+    if (saved.get("bad") or not isinstance(journal, dict) or journal.get("id") != owner
+            or journal.get("ticket") != ticket_id or journal.get("project") != project
+            or not _journal.reusable(ctx, journal)):
         return None
     view = _as_handler(_pure.view)(ctx, {"rec": rec})
     view["rec"] = rec
@@ -384,6 +390,9 @@ def _reuse_created(ctx, ticket_id):
 
 
 def _create(ctx, payload):
+    profile = (payload.get("meta") or {}).get("llm_profile", "default")
+    if profile not in _journal.available_profiles(ctx):
+        return _err(ctx, "invalid_llm_profile", 400, module_text("agent/tickets", "profile_required"))
     if payload.get("prerequisite_error"):
         return _err(ctx, "invalid_prerequisite", 400, payload["prerequisite_error"])
     paths = _cfg_paths(ctx)
@@ -402,6 +411,8 @@ def _create(ctx, payload):
     if prow.get("value") is None:
         return ctx.api.call("projects.missing", {"id": payload.get("project")}, caller=None)
     prec = prow.get("value") or {}
+    if prec.get("id", pname) != pname:
+        return ctx.api.call("projects.missing", {"id": pname}, caller=None)
     cguard = _pure.guard_create({
         "project_archived": prec.get("archived") is True,
         "tpl": _msg_tpl(ctx)})
@@ -465,29 +476,26 @@ def _route_close(ctx, payload):
     if _project_state(ctx, rec.get("project")).get("archived"):
         return _err(ctx, "project_archived", 409,
                     _msg_tpl(ctx).get("project_archived") or "")
+    verdict = str(payload.get("verdict") or "").strip().lower()
     if rec.get("status") == "closed":
         view = _as_handler(_pure.view)(ctx, {"rec": rec})
-        if payload.get("verdict") != rec.get("verdict"):
+        if verdict != rec.get("verdict"):
             return _err(ctx, "ticket_closed", 409, module_text("agent/tickets", "closed_verdict"))
-        return dict(view, effects=[])
-    verdict = str(payload.get("verdict") or "").strip().lower()
+        return view
     if verdict not in ("accepted", "rejected"):
         return {"ok": False, "code": "verdict_required", "status": 400,
                 "error": _msg_tpl(ctx).get("close_verdict_required") or module_text("agent/tickets", "missing_verdict")}
-    now = ctx.api.call("clock.now", {}, caller=None)
-    closed = _as_handler(_pure.closefin)(ctx, {
-        "rec": rec, "summary": payload.get("summary"),
-        "verdict": verdict, "now": now.get("iso"),
-        "accepted_text": _msg_tpl(ctx).get("close_accepted") or "",
-        "rejected_text": _msg_tpl(ctx).get("close_rejected") or ""})
-    for _, owner in _ticket_sessions(ctx, rec):
+    sessions = _ticket_sessions(ctx, rec)
+    tpl = _msg_tpl(ctx)
+    closed = _record_event(ctx, rec, tpl, verdict=verdict, summary=payload.get("summary"),
+                           accepted_text=tpl.get("close_accepted") or "",
+                           rejected_text=tpl.get("close_rejected") or "")
+    if closed.get("ok") is False:
+        return closed
+    for _, owner in sessions:
         if owner["id"] != payload.get("session"):
             ctx.runtime.stop(owner["id"])
-    view = _as_handler(_pure.view)(ctx, {"rec": closed})
-    view["effects"] = [dict(kind="write", module="agent/tickets",
-                            path=_ticket_path(ctx, closed["id"], closed["project"]),
-                            merge_lists=["history"], value=closed)]
-    return view
+    return _as_handler(_pure.view)(ctx, {"rec": closed})
 
 
 def _ownership(ctx):
@@ -740,7 +748,9 @@ def _delete(ctx, payload):
             if record("agent/tickets", path).get("ticket") in ids:
                 requests.append(path)
         for effect in call("artifacts.purge", tickets=ids)["effects"]:
-            call("store.write", module=effect["module"], path=effect["path"], value=effect["value"])
+            result = call("store.update", **{k: v for k, v in effect.items() if k != "kind"})
+            if not result.get("ok"):
+                fail(result.get("error") or module_text("agent/tickets", "index_failed"))
         _purge_session_records(ctx, sessions)
         for digest in unused:
             call("store.remove", module=logs, path="context/" + digest + ".json")

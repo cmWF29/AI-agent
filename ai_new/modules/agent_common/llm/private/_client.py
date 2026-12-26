@@ -138,11 +138,8 @@ def _choice(payload):
     return head if type(index) is int and index == 0 else None
 
 
-def _num(v):
-    try:
-        return int(v or 0)
-    except (TypeError, ValueError):
-        return 0
+def _counter(value):
+    return value if type(value) is int and value >= 0 else None
 
 
 def _cache_split(total, hits, misses):
@@ -162,20 +159,22 @@ def usage_norm(raw):
     """Normalize provider counters without estimating unreported cache activity."""
     if not isinstance(raw, dict):
         return None
-    if "input_tokens" in raw:
-        hit = _num(raw.get("cache_read_input_tokens"))
-        miss = _num(raw["input_tokens"]) + _num(raw.get("cache_creation_input_tokens"))
-        raw = dict(prompt_tokens=hit+miss, prompt_cache_hit_tokens=raw.get("cache_read_input_tokens"),
-                   completion_tokens=raw.get("output_tokens"))
+    total = _counter(raw.get("total_tokens"))
+    if "input_tokens" in raw or "output_tokens" in raw:
+        counts = [_counter(raw.get("input_tokens")), _counter(raw.get("cache_read_input_tokens", 0)),
+                  _counter(raw.get("cache_creation_input_tokens", 0))]
+        raw = dict(prompt_tokens=sum(counts) if None not in counts else None,
+                   prompt_cache_hit_tokens=raw.get("cache_read_input_tokens"), completion_tokens=raw.get("output_tokens"))
     details = raw.get("prompt_tokens_details")
     details = details if isinstance(details, dict) else {}
     hit = raw.get("prompt_cache_hit_tokens")
     if hit is None:
         hit = details.get("cached_tokens")
-    prompt = _num(raw.get("prompt_tokens"))
-    hit_n, miss_n = _cache_split(raw.get("prompt_tokens"), hit, raw.get("prompt_cache_miss_tokens"))
-    completion = _num(raw.get("completion_tokens"))
-    total = _num(raw.get("total_tokens")) or (prompt + completion)
+    prompt = _counter(raw.get("prompt_tokens"))
+    hit_n, miss_n = _cache_split(prompt, hit, raw.get("prompt_cache_miss_tokens"))
+    completion = _counter(raw.get("completion_tokens"))
+    if total is None and prompt is not None and completion is not None:
+        total = prompt + completion
     return {"prompt_tokens": prompt, "completion_tokens": completion,
             "total_tokens": total, "cache_hit_tokens": hit_n,
             "cache_miss_tokens": miss_n}

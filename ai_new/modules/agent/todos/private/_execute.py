@@ -182,10 +182,9 @@ def with_index(controls):
     controls["session_recall"] = spec
 
 
-def bind_readers(frame, receipts, catalog):
+def bind_readers(frame, receipts, catalog, *, detached=False):
     """A receipt keeps its reader across returns, retries and restored frames."""
-    paired = {r["invocation"] for r in frame.get("results", []) if "detail" in r
-              and not r.get("continued_from") and r.get("invocation")}
+    paired = {r["invocation"] for r in frame.get("results", []) if frames.paired(r, detached)}
     for receipt in receipts:
         reference = receipt.get("argument_source") and receipt.get("invocation") not in paired
         if (receipt.get("search") or reference) and "context" in catalog:
@@ -227,7 +226,10 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
     turn["model_profile"] = session.get("llm_profile", "default")
     turn["destination"] = frame["destination"]
     current = frames.current_input(frame)
-    text, parts = frames.assemble(ctx, current)
+    model_cfg = window.model_config(ctx, session)
+    endpoint = (model_cfg.get("base_url") or "").rstrip("/")
+    detached = endpoint in contract.input_policy()["detached_receipt_endpoints"]
+    text, parts = frames.assemble(ctx, current, detached=detached)
     with_results = bool(current.get("received") or current["results"] or current["history"])
     turn["with_results"] = with_results
     if frame.get("step_method"):
@@ -236,12 +238,11 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
     if frame.get("reflection"):
         turn["active_checklist"] = contract.text("recall", "reflection_method")
         frame["available"].setdefault("checklist", number)
-    rec["sources"][f"input/{number}"] = window.archive(ctx, text)
     turn.pop("result_sources", None)
     turn.pop("page_from", None)
     controls, catalog = dict(session["controls"]), session["catalog"]
     receipts = frames.evidence(current)
-    bind_readers(current, receipts, catalog)
+    bind_readers(current, receipts, catalog, detached=detached)
     for receipt in receipts:
         if receipt.get("disclosed_action"):
             request_action(frame, **receipt["disclosed_action"])
@@ -265,9 +266,9 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
                     turn["file_listing"] = inventory["items"]
         if turn.get("file_error") or turn.get("file_count"):
             frame["available"].setdefault("ticket_read_doc", number)
-    focus = dict(first=number, with_results=with_results, text=text, parts=parts, calls=current["tools"], receipts=current["results"],
+    focus = dict(first=number, input_kind=turn["input_kind"], text=text, parts=parts, calls=current["tools"], receipts=current["results"],
                  submissions={s["number"]: s for s in current.get("submissions", [])},
-                 fresh_assignment=bool(frame.get("caller") and not frame.get("previous")),
+                 detached_receipts=detached,
                  checklist_available="checklist" in catalog)
     if current["results"]:
         turn["result_sources"] = ["result/" + row["invocation"] for row in current["results"]]
@@ -407,9 +408,6 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
     facts.update(ticket_files=bool(turn.get("file_count")), file_error=bool(turn.get("file_error")),
                  empty_files=turn.get("file_count") == 0 and not turn.get("file_error"))
     values.update(file_count=turn.get("file_count", 0))
-    model_cfg = window.model_config(ctx, session)
-    endpoint = (model_cfg.get("base_url") or "").rstrip("/")
-    focus["detached_receipts"] = endpoint in contract.input_policy()["detached_receipt_endpoints"]
     retry = bool(frame.get("diagnostic", {}).get("schema_retry")) and bool(model_cfg.get("schema_retry"))
     schema_first = bool(model_cfg.get("schema_first", True))
     facts.update(
@@ -544,6 +542,7 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
     if correction:
         request["response_format"] = correction
     recall.record(ctx, turn, messages, signatures, correction)
+    rec["sources"][f"input/{number}"] = window.archive(ctx, text)
     frames.transition(frame, "request", practice=number)
     return request
 
@@ -636,6 +635,10 @@ async def invoke(ctx, rec, frame, session, item, invocation):
         saved = await contract.run("todo-publish", dict(project=rec["project"], ticket=rec["ticket"], **args))
         if not saved.get("path") or saved.get("ok") is False:
             return dict(saved, ok=False, error=saved.get("error") or contract.text("invoke", "publish_failure"))
+        for applied in saved.get("applied", []):
+            if applied.get("revision"):
+                session.setdefault("attachments", {})[invocation] = dict(
+                    path=args["path"], revision=applied["revision"], size=saved["size"])
         result = dict(ok=True, file=args["path"], size=saved["size"], location=contract.text("decision_text", "location"))
         if "text" in args:
             result.update(line_breaks=args["text"].count("\n"), literal_backslash_n=args["text"].count("\\n"))
@@ -830,8 +833,8 @@ def interpret(ctx, rec, turn, result, tools, session=None):
             exact = frames.copy_receipt(ctx, frame, done["append_full_output"])
             turn["copied_receipt"] = done["append_full_output"]
             done = dict(done, authored_chars=len(done["input"]), input=done["input"] + "\n" + exact)
-        if done and len(rec["stack"]) == 1 and remaining(rec):
-            raise graph.Gap(contract.text("interpret", "required") + ", ".join(remaining(rec)))
+        if done and len(rec["stack"]) == 1:
+            frames.check_completion(remaining(rec))
     except graph.Gap as exc:
         if turn.get("requested_action"):
             request_action(frame, **turn["requested_action"])
@@ -887,11 +890,16 @@ def finish(ctx, rec, frame, turn, args):
         succeeded(rec, "todo.delegate")
     if deliver:
         turn["delivery"] = dict(operation="done", via=turn["operation"], invocation=invocation)
+        evidence = frames.evidence(frame)
+        published = {r["file"]: r.get("attachment") for r in evidence if r.get("file")}
+        attachments = [item for item in published.values() if item]
         rec["messages"].append(dict(role="assistant", kind="delivery", at=call(ctx, "clock.now")["ts"],
                                     content=output, practice=number, invocation=invocation,
-                                    files=list(dict.fromkeys(r["file"] for r in frames.evidence(frame) if r.get("file"))),
+                                    files=list(published),
                                     operations=[dict(id=r["invocation"], name=r.get("operation", r["name"]), ok=r["ok"])
-                                                for r in frames.evidence(frame)]))
+                                                for r in evidence]))
+        if attachments:
+            rec["messages"][-1]["attachments"] = attachments
         if len(rec["stack"]) == 1:
             rec["summary"] = output
     frames.transition(frame, "return", practice=number, invocation=invocation, deliver=deliver)
@@ -1090,8 +1098,8 @@ async def execute_slot(ctx, rec, frame, policy, invocation, ticket_path, started
         if revision is not None or current.get("module") == "project_command":
             if not revision or current.get("module") != "project_command" or current["binding"]["revision"] != revision:
                 raise graph.Gap(contract.text("invoke", "stale_command", item_name=name))
-        if name == "ticket_close" and remaining(rec):
-            raise graph.Gap(contract.text("interpret", "required") + ", ".join(remaining(rec)))
+        if name == "ticket_close":
+            frames.check_completion(remaining(rec))
         value = await invoke(ctx, rec, frame, session, bind_checklist(item, owner), invocation)
         if frames.operation(item) == "checklist.run" and value.get("ok"):
             batch = frames.checklist_batch(frame, item, value, session, began)
@@ -1138,6 +1146,8 @@ def receive_slot(ctx, rec, frame, session, invocation, value, began, ticket_path
         frame["available"].setdefault(name, number)
     if ok and name == "publish" and name in session["controls"]:
         receipt["file"] = value["file"]
+        if attachment := session.get("attachments", {}).pop(invocation, None):
+            receipt["attachment"] = attachment
     if session.get("offered_by_lookup"):
         receipt["offered"] = session["offered_by_lookup"]
     if ok and session.get("disclosed_actions"):
@@ -1243,9 +1253,9 @@ def meter_response(ctx, meta, usage):
     usage = usage or {}
     inbound, outbound = usage.get("prompt_tokens"), usage.get("completion_tokens")
     tokens = usage.get("total_tokens")
-    if inbound is not None and outbound is not None:
+    if tokens is None and inbound is not None and outbound is not None:
         tokens = inbound + outbound
-    amount = 0
+    amount = 0 if local else None
     if prices and inbound is not None and outbound is not None:
         hits = max(0, min(inbound, usage.get("cache_hit_tokens") or 0))
         amount = (hits * prices["input_cache_hit"] + (inbound - hits) * prices["input_cache_miss"]
@@ -1254,15 +1264,19 @@ def meter_response(ctx, meta, usage):
         meta["exceeded"] = "cost unavailable"
     if tokens is None and "tokens" in limits:
         meta["exceeded"] = "usage unavailable"
-    account(meta, "rounds", cny=amount)
+    account(meta, "rounds")
+    if amount is not None:
+        account(meta, cny=amount)
     if tokens is not None:
         account(meta, tokens=tokens)
 
 
 def limit_reached(meta, state):
+    if state not in ("preparing", "slots"):
+        return None
     spent = meta.get("consumed") or {}
     return meta.get("exceeded") or next((key for key, cap in (meta.get("limits") or {}).items()
-                                         if (state == "preparing" or key in ("tools", "seconds")) and spent.get(key, 0) >= cap), None)
+                                         if spent.get(key, 0) >= cap), None)
 
 
 async def _drive(ctx, payload, before, policy, writer):
@@ -1319,7 +1333,7 @@ async def _drive(ctx, payload, before, policy, writer):
             state = frame["state"]
             if advance(rec, frame, ctx):
                 continue
-            if meta.get("limits") and state in ("preparing", "slots"):
+            if meta.get("limits"):
                 now = contract.now()
                 account(meta, seconds=max(0, now - measured))
                 measured = now

@@ -20,6 +20,12 @@ what:
     visible in the editor. Preview never installs packages, executes steps or writes
     a method. Require a separate confirmed install against the original revision.
     Keep provenance outside the model input.
+    Provision and upgrade only the files declared by the bootstrap release list.
+    At startup compare each Checklist ID with the last recorded release and the
+    current library under the same lock used by library edits. Add new IDs and
+    update or retire unmodified seeds. Preserve runtime methods, local edits and
+    local deletions, including when a release drops and later reuses a deleted ID.
+    Without a recorded baseline, preserve existing methods and add missing seeds.
     During a release, scripts/local.py --install-skill NAME selects a reviewed
     built-in method by its unique final path label. Use the same library-control
     revision and install operation in an existing data root. Never replace an

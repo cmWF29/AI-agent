@@ -90,7 +90,7 @@ def target(ctx, payload, request):
     request["llm_profile"] = profile
 
 
-def _preview(result, request):
+def _preview(result, request, pending_operations=()):
     calls = result.get("tool_calls") or []
     text = result.get("content") or ""
     finish = result.get("finish") or ""
@@ -117,8 +117,11 @@ def _preview(result, request):
         if "note_responses" in turn:
             display["note_responses"] = turn["note_responses"]
         if not operations:
+            _frames.check_completion(pending_operations)
             return dict(display, verdict="Reply", text=reply, repairs=turn.get("format_repairs", []))
-        _frames.schedule(operations)
+        done, _, _ = _frames.schedule(operations)
+        if done:
+            _frames.check_completion(pending_operations)
         display.update(calls=operations, repairs=turn.get("format_repairs", []))
         return dict(display, verdict="Proposed")
     except _graph.Gap as exc:
@@ -133,7 +136,7 @@ async def sample(ctx, payload):
         raise ctx.ApiError(f"Cannot replay this prompt. {exc}", code="bad_replay", status=400) from exc
     result = await ctx.api.acall("llm.chat", request, caller=None)
     with _contract.bind(payload["prompts"], ctx.demand_engine, payload["execution"], ctx.codec, ctx.clock):
-        sample = _preview(result, request)
+        sample = _preview(result, request, payload.get("pending_operations"))
         sample["target_profile"] = request["llm_profile"]
         wire = (result.get("wire") or {}).get("request")
         if wire:

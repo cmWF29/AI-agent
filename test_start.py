@@ -1,4 +1,6 @@
-"""Run acceptance checks with python test_start.py [--only CHECK] [--smoke] [--browser].
+"""Run acceptance checks with python test_start.py [--only CHECK [--case NAME]] [--smoke] [--browser].
+
+Use --inspect-demand ID alone to read the declared checks without running them.
 
 This script drives verification. The other entry point, agent_start.py,
 starts the application.
@@ -88,22 +90,18 @@ def smoke():
         return _cycle(port, data) or _cycle(port, data)
 
 
+def browser():
+    from ai_new.modules.agent_test.private.test_web_panel import browser_acceptance
+    browser_acceptance()
+
+
 def main(argv=None):
-    argv = list(argv or [])
-    code = importlib.import_module("ai_new.modules.agent_test").main([arg for arg in argv if arg not in ("--smoke", "--browser")])
-    if "--smoke" in argv:
-        print("\n== smoke (launching agent_start.py)")
-        problems = smoke()
-        for problem in problems:
-            print("  !! %s" % problem)
-        print("  Smoke result: %s" % ("PASS" if not problems else "FAIL"))
-        if problems:
-            code = 1
-    if "--browser" in argv:
-        from ai_new.modules.agent_test.private.test_web_panel import browser_acceptance
-        browser_acceptance()
-        print("  Browser result: PASS")
-    return code
+    runner = importlib.import_module("ai_new.modules.agent_test")
+    extra = {
+        "smoke": (smoke, "Inspect agent_start.py startup and the console bootstrap requests across both launches."),
+        "browser": (browser, "Inspect the failed Playwright step in test_web_panel.py and its console response."),
+    }
+    return runner.main(list(argv or []), extra=extra)
 
 
 if __name__ == "__main__":

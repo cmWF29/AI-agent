@@ -106,6 +106,26 @@ class ClusterNodeTest(unittest.TestCase):
         for ctx in (self.a, self.b):
             ctx.cluster._clock[0] += seconds
 
+    def test_heartbeat_between_inspection_and_remove_preserves_active_node(self):
+        self.a.cluster.register()
+        self.b.cluster.register()
+        self.advance(nodes_core.policy.nodes.ttl_seconds + 1)
+        original = self.a.api.call
+        removes = []
+
+        def race(name, payload, caller=None):
+            if name == "store.remove":
+                removes.append(payload)
+                self.b.cluster.heartbeat_once()
+            return original(name, payload, caller=caller)
+
+        with patch.object(self.a.api, "call", race):
+            result = self.a.cluster.control(dict(id="node-b", action="remove"))
+        self.assertEqual(len(removes), 1)
+        self.assertEqual(result.get("code"), "node_active", result)
+        present = {row["id"]: row for row in self.a.cluster.list_nodes()["nodes"]}
+        self.assertEqual(present["node-b"]["state"], "online")
+
     def test_registration_heartbeat_and_membership_controls(self):
         self.a.cluster.register()
         self.b.cluster.register()

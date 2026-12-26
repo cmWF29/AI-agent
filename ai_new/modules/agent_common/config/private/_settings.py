@@ -71,10 +71,30 @@ def _check(field, value):
         raise Invalid(f"Check the value for {field['label']}.")
 
 
+def _catalog(rules):
+    """Only explicitly documented controls can enter the public view."""
+    fields = {}
+    for section in rules["catalog"]:
+        for key, row in section["fields"].items():
+            if key in fields or not all(row.get(part, "").strip() for part in ("label", "description")):
+                raise Invalid("Each console control needs a unique entry, a label and a description.")
+            fields[key] = dict(row, section=section["section"], advanced=section["advanced"])
+    for prefix in ("profile", "local", "config", "policy"):
+        groups = [rules[prefix]] if prefix in ("profile", "local") else rules[prefix].values()
+        scope = {"profile": "profile.", "local": "profile.", "policy": "policy."}.get(prefix, "")
+        for group in groups:
+            for key, rule in group.items():
+                entry = fields.get(scope + key)
+                if not entry or (rule in rules["ranges"] and not entry.get("unit")):
+                    raise Invalid("Document every setting and its units in settings-control.yaml.")
+    return fields
+
+
 class Snapshot:
     def __init__(self, directory, inputs, settings, values):
         self.directory = directory
         self.rules = boot.controls(directory)
+        self.catalog = _catalog(self.rules)
         self.values = values
         self.base, self.shared, self.local, self.pc = inputs
         self.env = {f"{s}.{k}": name for name, (s, k, _) in _loader.ENV_OVERRIDES.items() if os.getenv(name)}
@@ -109,12 +129,16 @@ class Snapshot:
             return "platform-contract.yaml"
         return "Unset"
 
-    def _field(self, key, group, current, source, rule="read", *, label=None, options=None, pinned=False):
-        names = self.rules["labels"]
-        leaf = key.split(".")[-1]
-        title = names.get(".".join(key.split(".")[-2:]), names.get(leaf))
-        field = dict(key=key, group=group, label=label or title or leaf.replace("_", " ").capitalize(),
+    def _field(self, key, group, current, source, rule="read", *, options=None, pinned=False):
+        name = "profile." + key.rsplit(".", 1)[1] if key.startswith("profile.") else key
+        field = dict(self.catalog[name], key=key, group=group,
                      next=current, source=source, kind=rule, override=key in self.values)
+        if name in self.rules["upper_bounds"]:
+            relation = dict(self.rules["upper_bounds"][name])
+            for term in ("floor", "factor"):
+                if term in relation:
+                    relation[term] = _loader._nested_get(self.policy, relation[term])
+            field["upper_bound"] = relation
         if rule in self.rules["ranges"]:
             low, high = self.rules["ranges"][rule]
             field.update(kind="number" if rule == "fraction" else "int", min=low, max=high)
@@ -176,6 +200,8 @@ class Snapshot:
                 if managed and key == "think" and row["model"] != previous_model:
                     efforts.setdefault(row["model"], efforts.get(previous_model))
                 value = efforts.get(row.get("model")) if key == "think" else row.get(key)
+                if key == "schema_retry":
+                    value = bool(value)
                 origin = self._source(path + key)
                 if managed:
                     origin = ("pc-model.yaml" if key == "think" or key in self.pc["llm"]["profiles"]["pc"]
@@ -232,23 +258,24 @@ class Snapshot:
     def _protected(self):
         cfg = self.cfg
         group = "Host and routing"
-        for path, label in self.rules["status"].items():
+        for path in self.rules["status"]:
             value = _loader._nested_get(cfg, path)
             if path in ("server.token", "nodes.endpoint", "todos.embedding_url", "exec.windows_checkpoint_runtime", "web.bundle"):
                 value = "Configured" if value else "Unset"
             source = self._source(path)
             if path == "todos.embedding_url" and cfg.get("pc_route"):
                 source = "Managed " + cfg["pc_route"]
-            self._field(path, group, value, source, label=label)
-        for module, label in self.rules["paths"].items():
+            self._field(path, group, value, source)
+        for module in self.rules["paths"]:
             self._field(module + ".paths", "Deployment", len(cfg.get(module, {}).get("paths", {})),
-                        "Deployment", label=label)
+                        "Deployment")
         notes = self.rules["explanation"]
         self._field("selector", "Recall and summaries", _loader._nested_get(cfg, "todos.note_rerank.profile"),
-                    "pc-model.yaml", label=notes["selector"])
+                    "pc-model.yaml")
         self._field("temperature", "Inference", notes["temperature"], "Provider contract")
-        self._field("pricing", "Inference", notes["pricing"], "Deployment")
-        self._field("ownership", "Deployment", "Automatic", "Runtime", label=notes["ownership"])
+        self._field("pricing", "Inference", notes["pricing" if cfg["llm"].get("pricing") else "no_pricing"],
+                    self._source("llm.pricing"))
+        self._field("ownership", "Deployment", "Automatic", "Runtime")
 
     def _view(self, revision):
         result = []

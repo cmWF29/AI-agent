@@ -1,5 +1,14 @@
 module: artifacts
 routes:
+  artifacts.index_change:
+    in:
+      rec: map?
+      entry: map?
+      prefixes: str[]?
+      projects: str[]?
+      tickets: str[]?
+    out:
+      entries: map[]
   artifacts.base:
     in:
       layer: str?
@@ -20,6 +29,7 @@ routes:
     in:
       base: str?
       path: str
+      revision: str?
       tpl: map?
     out:
       ok: bool
@@ -37,6 +47,7 @@ routes:
     in:
       content: str?
       encoding: str?
+      retain: bool?
       layer: str?
       path: str
       project: str?

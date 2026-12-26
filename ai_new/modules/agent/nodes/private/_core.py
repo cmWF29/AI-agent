@@ -491,7 +491,9 @@ class Cluster:
                 if self._node_alive(old, now):
                     return {"ok": False, "code": "node_active",
                             "error": "Only a stopped node can be removed."}
-                res = _api(self.ctx, "store.remove", {"module": MODULE, "path": path})
+                res = _api(self.ctx, "store.remove", {"module": MODULE, "path": path, "expected": old})
+                if res.get("conflict"):
+                    continue
                 if not res.get("removed"):
                     return {"ok": False, "code": "remove_failed", "error": "Could not remove the node record."}
                 return {"ok": True, "action": "remove", "id": ident,

@@ -27,6 +27,8 @@ what:
     directory. Never rewrite the path, create a directory or search for another file.
     Explain that a workspace write and a confirmed copy in Ticket Files are separate outcomes.
     An explicit publish makes the file downloadable independently of Done. Each explicit child delivery also returns to its caller. Publishing never finishes a Todo.
+    Preserve successful ticket publications for reply attachments before returning
+    a receipt. Keep revision identifiers outside model inputs and tool results.
   forbidden: [Writing after an invalid workspace read, choosing another ticket]
   errors: [A missing or unsafe file stops before the write. A failed write returns its diagnostic.]
 how:
@@ -47,6 +49,7 @@ how:
         path: {get: input.path}
         layer: ticket
         encoding: base64
+        retain: true
         content: {get: file.content}
   expect:
     given:

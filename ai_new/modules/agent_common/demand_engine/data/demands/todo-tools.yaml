@@ -22,7 +22,9 @@ what:
     snapshots explicitly with scripts/local.py --sync-mcp --data DATA_ROOT.
     Publish a complete snapshot atomically. A failed sync leaves the prior snapshot
     untouched. Never contact servers during recall. Build a namespaced offer from
-    the pinned description and input schema. Apply normal project exclusions,
+    the pinned description and input schema. Preserve boolean property schemas through
+    disclosure and validation. True allows any value and false forbids the field.
+    Apply normal project exclusions,
     vector discovery, Note links and progressive disclosure. Omit remote tools
     in private forks. A Skill may reference these operations without installing
     a server, exposing the ticket or adding an orchestration layer.

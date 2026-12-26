@@ -28,9 +28,14 @@ def expose(ctx, project, catalog, reserved):
         if name in excluded or ctx.tools.has(name):
             continue
         schema = spec["schema"]
-        params = [dict(name=key, type=value.get("type", "string"), desc=value.get("description", ""),
-                       required=key in schema.get("required", ()))
-                  for key, value in schema.get("properties", {}).items()]
+        params = []
+        for key, value in schema.get("properties", {}).items():
+            if isinstance(value, bool):
+                kind = (module_text("agent_common/tools", "mcp_any") if value
+                        else module_text("agent_common/tools", "mcp_forbidden"))
+                value = dict(type=kind)
+            params.append(dict(name=key, type=value.get("type", "string"), desc=value.get("description", ""),
+                               required=key in schema.get("required", ())))
         desc = module_text("agent_common/tools", "mcp_origin", server=binding["server"], detail=spec["description"])
         catalog.append(dict(name=name, module="mcp", mcp=binding, desc=desc,
                             params=params, input_schema=schema,

@@ -26,6 +26,8 @@ invalid_meta: Ticket meta must be an object.
 profile_required: Select a configured llm_profile or omit it for default.
 invalid_request_id: Supply a nonblank request_id or omit it.
 request_unavailable: Cannot inspect this request ID.
+index_failed: The artifact index could not be updated. Check the index before retrying deletion.
+request_incomplete: The ticket or saved journal revision for $ticket could not be verified. Check the original ticket before retrying.
 request_conflict: Request ID conflict. Check the original inputs before retrying.
 closed_verdict: The ticket already has a different verdict.
 missing_verdict: Supply a verdict to close the ticket.

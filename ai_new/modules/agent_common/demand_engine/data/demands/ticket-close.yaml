@@ -16,6 +16,8 @@ what:
   claim: Record a ticket verdict
   promise: >-
     Require accepted or rejected. Preserve the journal and reject conflicting retries.
+    Verify the owner and apply the verdict to the latest ticket under its storage lock.
+    Preserve concurrent edits. The first committed verdict is final.
     Finish the closing invocation. Interrupt only waiting work that can no longer return.
 how:
   do:
@@ -30,21 +32,9 @@ how:
       verdict:
         get: input.verdict
     as: out
-  - call: runtime.apply
-    with:
-      effect:
-        get: out.effects
-      echo:
-        get: out
-    as: applied
   expect:
     given:
       input: {}
     calls:
     - tickets.close
-    - runtime.apply
     payload: {}
-effects:
-  modules:
-    agent/tickets:
-    - write

@@ -1,4 +1,5 @@
 id: ticket-create
+exclusive: {module: agent/projects, field: project}
 title: Open one ticket and schedule its first Todo
 tags:
 - ticket
@@ -20,6 +21,18 @@ what:
     with unchanged inputs. Reserve the next ticket number once on the storage node under a
     shared bucket lock. Honor the highest observed baseline across nodes and restarts.
     A failed submission may leave a gap. Never reuse a reserved number.
+    Hold the project claim from admission through the ticket and journal writes and dispatch.
+    Retry a busy project after the competing operation finishes. A replay requires the
+    original ticket and its matching owner journal. Report incomplete creation when either
+    record is missing or mismatched. Never start another run on that evidence.
+    Validate model availability only for new requests. Reuse the original binding
+    after a profile is removed. Check queued journal headers and verify a published
+    checkpoint read-only on its storage node. A missing or unusable checkpoint returns
+    request_incomplete with status 409 without creating or repairing a database.
+    New checkpoints record ownership even when only the journal header changed.
+    A legacy checkpoint needs a persisted row at its exact revision. If a legacy
+    header-only change left no such evidence, decline the creation retry without
+    changing the original ticket, its replay or its ability to continue.
     Accept the user's message alone. Keep optional execution settings behind a
     separate disclosure. Never require the user to name a method or tool.
     Let the owner supply a title, goal and separate task in the composer. Scope options
@@ -38,6 +51,10 @@ what:
     Accept optional positive limits on main rounds, executed tool slots, reported main tokens,
     active seconds and estimated main inference CNY. Omitted limits mean unlimited.
     Select the configured default profile for new drafts, falling back to the local alias.
+    Keep each unconfirmed request ID for the project across edits, clearing the draft,
+    switching models or options and reloading this tab. On explicit submission, match
+    the complete input against all unconfirmed requests. Retire only the acknowledged ID.
+    An intentional repeat of an acknowledged request starts a new ticket.
   nfr:
   - Reject invalid requests before writing the ticket.
 how:

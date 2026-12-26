@@ -1,5 +1,6 @@
 """Revisioned rows published by an atomic document replacement."""
 from contextlib import closing
+from itertools import chain
 import hashlib
 import json
 import sqlite3
@@ -21,6 +22,46 @@ class Journal:
 
     def reference(self):
         return dict(id=self.uid, revision=self.revision + 1)
+
+    @staticmethod
+    def _identity(owner, ticket, project, ref):
+        return [owner, ticket, project, ref.get("last"), ref.get("depth")]
+
+    def available(self, payload):
+        """Check indexed anchors only. A read-only open must never recreate a lost journal."""
+        ref = payload["ref"]
+        last, depth = ref.get("last"), ref["depth"]
+        if self.revision <= 0 or depth < 0 or (last is not None and last <= 0) or self.path.is_symlink():
+            return False
+        try:
+            with closing(sqlite3.connect(self.path.as_uri() + "?mode=ro", uri=True)) as db:
+                def latest(bucket, name):
+                    row = db.execute("SELECT rev,body FROM rows WHERE bucket=? AND name=? AND rev<=? "
+                                     "ORDER BY rev DESC LIMIT 1", (bucket, str(name), self.revision)).fetchone()
+                    return (row[0], json.loads(row[1])) if row else (None, None)
+
+                version, identity = latest("checkpoint", "head")
+                if version is None:
+                    # Older stores have only their business rows. Never migrate during a retry.
+                    if not db.execute("SELECT 1 FROM rows WHERE rev=? LIMIT 1", (self.revision,)).fetchone():
+                        return False
+                elif (version != self.revision or identity != self._identity(
+                        payload["owner"], payload["ticket"], payload["project"], ref)):
+                    return False
+                if last is not None:
+                    for bucket in ("practice", "timeline"):
+                        _, row = latest(bucket, last)
+                        if not isinstance(row, dict) or row.get("practice_id") != last:
+                            return False
+                if depth and not isinstance(latest("frame", depth - 1)[1], dict):
+                    return False
+                if payload.get("delivery") is not None:
+                    _, row = latest("delivery", payload["delivery"])
+                    if not isinstance(row, dict) or not isinstance(row.get("content"), str):
+                        return False
+                return True
+        except (sqlite3.Error, OSError, ValueError, OverflowError):
+            return False
 
     def _connect(self):
         if not self.revision:
@@ -92,7 +133,10 @@ class Journal:
                     raise ValueError("Cannot decode the current session. No checkpoint was written.")
                 if current.get("value") != expected:
                     return dict(conflict=True, current=current.get("value"))
-            self._stage(changes)
+            # Even a header-only revision must be distinguishable from a missing
+            # commit. Stage its identity in the same transaction as the changes.
+            marker = self._identity(head.get("id"), head.get("ticket"), head.get("project"), head["journal"])
+            self._stage(chain(changes, [("checkpoint", "head", marker)]))
             _files.write_text_atomic(path, text)
             self.digest = hashlib.sha256(text.encode("utf-8")).digest()
             self.revision += 1

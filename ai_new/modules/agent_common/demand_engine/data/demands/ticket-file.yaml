@@ -10,9 +10,11 @@ inherit:
 input:
   id: str
   path: str
+  revision: str?
   offset: int?
   keyword: str?
   limit: int?
+console_only: [revision]
 what:
   claim: Open a ticket deliverable
   promise: >-
@@ -21,6 +23,10 @@ what:
     Resolve the owning ticket and read its requested file. Expose literal search, next match,
     next page, position and back navigation in the text preview. Treat matches as plain text.
     A late response must not overwrite a newer search. Download always returns the original file.
+    Keep the preview ahead of optional search and hide unused navigation. Distinguish
+    a saved reply attachment from the current file when opening a historical path.
+    Pass the saved revision on every page and search request. A missing or mismatched
+    attachment cannot fall back to the current file. The model's reader sees current files only.
 how:
   do:
   - call: tickets.record_path
@@ -48,6 +54,7 @@ how:
           get: row.value.project
         path:
           get: input.path
+        revision: {get: input.revision}
         offset: {get: input.offset}
         keyword: {get: input.keyword}
         limit: {get: input.limit}

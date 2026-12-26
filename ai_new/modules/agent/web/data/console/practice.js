@@ -340,7 +340,7 @@ const paths={
 };
 const icon=name=>'<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+paths[name]+'"/></svg>';
 const state={id:"",tickets:[],timeline:null,number:0,version:0};
-let sending=false,pending,refreshing=false,revision=0,drawn="",lastDetail="",lastFiles="",listVersion=0;
+let sending=false,refreshing=false,revision=0,drawn="",lastDetail="",lastFiles="",listVersion=0;
 let storedDrafts={};
 try{storedDrafts=JSON.parse(sessionStorage.getItem("hive.drafts")||"{}")||{};}catch{}
 const drafts=new Map(Object.entries(storedDrafts)),mobile=matchMedia("(max-width:"+hiveSettings.mobile_px+"px)");
@@ -348,12 +348,19 @@ const project=()=>$("project").value;
 const draftKey=()=>state.id||"new/"+state.project;
 const capacity=n=>n?(n%1024===0?n/1024+"K":n.toLocaleString()):"";
 const setURL=()=>routeURL();
+const overlay=matchMedia("(max-width:"+hiveSettings.medium_px+"px)");
+function syncLayers(){
+    const front=overlay.matches&&!$("detail").hidden;
+    document.querySelector("main").inert=front||document.body.classList.contains("nav-open");
+    $("side").inert=front;
+    if(front&&!$("detail").contains(document.activeElement))$("close").focus();
+}
 function sidebar(open){
     document.body.classList.toggle("nav-open",open&&mobile.matches);
     document.body.classList.toggle("folded",!open&&!mobile.matches);
     $("veil").hidden=!open||!mobile.matches;
     $("open").setAttribute("aria-expanded",String(open));
-    document.querySelector("main").inert=open&&mobile.matches;
+    syncLayers();
 }
 function paintTickets(){
     const q=$("filter").value.trim().toLowerCase();
@@ -364,8 +371,10 @@ function paintTickets(){
     const html=matched.map(t=>{
         const active=t.id===state.id;
         const status=active&&state.timeline?phase(state.timeline):ticketStatus(t);
-        return '<button class="ticket '+(active?"on":"")+'" data-id="'+esc(t.id)+'" aria-current="'+(active?"page":"false")+'" title="'+esc(t.id+" · "+status+" · "+t.title)+'">'+
-           '<small data-phase="'+esc(status)+'">'+esc(status)+'</small><span>'+esc(t.title||t.id)+'</span><small class="short">#'+esc(t.id.replace(/^T-/,""))+'</small></button>';
+        const number="#"+esc(t.id.replace(/^T-/,""));
+        return '<div class="ticketRow"><button class="ticket '+(active?"on":"")+'" data-id="'+esc(t.id)+'" aria-current="'+(active?"page":"false")+'" title="'+esc(t.id+" · "+status+" · "+t.title)+'">'+
+           '<span>'+esc(t.title||t.id)+'</span><small data-phase="'+esc(status)+'">'+esc(status)+'</small><small class="short">'+number+'</small></button>'+
+           '<button class="revealTitle" aria-label="Show full title of '+number+'" aria-expanded="false">'+icon("down")+'</button></div>';
     }).join("")||"<p>"+(q?"No matching tickets":"No tickets yet")+"</p>";
     if(state.sidebarHTML!==html)$("tickets").innerHTML=state.sidebarHTML=html;
     if(!state.id&&!state.page)recentTicket();
@@ -389,19 +398,48 @@ function phase(tr){
     if(state==="working")return "Working";
     return tr.status==="open"?"Open":"Starting";
 }
+function usageAmount(value){
+    return value==null?"—":value.toLocaleString(undefined,{maximumFractionDigits:hiveSettings.usage_decimals});
+}
 function resourceSummary(tr){
     const totals=tr.lifetime||{};
-    return Object.entries(limitLabels).filter(([key])=>tr.limits?.[key]||totals[key]).map(([key,label])=>{
+    const current=[],lifetime=[];
+    for(const [key,label] of Object.entries(limitLabels)){
         const cap=tr.limits?.[key];
-        const format=value=>key==="cny"?Number(value||0).toLocaleString("en-US",{maximumFractionDigits:hiveSettings.usage_decimals}):numberLabel(value||0);
-        return label+" "+(cap?format(tr.consumed?.[key])+" / "+cap+" · ":"")+format(totals[key])+" total";
-    }).join(" · ");
+        if(cap)current.push(label+" "+usageAmount(tr.consumed?.[key])+" / "+usageAmount(cap));
+        if(totals[key]!=null)lifetime.push(label+" "+usageAmount(totals[key])+" total");
+    }
+    return [current.length?"This allowance · "+current.join(" · "):"",lifetime.length?"Lifetime · "+lifetime.join(" · "):""].filter(Boolean).join("\n");
 }
 function pausedText(tr){
     if(tr.pausing)return "Pausing. Waiting for the current operation to release the ticket.";
     const reason=tr.pause_reason?.trim();
-    return tr.exceeded?"Automatic pause · "+tr.exceeded+". "+resourceSummary(tr)+". Resume grants another allowance. Close via ticket details to end work.":
-        "Paused manually"+(reason&&reason!=="manual_freeze"?" · "+reason:"")+". Select Resume to continue.";
+    if(tr.exceeded){
+        const key=tr.exceeded;
+        return limitLabels[key]?limitLabels[key]+" limit reached ("+usageAmount(tr.consumed?.[key])+" of "+usageAmount(tr.limits?.[key])+").":
+            "Automatic pause · "+key+".";
+    }
+    return "Paused manually"+(reason&&reason!=="manual_freeze"?" · "+reason:"");
+}
+function pausePanel(tr){
+    const panel=$("pauseNotice"),paused=tr?.status==="frozen";
+    panel.hidden=!paused;
+    const button=$("pause");
+    if(!paused){
+        if(button.parentElement===panel)$("info").before(button);
+        return;
+    }
+    if(state.view==="activity"||state.view==="files"){
+        if(panel.parentElement===$("conversation"))$("history").before(panel);
+    }else if(panel.parentElement!==$("conversation"))$("conversation").append(panel);
+    if(button.parentElement!==panel)panel.insertBefore(button,$("usageDetails"));
+    $("pauseReason").textContent=pausedText(tr);
+    const grants=Object.entries(tr.limits||{}).map(([key,value])=>
+        (limitLabels[key]||key)+" "+usageAmount(value));
+    $("renewal").textContent=tr.exceeded&&grants.length?"New allowance on resume · "+grants.join(" · "):"";
+    const totals=resourceSummary(tr);
+    $("usageDetails").hidden=!totals;
+    $("pauseTotals").textContent=totals;
 }
 function step(t){
     const tools=operationsOf(t).join(", ");
@@ -431,19 +469,27 @@ function renderText(text){
     catch{}
     return "<pre>"+esc(text)+"</pre>";
 }
-function fileActions(path){
-    const name=esc(path);
-    return '<div class="fileActions"><button class="file" data-path="'+name+'">'+icon("file")+'<span>'+name+'</span>'+icon("forward")+'</button>'+
-        '<button class="saveFile" data-path="'+name+'" data-download title="Download '+name+'" aria-label="Download '+name+'">'+icon("download")+'</button></div>';
+function replyAttachments(message){
+    const saved=new Map((message?.attachments||[]).map(file=>[file.path,file]));
+    return (message?.files??[...saved.keys()]).map(path=>saved.get(path)??{path});
 }
-async function originalBytes(id,path){
-    const data=await api("ticket-download",{id,path});
+const byteSize=new Intl.NumberFormat("en",{style:"unit",unit:"byte",unitDisplay:"long"});
+function fileActions({path,revision,size},reply){
+    const name=esc(path);
+    const attrs=' data-path="'+name+'"'+(reply!=null?' data-file-reply="'+reply+'"':"");
+    const meta=[Number.isFinite(size)?byteSize.format(size):"",reply!=null&&!revision?"Current version":""].filter(Boolean);
+    return '<div class="fileActions"><button class="file"'+attrs+' aria-label="Preview '+name+'">'+icon("file")+'<span>'+name+
+        (meta.length?'<small>'+esc(meta.join(" · "))+'</small>':"")+'</span><span class="previewLabel">Preview</span></button>'+
+        '<button class="saveFile"'+attrs+' data-download title="Download '+name+'" aria-label="Download '+name+'">'+icon("download")+'Download</button></div>';
+}
+async function originalBytes(id,path,revision){
+    const data=await api("ticket-download",{id,path,revision});
     const file=data.result||data;
     if(!file.exists||typeof file.value!=="string")throw Error("This file is no longer available.");
     return Uint8Array.from(atob(file.value),c=>c.charCodeAt(0));
 }
-async function downloadOriginal(id,path){
-    saveBytes(path.split("/").at(-1),await originalBytes(id,path));
+async function downloadOriginal(id,path,revision){
+    saveBytes(path.split("/").at(-1),await originalBytes(id,path,revision));
 }
 function saveBytes(name,bytes){
     const link=document.createElement("a");
@@ -453,14 +499,6 @@ function saveBytes(name,bytes){
     link.click();
     link.remove();
     setTimeout(()=>URL.revokeObjectURL(link.href),hiveSettings.download_release_ms);
-}
-function deliveryActions(actions){
-    if(!Array.isArray(actions))return "";
-    if(!actions.length)return '<small class="actionLog">No tool calls recorded for this reply</small>';
-    const failed=actions.filter(a=>!a.ok).length;
-    const title=plural(actions.length,"action")+" recorded"+(failed?" · "+failed+" failed":"");
-    return '<details class="actionLog"><summary>'+esc(title)+'</summary><ol>'+
-        actions.map(a=>'<li>'+esc(a.name)+' · '+(a.ok?'Returned':'Failed')+'</li>').join("")+'</ol></details>';
 }
 function thread(tr){
     const inbound=[{content:tr.input||tr.goal},...tr.messages.filter(m=>m.kind!=="delivery")];
@@ -479,8 +517,8 @@ function thread(tr){
         if(label)html+='<small class="queueLabel">'+label+'</small>';
         html+=bubble(msg?.content||tr.input);
     };
-    const flush=()=>{
-        if(!batch.length)return;
+    const flush=message=>{
+        if(!batch.length&&!message)return;
         const last=batch.at(-1), label=batch.length+" round"+(batch.length===1?"":"s");
         const tools=batch.flatMap(operationsOf);
         const lookups=tools.filter(name=>name==="means").length;
@@ -491,8 +529,14 @@ function thread(tr){
         const running=live&&runningTool(tr);
         const status=running?(tools.length?actions+" recorded · ":"")+"Running "+esc(running):actions;
         const note=(stops?" · "+stops+" interrupted":"")+" · "+status+(errors?' · <span class="issueCount">'+plural(errors,"round")+' with errors</span>':"");
-        html+='<details class="activity" data-first="'+batch[0].number+'"><summary>'+
-            (live?'<span class="dot"></span>Working':"View activity")+'</summary><small>'+label+note+'</small>'+batch.map(step).join("")+'</details>';
+        const log=message?.actions,failed=log?.filter(a=>!a.ok).length;
+        const title=log?.length?plural(log.length,"action")+(failed?" · "+failed+" failed":""):
+            live?'<span class="dot"></span>Working':"Activity";
+        const receipts=!Array.isArray(log)?"":!log.length?'<small>No tool calls recorded for this reply</small>':
+            '<ol>'+log.map(a=>'<li>'+esc(a.name)+' · '+(a.ok?'Returned':'Failed')+'</li>').join("")+'</ol>';
+        const details=batch.length?'<small>'+label+note+'</small>'+batch.map(step).join(""):"";
+        html+='<details class="activity'+(message?' actionLog':'')+'" data-first="'+(message?'reply-'+message.index:batch[0].number)+'"><summary>'+
+            title+'</summary>'+receipts+details+'</details>';
         batch=[];
     };
     for(const t of tr.turns){
@@ -505,23 +549,24 @@ function thread(tr){
         }
         batch.push(t);
         for(const m of entries.get(t.number)||[]){
-            flush();
-            const origin=t.caller?"Hive · Partial reply":"Hive";
             const text=String(m.content??"");
             const content='<div class="prose markdown" dir="auto">'+renderText(text)+'</div>';
-            const files=(m.files||[]).map(fileActions).join("");
-            html+='<article class="reply"><button class="author" data-round="'+t.number+'">'+icon("hive")+origin+icon("forward")+'</button>'+
-                (t.caller&&(text.length>hiveSettings.reply_fold_chars||text.split("\n").length>hiveSettings.value_fold_lines)?fold("View full reply",text.length.toLocaleString()+" characters",content,"long"):content)+files+deliveryActions(m.actions)+
-                '<div class="replyTools"><button data-copy="'+m.index+'" aria-label="Copy reply from round '+t.number+'" title="Copy reply">'+icon("copy")+'</button>'+
-                '<button class="saveReply" data-reply="'+m.index+'" aria-label="Download Markdown reply from round '+t.number+'" title="Download Markdown">'+icon("download")+'</button></div></article>';
+            const attachments=replyAttachments(m);
+            const count='<span class="attachmentCount">'+plural(attachments.length,"attachment")+'</span>';
+            const files=attachments.length?'<div class="attachments">'+count+attachments.map(f=>fileActions(f,m.index)).join("")+'</div>':"";
+            html+='<article class="reply" aria-label="Hive reply">'+(t.caller?'<small>Partial reply</small>':"")+
+                (t.caller&&(text.length>hiveSettings.reply_fold_chars||text.split("\n").length>hiveSettings.value_fold_lines)?fold("View full reply",text.length.toLocaleString()+" characters",content,"long"):content)+
+                files+'<div class="replyTools">'+(files?"":count);
+            flush(m);
+            html+='<div class="replyExports"><button data-copy="'+m.index+'" aria-label="Copy reply from round '+t.number+'" title="Copy reply">'+icon("copy")+'</button>'+
+                '<button class="saveReply" data-reply="'+m.index+'" aria-label="Download reply .md from round '+t.number+'">Download reply .md</button></div></div></article>';
         }
     }
     flush();
     if(!sequence)add();
     while(sequence<inbound.length)add();
     for(const m of entries.get(undefined)||[])html+='<article class="reply markdown">'+renderText(m.content)+'</article>';
-    if(tr.status==="frozen")html+='<p class="pauseNotice">'+esc(pausedText(tr))+'</p>';
-    else if(tr.status!=="closed"&&!delivery.length&&tr.turns.length)
+    if(!["frozen","closed"].includes(tr.status)&&!delivery.length&&tr.turns.length)
         html+='<p class="pauseNotice">'+esc(phase(tr))+' · '+plural(tr.turns.length,"round")+' recorded. No reply yet. Open Activity to see the work.</p>';
     return html;
 }
@@ -531,6 +576,7 @@ function position(){
 }
 const draftOptions=new Map();
 for(const [key,draft] of drafts){
+    if(draft?.pending?.signature)draft.pending=[draft.pending];
     if(key.startsWith("new/")&&draft?.options&&hasTicketOptions(draft.options))
         draftOptions.set(key.slice("new/".length),draft.options);
 }
@@ -548,13 +594,15 @@ function rememberDraft(){
     const optionsSaved=hasTicketOptions(options);
     const baseline=state.id?(state.timeline?modelChoice(state.timeline):""):(state.defaultProfile||"");
     const customModel=!!profile&&profile!==baseline;
-    if(text||optionsSaved||customModel)
-        drafts.set(key,{text,profile,model,...(optionsSaved?{options}: {})});
+    const pending=previous.pending||[];
+    if(text||optionsSaved||customModel)drafts.set(key,{text,profile,model,pending,...(optionsSaved?{options}: {})});
+    else if(pending.length)drafts.set(key,{pending});
     else drafts.delete(key);
     persistDrafts();
 }
 function persistDrafts(){
-    try{sessionStorage.setItem("hive.drafts",JSON.stringify(Object.fromEntries(drafts)));}catch{}
+    try{sessionStorage.setItem("hive.drafts",JSON.stringify(Object.fromEntries(drafts)));return true;}
+    catch{return false;}
 }
 function draftModel(tr){
     const draft=drafts.get(draftKey());
@@ -595,7 +643,7 @@ function composer(){
     const change=locked?"":!picker.value?"Model unavailable or changed. Select a model before sending.":
         changed||!tr&&picker.value!=="pc"?(changed?(busy?"Running on ":"Last model ")+tr.model+". Selection applies to your next message. ":"")+
         "This provider receives your request, retrieved records, method descriptions and tool data. Charges may apply.":"";
-    $("hint").textContent=[hint,change].filter(Boolean).join(" ")||(state.id&&locked?(tr?.status==="frozen"?"Resume to send a message":tr?"Read only":"Loading…"):"");
+    $("hint").textContent=[hint,change].filter(Boolean).join(" ")||(state.id&&locked&&tr?.status!=="frozen"?(tr?"Read only":"Loading…"):"");
 }
 let modelRequest=0;
 async function refreshModels(){
@@ -641,7 +689,7 @@ function paint(tr){
     $("title").textContent=tr?.title||(state.id?"Loading…":"New ticket");
     $("title").title=tr?.title||"";
     document.title=$("title").textContent+" · Hive";
-    $("status").textContent=tr?phase(tr):(state.id?"Loading…":"");
+    $("status").textContent=tr?(phase(tr)==="Ready"?"Ready to chat":phase(tr)):(state.id?"Loading…":"");
     $("pause").hidden=!tr||currentProject()?.archived||!["running","open","frozen"].includes(tr.status)||phase(tr)==="Ready";
     $("pause").textContent=state.pausingAction==="resume"?"Resuming…":(tr?.pausing||state.pausingAction==="pause")?"Pausing…":tr?.status==="frozen"?"Resume":"Pause";
     $("pause").disabled=!!tr?.pausing||!!state.pausing;
@@ -650,7 +698,8 @@ function paint(tr){
     updateShell();
     paintMeter(tr);
     monitor(tr);
-    const stamp=tr?JSON.stringify([tr.turns.length,tr.turns.at(-1),tr.messages.length,tr.queued,tr.interrupting,tr.messages.at(-1)?.content?.length,phase(tr),runningTool(tr)]):"";
+    const stamp=tr?JSON.stringify([tr.turns.length,tr.turns.at(-1),tr.messages.length,tr.queued,tr.interrupting,tr.messages.at(-1)?.content?.length,
+        tr.messages.map(m=>[m.files,m.attachments]),phase(tr),runningTool(tr),tr.exceeded,tr.pause_reason,tr.consumed,tr.pausing]):"";
     const html=stamp===state.threadStamp?drawn:tr?thread(tr):"";
     state.threadStamp=stamp;
     if(html!==drawn){
@@ -691,7 +740,7 @@ async function refresh(){
     if(version!==state.version||key!==revision)return;
     await loadFiles();
 }
-async function openTicket(id="",number=0){
+async function openTicket(id=""){
     if(mobile.matches)sidebar(false);
     rememberDraft();
     state.version++;
@@ -706,8 +755,8 @@ async function openTicket(id="",number=0){
     resetMonitor();
     $("latest").hidden=true;
     paint(null);
+    setURL();
     await refresh();
-    if(number&&state.id===id)await inspect(number);
     if(!id&&!mobile.matches)$("message").focus();
 }
 function jump(n,text){
@@ -917,10 +966,11 @@ function navigation(){
     $("round").title="Jump to a round · Latest #"+turns.at(-1).number;
     $("prev").disabled=i<=0;
     $("next").disabled=i===turns.length-1;
-    for(const el of document.querySelectorAll(".step.selected"))el.classList.remove("selected");
-    for(const el of document.querySelectorAll('.step[data-round="'+state.number+'"]'))el.classList.add("selected");
+    for(const el of document.querySelectorAll(".step.selected,.todoRound.selected"))el.classList.remove("selected");
+    for(const el of document.querySelectorAll('.step[data-round="'+state.number+'"],.todoRound[data-round="'+state.number+'"]'))el.classList.add("selected");
 }
 let detailKey=0;
+let inspectorOrigin;
 async function inspect(number,update=false){
     if(!update)setTracking(false);
     const t=state.timeline?.turns.find(row=>row.number===number);
@@ -940,7 +990,9 @@ async function inspect(number,update=false){
     }
     state.number=number;
     setURL();
+    if($("detail").hidden)inspectorOrigin=document.activeElement;
     $("detail").hidden=false;
+    syncLayers();
     navigation();
     let r;
     try{r=await api("ticket-replay",{id:state.id,number,pair:true});}
@@ -970,10 +1022,17 @@ function closeDetail(){
     state.number=0;
     lastDetail="";
     $("detail").hidden=true;
+    syncLayers();
+    if(inspectorOrigin){
+        const n=inspectorOrigin.dataset.round;
+        const target=inspectorOrigin.isConnected?inspectorOrigin:n&&document.querySelector('main button[data-round="'+Number(n)+'"]:not([hidden])');
+        if(target&&target.getClientRects().length)target.focus();
+        else document.querySelector('#views [aria-pressed="true"]')?.focus();
+        inspectorOrigin=null;
+    }
     $("trace").textContent=$("round").value="";
     setTracking(false);
-    for(const el of document.querySelectorAll(".step.selected"))el.classList.remove("selected");
-    setURL();
+    for(const el of document.querySelectorAll(".step.selected,.todoRound.selected"))el.classList.remove("selected");
 }
 function automaticTitle(source,settings=hiveSettings){
     const cap=Math.min(settings.title_preview_chars,settings.title_chars);
@@ -992,23 +1051,37 @@ async function submit(interrupt=false){
         const profile=$("model").value;
         const acknowledge=interrupt===true?state.timeline?.uncertain:undefined;
         const options=!id&&draftOptions.get(project())||{};
-        const signature=JSON.stringify([project(),id,profile,text,options,interrupt===true,acknowledge]);
-        if(!pending||pending.signature!==signature)
-            pending={signature,key:Array.from(crypto.getRandomValues(new Uint32Array(hiveSettings.request_id_words)),n=>n.toString(16).padStart(8,"0")).join("")};
-        if(id)await api("ticket-message",{id,text,llm_profile:profile,interrupt:interrupt===true,acknowledge,request_id:pending.key});
-        else{
-            const {title,task,tool_access,before_done,limits,note_responses=hiveSettings.note_responses}=options;
-            const source=text.trim()||task||title;
-            const result=await api("ticket-create",{project:project(),goal:text.trim()?text:undefined,title:title||automaticTitle(source),
-                task,request_id:pending.key,meta:{llm_profile:profile,tool_access,before_done,limits,note_responses}});
+        const {title,task,tool_access,before_done,limits,note_responses=hiveSettings.note_responses}=options;
+        const input=id?{id,text,llm_profile:profile,interrupt:interrupt===true,acknowledge}:
+            {project:project(),goal:text.trim()?text:undefined,title:title||automaticTitle(text.trim()||task||title),
+                task,meta:{llm_profile:profile,tool_access,before_done,limits,note_responses}};
+        rememberDraft();
+        const draft=draftKey(),saved=drafts.get(draft),signature=JSON.stringify(input);
+        let request_id=saved.pending.find(item=>item.signature===signature)?.key;
+        if(!request_id){
+            request_id=Array.from(crypto.getRandomValues(new Uint32Array(hiveSettings.request_id_words)),n=>n.toString(16).padStart(8,"0")).join("");
+            saved.pending.push({signature,key:request_id});
+        }
+        if(!persistDrafts())banner("Draft storage is unavailable. Check the ticket before retrying after a reload.");
+        const result=await api(id?"ticket-message":"ticket-create",{...input,request_id});
+        if(!id){
             created=result.id||result.rec?.id;
             if(!created)throw Error("Creation was not acknowledged. Refresh tickets.");
         }
-        pending=null;
+        const current=drafts.get(draft);
+        if(current?.pending===saved.pending){
+            const pending=current.pending.filter(item=>item.key!==request_id);
+            if(current.text!==text||current.profile!==profile||current.options!==saved.options)
+                drafts.set(draft,{...current,pending});
+            else{
+                if(pending.length)drafts.set(draft,{pending});
+                else drafts.delete(draft);
+                if(!id)draftOptions.delete(input.project);
+                if(draftKey()===draft&&$("message").value===text)$("message").value="";
+            }
+            persistDrafts();
+        }
         if(state.version!==version)return;
-        if(!id)draftOptions.delete(project());
-        if($("message").value===text)$("message").value="";
-        drafts.delete(id||"new/"+state.project);persistDrafts();
         state.quickUntil=performance.now()+hiveSettings.quick_refresh_ms;
         await Promise.all([id?refresh():openTicket(created),tickets()]);
     }finally{sending=false;composer();}
@@ -1124,12 +1197,14 @@ async function clusterAction(button){
         $("clusterError").hidden=false;
     }finally{button.disabled=false;}
 }
+let previewFile;
 async function start(){
     for(const el of document.querySelectorAll("[data-icon]"))el.innerHTML=icon(el.dataset.icon);
     for(const el of document.querySelectorAll("[data-dismiss]"))el.onclick=()=>el.closest("dialog").close();
     $("open").onclick=()=>{sidebar(true);$("menu").focus();};
     $("menu").onclick=$("veil").onclick=()=>{sidebar(false);$("open").focus();};
     mobile.onchange=()=>sidebar(!mobile.matches);
+    overlay.onchange=syncLayers;
     $("close").onclick=$("roundBack").onclick=backToTicket;
     $("scroll").onscroll=position;
     $("latest").onclick=()=>{$("scroll").scrollTop=$("scroll").scrollHeight;};
@@ -1164,6 +1239,13 @@ async function start(){
         await showPage("project");
     });
     $("tickets").onclick=handle(e=>{
+        const reveal=e.target.closest(".revealTitle");
+        if(reveal){
+            const open=reveal.getAttribute("aria-expanded")!=="true";
+            reveal.setAttribute("aria-expanded",String(open));
+            reveal.setAttribute("aria-label",(open?"Collapse":"Show full")+" title of "+reveal.previousElementSibling.querySelector(".short").textContent);
+            return;
+        }
         const el=e.target.closest("[data-id]");
         if(el)return openTicket(el.dataset.id);
     });
@@ -1171,18 +1253,33 @@ async function start(){
     const openFile=handle(async e=>{
         const el=e.target.closest("[data-path]");
         if(!el)return;
-        const path=el.dataset.path;
+        const {path,fileReply:reply}=el.dataset;
+        const row=reply!=null?replyAttachments(state.timeline.messages.filter(m=>m.kind==="delivery")[Number(reply)]).find(f=>f.path===path):{path};
+        if(!row)throw Error("Attachment unavailable. Refresh this ticket to check the reply.");
+        if(el.hasAttribute("data-download"))return downloadOriginal(state.id,path,row.revision);
+        return previewFile(path,row.revision,reply);
+    });
+    $("preview").onclose=()=>{
+        if(!state.preview||$("preview").open)return;
+        state.preview=null;
+        if(history.state?.parent===routeHash())history.back();
+        else routeURL(true);
+    };
+    previewFile=async(path,revision,reply)=>{
         const id=state.id;
-        if(el.hasAttribute("data-download"))return downloadOriginal(id,path);
         const dialog=$("preview"), preview=$("contents"), history=[];
         const current=++fileVersion;
         let serial=0, active=null;
         $("filename").textContent=path;
+        $("fileVersionLabel").textContent=revision?"Attached to this reply":"Current version";
         $("fileQuery").value="";
-        $("download").onclick=handle(()=>downloadOriginal(id,path));
+        $("download").onclick=handle(()=>downloadOriginal(id,path,revision));
         preview.textContent="";
-        $("fileSearch").hidden=$("filePaging").hidden=true;
+        $("fileFind").open=false;
+        $("fileFind").hidden=$("filePaging").hidden=true;
         dialog.showModal();
+        state.preview={path,reply};
+        routeURL();
         const imageType=/\.(png|jpe?g|webp)$/i.exec(path)?.[1].toLowerCase();
         if(imageType){
             $("filePosition").textContent="Loading image…";
@@ -1190,7 +1287,7 @@ async function start(){
             let bitmap;
             const fresh=()=>current===fileVersion&&id===state.id&&dialog.open;
             try{
-                const bytes=await originalBytes(id,path);
+                const bytes=await originalBytes(id,path,revision);
                 if(!fresh())return;
                 const type="image/"+(imageType==="jpg"?"jpeg":imageType);
                 bitmap=await createImageBitmap(new Blob([bytes],{type}));
@@ -1215,7 +1312,7 @@ async function start(){
             const fresh=()=>attempt===serial&&current===fileVersion&&id===state.id&&dialog.open;
             $("filePosition").textContent="Reading…";
             try{
-                const r=await api("ticket-file",{id,path,offset,limit:Math.max(hiveSettings.file_page_chars,keyword.length),keyword:keyword||undefined});
+                const r=await api("ticket-file",{id,path,revision,offset,limit:Math.max(hiveSettings.file_page_chars,keyword.length),keyword:keyword||undefined});
                 if(!fresh())return;
                 const file=r.result||r;
                 if(!file.exists)throw Error("File no longer available.");
@@ -1223,7 +1320,8 @@ async function start(){
                 else if(active)history.push(active);
                 active={offset,keyword};
                 const text=file.encoding==="utf8";
-                $("fileSearch").hidden=$("filePaging").hidden=!text;
+                $("fileFind").hidden=!text||!file.total;
+                $("filePaging").hidden=!text||!(history.length||file.has_more||keyword);
                 const end=file.offset+Array.from(file.text).length;
                 $("filePosition").textContent=!text?"Binary file":file.matched===false?"No match in this file.":
                     !file.total?"Empty file":"Characters "+(file.offset+1).toLocaleString()+"–"+end.toLocaleString()+" of "+file.total.toLocaleString();
@@ -1247,7 +1345,7 @@ async function start(){
         $("fileBack").onclick=()=>{const prev=history.at(-1);if(prev)read(prev.offset,prev.keyword,true);};
         $("fileSearch").onsubmit=event=>{event.preventDefault();read(0,$("fileQuery").value);};
         await read();
-    });
+    };
     $("fileRows").onclick=openFile;
     function go(e){
         if(e.target.closest("[data-path]"))return openFile(e);
@@ -1291,6 +1389,15 @@ async function start(){
         }
     };
     document.onkeydown=e=>{
+        if(e.key==="Tab"&&overlay.matches&&!$("detail").hidden&&!document.querySelector("dialog[open]")){
+            const tabs=[...$("detail").querySelectorAll("button:enabled,input:enabled,summary,a[href],[tabindex='0']")]
+                .filter(el=>el.tabIndex>=0&&(el.checkVisibility?.({visibilityProperty:true})??
+                    (el.getClientRects().length&&!el.closest("details:not([open]) > :not(summary)"))));
+            if(document.activeElement===(e.shiftKey?tabs[0]:tabs.at(-1))){
+                e.preventDefault();
+                (e.shiftKey?tabs.at(-1):tabs[0]).focus();
+            }
+        }
         if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="k"&&!state.number&&!document.querySelector("dialog[open]")){
             e.preventDefault();
             sidebar(true);

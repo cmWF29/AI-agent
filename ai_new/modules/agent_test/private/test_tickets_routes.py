@@ -90,6 +90,7 @@ class Ctx:
 
     def __init__(self):
         self.api = self
+        self.cfg = {}
         self.records = {}
         self.config = {"tickets.paths": PATHS, "logs.paths": {"session":"sessions/{id}.yaml"}}
         self.messages = dict(MSGS)
@@ -141,6 +142,15 @@ class Ctx:
                 return {"ok": False, "current": old}
             self.records[key] = payload["value"]
             return {"ok": True}
+        if name == "store.update":
+            key = (payload["module"], payload["path"])
+            current = self.records[key]
+            fn = {"tickets.record_event": _pure.record_event}[payload["fn"]]
+            value = fn(dict(payload["args"], rec=current))
+            if value.get("ok") is False:
+                return value
+            self.records[key] = value
+            return dict(ok=True, written=True, value=value)
         if name == "codec.json_encode":
             return {"text": json.dumps(payload["value"], sort_keys=True)}
         if name == "store.next_seq":
@@ -246,7 +256,8 @@ class SendNoteTest(unittest.TestCase):
         self.assertEqual(rejected["code"], "bad_text_long")
         self.assertNotIn("effects", rejected)
         out = tickets._route_note_write(self.ctx, dict(id="T-1", text=" ok ", limit=4))
-        self.assertEqual(out["effects"][0]["kind"], "write")
+        self.assertEqual(self.ctx.calls[-1][0], "store.update")
+        self.assertEqual(self.ctx.records[("agent/tickets", self.path)]["history"][-1]["text"], "ok")
         self.assertEqual(out["note"], "ok")
         self.assertGreaterEqual(out["history_count"], 1)
 
@@ -276,18 +287,26 @@ class CreateTest(unittest.TestCase):
         request = dict(project="P", title="x", request_id="retry-1")
         first = tickets._route_create(self.ctx, request)
         self.assertEqual(first["effects"][-1]["id"], "ticket-run")
-        with self.assertRaises(ApiError) as pending:
-            tickets._route_create(self.ctx, request)
-        self.assertEqual(pending.exception.code, "request_incomplete")
-        rec = dict(first["rec"], pm="S-PM")
-        self.ctx.records[("agent/tickets", first["path"])] = rec
+        pending = tickets._route_create(self.ctx, request)
+        self.assertEqual((pending["code"], pending["status"]), ("request_incomplete", 409))
+        self.ctx.records[("agent/tickets", first["path"])] = first["rec"]
+        journal = first["effects"][1]
+        for invalid in (None, dict(journal["value"], id="other"),
+                        dict(journal["value"], project="other"), dict(journal["value"], ticket="other"),
+                        dict(journal["value"], meta={}), dict(journal["value"], meta=["broken"]),
+                        dict(journal["value"], status=None), dict(journal["value"], status="idle"),
+                        dict(journal["value"], messages=None), dict(journal["value"], messages=[{}]),
+                        dict(journal["value"], journal={}), dict(journal["value"], journal=None)):
+            self.ctx.records[("agent/logs", journal["path"])] = invalid
+            incomplete = tickets._route_create(self.ctx, request)
+            self.assertEqual((incomplete["code"], incomplete["status"]), ("request_incomplete", 409))
+        self.ctx.records[("agent/logs", journal["path"])] = journal["value"]
         replay = tickets._route_create(self.ctx, request)
-        self.assertTrue(replay["reused"])
+        self.assertEqual(replay["id"], first["id"])
         self.assertEqual(replay["effects"], [])
         self.assertTrue(replay["reused"])
-        with self.assertRaises(ApiError) as conflict:
-            tickets._route_create(self.ctx, dict(request, title="different"))
-        self.assertEqual(conflict.exception.code, "request_conflict")
+        conflict = tickets._route_create(self.ctx, dict(request, title="different"))
+        self.assertEqual((conflict["code"], conflict["status"]), ("request_conflict", 409))
         self.assertEqual(tickets._route_create(self.ctx, dict(request, request_id=" "))["code"],
                          "invalid_request_id")
 
@@ -349,11 +368,12 @@ class CloseSplitTest(unittest.TestCase):
         payload = dict(id="T-1", verdict="accepted")
         out = tickets._route_close(self.ctx, payload)
         self.assertEqual(self.ctx.runtime.stopped, ["S-PM"])
-        self.assertEqual(len(out["effects"]), 1)
-        closed = out["effects"][0]["value"]
+        self.assertEqual(out["status"], "closed")
+        closed = self.ctx.records[("agent/tickets", self.path)]
         self.assertNotIn("transcript", closed)
-        self.ctx.records[("agent/tickets", self.path)] = closed
-        self.assertEqual(tickets._route_close(self.ctx, payload)["effects"], [])
+        self.assertEqual(tickets._route_close(self.ctx, payload)["verdict"], "accepted")
+        self.assertEqual(tickets._route_close(self.ctx, dict(payload, verdict=" Accepted "))["verdict"], "accepted")
+        self.assertEqual(self.ctx.runtime.stopped, ["S-PM"])
         self.assertEqual(tickets._route_close(self.ctx, dict(payload, verdict="rejected"))["code"], "ticket_closed")
 
     def test_close_requires_structured_verdict(self):

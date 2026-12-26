@@ -13,9 +13,14 @@ input:
   path: str
   content: str
   encoding: str?
+  retain: bool?
 what:
   claim: Save a deliverable
   promise: Write the selected file and its index entry inside the owning scope.
+    Apply each publication to the current index under the storage node's writer lock.
+    Serialize the file and entry together. Preserve unrelated publications and removals.
+    When requested by publication, keep immutable ticket copies under their private
+    directory, outside file listings. A checkpoint stores its own publication without live revisions.
 how:
   do:
   - call: artifacts.save
@@ -32,6 +37,7 @@ how:
         get: input.content
       encoding:
         get: input.encoding
+      retain: {get: input.retain}
     as: out
   - call: runtime.apply
     with:
@@ -56,7 +62,5 @@ how:
 effects:
   modules:
     agent/artifacts:
-    - write
-    - write_text
-    - write_bytes
+    - update
     - write_workspace_text

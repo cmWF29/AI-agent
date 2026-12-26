@@ -43,6 +43,6 @@ routes:
       wire: Wire
       content: str?
       finish: str?
-      usage: map?
+      usage: TokenUsage?
       tool_calls: map[]?
       interruption: value?

@@ -1,6 +1,8 @@
 """Compile the same operation forms for model transport, validation and human-readable usage."""
 from copy import deepcopy
 
+from hive_policy import module_text
+
 from . import _contract as contract, _journal
 
 
@@ -147,11 +149,16 @@ def arguments(spec):
     return dict(anyOf=choices)
 
 
+def keywords(schema):
+    """Read annotations and type hints without changing boolean schemas used for validation."""
+    return schema if isinstance(schema, dict) else {}
+
+
 def usage(form):
     required = form["required"]
     fields = []
     for key, prop in form["properties"].items():
-        choices = prop.get("enum", [])
+        choices = keywords(prop).get("enum", [])
         text = key
         if choices:
             text += "=" + "|".join(repr(v) for v in choices)
@@ -163,19 +170,22 @@ def synopsis(spec, action=None):
     args = arguments(spec)
     forms = args.get("anyOf", [args])
     if action is not None:
-        matching = [f for f in forms if action in f["properties"].get("action", {}).get("enum", [])]
+        matching = [f for f in forms if action in keywords(f["properties"].get("action")).get("enum", [])]
         forms = matching or forms
     return [spec["name"] + "(" + usage(form) + ")" for form in forms]
 
 
 def _shape(prop):
+    if isinstance(prop, bool):
+        return (module_text("agent_common/tools", "mcp_any") if prop
+                else module_text("agent_common/tools", "mcp_forbidden"))
     kind = prop.get("type", "value")
     if kind == "array":
         return _shape(prop.get("items", {})) + "[]"
     if kind == "object" and prop.get("properties"):
         fields = []
         for name, field in prop["properties"].items():
-            text = name if field.get("type") == "string" else name + ":" + _shape(field)
+            text = name if keywords(field).get("type") == "string" else name + ":" + _shape(field)
             fields.append(text if name in prop.get("required", ()) else "[" + text + "]")
         return "{" + ",".join(fields) + "}"
     return "|".join(kind) if isinstance(kind, list) else kind
@@ -190,12 +200,12 @@ def decision_forms(schema, help_fields):
         forms = params.get("anyOf", [params])
         signatures = " | ".join(fn["name"] + "(" + usage(form) + ")" for form in forms)
         typed = [key + ":" + _shape(prop) for key, prop in params["properties"].items()
-                 if prop.get("type") != "string" and not prop.get("enum")]
+                 if keywords(prop).get("type") != "string" and not keywords(prop).get("enum")]
         lines.append(" ".join(part for part in (signatures, ", ".join(typed), fn.get("description")) if part))
         for path in help_fields.get(fn["name"], ()):
             field = params
             for key in path.split("."):
-                field = field.get("properties", {}).get(key, {})
+                field = keywords(field.get("properties", {}).get(key))
             if field.get("description"):
                 lines.append(f"  {path}: {field['description']}")
     return "\n".join(lines)

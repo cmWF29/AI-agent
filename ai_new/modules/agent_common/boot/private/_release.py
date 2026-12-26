@@ -1,37 +1,72 @@
 """Copy release-owned data from the checkout into an existing Hive data root.
 
-File payloads under module data directories are part of the code release. A
-fresh deployment provisions them once; an upgrade must apply the new release
-without overwriting runtime state or user-edited shared knowledge.
+The bootstrap profile lists the assets shared by first installation and upgrades.
+Runtime files can coexist with these assets in a working checkout.
 """
 from __future__ import annotations
 
 import hashlib
+import importlib
 import json
 import os
+import re
+import stat
 import tempfile
 from collections import defaultdict
 from pathlib import Path
 
 import yaml
 
-STATE = ".hive-release.json"
-CHECKOUT = Path(__file__).resolve().parents[5]
+from ._graph import packages_in
 
-# Whole-file runtime state. A local edit is preserved; an unmodified copy
-# follows the release version recorded in STATE.
-MUTABLE = {
-    "agent/todos/prompts.yaml",
-    "agent/todos/tool-labels.yaml",
-    "agent_common/config/pc-model.yaml",
-    "agent_common/tools/mcp-catalog.yaml",
-    "agent_common/tools/project-commands.yaml",
-}
-# Shared knowledge adds runtime entries and accepts new release entries.
-MERGED = {"agent/todos/label-tree.yaml"}
-# Existing vector stores contain runtime embeddings; seed files are for a new
-# machine or for restoring a missing index.
-VECTOR_PREFIX = "agent/logs/vectors/"
+CHECKOUT = Path(__file__).resolve().parents[5]
+PROFILE = Path(__file__).resolve().parents[1] / "data/profiles.yaml"
+
+
+def _check_path(path, checked):
+    """Reject redirected files and ancestors, including Windows junctions."""
+    if path in checked:
+        return
+    if path.parent != path:
+        _check_path(path.parent, checked)
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return
+    if (stat.S_ISLNK(info.st_mode)
+            or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+            or stat.S_ISREG(info.st_mode) and info.st_nlink > 1):
+        raise ValueError(f"Release path contains a link: {path}")
+    if not stat.S_ISDIR(info.st_mode) and not stat.S_ISREG(info.st_mode):
+        raise ValueError(f"Unsupported release file: {path}")
+    checked.add(path)
+
+
+def checked_path(path, checked=None):
+    """Check the caller's original path before resolving a link could hide it."""
+    path = Path(path).absolute()
+    _check_path(path, checked if checked is not None else set())
+    return path
+
+
+def source_path(checkout, relative):
+    if not re.fullmatch(r"agent(?:_common)?/[a-z_]+/(?:[\w-]+/)*[\w-]+(?:\.[\w-]+)+", relative):
+        raise ValueError(f"Invalid release path: {relative}")
+    group, module, *tail = Path(relative).parts
+    return Path(checkout).absolute().joinpath("ai_new", "modules", group, module, "data", *tail)
+
+
+checked_path(PROFILE)
+_release = yaml.safe_load(PROFILE.read_bytes())["release"]
+CATALOG = _release["catalog"]
+MUTABLE = frozenset(_release["mutable"])
+SEEDS = _release["seeds"]
+RELEASE_FILES = sorted([CATALOG, *_release["mutable"], *SEEDS, *_release["files"]])
+if len({name.casefold() for name in RELEASE_FILES}) != len(RELEASE_FILES):
+    raise ValueError(f"Duplicate release path in {PROFILE}")
+STATE = ".hive-release.json"
+PENDING_STATE = STATE + ".pending"
+PENDING_CATALOG = Path(CATALOG).with_name(".hive-release.pending")
 
 
 def _digest(data: bytes) -> str:
@@ -44,21 +79,24 @@ def _canonical(value) -> bytes:
 
 
 def release_files(checkout: Path = CHECKOUT):
-    """Yield (source path, path relative to the data root) in stable order."""
-    modules = Path(checkout) / "ai_new/modules"
-    for group in ("agent", "agent_common"):
-        base = modules / group
-        if not base.is_dir():
+    """Resolve only the named release assets. No Git or directory walk is needed."""
+    checked = set()
+    for relative in RELEASE_FILES:
+        path = source_path(checkout, relative)
+        _check_path(path, checked)
+        if not path.is_file():
             continue
-        for module in sorted(base.iterdir()):
-            data = module / "data"
-            if not data.is_dir():
-                continue
-            for path in sorted(data.rglob("*")):
-                if not path.is_file() or path.name == "config.yaml" or path.name.startswith("."):
-                    continue
-                relative = Path(group) / module.name / path.relative_to(data)
-                yield path, relative.as_posix()
+        yield path, relative
+
+
+def release_bytes(path, relative):
+    """Install the exact bytes that passed the release seed check."""
+    data = path.read_bytes()
+    if relative in SEEDS:
+        normalized = data.replace(b"\r\n", b"\n") if path.suffix == ".yaml" else data
+        if _digest(normalized) != SEEDS[relative]:
+            raise ValueError(f"Unverified release seed {relative}. Check {PROFILE}.")
+    return data
 
 
 def _atomic_write(path: Path, payload: bytes):
@@ -76,52 +114,95 @@ def _atomic_write(path: Path, payload: bytes):
         raise
 
 
+def update_seed(checkout, relative, payload):
+    """Publish the selected offline Library build and its release checksum."""
+    if relative not in SEEDS or not relative.endswith(".sqlite3"):
+        raise ValueError("Embedding identity differs from the release seed.")
+    target = source_path(checkout, relative)
+    profile = source_path(checkout, "agent_common/boot/profiles.yaml")
+    for path in (target, profile):
+        checked_path(path)
+        if not path.is_file():
+            raise FileNotFoundError(path)
+    text = profile.read_text(encoding="utf-8")
+    previous = f"{relative}: {SEEDS[relative]}"
+    if text.count(previous) != 1:
+        raise ValueError(f"Check the release seed entry for {relative} in {profile}.")
+    updated = text.replace(previous, f"{relative}: {_digest(payload)}")
+    _atomic_write(target, payload)
+    _atomic_write(profile, updated.encode("utf-8"))
+
+
 def _load_state(root: Path):
     path = root / STATE
+    # Only the catalog rename consumes its staging file. Finish an interrupted
+    # manifest rename even if another node has since edited the installed catalog.
+    if (root / PENDING_CATALOG).exists():
+        (root / PENDING_STATE).unlink(missing_ok=True)
+        (root / PENDING_CATALOG).unlink()
+    elif (root / PENDING_STATE).exists():
+        os.replace(root / PENDING_STATE, path)
     try:
         doc = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    except FileNotFoundError:
         return {"files": {}, "entries": {}}
     if not isinstance(doc, dict):
-        return {"files": {}, "entries": {}}
-    return {"files": dict(doc.get("files") or {}),
-            "entries": dict(doc.get("entries") or {})}
+        raise ValueError(f"Invalid release manifest at {path}")
+    for field in ("files", "entries"):
+        if not isinstance(doc.setdefault(field, {}), dict):
+            raise ValueError(f"Invalid {field} in {path}")
+    return doc
 
 
-def _merge_label_tree(root: Path, relative: str, source: bytes, state) -> bool:
-    path = root / relative
-    repo = yaml.safe_load(source)["checklists"]
-    if not path.is_file():
-        _atomic_write(path, source)
-        state["entries"][relative] = {
-            key: _digest(_canonical(value)) for key, value in repo.items()}
-        state["files"][relative] = _digest(source)
-        return True
-    local_doc = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-    local = local_doc.get("checklists") or {}
-    base = state["entries"].get(relative) or {}
+def _commit(root, state, catalog=None):
+    manifest = json.dumps(state, sort_keys=True).encode("utf-8")
+    if catalog is None:
+        _atomic_write(root / STATE, manifest)
+        return
+    _atomic_write(root / PENDING_CATALOG, catalog)
+    _atomic_write(root / PENDING_STATE, manifest)
+    os.replace(root / PENDING_CATALOG, root / CATALOG)
+    os.replace(root / PENDING_STATE, root / STATE)
+
+
+def _merge_label_tree(root: Path, source: bytes, state) -> bytes | None:
+    path = root / CATALOG
+    release = yaml.safe_load(source)
+    repo = release["checklists"]
+    digest = _digest(source)
+    current = {key: _digest(_canonical(value)) for key, value in repo.items()}
+    base = state["entries"].get(CATALOG, {})
+    if not base and state["files"].get(CATALOG) == digest:
+        # A matching whole-file record also proves which seeds were shipped.
+        base = current.copy()
+    installed = path.is_file()
+    local_doc = yaml.safe_load(path.read_bytes()) if installed else release
+    if not isinstance(local_doc, dict) or not isinstance(local_doc.get("checklists"), dict):
+        raise ValueError(f"Expected a Checklist mapping in {path}")
+    local = local_doc["checklists"]
     merged = dict(local)
-    changed = False
+    for key, previous in base.items():
+        if key not in local or (not installed and previous is None):
+            # A null digest retains the deletion even across a release without this ID.
+            current[key] = None
+            merged.pop(key, None)
+        elif previous and _digest(_canonical(local[key])) == previous:
+            if key not in repo:
+                del merged[key]
+            elif current[key] != previous:
+                merged[key] = repo[key]
+        elif key not in repo:
+            # The owner can still remove this edited method while the seed is retired.
+            current[key] = None
     for key, value in repo.items():
-        repo_digest = _digest(_canonical(value))
-        if key not in merged:
+        if key not in local and key not in base:
             merged[key] = value
-            changed = True
-            continue
-        local_digest = _digest(_canonical(merged[key]))
-        if local_digest == repo_digest or not base.get(key):
-            continue
-        if local_digest == base.get(key) and repo_digest != base.get(key):
-            merged[key] = value
-            changed = True
-    if changed:
-        payload = yaml.safe_dump({"checklists": merged}, sort_keys=False,
-                                 allow_unicode=False).encode("utf-8")
-        _atomic_write(path, payload)
-    state["entries"][relative] = {
-        key: _digest(_canonical(value)) for key, value in repo.items()}
-    state["files"][relative] = _digest(source)
-    return changed
+    state["entries"][CATALOG] = current
+    state["files"][CATALOG] = digest
+    if merged != local:
+        return yaml.safe_dump(dict(local_doc, checklists=merged), sort_keys=False,
+                              allow_unicode=False).encode("utf-8")
+    return None if installed else source
 
 
 def sync_root(root: Path, checkout: Path = CHECKOUT):
@@ -130,15 +211,51 @@ def sync_root(root: Path, checkout: Path = CHECKOUT):
     Returns counts for written, merged and preserved files. Runtime data
     outside module data paths is never touched.
     """
-    root = Path(root)
+    root = Path(root).absolute()
+    assets = [(release_bytes(path, name), name) for path, name in release_files(checkout)]
+    checked = set()
+    for relative in (*RELEASE_FILES, STATE, PENDING_STATE, PENDING_CATALOG,
+                     STATE + ".cas.lock", CATALOG + ".cas.lock"):
+        _check_path(root / relative, checked)
     root.mkdir(parents=True, exist_ok=True)
-    state = _load_state(root)
+    # Stage release data before loading store, which reads the deployment policy.
     counts = defaultdict(int)
-    for source_path, relative in release_files(checkout):
-        source = source_path.read_bytes()
+    files = {}
+    pending = []
+    catalog = None
+    for source, relative in assets:
+        if relative == CATALOG:
+            catalog = source
+            continue
+        if relative in MUTABLE or relative in SEEDS:
+            pending.append((source, relative))
+            continue
+        target = root / relative
+        if not target.is_file() or target.read_bytes() != source:
+            _atomic_write(target, source)
+            counts["written"] += 1
+        files[relative] = _digest(source)
+
+    store = importlib.import_module(packages_in(CHECKOUT / "ai_new/modules/agent_common")["store"])
+    with store.cas_lock(root / STATE):
+        state = _load_state(root)
+        state["files"].update(files)
+        _sync_runtime(root, pending, state, counts)
+        if catalog is None:
+            _commit(root, state)
+        else:
+            with store.cas_lock(root / CATALOG):
+                payload = _merge_label_tree(root, catalog, state)
+                _commit(root, state, payload)
+                counts["merged" if payload is not None else "preserved"] += 1
+    return dict(counts)
+
+
+def _sync_runtime(root, pending, state, counts):
+    for source, relative in pending:
         source_digest = _digest(source)
         target = root / relative
-        if relative.startswith(VECTOR_PREFIX):
+        if relative in SEEDS:
             if target.exists():
                 counts["preserved"] += 1
                 continue
@@ -146,14 +263,8 @@ def sync_root(root: Path, checkout: Path = CHECKOUT):
             state["files"][relative] = source_digest
             counts["written"] += 1
             continue
-        if relative in MERGED:
-            if _merge_label_tree(root, relative, source, state):
-                counts["merged"] += 1
-            else:
-                counts["preserved"] += 1
-            continue
         local = target.read_bytes() if target.is_file() else None
-        if relative in MUTABLE and local is not None and _digest(local) != source_digest:
+        if local is not None and _digest(local) != source_digest:
             base = state["files"].get(relative)
             if base is None or _digest(local) != base:
                 state["files"][relative] = source_digest
@@ -163,5 +274,3 @@ def sync_root(root: Path, checkout: Path = CHECKOUT):
             _atomic_write(target, source)
             counts["written"] += 1
         state["files"][relative] = source_digest
-    _atomic_write(root / STATE, json.dumps(state, sort_keys=True).encode("utf-8"))
-    return dict(counts)

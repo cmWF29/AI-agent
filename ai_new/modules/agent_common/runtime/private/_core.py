@@ -185,6 +185,10 @@ class Runtime:
             if failed:
                 echo["failed"] = failed
                 failure = applied[failed[0]]
+                # An echoed ticket state is not the failed operation's HTTP status.
+                echo.pop("status", None)
+                if type(failure.get("status")) is int:
+                    echo["status"] = failure["status"]
                 echo["code"] = failure.get("code") or "effect_failed"
                 echo["error"] = failure.get("error") or module_text("agent_common/runtime", "effect_failed", index=failed[0], code=echo["code"])
             return echo

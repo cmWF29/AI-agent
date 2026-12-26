@@ -233,7 +233,12 @@ class Boundaries(unittest.TestCase):
                     for action, target in item["demand"].items():
                         fields = variants[action]
                         supplied = set(fields.get("required", [])) | set(fields.get("optional", []))
-                        self.assertEqual(supplied, set(demands[target]["input"]) - {"id"}, (name, action))
+                        contract = demands[target]
+                        console = set(contract.get("console_only", []))
+                        self.assertFalse(console & supplied, (name, action, console))
+                        for key in console:
+                            self.assertTrue(contract["input"][key].endswith("?"), (name, action, key))
+                        self.assertEqual(supplied | console, set(contract["input"]) - {"id"}, (name, action))
                 for target in tool_targets(item):
                     demand = demands[target]
                     self.assertTrue(demand.get("enabled", True) and demand.get("callable"), name)
@@ -559,7 +564,7 @@ class Effects(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(args[key], given["input"][expr["get"].split(".")[-1]], key)
             if name == "todo-publish":
                 target = expected["payload"]["demand_engine.run"]["id"]
-                nested.assert_awaited_once_with(target, dict(given["input"], layer="ticket",
+                nested.assert_awaited_once_with(target, dict(given["input"], layer="ticket", retain=True,
                                                encoding="base64", content=given["replies"]["store.ticket_output"]["content"]))
             else:
                 nested.assert_not_awaited()

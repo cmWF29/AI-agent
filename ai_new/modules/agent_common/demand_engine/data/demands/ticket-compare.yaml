@@ -26,6 +26,8 @@ what:
     Show the actual submitted request, validated public Note responses and usage.
     Offer a single unchanged sample without
     requiring artificial edits or a second paid request.
+    Use the original round's pending completion requirements for both native and structured
+    decisions. Later successes do not release a recorded constraint.
     Run exactly one inference per sample. Display the reply or proposed calls, validation
     and repairs. Never dispatch a call, retry, append to a ticket, change its checkpoint,
     write memory or install edits. Both sides start from the same recording.
@@ -52,6 +54,7 @@ how:
     with:
       wire: {get: saved.detail.wire}
       recorded: {get: saved.detail.input}
+      pending_operations: {get: saved.detail.origins.state.pending_operations}
       exchange: {get: input.exchange}
       edits: {get: input.edits}
       target_profile: {get: input.target_profile}

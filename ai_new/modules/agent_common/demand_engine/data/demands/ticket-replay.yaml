@@ -12,12 +12,25 @@ what:
   claim: Inspect a ticket timeline or a recorded request, response, retrieval evidence, return and next input.
   promise: >-
     Resolve the session through its ticket and never rerun a model or tool during playback.
+    Keep open and closed histories and attachment references readable after a profile is
+    removed. Return its recorded name with no current model or capacity.
+    Distinguish child Todos and Checklist steps across batches by their issuing round
+    and slot. Keep the literal delegated goal and the same identity across continuations.
     Keep the model reply separate from recorded actions. In Conversation expose a
     collapsed record for that delivery only, in execution order, with operation names
     and returned statuses. Do not infer completion or failure of the user's goal.
     Preserve the difference between an empty record and missing historical evidence.
-    Keep round counts and diagnostics inside Activity. Do not announce empty file
-    inventories in replies. List only actual attachments.
+    Show the reply before its attachments. Label the Markdown reply download separately
+    and count the attachments offered with each reply, including zero. Show only actual
+    file links. Keep the current ticket inventory separate. Combine activity and action
+    receipts in one disclosure. Keep empty execution logs, round counts and diagnostics
+    inside details. Apply the same filters in the tree, timeline and dependencies.
+    Identify ancestors shown only for context. Preserve the active view and filters on
+    reload, history navigation and direct links. When the inspector overlays the page,
+    keep keyboard navigation inside it until exit and restore focus afterward. Enter on
+    a single matching round opens its inspector without activating another control.
+    Show the pause reason and each renewed allowance beside Resume in Conversation,
+    Activity and Files. Use the configured usage precision for fractional limits and totals.
     Show reported cached input tokens divided by the sum of prompt tokens in measured
     decisions, with measured and total round counts. Preserve explicit zero and mark
     missing counters as unknown. Do not combine model, vector and summary cache counts.
@@ -70,6 +83,10 @@ what:
     Never use another project's tool registry as evidence of availability here.
     For a reply with recorded tool calls, show the count of distinct Ticket Files published by its branch
     separately from reply text and from the current ticket inventory. Never derive publication from prose.
+    Preserve the files list. For saved reply attachments, return the last successful
+    publication per path in that delivery's evidence, including child returns.
+    Each attachment has a path, byte size and opaque revision. A legacy path without
+    recorded bytes still opens the current file and has no historical guarantee.
     Leave this count absent when the delivery has no file evidence.
     Preview published PNG, JPEG and WebP files from their original ticket bytes in the file
     dialog. Show decoded dimensions and retain the original download even on a decoding error.

@@ -8,6 +8,7 @@ and no network filesystem dependency.
 """
 from __future__ import annotations
 
+from contextlib import ExitStack
 from contextvars import ContextVar
 import base64
 import hashlib
@@ -30,11 +31,11 @@ from . import _branch, _vectors
 
 _LOG = logging.getLogger(__name__)
 _LOCAL = threading.local()
-_CURRENT_CLAIM = ContextVar("remote_store_claim", default=None)
+_CURRENT_CLAIMS = ContextVar("remote_store_claims", default=())
 
 # Missing entries are intentionally treated as mutations.
 _READS = frozenset({
-    "store.exists", "store.read", "store.read_heads", "store.glob", "store.walk", "store.walk_text",
+    "store.exists", "store.read", "store.read_heads", "store.checkpoint_available", "store.glob", "store.walk", "store.walk_text",
     "store.read_text", "store.read_page", "store.read_bytes",
     "cluster.store.journal.first_revision", "cluster.store.journal.read",
     "cluster.store.journal.changes", "cluster.store.journal.expand",
@@ -133,11 +134,14 @@ class Client:
     def call(self, route, payload):
         read = route in _READS
         attempts = policy.nodes.remote_attempts if read else 1
-        claim = _CURRENT_CLAIM.get()
-        if claim and claim.storage.client is self and not route.startswith("cluster.store.claim."):
-            claim.check()
+        claims = [c for c in _CURRENT_CLAIMS.get() if c.storage.client is self]
+        if claims and not route.startswith("cluster.store.claim."):
+            for claim in claims:
+                claim.check()
             if not read:
-                payload = dict(payload, _claim=claim.reference())
+                payload = dict(payload, _claim=claims[-1].reference())
+                if len(claims) > 1:
+                    payload["_outer_claims"] = [c.reference() for c in claims[:-1]]
         body = json.dumps({"route": route, "payload": payload}, ensure_ascii=False).encode("utf-8")
         path = (self.parsed.path.rstrip("/") or "") + "/api/node/rpc"
         for attempt in range(attempts):
@@ -327,7 +331,7 @@ class RemoteClaim:
         if self.acquired:
             self._deadline = started + self.storage.claim_ttl
             self.check()
-            self._binding = _CURRENT_CLAIM.set(self)
+            self._binding = _CURRENT_CLAIMS.set((*_CURRENT_CLAIMS.get(), self))
             self._thread = threading.Thread(target=self._renew, daemon=True, name="remote-claim")
             self._thread.start()
         return self.acquired
@@ -356,7 +360,7 @@ class RemoteClaim:
     def __exit__(self, *exc):
         self._stop.set()
         if self.acquired:
-            _CURRENT_CLAIM.reset(self._binding)
+            _CURRENT_CLAIMS.reset(self._binding)
             try:
                 self.storage.rpc("cluster.store.claim.release", self.reference())
             except Exception:  # noqa: BLE001 - lease expiry is the fallback
@@ -520,7 +524,12 @@ def server_call(ctx, route, payload):
     claim = payload.pop("_claim", None)
     if claim is not None:
         from . import _xlock
-        with _xlock.lease_guard(_claim_path(ctx, claim), claim["token"]):
+        # A project purge also holds each selected journal. A newer project
+        # owner fences the purge even if every nested journal lease is valid.
+        claims = [*payload.pop("_outer_claims", ()), claim]
+        with ExitStack() as held:
+            for item in sorted(claims, key=lambda c: (c["module"], c["key"])):
+                held.enter_context(_xlock.lease_guard(_claim_path(ctx, item), item["token"]))
             return _serve(ctx, route, payload)
     return _serve(ctx, route, payload)
 

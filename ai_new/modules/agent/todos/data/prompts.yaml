@@ -74,11 +74,11 @@ system:
     empty_files: 'Ticket Files at request start: $file_count. Workspace files are separate.'
     file_error: Ticket inventory unavailable. File count unknown.
     root: >-
-      Root Todo. The current Input is the user's message. [User input] holds the request and any inline data.
+      Root Todo. The current Input is the user's message, including the request and any inline data.
       Your reply goes to the user. Handle internal choices yourself. Ask for missing user decisions in their terms.
       Report the outcome and any blockers. A requested outcome is not an observation.
-    followup: New user message on this ticket. Earlier turns belong to conversation history.
-    interrupt: This user message replaced the previous task. Earlier operations may have taken effect.
+    followup: This Todo began with a follow-up on this ticket. Earlier turns belong to conversation history.
+    interrupt: The message that opened this Todo replaced the previous task. Earlier operations may have taken effect.
     no_history: '[Memory] This ticket has no earlier practices. Memory excludes the current input.'
     restored: Resuming a pending decision. Only the receipts shown below are attached.
     step: 'Practice $caller started Checklist $method. Your assignment is step $position. You have no caller conversation
@@ -963,7 +963,7 @@ context_messages:
   threshold: "Increase sessions.context.tool_output_chars to fit one source character."
   action: "Choose status, list, match or read."
   session: "Open a ticket session to access its named sources."
-  profile: "Unknown ticket model profile $name. Check llm.profiles."
+  profile: "Ticket model profile $name is unavailable. Select a configured model before sending."
   digest_mismatch: "The saved text does not match its source digest."
   invalid_source: "Invalid saved source. Check the ticket archive."
   source_missing: "The saved source is missing. Check the ticket archive."

@@ -17,14 +17,21 @@ def restore(ctx, payload):
     if not ref:
         raise ValueError("No versioned checkpoint for this ticket.")
     current = ctx.storage.journal("agent/logs", ref)
-    revision = current.first_revision("source", f"input/{number}")
+    # The worker commits waiting_model immediately before inference. An earlier
+    # preparation may have archived the same input number and then blocked.
+    responded = current.first_revision("practice", number)
     recorded = current.read("practice", number).get(str(number))
-    if not revision or not recorded:
+    if not responded or responded <= 1 or not recorded:
         raise ValueError("Select a recorded decision with a committed input.")
+    revision = responded - 1
     log = ctx.storage.journal("agent/logs", dict(id=ref["id"], revision=revision))
+    sources = log.read("source")
+    if f"input/{number}" not in sources:
+        raise ValueError("Select a recorded decision with a committed input.")
     rows = log.read("frame")
     active = [int(i) for i, f in rows.items() if f["state"] == "waiting_model"
-              and f.get("events") and f["events"][-1].get("practice") == number]
+              and f.get("events") and f["events"][-1].get("event") == "request"
+              and f["events"][-1].get("practice") == number]
     if len(active) != 1:
         raise ValueError("The saved stack does not match this decision. Cannot use the latest stack.")
     stack = [rows[str(i)] for i in range(active[0]+1)]
@@ -35,7 +42,7 @@ def restore(ctx, payload):
     meta = {k: deepcopy(head["meta"][k]) for k in ("request", "tool_access", "before_done", "note_responses") if k in head["meta"]}
     meta.update(practice_seq=number, request_number=root, successful=[], llm_profile="pc", todo_owner=True)
     rec = {k: head[k] for k in ("id", "project", "ticket", "kind") if k in head}
-    rec.update(stack=stack, sources=log.read("source"), practices=prior, messages=[], meta=meta, todos=[])
+    rec.update(stack=stack, sources=sources, practices=prior, messages=[], meta=meta, todos=[])
     meta["search_seq"] = last_search(rec)
     for entry in head.get("messages", []):
         if entry.get("kind") in ("human", "assignment") and 0 < entry.get("root_round", 0) <= root:

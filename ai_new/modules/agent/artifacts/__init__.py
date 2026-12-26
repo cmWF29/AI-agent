@@ -12,6 +12,7 @@ def setup(ctx):
         ("artifacts.rel", _pure.rel),
         ("artifacts.viewed", _pure.viewed),
         ("artifacts.screen", _pure.screen),
+        ("artifacts.index_change", _pure.index_change),
     ]:
         ctx.api.register(name, lambda payload, fn=fn: fn(payload), module="artifacts")
     ctx.api.register("artifacts.resolve", _route_resolve,
@@ -73,6 +74,11 @@ def _route_resolve(ctx, payload):
             "ticket": tid_id}
 
 
+def _index_effect(paths, args, **file):
+    return dict(kind="update", module="agent/artifacts", path=paths.get("index") or "index.yaml",
+                fn="artifacts.index_change", create=True, return_value=False, args=args, **file)
+
+
 def _route_purge(ctx, payload):
     """删项目/工单时清交付件索引：目录删掉后，清单条目也必须随归属一起消失。"""
     paths = _cfg_paths(ctx)
@@ -90,18 +96,8 @@ def _route_purge(ctx, payload):
     for tid in tickets:
         if tp:
             prefixes.append(tp.format(project=pid, ticket=tid))
-    index_path = paths.get("index") or "index.yaml"
-    old = ctx.api.call("store.read", {
-        "module": "agent/artifacts", "path": index_path,
-        "fallback": {"entries": []}}, caller=None)
-    merged = _pure.index_purge({
-        "entries": (old.get("value") or {}).get("entries") or [],
-        "prefix": prefixes[0] if prefixes else "",
-        "prefixes": prefixes,
-        "projects": [pid] if pid else [],
-        "tickets": tickets})
-    return {"effects": [{"kind": "write", "module": "agent/artifacts",
-                         "path": index_path, "value": merged}]}
+    args = dict(prefixes=prefixes, projects=[pid] if pid else [], tickets=tickets)
+    return {"effects": [_index_effect(paths, args)]}
 
 
 def _route_save(ctx, payload):
@@ -155,12 +151,10 @@ def _route_save(ctx, payload):
     rel_path = rel.get("path") or ""
     if payload.get("encoding") == "base64":
         hx = ctx.api.call("codec.hex_from_base64", {"text": content}, caller=None)
-        effect = {"kind": "write_bytes", "module": "agent/artifacts",
-                  "path": rel_path, "hex": hx.get("hex")}
+        body = dict(hex=hx["hex"])
         size = len(str(hx.get("hex") or "")) // 2
     else:
-        effect = {"kind": "write_text", "module": "agent/artifacts",
-                  "path": rel_path, "text": content}
+        body = dict(text=content)
         size = len(content.encode("utf-8"))
     now = ctx.api.call("clock.now", {}, caller=None)
     entry = _pure.entry({
@@ -173,19 +167,12 @@ def _route_save(ctx, payload):
         "name": rel_path.rsplit("/", 1)[-1],
         "now": now.get("iso"),
     })
-    index_path = paths.get("index") or "index.yaml"
-    old = ctx.api.call("store.read", {
-        "module": "agent/artifacts", "path": index_path,
-        "fallback": {"entries": []}}, caller=None)
-    merged = _pure.index_upsert({
-        "entries": (old.get("value") or {}).get("entries") or [],
-        "entry": entry})
     out = _pure.written({"path": rel_path,
         "size": size, "layer": layer})
     out["doc_kind"] = doc_kind
     out["source"] = source
-    effects = [effect, {"kind": "write", "module": "agent/artifacts",
-                         "path": index_path, "value": merged}]
+    retain = layer == "ticket" and payload.get("retain") is True
+    effects = [_index_effect(paths, dict(entry=entry), module_path=rel_path, retain=retain, **body)]
     ws = ctx.api.call("projects.workspace", {
         "id": pid.get("id") or "", "ticket": tid.get("id") or ""}, caller=None)
     if ws.get("ok") and ws.get("mode") == "root" and payload.get("encoding") != "base64":

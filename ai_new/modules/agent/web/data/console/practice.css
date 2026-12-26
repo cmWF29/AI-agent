@@ -13,7 +13,7 @@ h1,h2,p{margin:0}h1{font-size:15px;letter-spacing:-.25px;font-weight:600}h2,smal
 .line,footer{justify-content:space-between}
 header{height:57px;padding:8px 19px;flex:none}
 header.todoHead{height:auto;padding:0}
-header h1,.ticket span,.step b,#filename{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+header h1,.step b,#filename{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 header h1{flex:1}
 #pause{border:1px solid var(--line);padding:5px 12px;font-size:13px;border-radius:18px}
 #side,aside,main{display:flex;flex-direction:column;min-width:0}
@@ -35,11 +35,16 @@ header h1{flex:1}
 #overview{padding:8px;color:var(--sub)}
 #tickets,#scroll,#trace,#selection,dialog .value{overflow:auto;scrollbar-width:thin;scrollbar-color:#d4d4d2 transparent;min-height:0;overscroll-behavior:contain}
 #tickets{flex:1}#tickets p{padding:20px 10px;color:var(--sub)}
-.ticket{width:100%;display:flex;text-align:left;gap:9px;padding:8px 10px;margin-bottom:2px;font-size:13px}
-.ticket span{flex:1}
-.ticket.on{background:#e8e8e8;font-weight:500}
+.ticketRow{position:relative;margin:3px 0}
+.ticket{width:100%;display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;text-align:left;gap:3px;padding:9px 10px;font-size:14px}
+.ticket span{flex-basis:100%;min-width:0;padding-right:24px;line-height:1.45;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.ticketRow:has(.revealTitle[aria-expanded=true]) .ticket span{display:block}
+.ticket.on{background:#e8eeec;box-shadow:inset 3px 0 var(--green);font-weight:500}
+.revealTitle{position:absolute;top:3px;right:1px;padding:7px;color:var(--sub)}
+.revealTitle svg{width:16px}
+.revealTitle[aria-expanded=true] svg{transform:rotate(180deg)}
 .dot{display:inline-block;border-radius:50%;width:7px;height:7px;background:var(--green);margin-right:5px;flex:none}
-.ticket small[data-phase]{display:flex;align-items:center;justify-content:center;font-size:0;flex:none}
+.ticket small[data-phase]{display:flex;align-items:center;gap:5px;flex:none}
 .ticket small[data-phase]:before,#sync:before{content:"";width:7px;height:7px;border-radius:50%;background:#b5b5b5;flex:none}
 .ticket small[data-phase="Needs attention"]:before{background:#d57a13}
 .ticket small[data-phase="Working"]:before,#sync:before{background:var(--green)}
@@ -103,7 +108,7 @@ button,summary,.ticket{min-height:41px}#submit,#latest{min-height:35px}
 .step{gap:4px;padding-inline:3px}.step .path{max-width:42px;overflow:hidden}
 .empty #bottom{flex-basis:49%}#hint{font-size:11px}#send .line{gap:6px}#status{font-size:11px}
 }
-.ticket .short{font-size:11px;flex:none;font-variant-numeric:tabular-nums;color:#777}
+.ticket .short{font-size:12px;flex:none;font-variant-numeric:tabular-nums;color:var(--sub)}
 .current{margin:0 0 12px;font-size:13px;color:var(--sub);display:flex;gap:6px;align-items:center;max-width:100%;text-align:left;overflow-wrap:anywhere}
 .current svg{width:14px}
 #conversation{overflow-wrap:anywhere}
@@ -121,7 +126,7 @@ button,summary,.ticket{min-height:41px}#submit,#latest{min-height:35px}
 #trace summary{display:flex;align-items:baseline;gap:8px;padding:7px 5px;line-height:1.5;margin-left:-5px}
 #trace summary:before{margin:0;color:#838383}
 #trace summary b{font-size:14px;font-weight:400;color:#4d4d50}
-#trace summary small{margin-left:auto;font-size:12px;color:#777;float:none}
+#trace summary small{margin-left:auto;font-size:12px;color:var(--sub);float:none}
 #trace details{border:0}#trace .bad>summary b{color:var(--red)}
 #trace summary:hover,#trace .jump:hover{background:var(--wash)}
 #trace .noted>summary b,#trace .recall>summary b{color:#515257}
@@ -136,8 +141,6 @@ button,summary,.ticket{min-height:41px}#submit,#latest{min-height:35px}
 #veil{left: min(315px,89vw)}
 @media(max-width:{{mobile_px}}px){#trace summary{min-height:40px}#trace h2{margin-top:21px}}
 .reply{white-space:normal}
-.author{font-size:13px;color:var(--sub);gap:7px;margin:0 0 5px -7px;padding:5px 7px}
-.author svg:last-child{width:13px}.author svg:first-child{color:#232323}
 .long summary{display:flex;align-items:center;gap:5px;padding-left:2px;font-size:14px;color:#555}
 .long summary small{margin-left:auto}.long summary b{font-weight:400}
 .reply .prose{font-size:16px;line-height:1.62}
@@ -309,7 +312,7 @@ body:has(#detail:not([hidden])) #views{padding-bottom:6px}
 #pages button{gap:3px}
 #range{font-size:12px;color:var(--sub)}
 #files{overflow:auto;padding-bottom:24px}
-.fileShelf h2{margin:6px auto 15px;font-size:18px;color:var(--ink);font-weight:600}
+.fileShelf h2{margin:6px 0;font-size:18px;color:var(--ink);font-weight:600}
 #files .file{width:100%;display:flex;justify-content:start;gap:14px;margin:0 0 6px;padding:14px;text-align:left}
 .file span{flex:1;overflow-wrap:anywhere}
 #meter{gap:5px}
@@ -519,16 +522,30 @@ body:has(#detail:not([hidden])) #open{display:none}
 .issueCount{color:var(--gold);margin-left:3px}
 .fileActions{display:flex;align-items:center;gap:3px;margin:8px 0;min-width:0;border:1px solid var(--line);border-radius:13px;padding:3px}
 .fileActions .file,#files .fileActions .file{display:flex;align-items:center;gap:9px;flex:1;min-width:0;text-align:start;margin:0;padding:10px;border:0;font-size:14px}
-.fileActions .saveFile{padding:10px;color:var(--sub);min-width:41px;min-height:41px}
-.reply .actionLog{display:block;margin-top:10px;font-size:13px;color:var(--sub);overflow-wrap:anywhere}
+.fileActions .file small{display:block;color:var(--sub);font-size:12px;margin:2px 0 0}
+.fileActions .file .previewLabel{flex:none;font-size:13px;color:var(--green)}
+.fileActions .saveFile{padding:10px;color:var(--green);font-weight:550;font-size:13px;min-height:41px;gap:5px}
+.fileActions .saveFile:hover{background:#e8f5f0}
+.attachmentCount{font-size:12px;color:var(--sub)}
+.attachments{margin-top:12px}
+.attachments .attachmentCount{color:var(--ink);font-weight:600}
+.reply .actionLog{display:block;margin:0;font-size:13px;color:var(--sub);overflow-wrap:anywhere}
+.reply .actionLog[open]{flex:1 0 100%;min-width:0}
+.reply .actionLog>summary{margin:0;padding:5px;min-height:34px;font-size:12px;gap:1px}
+.reply .actionLog>summary:hover,.replyExports button:hover{color:var(--ink)}
 .actionLog summary,#advancedTicket summary{cursor:pointer;padding:6px 0}
 .actionLog ol{padding-inline-start:1.5em}
 #advancedTicket[open]{display:grid;gap:12px}
-.replyTools{display:flex;margin:4px 0 0 -6px;gap:1px}
-.replyTools button{padding:7px;color:var(--sub);min-height:32px}
-.replyTools svg{width:16px;height:16px}
+.replyTools{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin:5px 0 0;color:var(--sub);font-size:12px}
+.replyExports{display:flex;margin-left:auto;align-items:center}
+.replyExports button{padding:6px;color:var(--sub);min-height:34px}
+.replyExports button svg{width:16px;height:16px}
 @media(max-width:{{mobile_px}}px){
-.replyTools button{min-height:40px;min-width:40px}
+.replyExports button,.reply .actionLog>summary{min-height:40px;min-width:40px}
+.fileActions .file,#files .fileActions .file{flex-wrap:wrap;gap:3px 8px;padding:8px}
+.fileActions .file span:first-of-type{flex:1 1 70%;min-width:0}
+.fileActions .file .previewLabel{margin-left:26px}
+.fileActions .saveFile{padding:8px}
 .bubble{max-width:92%;padding:10px 14px;font-size:15px;margin-bottom:14px}
 .activity{margin-bottom:10px}
 .reply{margin-top:9px;margin-bottom:12px}
@@ -574,7 +591,11 @@ body:has(#detail:not([hidden])) #open{display:none}
 #editor #nodeReport p{margin:4px 0}
 #preview{width:min(760px,94%)}
 #contents canvas{display:block;margin:auto;max-width:100%;height:auto;max-height:58dvh;object-fit:contain}
-#fileSearch{margin-top:14px;gap:6px}
+#fileSearch{margin-block:6px;gap:6px}
+#fileVersionLabel{font-size:13px;color:var(--sub)}
+#fileFilters,#fileFind{font-size:13px;color:var(--sub)}
+#fileFilters[open]{padding-bottom:12px;border-bottom:1px solid var(--line);margin-bottom:12px}
+#fileFilters summary,#fileFind summary{width:fit-content;padding-inline:5px}
 #fileQuery{width:0;flex:1;min-width:0;height:40px;padding-inline:10px;font-size:16px;border:1px solid var(--line);border-radius:9px}
 #filePosition{font-size:12px;color:var(--sub);margin:10px 0}
 #filePaging{gap:4px;flex-wrap:wrap}
@@ -677,7 +698,7 @@ body:has(#detail:not([hidden])) #open{display:none}
 #fileListFilter input{border:1px solid #dedfdf;border-radius:9px;padding:9px;width:100%;color:var(--ink)}
 #fileListFilter button{min-height:40px}
 #fileListPages{padding:8px 0;border-bottom:1px solid var(--line);gap:4px;color:var(--sub);font-size:13px}
-#fileRange{text-align:center;font-variant-numeric:tabular-nums}
+#fileRange{text-align:right;font-variant-numeric:tabular-nums;color:var(--sub);font-size:13px;overflow-wrap:anywhere}
 #trace .noteContract,#trace .checklistEvidence{margin:10px 0;padding:7px 12px;font-size:13px;border-left:2px solid var(--green);overflow-wrap:anywhere}
 #trace .noteContract small,#trace .checklistEvidence small{display:block;margin-top:4px}
 #trace .noteContract ul{margin:6px 0 0;list-style:none;padding:0}
@@ -708,11 +729,20 @@ body:has(#detail:not([hidden])) #open{display:none}
 
 #manager footer,#roundBar,.ss-head{flex-wrap:wrap}
 #manager footer{gap:.4rem}
-#side .ticket{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:.6rem;row-gap:.2rem}
-#side .ticket>span{min-width:0;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
-#side .ticket .short{grid-column:2;text-align:left}
-#count{font-size:.75rem;font-weight:400;letter-spacing:normal}
+#count{font-size:12px;font-weight:400;letter-spacing:normal}
 .pauseNotice{margin:1rem auto;padding:.85rem 1rem;border:1px solid var(--line);border-radius:.75rem;line-height:1.55;overflow-wrap:anywhere}
+#pauseNotice{background:#fff9ee;border-color:#ead8b1}
+#pauseNotice strong{font-size:16px}
+#renewal:not(:empty){margin-top:5px}
+#pauseNotice #pause{margin:12px 0 0;background:var(--ink);color:white;border:0;border-radius:9px;min-height:40px;padding:8px 16px}
+#pauseNotice #pause:hover{background:#45474a}
+main>#pauseNotice{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:12px;align-items:center;width:min(94%,820px);max-height:30dvh;overflow:auto;margin:10px auto 0;padding:9px 12px;font-size:13px}
+main>#pauseNotice strong{font-size:14px}
+main>#pauseNotice #pause{grid-column:2;grid-row:1/3;margin:0}
+main>#pauseNotice #usageDetails{grid-column:1/-1}
+#usageDetails{margin-top:10px;border-top:1px solid #ead8b1;font-size:13px;color:#574f40}
+#usageDetails summary{padding-inline:0}
+#pauseTotals{white-space:pre-line}
 #roundMode[aria-pressed=true]{color:white;background:#303030}
 #roundBar button{white-space:nowrap}
 @keyframes spin{to{transform:rotate(360deg)}}

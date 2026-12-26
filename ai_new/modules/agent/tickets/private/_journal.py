@@ -2,6 +2,14 @@
 import logging
 import threading
 
+from hive_policy import module_text
+
+
+def available_profiles(ctx):
+    profiles = (ctx.cfg.get("llm") or {}).get("profiles") or {}
+    return ["default", *(name for name, row in profiles.items()
+                         if name != "default" and (row or {}).get("model"))]
+
 
 def path(ctx, owner):
     paths = ctx.api.call("config.get", {"key": "logs.paths"}, caller=None)["value"]
@@ -33,6 +41,34 @@ def read(ctx, payload):
     return dict(path=rel, value=rec)
 
 
+def reusable(ctx, rec):
+    """An unstarted owner needs its request. A started owner also needs its exact checkpoint."""
+    meta, messages = rec.get("meta"), rec.get("messages")
+    if (rec.get("kind") != "ticket" or rec.get("status") not in ("queued", "running", "idle")
+            or not isinstance(meta, dict) or meta.get("todo_owner") is not True
+            or not isinstance(meta.get("request"), str) or not isinstance(messages, list)):
+        return False
+    delivery = None
+    for index, message in enumerate(messages):
+        if not isinstance(message, dict):
+            return False
+        if message.get("kind") == "delivery":
+            if type(message.get("delivery_ref")) is not int or message["delivery_ref"] != index:
+                return False
+            delivery = index
+        elif message.get("kind") not in ("human", "assignment") or not isinstance(message.get("content"), str):
+            return False
+    if "journal" not in rec:
+        return rec["status"] == "queued" and not meta.get("serial") and delivery is None
+    ref = rec["journal"]
+    if (not isinstance(ref, dict) or not isinstance(ref.get("id"), str)
+            or type(ref.get("revision")) is not int or type(ref.get("depth")) is not int
+            or (ref.get("last") is not None and type(ref["last"]) is not int)):
+        return False
+    return ctx.api.call("store.checkpoint_available", dict(module="agent/logs", ref=ref, owner=rec["id"],
+                        ticket=rec["ticket"], project=rec["project"], delivery=delivery), caller=None)["available"]
+
+
 def append(ctx, payload):
     rec = payload.get("rec")
     if not rec or rec.get("id") != payload["owner"] or rec.get("ticket") != payload["ticket"]:
@@ -59,6 +95,10 @@ def append(ctx, payload):
         msg["request_id"] = key
         if ack is not None:
             msg["requested_ack"] = ack
+    profile = msg.get("llm_profile", rec["meta"].get("llm_profile", "default"))
+    if profile not in payload["available_profiles"]:
+        return dict(ok=False, code="invalid_llm_profile", status=400,
+                    error=module_text("agent/tickets", "select_profile"))
     if payload.get("interrupt"):
         msg["interrupt"] = True
         rec = dict(rec, meta=dict(rec["meta"], interrupting=True))

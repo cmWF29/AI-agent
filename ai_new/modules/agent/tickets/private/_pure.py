@@ -266,6 +266,20 @@ def screen(p):
     return {"items": items}
 
 
+def record_event(p):
+    """Check identity and finality on the current storage record."""
+    rec = p["rec"]
+    if (rec.get("id"), rec.get("project"), rec.get("pm")) != (p["id"], p["project"], p.get("owner")):
+        return _bad("ticket_changed", 409, module_text("agent/tickets", "ticket_changed"))
+    if rec.get("status") == "closed":
+        if p.get("verdict"):
+            if rec.get("verdict") == p["verdict"]:
+                return rec
+            return _bad("ticket_closed", 409, module_text("agent/tickets", "closed_verdict"))
+        return _bad("ticket_closed", 409, p["closed_text"])
+    return closefin(p) if p.get("verdict") else note(p)
+
+
 def note(p):
     rec = dict(p.get("rec") or {})
     text = (p.get("text") or "").strip()
@@ -290,8 +304,7 @@ def closefin(p):
     verdict_label = (p.get("accepted_text") or "") if verdict == "accepted" else (p.get("rejected_text") or "")
     summary = p.get("summary") or ""
     text = "%s%s" % (verdict_label, (" - " + summary) if summary else "")
-    rec.setdefault("history", []).append({"at": p.get("now") or "", "event": "closed",
-                                          "text": text})
+    rec["history"] = [*(rec.get("history") or []), dict(at=p.get("now") or "", event="closed", text=text)]
     return rec
 
 

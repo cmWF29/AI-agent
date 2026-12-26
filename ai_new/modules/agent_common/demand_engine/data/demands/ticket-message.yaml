@@ -25,7 +25,17 @@ what:
     Bind an explicitly selected model profile to this message under the same journal lock.
     Apply it when its root begins, including after a restart or interruption. Preserve the
     active task and its descendants while another message waits. Omission keeps the current
-    profile. Reject an unknown profile or a changed profile on the same request ID.
+    profile. If that profile was removed, require a configured choice before accepting
+    a new message. Reject an unknown profile or a changed profile on the same request ID.
+    Check for an identical retry before validating the model. Keep an accepted message
+    in its original position even if its model has since been removed. For a new
+    message validate the explicit or inherited profile against the sending node's
+    configured names under the journal lock. Send names only. Preserve execution-time
+    validation on the worker. Return the failed operation's code, numeric status
+    and diagnostic without substituting a ticket lifecycle state.
+    Keep all unconfirmed sends for this ticket across edits, clearing the draft and
+    reloading this tab. Match the full input on explicit resubmission and retire only
+    the acknowledged ID. A new input or a repeat after acknowledgement gets its own ID.
   errors: [A conflicting retry must not enqueue, interrupt or dispatch work.]
 how:
   do:

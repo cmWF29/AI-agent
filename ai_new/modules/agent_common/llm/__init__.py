@@ -365,7 +365,8 @@ def _result(ctx, out, wire):
         budget = wire.get("budget")
         if budget and out.get("ok"):
             usage = out.get("usage") or {}
-            if not usage.get("prompt_tokens") or usage["total_tokens"] > budget["capacity"]:
+            if (not usage.get("prompt_tokens") or usage.get("total_tokens") is None
+                    or usage["total_tokens"] > budget["capacity"]):
                 return dict(ok=False, code="context_usage_invalid", wire=wire, usage=usage,
                             error=module_text("agent_common/llm", "usage_missing"))
         if out.get("tool_calls") and out.get("finish") not in ("tool_calls", "stop", "length"):

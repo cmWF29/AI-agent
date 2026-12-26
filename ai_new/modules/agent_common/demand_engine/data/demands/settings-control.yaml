@@ -28,7 +28,14 @@ what:
     Report ordinary Note responses separately from the optional rebuilt fork contract.
     Restart only this console process after acknowledging an explicit request with the current
     settings revision. Reject mixed edits and busy workers. Do not restart peers.
-    Provider temperature is request-specific and price declarations do not bill tickets.
+    Provider temperature is request-specific. Report DeepSeek prices as cost estimates only.
+    Each field declares a purpose, display group and units where applicable. Identify the
+    model or service in search results. Collapse advanced tuning by default. Keep pending
+    changes and field errors across filters, group switches and unrelated edits. Recheck
+    dependent values when an input changes. Show each error beside its field and let
+    users jump to it before saving. Describe limits in terms of their actual consumers.
+    Distinguish the active source from the staged value,
+    the scope of the shared data root and the process affected by a console restart.
   errors: [Reject stale revisions, unavailable references, incompatible routes and invalid values before writing.]
 how:
   do:
@@ -45,29 +52,6 @@ how:
     calls: [config.settings]
     payload: {}
 controls:
-  labels:
-    tickets.note_responses: Require Note responses on new tickets
-    assignment_edge_chars: Characters preserved at each end of a long assignment
-    gzip_level: HTTP compression level
-    gzip_min_bytes: Minimum HTTP response size for compression (bytes)
-    title_preview_chars: Automatic ticket title length (characters)
-    output_reserve: Tokens reserved for generation
-    active_ancestors: Parent Todos visible to the model
-    schema_padding_percent: Extra space for tool schemas (percent)
-    tokenizer_cache: Token count cache entries
-    schema_first: Schema first
-    provider: Provider
-    schema_retry: Retry with JSON Schema
-    note_rerank.enabled: Rerank Notes
-    note_rerank.think: Selector thinking
-    summary_think: PC memory summary thinking
-    note_rerank.candidates: Note candidates
-    checklists: Final Checklist slots
-    enabled: Reconcile interrupted tickets
-    interval_s: Reconciliation interval in seconds
-    model: Model name
-    think: Model thinking
-    wire_schema: Send JSON Schema to gateway
   providers:
     deepseek: DeepSeek Messages
     chat: Chat Completions
@@ -75,38 +59,301 @@ controls:
     relay: Follows PC relay
     inactive: Follows PC relay (local override inactive)
   status:
-    server.host: Listener
-    server.port: Configured port
-    server.tls.enabled: TLS enabled
-    server.auth.enabled: Sign-in required
-    server.auth.login_guard.enabled: Login guard enabled
-    server.auth.login_guard.max_failures: Maximum failed logins
-    server.auth.login_guard.window_seconds: Login window in seconds
-    server.auth.login_guard.lock_seconds: Login lock duration in seconds
-    server.auth.ttl: Session TTL
-    nodes.id: Node ID
-    nodes.endpoint: Node endpoint
-    todos.embedding_url: Embedding endpoint
-    server.token: Node access token
-    exec.windows_checkpoint_runtime: Windows checkpoint runtime
-    web.bundle: Web bundle
+    - server.host
+    - server.port
+    - server.tls.enabled
+    - server.auth.enabled
+    - server.auth.login_guard.enabled
+    - server.auth.login_guard.max_failures
+    - server.auth.login_guard.window_seconds
+    - server.auth.login_guard.lock_seconds
+    - server.auth.ttl
+    - nodes.id
+    - nodes.endpoint
+    - todos.embedding_url
+    - server.token
+    - exec.windows_checkpoint_runtime
+    - web.bundle
   paths:
-    tickets: Ticket path templates
-    projects: Project path templates
-    artifacts: Artifact path templates
-    logs: Log path templates
-    web: Web path templates
-    auth: Session path templates
+    - tickets
+    - projects
+    - artifacts
+    - logs
+    - web
+    - auth
   explanation:
-    selector: Note selector
-    temperature: Request only
-    pricing: No billing consumer
-    ownership: Ownership and protocol fields
+    temperature: Request specific
+    pricing: DeepSeek cost estimates
+    no_pricing: No configured rates
+  upper_bounds:
+    policy.nodes.heartbeat_seconds: {against: policy.nodes.ttl_seconds, strict: true}
+    policy.nodes.ttl_seconds: {against: policy.nodes.lease_ttl_seconds, strict: false}
+    policy.nodes.renew_min_seconds: {against: policy.nodes.renew_max_seconds, strict: false}
+    policy.nodes.renew_max_seconds:
+      against: policy.nodes.lease_ttl_seconds
+      strict: true
+      floor: nodes.claim_ttl_floor_seconds
+      factor: nodes.lease_claim_factor
+  catalog:
+    - section: Model and limits
+      advanced: false
+      fields:
+        profile.provider: {label: "Model provider", description: "Identifies the service bound to this profile. The address stays on the host."}
+        profile.model: {label: "Model name", description: "A model identifier from this provider. Profiles with an unset model are unavailable in the ticket picker. PC relay copies follow the resident model."}
+        profile.context_length: {label: "Model context window", description: "Sets the token budget for input and generated output combined.", unit: "tokens"}
+        profile.timeout: {label: "Model response timeout", description: "Default read timeout for a model request. An explicit request timeout takes precedence.", unit: "seconds"}
+        profile.think: {label: "Model thinking", description: "Use the reasoning option for this Ollama model. Profiles using the same model share this choice."}
+    - section: Provider protocol
+      advanced: true
+      fields:
+        profile.credential: {label: "Provider credential", description: "Shows whether the host supplies credentials. Credential values stay on the host."}
+        profile.schema_first: {label: "Structured first decision", description: "Start with a response schema where supported. Otherwise use native tool calls."}
+        profile.schema_retry: {label: "Retry with a structured decision", description: "Request a structured decision after a response format error or an Ollama tool parsing error. Sending the schema to the provider depends on the adapter."}
+        profile.wire_schema: {label: "Send JSON Schema to gateway", description: "Forward the decision schema only to gateways that accept it."}
+        profile.num_batch: {label: "Prompt processing batch", description: "Tokens processed together by the local model. Larger batches can need more memory.", unit: "tokens"}
+        profile.keep_alive: {label: "Model idle residency", description: "How long Ollama keeps the model loaded after use. A negative value keeps it loaded and zero unloads it immediately.", unit: "seconds"}
+    - section: Connection and identity
+      advanced: false
+      fields:
+        pc_route: {label: "PC model route", description: "Local makes the PC profile the default. Relay reaches the resident PC through its forwarded connection."}
+        nodes.name: {label: "Node display name", description: "Identifies this node in the cluster. Changing the label leaves its permanent ID intact."}
+        server.max_body_bytes: {label: "Maximum HTTP request body", description: "Limits the request body accepted by this node, including encoded storage transfers. Headers are separate.", unit: "bytes"}
+        nodes.id: {label: "Node ID", description: "Identifies the worker and its leases across restarts."}
+        nodes.endpoint: {label: "Node endpoint", description: "Indicates whether this node has a configured network endpoint."}
+        server.host: {label: "Listening interface", description: "The interface this process is configured to bind on startup."}
+        server.port: {label: "Configured port", description: "The configured HTTP port for the console and its API."}
+    - section: Access and sessions
+      advanced: true
+      fields:
+        server.tls.enabled: {label: "HTTPS listener", description: "Indicates whether the server terminates TLS on this node."}
+        server.auth.enabled: {label: "Sign-in required", description: "Controls account authentication for console sessions."}
+        server.auth.login_guard.enabled: {label: "Login protection", description: "Checks repeated login failures before accepting another attempt."}
+        server.auth.login_guard.max_failures: {label: "Failed login threshold", description: "Failures within the login window that trigger a temporary lock.", unit: "attempts"}
+        server.auth.login_guard.window_seconds: {label: "Login failure window", description: "How far back the login guard counts unsuccessful attempts.", unit: "seconds"}
+        server.auth.login_guard.lock_seconds: {label: "Login lock duration", description: "How long another login attempt must wait after the threshold is reached.", unit: "seconds"}
+        server.auth.ttl: {label: "Sign-in session lifetime", description: "How long an issued session remains valid.", unit: "seconds"}
+        server.token: {label: "Node access token", description: "Indicates whether a node token is configured. Its value stays on the host."}
+    - section: Cluster health
+      advanced: true
+      fields:
+        policy.nodes.heartbeat_seconds: {label: "Heartbeat interval", description: "Time between node status updates. Keep it shorter than the node expiry interval.", unit: "seconds"}
+        policy.nodes.ttl_seconds: {label: "Node expiry interval", description: "How long a missing heartbeat can be tolerated. Keep it above the heartbeat interval and within the lease lifetime.", unit: "seconds"}
+        policy.nodes.lease_ttl_seconds: {label: "Worker lease lifetime", description: "How long a worker can hold a lease without renewal. Must cover the node expiry interval.", unit: "seconds"}
+        policy.nodes.poll_seconds: {label: "Cluster recovery polling interval", description: "Time between scheduler checks for eligible interrupted tickets. Recovery requires automatic ticket recovery to be on.", unit: "seconds"}
+        policy.nodes.cas_retries: {label: "Concurrent update attempts", description: "Limits attempts to update shared records when workers race.", unit: "attempts"}
+        policy.nodes.event_limit: {label: "Recent node events", description: "Number of cluster event records to retain in the recent history.", unit: "events"}
+        policy.nodes.renew_min_seconds: {label: "Minimum claim renewal interval", description: "Lower bound on the renewal delay. Cannot exceed the maximum renewal interval.", unit: "seconds"}
+        policy.nodes.renew_max_seconds: {label: "Maximum claim renewal interval", description: "Upper bound on the renewal delay. Must be shorter than the claim lifetime.", unit: "seconds"}
+        policy.nodes.renew_divisor: {label: "Claim renewal divisor", description: "Divide the claim lifetime by this value before applying the renewal interval bounds.", unit: "divisor"}
+    - section: Network and remote storage
+      advanced: true
+      fields:
+        policy.nodes.remote_timeout_seconds: {label: "Remote storage timeout", description: "How long to wait for a storage node response.", unit: "seconds"}
+        policy.nodes.remote_attempts: {label: "Remote read attempts", description: "Limits attempts for retryable storage reads. Writes with lost acknowledgements are not replayed.", unit: "attempts"}
+        policy.net.pool_size: {label: "Connection pool capacity", description: "Upper bound on reusable network connections in the pool.", unit: "connections"}
+        policy.net.idle_seconds: {label: "Idle connection lifetime", description: "How long an idle pooled connection remains reusable.", unit: "seconds"}
+        policy.net.retries: {label: "Network retries", description: "Additional attempts for eligible network requests. Zero disables retries.", unit: "retries"}
+        policy.net.timeout_seconds: {label: "Network request timeout", description: "Default wait for a network request without a more specific timeout.", unit: "seconds"}
+        policy.net.retry_initial: {label: "Initial network retry delay", description: "Wait before retrying an eligible network request.", unit: "seconds"}
+        policy.net.retry_ceiling: {label: "Maximum network retry delay", description: "Limits the wait between network retries.", unit: "seconds"}
+    - section: Tools and Notes
+      advanced: false
+      fields:
+        policy.recall.tools: {label: "Suggested tools", description: "Number of tool matches offered by retrieval. Explicitly linked tools may also appear.", unit: "tools"}
+        policy.recall.checklists: {label: "Final Checklist slots", description: "Limits the number of Checklist Notes shown after selection.", unit: "Notes"}
+        policy.tickets.note_responses: {label: "Require Note responses on new tickets", description: "Ask for a response to each visible Note by default. Existing tickets keep their saved choice."}
+        todos.note_rerank.enabled: {label: "Rerank Checklist Notes", description: "Let the PC selector review candidates before Notes appear in a request."}
+        todos.note_rerank.think: {label: "Note selector thinking", description: "Enable reasoning for the independent PC selection request."}
+        policy.pc.todos.note_rerank.candidates: {label: "Note candidates to rerank", description: "Number of candidates available to the PC before it chooses the final Notes.", unit: "Notes"}
+        selector: {label: "Note selector profile", description: "The profile that reviews the candidate Notes when reranking is enabled."}
+    - section: Memory and summaries
+      advanced: false
+      fields:
+        todos.summary_profile: {label: "Memory summary profile", description: "Select a configured service to summarize retrieved records. Disabled skips model summaries."}
+        todos.summary_think: {label: "PC summary thinking", description: "Use the PC model’s reasoning option when the managed PC summarizes records."}
+        policy.recall.archive: {label: "Memory search results", description: "Limits ranked passages returned by an explicit Memory search. Automatic Memory retrieval has its own limit.", unit: "matches"}
+        policy.recall.prior_turns: {label: "Related user turns", description: "Limits the prior user inputs offered as related matches from conversation search.", unit: "turns"}
+        policy.recall.memory: {label: "Memory retrieval matches", description: "Limits automatically retrieved Memory matches.", unit: "matches"}
+    - section: Embedding service
+      advanced: true
+      fields:
+        todos.embedding_model: {label: "Embedding model name", description: "Vectorizes documents for retrieval. A different model can require rebuilding indexes."}
+        todos.embedding_context_length: {label: "Embedding input window", description: "Input capacity used by the embedding service for each document.", unit: "tokens"}
+        todos.embedding_timeout: {label: "Embedding request timeout", description: "How long to wait for the embedding service.", unit: "seconds"}
+        todos.embedding_keep_alive: {label: "Embedding model idle residency", description: "Negative keeps the embedding model loaded. Zero unloads it after use.", unit: "seconds"}
+        todos.embedding_gpu_layers: {label: "Embedding GPU layers", description: "Number of embedding layers to place on the GPU. Zero uses the CPU.", unit: "layers"}
+        todos.embedding_url: {label: "Embedding endpoint", description: "Indicates whether the deployment has bound a vector service."}
+        policy.recall.index_page: {label: "Retrieval index page size", description: "Number of entries processed together while indexing.", unit: "entries"}
+        policy.recall.embedding_batch: {label: "Embedding batch size", description: "Documents sent together to the embedding service.", unit: "documents"}
+        policy.recall.score_decimals: {label: "Match score precision", description: "Number of decimal places used for retrieval scores.", unit: "decimal places"}
+    - section: Recall pages and summaries
+      advanced: true
+      fields:
+        policy.recall.memory_list: {label: "Memory browsing page", description: "Target record count when browsing without a query. The newest complete round stays together even when it exceeds this target.", unit: "records"}
+        policy.recall.page_chars: {label: "Recall text page size", description: "Default amount of recalled source text on each page.", unit: "characters"}
+        policy.recall.inline_chars: {label: "Inline recall preview", description: "Length of a source excerpt included directly in a list.", unit: "characters"}
+        policy.recall.source_list: {label: "Source list length", description: "Default number of source records on each list page.", unit: "sources"}
+        policy.recall.dialogue_page: {label: "Conversation recall page", description: "Default number of matching user turns per page. Each turn includes its replies.", unit: "turns"}
+        policy.recall.digest_chars: {label: "Recall digest length", description: "Amount of text retained in a compact digest.", unit: "characters"}
+        policy.recall.summary_chars: {label: "Memory summary field length", description: "Limits each summary field separately, including the task and outcome.", unit: "characters"}
+        policy.recall.summary_material: {label: "Summary source length", description: "Source material available for generating each summary.", unit: "characters"}
+        policy.recall.summary_receipt_chars: {label: "Summary receipt length", description: "Text from a tool receipt available to the summarizer.", unit: "characters"}
+        policy.recall.summary_attempts: {label: "Summary save attempts", description: "Limits attempts to save an existing summary when concurrent writes conflict. No extra generation is requested.", unit: "attempts"}
+    - section: Model behavior
+      advanced: false
+      fields:
+        llm.deepseek_thinking: {label: "DeepSeek thinking", description: "Choose whether the DeepSeek Messages adapter requests reasoning."}
+        policy.tickets.model_probe_seconds: {label: "Model inventory timeout", description: "How long an explicit availability check waits for the local model inventory.", unit: "seconds"}
+        temperature: {label: "Generation temperature", description: "Chosen per request where supported by the provider."}
+        pricing: {label: "DeepSeek usage estimates", description: "Configured rates estimate CNY for eligible remote DeepSeek requests with ticket limits. Actual invoices come from the provider."}
+    - section: Context budgeting
+      advanced: true
+      fields:
+        policy.context.assignment_edge_chars: {label: "Long assignment excerpts", description: "Characters preserved at each end when an assignment is shortened.", unit: "characters"}
+        policy.context.output_reserve: {label: "Generation reserve", description: "Maximum number of context tokens reserved for model output.", unit: "tokens"}
+        policy.context.reserve_divisor: {label: "Generation reserve divisor", description: "Divide the model window by this value to cap the generation reserve.", unit: "divisor"}
+        policy.context.reader_divisor: {label: "Document reader divisor", description: "Divide the remaining token budget to set the default document read limit.", unit: "divisor"}
+        policy.context.archive_divisor: {label: "Archive budget divisor", description: "Divide the remaining context budget to limit recalled archive material.", unit: "divisor"}
+        policy.context.repetition_count: {label: "Repeated suffix threshold", description: "Minimum exact repetitions to report at the end of a truncated model response.", unit: "repetitions"}
+        policy.context.action_overhead: {label: "Action formatting allowance", description: "Extra characters counted when deciding whether a reference would shorten an action and its result.", unit: "characters"}
+        policy.context.inline_margin: {label: "Inline text size check", description: "Margin added to the UTF-8 byte count for a quick fit check. Larger blocks require a token estimate.", unit: "bytes"}
+        policy.context.ascii_per_token: {label: "ASCII token estimate", description: "ASCII characters counted as one token when estimating length.", unit: "characters per token"}
+        policy.context.schema_padding_percent: {label: "Tool schema padding", description: "Adds a percentage to the estimated tokens for tool definitions, tool choice and response format. Zero disables padding.", unit: "percent"}
+        policy.context.tokenizer_cache: {label: "Offline tokenizer cache", description: "Number of local tokenizer files to keep loaded for counting tokens.", unit: "entries"}
+    - section: Startup and workers
+      advanced: false
+      fields:
+        sessions.context.resume_on_boot: {label: "Automatic ticket recovery", description: "Recover eligible interrupted tickets at startup. Turning this off also prevents recovery during periodic and cluster checks."}
+        sessions.reconcile.enabled: {label: "Periodic recovery checks", description: "Schedule additional local checks for interrupted tickets. Requires automatic ticket recovery. Cluster polling is scheduled separately."}
+        sessions.reconcile.interval_s: {label: "Local recovery interval", description: "Wait between local recovery checks when periodic checks are on.", unit: "seconds"}
+        runtime.session_workers: {label: "Ticket workers", description: "Limits concurrent ticket sessions on this process.", unit: "workers"}
+        runtime.api_workers: {label: "Synchronous API workers", description: "Limits threads used to run synchronous API handlers from the event loop.", unit: "workers"}
+        runtime.future_timeout: {label: "Worker stop timeout", description: "How long a stop request waits for a running worker to finish. If it is still active, the stop remains pending.", unit: "seconds"}
+    - section: Session journal
+      advanced: true
+      fields:
+        policy.context.active_ancestors: {label: "Local Todo stack cache", description: "Keeps recent Todo frames in memory after a checkpoint, including the current frame. Older frames load from the journal on demand. Model input is unchanged.", unit: "frames"}
+    - section: Execution limits
+      advanced: false
+      fields:
+        sessions.context.tool_output_chars: {label: "Context read response size", description: "Limits the complete context.read JSON response, including metadata. A low limit can prevent even one character from being returned.", unit: "characters"}
+        exec.error_chars: {label: "Command error excerpt", description: "Length of the trailing text returned in the error field when a command fails.", unit: "characters"}
+        artifacts.max_bytes: {label: "Artifact read page size", description: "Limits the bytes of UTF-8 or Base64 text returned per artifact read page. Uploads, downloads and publication are unaffected.", unit: "bytes"}
+        policy.command.output_chars: {label: "Command output per stream", description: "Default character limit for retained output. Standard output and standard error each get this allowance.", unit: "characters"}
+        policy.command.timeout_seconds: {label: "Command timeout", description: "Default time allowed for a command when no timeout is supplied.", unit: "seconds"}
+    - section: Process isolation
+      advanced: true
+      fields:
+        policy.command.read_bytes: {label: "Command stream read size", description: "Amount read from a command output stream at a time.", unit: "bytes"}
+        policy.command.poll_seconds: {label: "Command polling interval", description: "Time between checks for process completion or cancellation.", unit: "seconds"}
+        policy.command.isolated_processes: {label: "Isolated process limit", description: "Limits processes in an isolated execution job.", unit: "processes"}
+        policy.command.job_memory_mb: {label: "Isolated Windows job memory", description: "Default combined memory limit for processes in a Windows execution job.", unit: "MiB"}
+        policy.command.probe_seconds: {label: "Isolation probe timeout", description: "How long the runtime waits for an isolation capability check.", unit: "seconds"}
+        policy.command.probe_processes: {label: "Probe process limit", description: "Limits the processes in an isolation check.", unit: "processes"}
+        policy.command.probe_wait: {label: "Probe shutdown wait", description: "How long to wait for the probe process to finish.", unit: "seconds"}
+    - section: Storage and locking
+      advanced: true
+      fields:
+        policy.storage.journal_workers: {label: "Journal writers", description: "Number of workers used for journal persistence.", unit: "workers"}
+        policy.storage.lock_seconds: {label: "File lock timeout", description: "Maximum wait to acquire a storage lock.", unit: "seconds"}
+        policy.storage.lock_poll: {label: "File lock polling interval", description: "Initial delay between attempts to acquire a storage lock.", unit: "seconds"}
+        policy.storage.archive_cache: {label: "File layout cache", description: "Number of file layouts retained for preview paging and text search.", unit: "entries"}
+        policy.storage.read_bytes: {label: "File preview read size", description: "Block size for scanning files, checking attachment versions and searching text. A longer search term can require a larger block.", unit: "bytes"}
+        policy.storage.replace_attempts: {label: "File replacement attempts", description: "Limits attempts to replace a busy file.", unit: "attempts"}
+        policy.storage.read_attempts: {label: "Text file read attempts", description: "Limits attempts to read text from a temporarily unavailable file.", unit: "attempts"}
+        policy.storage.retry_initial: {label: "Initial storage retry delay", description: "Wait before retrying a file operation.", unit: "seconds"}
+        policy.storage.retry_ceiling: {label: "Maximum storage retry delay", description: "Upper bound on time between file operation attempts.", unit: "seconds"}
+        policy.storage.retry_multiplier: {label: "Storage retry multiplier", description: "Scales the delay after a failed file operation.", unit: "multiplier"}
+        policy.storage.sqlite_seconds: {label: "Vector index lock timeout", description: "How long the vector index connection waits for a busy SQLite database.", unit: "seconds"}
+        policy.storage.mmap_bytes: {label: "Vector index memory mapping", description: "Requested size of the SQLite memory map for a vector index.", unit: "bytes"}
+    - section: Ticket display
+      advanced: false
+      fields:
+        policy.tickets.title_chars: {label: "Ticket title limit", description: "Longest title allowed when creating or editing a ticket.", unit: "characters"}
+        policy.tickets.note_chars: {label: "Ticket note limit", description: "Longest note allowed in ticket details.", unit: "characters"}
+        policy.console.title_preview_chars: {label: "Automatic ticket title length", description: "Amount of the request used as a title, within the ticket title limit.", unit: "characters"}
+        policy.console.composer_rows: {label: "Message box height", description: "Initial number of visible text rows in the composer.", unit: "rows"}
+        policy.console.file_page_items: {label: "Ticket files per page", description: "Default number of file names shown on the Files tab.", unit: "files"}
+        policy.console.file_page_chars: {label: "Text preview page size", description: "Amount of text loaded per file preview page.", unit: "characters"}
+        policy.console.timeline_page: {label: "Activity page size", description: "Number of rounds per timeline or dependency page.", unit: "rounds"}
+    - section: HTTP transfer
+      advanced: true
+      fields:
+        web.gzip_min_bytes: {label: "Compression threshold", description: "Minimum response size for HTTP compression.", unit: "bytes"}
+        policy.http.gzip_level: {label: "HTTP compression level", description: "Higher settings trade more CPU time for smaller compressed responses.", unit: "level"}
+        policy.http.queue_size: {label: "HTTP request queue", description: "Number of incoming connections the HTTP server can queue.", unit: "connections"}
+    - section: Long text and forms
+      advanced: true
+      fields:
+        policy.console.call_fold_chars: {label: "Collapse long tool calls", description: "Fold calls longer than this length in the inspector.", unit: "characters"}
+        policy.console.value_fold_chars: {label: "Collapse long values", description: "Fold values exceeding this length in the inspector.", unit: "characters"}
+        policy.console.value_fold_lines: {label: "Collapse multiline values", description: "Fold values and partial replies exceeding this many lines.", unit: "lines"}
+        policy.console.intent_fold_chars: {label: "Collapse long assignments", description: "Fold long Todo inputs or model outputs in the inspector.", unit: "characters"}
+        policy.console.reply_fold_chars: {label: "Collapse long partial replies", description: "Fold partial replies longer than this length in Conversation.", unit: "characters"}
+        policy.console.input_fold_chars: {label: "Collapse long model inputs", description: "Fold model inputs longer than this length in the inspector.", unit: "characters"}
+        policy.console.history_group: {label: "Ancestor navigation group", description: "Number of links in a collapsible group in round navigation.", unit: "rounds"}
+        policy.console.project_name_chars: {label: "Project name limit", description: "Longest project name accepted by the console form.", unit: "characters"}
+        policy.console.workspace_chars: {label: "Workspace path limit", description: "Longest workspace path accepted by the console form.", unit: "characters"}
+        policy.console.confirmation_chars: {label: "Confirmation text limit", description: "Length allowed in confirmation fields.", unit: "characters"}
+        policy.console.summary_chars: {label: "Closing summary limit", description: "Length allowed in a ticket closing summary.", unit: "characters"}
+        policy.console.note_rows: {label: "Note editor height", description: "Initial height of the ticket note editor.", unit: "rows"}
+    - section: Refresh and animation timing
+      advanced: true
+      fields:
+        policy.console.quick_refresh_ms: {label: "Fast refresh period after sending", description: "Duration of faster updates immediately after a submission.", unit: "milliseconds"}
+        policy.console.active_ms: {label: "Active ticket refresh", description: "Time between updates while work is active.", unit: "milliseconds"}
+        policy.console.idle_ms: {label: "Idle ticket refresh", description: "Time between updates when the ticket is idle.", unit: "milliseconds"}
+        policy.console.poll_ms: {label: "Refresh scheduler interval", description: "Time between checks for a due console update.", unit: "milliseconds"}
+        policy.console.flash_ms: {label: "Notification display time", description: "How long a temporary notification remains visible.", unit: "milliseconds"}
+        policy.console.model_refresh_ms: {label: "Model list refresh", description: "Time between checks for changed profiles and project lists.", unit: "milliseconds"}
+        policy.console.transition_ms: {label: "Button transition duration", description: "Length of background transitions when interaction states change.", unit: "milliseconds"}
+        policy.console.download_release_ms: {label: "Download link lifetime", description: "How long the browser retains a temporary download URL.", unit: "milliseconds"}
+        policy.console.compare_release_ms: {label: "Comparison download lifetime", description: "How long the browser retains an exported comparison URL.", unit: "milliseconds"}
+    - section: Responsive layout
+      advanced: true
+      fields:
+        policy.console.timeline_tail_px: {label: "Timeline follow distance", description: "Stay at the latest event when scrolling near the end.", unit: "pixels"}
+        policy.console.timeline_margin_px: {label: "Timeline scroll margin", description: "Distance from the bottom that pauses automatic timeline advancement.", unit: "pixels"}
+        policy.console.follow_margin_px: {label: "Conversation follow distance", description: "Follow new messages while the scroll position is near the latest reply.", unit: "pixels"}
+        policy.console.panel_px: {label: "Compact form width", description: "Stack form controls below this viewport width.", unit: "pixels"}
+        policy.console.mobile_px: {label: "Mobile sidebar width threshold", description: "Switch from a persistent sidebar to a drawer at this viewport width.", unit: "pixels"}
+        policy.console.medium_px: {label: "Overlay inspector threshold", description: "Overlay the round inspector instead of sharing horizontal space at this width.", unit: "pixels"}
+        policy.console.timeline_px: {label: "Ticket date visibility threshold", description: "Hide secondary date labels at this viewport width.", unit: "pixels"}
+        policy.console.narrow_px: {label: "Narrow list threshold", description: "Simplify project and ticket rows at this viewport width.", unit: "pixels"}
+        policy.console.compact_px: {label: "Compact controls threshold", description: "Reduce spacing in toolbars and the model selector at this width.", unit: "pixels"}
+        policy.console.reduced_px: {label: "Inspector sidebar threshold", description: "Hide the sidebar to make room for a side-by-side inspector at this width.", unit: "pixels"}
+        policy.console.dialog_px: {label: "Compact dialog threshold", description: "Stack dialog controls and simplify navigation at this width.", unit: "pixels"}
+        policy.console.phone_px: {label: "Small phone threshold", description: "Use tighter controls in the ticket header and round inspector at this width.", unit: "pixels"}
+        policy.console.short_px: {label: "Short viewport threshold", description: "Hide secondary controls when the viewport height falls below this value.", unit: "pixels"}
+        policy.console.dense_px: {label: "Compact activity threshold", description: "Reduce secondary activity information at this viewport width.", unit: "pixels"}
+    - section: Comparison defaults
+      advanced: false
+      fields:
+        policy.fork.until_return: {label: "Continue until return", description: "Start new checkpoint forks in automatic mode. Existing forks keep their mode."}
+        policy.fork.sample_decisions: {label: "Decisions per branch", description: "Number of decisions in each manual checkpoint sample.", unit: "decisions"}
+        policy.fork.comparison_pairs: {label: "Comparison pairs", description: "Number of baseline and variant pairs for a new comparison.", unit: "pairs"}
+        policy.fork.idle_minutes: {label: "Paused fork lifetime", description: "Time an idle paused branch stays available to continue.", unit: "minutes"}
+    - section: Host bindings
+      advanced: false
+      fields:
+        exec.windows_checkpoint_runtime: {label: "Windows checkpoint runtime", description: "Indicates whether the host provides the checkpoint executable."}
+        web.bundle: {label: "Console bundles", description: "Indicates whether the deployment defines bundled console assets."}
+        ownership: {label: "Ownership and protocol fields", description: "Managed automatically by the runtime to preserve ownership and protocol compatibility."}
+    - section: Storage paths
+      advanced: true
+      fields:
+        tickets.paths: {label: "Ticket paths", description: "Configured templates for ticket records.", unit: "templates"}
+        projects.paths: {label: "Project paths", description: "Configured templates for project records.", unit: "templates"}
+        artifacts.paths: {label: "Artifact paths", description: "Configured templates for stored files.", unit: "templates"}
+        logs.paths: {label: "Journal paths", description: "Configured templates for session journals.", unit: "templates"}
+        web.paths: {label: "Web asset paths", description: "Configured templates for the console assets.", unit: "templates"}
+        auth.paths: {label: "Session paths", description: "Configured templates for account sessions.", unit: "templates"}
   ranges:
     size: [1, 2147483647]
     body: [65536, 2147483647]
     workers: [1, 1024]
-    count: [1, 1000000]
+    count: [1, &count_max 1000000]
+    padding: [0, *count_max]
     timer: [1, 2147483647]
     refresh: [100, 2147483647]
     timeout: [1, 86400]
@@ -192,10 +439,11 @@ controls:
       context.action_overhead: size
       context.inline_margin: size
       context.ascii_per_token: count
-      context.schema_padding_percent: count
+      context.schema_padding_percent: padding
       context.tokenizer_cache: count
-      context.active_ancestors: count
       tickets.model_probe_seconds: timeout
+    Recovery:
+      context.active_ancestors: count
     Host and routing:
       nodes.heartbeat_seconds: timeout
       nodes.ttl_seconds: timeout

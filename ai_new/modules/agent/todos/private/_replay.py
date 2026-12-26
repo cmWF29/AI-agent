@@ -260,6 +260,8 @@ def replay(ctx, payload):
             continue
         message = {k: entry[k] for k in ("kind", "content", "files", "practice", "invocation",
                                          "interrupt", "root_round", "superseded") if k in entry}
+        if entry["kind"] == "delivery" and entry.get("attachments"):
+            message["attachments"] = entry["attachments"]
         if entry["kind"] == "delivery" and isinstance(entry.get("operations"), list):
             message["actions"] = [dict(name=r["name"], ok=r["ok"]) for r in entry["operations"]]
         if entry["kind"] == "delivery" and entry.get("operations") and isinstance(entry.get("files"), list):
@@ -270,7 +272,7 @@ def replay(ctx, payload):
     stack = [{k: frame.get(k) for k in ("state", "caller", "destination", "waiting", "events")}
              for frame in rec.get("stack", [])]
     profile = meta.get("llm_profile", (ticket.get("meta") or {}).get("llm_profile", "default"))
-    cfg = window.model_config(ctx, dict(llm_profile=profile))
+    cfg = window.profile_config(ctx, profile) or {}
     pausing = False
     if ticket.get("frozen"):
         with ctx.storage.claim("agent/logs", sid, inspecting=True) as available:

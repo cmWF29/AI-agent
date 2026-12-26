@@ -11,13 +11,14 @@ window.openSettings=async function(){
         </div>
         <div class="ss-layout">
             <div class="ss-menu">
-                <input type="search" aria-label="Search settings" placeholder="Find a setting" id="ssFind">
+                <input type="search" aria-label="Search settings" placeholder="Find a setting…" id="ssFind" autocomplete="off">
                 <select id="ssChoose" aria-label="Settings section"></select>
                 <div id="ssSections"></div>
             </div>
-            <div id="ssBody"></div>
+            <section id="ssBody" aria-label="Settings for this process" tabindex="0"></section>
         </div>
         <div class="ss-actions"><span role="status" id="ssStatus">Loading settings…</span>
+            <button id="ssLocate" hidden>Find error</button>
             <button class="quiet" id="ssUndo" disabled>Discard</button>
             <button class="primary" id="ssSave" disabled>Save changes</button>
         </div>`;
@@ -25,22 +26,28 @@ window.openSettings=async function(){
     dialog.onclose=()=>dialog.remove();
     dialog.showModal();
     const body=$("ssBody"),status=$("ssStatus"),search=$("ssFind"),selector=$("ssChoose");
-    const changes=new Map(),descriptions={
+    const changes=new Map(),errors=new Map(),descriptions={
         "Host and routing":"Managed PC routes use the local listener or the deployed relay. Restart each affected service. Network addresses, authentication and certificates stay with deployment.",
         "Recall and summaries":"New tickets can override the Note response default. Existing tickets keep their choice. Rebuilt forks have a separate option. The PC selector offers Notes without executing a Checklist. Changing embeddings may require new indexes.",
         "Inference":"Model settings apply to new requests after restart. Replay keeps recorded parameters. DeepSeek thinking applies only to its Messages adapter.",
-        "Recovery":"Startup recovery checks interrupted tickets. Periodic checks use the reconciliation interval in seconds.",
+        "Recovery":"Automatic recovery checks eligible tickets at startup. Periodic checks also require automatic recovery to be on.",
         "Execution and files":"Output limits affect future receipts and file reads. Changing a limit does not rewrite history.",
         "Display and transfer":"These settings control display length, refresh timing and compression of HTTP responses. Folding a long reply leaves the original content intact.",
         "Deployment":"Path templates, credentials and executable bindings are managed on the host. Counts show configured path templates.",
         "Fork defaults":"These defaults initialize the comparison and checkpoint controls. Existing experiments retain their choices."
     };
     let data,section,busy=false;
-    const display=v=>v===true?"On":v===false?"Off":v===""?"Disabled":v??"Unset";
+    const display=(v,f)=>v===true?"On":v===false?"Off":v===""&&f?.options?.includes("")?"Disabled":v===""?"Unset":v??"Unset";
     const profileName=group=>group.startsWith("Profile · ")?group.slice("Profile · ".length):null;
     function update(message,error=false){
-        status.textContent=message||(changes.size?plural(changes.size,"unsaved change"):
-            data?.pending?"Changes saved. Restart Hive to apply.":"Changes take effect after restarting Hive.");
+        $("ssLocate").hidden=busy||!errors.size;
+        if(!message&&errors.size){
+            const {field,reason}=errors.values().next().value;
+            message=field.group+" · "+field.label+". "+reason;
+            error=true;
+        }
+        status.textContent=message||(changes.size?plural(changes.size,"unsaved change")+" · Saved settings apply to nodes sharing this data root on restart.":
+            data?.pending?"Changes saved. Restart Hive on each affected node.":"Shared settings apply on restart. Restart node affects only this process.");
         status.classList.toggle("bad",error);
         $("ssSave").disabled=$("ssUndo").disabled=busy||!changes.size;
         $("ssReload").disabled=busy;
@@ -54,8 +61,9 @@ window.openSettings=async function(){
     $("ssClose").onclick=()=>{if(!dirty())dialog.close();};
     dialog.oncancel=e=>{if(busy||dirty())e.preventDefault();};
     function editor(f){
-        const patch=changes.get(f.key),value=patch?patch.value:f.next;
-        const attr='data-key="'+esc(f.key)+'" aria-label="'+esc(f.label)+'"';
+        const patch=changes.get(f.key),value=patch?patch.raw??patch.value:f.next;
+        const attr='data-key="'+esc(f.key)+'" aria-label="'+esc(f.label+' · '+f.group)+'" aria-describedby="ss-help-'+esc(f.key)+' ss-error-'+esc(f.key)+'"'+
+            (errors.has(f.key)?' aria-invalid="true"':'');
         if(patch?.reset)return '<span>Restore source</span><button data-restore="'+esc(f.key)+'">Undo</button>';
         const reset=f.override?'<button data-reset="'+esc(f.key)+'" title="Remove the saved override">Reset</button>':"";
         if(f.kind==="read")return '<span>'+esc(display(f.next))+' · Read only</span>'+reset;
@@ -63,33 +71,68 @@ window.openSettings=async function(){
             const options=f.kind==="bool"?[true,false]:[...f.options];
             if(!options.includes(value))options.unshift(value);
             return '<select '+attr+'>'+options.map(v=>'<option value="'+esc(v)+'" '+(v===value?"selected ":"")+
-                (v==null?"disabled":"")+'>'+esc(display(v))+'</option>').join("")+'</select>'+reset;
+                (v==null?"disabled":"")+'>'+esc(display(v,f))+'</option>').join("")+'</select>'+reset;
         }
         const numeric=["int","number"].includes(f.kind);
-        return '<input '+attr+' required value="'+esc(value)+'" '+(numeric?
-            'type="number" min="'+f.min+'" max="'+f.max+'" step="'+(f.kind==="int"?"1":"any")+'"':"")+'>'+reset;
+        return '<input '+attr+' required value="'+esc(value)+'" autocomplete="off" spellcheck="false" '+(numeric?
+            'inputmode="'+(f.kind==="int"?"numeric":"decimal")+'"':"")+'>'+reset;
     }
-    const sourceLabel=s=>s?.endsWith(".yaml")?"Deployment default":s;
+    function upperLimit(field,other){
+        const rule=field.upper_bound,edit=changes.get(other.key);
+        if(edit?.reset)return null;
+        const value=edit?.value??other.next;
+        if(!Number.isFinite(value))return null;
+        return rule.factor==null?value:Math.max(rule.floor,value*rule.factor);
+    }
     function fieldHint(f){
-        const key=f.key.split(".").at(-1),scope=f.key.split(".").slice(0,-1).pop();
-        const units=key.endsWith("_ms")?"milliseconds":key.endsWith("_chars")?"characters":key.endsWith("_bytes")?"bytes":key.endsWith("_seconds")?"seconds":"";
-        const range=f.min!=null?numberLabel(f.min)+"–"+numberLabel(f.max):"";
-        return [scope?.replaceAll("_"," "),range,units].filter(Boolean).join(" · ");
+        let range="";
+        if(f.kind==="int"||f.kind==="number"){
+            const rule=f.upper_bound;
+            const max=rule?upperLimit(f,data.fields.find(other=>other.key===rule.against)):null;
+            const high=max==null?f.max:Math.min(f.max,max-Number(rule.strict));
+            range=(f.kind==="int"?"Whole numbers ":"")+numberLabel(f.min)+"–"+numberLabel(high);
+        }
+        return [range,f.unit].filter(Boolean).join(" ");
     }
     function row(f){
-        const changed=f.current!==f.next;
-        return '<div class="ss-row'+(changed?' ss-pending':'')+'"><div><strong>'+esc(f.label)+'</strong><small>'+
-            esc(fieldHint(f))+'</small></div><div><b>'+esc(display(f.current))+'</b><small title="'+esc(f.key)+'">'+esc(sourceLabel(f.origin))+
-            '</small></div><div><div class="ss-control">'+editor(f)+'</div><small>'+esc(sourceLabel(f.source))+'</small></div></div>';
+        const changed=f.current!==f.next||f.origin!==f.source;
+        const patch=changes.get(f.key);
+        const context=search.value.trim()?'<small class="ss-context">'+esc(f.group+' / '+f.section)+'</small>':"";
+        return '<div class="ss-row'+(changed?' ss-pending':'')+(patch?' ss-edited':'')+'"><div>'+context+
+            '<strong>'+esc(f.label)+'</strong><div id="ss-help-'+esc(f.key)+'"><small>'+esc(f.description)+'</small><small class="ss-range">'+
+            esc(fieldHint(f))+'</small></div></div><div><b>'+esc(display(f.current,f))+'</b><small>'+esc(f.origin)+
+            '</small></div><div><div class="ss-control">'+editor(f)+'</div><small>'+esc(f.source)+'</small>'+
+            '<small class="ss-state">'+(patch?.reset?'Reset on save':patch?'Edited':changed?'Pending restart':'')+'</small>'+
+            '<small class="ss-error" id="ss-error-'+esc(f.key)+'">'+esc(errors.get(f.key)?.reason)+'</small></div></div>';
+    }
+    const expanded=new Set();
+    function displayFields(rows,query){
+        if(!rows.length)return "<p>No matching settings.</p>";
+        const headings='<div class="ss-row ss-headings"><span>Setting</span><span>Running now</span><span>Next startup</span></div>';
+        if(query)return headings+rows.map(row).join("");
+        const bySection=new Map();
+        for(const f of rows){
+            if(!bySection.has(f.section))bySection.set(f.section,[]);
+            bySection.get(f.section).push(f);
+        }
+        const sections=[...bySection.entries()].sort((a,b)=>Number(a[1][0].advanced)-Number(b[1][0].advanced));
+        return headings+sections.map(([name,fields])=>{
+            const content=fields.map(row).join("");
+            if(!fields[0].advanced)return '<h3>'+esc(name)+'</h3>'+content;
+            const key=section+"/"+name;
+            return '<details class="ss-advanced" data-topic="'+esc(key)+'"'+(expanded.has(key)?' open':'')+'><summary>'+
+                esc(name)+'<small>Advanced · '+fields.length+'</small></summary>'+content+'</details>';
+        }).join("");
     }
     function render(){
         const query=search.value.trim().toLowerCase();
         const groups=[...new Set(data.fields.map(f=>f.group))];
         if(!groups.includes(section))section=groups.find(g=>profileName(g)==="pc")||groups[0];
         const name=profileName(section);
-        const rows=data.fields.filter(f=>query?[f.group,f.label,f.key].join(" ").toLowerCase().includes(query):f.group===section);
+        const rows=data.fields.filter(f=>query?[f.group,f.section,f.label,f.key,f.description,f.unit].join(" ").toLowerCase().includes(query):f.group===section);
         $("ssSections").innerHTML=groups.map(g=>'<button aria-pressed="'+(!query&&g===section)+'" data-section="'+esc(g)+'">'+esc(g)+'</button>').join("");
-        selector.innerHTML=groups.map(g=>'<option '+(g===section?"selected":"")+'>'+esc(g)+'</option>').join("");
+        selector.innerHTML=(query?'<option disabled selected>Search results</option>':"")+
+            groups.map(g=>'<option '+(!query&&g===section?"selected":"")+'>'+esc(g)+'</option>').join("");
         const help=descriptions[section]||"Choose New profile to use a different model at an existing service. Save changes and restart this node.";
         const manage=!query&&name?`
             <details class="ss-new"><summary>Connect a company gateway</summary>
@@ -102,8 +145,11 @@ window.openSettings=async function(){
                 <button class="quiet" id="ssCreate">Save profile</button></div>`:
                 "<p>Configure a provider on the host or select a managed PC route first.</p>"}</details>
             ${data.custom.includes(name)?'<button id="ssRemove" class="bad">Remove profile</button>':""}`:"";
-        body.innerHTML='<h2>'+esc(query?"Search results":section)+'</h2>'+(query?"":'<p>'+esc(help)+'</p>')+manage+
-            (rows.length?'<div class="ss-row ss-headings"><span>Setting</span><span>Running now</span><span>Next startup</span></div>'+rows.map(row).join(""):"<p>No matching settings.</p>");
+        body.innerHTML='<h2 tabindex="-1">'+esc(query?"Search results ("+rows.length+")":section)+'</h2>'+(query?"":'<p>'+esc(help)+'</p>')+manage+
+            displayFields(rows,query);
+        for(const d of body.querySelectorAll(".ss-advanced"))d.ontoggle=()=>{
+            if(d.isConnected)expanded[d.open?"add":"delete"](d.dataset.topic);
+        };
         if($("ssCreate"))$("ssCreate").onclick=()=>{
             if(changes.size)return update("Save or discard pending edits first.",true);
             if(!$("ssName").reportValidity())return;
@@ -117,17 +163,30 @@ window.openSettings=async function(){
     function choose(group){
         search.value=""; section=group;
         render();body.scrollTop=0;
+        body.querySelector("h2").focus({preventScroll:true});
     }
     $("ssSections").onclick=e=>{if(e.target.dataset.section)choose(e.target.dataset.section);};
     selector.onchange=()=>choose(selector.value);
     search.oninput=()=>{if(data){render();body.scrollTop=0;}};
+    const decimal=/^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i;
     body.oninput=e=>{
         const control=e.target,key=control.dataset.key;
         if(!key)return;
         const f=data.fields.find(v=>v.key===key);
-        const value=f.kind==="bool"?control.value==="true":control.type==="number"?control.valueAsNumber:control.value;
+        const numeric=f.kind==="int"||f.kind==="number",raw=control.value;
+        const value=f.kind==="bool"?raw==="true":numeric?(decimal.test(raw)?Number(raw):NaN):raw;
         if(value===f.next)changes.delete(key);
-        else changes.set(key,{key,value});
+        else changes.set(key,numeric?{key,value,raw}:{key,value});
+        for(const field of data.fields){
+            if(field.upper_bound?.against===key){
+                const hint=$("ss-help-"+field.key)?.querySelector(".ss-range");
+                if(hint)hint.textContent=fieldHint(field);
+            }
+        }
+        validate();
+        const line=control.closest(".ss-row");
+        line.classList.toggle("ss-edited",changes.has(key));
+        line.querySelector(".ss-state").textContent=changes.has(key)?"Edited":line.classList.contains("ss-pending")?"Pending restart":"";
         update();
     };
     body.onclick=e=>{
@@ -135,14 +194,14 @@ window.openSettings=async function(){
         if(reset)changes.set(reset,{key:reset,reset:true});
         else if(restore)changes.delete(restore);
         else return;
-        render();update();
+        validate();render();update();
     };
     async function request(input){
         if(busy)return;
         busy=true;update(input?"Saving…":"Loading settings…");
         try{
             data=await api("settings-control",input?{revision:data.revision,...input}:{});
-            changes.clear();
+            changes.clear();errors.clear();
             if(data.restarting){
                 update("Restart requested. Reload this page when this node reconnects. Other nodes are unchanged.");
                 $("ssClose").disabled=false;
@@ -159,12 +218,59 @@ window.openSettings=async function(){
         if(!busy&&!changes.size&&confirm("Restart the node serving this page? You will disconnect briefly. Other nodes will keep their current settings."))request({restart:true});
     };
     $("ssReload").onclick=()=>{if(!dirty())request();};
-    $("ssUndo").onclick=()=>{changes.clear();render();update();};
-    $("ssSave").onclick=()=>{
-        for(const control of body.querySelectorAll("[data-key]")){
-            if(changes.has(control.dataset.key)&&!control.reportValidity())return;
+    $("ssUndo").onclick=()=>{changes.clear();errors.clear();render();update();};
+    $("ssLocate").onclick=()=>{
+        const {field:f}=errors.values().next().value;
+        expanded.add(f.group+"/"+f.section);
+        choose(f.group);
+        const el=body.querySelector('[data-key="'+CSS.escape(f.key)+'"]');
+        if(el){
+            el.focus({preventScroll:true});
+            el.scrollIntoView({block:"center"});
         }
-        request({changes:[...changes.values()]});
+        update();
+    };
+    function validate(){
+        const affected=new Set(errors.keys());
+        errors.clear();
+        function report(field,reason){
+            affected.add(field.key);
+            if(!errors.has(field.key))errors.set(field.key,{field,reason});
+        }
+        const fields=new Map(data.fields.map(f=>[f.key,f]));
+        for(const [key,edit] of changes){
+            if(edit.reset)continue;
+            const f=fields.get(key),value=edit.value;
+            if(edit.raw!==undefined&&(!Number.isFinite(value)||
+                    f.kind==="int"&&!Number.isSafeInteger(value)||value<f.min||value>f.max))
+                report(f,"Enter a value in this range. "+fieldHint(f)+".");
+            if(f.kind==="name"&&(!value.trim()||value!==value.trim()))
+                report(f,"Enter a name without leading or trailing spaces.");
+            if(f.kind==="model"&&(!/^[A-Za-z0-9_][-A-Za-z0-9_./:]*$/.test(value)||value.includes("..")||/[:-]cloud$/i.test(value)))
+                report(f,"Enter a model identifier available from this service.");
+        }
+        for(const field of fields.values()){
+            const rule=field.upper_bound;
+            if(!rule)continue;
+            const other=fields.get(rule.against),a=changes.get(field.key),b=changes.get(other.key);
+            if(!a&&!b||a?.reset||b?.reset)continue;
+            const left=a?.value??field.next,max=upperLimit(field,other);
+            if(max!=null&&(rule.strict?left>=max:left>max))
+                report(a?field:other,field.label+" must be "+(rule.strict?"below ":"at most ")+max+" "+field.unit+".");
+        }
+        for(const key of affected){
+            const note=$("ss-error-"+key);
+            if(!note)continue;
+            note.textContent=errors.get(key)?.reason||"";
+            const control=note.parentElement.querySelector("[data-key]");
+            if(errors.has(key))control?.setAttribute("aria-invalid","true");
+            else control?.removeAttribute("aria-invalid");
+        }
+    }
+    $("ssSave").onclick=()=>{
+        validate();
+        if(errors.size)return $("ssLocate").onclick();
+        request({changes:[...changes.values()].map(({raw,...patch})=>patch)});
     };
     await request();
 };

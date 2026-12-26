@@ -1,4 +1,5 @@
 id: projects-delete
+exclusive: {module: agent/projects, field: id}
 title: Permanently delete a confirmed project
 tags:
 - project
@@ -16,6 +17,9 @@ what:
   claim: Permanently delete a confirmed project
   promise: Match the project ID and exact ticket owners before removing private records,
     including journal-owned summaries and Memory indexes. Preserve the external workspace.
+    Hold the same storage claim as ticket creation through confirmation and the last
+    removal. Reject a busy project before mutation. Recheck every held remote claim
+    at the storage node before applying a mutation.
 how:
   do:
   - call: projects.remove
@@ -60,7 +64,7 @@ effects:
     agent/todos:
     - remove
     agent/artifacts:
-    - write
+    - update
     - remove_dir
     agent/logs:
     - remove_dir

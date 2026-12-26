@@ -20,6 +20,9 @@ what:
     entry event, the current frame's recipient, and the difference between a Checklist
     step and a caller. Distinguish new input, interruption, child and tool returns,
     rejection, correction and recovery using recorded events only.
+    Label the first decision with the assignment source, even when a child receives
+    sibling replies. Quote that same standing assignment on returns and corrections.
+    System state describes what opened this Todo. Keep display labels in the input.
     Render Memory as attributed quotations, including multiline text and rejected
     submissions. Close that section before the current assignment. Keep original offsets,
     candidate order and literal source content in Archive. Never treat a retrieved

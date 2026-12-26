@@ -1,5 +1,15 @@
 module: store
 routes:
+  store.checkpoint_available:
+    in:
+      module: str
+      ref: JournalRef
+      owner: str
+      ticket: str
+      project: str
+      delivery: int?
+    out:
+      available: bool
   store.ticket_output:
     in:
       project: str
@@ -52,6 +62,7 @@ routes:
       value: value
   store.read_page:
     in:
+      revision: str?
       keyword: str?
       module: str
       path: str
@@ -69,6 +80,7 @@ routes:
       next_match_offset: int?
   store.read_bytes:
     in:
+      revision: str?
       module: str
       path: str
     out:
@@ -88,8 +100,10 @@ routes:
     in:
       module: str
       path: str
+      expected: map?
     out:
       removed: bool
+      conflict: bool?
   store.remove_dir:
     in:
       module: str
@@ -149,15 +163,21 @@ routes:
   store.update:
     in:
       create: bool?
+      return_value: bool?
+      retain: bool?
       args: map
       fn: str
       module: str
       path: str
+      module_path: str?
+      text: str?
+      hex: str?
     out:
       ok: bool
       path: str
-      value: map
+      value: map?
       written: bool
+      revision: str?
   store.write:
     in:
       merge_lists: str[]?

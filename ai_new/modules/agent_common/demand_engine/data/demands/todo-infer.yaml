@@ -18,6 +18,8 @@ what:
   promise: >-
     A Todo return is a new decision with the current assignment and its latest receipts.
     For DeepSeek Messages, present detached receipts through the mapped input path.
+    Keep each invocation's argument preview, long argument reader and result guidance
+    when no native call accompanies the receipt.
     Do not fabricate a native assistant tool-use turn or replay private thinking
     from a different request. Use the same representation for sizing and submission.
     Keep the raw response. Before accepting decoded JSON or native arguments, check that
@@ -35,7 +37,8 @@ what:
     residency and GPU placement. No model name in the adapter may select an execution policy.
     Record the thinking setting from the submitted request and available load, prefill and generation timings from the
     final Ollama event. Never infer the effort of a historical request from current configuration.
-    Preserve provider prompt and completion counts. Keep an explicit zero cached count distinct from
+    Preserve the provider's total, prompt and completion counts independently. Derive a
+    missing total only from two measured components. Keep an explicit zero cached count distinct from
     missing or inconsistent measurements. Derive one side of the hit/miss split only when the provider
     supplied the prompt total and the other side. Do not estimate cache hits from request similarity.
     A native Ollama tool parser rejection returns the provider diagnostic to this frame with zero

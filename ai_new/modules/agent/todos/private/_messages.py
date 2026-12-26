@@ -68,6 +68,14 @@ def visible_fragments(focus):
     return rows
 
 
+def input_origin(focus):
+    """The frame can continue without receipts or start with sibling outputs."""
+    origin = focus.get("origin")
+    if origin and focus.get("input_kind") in ("resume", "retry"):
+        return contract.text("user", "standing", origin=origin)
+    return origin
+
+
 def compose(focus, system):
     if focus.get("response_format") and focus.get("actions") and not focus.get("schema_replay"):
         raise ValueError(contract.text("input_errors", "replay"))
@@ -89,10 +97,7 @@ def compose(focus, system):
 
     for index, (part, value) in enumerate(visible_fragments(focus)):
         if index == 0:
-            if focus.get("origin"):
-                origin = focus["origin"]
-                if focus.get("with_results") and not focus.get("fresh_assignment"):
-                    origin = contract.text("user", "standing", origin=origin)
+            if origin := input_origin(focus):
                 value, prefix, suffix = contract.input_block(origin, value)
                 part = dict(part, prefix=prefix, suffix=suffix)
             add("user", value, part)

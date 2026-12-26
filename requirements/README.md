@@ -47,6 +47,15 @@ Required before completion**. The root receives that form until a successful rec
 returns. A successful run records collection of all steps, including any failed tools.
 Leave this option empty when assessing independent choice.
 
+## Review a release
+
+First installation, startup sync and test staging use the same
+[release list](../ai_new/modules/agent_common/boot/data/profiles.yaml).
+Add or retire module data there and run `python -B test_start.py --only release-sync`
+from a Git checkout to check tracked paths and verify seed digests. An unpacked
+release works without Git. Only verified command, MCP and shared vector seeds
+can populate missing files. Existing site data stays local.
+
 ## Change a numeric setting
 
 Edit [platform settings](../ai_new/modules/agent_common/demand_engine/data/demands/platform-contract.yaml)
@@ -112,3 +121,28 @@ One ticket owns one journal. Its stored `pm` field is the journal ID. A child re
 1. Start with the entry point and edit the owning YAML. Use `when`, `append` and `call`. A failed call or effect stops the sequence. Completed writes remain visible.
 2. Follow each call to the owning module's `data/api.yaml`. Keep direct business calls in [internal calls](../ai_new/modules/agent_common/api/data/internal-calls.yaml) and aggregate dependencies in [capability routes](../ai_new/modules/agent_common/api/data/capability-routes.yaml). Only the console allowlist is exposed through HTTP.
 3. Bind behavior to [checks](../ai_new/modules/agent_test/data/checks.yaml). [Architecture checks](../ai_new/modules/agent_test/private/test_minimal_contract.py) trace reachable declarations. [Ticket checks](../ai_new/modules/agent_test/private/test_ticket_path.py) exercise real storage, dispatch boundaries, returns and replay with synthetic inference.
+
+## Check a regression offline
+
+Use `python -B test_start.py --inspect-demand ID` to read the manifest. It separates
+case mappings from broader suite tags. Neither proves that the behavior was tested.
+Run `python -B test_start.py --only ID --case NAME` with one check ID and repeat
+`--case` for more tests. Use a unique method name or `Class.method`. Omit `--case`
+to rerun the whole check. For checks marked `browser: true`, the inspection
+command includes `--browser` in its rerun instructions. Without that flag
+the browser test remains unrun. The summary reports unittest counts and the
+separate smoke and browser results. A failure in any requested step fails the run.
+
+In [checks.yaml](../ai_new/modules/agent_test/data/checks.yaml), add an optional
+`cases` list under the owning check. Each entry needs `test` in the same name
+format. A listed case must run and pass. Use `demands` to select IDs from the
+check's list. Override the check's guidance with `asserts` for the observable
+expectation, `on_failure` for where to trace a discrepancy and `forbidden_fix`
+for changes that would hide it. Verify the assertion fails when the behavior
+breaks. Leave decisions to the model and verify UI behavior separately.
+
+Run `python -B test_start.py --only test-discovery` to check that every demand
+YAML ID appears in at least one enabled check's `cases` with an explicit
+`demands` link and a nonempty `asserts` statement. A suite tag alone leaves
+the link missing. This check verifies declarations only. Run the linked case
+and inspect its evidence to assess the behavior.

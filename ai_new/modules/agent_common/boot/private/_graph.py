@@ -13,6 +13,13 @@ BASELINE = frozenset({"root", "loaded"})
 _SKIP = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef)
 
 
+def packages_in(base):
+    """Discover public module packages for bootstrap and full assembly."""
+    return {entry.name: "ai_new.modules.%s.%s" % (base.name, entry.name)
+            for entry in sorted(base.iterdir())
+            if entry.is_dir() and not entry.name.startswith("_") and (entry / "__init__.py").is_file()}
+
+
 def plan(module_dirs, data_dir=None):
     """扫描并返回装配计划。
 
@@ -39,10 +46,10 @@ def plan(module_dirs, data_dir=None):
     funcs_by_module = {}
     packages = {}
     for base in bases:
-        for entry in sorted(base.iterdir()):
-            if entry.is_dir() and not entry.name.startswith("_") and (entry / "__init__.py").is_file():
-                funcs_by_module[entry.name] = (_load_module(entry), entry)
-                packages[entry.name] = "ai_new.modules.%s.%s" % (base.name, entry.name)
+        for name, package in packages_in(base).items():
+            entry = base / name
+            funcs_by_module[name] = (_load_module(entry), entry)
+            packages[name] = package
     if not funcs_by_module:
         raise RuntimeError("模块组里没有发现任何模块: %s" % ", ".join(str(b) for b in bases))
 
