@@ -1,0 +1,272 @@
+id: settings-control
+title: Review and stage system settings
+tags: [platform, read, write]
+enabled: true
+callable: true
+inherit: [platform-contract]
+input:
+  revision: str?
+  changes: SettingChange[]?
+  create: ProfileSource?
+  remove: str?
+what:
+  claim: Compare this process with its next startup configuration and save explicit changes.
+  promise: >-
+    Require the console access policy. Accept only typed settings in the catalog below.
+    Never accept a destination, file name, credential, command, template or executable.
+    A new profile inherits a deployed provider and credential binding by reference.
+    On the managed relay, every profile copied from PC must use the PC chat model.
+    Keep its model name read-only and reject conflicting changes even in a route
+    switch. Show any preexisting local choice as inactive until local mode returns
+    or the owner resets it. Continue to allow independent timeouts and batch sizes.
+    Restrict profile removal to names created by this console. Keep deployment-owned
+    keys and the environment authoritative. Stage one validated revision atomically
+    in the active configuration directory. Use it only after a fresh startup.
+    Report ordinary Note responses separately from the optional rebuilt fork contract.
+    Provider temperature is request-specific and price declarations do not bill tickets.
+  errors: [Reject stale revisions, unavailable references, incompatible routes and invalid values before writing.]
+how:
+  do:
+  - call: config.settings
+    with:
+      revision: {get: input.revision}
+      changes: {get: input.changes}
+      create: {get: input.create}
+      remove: {get: input.remove}
+    as: out
+  expect:
+    given: {input: {}}
+    calls: [config.settings]
+    payload: {}
+controls:
+  labels:
+    tickets.note_responses: Require Note responses on new tickets
+    schema_first: Schema first
+    provider: Provider
+    schema_retry: Retry with JSON Schema
+    note_rerank.enabled: Rerank Notes
+    note_rerank.think: Selector thinking
+    note_rerank.candidates: Note candidates
+    checklists: Final Checklist slots
+    enabled: Reconcile interrupted tickets
+    interval_s: Reconciliation interval in seconds
+    model: Model name
+    think: Model thinking
+  providers:
+    deepseek: DeepSeek Messages
+    chat: Chat Completions
+    env: Environment binding
+    relay: Follows PC relay
+    inactive: Follows PC relay (local override inactive)
+  status:
+    server.host: Listener
+    server.port: Configured port
+    server.tls.enabled: TLS enabled
+    server.auth.enabled: Sign-in required
+    server.auth.login_guard.enabled: Login guard enabled
+    server.auth.login_guard.max_failures: Maximum failed logins
+    server.auth.login_guard.window_seconds: Login window in seconds
+    server.auth.login_guard.lock_seconds: Login lock duration in seconds
+    server.auth.ttl: Session TTL
+    nodes.id: Node ID
+    nodes.endpoint: Node endpoint
+    todos.embedding_url: Embedding endpoint
+    server.token: Node access token
+    exec.windows_checkpoint_runtime: Windows checkpoint runtime
+    web.bundle: Web bundle
+  paths:
+    tickets: Ticket path templates
+    projects: Project path templates
+    artifacts: Artifact path templates
+    logs: Log path templates
+    web: Web path templates
+    auth: Session path templates
+  explanation:
+    selector: Note selector
+    temperature: Request only
+    pricing: No billing consumer
+    ownership: Ownership and protocol fields
+  ranges:
+    size: [1, 2147483647]
+    body: [65536, 2147483647]
+    workers: [1, 1024]
+    count: [1, 1000000]
+    timer: [1, 2147483647]
+    refresh: [100, 2147483647]
+    timeout: [1, 86400]
+    residency: [-1, 2147483647]
+    layers: [0, 65535]
+    compression: [1, 9]
+    window: [512, 2147483647]
+    retries: [0, 1000]
+    fraction: [0.001, 86400]
+    precision: [1, 15]
+    split: [2, 1000000]
+  choices:
+    route: [local, relay]
+    deepseek: [enabled, disabled]
+  profile:
+    model: model
+    context_length: window
+    timeout: timeout
+    schema_retry: bool
+  local:
+    num_batch: count
+    keep_alive: residency
+    think: bool
+  config:
+    Host and routing:
+      pc_route: route
+      pc_single_server: bool
+      server.max_body_bytes: body
+      nodes.name: name
+    Recall and summaries:
+      todos.embedding_model: model
+      todos.embedding_context_length: window
+      todos.embedding_timeout: timeout
+      todos.embedding_keep_alive: residency
+      todos.embedding_gpu_layers: layers
+      todos.summary_profile: summary
+      todos.note_rerank.enabled: bool
+      todos.note_rerank.think: bool
+    Recovery:
+      runtime.session_workers: workers
+      runtime.api_workers: workers
+      runtime.future_timeout: timeout
+      sessions.context.resume_on_boot: bool
+      sessions.reconcile.enabled: bool
+      sessions.reconcile.interval_s: timeout
+    Execution and files:
+      sessions.context.tool_output_chars: size
+      exec.error_chars: size
+      artifacts.max_bytes: size
+    Web console:
+      web.gzip_min_bytes: size
+    Inference:
+      llm.deepseek_thinking: deepseek
+  policy:
+    Recall and summaries:
+      recall.tools: count
+      tickets.note_responses: bool
+      recall.checklists: count
+      recall.archive: count
+      recall.prior_turns: count
+      recall.memory: count
+      recall.memory_list: count
+      recall.page_chars: size
+      recall.inline_chars: size
+      recall.source_list: count
+      recall.dialogue_page: count
+      recall.digest_chars: size
+      recall.summary_chars: size
+      recall.summary_material: size
+      recall.summary_receipt_chars: size
+      recall.summary_attempts: count
+      recall.index_page: count
+      recall.embedding_batch: count
+      recall.score_decimals: precision
+      pc.todos.note_rerank.candidates: count
+    Inference:
+      context.assignment_edge_chars: size
+      context.output_reserve: size
+      context.reserve_divisor: split
+      context.reader_divisor: count
+      context.archive_divisor: count
+      context.repetition_count: split
+      context.action_overhead: size
+      context.inline_margin: size
+      context.ascii_per_token: count
+      context.schema_padding_percent: count
+      context.tokenizer_cache: count
+      context.active_ancestors: count
+      tickets.model_probe_seconds: timeout
+    Host and routing:
+      nodes.heartbeat_seconds: timeout
+      nodes.ttl_seconds: timeout
+      nodes.lease_ttl_seconds: timeout
+      nodes.poll_seconds: timeout
+      nodes.cas_retries: count
+      nodes.event_limit: count
+      nodes.remote_timeout_seconds: timeout
+      nodes.remote_attempts: count
+      nodes.renew_min_seconds: timeout
+      nodes.renew_max_seconds: timeout
+      nodes.renew_divisor: count
+      net.pool_size: count
+      net.idle_seconds: timeout
+      net.retries: retries
+      net.timeout_seconds: timeout
+      net.retry_initial: fraction
+      net.retry_ceiling: fraction
+    Execution and files:
+      command.output_chars: size
+      command.read_bytes: size
+      command.timeout_seconds: timeout
+      command.poll_seconds: fraction
+      command.isolated_processes: workers
+      command.job_memory_mb: size
+      command.probe_seconds: timeout
+      command.probe_processes: workers
+      command.probe_wait: timeout
+      storage.journal_workers: workers
+      storage.lock_seconds: fraction
+      storage.lock_poll: fraction
+      storage.archive_cache: count
+      storage.read_bytes: size
+      storage.replace_attempts: count
+      storage.read_attempts: count
+      storage.retry_initial: fraction
+      storage.retry_ceiling: fraction
+      storage.retry_multiplier: count
+      storage.sqlite_seconds: timeout
+      storage.mmap_bytes: size
+    Web console:
+      http.gzip_level: compression
+      http.queue_size: count
+      tickets.title_chars: size
+      tickets.note_chars: size
+      console.call_fold_chars: size
+      console.value_fold_chars: size
+      console.value_fold_lines: count
+      console.intent_fold_chars: size
+      console.reply_fold_chars: size
+      console.input_fold_chars: size
+      console.history_group: count
+      console.title_preview_chars: size
+      console.quick_refresh_ms: refresh
+      console.file_page_chars: size
+      console.file_page_items: count
+      console.active_ms: refresh
+      console.idle_ms: refresh
+      console.poll_ms: refresh
+      console.flash_ms: timer
+      console.project_name_chars: size
+      console.workspace_chars: size
+      console.confirmation_chars: size
+      console.summary_chars: size
+      console.note_rows: count
+      console.composer_rows: count
+      console.model_refresh_ms: refresh
+      console.timeline_page: count
+      console.timeline_tail_px: size
+      console.timeline_margin_px: size
+      console.panel_px: size
+      console.follow_margin_px: size
+      console.mobile_px: size
+      console.medium_px: size
+      console.timeline_px: size
+      console.narrow_px: size
+      console.compact_px: size
+      console.reduced_px: size
+      console.dialog_px: size
+      console.phone_px: size
+      console.short_px: size
+      console.dense_px: size
+      console.transition_ms: timer
+      console.download_release_ms: timer
+      console.compare_release_ms: timer
+    Fork defaults:
+      fork.until_return: bool
+      fork.sample_decisions: count
+      fork.comparison_pairs: count
+      fork.idle_minutes: count

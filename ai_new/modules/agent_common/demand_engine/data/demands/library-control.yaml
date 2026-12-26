@@ -1,0 +1,46 @@
+id: library-control
+title: Inspect and maintain the active library
+tags: [platform, read, write]
+enabled: true
+callable: true
+inherit: [platform-contract]
+input:
+  section: str
+  project: str?
+  ticket: str?
+  change: LibraryChange?
+what:
+  claim: Offer explicit owner edits to the same catalogs used by ticket execution.
+  promise: >-
+    Read the current data root. Inspect without inference. Bind each edit to a confirmed
+    revision, reject stale submissions and preserve unrelated fields. Install one reviewed
+    Checklist at a time from structured data. Keep provenance outside the model input.
+    Preserve project exclusions, hide fixed command arguments and never execute a command.
+    Only allow command registration, replacement and removal with server authentication
+    enabled and both exec and project_tool available. Use the same revision and name
+    checks as project_tool. An imported method cannot define or change a command.
+    Validate system template bindings before updating prompts. Show Memory only for the
+    selected project's bound ticket. Retain the journal as evidence. Index updates use
+    the configured local embedding service on explicit request and do not train weights.
+how:
+  do:
+  - call: store.read
+    with: {module: agent/todos, path: prompts.yaml, required: true}
+    as: prompts
+  - call: store.read
+    with: {module: agent/todos, path: execution.yaml, required: true}
+    as: execution
+  - call: todos.library
+    with:
+      section: {get: input.section}
+      project: {get: input.project}
+      ticket: {get: input.ticket}
+      change: {get: input.change}
+      prompts: {get: prompts.value}
+      execution: {get: execution.value}
+    as: out
+  expect:
+    given:
+      input: {section: tools}
+    calls: [store.read, store.read, todos.library]
+    payload: {}
