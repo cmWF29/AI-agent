@@ -35,6 +35,10 @@ what:
     the offered tools, Memory/Archive/session_recall roles, child Todo isolation,
     autonomy for ordinary investigation, and the Markdown reply contract. Do not add
     persona, philosophical slogans, or a repeated feature manifesto.
+    Explain what each source can return without deciding which user requests must use
+    it. The model chooses whether a Note applies and whether to delegate. Keep both
+    direct execution and delegation available regardless of task size. A tool definition
+    grants no additional user authorization. Do not assume the workspace is empty.
     Identify the obligation to respond to the user only in the root frame.
     Keep those contract meanings separate from the currently offered calls and their wire protocol.
     A child assignment requires goal, context, constraints and expected_output as nonblank strings. Explain each field in the native tool definition before the first call.
@@ -192,12 +196,22 @@ what:
     Keep the complete messages, speakers, tool receipts and offsets in Archive and replay.
     Memory stores one compressed record per practice, never raw request or receipt bytes:
     an input record for the authored task and an output record for what the practice produced.
-    When a summary profile is configured, a model summarizes each completed practice into a
-    short task and outcome (goal, decision, names, paths, values, errors, conclusions, open
-    points) plus a durable flag. Routine mechanics such as directory listings, tool or
-    memory searches, inspection reads and retries are not durable: their output is dropped,
-    leaving only an authored input when present. The summary is cached per ticket and grounded
-    only in the practice material. Without a profile or on failure, records fall back to the
+    Keep the authored input digest, including its source, independent of the summary model.
+    Never replace it with a paraphrase or expose a summary through user leads. When a
+    summary profile is configured the model decides whether a practice contributes anything
+    worth recalling in context. No operation category determines that decision. An explicit
+    durable=false omits the generated output record. An explicit durable=true supplies a
+    model_summary record on the output side only. Label its author profile, practice number
+    and original speaker separately. A summary is a model interpretation. The corresponding
+    request, reply and observed effects remain independently readable in Archive.
+    Scope summary reuse to the ticket journal, source material, model profile and configuration,
+    templates, schema and configured lengths. Change the vector index identity when the
+    summary contract changes. Retry unavailable or malformed replies on the next lookup
+    even with no journal change. A recovered summary must replace its fallback in retrieval.
+    Branches generate their own summaries and never write to the live summary cache.
+    Record summary cache reuse, generated rows, failures, elapsed time and reported token
+    counts separately from embedding reuse. Absent provider cache counts remain unknown.
+    Without a profile or on failure, records fall back to the
     deterministic digest:
     the authored input and the model decision (reply text and submitted calls) followed by
     one receipt-status line per observation. Omit system text, tool schemas, receipt bodies,

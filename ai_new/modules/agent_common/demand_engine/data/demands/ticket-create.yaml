@@ -17,7 +17,9 @@ input:
 what:
   claim: Create a ticket with one session and save its binding before dispatch.
   promise: Each submission starts a new practice unless its project and explicit request_id identify a retry
-    with unchanged inputs.
+    with unchanged inputs. Reserve the next ticket number once on the storage node under a
+    shared bucket lock. Honor the highest observed baseline across nodes and restarts.
+    A failed submission may leave a gap. Never reuse a reserved number.
   nfr:
   - Reject invalid requests before writing the ticket.
 how:

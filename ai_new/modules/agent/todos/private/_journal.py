@@ -4,11 +4,12 @@ from hive_policy import policy
 import asyncio
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
-from contextvars import ContextVar
+from contextvars import ContextVar, copy_context
 from copy import deepcopy
 
 
 _current = ContextVar("ticket_writer", default=None)
+_ownership = ContextVar("ticket_ownership", default=None)
 
 
 @contextmanager
@@ -31,6 +32,30 @@ def private_archive(texts, *, vectors=None):
 
 class WriteError(RuntimeError):
     pass
+
+
+@contextmanager
+def ownership(cluster, owner, lease, claim):
+    token = _ownership.set((cluster, owner, lease, claim))
+    try:
+        require_owner()
+        yield
+    finally:
+        _ownership.reset(token)
+
+
+def require_owner():
+    active = _ownership.get()
+    if active is None:
+        return
+    cluster, owner, lease, claim = active
+    try:
+        if hasattr(claim, "check"):
+            claim.check()
+        if lease and hasattr(cluster, "owns") and not cluster.owns(owner, lease["token"]):
+            raise WriteError("Execution lease lost. Recover from the last confirmed checkpoint.")
+    except Exception as exc:
+        raise WriteError("Ticket ownership lost. No new action may start.") from exc
 
 
 def archive(write, ctx, path, value):
@@ -88,9 +113,10 @@ class Writer:
         def ordered():
             if previous is not None:
                 previous.result()
+            require_owner()
             return fn(*args)
 
-        job = self.pool.submit(ordered)
+        job = self.pool.submit(copy_context().run, ordered)
         self.jobs.append(job)
         return job
 

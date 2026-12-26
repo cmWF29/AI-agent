@@ -398,6 +398,48 @@ class VectorIndexTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(again["cache"]["indexed"], 0)
         self.assertFalse(any("label" in t or "archived" in t for t in self.sent))
 
+    async def test_summary_retry_and_changed_config_replace_stale_vectors_without_journal_growth(self):
+        self.ctx.cfg["todos"]["summary_profile"] = "pc"
+        self.ctx.cfg["llm"] = dict(profiles=dict(pc=dict(model="first")))
+        self.ctx.api.acall = AsyncMock(side_effect=[
+            dict(ok=False), dict(ok=True, content='{"durable":true,"task":"NEW","outcome":"first"}'),
+            dict(ok=True, content='{"durable":true,"task":"NEW","outcome":"second"}'),
+            dict(ok=True, content='{"durable":false,"task":"","outcome":""}')])
+        log = self.ctx.storage.journal("agent/logs")
+        rec = dict(project="P", ticket="T", id="test", practices=_journal.Practices(log, {}, []))
+        turn = dict(practice_id=1, status="done", input_ref=True,
+                    messages=[dict(role="assistant", content="old")])
+        log._stage([("practice", 1, turn)])
+        log.revision += 1
+
+        async def search():
+            trace = dict(collection="practices", session="test")
+            await _recall.search_memory(self.ctx, rec, dict(query="beta"), "output", trace)
+            self.assertNotIn("vector_error", trace)
+            texts = [_recall.window.candidate(self.ctx, hit, trace)["text"] for hit in trace["ranking"]]
+            return texts, trace
+
+        with patch.object(_recall.window, "experience", return_value={"input": {"messages.1.user": "Input here"}}):
+            fallback, trace = await search()
+            self.assertEqual(fallback, ["Decision: old"])
+            self.assertEqual(trace["summaries"]["failed"], 1)
+            first, trace = await search()
+            self.assertIn("Outcome: first", first[0])
+            self.assertEqual(trace["ranking"][0]["origin"], "model_summary")
+            same, trace = await search()
+            self.assertEqual(same, first)
+            self.assertEqual(trace["cache"]["indexed"], 0)
+            self.assertEqual(trace["summaries"]["calls"], 0)
+            self.assertEqual(self.ctx.api.acall.await_count, 2)
+            self.ctx.cfg["llm"]["profiles"]["pc"]["model"] = "another"
+            changed, _ = await search()
+            self.assertIn("Outcome: second", changed[0])
+            template = _contract.section("summary")
+            with patch.dict(template, system=template["system"] + " Updated."):
+                empty, _ = await search()
+                self.assertEqual(empty, [])
+            self.assertEqual(self.ctx.api.acall.await_count, 4)
+
     def test_memory_keeps_decision_values_without_protocol_envelopes(self):
         content = _recall.content
         self.assertEqual(content.call_text(dict(function=dict(name="archive", arguments=dict(number=27)))),

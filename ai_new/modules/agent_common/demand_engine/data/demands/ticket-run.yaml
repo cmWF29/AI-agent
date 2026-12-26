@@ -21,6 +21,9 @@ what:
     Reject a batch that would close the ticket before later operations could run.
     Keep one worker per owner. Signal replacement without waiting for a free worker.
     Cancelling a queued owner must not run its pending work after a worker becomes free.
+    Bind the worker and its ordered journal writes to the acquired execution lease.
+    Check the lease before invoking tools, submitting inference and writing a checkpoint.
+    Stop on lease loss and leave the last confirmed journal available to recovery.
 how:
   do:
   - call: tickets.journal

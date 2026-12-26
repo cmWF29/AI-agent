@@ -68,6 +68,7 @@ class TicketFixture(unittest.TestCase):
         self.ctx = Context(Path.cwd())
         _build(self.ctx, start_phase=False)
         self.addCleanup(self.ctx.http.server_close)
+        self.assertIsNotNone(self.ctx.cluster.register())
         self.ctx.runtime.dispatch = Mock(return_value=dict(ok=True))
         self.ctx.cfg["llm"].update(model="fixture", base_url="http://localhost:11434/v1")
         self.ctx.cfg["todos"]["embedding_model"] = "fixture"
@@ -205,6 +206,7 @@ class DisclosurePathTest(TicketFixture):
         before = self.invoke("ticket-replay", id=ticket["id"])
         self.steps = iter([dict(here=[dict(name="checklist", arguments=dict(action="open", index=1))]), "next reply"])
         saved = self.invoke("ticket-fork", **source, rebuild=True)
+        self.assertNotIn("hive-run-", str(saved["request"]["messages"]))
         self.invoke("ticket-fork", **source, discard=True, cursor=saved.pop("cursor"))
         for change in (dict(revision=0), dict(receipts=[]), dict(calls=[dict(type="function", id="fake",
                        function=dict(name="exec", arguments={}))]), dict(request=dict(saved["request"], messages=[]))):
@@ -2503,14 +2505,23 @@ class TicketPathTest(TicketFixture):
         self.invoke("ticket-edit", id=tid, project="demo", owner=owner, version=0, title="Edited", note="Note")
         self.assertEqual(self.invoke("ticket-list", project="demo")["items"][0]["title"], "Edited")
         self.assertEqual(self.invoke("ticket-note", id=tid, text="saved")["note"], "saved")
+        leases = self.directory / "agent/nodes/leases"
+        leases.mkdir(parents=True, exist_ok=True)
+        for name, bound, session in (("active", tid + "-other", owner + "-other"),
+                                     ("removed", tid, owner)):
+            (leases / (name + ".yaml")).write_text(
+                yaml.safe_dump(dict(project="demo", ticket=bound, owner=session)), encoding="utf8")
         self.invoke("ticket-delete", project="demo", ids=[tid], owners={tid: owner}, permanent=True)
         self.assertFalse(self.invoke("ticket-list", project="demo")["items"])
         self.assertTrue(workspace.is_dir())
+        self.assertFalse((leases / "removed.yaml").exists())
+        self.assertTrue((leases / "active.yaml").is_file())
 
     def test_cluster_node_console_contract(self):
         report = self.invoke("nodes-list")
         self.assertTrue(report["ok"])
-        self.assertEqual(report["nodes"], [])
+        self.assertEqual([(n["id"], n["is_self"], n["state"]) for n in report["nodes"]],
+                         [(self.ctx.cluster.id, True, "online")])
         now = self.ctx.api.call("clock.now", {})["ts"]
         self.ctx.api.call("store.cas", {
             "module": "agent/nodes", "path": "nodes/n-node-a.yaml", "expected": None,
@@ -2521,23 +2532,35 @@ class TicketPathTest(TicketFixture):
                 "events": [],
             }})
         listed = self.invoke("nodes-list")
-        self.assertEqual([row["id"] for row in listed["nodes"]], ["node-a"])
-        self.assertEqual(listed["nodes"][0]["state"], "online")
+        self.assertEqual({n["id"]: n["state"] for n in listed["nodes"]},
+                         {self.ctx.cluster.id: "online", "node-a": "online"})
         chang = self.invoke("nodes-control", id="node-a", action="offline", reason="test")
         self.assertTrue(chang["ok"])
-        self.assertEqual(self.invoke("nodes-list")["nodes"][0]["state"], "offline")
+        self.assertEqual({n["id"]: n["state"] for n in self.invoke("nodes-list")["nodes"]},
+                         {self.ctx.cluster.id: "online", "node-a": "offline"})
 
     def test_cleanup_requires_the_reviewed_batch(self):
+        import uuid
+        summaries = self.directory / "agent/logs/summaries"
+        summaries.mkdir(parents=True, exist_ok=True)
+        orphan = summaries / (str(uuid.uuid4()) + ".yaml")
+        unknown = summaries / "unidentified.yaml"
+        for item in (orphan, unknown):
+            item.write_text("rows: {}", encoding="utf8")
         path = self.directory / "agent/logs/sessions/.yaml"
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("status: idle\n", encoding="utf8")
         report = self.invoke("ticket-storage")
         self.assertEqual(report["counts"]["unbound"], 1)
+        self.assertEqual(report["counts"]["orphan_summaries"], 1)
         denied = self.ctx.demand_engine.run_callable("ticket-history-cleanup", {"review": "stale"})
         self.assertFalse(denied["ok"])
         self.assertTrue(path.exists())
+        self.assertTrue(orphan.exists())
         self.invoke("ticket-history-cleanup", review=report["review"])
         self.assertFalse(path.exists())
+        self.assertFalse(orphan.exists())
+        self.assertTrue(unknown.exists())
 
     def test_saved_search_exposes_visible_and_readable_range(self):
         import asyncio
@@ -2788,7 +2811,12 @@ class TicketPathTest(TicketFixture):
         review = dict(module="agent/todos", path="reviews/" + _recall.labels.revision(self.ctx, "demo") + ".yaml")
         self.ctx.api.call("store.write", dict(review, value=dict(example=True)))
         self.assertTrue(self.ctx.api.call("store.read", review).get("value"))
+        uid = result["result"]["rec"]["journal"]["id"]
+        summary = self.directory / "agent/logs/summaries" / (uid + ".yaml")
+        summary.parent.mkdir(parents=True, exist_ok=True)
+        summary.write_text("rows: {}", encoding="utf8")
         self.invoke("projects-delete", id="demo", purge=True, confirm="demo", owners={tid: ticket["pm"]})
+        self.assertFalse(summary.exists())
         self.assertFalse(self.ctx.api.call("store.read", review).get("value"))
         self.assertEqual([f for f in self.directory.rglob("*") if f.is_file()
                           and tid.lower() in str(f).lower() and f.suffix != ".lock"], [])

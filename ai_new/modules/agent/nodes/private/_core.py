@@ -1,11 +1,4 @@
-"""Shared-filesystem cluster coordination.
-
-Every Hive process sharing one ``AI_NEW_DATA`` root registers itself as a node,
-publishes heartbeats, and acquires an execution lease before running a ticket.
-The shared data root is the only coordination store: nodes never need inbound
-RPC from each other. Filesystem writes use ``store.cas`` so concurrent node
-updates never overwrite each other silently.
-"""
+"""Coordinate ticket leases through a shared storage owner or a shared filesystem."""
 from __future__ import annotations
 
 from hive_policy import policy
@@ -103,7 +96,7 @@ class Cluster:
         self.port = config["port"]
         self._lock = threading.Lock()
         self._leases = {}
-        self._admit = True
+        self._admit = False
         self._stopping = threading.Event()
         self._thread = None
         self._scheduler = None
@@ -178,6 +171,21 @@ class Cluster:
         return None
 
     def heartbeat_once(self):
+        try:
+            return self._heartbeat()
+        except Exception:
+            self._disconnected()
+            raise
+
+    def _disconnected(self):
+        with self._lock:
+            self._admit = False
+            lost = list(self._leases)
+            self._leases.clear()
+        for owner in lost:
+            self._cancel_owner(owner)
+
+    def _heartbeat(self):
         now = _now(self.ctx)
         path = _node_path(self.id)
         doc = None
@@ -192,6 +200,7 @@ class Cluster:
                 _LOG.warning("Node heartbeat failed: %s", res.get("code") or res.get("error"))
                 break
         if doc is None:
+            self._disconnected()
             return None
         self._sync_doc(doc)
         if doc.get("desired_state") == "offline":
@@ -209,15 +218,23 @@ class Cluster:
             return False
         return (now - float(last)) <= policy.nodes.ttl_seconds
 
-    def _holder_alive(self, holder, now):
-        if not holder:
-            return False
+    def _holder_offline(self, holder):
         doc = _read_doc(self.ctx, _node_path(holder))
-        if not self._node_alive(doc, now):
-            return False
-        return (doc.get("desired_state") or "online") != "offline"
+        return bool(doc and doc.get("desired_state") == "offline")
 
     # ---- execution leases ------------------------------------------------
+    def owns(self, owner, token):
+        now = _now(self.ctx)
+        with self._lock:
+            held = self._leases.get(owner)
+            return bool(held and held[0] == token and now < held[1])
+
+    def expired(self, owner):
+        """Check the local deadline even if a heartbeat is waiting on storage."""
+        with self._lock:
+            held = self._leases.get(owner)
+        return bool(held and _now(self.ctx) >= held[1])
+
     def acquire(self, owner, ticket=None, project=None):
         if not self.admit():
             return {"ok": False, "code": "node_not_accepting"}
@@ -228,11 +245,9 @@ class Cluster:
             if isinstance(old, dict) and old.get("state") == "held":
                 holder = old.get("node")
                 expires = float(old.get("expires_at") or 0)
-                with self._lock:
-                    local_held = self._leases.get(owner) == old.get("token")
-                if local_held:
+                if self.owns(owner, old.get("token")):
                     return {"ok": False, "code": "lease_held", "node": holder}
-                if holder and expires > now and self._holder_alive(holder, now):
+                if expires > now and not self._holder_offline(holder):
                     return {"ok": False, "code": "lease_held", "node": holder,
                             "expires_at": expires}
             epoch = int((old or {}).get("epoch") or 0) + 1
@@ -246,8 +261,11 @@ class Cluster:
             }
             res = _cas_doc(self.ctx, path, old, doc)
             if res.get("ok"):
+                arrived = _now(self.ctx)
                 with self._lock:
-                    self._leases[owner] = token
+                    if not self._admit or arrived >= doc["expires_at"]:
+                        return {"ok": False, "code": "lease_expired"}
+                    self._leases[owner] = (token, doc["expires_at"])
                 return {"ok": True, "token": token, "epoch": epoch,
                         "node": self.id, "expires_at": doc["expires_at"]}
             if not res.get("conflict"):
@@ -256,7 +274,8 @@ class Cluster:
 
     def release(self, owner, token):
         with self._lock:
-            if self._leases.get(owner) == token:
+            held = self._leases.get(owner)
+            if held and held[0] == token:
                 self._leases.pop(owner, None)
         path = _lease_path(owner)
         now = _now(self.ctx)
@@ -277,24 +296,32 @@ class Cluster:
     def _renew_leases(self, now):
         with self._lock:
             items = list(self._leases.items())
-        lost = []
-        for owner, token in items:
+        for owner, (token, deadline) in items:
             path = _lease_path(owner)
+            renewed = False
             for _attempt in range(policy.nodes.cas_retries):
+                if _now(self.ctx) >= deadline:
+                    break
                 old = _read_doc(self.ctx, path)
+                now = _now(self.ctx)
                 if (not isinstance(old, dict) or old.get("state") != "held"
-                        or old.get("token") != token or old.get("node") != self.id):
-                    lost.append(owner)
+                        or old.get("token") != token or old.get("node") != self.id
+                        or now >= min(deadline, float(old.get("expires_at") or 0))):
                     break
                 doc = dict(old, renewed_at=now,
                            expires_at=now + policy.nodes.lease_ttl_seconds)
                 res = _cas_doc(self.ctx, path, old, doc)
                 if res.get("ok"):
+                    renewed = _now(self.ctx) < deadline
                     break
                 if not res.get("conflict"):
                     break
-        for owner in lost:
             with self._lock:
+                if self._leases.get(owner) != (token, deadline):
+                    continue
+                if renewed:
+                    self._leases[owner] = (token, doc["expires_at"])
+                    continue
                 self._leases.pop(owner, None)
             self._cancel_owner(owner)
 
@@ -302,15 +329,19 @@ class Cluster:
         """An offline node stops owning work immediately instead of renewing blocked leases."""
         with self._lock:
             items = list(self._leases.items())
-        for owner, token in items:
-            self._cancel_owner(owner)
+        for owner, (token, _) in items:
             self.release(owner, token)
+            self._cancel_owner(owner)
 
     def _cancel_owner(self, owner):
         runtime = getattr(self.ctx, "runtime", None)
         if runtime is not None and hasattr(runtime, "stop"):
             try:
-                runtime.stop(owner)
+                signal = getattr(type(runtime), "signal_stop", None)
+                if signal is not None:
+                    runtime.signal_stop(owner)
+                else:
+                    runtime.stop(owner)
             except Exception:  # noqa: BLE001
                 _LOG.exception("Could not stop ticket after losing its lease: %s", owner)
 

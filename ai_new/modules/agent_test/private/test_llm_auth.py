@@ -451,10 +451,42 @@ class LlmTest(unittest.TestCase):
         response = _client.decode_sse([first, last])
         self.assertEqual((response["content"], response["finish"], response["usage"]["total_tokens"]),
                          ("AB", "length", 42))
-        self.assertEqual(response["usage"]["cache_miss_tokens"], 40)
+        self.assertIsNone(response["usage"]["cache_miss_tokens"])
+        self.assertIsNone(response["usage"]["cache_hit_tokens"])
         usage = _client.decode_sse([first, dict(last, prompt_eval_cached_count=31)])["usage"]
         self.assertEqual((usage["prompt_tokens"], usage["cache_hit_tokens"], usage["cache_miss_tokens"],
                           usage["completion_tokens"], usage["total_tokens"]), (40, 31, 9, 2, 42))
+
+    def test_ollama_grammar_preserves_operation_specific_arguments(self):
+        from ai_new.modules.agent.todos.private import _schema
+
+        def op(name, key):
+            return dict(name=name, params=[dict(name=key, required=True, type="string")])
+
+        tools = _schema.signatures([op("publish", "path"), op("means", "query")])
+        schema = _schema.correction(tools)["json_schema"]["schema"]
+        grammar = _client.ollama_grammar(schema)
+        self.assertNotIn("x-hive-tools", grammar)
+        choices = grammar["properties"]["calls"]["items"]["anyOf"]
+        self.assertEqual(len(choices), len(tools))
+        for choice, (name, field) in zip(choices, [("publish", "path"), ("means", "query")]):
+            self.assertEqual(choice["properties"]["name"]["enum"], [name])
+            args = choice["properties"]["arguments"]
+            self.assertEqual(args["required"], [field])
+            self.assertEqual(list(args["properties"]), [field])
+            self.assertFalse(args["additionalProperties"])
+
+    def test_provider_cache_counts_require_a_consistent_measurement(self):
+        for fields, expected in [
+            (dict(prompt_cache_hit_tokens=0), (0, 40)),
+            (dict(prompt_cache_miss_tokens=10), (30, 10)),
+            (dict(prompt_tokens_details={"cached_tokens": 7}), (7, 33)),
+            (dict(prompt_cache_hit_tokens=41), (None, None)),
+            (dict(prompt_cache_hit_tokens=2, prompt_cache_miss_tokens=6), (None, None)),
+        ]:
+            row = _client.usage_norm(dict(prompt_tokens=40, **fields))
+            self.assertEqual((row["cache_hit_tokens"], row["cache_miss_tokens"]), expected)
+        self.assertIsNone(_client.usage_norm(dict(input_tokens=40))["cache_hit_tokens"])
 
     def test_deepseek_sizing_is_offline_and_only_generation_uses_network(self):
         ctx = self.ctx()

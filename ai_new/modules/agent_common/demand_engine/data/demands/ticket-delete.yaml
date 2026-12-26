@@ -11,7 +11,9 @@ input:
   project: str
 what:
   claim: Delete explicitly selected inactive tickets and their private records.
-  promise: Preserve project files and shared resources.
+  promise: Remove each confirmed session's journal, model summary cache and Memory indexes
+    on their storage node. Match leases by exact owner or ticket identity.
+    Preserve project files, shared resources and other journals and leases.
 how:
   do:
   - call: tickets.delete

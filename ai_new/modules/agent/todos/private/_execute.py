@@ -77,6 +77,7 @@ def initialize(ctx, rec):
 
 def checkpoint(ctx, path, before, rec):
     while True:
+        journal.require_owner()
         rec["updated"] = call(ctx, "clock.now")["ts"]
         result, head = rec.save(ctx, path, before)
         if result.get("ok"):
@@ -1014,6 +1015,7 @@ async def execute_slot(ctx, rec, frame, policy, invocation, ticket_path, started
     session["search_id"] = search_number(rec, number)
     session["offered"] = [*owner.get("offered", []), *owner.get("reused_contracts", [])]
     current = session["catalog"].get(name) or {}
+    journal.require_owner()
     try:
         revision = owner.get("command_revisions", {}).get(name)
         if revision is None:
@@ -1171,6 +1173,7 @@ async def _drive(ctx, payload, before, policy, writer):
         redirect(rec)
     meta.pop("blocked", None)
     while not meta.get("recovery"):
+        journal.require_owner()
         if ctx.runtime.cancelled(rec["id"], started):
             if writer.background:
                 before = await writer.save(checkpoint, ctx, path, before, rec)
@@ -1234,6 +1237,7 @@ async def _drive(ctx, payload, before, policy, writer):
                     del request["tools"]
                 submitted = contract.now()
                 times["prepare"] = round(1000 * (submitted - begin)) - times["recall"]
+                journal.require_owner()
                 try:
                     result = await contract.run("todo-infer", request)
                 finally:
@@ -1257,12 +1261,14 @@ async def _drive(ctx, payload, before, policy, writer):
     meta.update(role_state="blocked", blocked=dict(reason="practice_interrupted", missing=[meta["recovery"]]))
     rec["status"] = "idle"
     stored = await writer.save(checkpoint, ctx, path, before, rec)
+    journal.require_owner()
     await demand(ctx, "ticket-note", dict(id=rec["ticket"], text=meta["recovery"]))
     return dict(ok=True, rec=stored)
 
 
 async def run_ticket(ctx, payload):
-    with ctx.storage.claim("agent/logs", payload["id"]) as acquired:
+    claim = ctx.storage.claim("agent/logs", payload["id"])
+    with claim as acquired:
         before = read(ctx, "agent/logs", payload["path"])
         meta = before.get("meta") or {}
         if not (meta.get("todo_owner") and before.get("id") == payload["id"]):
@@ -1279,7 +1285,8 @@ async def run_ticket(ctx, payload):
             if not lease.get("ok"):
                 return dict(ok=True, rec=before, skipped=lease.get("code") or "lease_denied")
         try:
-            with contract.bind(payload.pop("prompts"), ctx.demand_engine, payload["execution"], ctx.codec, ctx.clock):
+            with journal.ownership(cluster, payload["id"], lease, claim), \
+                    contract.bind(payload.pop("prompts"), ctx.demand_engine, payload["execution"], ctx.codec, ctx.clock):
                 return await run_serial(ctx, payload, before, payload.pop("execution"))
         finally:
             if lease is not None and hasattr(cluster, "release"):

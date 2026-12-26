@@ -97,6 +97,9 @@ def browser_acceptance():
     case = TicketPathTest("test_interleaved_native_calls_return_in_issue_order")
     try:
         case.setUp()
+        case.ctx.cfg["llm"]["schema_first"] = False
+        case.ctx.cfg["llm"].setdefault("profiles", {})["pc"] = dict(
+            model="fixture", context_length=16384, schema_first=False)
         case.test_interleaved_native_calls_return_in_issue_order()
         case.ctx.cfg["llm"].setdefault("profiles", {})["alternate"] = dict(model="fixture-alternate")
         ticket = case.invoke("ticket-list", project="demo")["items"][0]
@@ -114,6 +117,14 @@ def browser_acceptance():
                 errors = []
                 page.on("pageerror", lambda error: errors.append(str(error)))
                 page.goto(f"http://127.0.0.1:{host.server_address[1]}/#project/demo")
+                case.assertEqual(page.evaluate("""() => {
+                    const rows = [{prompt_tokens:80,cache_hit_tokens:60},
+                                  {prompt_tokens:20,cache_hit_tokens:0},
+                                  {prompt_tokens:300,cache_hit_tokens:null}].map(usage=>({usage}));
+                    const total = usageStats(rows);
+                    return [total.input,total.covered,total.pct,total.measured,
+                            usageStats([rows[1]]).pct,usageStats([rows[2]]).pct];
+                }"""), [400, 100, "60.0%", 2, "0.0%", "—"])
                 page.get_by_text("Mixed", exact=True).last.click()
                 expect(page.locator(".reply .publicationCount")).to_have_text("Ticket Files published in this branch · 0")
                 page.locator('[data-view="files"]').click()
@@ -132,8 +143,11 @@ def browser_acceptance():
                 page.keyboard.press("Escape")
                 page.locator('[data-view="activity"]').click()
                 page.locator("#graphMode").click()
-                expect(page.locator(".connectors path")).to_have_count(6)
-                case.assertGreater(page.locator(".connectors").bounding_box()["height"], 250)
+                page.wait_for_function("""() => {
+                    const graph = document.querySelector(".connectors");
+                    return graph?.querySelectorAll("path").length === 6 &&
+                        graph.getBoundingClientRect().height > 250;
+                }""")
                 case.assertTrue(page.locator("body").evaluate("el=>el.scrollWidth<=el.clientWidth"))
                 page.locator("#checkpoint").click()
                 page.locator("#probeModel").click()
@@ -169,7 +183,6 @@ def browser_acceptance():
                 page.locator("#resetPrompt").click()
                 expect(page.locator("#originalPrompt")).to_have_value(original)
                 expect(page.locator("#editedPrompt")).to_have_value(original)
-                case.ctx.cfg["llm"].setdefault("profiles", {})["pc"] = dict(model="fixture", context_length=16384)
                 case.steps = iter([first, first, first, "Control reply", "Prompt reply", "Note reply"])
                 page.locator("#forkMode").click()
                 profile = page.locator("#compareProfile")

@@ -96,8 +96,11 @@ def observation_time(turn, view):
     return turn.get("started_at" if view == "input" else "responded_at")
 
 
+MEMORY_SOURCE = ("origin", "source_practice", "source_origin", "summary_profile", "summarized_at")
+
+
 def passage_source(turn, row):
-    source = {k: row[k] for k in ("origin", "source_practice") if k in row}
+    source = {k: row[k] for k in MEMORY_SOURCE if k in row}
     source.setdefault("origin", "model_output" if row["view"] == "output" else "input")
     stamp = observation_time(turn, row["view"])
     if stamp is not None:
@@ -105,39 +108,25 @@ def passage_source(turn, row):
     return source
 
 
-def digests(ctx, sid, turn, uid=None):
+def digests(ctx, sid, turn, uid=None, *, summaries=None):
     """Compressed practice records. Raw inputs and receipts stay in Archive."""
-    return digests_from(ctx, uid, turn, experience(ctx, sid, turn))
+    return digests_from(ctx, uid, turn, experience(ctx, sid, turn), summaries=summaries)
 
 
-def digests_from(ctx, uid, turn, parts):
-    """Deterministic digest, replaced by the cached model summary when its material matches."""
+def digests_from(ctx, uid, turn, parts, *, summaries=None):
+    """Author and model occupy distinct sides. A summary can never rewrite a user lead."""
     records = content.digests(turn, parts, policy.recall.digest_chars)
     if not uid or turn.get("status") != "done" or not _summary.profile(ctx):
         return records
-    item = _summary.row(ctx, uid, turn["practice_id"])
-    if not item:
+    if summaries is None:
+        summaries = _summary.read_rows(ctx, uid)
+    item = summaries.get(str(turn["practice_id"]))
+    if not item or item.get("error"):
         return records
-    material = content.material(turn, parts, records, policy.recall.summary_material,
-                                policy.recall.summary_receipt_chars)
-    if item.get("hash") != _summary.fingerprint(ctx, material):
+    if item.get("hash") != _summary.fingerprint(_summary.material(turn, parts, records)):
         return records
-    if item.get("task") is None and item.get("outcome") is None:
-        return records
-    records = dict(records)
-    task, outcome = item.get("task"), item.get("outcome")
-    plain = records["output"].startswith("Decision: ") and "\nReceipts: " not in records["output"]
-    if outcome == "":
-        if not plain:
-            records.update(output="", calls_only=False)
-    else:
-        if task is not None:
-            records["input"] = ("Input: " + task) if task else ""
-        if outcome is not None:
-            records["output"] = "Outcome: " + outcome
-            records["calls_only"] = False
-    records["summarized"] = True
-    return records
+    return dict(records, output=_summary.describe(item), summarized=True, calls_only=False,
+                summary_profile=item["profile"], summarized_at=item["generated_at"])
 
 
 def digest(ctx, sid, turn, uid=None):
@@ -147,7 +136,7 @@ def digest(ctx, sid, turn, uid=None):
 
 def recalled_passage(ctx, trace, row, record=None):
     if "text" in row:
-        fields = ("origin", "source_practice", "observed_at")
+        fields = (*MEMORY_SOURCE, "observed_at")
         source = {k: row[k] for k in fields if k in row}
         return dict(text=row["text"], **(source if "origin" in source else passage_source({}, row)))
     number = str(row["number"])
@@ -160,7 +149,12 @@ def recalled_passage(ctx, trace, row, record=None):
     turn = record["turn"]
     if row.get("part") == "digest":
         uid = (trace.get("journal") or {}).get("id")
-        body = digests_from(ctx, uid, turn, record["parts"])[row["view"]]
+        records = digests_from(ctx, uid, turn, record["parts"])
+        if row["view"] == "output" and (row.get("origin") == "model_summary") != records["summarized"]:
+            raise graph.Gap(contract.text("recall", "stale_summary", number=number))
+        if row.get("summarized_at") and row["summarized_at"] != records.get("summarized_at"):
+            raise graph.Gap(contract.text("recall", "stale_summary", number=number))
+        body = records[row["view"]]
     else:
         body = record["parts"][row["view"]][row["part"]]
     start = row.get("offset", 0)
@@ -740,6 +734,9 @@ def memory_quotes(focus, turn, messages, mapped):
         lines = [contract.text("recall", "memory_title")]
         for hit in ordered_quotes(matches):
             source = hit["origin"]
+            if source == "model_summary":
+                source = contract.text("recall", "memory_summary", profile=hit["summary_profile"],
+                                       source=hit["source_origin"])
             time = hit.get("observed_at") or contract.text("recall", "memory_time_unknown")
             if hit.get("observed_at") and "elapsed_seconds" in hit:
                 time = contract.text("recall", "memory_elapsed", at=time, seconds=hit["elapsed_seconds"])

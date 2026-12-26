@@ -91,6 +91,10 @@ class VectorIndex:
     def _pack(self, vector):
         return struct.pack(f"<{self.dimensions}f", *vector)
 
+    def embeddings(self, digests):
+        return {key: self.db.execute("SELECT embedding FROM vectors WHERE rowid=?", (rowid,)).fetchone()[0]
+                for key, rowid in self.known(digests).items()}
+
     def update(self, vectors, *, expected=None, revision=None, owners=(), passages=()):
         if not vectors and revision is None:
             return

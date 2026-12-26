@@ -120,6 +120,7 @@ async function showPage(page){
             active_sessions:"Active ticket sessions",tickets:"Tickets",sessions:"Ticket sessions",unfinished_requests:"Saved in-flight requests",
             detached_sessions:"Detached ticket sessions",memory_indexes:"Ticket Memory indexes",memory_passages:"Indexed passages",
             orphan_memory:"Unowned Memory indexes",unreadable_indexes:"Unreadable indexes",orphan_journals:"Unowned journals",
+            summaries:"Summary caches",orphan_summaries:"Unowned summary caches",
             orphan_archives:"Unowned archive directories",orphan_wire:"Unowned raw exchanges",detached_archives:"Unowned session archives",legacy_sources:"Legacy shared source files",unused_legacy:"Legacy files without a reference",unbound:"Unbound unnamed sessions",record_notes:"Ownership notes"};
         element.innerHTML='<dl>'+Object.entries(labels).map(([key,title])=>pairRow(title,String(counts[key]))).join("")+
             '</dl><p>Snapshot of this server. Saved requests can be paused. Shared tools and checklists are separate. Reopen to refresh.</p>';
@@ -129,7 +130,7 @@ async function showPage(page){
         button.textContent="Review history cleanup";
         button.onclick=handle(()=>{
             const affected={unbound:"Unbound unnamed sessions",detached_sessions:"Detached sessions",orphan_wire:"Unowned raw exchange directories",
-                detached_archives:"Unowned session archives",unused_legacy:"Unreferenced files"};
+                detached_archives:"Unowned session archives",orphan_summaries:"Unowned summary caches",unused_legacy:"Unreferenced files"};
             const rows=Object.entries(affected).filter(([key])=>counts[key]).map(([key,title])=>pairRow(title,String(counts[key]))).join("");
             editForm("Permanently remove unowned history?",form('<dl>'+rows+'</dl><p>Removes only this reviewed batch on this server, including private history of detached sessions. Current tickets, project files and referenced archives stay intact. This cannot be undone.</p>',"Delete permanently","cancel","Cancel",true),async()=>{
                 await api("ticket-history-cleanup",{review});
@@ -427,16 +428,20 @@ const roundFilters={
     returns:t=>t.collected||t.returned,deliveries:t=>t.delivered
 };
 function usageStats(rows){
-    let input=0,output=0,hit=0,count=0;
+    let input=0,output=0,hit=0,count=0,measured=0,covered=0;
     for(const {usage:u} of rows){
         if(!u||!(u.prompt_tokens||u.completion_tokens))continue;
         count++;
         input+=u.prompt_tokens||0;
         output+=u.completion_tokens||0;
-        hit+=u.cache_hit_tokens||0;
+        if(Number.isInteger(u.cache_hit_tokens)&&u.prompt_tokens>0&&u.cache_hit_tokens>=0&&u.cache_hit_tokens<=u.prompt_tokens){
+            hit+=u.cache_hit_tokens;
+            covered+=u.prompt_tokens;
+            measured++;
+        }
     }
-    const pct=hit&&input?(hit/input*100).toFixed(1)+"%":"—";
-    return {input,output,hit,count,pct};
+    const pct=covered?(hit/covered*100).toFixed(1)+"%":"—";
+    return {input,output,hit,count,pct,covered,measured};
 }
 function metrics(tr){
     const turns=tr.turns,stats=usageStats(turns);
@@ -446,7 +451,7 @@ function metrics(tr){
     const line='<span>'+numberLabel(calls)+(calls===1?" tool call":" tool calls")+'</span><span>'+failures+(failures===1?' round with errors':' rounds with errors')+'</span>';
     const hint='<span class="usageLabel">Token usage</span>';
     const disclosure=stats.count?'<details><summary>'+hint+line+'</summary>'+statsHTML+
-        '<small>'+numberLabel(calls)+' tool calls. Usage recorded for '+stats.count+' of '+turns.length+' rounds. A dash means no cache hits were reported.</small></details>':'<div>'+line+'</div>';
+        '<small>'+numberLabel(calls)+' tool calls. Cache measured in '+stats.measured+' of '+turns.length+' decisions. '+numberLabel(stats.hit)+' cached out of '+numberLabel(stats.covered)+' measured input tokens. A dash means no measurement.</small></details>':'<div>'+line+'</div>';
     if($("summary").dataset.summary===disclosure)return;
     const open=$("summary").querySelector("details")?.open;
     $("summary").dataset.summary=disclosure;

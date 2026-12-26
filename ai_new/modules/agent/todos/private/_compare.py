@@ -13,7 +13,7 @@ def _field(body, edit, request=None):
         if message["role"] not in ("user", "system") or not isinstance(message["content"], str):
             raise ValueError("Only system and user message text can change.")
         return message, "content"
-    tools = body.get("tools", [])
+    tools = (request or body).get("tools", [])
     if not tools and request and request.get("response_format"):
         tools = request["response_format"]["json_schema"]["schema"].get("x-hive-tools", [])
     matches = [t["function"] for t in tools if t["function"]["name"] == edit.get("tool")]

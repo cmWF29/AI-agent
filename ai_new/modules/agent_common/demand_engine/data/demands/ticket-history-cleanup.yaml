@@ -8,7 +8,9 @@ input:
   review: str
 what:
   claim: Recheck ownership and remove only the reviewed batch while sessions are inactive.
-  promise: Keep all current tickets and their shared sources.
+  promise: Keep all current tickets and their shared sources. Remove only reviewed
+    orphan summary files with a canonical journal ID and no journal or session owner.
+    Preserve unknown filenames and refuse cleanup when ownership cannot be verified.
 how:
   do:
   - call: tickets.cleanup

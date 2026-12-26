@@ -47,14 +47,11 @@ def _load_lease(path):
     try:
         with open(_lease_file(path), "r", encoding="utf-8") as stream:
             row = json.load(stream)
-    except (OSError, ValueError):
+    except FileNotFoundError:
         return None
     if not isinstance(row, dict) or not isinstance(row.get("token"), str):
-        return None
-    try:
-        expires = float(row.get("expires"))
-    except (TypeError, ValueError):
-        return None
+        raise ValueError("Cannot establish ownership from a malformed storage claim.")
+    expires = float(row["expires"])
     if expires <= time.time():
         return None
     return dict(row, expires=expires)
@@ -121,11 +118,7 @@ def claim(path, *, inspecting=False):
                         raise
                 else:
                     available = True
-                    if inspecting:
-                        lock.release()
-                        handle.close()
-                    else:
-                        held = (handle, lock)
+                    held = (handle, lock)
                     break
         if inspecting or time.time() >= deadline:
             break
@@ -133,15 +126,22 @@ def claim(path, *, inspecting=False):
     if not available:
         yield False
         return
-    if inspecting:
-        yield True
-        return
     handle, lock = held
     try:
         yield True
     finally:
         lock.release()
         handle.close()
+
+
+@contextmanager
+def lease_guard(path, token):
+    """Check and apply a remote mutation before admitting any subsequent claim."""
+    with _entry(path):
+        row = _load_lease(path)
+        if not token or not row or row["token"] != token:
+            raise RuntimeError("Storage claim expired or replaced. No write applied.")
+        yield
 
 
 def lease_acquire(path, token, ttl, *, inspecting=False):

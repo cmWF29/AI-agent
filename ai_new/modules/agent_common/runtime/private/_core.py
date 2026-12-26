@@ -44,23 +44,29 @@ class Runtime:
 
     # ---- 打断位 ----
     def cancelled(self, key, since):
-        """同一把钥匙上，since 之后有没有人置过打断位。"""
-        return (self._cancel.get(str(key or "")) or 0) > (since or 0)
+        """Include local expiry in cancellation polls for running commands."""
+        owner = str(key or "")
+        if (self._cancel.get(owner) or 0) > (since or 0):
+            return True
+        cluster = getattr(self.ctx, "cluster", None)
+        return bool(cluster and hasattr(cluster, "expired") and cluster.expired(owner))
 
-    def stop(self, key):
-        """置打断位并等同一把钥匙上的后台任务收尾；不在跑就直接返回。
-
-        硬删会话文件前先 stop：等任务退出后再落删除 effect，避免定稿落盘把文件写回。
-        """
-        key = str(key or "")
-        if not key:
-            return {"ok": False, "code": "no_key"}
+    def signal_stop(self, key):
+        """Notify an owner without holding up other owners' heartbeats."""
         with self._lock:
             self._cancel[key] = self._now()
             fut = self._runs.get(key)
             self._queued_sessions.pop(key, None)
             if fut is not None:
                 fut.cancel()
+            return fut
+
+    def stop(self, key):
+        """Wait for a worker to finish before a destructive effect."""
+        key = str(key or "")
+        if not key:
+            return {"ok": False, "code": "no_key"}
+        fut = self.signal_stop(key)
         if fut is not None and not fut.done():
             self._await_future(fut)
         with self._lock:

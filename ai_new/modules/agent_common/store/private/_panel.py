@@ -3,7 +3,7 @@ from __future__ import annotations
 
 
 import hashlib
-import itertools
+import uuid
 
 import os
 
@@ -112,7 +112,6 @@ class Storage:
     def __init__(self, ctx):
 
         self.ctx = ctx
-        self._counters = {}
 
     def vectors(self, module, collection, identity, dimensions):
         from ._vectors import VectorIndex
@@ -132,11 +131,24 @@ class Storage:
         retained = [r for r in rows if r["id"] not in detached]
         sessions = {r["id"] for r in retained} | set(owners)
         plan = {}
+        summaries = [path for path in (root / "summaries").glob("*.yaml") if path.is_file()]
+        plan["summaries"] = []
+        for path in summaries:
+            if path.stem in journals or (root / "journals" / (path.stem + ".sqlite3")).exists():
+                continue
+            try:
+                uid = str(uuid.UUID(path.stem))
+            except ValueError:
+                continue
+            if path.name == uid + ".yaml" and not path.is_symlink():
+                plan["summaries"].append(path.name)
+        plan["summaries"].sort()
         for parent in ("wire", "sessions/archive"):
             plan[parent] = sorted(f.name for f in (root / parent).glob("*")
                                   if f.is_dir() and f.name not in sessions)
         legacy = {f.stem for f in (root / "context").glob("*.json")}
         counts = dict(memory_indexes=0, memory_passages=0, orphan_memory=0, unreadable_indexes=0,
+                      summaries=len(summaries), orphan_summaries=len(plan["summaries"]),
                       orphan_journals=sum(path.stem not in journals for path in (root / "journals").glob("*.sqlite3")),
                       orphan_archives=sum(f.is_dir() and f.name not in journals for f in (root / "context").glob("*")),
                       orphan_wire=len(plan["wire"]), detached_archives=len(plan["sessions/archive"]),
@@ -167,18 +179,24 @@ class Storage:
         import shutil
         root = _dir_of("agent/logs", self.ctx.data_root).resolve(strict=True)
         targets = []
-        for parent in ("wire", "sessions/archive", "context"):
+        for parent in ("wire", "sessions/archive", "context", "summaries"):
             base = root / parent
-            for name in plan[parent]:
+            for name in plan.get(parent, ()):
                 path = base / name
+                if parent == "summaries" and (
+                        name != str(uuid.UUID(path.stem)) + ".yaml"
+                        or (root / "journals" / (path.stem + ".sqlite3")).exists()):
+                    raise ValueError("Summary ownership changed. Review storage again.")
                 if (not name or name in (".", "..") or path.name != name or path.parent != base
                         or not path.is_relative_to(root) or path.is_symlink() or path.is_junction()
-                        or path.resolve(strict=True) != path or path.is_file() != (parent == "context")):
+                        or path.resolve(strict=True) != path or path.is_file() != (parent in ("context", "summaries"))):
                     raise ValueError("History location changed. Review storage again.")
                 targets.append(path)
         for path in targets:
             if path.is_file():
                 path.unlink()
+                if path.parent == root / "summaries":
+                    path.with_name(path.name + ".cas.lock").unlink(missing_ok=True)
             else:
                 shutil.rmtree(path)
 
@@ -231,6 +249,8 @@ class Storage:
         if ref:
             import shutil
             path = self.journal("agent/logs", ref).path
+            for suffix in (".yaml", ".yaml.cas.lock"):
+                (root / "summaries" / (path.stem + suffix)).unlink(missing_ok=True)
             directory = root / "context" / path.stem
             if directory.exists():
                 shutil.rmtree(directory)
@@ -278,19 +298,15 @@ class Storage:
 
 
     def next_seq(self, bucket, baseline):
-        """AtomicAdd 发号：按桶返回单调递增序号。
-
-        首次建桶以磁盘最大号 baseline 为起点；之后由 itertools.count 原子自增，
-        GIL 内单次 next() 完成，多线程不会取到重复值。计数器是进程内状态，
-        基线从磁盘恢复，重启不重号。
-        """
-        space = _branch.active.get()
-        counters = space.counters if space else self._counters
-        counter = counters.get(bucket)
-        if counter is None:
-            candidate = itertools.count(start=int(baseline or 0) + 1)
-            counter = counters.setdefault(bucket, candidate)
-        return next(counter)
+        """Reserve once across threads, hosts and restarts, even before a ticket is visible."""
+        root = _dir_of("agent/tickets", self.ctx.data_root) / ".locks" / "sequences"
+        root.mkdir(parents=True, exist_ok=True)
+        path = root / hashlib.sha256(bucket.encode("utf-8")).hexdigest()
+        with _doclock.locked(path.resolve()), _xlock.lock_file(str(path) + ".lock"):
+            previous = int(_files.read_text(path)) if path.exists() else 0
+            number = max(previous, int(baseline or 0)) + 1
+            _files.write_text_atomic(path, str(number))
+        return number
 
 
     def own(self, anchor):
@@ -351,7 +367,7 @@ def _guard_pattern(ctx, pattern):
     return g["pattern"]
 
 
-def _route_id(payload):
+def _route_id(ctx, payload):
     return {"id": _files.safe_id(str(payload.get("value") or ""))}
 
 
@@ -570,7 +586,8 @@ def _route_read_text(ctx, payload):
     _guard(ctx, payload.get("module"), payload.get("path"))
     path = _p(payload.get("module"), payload.get("path"), ctx.data_root)
     text = _archive_read.read_text_resolved(ctx, path)
-    if text is None and _branch.active.get() and payload["module"] == "agent/logs":
+    if (text is None and _branch.active.get() and payload["module"] == "agent/logs"
+            and not hasattr(ctx.storage, "rpc")):
         text = _archive_read.read_text_resolved(ctx, _source_dir(payload["module"], ctx.data_root) / payload["path"])
     if text is None:
         return {"value": payload.get("fallback") or "", "exists": False}
@@ -592,14 +609,17 @@ def _route_write_workspace_text(ctx, payload):
     text = str(payload.get("text") or "")
     if not pid or not rel:
         return {"ok": False, "code": "missing_scope"}
+    mp = payload.get("module_path") or ("projects/%s/tickets/%s/%s" % (pid, tid, rel))
+    mirror = {"module": "agent/artifacts", "path": mp, "text": text}
+    if _branch.active.get():
+        return _route_write_text(ctx, mirror)
     ws = ctx.api.call("projects.workspace", {"id": pid, "ticket": tid}, caller=None)
     if not ws.get("ok"):
         return {"ok": False, "code": ws.get("code") or "workspace_unavailable",
                 "error": ws.get("error") or ""}
     if ws.get("mode") != "root":
         # 旧项目没有 root：证据仍落 artifacts 模块，保持既有读法。
-        mp = payload.get("module_path") or ("projects/%s/tickets/%s/%s" % (pid, tid, rel))
-        return _route_write_text(ctx, {"module": "agent/artifacts", "path": mp, "text": text})
+        return ctx.api.call("store.write_text", mirror, caller=None)
     if ".." in rel.split("/"):
         return {"ok": False, "code": "path_escape"}
     base = Path(ws["dirs"]["tickets"] if tid else ws["dirs"]["artifacts"])
@@ -612,8 +632,7 @@ def _route_write_workspace_text(ctx, payload):
     _files.ensure_dir(target.parent)
     _files.write_text_atomic(target, text)
     # 镜像到 artifacts 模块：artifacts-read 仍按模块根读，不镜像就是空正文。
-    mp = payload.get("module_path") or ("projects/%s/tickets/%s/%s" % (pid, tid, rel))
-    _route_write_text(ctx, {"module": "agent/artifacts", "path": mp, "text": text})
+    ctx.api.call("store.write_text", mirror, caller=None)
     return {"ok": True, "written": True, "path": str(target)}
 
 
@@ -748,6 +767,19 @@ def _route_workspace(ctx, payload):
     return space.resolve(payload) if space else _isolate.resolve_workspace(payload)
 
 
+ROUTES = {
+    "store.id": _route_id, "store.next_seq": _route_next_seq, "store.exists": _route_exists,
+    "store.read": _route_read, "store.write": _route_write, "store.update": _route_update,
+    "store.cas": _route_cas, "store.remove": _route_remove, "store.glob": _route_glob,
+    "store.walk": _route_walk, "store.walk_text": _route_walk_text,
+    "store.read_text": _route_read_text, "store.write_text": _route_write_text,
+    "store.write_workspace_text": _route_write_workspace_text,
+    "store.remove_dir": _route_remove_dir, "store.read_page": _route_read_page,
+    "store.read_bytes": _route_read_bytes, "store.ticket_output": _route_ticket_output,
+    "store.write_bytes": _route_write_bytes, "store.workspace": _route_workspace,
+}
+
+
 def setup(ctx):
     # 数据根在装配时定死：同一进程里可能同时装多份（测试/迁移），或旧实例的后台线程
     # 还在写，若每次现读环境变量，后起的根会把前面的写入劫持走。
@@ -757,40 +789,18 @@ def setup(ctx):
         root = os.environ.get("AI_NEW_DATA")
         ctx.data_root = Path(root) if root else None
     from . import _remote
-    ctx.node_rpc = lambda route, payload: _remote.server_call(ctx, route, payload)
     remote = _remote.enabled()
     if remote:
         token = (os.environ.get("AI_NEW_STORE_TOKEN")
                  or (ctx.cfg.get("server") or {}).get("token") or "")
         client = _remote.Client(ctx, os.environ["AI_NEW_STORE_URL"], token)
         ctx.storage = _remote.RemoteStorage(ctx, client, Storage(ctx))
+        ctx.node_rpc = None
     else:
         ctx.storage = Storage(ctx)
-    names = [
-        "store.id", "store.next_seq", "store.exists", "store.read", "store.write",
-        "store.update", "store.cas", "store.remove", "store.glob", "store.walk",
-        "store.walk_text", "store.read_text", "store.write_text",
-        "store.write_workspace_text", "store.remove_dir", "store.read_page",
-        "store.read_bytes", "store.ticket_output", "store.write_bytes", "store.workspace",
-    ]
-    if remote:
-        for name in names:
-            ctx.api.register(
-                name,
-                lambda payload, _name=name: _remote.proxy_route(_name, ctx.storage, ctx, payload),
-                module="store", internal=True)
-        return True
-    handlers = {
-        "store.id": _route_id, "store.next_seq": _route_next_seq, "store.exists": _route_exists,
-        "store.read": _route_read, "store.write": _route_write, "store.update": _route_update,
-        "store.cas": _route_cas, "store.remove": _route_remove, "store.glob": _route_glob,
-        "store.walk": _route_walk, "store.walk_text": _route_walk_text,
-        "store.read_text": _route_read_text, "store.write_text": _route_write_text,
-        "store.write_workspace_text": _route_write_workspace_text,
-        "store.remove_dir": _route_remove_dir, "store.read_page": _route_read_page,
-        "store.read_bytes": _route_read_bytes, "store.ticket_output": _route_ticket_output,
-        "store.write_bytes": _route_write_bytes, "store.workspace": _route_workspace,
-    }
-    for name in names:
-        ctx.api.register(name, handlers[name], module="store", internal=True)
+        ctx.node_rpc = lambda route, payload: _remote.server_call(ctx, route, payload)
+    for name, handler in ROUTES.items():
+        if remote:
+            handler = lambda payload, _name=name: _remote.proxy_route(_name, ctx.storage, ctx, payload)
+        ctx.api.register(name, handler, module="store", internal=True)
     return True

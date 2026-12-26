@@ -80,6 +80,11 @@ def load_policy(directory):
         raise ValueError("Node heartbeat_seconds must be shorter than ttl_seconds.")
     if result.nodes.lease_ttl_seconds < result.nodes.ttl_seconds:
         raise ValueError("Node lease_ttl_seconds must cover one heartbeat timeout.")
+    nodes = result.nodes
+    if (nodes.renew_min_seconds > nodes.renew_max_seconds or
+            nodes.renew_max_seconds >= max(nodes.claim_ttl_floor_seconds,
+                                            nodes.lease_ttl_seconds * nodes.lease_claim_factor)):
+        raise ValueError("The claim renewal interval must fit inside its lifetime.")
     return result
 
 

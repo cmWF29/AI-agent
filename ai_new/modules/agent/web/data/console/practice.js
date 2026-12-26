@@ -594,7 +594,7 @@ function roundView(d,t){
     const wires=d.wire?.length?d.wire:[{}];
     let html='<div class="trail">'+jump(t.caller,"Caller")+jump(t.previous,"Previous in Todo")+'<small>'+esc(t.kind+" · "+t.status)+'</small></div>';
     const usage=usageStats([t]);
-    if(usage.count)html+='<div class="tokens"><span>'+numberLabel(usage.input)+' in</span><span>'+numberLabel(usage.output)+' out</span><span>'+(usage.hit?numberLabel(usage.hit)+" cached ("+usage.pct+")":"No cache hits reported")+'</span></div>';
+    if(usage.count)html+='<div class="tokens"><span>'+numberLabel(usage.input)+' in</span><span>'+numberLabel(usage.output)+' out</span><span>'+(usage.measured?numberLabel(usage.hit)+" cached ("+usage.pct+")":"Cache not measured")+'</span></div>';
     const ancestors=[],known=new Map(state.timeline.turns.map(x=>[x.number,x]));
     let cursor=t;
     while(cursor.caller&&cursor.caller<cursor.number&&known.has(cursor.caller)){

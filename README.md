@@ -49,6 +49,20 @@ AI_NEW_DATA=/srv/hive-data AI_NEW_PORT=8789 AI_NEW_NODE_ID=node-8789 AI_NEW_NODE
 
 `AI_NEW_NODE_ID`, `AI_NEW_NODE_NAME` and `AI_NEW_NODE_ENDPOINT` override `nodes.id`, `nodes.name` and `nodes.endpoint`. Without them a process uses `node-<port>` and `http://<host>:<port>`. The Nodes dialog in the console lists membership and active leases and controls each node: **Bring online** admits new work, **Drain** refuses new leases while existing work keeps running, **Take offline** refuses new work and interrupts local runs so another node can recover them, and **Remove** deletes only a stopped, expired node. A node that loses its heartbeat or lease stops its local run; another online node resumes the durable journal. Runtime settings live in `agent_common/demand_engine/data/demands/platform-contract.yaml` under `settings.nodes`.
 
+### Remote storage
+
+When a worker has no shared filesystem, set `AI_NEW_STORE_URL` to the storage
+node's HTTPS origin and provide the matching token outside Git. Windows
+workers can start with `scripts/windows_node.ps1 -Config <node.yaml> -StoreUrl <origin>`.
+The client verifies the server with system trust by default. For private TLS,
+obtain the SHA-256 fingerprint of the DER server certificate over a separate
+trusted channel. Set `AI_NEW_STORE_TLS_SHA256` or put the hex digest beside
+the Windows configuration in `<node.yaml>.sha256`. Update it on certificate rotation.
+
+Upgrade the storage nodes before restarting workers. Check membership and
+lease ownership in Nodes. A local workspace belongs to the executing node.
+Check a delivered file by downloading it from the other console.
+
 ## Check
 
 Run `python -B test_start.py` for the [acceptance manifest](ai_new/modules/agent_test/data/checks.yaml) or `python -B test_start.py --only ticket-path` for an offline ticket run with synthetic model and embedding replies. Add `--smoke` to check the console and bootstrap requests across a service restart. Add `--browser` with Playwright and Chromium installed to check phone and desktop layouts, causal links, model diagnostics and a lost message acknowledgement using temporary test data.

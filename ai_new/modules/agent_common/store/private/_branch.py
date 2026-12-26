@@ -19,7 +19,7 @@ class Workspace:
         self.root = parent / parent.name
         self.root.mkdir()
         self.data = parent / "data"
-        self.counters = {}
+        self.vector_cache = {}
         self.publications = []
 
     @contextmanager

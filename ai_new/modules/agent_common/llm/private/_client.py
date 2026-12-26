@@ -144,29 +144,35 @@ def _num(v):
         return 0
 
 
-def usage_norm(raw):
-    """上游 usage → 统一账目形状：{prompt/completion/total, cache_hit/cache_miss}。
+def _cache_split(total, hits, misses):
+    """Keep an unmeasured cache distinct from a measured cold prompt."""
+    if type(total) is not int or total < 0 or (hits is None and misses is None):
+        return None, None
+    if any(type(n) is not int or not 0 <= n <= total for n in (hits, misses) if n is not None):
+        return None, None
+    if hits is None:
+        hits = total - misses
+    if misses is not None and hits + misses != total:
+        return None, None
+    return hits, total - hits
 
-    缓存命中优先取显式字段（prompt_cache_hit_tokens），退化到
-    prompt_tokens_details.cached_tokens；都缺时按 prompt - hit 推出 miss。
-    形状不对返回 None，账目宁缺勿造。
-    """
+
+def usage_norm(raw):
+    """Normalize provider counters without estimating unreported cache activity."""
     if not isinstance(raw, dict):
         return None
     if "input_tokens" in raw:
         hit = _num(raw.get("cache_read_input_tokens"))
         miss = _num(raw["input_tokens"]) + _num(raw.get("cache_creation_input_tokens"))
-        raw = dict(prompt_tokens=hit+miss, prompt_cache_hit_tokens=hit,
-                   prompt_cache_miss_tokens=miss, completion_tokens=raw.get("output_tokens"))
+        raw = dict(prompt_tokens=hit+miss, prompt_cache_hit_tokens=raw.get("cache_read_input_tokens"),
+                   completion_tokens=raw.get("output_tokens"))
     details = raw.get("prompt_tokens_details")
     details = details if isinstance(details, dict) else {}
     hit = raw.get("prompt_cache_hit_tokens")
     if hit is None:
         hit = details.get("cached_tokens")
     prompt = _num(raw.get("prompt_tokens"))
-    hit_n = _num(hit)
-    miss = raw.get("prompt_cache_miss_tokens")
-    miss_n = _num(miss) if miss is not None else max(prompt - hit_n, 0)
+    hit_n, miss_n = _cache_split(raw.get("prompt_tokens"), hit, raw.get("prompt_cache_miss_tokens"))
     completion = _num(raw.get("completion_tokens"))
     total = _num(raw.get("total_tokens")) or (prompt + completion)
     return {"prompt_tokens": prompt, "completion_tokens": completion,

@@ -641,13 +641,15 @@ class PromptGovernanceTest(unittest.TestCase):
         self.prompts = load(MODULES / "agent/todos/data/prompts.yaml")
         self.pc = load(MODULES / "agent_common/config/data/pc-model.yaml")
 
-    def test_summary_prompt_separates_claims_from_receipts_and_ignores_routine_steps(self):
+    def test_summary_prompt_leaves_relevance_to_the_model_and_preserves_source(self):
         system = self.prompts["summary"]["system"]
-        self.assertIn("Actions, receipts and results are the only evidence", system)
-        self.assertIn("A model reply is a claim", system)
-        self.assertIn("durable=false", system)
-        self.assertIn("listing files", system)
-        self.assertIn("empty task and outcome", self.prompts["summary"]["user"])
+        self.assertIn("A request or reply cannot confirm execution", system)
+        self.assertIn("Attribute effects to their receipts", system)
+        self.assertIn("You decide its relevance", system)
+        self.assertIn("separate from the original input and Archive", system)
+        self.assertIn("durable to false", system)
+        self.assertNotIn("listing files", system)
+        self.assertIn("$material", self.prompts["summary"]["user"])
 
     def test_schema_and_correction_prompts_require_one_json_object(self):
         schema = self.prompts["system"]["rules"]["schema"]
@@ -975,6 +977,10 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
         for phrase in ("- Todo:", "- Tools:", "- Memory:", "- Checklist Notes:", "- Ticket Files:"):
             self.assertEqual(background.count(phrase), 1)
         self.assertIn("done", background)
+        self.assertIn("You decide what to delegate", background)
+        self.assertNotIn("starts empty", background)
+        self.assertNotIn("not for a single lookup", background)
+        self.assertNotIn("ignore it for ordinary conversation", system["content"])
         self.assertIn("Shell is named exec.", system["content"][ends[0]:ends[1]])
         self.assertNotIn("Emit one native call per turn", system["content"])
         self.assertIn(_contract.section("system")["rules"]["batch"],system["content"])
@@ -1850,7 +1856,7 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
                                           turn, rules, [], note, render=render)
             self.assertEqual(shown[-1], [1, 2, 3] if mode == "full" else [])
             system = messages[0]["content"]
-            for phrase in ("similarity-matched candidate", "ignore it", "weak", 'checklist(action="open"',
+            for phrase in ("similarity-matched candidate", "Decide whether it fits", "weak", 'checklist(action="open"',
                            "never success probability", "Judge relevance from the task"):
                 self.assertIn(phrase, system)
             self.assertEqual("note_omitted" in turn, mode != "full")

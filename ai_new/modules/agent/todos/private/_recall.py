@@ -64,7 +64,8 @@ def query_batch(query="", assignment=""):
     prefix = assignment if assignment.strip() and query.startswith(assignment + "\n") else ""
     anchor = _assignment.set((query, prefix) if prefix else None)
     try:
-        yield
+        with _summary.snapshots():
+            yield
     finally:
         _assignment.reset(anchor)
         _query_tasks.reset(token)
@@ -214,7 +215,9 @@ async def vector_queries(ctx, query, scope, trace, journal=None):
     if digest:
         identity = [scope, endpoint, model, digest, ctx.cfg["todos"].get("embedding_context_length"), journal]
         if not isinstance(scope, str):
-            identity.append("practice-summary-v1" if _summary.profile(ctx) else "practice-digest-v1")
+            identity.extend([_summary.identity(ctx), trace.get("summaries", {}).get("generation")])
+            if fallback := trace.get("summaries", {}).get("fallback"):
+                identity.append(fallback)
     else:
         cache["disabled"] = "Cannot verify the model digest from local Ollama tags."
     collection = scope if isinstance(scope, str) else "memory"
@@ -946,10 +949,12 @@ def transcript(ctx, row, include_schemas=False, view="exchange"):
     return "\n".join(lines)
 
 
-def memory_documents(ctx, rec, turns, view, filters):
+def memory_documents(ctx, rec, turns, view, filters, *, summaries=None):
     """One compressed record per practice. Raw inputs and receipts stay in Archive."""
     docs = {}
-    uid = getattr(getattr(rec.get("practices"), "log", None), "uid", None)
+    uid = _summary.uid_for(rec)
+    if summaries is None:
+        summaries = _summary.read_rows(ctx, uid)
     for turn in turns:
         number = turn["practice_id"]
         if not turn.get("input_ref") or turn.get("status") in ("doing", "rejected"):
@@ -959,7 +964,7 @@ def memory_documents(ctx, rec, turns, view, filters):
         tool = filters.get("tool")
         if tool and tool != turn.get("tool") and tool not in turn.get("executed", []):
             continue
-        records = window.digests(ctx, rec["id"], turn, uid)
+        records = window.digests(ctx, rec["id"], turn, uid, summaries=summaries)
         for side in ("input", "output"):
             if view not in (side, "exchange") or not records[side]:
                 continue
@@ -968,22 +973,25 @@ def memory_documents(ctx, rec, turns, view, filters):
                           operation=turn.get("operation", ""))
             if side == "input":
                 origin.update(records["source"])
+            elif records["summarized"]:
+                origin.update(origin="model_summary", source_origin=records["source"].get("origin", "model_output"),
+                              summary_profile=records["summary_profile"], summarized_at=records["summarized_at"])
             else:
                 origin.update(origin="model_output", calls_only=records["calls_only"])
             if (number == filters.get("exclude_assignment") and side == "input"
                     and origin["origin"] in ("user_input", "todo_assignment", "input")):
                 continue
             key = f"practice/{number}/{side}/digest/0"
-            docs[key] = dict(text=records[side], original=records[side], origin=origin)
+            docs[key] = dict(text=records[side], origin=origin)
     return docs
 
 
-async def sync_memory(ctx, rec, db, cache):
+async def sync_memory(ctx, rec, db, cache, *, summaries=None):
     log = rec["practices"].log
     cursor = db.cursor()
     changes = log.changes("practice", cursor)
     cache.update(revision=log.revision, changed=len(changes))
-    docs = memory_documents(ctx, rec, changes.values(), "exchange", {})
+    docs = memory_documents(ctx, rec, changes.values(), "exchange", {}, summaries=summaries)
     keys = await index_documents(ctx, db, {k: v["text"] for k, v in docs.items()}, cache)
     if cursor == log.revision:
         return
@@ -997,25 +1005,37 @@ async def sync_memory(ctx, rec, db, cache):
     db.update({}, expected=cursor, revision=log.revision, owners=list(map(int, changes)), passages=rows)
 
 
+async def summary_snapshot(ctx, rec, trace):
+    """History leads and automatic Memory use the same summaries in this request."""
+    async def snapshot():
+        info = {}
+        rows = await _summary.ensure(ctx, rec, info)
+        return rows, info
+    rows, info = await shared(("summaries", rec["id"]), snapshot)
+    trace.update(info)
+    return rows
+
+
 async def search_memory(ctx, rec, args, view, trace):
     scope = [rec["project"], rec["ticket"], rec["id"]]
     query = args["query"]
     turns = rec.get("practices")
     if not hasattr(turns, "log"):
-        docs = memory_documents(ctx, rec, turns, view, args)
+        summaries = await summary_snapshot(ctx, rec, trace)
+        docs = memory_documents(ctx, rec, turns, view, args, summaries=summaries)
         await ranked(ctx, query, docs, scope, trace)
         for row in trace["ranking"]:
-            row["text"] = docs[row["candidate"]]["original"]
+            row["text"] = docs[row["candidate"]]["text"]
         return
     trace.update(population=0, selected=[], method="Cosine similarity", ranking=[])
     try:
         if not settings(ctx):
             raise graph.Gap("No local embedding model configured.")
+        summaries = await summary_snapshot(ctx, rec, trace)
         target, index = await vector_queries(ctx, query, scope, trace, turns.log.uid)
         trace["journal"] = dict(id=turns.log.uid, revision=turns.log.revision)
-        await _summary.ensure(ctx, rec, trace)
         with index as db:
-            await sync_memory(ctx, rec, db, trace["cache"])
+            await sync_memory(ctx, rec, db, trace["cache"], summaries=summaries)
             exact = "" if trace.get("automatic") else query.strip()
             count, hits = db.ranking(target, view, args, exact, turns.log.revision)
         trace.update(passages=count, population=len(hits), selected=[row[0] for row in hits[:policy.recall.archive]])
@@ -1034,7 +1054,8 @@ async def search_memory(ctx, rec, args, view, trace):
 
 async def browse_memory(ctx, rec, args, view, trace):
     """List latest whole practices without asking the embedding index for a query."""
-    docs = memory_documents(ctx, rec, rec.get("practices") or [], view, args)
+    summaries = await summary_snapshot(ctx, rec, trace)
+    docs = memory_documents(ctx, rec, rec.get("practices") or [], view, args, summaries=summaries)
     grouped = {}
     for key, doc in docs.items():
         origin = doc["origin"]
@@ -1054,12 +1075,7 @@ async def browse_memory(ctx, rec, args, view, trace):
     ranking = []
     for rank, (key, doc) in enumerate(chosen, 1):
         origin = doc["origin"]
-        row = dict(candidate=key, rank=rank, number=origin["number"], view=origin["view"],
-                   part=origin.get("part", "digest"), offset=0, limit=len(doc["text"]),
-                   chars=len(doc["text"]), status=origin.get("status", "unknown"),
-                   operation=origin.get("operation", ""), origin=origin.get("origin", ""),
-                   text=doc["original"], exact=True)
-        row.update({k: origin[k] for k in ("source_practice", "observed_at") if k in origin})
+        row = dict(origin, candidate=key, rank=rank, text=doc["text"], exact=True)
         ranking.append(row)
     trace.update(collection="practices", method="Listing", population=len(docs), selected=selected,
                  ranking=ranking)
@@ -1410,7 +1426,7 @@ def archive_source(ctx, rec, args):
             raise graph.Gap(contract.text("read_archive", "no_exchange", item_key=key))
         fields = window.experience(ctx, rec["id"], turn)[view]
         if part == "digest":
-            uid = getattr(getattr(rec.get("practices"), "log", None), "uid", None)
+            uid = _summary.uid_for(rec)
             value = window.digest(ctx, rec["id"], turn, uid)[view]
             if not value:
                 raise graph.Gap(contract.text("read_archive", "unknown_part", view=view, number=key,

@@ -7,7 +7,8 @@ inherit: [platform-contract]
 input: {}
 what:
   claim: Report server-local model calls and ticket history ownership counts.
-  promise: Preserve project files and shared resources.
+  promise: Report summary caches and reviewable orphan summaries by journal ID.
+    Preserve project files and shared resources.
 how:
   do:
   - call: tickets.storage_status

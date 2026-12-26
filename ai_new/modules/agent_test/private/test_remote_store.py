@@ -1,13 +1,21 @@
 """Remote storage RPC: shared state over HTTP for nodes without a shared filesystem."""
 import json
+import os
+from concurrent.futures import ThreadPoolExecutor
 import tempfile
 import threading
 import unittest
+import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
+import yaml
 
+from hive_policy import policy
+from ai_new.modules.agent_common.api.private._registry import Registry
 from ai_new.modules.agent_common.codec.private import _codec
+from ai_new.modules.agent_common.http.private import _server
 from ai_new.modules.agent_common.store.private import _panel, _remote
 
 
@@ -86,8 +94,8 @@ class RemoteStoreTest(unittest.TestCase):
         read = self.storage.rpc("store.read", {"module": "agent/demo", "path": "a.yaml"})
         self.assertEqual(read["value"], {"n": 1})
         self.assertTrue(read["exists"])
-        _Handler.fail_next = 1
         self.storage.rpc("store.write", {"module": "agent/demo", "path": "b.yaml", "value": {"n": 2}})
+        _Handler.fail_next = 1
         listed = self.storage.rpc("store.glob", {"module": "agent/demo", "pattern": "*.yaml"})
         self.assertEqual(sorted(listed["items"]), ["a.yaml", "b.yaml"])
         self.storage.rpc("store.cas", {"module": "agent/demo", "path": "c.yaml",
@@ -146,6 +154,156 @@ class RemoteStoreTest(unittest.TestCase):
         bad = _remote.Client(self.ctx, "http://127.0.0.1:%s" % self.httpd.server_port, "wrong")
         with self.assertRaises(_remote.RpcError):
             bad.call("store.exists", {"module": "agent/demo", "path": "a.yaml"})
+
+
+class StorageNodeTest(unittest.TestCase):
+    """Drive the registered store routes through Hive's production HTTP handler."""
+
+    def setUp(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.host = _server_ctx(root / "host")
+        self.worker = _server_ctx(root / "worker")
+        self.host.api = Registry(self.host)
+        self.worker.api = Registry(self.worker)
+        with patch.dict(os.environ, AI_NEW_STORE_URL=""):
+            _panel.setup(self.host)
+        self.host.api.call("store.write", dict(module="agent_common/demand_engine", path="console.yaml",
+                                              value={"console": {}}))
+        self.host.api.register("config.get", lambda payload: {"value": None}, module="config", internal=True)
+        server = ThreadingHTTPServer(("127.0.0.1", 0), _server._make_handler(self.host))
+        self.addCleanup(server.server_close)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.shutdown)
+        with patch.dict(os.environ, AI_NEW_STORE_URL=f"http://127.0.0.1:{server.server_port}",
+                        AI_NEW_STORE_TOKEN="secret", AI_NEW_STORE_TLS_SHA256=""):
+            _panel.setup(self.worker)
+        self.storage = self.worker.storage
+        self.addCleanup(self.storage.client._drop)
+
+    def test_ticket_sequence_has_one_route_and_one_persistent_counter(self):
+        contract = Path(_panel.__file__).parents[1] / "data/api.yaml"
+        routes = yaml.safe_load(contract.read_text(encoding="utf8"))["routes"]
+        for node in (self.worker, self.host):
+            self.assertEqual(set(routes), {name for name in node.api._routes if name.startswith("store.")})
+        self.assertIsNone(self.worker.node_rpc)
+        self.assertEqual(self.worker.api.call("store.id", dict(value="Test Ticket"))["id"], "test-ticket")
+
+        def reserve(i):
+            ctx = self.worker if i % 2 else self.host
+            try:
+                return ctx.api.call("store.next_seq", dict(bucket="day", baseline=3))["seq"]
+            finally:
+                self.storage.client._drop()
+
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            self.assertEqual(sorted(pool.map(reserve, range(12))), list(range(4, 16)))
+        self.assertEqual(_panel.Storage(self.host).next_seq("day", 0), 16)
+        self.assertEqual(self.storage.next_seq("day", 20), 21)
+
+    def test_cold_vector_page_fits_the_http_request_limit(self):
+        row = [0.123456789123456] * 1024
+        with self.storage.vectors("agent/logs", "tools", ["cold"], len(row)) as db:
+            vectors = {db.content_key(str(i)): row for i in range(policy.recall.index_page)}
+            db.update(vectors)
+            ids = db.known(vectors)
+            self.assertEqual(set(ids), set(vectors))
+            self.assertTrue(all(isinstance(value, int) for value in ids.values()))
+            self.assertLess(len(json.dumps(ids).encode()), policy.defaults.server.max_body_bytes)
+
+    def test_oversized_vector_update_reports_the_host_limit_and_writes_nothing(self):
+        with self.storage.vectors("agent/logs", "memory", ["bounded"], 2) as db:
+            with patch.dict(self.host.cfg["server"], max_body_bytes=64):
+                with self.assertRaisesRegex(_remote.RpcError, r"vector.update rejected: Request body \d+ bytes "
+                                            r"exceeds server.max_body_bytes=64. No operation executed."):
+                    db.update({"private": [0, 1]}, expected=0, revision=1)
+            self.assertEqual(db.cursor(), 0)
+            self.assertEqual(db.known(["private"]), {})
+
+    def test_journal_revision_and_changes_round_trip(self):
+        journal = self.storage.journal("agent/logs")
+        head = {"id": "S", "journal": journal.reference()}
+        record = {"input": "first", "output": "second"}
+        result = self.storage.publish("agent/logs", "sessions/S.yaml", journal, None,
+                                      head, [("practice", "1", record)])
+        self.assertTrue(result["ok"])
+        saved = self.worker.api.call("store.read", {"module": "agent/logs", "path": "sessions/S.yaml"})
+        reopened = self.storage.journal("agent/logs", saved["value"]["journal"])
+        self.assertEqual(reopened.read("practice", 1), {"1": record})
+        self.assertEqual(reopened.changes("practice", 0), {"1": record})
+        self.assertEqual(reopened.first_revision("practice", 1), 1)
+
+    def test_branch_seeds_shared_vectors_but_owns_all_mutations(self):
+        def index(kind):
+            return self.storage.vectors("agent/logs", kind, ["shared", "model"], 2)
+
+        for kind in ("checklists", "tools"):
+            with index(kind) as db:
+                db.update({"a": [1, 0], "b": [0, 1]})
+        with self.branch("T1"):
+            for kind in ("checklists", "tools"):
+                with index(kind).detached() as db:
+                    self.assertEqual(set(db.known(["a", "b", "branch"])), {"a", "b"})
+                    db.update({"branch": [-1, 0]})
+                    ids = db.known(["a", "branch"])
+                    self.assertEqual(db.scores([1, 0], ids.values())[ids["a"]], 1)
+                    self.assertIn("alias", db.centroids({"alias": ["a", "b"]}))
+                with patch.object(self.storage, "rpc", side_effect=AssertionError("seed requested twice")):
+                    with index(kind) as db:
+                        self.assertIn("a", db.known(["a"]))
+            with self.storage.vectors("agent/logs", "memory", None, 2).detached() as db:
+                db.update({"private": [0, 1]}, expected=0, revision=1, owners=[1],
+                          passages=[("private", 1, "private", "input", 1, [], {"origin": "user_input"})])
+                self.assertEqual(db.ranking([0, 1], "input", {}, revision=1)[1][0][0], "private")
+        for kind in ("checklists", "tools"):
+            with index(kind) as db:
+                self.assertEqual(db.known(["branch"]), {})
+        self.assertFalse((self.host.data_root / "agent/logs/vectors/memory").exists())
+
+    def branch(self, ticket, **kwargs):
+        space = self.storage.fork_workspace(ticket, **kwargs)
+        self.addCleanup(space.close)
+        return space.activate()
+
+    def test_branch_never_mirrors_workspace_text_or_private_files(self):
+        call = self.worker.api.call
+        src = dict(module="agent/todos", path="label-tree.yaml")
+        call("store.write", dict(src, value={"mode": "shared"}))
+        archive = dict(module="agent/logs", path="context/ref.json")
+        call("store.write_text", dict(archive, text="record"))
+        key = dict(module="agent/artifacts", path="projects/p/tickets/T1/out.txt")
+        with self.branch("T1", sources=[("agent/todos", "label-tree.yaml")]):
+            self.assertEqual(call("store.read_text", archive)["value"], "record")
+            self.assertEqual(call("store.read", src)["value"], {"mode": "shared"})
+            with patch.object(self.storage, "rpc", side_effect=AssertionError("private write escaped")):
+                call("store.write", dict(src, value={"mode": "private"}))
+                call("store.write_workspace_text", dict(project="p", ticket="T1", path="out.txt", text="private"))
+                self.assertEqual(call("store.read_text", key)["value"], "private")
+                call("store.write_bytes", dict(key, hex="616263"))
+                self.assertEqual(call("store.read_bytes", key)["hex"], "616263")
+                self.assertEqual(call("store.next_seq", dict(bucket="day"))["seq"], 1)
+        self.assertEqual(call("store.read", src)["value"], {"mode": "shared"})
+        self.assertFalse(call("store.exists", key)["exists"])
+        self.assertEqual(call("store.next_seq", dict(bucket="day"))["seq"], 1)
+
+    def test_remote_summary_cleanup_preserves_other_journals_and_index_owners(self):
+        uid, kept, orphan = [str(uuid.uuid4()) for _ in range(3)]
+        head = dict(id="S", ticket="T", project="P", journal=dict(id=uid, revision=0))
+        for name in (uid, kept, orphan):
+            self.worker.api.call("store.cas", dict(module="agent/logs", path=f"summaries/{name}.yaml",
+                                                  expected=None, value={"rows": {}}))
+        rows = [head, dict(id="retained", journal=dict(id=kept, revision=0))]
+        identity = [["P", "T", "S"], "endpoint", "model", "digest", None, uid]
+        with self.storage.vectors("agent/logs", "memory", identity, 2) as db:
+            db.update({"original": [1, 0]})
+        counts, plan = self.storage.history_inventory({"S": head}, rows, {}, [])
+        self.assertEqual(counts["orphan_memory"], 0)
+        self.assertEqual(counts["unreadable_indexes"], 0)
+        self.assertEqual(plan["summaries"], [orphan + ".yaml"])
+        self.storage.remove_unowned_history(plan)
+        self.storage.erase_session_indexes("P", "T", "S", head["journal"])
+        root = self.host.data_root / "agent/logs"
+        self.assertEqual(sorted(p.name for p in (root / "summaries").glob("*")), [kept + ".yaml", kept + ".yaml.cas.lock"])
+        self.assertFalse(list((root / "vectors/memory").glob("*.sqlite3")))
 
 
 if __name__ == "__main__":

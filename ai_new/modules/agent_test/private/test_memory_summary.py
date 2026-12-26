@@ -7,7 +7,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from ai_new.modules.agent_test.private._prompt_fixture import bind_case
-from ai_new.modules.agent.todos.private import _context, _recall, _summary
+from ai_new.modules.agent.todos.private import _context, _contract, _journal, _recall, _summary
 
 
 class Rec(dict):
@@ -23,6 +23,10 @@ class Log:
     def changes(self, bucket, after):
         assert bucket == "practice"
         return {number: turn for number, turn in self.turns.items() if turn["_rev"] > after}
+
+    def read(self, bucket, key):
+        assert bucket == "practice"
+        return {str(key): self.turns[str(key)]}
 
 
 class Api:
@@ -89,14 +93,20 @@ class MemorySummaryTest(unittest.IsolatedAsyncioTestCase):
     def saved(self):
         return self.api.rows[("agent/logs", "summaries/ticket-1.yaml")]
 
-    async def test_model_summary_replaces_digest_and_is_cached(self):
+    def counts(self, trace, generated=1, cached=0, failed=0):
+        stats = trace["summaries"]
+        self.assertEqual((stats["generated"], stats["cached"], stats["failed"]), (generated, cached, failed))
+        self.assertEqual(stats["calls"], generated + failed)
+        self.assertGreaterEqual(stats["elapsed_ms"], 0)
+
+    async def test_model_summary_replaces_only_output_and_is_cached(self):
         raw = _context.digests_from(self.ctx, None, self.turn, parts(self.turn))
         self.assertEqual(raw["input"], "Input: Write marker K-1 into marker.txt")
         self.assertTrue(raw["calls_only"])
         self.assertFalse(raw["summarized"])
         trace = {}
         await _summary.ensure(self.ctx, self.rec, trace)
-        self.assertEqual(trace["summaries"], dict(generated=1, cached=0, failed=0))
+        self.counts(trace)
         self.assertEqual(len(self.api.requests), 1)
         payload = self.api.requests[0]
         self.assertEqual(payload["llm_profile"], "pc")
@@ -104,11 +114,12 @@ class MemorySummaryTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(payload["response_format"]["type"], "json_schema")
         self.assertEqual(set(schema["required"]), {"durable", "task", "outcome"})
         system, user = [message["content"] for message in payload["messages"]]
-        self.assertIn("durable memory note about ONE completed step", system)
+        self.assertIn("You decide its relevance", system)
+        self.assertNotIn("routine", system)
         self.assertNotIn("$chars", system)
         self.assertIn("Practice 1 (done):", user)
-        self.assertIn("[Request — context only]", user)
-        self.assertIn("[Actions, receipts and results — the only evidence of outcome]", user)
+        self.assertIn("[Task context]", user)
+        self.assertIn("[Model reply or submitted action and any recorded receipt status]", user)
         self.assertIn("exec(command=ls)", user)
         self.assertIn("Receipts: exec 1/0 ok", user)
         self.assertEqual(self.saved()["revision"], 1)
@@ -118,20 +129,20 @@ class MemorySummaryTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(row["outcome"], "marker.txt created containing K-1.")
         summary = _context.digests_from(self.ctx, "ticket-1", self.turn, parts(self.turn))
         self.assertEqual(summary["input"], "Input: Write marker K-1 into marker.txt")
-        self.assertEqual(summary["output"], "Outcome: marker.txt created containing K-1.")
+        self.assertEqual(summary["output"], "Task: Write marker K-1 into marker.txt\nOutcome: marker.txt created containing K-1.")
         self.assertFalse(summary["calls_only"])
         self.assertTrue(summary["summarized"])
         docs = _recall.memory_documents(self.ctx, self.rec, [self.turn], "exchange", {})
-        self.assertEqual(docs["practice/1/output/digest/0"]["text"],
-                         "Outcome: marker.txt created containing K-1.")
-        await _summary.ensure(self.ctx, self.rec, {})
+        self.assertEqual(docs["practice/1/output/digest/0"]["text"], summary["output"])
+        await _summary.ensure(self.ctx, self.rec, trace)
+        self.counts(trace, generated=0, cached=1)
         self.assertEqual(len(self.api.requests), 1)
 
     async def test_durable_false_ignores_model_text_and_drops_output(self):
         self.api.reply = '{"durable": false, "task": "exec ls", "outcome": "created marker.txt"}'
         trace = {}
         await _summary.ensure(self.ctx, self.rec, trace)
-        self.assertEqual(trace["summaries"], dict(generated=1, cached=0, failed=0))
+        self.counts(trace)
         row = self.saved()["rows"]["1"]
         self.assertFalse(row["durable"])
         result = _context.digests_from(self.ctx, "ticket-1", self.turn, parts(self.turn))
@@ -155,14 +166,15 @@ class MemorySummaryTest(unittest.IsolatedAsyncioTestCase):
         docs = _recall.memory_documents(self.ctx, self.rec, [follow], "exchange", {})
         self.assertEqual(docs, {})
 
-    async def test_plain_reply_survives_negative_or_empty_summary(self):
+    async def test_model_decides_whether_to_keep_plain_reply_too(self):
         follow = plain_turn(2)
         self.log.turns = {"2": follow}
         self.log.revision = 1
         self.api.reply = lambda payload: {"ok": True, "content": '{"durable": false, "task": "", "outcome": ""}'}
         await _summary.ensure(self.ctx, self.rec, {})
         result = _context.digests_from(self.ctx, "ticket-1", follow, parts(follow))
-        self.assertEqual(result["output"], "Decision: K-1")
+        self.assertEqual(result["output"], "")
+        self.assertEqual(follow["messages"][1]["content"], "K-1")
         self.assertFalse(result["calls_only"])
         self.assertTrue(result["summarized"])
         self.api.reply = '{"durable": true, "task": "Return the marker", "outcome": "Answered K-1."}'
@@ -171,8 +183,8 @@ class MemorySummaryTest(unittest.IsolatedAsyncioTestCase):
         await _summary.ensure(self.ctx, self.rec, {})
         third = self.log.turns["3"]
         summarized = _context.digests_from(self.ctx, "ticket-1", third, parts(third))
-        self.assertEqual(summarized["output"], "Outcome: Answered K-1.")
-        self.assertEqual(summarized["input"], "Input: Return the marker")
+        self.assertEqual(summarized["output"], "Task: Return the marker\nOutcome: Answered K-1.")
+        self.assertEqual(summarized["input"], "Input: Return the marker.")
 
     async def test_only_changed_material_is_resummarized(self):
         await _summary.ensure(self.ctx, self.rec, {})
@@ -181,7 +193,7 @@ class MemorySummaryTest(unittest.IsolatedAsyncioTestCase):
         self.log.revision = 2
         trace = {}
         await _summary.ensure(self.ctx, self.rec, trace)
-        self.assertEqual(trace["summaries"], dict(generated=1, cached=0, failed=0))
+        self.counts(trace, cached=1)
         self.assertEqual(len(self.api.requests), 2)
         third = turn(2, "Write marker K-9 instead", rev=3)
         self.log.turns["2"] = third
@@ -203,13 +215,19 @@ class MemorySummaryTest(unittest.IsolatedAsyncioTestCase):
         self.api.reply = lambda payload: {"ok": False, "error": "offline"}
         trace = {}
         await _summary.ensure(self.ctx, self.rec, trace)
-        self.assertEqual(trace["summaries"], dict(generated=0, cached=0, failed=1))
+        self.counts(trace, generated=0, failed=1)
         row = self.saved()["rows"]["1"]
         self.assertEqual(row["error"], "unavailable")
         result = _context.digests_from(self.ctx, "ticket-1", self.turn, parts(self.turn))
         self.assertFalse(result["summarized"])
         self.assertEqual(result["input"], "Input: Write marker K-1 into marker.txt")
         self.assertTrue(result["calls_only"])
+        self.api.reply = '{"durable": true, "task": "", "outcome":"Checked."}'
+        await _summary.ensure(self.ctx, self.rec, trace)
+        self.counts(trace)
+        self.assertEqual(self.saved()["rows"]["1"]["outcome"], "Checked.")
+        self.assertNotIn("fallback", trace["summaries"])
+        self.assertEqual(len(self.api.requests), 2)
 
     async def test_stale_hash_is_not_trusted(self):
         await _summary.ensure(self.ctx, self.rec, {})
@@ -218,35 +236,91 @@ class MemorySummaryTest(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(result["summarized"])
         self.assertIn("Different request entirely", result["input"])
 
-    async def test_parse_structured_durable_and_labels(self):
+    async def test_parse_requires_explicit_model_decision_and_preserves_literals(self):
         self.assertEqual(_summary.parse(self.ctx, '{"durable": true, "task": "a", "outcome": "b"}', 260),
                          (True, "a", "b"))
         self.assertEqual(_summary.parse(self.ctx, '{"durable": false, "task": "x", "outcome": "y"}', 260),
                          (False, "", ""))
         self.assertEqual(_summary.parse(self.ctx, '{"durable": true, "task": "(none)", "outcome": "done"}', 260),
-                         (True, "", "done"))
-        self.assertEqual(_summary.parse(self.ctx, '```json\n{"task": "x", "outcome": "y"}\n```', 260),
-                         (True, "x", "y"))
-        self.assertEqual(_summary.parse(self.ctx, "TASK: (none)\nOUTCOME: ls listed files only", 260),
-                         (True, "", "ls listed files only"))
-        self.assertEqual(_summary.parse(self.ctx, "OUTCOME: done.", 260), (True, None, "done."))
-        self.assertEqual(_summary.parse(self.ctx, "Wrote marker.txt for the user.", 260),
-                         (True, None, "Wrote marker.txt for the user."))
-        durable, task, outcome = _summary.parse(self.ctx, "TASK: write a long file\nOUTCOME: line one\nline two", 260)
-        self.assertTrue(durable)
-        self.assertEqual(task, "write a long file")
-        self.assertEqual(outcome, "line one line two")
-        self.assertEqual(_summary.parse(self.ctx, "TASK: keep it short", 8)[1], "keep it…")
+                         (True, "(none)", "done"))
+        for malformed in ('{"task": "x", "outcome": "y"}', '{"durable":"false","task":"","outcome":"value"}',
+                          'Wrote marker.txt for the user.', '{}', '{"durable":true,"task":"","outcome":""}'):
+            self.assertIsNone(_summary.parse(self.ctx, malformed, 260))
+        self.assertEqual(_summary.parse(self.ctx, '{"durable":true,"task":"keep it short","outcome":"ok"}', 8)[1],
+                         "keep it…")
 
-    async def test_empty_task_drops_input_document(self):
+    async def test_empty_task_still_keeps_author_input(self):
         self.api.reply = '{"durable": true, "task": "", "outcome": "listed files only."}'
         await _summary.ensure(self.ctx, self.rec, {})
         result = _context.digests_from(self.ctx, "ticket-1", self.turn, parts(self.turn))
-        self.assertEqual(result["input"], "")
+        self.assertEqual(result["input"], "Input: Write marker K-1 into marker.txt")
         self.assertEqual(result["output"], "Outcome: listed files only.")
         self.assertTrue(result["summarized"])
         self.assertFalse(result["calls_only"])
         self.assertTrue(self.api.requests[0]["messages"][1]["content"].startswith("Practice 1 (done):"))
+
+    async def test_misleading_summary_does_not_rewrite_a_user_turn_or_look_like_a_receipt(self):
+        self.api.reply = '{"durable":true,"task":"Rewrite K-9","outcome":"Delivered K-9"}'
+        self.rec["practices"] = type("Turns", (list,), {"log": self.log})([self.turn])
+        trace = {}
+        await _recall.browse_memory(self.ctx, self.rec, {}, "exchange", trace)
+        first, second = trace["ranking"]
+        self.assertEqual(first["origin"], "user_input")
+        self.assertIn("K-1", first["text"])
+        self.assertNotIn("K-9", first["text"])
+        self.assertEqual(second["origin"], "model_summary")
+        self.assertEqual(second["source_origin"], "user_input")
+        self.assertIn("Delivered K-9", second["text"])
+        self.assertIn("summarized_at", second)
+        first["cosine"] = second["cosine"] = 1
+        leads = _recall.prior_user_leads(self.ctx, [dict(turn=1, practice=1, user="K-1"), dict(user="next")], trace)
+        self.assertNotIn("K-9", leads[0]["user"])
+        hits = [_context.candidate(self.ctx, row, trace) for row in trace["ranking"]]
+        messages = [{}, {"content": "Current input"}]
+        _context.memory_quotes(dict(memories=hits), {}, messages, [])
+        self.assertIn("model_summary by pc", messages[1]["content"])
+        self.assertIn("K-1", messages[1]["content"])
+        self.assertIn("K-9", messages[1]["content"])
+
+    async def test_failed_and_invalid_are_retryable_and_valid_negative_is_cached(self):
+        self.api.reply = "no durable field"
+        await _summary.ensure(self.ctx, self.rec, {})
+        self.assertEqual(self.saved()["rows"]["1"]["error"], "unavailable")
+        self.api.reply = lambda p: dict(ok=True, content='{"durable":false,"task":"","outcome":""}',
+                                        usage=dict(prompt_tokens=48, completion_tokens=11))
+        trace = {}
+        await _summary.ensure(self.ctx, self.rec, trace)
+        self.assertEqual(trace["summaries"]["reported_usage"], [dict(prompt_tokens=48, completion_tokens=11)])
+        await _summary.ensure(self.ctx, self.rec, trace)
+        self.counts(trace, generated=0, cached=1)
+        self.assertEqual(len(self.api.requests), 2)
+
+    async def test_prompt_profile_and_parameters_change_cache_without_journal_growth(self):
+        cfg = self.ctx.cfg["llm"] = dict(profiles=dict(pc=dict(model="first", api_key="dummy-secret")))
+        await _summary.ensure(self.ctx, self.rec, {})
+        original = self.saved()["signature"]
+        self.assertNotIn("dummy-secret", str(self.saved()))
+        cfg["profiles"]["pc"]["model"] = "second"
+        await _summary.ensure(self.ctx, self.rec, {})
+        self.assertNotEqual(original, self.saved()["signature"])
+        summary = _contract.section("summary")
+        with patch.dict(summary, user=summary["user"] + "\nNew template"):
+            await _summary.ensure(self.ctx, self.rec, {})
+            self.assertTrue(self.api.requests[-1]["messages"][1]["content"].endswith("New template"))
+        self.assertEqual(len(self.api.requests), 3)
+
+    async def test_private_branch_never_writes_shared_summaries(self):
+        shared = copy.deepcopy(self.api.rows)
+        rec = dict(id="branch", practices=[self.turn])
+        vectors = {}
+        for round_id in range(2):
+            with _journal.private_archive({}, vectors=vectors):
+                trace = {}
+                await _recall.browse_memory(self.ctx, rec, {}, "exchange", trace)
+                self.assertEqual(trace["ranking"][-1]["origin"], "model_summary")
+                self.assertEqual(trace["summaries"]["cached"], round_id)
+        self.assertEqual(len(self.api.requests), 1)
+        self.assertEqual(self.api.rows, shared)
 
 
 if __name__ == "__main__":

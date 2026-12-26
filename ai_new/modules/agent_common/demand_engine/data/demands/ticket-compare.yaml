@@ -15,7 +15,9 @@ what:
   promise: >-
     Resolve the selected ticket and round through replay. Apply text edits to a fresh
     copy of that request only. Preserve the recorded input order, retrieval results,
-    tools and argument contracts. Default to exact PC replay with original thinking and
+    tools and argument contracts. Native edits must reach both the sampled definitions
+    and the replay wire body. In schema mode edit the visible tool text in the prompt.
+    Default to exact PC replay with original thinking and
     sampling settings. Reject changed PC settings before sending. An explicit target uses
     its own provider encoding, model options and window. Keep all recorded input text
     and native tool schemas. Reject incompatible formats without silently falling back.

@@ -753,8 +753,9 @@ def _delete(ctx, payload):
             _TICKET_PROJECT.pop(tid, None)
         for path in call("store.glob", module="agent/nodes", pattern="leases/*.yaml")["items"]:
             lease = record("agent/nodes", path)
-            if (lease.get("project") == project or lease.get("ticket") in ids
-                    or any(tid in str(lease.get("owner") or "") for tid in ids)):
+            if (lease.get("project") in (None, project)
+                    and (lease.get("ticket") in ids or lease.get("owner") in sessions
+                         or (project_purge and lease.get("project") == project))):
                 call("store.remove", module="agent/nodes", path=path)
     return {"deleted": ids}
 

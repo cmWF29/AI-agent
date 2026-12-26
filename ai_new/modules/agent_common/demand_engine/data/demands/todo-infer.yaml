@@ -27,6 +27,9 @@ what:
     residency and GPU placement. No model name in the adapter may select an execution policy.
     Record the thinking setting from the submitted request and available load, prefill and generation timings from the
     final Ollama event. Never infer the effort of a historical request from current configuration.
+    Preserve provider prompt and completion counts. Keep an explicit zero cached count distinct from
+    missing or inconsistent measurements. Derive one side of the hit/miss split only when the provider
+    supplied the prompt total and the other side. Do not estimate cache hits from request similarity.
     A native Ollama tool parser rejection returns the provider diagnostic to this frame with zero
     dispatches. Do not extract an executable call from partial output or retry transport failures as syntax errors.
     Archive every decoded provider event in order, including terminal events after long
@@ -46,7 +49,9 @@ what:
     to the character estimate if the vocabulary is unavailable. Do not fetch it at inference time.
     Do not send an inference request to measure input size.
     Every normal decision uses the strict JSON Schema decision contract: {"calls":[...]}
-    or {"reply":"..."}. Local models receive the schema as an Ollama grammar without
+    or {"reply":"..."}. Bind each call name to its own argument object including required fields,
+    variants and forbidden extras. No other offered tool can widen its permitted inputs.
+    Local models receive the schema as an Ollama grammar without
     schema metadata; remote providers receive the same prompt contract without a grammar field.
     Never send native tool definitions beside a structured decision request. Replay accepted
     calls and their receipts as paired messages. Keep provider thinking channels intact.

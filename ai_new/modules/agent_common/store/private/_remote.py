@@ -8,14 +8,17 @@ and no network filesystem dependency.
 """
 from __future__ import annotations
 
-from contextlib import contextmanager
+from contextvars import ContextVar
 import base64
 import hashlib
+import hmac
 import http.client
+import ipaddress
 import json
 import logging
 import os
 import ssl
+import struct
 import threading
 import time
 import urllib.parse
@@ -23,10 +26,22 @@ import uuid
 
 from hive_policy import policy
 
-from . import _branch
+from . import _branch, _vectors
 
 _LOG = logging.getLogger(__name__)
 _LOCAL = threading.local()
+_CURRENT_CLAIM = ContextVar("remote_store_claim", default=None)
+
+# Missing entries are intentionally treated as mutations.
+_READS = frozenset({
+    "store.exists", "store.read", "store.glob", "store.walk", "store.walk_text",
+    "store.read_text", "store.read_page", "store.read_bytes",
+    "cluster.store.journal.first_revision", "cluster.store.journal.read",
+    "cluster.store.journal.changes", "cluster.store.journal.expand",
+    "cluster.store.vector.cursor", "cluster.store.vector.known", "cluster.store.vector.scores",
+    "cluster.store.vector.ranking", "cluster.store.vector.lookup",
+    "cluster.store.sources", "cluster.store.history_inventory", "cluster.store.unused_sources",
+})
 
 
 def enabled():
@@ -42,25 +57,65 @@ def _claim_ttl():
                float(policy.nodes.lease_ttl_seconds) * policy.nodes.lease_claim_factor)
 
 
+class _PinnedConnection(http.client.HTTPSConnection):
+    """Verify the explicitly trusted DER identity before sending HTTP headers on every socket."""
+
+    def __init__(self, host, port, timeout, pin):
+        self.pin = pin
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        context.check_hostname = False
+        context.verify_mode = ssl.CERT_NONE
+        super().__init__(host, port, timeout=timeout, context=context)
+
+    def connect(self):
+        super().connect()
+        try:
+            cert = self.sock.getpeercert(binary_form=True)
+            if not cert or not hmac.compare_digest(hashlib.sha256(cert).digest(), self.pin):
+                raise ssl.SSLCertVerificationError("Storage certificate pin mismatch.")
+        except BaseException:
+            self.close()
+            raise
+
+
+def _loopback(host):
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return host == "localhost"
+
+
 class Client:
     def __init__(self, ctx, url, token):
         self.ctx = ctx
         self.url = url.rstrip("/")
         self.token = token
         self.timeout = policy.nodes.remote_timeout_seconds
+        self.parsed = urllib.parse.urlsplit(self.url)
+        if (self.parsed.scheme not in ("http", "https") or not self.parsed.hostname or
+                self.parsed.username is not None or self.parsed.query or self.parsed.fragment):
+            raise ValueError("Set AI_NEW_STORE_URL to the storage node origin.")
+        if self.parsed.scheme == "http" and not _loopback(self.parsed.hostname):
+            raise ValueError("Remote storage requires HTTPS outside loopback.")
+        pin = os.environ.get("AI_NEW_STORE_TLS_SHA256", "").strip()
+        self.pin = bytes.fromhex(pin.replace(":", "")) if pin else None
+        if pin and (len(self.pin) != hashlib.sha256().digest_size or self.parsed.scheme != "https"):
+            raise ValueError("AI_NEW_STORE_TLS_SHA256 requires HTTPS and a SHA-256 certificate fingerprint.")
 
     def _connection(self):
-        parsed = urllib.parse.urlsplit(self.url)
+        parsed = self.parsed
         conn = getattr(_LOCAL, "conn", None)
-        key = (parsed.scheme, parsed.netloc, self.token)
+        key = (parsed.scheme, parsed.netloc, self.token, self.pin, self.timeout)
         if conn is not None and getattr(_LOCAL, "key", None) == key:
             return conn
-        if parsed.scheme == "https":
-            raw = http.client.HTTPSConnection(
-                parsed.hostname, parsed.port or 443, timeout=self.timeout,
-                context=ssl._create_unverified_context())
+        self._drop()
+        if self.pin:
+            raw = _PinnedConnection(parsed.hostname, parsed.port, self.timeout, self.pin)
+        elif parsed.scheme == "https":
+            raw = http.client.HTTPSConnection(parsed.hostname, parsed.port, timeout=self.timeout,
+                                               context=ssl.create_default_context())
         else:
-            raw = http.client.HTTPConnection(parsed.hostname, parsed.port or 80, timeout=self.timeout)
+            raw = http.client.HTTPConnection(parsed.hostname, parsed.port, timeout=self.timeout)
         _LOCAL.conn = raw
         _LOCAL.key = key
         return raw
@@ -76,10 +131,16 @@ class Client:
         _LOCAL.key = None
 
     def call(self, route, payload):
+        read = route in _READS
+        attempts = policy.nodes.remote_attempts if read else 1
+        claim = _CURRENT_CLAIM.get()
+        if claim and claim.storage.client is self and not route.startswith("cluster.store.claim."):
+            claim.check()
+            if not read:
+                payload = dict(payload, _claim=claim.reference())
         body = json.dumps({"route": route, "payload": payload}, ensure_ascii=False).encode("utf-8")
-        parsed = urllib.parse.urlsplit(self.url)
-        path = (parsed.path.rstrip("/") or "") + "/api/node/rpc"
-        for attempt in range(policy.nodes.remote_attempts):
+        path = (self.parsed.path.rstrip("/") or "") + "/api/node/rpc"
+        for attempt in range(attempts):
             conn = self._connection()
             try:
                 conn.request("POST", path, body=body, headers={
@@ -89,20 +150,28 @@ class Client:
                 })
                 response = conn.getresponse()
                 raw = response.read()
+            except ssl.SSLCertVerificationError as exc:
+                self._drop()
+                raise RpcError("Storage TLS verification failed: %s" % exc) from exc
             except (OSError, http.client.HTTPException) as exc:
                 self._drop()
-                if attempt == 0:
+                if attempt + 1 < attempts:
                     continue
-                raise RpcError("Store RPC connection failed: %s" % exc) from exc
-            out = self.ctx.codec.yaml_decode(raw.decode("utf-8"))
-            if response.status != 200 or not out.get("ok"):
-                message = out.get("error") or raw.decode("utf-8", "replace")[:policy.nodes.remote_error_chars]
-                if attempt == 0 and response.status >= 500:
+                detail = "read failed" if read else "write outcome unknown; no automatic retry"
+                raise RpcError("Store RPC %s %s: %s" % (route, detail, exc)) from exc
+            out = self.ctx.codec.yaml_decode(raw.decode("utf-8", "replace"))
+            value = out.get("value") if isinstance(out.get("value"), dict) else {}
+            if response.status != 200 or not out.get("ok") or not value.get("ok") or "result" not in value:
+                message = value.get("error") or out.get("error") or raw.decode("utf-8", "replace")
+                if response.status == 413 and value.get("code") == "payload_too_large":
+                    self._drop()
+                    raise RpcError(f"Store RPC {route} rejected: {message}")
+                if attempt + 1 < attempts and response.status >= 500:
                     self._drop()
                     continue
-                raise RpcError(str(message))
-            value = out.get("value") if isinstance(out.get("value"), dict) else {}
-            return value.get("result")
+                detail = "" if read else " Write outcome unknown. No automatic retry."
+                raise RpcError(str(message)[:policy.nodes.remote_error_chars] + detail)
+            return value["result"]
         raise RpcError("Store RPC failed")
 
 
@@ -145,6 +214,37 @@ class RemoteJournal:
         return self._call("expand", records=records, bucket=bucket, reference=reference)
 
 
+class _PrivateIndex(_vectors.VectorIndex):
+    """Keep private rows in RAM and import only content-addressed shared embeddings."""
+
+    def __init__(self, remote):
+        from pathlib import Path
+        super().__init__(Path(), remote.collection, remote._ident, remote.dimensions)
+        self.transient = True
+        self.private = True
+        self.remote = remote
+        space = _branch.active.get()
+        self.seeds = space.vector_cache.setdefault(self.identity, {}) if space else {}
+
+    def known(self, digests):
+        wanted = set(digests)
+        present = super().known(wanted)
+        missing = wanted - present.keys()
+        if not missing or self.remote.collection == "memory" or self.remote.transient:
+            return present
+        fetch = missing - self.seeds.keys()
+        if fetch:
+            packed = self.remote._call("lookup", digests=sorted(fetch))
+            for key in fetch:
+                self.seeds[key] = (struct.unpack(f"<{self.dimensions}f", base64.b64decode(packed[key]))
+                                   if key in packed else None)
+        vectors = {key: self.seeds[key] for key in missing if self.seeds[key] is not None}
+        if vectors:
+            self.update(vectors)
+            present.update(super().known(vectors))
+        return present
+
+
 class RemoteVectorIndex:
     def __init__(self, storage, collection, identity, dimensions):
         self.storage = storage
@@ -156,8 +256,7 @@ class RemoteVectorIndex:
         self._ident = identity
 
     def detached(self):
-        self.private = True
-        return self
+        return _PrivateIndex(self)
 
     def __enter__(self):
         return self
@@ -166,8 +265,6 @@ class RemoteVectorIndex:
         return False
 
     def _call(self, op, **args):
-        if self.private:
-            raise RuntimeError("Private vector snapshots are not available on a remote store node.")
         return self.storage.rpc("cluster.store.vector." + op, {
             "collection": self.collection, "identity": self._ident,
             "dimensions": self.dimensions, **args})
@@ -185,14 +282,17 @@ class RemoteVectorIndex:
     def update(self, vectors, *, expected=None, revision=None, owners=(), passages=()):
         if not vectors and revision is None:
             return
-        return self._call("update", vectors=vectors, expected=expected, revision=revision,
+        packed = {key: base64.b64encode(struct.pack(f"<{self.dimensions}f", *vec)).decode("ascii")
+                  for key, vec in vectors.items()}
+        return self._call("update", vectors=packed, expected=expected, revision=revision,
                           owners=list(owners), passages=[list(row) for row in passages])
 
     def centroids(self, groups):
         return self._call("centroids", groups=groups)
 
     def scores(self, target, ids=None):
-        return self._call("scores", target=list(target), ids=None if ids is None else list(ids))
+        scores = self._call("scores", target=list(target), ids=None if ids is None else list(ids))
+        return {int(key): score for key, score in scores.items()}
 
     def ranking(self, target, view, filters, exact="", revision=None):
         return self._call("ranking", target=list(target), view=view, filters=filters,
@@ -211,13 +311,23 @@ class RemoteClaim:
         self.acquired = False
         self._stop = threading.Event()
         self._thread = None
+        self._deadline = None
+
+    def reference(self):
+        return {"module": self.module, "key": self.key, "token": self.token}
+
+    def check(self):
+        if self._stop.is_set() or self._deadline is None or time.monotonic() >= self._deadline:
+            raise RpcError("Remote ticket ownership lost. Stop until the journal is recovered.")
 
     def __enter__(self):
-        row = self.storage.rpc("cluster.store.claim.acquire", {
-            "module": self.module, "key": self.key, "token": self.token,
-            "inspecting": self.inspecting})
+        started = time.monotonic()
+        row = self.storage.rpc("cluster.store.claim.acquire", self.reference())
         self.acquired = bool(row.get("acquired"))
-        if self.acquired and not self.inspecting:
+        if self.acquired:
+            self._deadline = started + self.storage.claim_ttl
+            self.check()
+            self._binding = _CURRENT_CLAIM.set(self)
             self._thread = threading.Thread(target=self._renew, daemon=True, name="remote-claim")
             self._thread.start()
         return self.acquired
@@ -226,18 +336,29 @@ class RemoteClaim:
         delay = max(policy.nodes.renew_min_seconds,
                     min(policy.nodes.renew_max_seconds, self.storage.claim_ttl / policy.nodes.renew_divisor))
         while not self._stop.wait(delay):
+            started = time.monotonic()
             try:
-                self.storage.rpc("cluster.store.claim.renew", {
-                    "module": self.module, "key": self.key, "token": self.token})
-            except Exception:  # noqa: BLE001 - next tick or server expiry handles loss
-                continue
+                self.check()
+                result = self.storage.rpc("cluster.store.claim.renew", self.reference())
+                if result.get("renewed") and time.monotonic() < self._deadline:
+                    self._deadline = started + self.storage.claim_ttl
+                    continue
+            except Exception:
+                _LOG.warning("Claim renewal failed for %s.", self.key, exc_info=True)
+            if not self._stop.is_set():
+                self._stop.set()
+                if not self.inspecting:
+                    runtime = getattr(self.storage.ctx, "runtime", None)
+                    if runtime and hasattr(runtime, "signal_stop"):
+                        runtime.signal_stop(self.key)
+            return
 
     def __exit__(self, *exc):
         self._stop.set()
-        if self.acquired and not self.inspecting:
+        if self.acquired:
+            _CURRENT_CLAIM.reset(self._binding)
             try:
-                self.storage.rpc("cluster.store.claim.release", {
-                    "module": self.module, "key": self.key, "token": self.token})
+                self.storage.rpc("cluster.store.claim.release", self.reference())
             except Exception:  # noqa: BLE001 - lease expiry is the fallback
                 pass
         return False
@@ -266,18 +387,31 @@ class RemoteStorage:
         return self.local.checkpoint_root()
 
     def next_seq(self, bucket, baseline):
+        if _branch.active.get():
+            return self.local.next_seq(bucket, baseline)
         return self.rpc("store.next_seq", {"bucket": bucket, "baseline": baseline})["seq"]
 
     def claim(self, module, key, *, inspecting=False):
+        if _branch.active.get():
+            return self.local.claim(module, key, inspecting=inspecting)
         return RemoteClaim(self, module, key, inspecting=inspecting)
 
     def journal(self, module, ref=None):
+        if _branch.active.get():
+            return self.local.journal(module, ref)
         return RemoteJournal(self, module, ref)
 
     def vectors(self, module, collection, identity, dimensions):
-        return RemoteVectorIndex(self, collection, identity, dimensions)
+        if module != "agent/logs":
+            raise ValueError("Unknown vector owner.")
+        index = RemoteVectorIndex(self, collection, identity, dimensions)
+        return index.detached() if _branch.active.get() or index.transient else index
 
     def publish(self, module, path, journal, expected, head, changes):
+        if _branch.active.get():
+            if isinstance(journal, RemoteJournal):
+                raise ValueError("A branch cannot publish to the live journal.")
+            return self.local.publish(module, path, journal, expected, head, changes)
         row = self.rpc("cluster.store.publish", {
             "module": module, "path": path, "uid": journal.uid,
             "revision": journal.revision, "expected": expected, "head": head,
@@ -289,98 +423,58 @@ class RemoteStorage:
     def fork_workspace(self, ticket, inventory=None, *, sources=()):
         space = _branch.Workspace(ticket, inventory)
         material = list(sources)
-        if material:
-            rows = self.rpc("cluster.store.sources", {"sources": [list(item) for item in material]})
+        try:
+            rows = self.rpc("cluster.store.sources", {"sources": [list(item) for item in material]}) if material else []
             for row in rows or []:
                 module, rel = row["module"], row["path"]
                 target = space.data / module / rel
+                if not target.resolve().is_relative_to(space.data.resolve()):
+                    raise ValueError("Invalid checkpoint source path.")
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(base64.b64decode(row["content"]))
-        return space
+            return space
+        except BaseException:
+            space.close()
+            raise
 
     def history_inventory(self, owners, rows, detached, tickets):
+        if _branch.active.get():
+            return self.local.history_inventory(owners, rows, detached, tickets)
         return self.rpc("cluster.store.history_inventory", {
-            "owners": list(owners), "rows": rows, "detached": detached, "tickets": tickets})
+            "owners": owners, "rows": rows, "detached": list(detached), "tickets": tickets})
 
     def erase_session_indexes(self, project, ticket, sid, ref):
+        if _branch.active.get():
+            return self.local.erase_session_indexes(project, ticket, sid, ref)
         return self.rpc("cluster.store.erase_session_indexes", {
             "project": project, "ticket": ticket, "sid": sid, "ref": ref})
 
     def remove_unowned_history(self, plan):
+        if _branch.active.get():
+            return self.local.remove_unowned_history(plan)
         return self.rpc("cluster.store.remove_unowned_history", {"plan": plan})
 
     def unused_sources(self, removed, retained):
+        if _branch.active.get():
+            return self.local.unused_sources(removed, retained)
         rows = self.rpc("cluster.store.unused_sources", {
             "removed": list(removed), "retained": list(retained)})
         return set(rows or [])
 
 
 def _local_route(name, ctx, payload):
-    from . import _panel
-    handlers = {
-        "store.id": _panel._route_id,
-        "store.exists": _panel._route_exists,
-        "store.read": _panel._route_read,
-        "store.write": _panel._route_write,
-        "store.update": _panel._route_update,
-        "store.cas": _panel._route_cas,
-        "store.remove": _panel._route_remove,
-        "store.glob": _panel._route_glob,
-        "store.walk": _panel._route_walk,
-        "store.walk_text": _panel._route_walk_text,
-        "store.read_text": _panel._route_read_text,
-        "store.write_text": _panel._route_write_text,
-        "store.remove_dir": _panel._route_remove_dir,
-        "store.read_page": _panel._route_read_page,
-        "store.read_bytes": _panel._route_read_bytes,
-        "store.write_bytes": _panel._route_write_bytes,
-        "store.workspace": _panel._route_workspace,
-        "store.ticket_output": _panel._route_ticket_output,
-        "store.write_workspace_text": _panel._route_write_workspace_text,
-    }
-    fn = handlers[name]
-    return fn(payload) if name == "store.id" else fn(ctx, payload)
-
-
-def _write_workspace_text(storage, ctx, payload):
-    """Write to this node's ticket workspace, then mirror the artifact to shared storage."""
-    from pathlib import Path
-    from . import _files
-    pid = str(payload.get("project") or "").strip()
-    tid = str(payload.get("ticket") or "").strip()
-    rel = str(payload.get("path") or "").replace("\\", "/").lstrip("/")
-    text = str(payload.get("text") or "")
-    if not pid or not rel:
-        return {"ok": False, "code": "missing_scope"}
-    ws = ctx.api.call("projects.workspace", {"id": pid, "ticket": tid}, caller=None)
-    if not ws.get("ok"):
-        return {"ok": False, "code": ws.get("code") or "workspace_unavailable",
-                "error": ws.get("error") or ""}
-    if ws.get("mode") != "root":
-        mp = payload.get("module_path") or ("projects/%s/tickets/%s/%s" % (pid, tid, rel))
-        return storage.rpc("store.write_text", {"module": "agent/artifacts", "path": mp, "text": text})
-    if ".." in rel.split("/"):
-        return {"ok": False, "code": "path_escape"}
-    base = Path(ws["dirs"]["tickets"] if tid else ws["dirs"]["artifacts"])
-    target = (base / rel).resolve(strict=False)
-    root = Path(ws["root"]).resolve(strict=False)
-    try:
-        target.relative_to(root)
-    except ValueError:
-        return {"ok": False, "code": "escape"}
-    _files.ensure_dir(target.parent)
-    _files.write_text_atomic(target, text)
-    mp = payload.get("module_path") or ("projects/%s/tickets/%s/%s" % (pid, tid, rel))
-    storage.rpc("store.write_text", {"module": "agent/artifacts", "path": mp, "text": text})
-    return {"ok": True, "written": True, "path": str(target)}
+    from ._panel import ROUTES
+    return ROUTES[name](ctx, payload)
 
 
 def proxy_route(name, storage, ctx, payload):
-    """Keep checkpoint snapshots and node-local workspaces on the executing node."""
-    if name == "store.write_workspace_text":
-        return _write_workspace_text(storage, ctx, payload)
-    if _branch.active.get() or name in ("store.workspace", "store.ticket_output"):
-        return _local_route(name, ctx, payload)
+    """Apply branch isolation before consulting the executing node's workspace."""
+    if _branch.active.get() or name in ("store.workspace", "store.ticket_output", "store.write_workspace_text"):
+        result = _local_route(name, ctx, payload)
+        if (name == "store.read_text" and not result.get("exists")
+                and payload.get("module") == "agent/logs" and _branch.active.get()):
+            return storage.rpc(name, payload)
+        return result
     return storage.rpc(name, payload)
 
 
@@ -398,9 +492,28 @@ def _vector(ctx, payload):
     return VectorIndex(root, payload["collection"], payload["identity"], int(payload["dimensions"]))
 
 
+def _claim_path(ctx, claim):
+    from ._panel import _dir_of, _guard
+    module = claim["module"]
+    _guard(ctx, module, "claims")
+    directory = _dir_of(module, ctx.data_root) / ".locks" / "claims"
+    directory.mkdir(parents=True, exist_ok=True)
+    key = hashlib.sha256(str(claim["key"]).encode("utf-8")).hexdigest()
+    return directory / key
+
+
 def server_call(ctx, route, payload):
-    """Execute one storage RPC against the server's real shared data root."""
-    payload = payload or {}
+    """Reject a late write at the same lock that admits a replacement owner."""
+    payload = dict(payload or {})
+    claim = payload.pop("_claim", None)
+    if claim is not None:
+        from . import _xlock
+        with _xlock.lease_guard(_claim_path(ctx, claim), claim["token"]):
+            return _serve(ctx, route, payload)
+    return _serve(ctx, route, payload)
+
+
+def _serve(ctx, route, payload):
     if route.startswith("store."):
         return _local_route(route, ctx, payload)
     if route == "cluster.store.journal.first_revision":
@@ -422,13 +535,22 @@ def server_call(ctx, route, payload):
     if route.startswith("cluster.store.vector."):
         op = route.rsplit(".", 1)[1]
         index = _vector(ctx, payload)
+        if op == "lookup":
+            if payload["collection"] not in ("tools", "checklists"):
+                raise ValueError("Only shared catalog embeddings can seed a branch.")
+            with index.detached() as db:
+                return {key: base64.b64encode(raw).decode("ascii")
+                        for key, raw in db.embeddings(payload["digests"]).items()}
         with index as db:
             if op == "cursor":
                 return db.cursor()
             if op == "known":
                 return db.known(set(payload.get("digests") or []))
             if op == "update":
-                return db.update(payload.get("vectors") or {}, expected=payload.get("expected"),
+                vectors = {key: struct.unpack(f"<{db.dimensions}f", base64.b64decode(value, validate=True))
+                           if isinstance(value, str) else value
+                           for key, value in (payload.get("vectors") or {}).items()}
+                return db.update(vectors, expected=payload.get("expected"),
                                  revision=payload.get("revision"),
                                  owners=tuple(payload.get("owners") or ()),
                                  passages=tuple(tuple(row) for row in payload.get("passages") or ()))
@@ -444,12 +566,10 @@ def server_call(ctx, route, payload):
     if route.startswith("cluster.store.claim."):
         op = route.rsplit(".", 1)[1]
         from . import _xlock
-        from ._panel import _dir_of
-        directory = _dir_of(payload["module"], ctx.data_root) / ".locks" / "claims"
-        directory.mkdir(parents=True, exist_ok=True)
-        key = hashlib.sha256(str(payload.get("key")).encode("utf-8")).hexdigest()
-        path = directory / key
+        path = _claim_path(ctx, payload)
         token = str(payload.get("token") or "")
+        if not token:
+            raise ValueError("A remote claim requires an owner token.")
         if op == "acquire":
             return {"acquired": _xlock.lease_acquire(
                 path, token, _claim_ttl(), inspecting=bool(payload.get("inspecting")))}
@@ -459,12 +579,13 @@ def server_call(ctx, route, payload):
             return {"released": _xlock.lease_release(path, token)}
         raise ValueError("Unknown claim operation.")
     if route == "cluster.store.sources":
-        from ._panel import _dir_of
+        from ._panel import _dir_of, _guard, _guard_pattern
         out = []
         for module, pattern in payload.get("sources") or []:
+            _guard(ctx, module, "")
             base = _dir_of(module, ctx.data_root)
-            for path in base.glob(pattern):
-                if path.is_file():
+            for path in base.glob(_guard_pattern(ctx, pattern)):
+                if path.is_file() and path.resolve().is_relative_to(base.resolve()):
                     out.append({"module": module, "path": path.relative_to(base).as_posix(),
                                 "content": base64.b64encode(path.read_bytes()).decode("ascii")})
         return out

@@ -67,6 +67,10 @@ what:
     Rebuild the original preparation event with its own dependencies. Do not project a
     service restart into a checkpoint comparison. Include overflow Notes in the trace.
     Keep branch Memory and new embeddings private across steps and release them with the branch.
+    On remote workers seed Tools and Checklist vectors from matching shared content
+    through read-only lookup. Keep new vectors, centroids, journal writes, sequence
+    counters and workspace text in the branch. Only the original archived inputs
+    may be read by reference. Never mirror a private output to the storage node.
     In the opt-in learning experiment, run the unedited task, then use the branch's
     reflection Checklist as a separate practice on the completed run. Identify its
     source, range and recorded operations. Include its steps directly, without also
@@ -102,6 +106,8 @@ what:
     expiration timer and the displayed lifetime.
     After cursor loss, accept a saved first decision from an unedited rebuild that only
     opened a Checklist. Reconstruct the private frame and its Memory observation time.
+    Keep temporary host directory names out of the request so that recreating the
+    workspace preserves the original request. Reject any changed input on restoration.
     Match the checkpoint, profile, visible input, Note revisions and actual read receipt.
     Never execute uploaded commands or inject saved receipts as tool results. Mark the
     restored step, charge no new inference for it and continue normally on request.

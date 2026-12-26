@@ -1,5 +1,7 @@
 """Separate authored meanings from archived provider and Todo protocol bytes."""
 
+from hive_policy import policy
+
 from . import _contract as contract
 
 
@@ -231,14 +233,9 @@ def _unfooter(text, prefix):
 
 
 def material(turn, parts, records, limit, receipt_chars):
-    """What a summarizer reads: request context, the decision, receipt status and clipped result bodies."""
+    """The current assignment may repeat in a continuation without becoming a new input record."""
     request = _unfooter(records["input"], "Input: ")
     action = records["output"]
-    plain_reply = action.startswith("Decision: ") and "\nReceipts: " not in action
-    lines = ["[Request — context only]", request or "(none)"]
-    if action:
-        label = "[Model reply — a claim, with no tool receipt in this step]" if plain_reply else "[Actions, receipts and results — the only evidence of outcome]"
-        lines.extend([label, _unfooter(action, "Decision: ") if plain_reply else action])
     mapping = (turn.get("input_map") or {}).get("message_parts") or {}
     results = []
     for key, spans in mapping.items():
@@ -246,12 +243,19 @@ def material(turn, parts, records, limit, receipt_chars):
         if not isinstance(text, str):
             continue
         for part, _, raw in sections(text, spans):
+            if part.get("kind") in ("input", "assignment") and not request:
+                request = clip(compact(assignment_text(part, raw)), policy.recall.digest_chars)
             if part.get("kind") not in ("result", "evidence") or not part.get("name"):
                 continue
             value = compact(raw)
             if not value:
                 continue
             results.append(f"{part['name']} {part.get('invocation', '')}: {clip(value, receipt_chars)}")
+    lines = []
+    if request:
+        lines.extend([contract.text("summary", "request"), request])
+    if action:
+        lines.extend([contract.text("summary", "decision"), action])
     if results:
-        lines.append("Results:\n" + "\n".join(results))
+        lines.extend([contract.text("summary", "results"), *results])
     return clip("\n".join(lines), limit)

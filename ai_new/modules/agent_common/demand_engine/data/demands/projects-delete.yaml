@@ -14,8 +14,8 @@ input:
   purge: bool
 what:
   claim: Permanently delete a confirmed project
-  promise: Match the project ID and exact ticket owners before removing private records. Preserve the external
-    workspace.
+  promise: Match the project ID and exact ticket owners before removing private records,
+    including journal-owned summaries and Memory indexes. Preserve the external workspace.
 how:
   do:
   - call: projects.remove

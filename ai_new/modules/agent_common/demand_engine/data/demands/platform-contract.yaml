@@ -20,6 +20,17 @@ what:
   forbidden:
   - Continuing after a failed call or effect.
   - Running a retrieved suggestion without a model decision.
+  node_transport: >-
+    Authenticate the storage endpoint before sending a token. Trust the system CA
+    and hostname, or an explicitly configured SHA-256 pin for the leaf certificate.
+    Only loopback development endpoints may use HTTP. Retry only declared reads up
+    to nodes.remote_attempts. A missing write response has an unknown outcome.
+    Do not replay the write. Validate the stored state before another operation.
+    Transport vector rows in the index's little-endian float32 representation
+    encoded as Base64. Preserve existing row identifiers and accept older numeric
+    arrays during node upgrades. Apply the storage server's max_body_bytes to
+    each complete request. Report the received byte count and effective limit on
+    HTTP 413. Never split a revision or apply a partial update.
 how:
   do: []
   expect:

@@ -1,24 +1,35 @@
-"""Model-written practice summaries, cached per ticket journal.
-
-The embedding model only turns these summaries into vectors. Summaries come from
-the ticket's own chat model through ``llm.chat``; when no summary profile is
-configured, or the model fails, callers fall back to the deterministic digest.
-"""
+"""Ticket-scoped model interpretations. The input digest always belongs to its speaker."""
 
 from hive_policy import policy
+from contextlib import contextmanager
+from contextvars import ContextVar
 
 from . import _content as content
 from . import _contract as contract
+from . import _journal
+from . import _graph as graph
 
-VERSION = 1
+
 MODULE = "agent/logs"
-_NONE_WORDS = {"none", "n/a", "na", "null", "-", "无", "（无）", "(none)", "(无)"}
+_snapshots = ContextVar("summary_snapshots", default=None)
+SCHEMA = dict(type="object", properties=dict(durable=dict(type="boolean"), task=dict(type="string"),
+                                             outcome=dict(type="string")),
+              required=["durable", "task", "outcome"], additionalProperties=False)
 
 
 def profile(ctx):
-    cfg = ctx.cfg.get("todos") or {}
-    name = cfg.get("summary_profile")
+    name = (ctx.cfg.get("todos") or {}).get("summary_profile")
     return name.strip() if isinstance(name, str) and name.strip() else None
+
+
+@contextmanager
+def snapshots():
+    """Share one remote summary read across the views of this decision only."""
+    token = _snapshots.set({})
+    try:
+        yield
+    finally:
+        _snapshots.reset(token)
 
 
 def store_path(uid):
@@ -30,169 +41,200 @@ def _window():
     return _context
 
 
-def fingerprint(ctx, material_text):
-    system = contract.text("summary", "system", chars=policy.recall.summary_chars)
-    body = f"v{VERSION}\n{system}\n{material_text}"
-    return _window().call(ctx, "codec.digest", text=body, algorithm="sha256")["hex"]
+def fingerprint(value):
+    codec = contract.codec()
+    return codec.digest(codec.dumps(value, sort_keys=True, ensure_ascii=False, separators=(",", ":")))["hex"]
 
 
-def compact(value):
-    return content.compact(value)
+def identity(ctx):
+    """One opaque configuration key for the summary file and the vector index."""
+    name = profile(ctx)
+    key = dict(format="separate-authored-input", digest_chars=policy.recall.digest_chars)
+    if name:
+        llm = ctx.cfg.get("llm") or {}
+        config = llm if name == "default" else llm.get("profiles", {}).get(name, {})
+        key.update(profile=name, model_config=config, templates=contract.section("summary"), schema=SCHEMA,
+                   chars=policy.recall.summary_chars, material=policy.recall.summary_material,
+                   receipt=policy.recall.summary_receipt_chars)
+    return fingerprint(key)
+
+
+def material(turn, parts, records):
+    return content.material(turn, parts, records, policy.recall.summary_material, policy.recall.summary_receipt_chars)
 
 
 def _read(ctx, uid):
+    private = _journal.private_vectors()
+    if private is not None:
+        return private.get(("summary", uid))
     row = _window().call(ctx, "store.read", module=MODULE, path=store_path(uid))
-    value = row.get("value") if isinstance(row, dict) else None
-    return value if isinstance(value, dict) else None
+    return row.get("value") if isinstance(row, dict) else None
 
 
-def row(ctx, uid, number):
+def _matches(value, signature):
+    return (isinstance(value, dict) and value.get("signature") == signature
+            and isinstance(value.get("rows"), dict) and type(value.get("revision")) is int)
+
+
+def read_rows(ctx, uid):
+    if not uid or not profile(ctx):
+        return {}
+    cache = _snapshots.get()
+    if cache is not None and uid in cache:
+        return cache[uid]
     value = _read(ctx, uid)
-    if not isinstance(value, dict) or value.get("version") != VERSION:
-        return None
-    rows = value.get("rows")
-    if not isinstance(rows, dict):
-        return None
-    item = rows.get(str(number))
-    return item if isinstance(item, dict) else None
+    return value["rows"] if _matches(value, identity(ctx)) else {}
 
 
-SCHEMA = dict(type="object", properties=dict(durable=dict(type="boolean"), task=dict(type="string"),
-                                             outcome=dict(type="string")),
-              required=["durable", "task", "outcome"], additionalProperties=False)
-
-
-def _clean(value, limit):
-    if value is None:
-        return None
-    value = compact(value).strip('"“”').strip()
-    if value.lower() in _NONE_WORDS:
-        return ""
-    return content.clip(value, limit)
+def uid_for(rec):
+    if _journal.is_private():
+        return rec["id"]
+    return getattr(getattr(rec.get("practices"), "log", None), "uid", None)
 
 
 def parse(ctx, text, limit):
-    """Return (durable, task, outcome). A missing field stays None so that side keeps its fallback."""
-    raw = str(text).strip()
-    if raw.startswith("```"):
-        raw = raw.strip("`").strip()
-        if raw.lower().startswith("json"):
-            raw = raw[4:].strip()
-    if raw.startswith("<think>"):
-        end = raw.find("</think>")
-        if end >= 0:
-            raw = raw[end + len("</think>"):].strip()
-    if raw.startswith("{"):
-        decoded = _window().call(ctx, "codec.json_decode", text=raw)
-        value = decoded.get("value") if isinstance(decoded, dict) else None
-        if isinstance(value, dict) and any(key in value for key in ("durable", "task", "outcome")):
-            durable = value.get("durable") if isinstance(value.get("durable"), bool) else None
-            task = value.get("task")
-            outcome = value.get("outcome")
-            task = _clean(task, limit) if isinstance(task, str) else None
-            outcome = _clean(outcome, limit) if isinstance(outcome, str) else None
-            if durable is False:
-                return False, "", ""
-            return bool(durable) if durable is not None else bool(task or outcome), task, outcome
-    task = outcome = None
-    plain = []
-    for line in raw.splitlines():
-        line = line.strip()
-        if not line:
-            continue
-        name, sep, rest = line.partition(":")
-        label = name.strip().strip("*#>- ").strip().upper() if sep else ""
-        if label == "TASK":
-            task = compact(rest)
-        elif label in ("OUTCOME", "RESULT"):
-            outcome = compact(rest)
-        elif task is None and outcome is None:
-            plain.append(line)
-        elif outcome is not None:
-            outcome = compact(outcome + " " + line)
-        elif task is not None:
-            outcome = compact((outcome or "") + " " + line)
-    if task is None and outcome is None:
-        outcome = compact(" ".join(plain) or raw)
-    task, outcome = _clean(task, limit), _clean(outcome, limit)
-    return bool(task or outcome), task, outcome
+    """Only an explicit boolean can decide whether the model wants a summary."""
+    raw = text.strip()
+    if raw.startswith("```json") and raw.endswith("```"):
+        raw = raw.removeprefix("```json").removesuffix("```").strip()
+    try:
+        record = contract.codec().loads(raw)
+    except (ValueError, RecursionError):
+        return None
+    if not isinstance(record, dict) or set(record) != SCHEMA["properties"].keys():
+        return None
+    durable, task, outcome = record["durable"], record["task"], record["outcome"]
+    if type(durable) is not bool or not isinstance(task, str) or not isinstance(outcome, str):
+        return None
+    if not durable:
+        return False, "", ""
+    task = content.clip(content.compact(task), limit)
+    outcome = content.clip(content.compact(outcome), limit)
+    if not (task or outcome):
+        return None
+    try:
+        (task + outcome).encode("utf-8")
+    except UnicodeEncodeError:
+        return None
+    return True, task, outcome
 
 
-async def request(ctx, profile_name, turn, material_text):
+def describe(item):
+    if not item["durable"]:
+        return ""
+    return "\n".join(contract.text("summary", label, **{key: item[key]})
+                     for key, label in (("task", "purpose"), ("outcome", "outcome")) if item[key])
+
+
+async def request(ctx, profile_name, turn, material_text, stats):
     system = contract.text("summary", "system", chars=policy.recall.summary_chars)
-    user = contract.text("summary", "user", number=str(turn.get("practice_id", "")),
-                         status=str(turn.get("status", "")), material=material_text)
+    user = contract.text("summary", "user", number=str(turn["practice_id"]),
+                         status=turn["status"], material=material_text)
     payload = dict(llm_profile=profile_name,
                    response_format=dict(type="json_schema", json_schema=dict(schema=SCHEMA)),
                    messages=[dict(role="system", content=system), dict(role="user", content=user)])
+    _journal.require_owner()
+    start = contract.now()
+    stats["calls"] += 1
     try:
         result = await ctx.api.acall("llm.chat", payload, caller=None)
     except Exception:
         return None
-    if not isinstance(result, dict) or result.get("ok") is False:
+    finally:
+        stats["request_ms"].append(round((contract.now() - start) * 1000))
+    if not isinstance(result, dict):
         return None
-    text = result.get("content")
-    if not isinstance(text, str) or not text.strip():
+    usage = result.get("usage") or {}
+    if usage:
+        stats["reported_usage"].append({k: usage[k] for k in ("prompt_tokens", "completion_tokens",
+                                          "total_tokens", "cache_hit_tokens", "cache_miss_tokens")
+                                        if type(usage.get(k)) is int})
+    if result.get("ok") is False or not isinstance(result.get("content"), str):
         return None
-    return text
+    return parse(ctx, result["content"], policy.recall.summary_chars)
 
 
-def _save(ctx, uid, value):
-    window = _window()
-    path = store_path(uid)
-    old = window.call(ctx, "store.read", module=MODULE, path=path).get("value")
+def _save(ctx, uid, old, value):
+    private = _journal.private_vectors()
+    if private is not None:
+        private["summary", uid] = value
+        return True
     for _ in range(policy.recall.summary_attempts):
-        result = ctx.api.call("store.cas", dict(module=MODULE, path=path, expected=old, value=value), caller=None)
+        _journal.require_owner()
+        result = ctx.api.call("store.cas", dict(module=MODULE, path=store_path(uid),
+                                               expected=old, value=value), caller=None)
         if result.get("ok"):
             return True
         if not result.get("conflict"):
             return False
         old = result.get("current")
-        other = old if isinstance(old, dict) else {}
-        if other.get("version") == VERSION and isinstance(other.get("rows"), dict):
-            merged = dict(other["rows"])
-            merged.update(value["rows"])
-            value = dict(value, rows=merged)
+        if not _matches(old, value["signature"]) or old["revision"] > value["revision"]:
+            return False
+        if old["revision"] == value["revision"]:
+            # A concurrently saved interpretation is already referenced by the other reader.
+            return old == value
     return False
 
 
+def _changes(log, rec, cached, retry):
+    if log is None:
+        # Each branch owns its material, including any practice rewritten after a child returns.
+        return {str(t["practice_id"]): t for t in rec["practices"]}
+    previous = cached["revision"] if cached else 0
+    changes = {} if previous == log.revision else log.changes("practice", previous)
+    for key in retry - changes.keys():
+        changes.update(log.read("practice", key))
+    return changes
+
+
 async def ensure(ctx, rec, trace=None):
-    """Summarize completed practices changed since the cached journal revision."""
+    """Refresh the materialized summaries once per retrieval batch."""
+    uid = uid_for(rec)
     name = profile(ctx)
+    if not name or not uid:
+        return {}
+    start = contract.now()
     log = getattr(rec.get("practices"), "log", None)
-    if not name or log is None:
-        return
-    value = _read(ctx, log.uid)
-    if (not isinstance(value, dict) or value.get("version") != VERSION
-            or not isinstance(value.get("revision"), int) or value["revision"] > log.revision):
-        value = dict(version=VERSION, revision=0, rows={})
-    stats = dict(generated=0, cached=0, failed=0)
-    old_revision = value["revision"]
-    if old_revision != log.revision:
-        window = _window()
-        changes = log.changes("practice", old_revision)
-        rows = dict(value.get("rows") or {})
-        limit = policy.recall.summary_chars
-        for number, turn in changes.items():
-            if not turn.get("input_ref") or turn.get("status") != "done":
-                continue
-            parts = window.experience(ctx, rec["id"], turn)
-            records = content.digests(turn, parts, policy.recall.digest_chars)
-            material_text = content.material(turn, parts, records, policy.recall.summary_material,
-                                             policy.recall.summary_receipt_chars)
-            key = fingerprint(ctx, material_text)
-            current = rows.get(str(number))
-            if isinstance(current, dict) and current.get("hash") == key:
-                stats["cached"] += 1
-                continue
-            text = await request(ctx, name, turn, material_text)
-            if text is None:
-                stats["failed"] += 1
-                rows[str(number)] = dict(hash=key, task=None, outcome=None, error="unavailable")
-                continue
-            durable, task, outcome = parse(ctx, text, limit)
-            rows[str(number)] = dict(hash=key, durable=durable, task=task, outcome=outcome)
-            stats["generated"] += 1
-        _save(ctx, log.uid, dict(version=VERSION, revision=log.revision, rows=rows))
+    revision = log.revision if log is not None else len(rec["practices"])
+    signature = identity(ctx)
+    old = _read(ctx, uid)
+    cached = old if _matches(old, signature) and old["revision"] <= revision else None
+    rows = dict(cached["rows"]) if cached else {}
+    stats = dict(profile=name, generated=0, cached=0, failed=0, calls=0, request_ms=[], reported_usage=[])
+    retry = {key for key, row in rows.items() if row.get("error")}
+    changes = _changes(log, rec, cached, retry)
+    for number, turn in changes.items():
+        if not turn.get("input_ref") or turn.get("status") != "done":
+            rows.pop(number, None)
+            continue
+        parts = _window().experience(ctx, rec["id"], turn)
+        records = content.digests(turn, parts, policy.recall.digest_chars)
+        body = material(turn, parts, records)
+        key = fingerprint(body)
+        if number not in retry and rows.get(number, {}).get("hash") == key:
+            continue
+        result = await request(ctx, name, turn, body, stats)
+        if result is None:
+            stats["failed"] += 1
+            rows[number] = dict(hash=key, error="unavailable")
+            continue
+        durable, task, outcome = result
+        rows[number] = dict(hash=key, durable=durable, task=task, outcome=outcome,
+                            profile=name, generated_at=contract.iso(contract.timestamp()))
+        stats["generated"] += 1
+    generation = cached["generation"] if cached else contract.timestamp()
+    value = dict(signature=signature, generation=generation, revision=revision, rows=rows)
+    if old != value and not _save(ctx, uid, old, value):
+        raise graph.Gap("Could not save this journal's summary revision.")
+    if (cache := _snapshots.get()) is not None:
+        cache[uid] = rows
+    stats["generation"] = generation
+    stats["inference_ms"] = sum(stats.pop("request_ms"))
+    stats["cached"] = len(rows) - stats["calls"]
+    stats["elapsed_ms"] = round((contract.now() - start) * 1000)
+    if stats["failed"]:
+        # Failed revisions must never advance the cursor of the successful vector index.
+        stats["fallback"] = fingerprint(sorted(key for key, item in rows.items() if item.get("error")))
     if trace is not None:
         trace["summaries"] = stats
+    return rows

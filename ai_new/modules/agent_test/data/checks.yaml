@@ -144,7 +144,7 @@ checks:
   demands:
   - todo-prompt
   - todo-infer
-  expect: Completed practices gain cached model-written task and outcome summaries; failures fall back to the deterministic digest.
+  expect: Preserve authored inputs separately from attributed model summaries. Check cache invalidation and retry after fallback.
   on_failure: Inspect the summary request, cached material hash and fallback digest.
   forbidden_fix: Do not present raw tool syntax or routine listings as a summary or skip the fallback.
 - id: vectors
@@ -421,7 +421,17 @@ checks:
   title: Share storage and claims across nodes
   kind: unit
   enabled: true
-  demands: []
+  demands: [platform-contract, ticket-storage, ticket-create, ticket-fork, ticket-delete, ticket-history-cleanup]
   expect: Remote storage routes, exclusive claims and vector indexes stay consistent over HTTP RPC.
   on_failure: Inspect the node RPC boundary and shared storage semantics.
   forbidden_fix: Do not bypass the failing boundary or weaken the expected outcome.
+
+- id: cluster-safety
+  title: Protect ticket ownership and node connections
+  module: test_cluster_safety
+  kind: integration
+  enabled: true
+  demands: [nodes-control, ticket-run, platform-contract]
+  expect: Verify the storage peer and refuse stale owners before effects. Do not replay ambiguous mutations.
+  on_failure: Inspect the rejected lease, transport error and recorded effects.
+  forbidden_fix: Never bypass peer verification or silently retry unconfirmed writes.

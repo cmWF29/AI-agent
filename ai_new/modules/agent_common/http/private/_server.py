@@ -233,7 +233,8 @@ def _make_handler(ctx):
             limit = int((ctx.cfg.get("server") or {}).get("max_body_bytes")
                         or _DEFAULT_BODY_LIMIT)
             if length > limit:
-                self._json_error(ctx.ApiError("请求体过大", code="payload_too_large", status=413))
+                message = f"Request body {length} bytes exceeds server.max_body_bytes={limit}. No operation executed."
+                self._json_error(ctx.ApiError(message, code="payload_too_large", status=413))
                 self.close_connection = True
                 return None
             raw = self.rfile.read(length)

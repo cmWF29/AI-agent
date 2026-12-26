@@ -1,7 +1,7 @@
 """Compile the same operation forms for model transport, validation and human-readable usage."""
 from copy import deepcopy
 
-from . import _contract as contract
+from . import _contract as contract, _journal
 
 
 def field(param):
@@ -157,56 +157,13 @@ def description(spec):
         scope = "Shared" if spec.get("binding", {}).get("project") == "*" else "Project"
         return guide + " " + contract.text("project_command", key, scope=scope, purpose=contract.codec().dumps(desc, ensure_ascii=False), **stats)
     if spec.get("workspace"):
-        desc += " " + contract.text("descriptions", "workspace", cwd=spec["workspace"])
+        cwd = "." if _journal.is_private() else spec["workspace"]
+        desc += " " + contract.text("descriptions", "workspace", cwd=cwd)
     return f"[{spec['host']}] {desc}" if spec.get("host") else desc
 
 
 def _record(**fields):
     return dict(type="object", properties=fields, required=list(fields), additionalProperties=False)
-
-
-def _merge_property(left, right):
-    if not left or not right:
-        return {}
-    if left == right:
-        return deepcopy(left)
-    kind = left.get("type")
-    if kind is None or kind != right.get("type"):
-        return {}
-    merged = {k: deepcopy(v) for k, v in left.items() if k not in ("description", "enum", "required")}
-    if "enum" in left or "enum" in right:
-        if "enum" in left and "enum" in right:
-            merged["enum"] = list(dict.fromkeys([*left["enum"], *right["enum"]]))
-        else:
-            merged.pop("enum", None)
-    for key in ("minLength", "minimum", "minItems"):
-        if key in left and key in right:
-            merged[key] = min(left[key], right[key])
-        else:
-            merged.pop(key, None)
-    if left.get("pattern") != right.get("pattern"):
-        merged.pop("pattern", None)
-    if kind == "array":
-        merged["items"] = _merge_property(left.get("items", {}), right.get("items", {}))
-    elif kind == "object":
-        left_props, right_props = left.get("properties"), right.get("properties")
-        if isinstance(left_props, dict) and isinstance(right_props, dict):
-            merged["properties"] = {
-                key: _merge_property(left_props.get(key, {}), right_props.get(key, {}))
-                for key in dict.fromkeys([*left_props, *right_props])
-            }
-        else:
-            merged = {"type": "object"}
-        shared_required = [key for key in left.get("required", []) if key in right.get("required", [])]
-        if shared_required:
-            merged["required"] = shared_required
-        else:
-            merged.pop("required", None)
-    if left.get("additionalProperties") is False and right.get("additionalProperties") is False:
-        merged["additionalProperties"] = False
-    else:
-        merged.pop("additionalProperties", None)
-    return merged
 
 
 def _call_form(fn):
