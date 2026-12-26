@@ -1,6 +1,6 @@
 "use strict";
 const listViews=new Map();
-let projects=[],restoring=false,flashTimer,selectionVersion=0;
+let projects=[],pendingRoute=null,flashTimer,selectionVersion=0;
 const currentProject=()=>projects.find(p=>p.id===project());
 const owners=rows=>Object.fromEntries(rows.map(t=>[t.id,t.pm??null]));
 const ticketStatus=phase;
@@ -49,8 +49,10 @@ function routeHash(){
     return "#"+segment+(p.size?"?"+p:"");
 }
 function routeURL(replaceEntry=false){
+    // A local selection supersedes any in-flight history restoration, even at the same URL.
+    pendingRoute=null;
     const next=routeHash();
-    if(restoring||next===location.hash)return;
+    if(next===location.hash)return;
     const replace=replaceEntry||!location.hash||state.number&&history.state?.inspect;
     const data={inspect:!!state.number,parent:replace?history.state?.parent:location.hash};
     history[replace?"replaceState":"pushState"](data,"",location.pathname+next);
@@ -64,8 +66,9 @@ function readRoute(){
     const [section,n]=path.split("/").map(decodeURIComponent);
     return {section,n,p:new URLSearchParams(params)};
 }
-async function restoreTicket({n,p}){
-    if(!state.timeline)return;
+async function restoreTicket(route){
+    if(route!==pendingRoute||!state.timeline)return;
+    const {n,p}=route;
     const view=["activity","files"].includes(p.get("view"))?p.get("view"):"chat";
     if(state.number&&!n)closeDetail();
     if(view==="activity"){
@@ -78,19 +81,20 @@ async function restoreTicket({n,p}){
         const offset=Number(p.get("offset")),limit=Number(p.get("limit"));
         const query={pattern:p.get("pattern")||"",offset:Number.isSafeInteger(offset)&&offset>=0?offset:0,
             limit:Number.isSafeInteger(limit)&&limit>0?limit:hiveSettings.file_page_items};
-        if(JSON.stringify(query)!==JSON.stringify(state.fileQuery)){
+        if(!state.files||JSON.stringify(query)!==JSON.stringify(state.fileQuery)){
             resetFileList(query);
             await loadFiles();
+            if(route!==pendingRoute)return;
         }
     }
-    if(state.view!==view)showView(view);
+    if(state.view!==view)showView(view,undefined,route);
     else monitor(state.timeline);
-    if(n)await inspect(Number(n));
+    if(n)await inspect(Number(n),false,route);
     else if(p.get("file")){
         const path=p.get("file"),reply=p.get("reply");
         const row=reply===null?state.files?.items.find(item=>item.path===path):
             replyAttachments(state.timeline.messages.filter(m=>m.kind==="delivery")[Number(reply)]).find(f=>f.path===path);
-        if(row)await previewFile(path,row.revision,reply);
+        if(row)await previewFile(path,row.revision,reply,route);
         else banner("This file is no longer listed. Open Files to see current downloads.");
     }
 }
@@ -99,26 +103,32 @@ async function locate(initialCatalog){
     const page=section==="projects"||section==="project"?section:"";
     const id=page||section==="new"?"":section;
     let chosen=(section==="new"||section==="project")&&n||localStorage.getItem("hive.project");
-    restoring=true;
+    pendingRoute=route;
+    state.version++;
     try{
+        if(id&&id===state.id&&state.timeline)return await restoreTicket(route);
         if(id){
             const found=await api("ticket-get",{id}).catch(()=>null);
+            if(route!==pendingRoute)return;
             if(found?.project)chosen=found.project;
         }
         if(projects.some(p=>p.id===chosen))$("project").value=chosen;
-        if(!projects.length||page==="projects")return await showPage("projects",initialCatalog);
-        if(page==="project"||(!id&&currentProject()?.archived))return await showPage("project",initialCatalog);
+        if(!projects.length||page==="projects")return await showPage("projects",initialCatalog,route);
+        if(page==="project"||(!id&&currentProject()?.archived))return await showPage("project",initialCatalog,route);
         await tickets();
+        if(route!==pendingRoute)return;
         if(id&&!state.tickets.some(t=>t.id===id)){
-            await showPage("project");
-            flash("This ticket is no longer available.");
+            await showPage("project",undefined,route);
+            if(route===pendingRoute)flash("This ticket is no longer available.");
         }else{
-            await openTicket(id);
+            await openTicket(id,route);
             if(id)await restoreTicket(route);
         }
     }finally{
-        restoring=false;
-        history.replaceState({...history.state,inspect:!!state.number},"",location.pathname+routeHash());
+        if(route===pendingRoute){
+            pendingRoute=null;
+            history.replaceState({...history.state,inspect:!!state.number},"",location.pathname+routeHash());
+        }
     }
 }
 function updateShell(){
@@ -142,7 +152,8 @@ function updateShell(){
         document.title=$("title").textContent+" · Hive";
     }
 }
-async function showPage(page,initialCatalog){
+async function showPage(page,initialCatalog,route){
+    if(!route)pendingRoute=null;
     if(mobile.matches)sidebar(false);
     rememberDraft();
     $("message").value="";
@@ -159,7 +170,8 @@ async function showPage(page,initialCatalog){
     state.project=project();
     state.all=listed.items;
     state.tickets=listed.items.filter(t=>t.project===project()).sort((a,b)=>b.id.localeCompare(a.id));
-    paintTickets();updateShell();routeURL();
+    paintTickets();updateShell();
+    if(!route)routeURL();
     const home=state.page==="projects",p=currentProject();
     const rows=home?projects:state.tickets;
     const total=home?listed.items.length:rows.filter(t=>ticketStatus(t)!=="Closed").length;
@@ -568,12 +580,6 @@ function setupWorkspace(){
     window.onpopstate=handle(async()=>{
         state.preview=null;
         for(const dialog of document.querySelectorAll("dialog[open]"))dialog.close();
-        const route=readRoute();
-        if(state.id&&route.section===state.id){
-            restoring=true;
-            try{await restoreTicket(route);}finally{restoring=false;}
-            return;
-        }
         await locate();
     });
 }
@@ -705,7 +711,7 @@ function monitor(tr){
     if(view==="activity")drawHistory();
     if(view==="files")drawFiles();
 }
-function showView(view,filter){
+function showView(view,filter,route){
     if(!state.timeline)return;
     if(state.view==="chat"&&view!=="chat"){
         state.chatTop=$("scroll").scrollTop;
@@ -719,7 +725,7 @@ function showView(view,filter){
         state.pageStart=state.pageEnd=null;
     }
     monitor(state.timeline);
-    routeURL();
+    if(!route)routeURL();
     if(view==="chat"){
         $("scroll").scrollTop=state.chatEnd?$("scroll").scrollHeight:state.chatTop||0;
         position();

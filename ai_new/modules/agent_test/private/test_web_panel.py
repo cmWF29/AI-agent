@@ -566,6 +566,7 @@ def browser_acceptance():
                     browser_ticket_options(page, case)
                 case.assertFalse(errors, errors)
                 page.close()
+            browser_navigation(browser, case, delivery[0])
             browser.close()
     finally:
         case.doCleanups()
@@ -643,6 +644,71 @@ def browser_delivery(browser, case, ticket, paused):
         expect(page.locator("#renewal")).to_contain_text("Model rounds 1")
     reason = page.evaluate("""()=>pausedText({exceeded:"cny",limits:{cny:0.0001},consumed:{cny:0.00018}})""")
     case.assertIn("0.00018 of 0.0001", reason.replace(",", "."))
+    page.close()
+
+
+def browser_navigation(browser, case, ticket):
+    """Hold a real inventory response until a new selection supersedes hash navigation."""
+    import json
+    from playwright.sync_api import expect
+
+    # A closed fixture has no background replay poll competing with the first list request.
+    case.invoke("ticket-close", id=ticket, verdict="accepted")
+    page = browser.new_page(viewport=dict(width=390, height=844))
+    page.set_default_timeout(policy.acceptance.browser_ms)
+    root = f"http://127.0.0.1:{case.ctx.http.server_address[1]}/#"
+    page.goto(root + "project/demo")
+    expect(page.locator("#scopeFilter")).to_be_visible()
+    expect(page.locator("body.booting")).to_have_count(0)
+    held = []
+
+    def delay_inventory(route):
+        request = json.loads(route.request.post_data or "{}")
+        if request.get("id") == "ticket-files" and not held:
+            held.append((route, route.fetch()))
+            return
+        route.continue_()
+
+    page.route("**/rpc/demand_engine/run", delay_inventory)
+    page.goto(root + ticket)
+    expect(page.locator(".reply .attachmentCount")).to_have_count(2)
+    page.locator('[data-view="activity"]').click()
+    page.locator("#findRound").fill("1")
+    page.locator("#findRound").press("Enter")
+    expect(page.locator('#trace [data-anchor="input"]').first).to_be_visible()
+    expect(page.locator("#fileCount")).to_be_empty()
+    route, response = held[0]
+    route.fulfill(response=response)
+    expect(page.locator("#fileCount")).to_have_text("1")
+    case.assertTrue(page.locator("#detail").is_visible(),
+                    "A late ticket-files response closed the selected round. Check hash restoration "
+                    "in workspace.js. Rerun py -3.13 -B test_start.py --only web-panel --browser")
+    expect(page.locator("#findRound")).to_have_value("1")
+    expect(page).to_have_url(root + ticket + "/1?view=activity&q=1")
+    page.go_back()
+    expect(page.locator("#detail")).to_be_hidden()
+    expect(page.locator("#findRound")).to_have_value("1")
+    page.go_forward()
+    expect(page.locator("#round")).to_have_value("1")
+    held.clear()
+    preview = root + ticket + "?view=files&pattern=**%2F*.txt&file=Notes.txt"
+    page.goto(preview)
+    expect(page.locator("#detail")).to_be_hidden()
+    page.locator("#findRound").fill("2")
+    page.locator("#findRound").press("Enter")
+    expect(page.locator('#trace [data-anchor="input"]').first).to_be_visible()
+    route, response = held[0]
+    route.fulfill(response=response)
+    expect(page.locator("#fileCount")).to_have_text("Matched 1")
+    expect(page.locator("#preview")).to_be_hidden()
+    expect(page.locator("#round")).to_have_value("2")
+    expect(page).to_have_url(root + ticket + "/2?view=activity&q=2")
+    page.goto(preview)
+    expect(page.locator("#contents")).to_have_text("Second")
+    page.go_back()
+    expect(page.locator("#round")).to_have_value("2")
+    page.go_forward()
+    expect(page.locator("#contents")).to_have_text("Second")
     page.close()
 
 

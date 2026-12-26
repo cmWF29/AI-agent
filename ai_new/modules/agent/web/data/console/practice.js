@@ -740,7 +740,7 @@ async function refresh(){
     if(version!==state.version||key!==revision)return;
     await loadFiles();
 }
-async function openTicket(id=""){
+async function openTicket(id="",route){
     if(mobile.matches)sidebar(false);
     rememberDraft();
     state.version++;
@@ -755,7 +755,7 @@ async function openTicket(id=""){
     resetMonitor();
     $("latest").hidden=true;
     paint(null);
-    setURL();
+    if(!route)setURL();
     await refresh();
     if(!id&&!mobile.matches)$("message").focus();
 }
@@ -971,7 +971,7 @@ function navigation(){
 }
 let detailKey=0;
 let inspectorOrigin;
-async function inspect(number,update=false){
+async function inspect(number,update=false,route){
     if(!update)setTracking(false);
     const t=state.timeline?.turns.find(row=>row.number===number);
     if(!t)return;
@@ -989,7 +989,7 @@ async function inspect(number,update=false){
         lastDetail="";
     }
     state.number=number;
-    setURL();
+    if(!route)setURL();
     if($("detail").hidden)inspectorOrigin=document.activeElement;
     $("detail").hidden=false;
     syncLayers();
@@ -1265,7 +1265,7 @@ async function start(){
         if(history.state?.parent===routeHash())history.back();
         else routeURL(true);
     };
-    previewFile=async(path,revision,reply)=>{
+    previewFile=async(path,revision,reply,route)=>{
         const id=state.id;
         const dialog=$("preview"), preview=$("contents"), history=[];
         const current=++fileVersion;
@@ -1279,7 +1279,7 @@ async function start(){
         $("fileFind").hidden=$("filePaging").hidden=true;
         dialog.showModal();
         state.preview={path,reply};
-        routeURL();
+        if(!route)routeURL();
         const imageType=/\.(png|jpe?g|webp)$/i.exec(path)?.[1].toLowerCase();
         if(imageType){
             $("filePosition").textContent="Loading image…";
@@ -1451,7 +1451,7 @@ async function start(){
     document.body.classList.remove("booting");
     let nextRefresh=0;
     setInterval(async()=>{
-        if(refreshing||sending||document.hidden||state.page||document.querySelector("dialog[open]"))return;
+        if(refreshing||pendingRoute||sending||document.hidden||state.page||document.querySelector("dialog[open]"))return;
         const active=state.timeline&&["Starting","Working","Queued"].includes(phase(state.timeline));
         const fast=active&&state.view==="chat"&&!state.number&&performance.now()<(state.quickUntil||0);
         if(!fast&&performance.now()<nextRefresh)return;
