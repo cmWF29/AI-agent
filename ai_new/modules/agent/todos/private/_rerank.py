@@ -1,11 +1,31 @@
 """A local, independent choice among already eligible vector candidates."""
 
 import asyncio
+from contextlib import contextmanager
+from contextvars import ContextVar
 
 from hive_policy import policy
 from . import _contract as contract
 from . import _journal
 from . import _label_tree as checklists
+
+
+_inventory = ContextVar("decision_inventory", default=None)
+
+
+@contextmanager
+def inventory_snapshot():
+    token = _inventory.set({})
+    try:
+        yield
+    finally:
+        _inventory.reset(token)
+
+
+def remember_inventory(url, rows):
+    snapshot = _inventory.get()
+    if snapshot is not None:
+        snapshot[url] = rows
 
 
 def request(profile, query, candidates, limit):
@@ -102,12 +122,17 @@ async def local_digest(ctx, profile):
                    for port in llm.get("ollama_ports", ())}:
         return None
     try:
-        reply = await ctx.api.acall("net.request", dict(url=url.removesuffix("/v1") + "/api/tags",
-            method="GET", timeout=policy.tickets.model_probe_seconds), caller=None)
-        if reply.get("ok"):
-            for row in contract.codec().loads(reply["text"])["models"]:
-                if row.get("name") in (cfg["model"], cfg["model"] + ":latest"):
-                    return row.get("digest")
+        endpoint = url.removesuffix("/v1") + "/api/tags"
+        rows = (_inventory.get() or {}).get(endpoint)
+        if rows is None:
+            reply = await ctx.api.acall("net.request", dict(url=endpoint, method="GET",
+                                       timeout=policy.tickets.model_probe_seconds), caller=None)
+            if not reply.get("ok"):
+                return None
+            rows = contract.codec().loads(reply["text"])["models"]
+        for row in rows:
+            if row.get("name") in (cfg["model"], cfg["model"] + ":latest"):
+                return row.get("digest")
     except Exception:
         return None
 

@@ -28,6 +28,51 @@ the renderer with Hive. The models and renderer binaries are external dependenci
 Subsequent launches omit `--images`. Without it on first launch, image methods remain readable
 and the renderer tool is absent.
 
+## Use a company model gateway
+
+Hive runs without Codex. The personal setup keeps Ollama for embeddings, local Note selection
+and Memory summaries even when another service handles a ticket. Install the two models above.
+For local token estimates on a machine with internet access, prefetch the vocabulary once
+under the account running Hive. Without the cache Hive falls back to estimates.
+
+```sh
+python -c "import tiktoken; tiktoken.get_encoding('o200k_base')"
+```
+
+Run `python -B scripts/local.py --init-only` once on a new machine if you want to configure
+a gateway before starting. In an existing installation, skip initialization. Merge the following
+profile into `~/.hive-local/agent_common/config/config.yaml` or the equivalent file under
+`--data`. Preserve the existing PC route and other profiles. Use the actual gateway model,
+window size and service timeout. Keep credentials in the private deployment, outside Git.
+
+```yaml
+llm:
+  profiles:
+    company:
+      base_url: https://gateway.example.invalid/v1
+      api_key: ''
+      model: company-model
+      context_length: 16384
+      timeout: 120
+      input_estimator: o200k_base
+      schema_first: false
+      wire_schema: false
+```
+
+Hive appends `/chat/completions` to the base URL. The gateway must support streamed
+Chat Completions and function calls. Set `api_key` to the bearer token if required.
+A browser chat page, an agent task API or a Responses-only endpoint needs an adapter.
+The two switches are independent. `schema_first` requests a structured decision on the first
+attempt. `wire_schema` forwards the public JSON Schema in `response_format` on structured
+requests, including corrections. Enable forwarding only if the gateway accepts Hive's
+schema, including top-level alternatives. Otherwise Hive describes the decision in the
+prompt and validates the result locally. A provider may reject an unsupported schema.
+
+Start Hive with `python -B scripts/local.py` or restart the node. Select **company** in
+the ticket composer. **Settings → Profile → New profile** adds another model on a deployed
+service. Save, edit its model and restart. The console keeps addresses and tokens on the host.
+The local service check does not send a request to a company endpoint.
+
 ## Managed deployments
 
 Use Python 3.13 or later. Install dependencies with `python -m pip install -r scripts/requirements.txt`. Set `AI_NEW_DATA` to a private directory outside this checkout. For GPT-OSS run `python -c "import tiktoken; tiktoken.get_encoding('o200k_base')"` once as the Hive service user to populate the offline vocabulary cache. Set `TIKTOKEN_CACHE_DIR` to a persistent directory for installation and startup if temporary files are cleared. When the vocabulary is absent Hive budgets UTF-8 bytes conservatively. On first setup copy each data directory under `ai_new/modules/{agent,agent_common}` to `AI_NEW_DATA/<group>/<module>`, omitting the `data` segment. Include the vector seeds in `agent/logs`. Configure `agent_common/config/config.yaml` from `config.default.yaml`. Keep credentials outside Git. Start with `python -B agent_start.py`.

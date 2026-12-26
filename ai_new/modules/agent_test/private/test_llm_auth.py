@@ -535,6 +535,25 @@ class LlmTest(unittest.TestCase):
         self.assertEqual(result["content"], '{"here":[]}')
         self.assertIsNone(result["tool_calls"])
 
+    def test_gateway_can_forward_public_schema_without_changing_native_or_messages_routes(self):
+        ctx = self.ctx()
+        base = "https://gateway.example.invalid/v1"
+        service = dict(base_url=base, api_key="fixture", model="company-model")
+        ctx.cfg["llm"]["profiles"] = {"company": service}
+        fmt = dict(type="json_schema", json_schema=dict(name="decision", strict=True,
+                   schema={"type": "object", "x-hive-tools": ["private"]}))
+        request = dict(llm_profile="company", response_format=fmt, messages=[dict(role="user", content="Hello")])
+        self.assertNotIn("response_format", llm._encode_call(ctx, request, True)["payload"])
+        service["wire_schema"] = True
+        enc = llm._encode_call(ctx, request, True)
+        self.assertEqual(enc["url"], base + "/chat/completions")
+        self.assertEqual(enc["headers"]["Authorization"], "Bearer fixture")
+        self.assertEqual(enc["payload"]["response_format"]["json_schema"]["schema"], {"type": "object"})
+        self.assertNotIn("tools", enc["payload"])
+        self.assertIn("x-hive-tools", fmt["json_schema"]["schema"])
+        opts = dict(request, response_format=None, tools=[dict(type="function", function=dict(name="sample"))])
+        self.assertEqual(llm._encode_call(ctx, opts, True)["payload"]["tools"], opts["tools"])
+
     def test_schema_prompt_and_projection_survive_ollama_and_deepseek_transport(self):
         from ai_new.modules.agent.todos.private import _schema
         from ai_new.modules.agent_test.private._prompt_fixture import MODULES, bind_case, load

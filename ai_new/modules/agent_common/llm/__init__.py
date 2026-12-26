@@ -159,6 +159,10 @@ def _encode_request(ctx, payload, stream, cfg, *, local_think=None):
     if structured and payload.get("tools"):
         return dict(ok=False, code="llm_bad_payload",
                     error=module_text("agent_common/llm", "multiple_formats"))
+    if structured and cfg.get("wire_schema") is True and not local and enc["url"].endswith("/chat/completions"):
+        grammar = structured["json_schema"]
+        enc["payload"]["response_format"] = dict(structured, json_schema=dict(
+            grammar, schema=_client.ollama_grammar(grammar["schema"])))
     if local and (structured or payload.get("tools")):
         data = enc["payload"]
         capacity = cfgv.get("context_length", ctx.cfg["llm"].get("context_length"))

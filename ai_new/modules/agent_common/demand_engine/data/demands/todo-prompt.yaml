@@ -188,6 +188,10 @@ what:
     between a source number and text inside it both at disclosure and on lookup failure.
     Keep the fixed user method. Reuse identical successful vector queries within the current run
     only while the embedding model digest and settings match. Check cancellation between segments.
+    Overlap fresh query embedding with service identification. Recheck identity before using a
+    cached vector and after indexing new documents. Share inventory only within one decision at
+    the identical service URL. Report inventory and embedding wait separately from local search,
+    including the conversation lookup that precedes active Memory. Concurrent times overlap.
     Archive blocks that exceed the entire input budget on their own before displacing smaller blocks.
     Show the Archive argument values beside the tool name, without a simulated tool call.
     Present only the selected operations of each multi-action tool. Name deferred

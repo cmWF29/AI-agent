@@ -16,6 +16,8 @@ what:
     Require the console access policy. Accept only typed settings in the catalog below.
     Never accept a destination, file name, credential, command, template or executable.
     A new profile inherits a deployed provider and credential binding by reference.
+    Offer explicit wire schema forwarding only for Chat Completions. The host
+    supplies the gateway and its credentials. Keep model aliases editable on copied profiles.
     On the managed relay, every profile copied from PC must use the PC chat model.
     Keep its model name read-only and reject conflicting changes even in a route
     switch. Show any preexisting local choice as inactive until local mode returns
@@ -65,6 +67,7 @@ controls:
     interval_s: Reconciliation interval in seconds
     model: Model name
     think: Model thinking
+    wire_schema: Send JSON Schema to gateway
   providers:
     deepseek: DeepSeek Messages
     chat: Chat Completions

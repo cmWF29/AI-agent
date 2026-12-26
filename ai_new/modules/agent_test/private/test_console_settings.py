@@ -57,6 +57,18 @@ class ConsoleSettings(unittest.TestCase):
         self.assertFalse(result["ok"])
         self.assertEqual(self.file.read_bytes() if self.file.exists() else None, before)
 
+    def test_company_profile_uses_deployed_binding_and_independent_wire_mode(self):
+        company = dict(base_url="https://private-provider.example/v1", model="chat", api_key="private-credential")
+        self.start(pc_route="local", pc_single_server=True, llm=dict(profiles=dict(company=company)))
+        self.assertIn("company", self.view["sources"])
+        self.assertNotIn("profile.pc.wire_schema", self.fields)
+        self.get(revision=self.view["revision"], create=dict(name="team", source="company"))
+        self.save(**{"profile.team.wire_schema": True, "profile.team.model": "new-model"})
+        self.assertEqual(self.fields["profile.team.model"]["next"], "new-model")
+        self.assertTrue(self.fields["profile.team.wire_schema"]["next"])
+        self.assertFalse(self.fields["profile.company.wire_schema"]["next"])
+        self.assertNotIn("private-", self.file.read_text())
+
     def test_route_alias_and_restarted_fresh_process(self):
         self.start(pc_route="local", pc_single_server=True)
         self.assertFalse(self.view["pending"])

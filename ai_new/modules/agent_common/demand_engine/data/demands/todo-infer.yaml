@@ -89,7 +89,10 @@ what:
     exact numbered situation and question shown beside that Note in this request.
     Local models receive an Ollama grammar with those public descriptions. Strip
     internal markers and other schema metadata. Remote providers receive the
-    same questions in the prompt without a grammar field. Validate both locally.
+    same questions in the prompt. On Chat Completions profiles explicitly configured
+    for wire_schema, also transmit response_format.json_schema with the same public
+    constraints and no internal tool catalog. Keep Messages and other providers
+    unchanged. Always validate locally.
     Generate visible signatures directly from the selected operation schemas for both
     channels, including correction. Show only available variants, their required and
     optional fields, enum choices and non-string types including array elements and

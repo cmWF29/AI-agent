@@ -90,8 +90,11 @@ window.openSettings=async function(){
         const rows=data.fields.filter(f=>query?[f.group,f.label,f.key].join(" ").toLowerCase().includes(query):f.group===section);
         $("ssSections").innerHTML=groups.map(g=>'<button aria-pressed="'+(!query&&g===section)+'" data-section="'+esc(g)+'">'+esc(g)+'</button>').join("");
         selector.innerHTML=groups.map(g=>'<option '+(g===section?"selected":"")+'>'+esc(g)+'</option>').join("");
-        const help=descriptions[section]||"Profiles use deployed endpoints and credentials. PC relay copies follow the PC model. A local model override applies only in local mode. Ollama thinking is shared by model name. Schema first stays under deployment control.";
+        const help=descriptions[section]||"Choose New profile to use a different model at an existing service. Save changes and restart this node.";
         const manage=!query&&name?`
+            <details class="ss-new"><summary>Connect a company gateway</summary>
+            <p>Register a Chat Completions service under llm.profiles in the host’s private config.yaml. Supply the API base URL, model and credentials there. Restart the node, then select the profile when creating a ticket.</p>
+            <p>Enable Send JSON Schema only if your gateway accepts Hive’s decision schema. The PC still handles embeddings, Note selection and local summaries. A PC relay copy follows its resident model.</p></details>
             <details class="ss-new"><summary>New profile</summary>
             ${data.sources.length?`<p>Use an existing provider. Credentials stay on the host. Start with a letter and use letters, digits, dashes or underscores.</p>
                 <div><input id="ssName" aria-label="Profile name" placeholder="Profile name" required pattern="[A-Za-z][A-Za-z0-9_\\-]*">

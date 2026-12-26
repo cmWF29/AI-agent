@@ -308,8 +308,8 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
     focus["memories"] = list(memories)
     turn.setdefault("timings_ms", {})["recall"] = round(1000 * (contract.now() - begin))
     turn["retrieval_ms"] = {
-        name: {k: row[k] for k in ("query_ms", "index_ms") if k in row}
-        for name, row in (("tools", trace), ("memory", turn.get("memory_lookup")), ("checklists", turn.get("note_lookup")),
+        name: {k: row[k] for k in recall.QUERY_TIMINGS if k in row}
+        for name, row in (("tools", trace), ("conversation", turn.get("conversation_ms")), ("memory", turn.get("memory_lookup")), ("checklists", turn.get("note_lookup")),
                           ("failed_calls", turn.get("note_lookup", {}).get("failure")),
                           ("repeated_calls", turn.get("note_lookup", {}).get("repeat"))) if row}
     for name, part in (("selector", (turn.get("note_lookup") or {}).get("rerank")),

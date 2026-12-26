@@ -168,6 +168,9 @@ class Snapshot:
                 continue
             rules = dict(self.rules["profile"])
             previous_model = row.get("model")
+            if provider == self.rules["providers"]["chat"]:
+                rules["wire_schema"] = "bool"
+                row.setdefault("wire_schema", False)
             if provider == "Ollama":
                 rules.update(self.rules["local"])
             for key, rule in rules.items():

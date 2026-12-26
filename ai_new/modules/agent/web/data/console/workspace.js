@@ -748,8 +748,8 @@ function runDetails(){
     const retrieval={};
     for(const t of tr.turns)for(const [source,parts] of Object.entries(t.retrieval_ms||{})){
         for(const [key,ms] of Object.entries(parts))if(Number.isFinite(ms)){
-            const label=({selector:"Note selection",summaries:"Memory summaries",tools:"Tools",checklists:"Checklists",memory:"Memory"})[source]||source;
-            const name=label+({query_ms:" · query",index_ms:" · index"}[key]||"");
+            const label=({selector:"Note selection",summaries:"Memory summaries",conversation:"Previous messages",tools:"Tools",checklists:"Checklists",memory:"Memory"})[source]||source;
+            const name=label+({query_ms:" · query",index_ms:" · index",inventory_ms:" · model lookup",embedding_ms:" · embedding"}[key]||"");
             retrieval[name]=(retrieval[name]||0)+ms;
         }
     }
@@ -757,7 +757,7 @@ function runDetails(){
     const seconds=Object.entries(durations).map(([key,ms])=>pairRow(key,(ms/1000).toFixed(2)+" s")).join("");
     editor("Run details",'<dl class="runFacts">'+info.map(([key,value])=>pairRow(key,String(value??"—"))).join("")+'</dl>'+
         (seconds?'<h3>Recorded time</h3><dl class="runFacts">'+seconds+'</dl>':"")+
-        (breakdown?'<h3>Inside recall</h3><p>Steps overlap. Memory query time includes waiting for summaries. These times are part of recall, not additional work.</p><dl class="runFacts">'+breakdown+'</dl>':"")+
+        (breakdown?'<h3>Inside recall</h3><p>Query time includes model lookup and embedding. Memory can also wait for summaries. Shared requests run concurrently, so these times overlap.</p><dl class="runFacts">'+breakdown+'</dl>':"")+
         '<button type="button" id="probeModel" class="primary">Check local model services</button><div role="status" id="nodeReport"></div>');
     const btn=$("probeModel"),report=$("nodeReport");
     btn.onclick=async()=>{

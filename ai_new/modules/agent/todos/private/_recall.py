@@ -19,6 +19,7 @@ from . import _label_tree as checklists
 from . import _tool_labels as labels
 
 
+QUERY_TIMINGS = ("query_ms", "index_ms", "embedding_ms", "inventory_ms")
 _query_tasks = ContextVar("hive_query_tasks", default=None)
 _assignment = ContextVar("hive_assignment", default=None)
 _run_queries = ContextVar("hive_run_queries", default=None)
@@ -39,24 +40,34 @@ def check_cancelled():
         raise graph.Gap(contract.text("vector_messages", "stop"))
 
 
-async def query_vector(ctx, scope, query, trace, digest):
+async def query_vector(ctx, scope, query, trace, identify):
     prefix = capability_prefix(ctx, scope)
     if prefix:
         trace["query_prefix"] = prefix
     run = _run_queries.get()
-    if run is None or not digest:
-        return await full_query(ctx, scope, query, trace)
-    key = (*settings(ctx), digest, ctx.cfg["todos"].get("embedding_context_length"),
+    key = (*settings(ctx), ctx.cfg["todos"].get("embedding_context_length"),
            prefix, contract.codec().digest(query)["hex"])
-    cache = run[0]
+    cache = run[0] if run else {}
     check_cancelled()
+
+    async def compute():
+        start = contract.now()
+        vector = await full_query(ctx, scope, query, trace)
+        trace["embedding_ms"] = round((contract.now() - start) * 1000)
+        return vector
+
     if key in cache:
-        trace["query_reused"] = True
-        return cache[key]
-    vector = await full_query(ctx, scope, query, trace)
+        digest = await identify()
+        if digest and cache[key][0] == digest:
+            trace["query_reused"] = True
+            return cache[key][1], digest
+        vector = await compute()
+    else:
+        digest, vector = await asyncio.gather(identify(), compute())
     check_cancelled()
-    cache[key] = vector
-    return vector
+    if digest:
+        cache[key] = (digest, vector)
+    return vector, digest
 
 
 @contextmanager
@@ -65,7 +76,7 @@ def query_batch(query="", assignment=""):
     prefix = assignment if assignment.strip() and query.startswith(assignment + "\n") else ""
     anchor = _assignment.set((query, prefix) if prefix else None)
     try:
-        with _summary.snapshots():
+        with _summary.snapshots(), _rerank.inventory_snapshot():
             yield
     finally:
         _assignment.reset(anchor)
@@ -155,6 +166,7 @@ async def fingerprint(ctx):
         method="GET", timeout=ctx.cfg["todos"].get("embedding_timeout", policy.defaults.todos.embedding_timeout)), caller=None)
     if reply.get("ok"):
         rows = window.call(ctx, "codec.json_decode", text=reply["text"])["value"]["models"]
+        _rerank.remember_inventory(endpoint.rsplit("/", 1)[0] + "/tags", rows)
         for row in rows:
             if row.get("name") in (model, model + ":latest") and row.get("digest"):
                 return row["digest"]
@@ -196,22 +208,27 @@ async def full_query(ctx, scope, text, trace):
 async def query_embedding(ctx, query, scope, trace):
     trace["model"] = settings(ctx)[1]
     async def identify():
+        start = contract.now()
         try:
-            return await shared("digest", fingerprint, ctx)
+            return await shared(("digest", *settings(ctx)), fingerprint, ctx)
         except Exception:
             return None
+        finally:
+            trace["inventory_ms"] = round((contract.now() - start) * 1000)
 
-    digest = await identify()
     anchor = _assignment.get()
     if anchor and anchor[0] == query:
-        target, task = await asyncio.gather(query_vector(ctx, scope, query, trace, digest),
-                                            query_vector(ctx, scope, anchor[1], {}, digest))
+        (target, digest), (task, other) = await asyncio.gather(
+            query_vector(ctx, scope, query, trace, identify),
+            query_vector(ctx, scope, anchor[1], {}, identify))
+        if digest != other:
+            raise graph.Gap(contract.text("vector_messages", "model_changed"))
         combined = [a + b for a, b in zip(task, target, strict=True)]
         if any(combined):
             target = unit(combined)
             trace["assignment_chars"] = len(anchor[1])
     else:
-        target = await query_vector(ctx, scope, query, trace, digest)
+        target, digest = await query_vector(ctx, scope, query, trace, identify)
     return target, digest
 
 
@@ -1326,7 +1343,7 @@ async def active_memory(ctx, rec, turn, query, visible: set[str]):
             audit["state"] = "disabled"
             return []
         await search_memory(ctx, rec, filters, "exchange", trace)
-        for field in ("query_ms", "index_ms", "cache", "summaries", "passages", "journal", "assignment_chars"):
+        for field in ("query_ms", "index_ms", "embedding_ms", "inventory_ms", "cache", "summaries", "passages", "journal", "assignment_chars"):
             if field in trace:
                 audit[field] = trace[field]
         if trace.get("vector_error"):
@@ -1382,6 +1399,7 @@ async def conversation_index(ctx, rec, turn, query):
     note = dict(count=len(rows)-1, turns=[])
     try:
         await search_memory(ctx, rec, filters, "input", trace)
+        turn["conversation_ms"] = {k: v for k, v in trace.items() if k in QUERY_TIMINGS}
         if trace.get("vector_error"):
             note["error"] = trace["vector_error"]
         else:

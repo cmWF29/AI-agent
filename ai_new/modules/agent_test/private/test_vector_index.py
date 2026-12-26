@@ -42,6 +42,48 @@ class VectorIndexTest(unittest.IsolatedAsyncioTestCase):
         self.enterContext(patch.object(_recall, "embed", embed))
         self.tag = self.enterContext(patch.object(_recall, "fingerprint", AsyncMock(return_value="model-a")))
 
+    async def test_cold_query_overlaps_inventory_and_rechecks_before_reuse(self):
+        import asyncio
+        entered = asyncio.Event()
+        checked = asyncio.Event()
+
+        async def digest(ctx):
+            checked.set()
+            await asyncio.wait_for(entered.wait(), 2)
+            return "new"
+
+        async def compute(ctx, texts):
+            entered.set()
+            await asyncio.wait_for(checked.wait(), 2)
+            return [self.vectors["alpha"]]
+
+        with _recall.run_queries(lambda: False), patch.object(_recall, "fingerprint", digest), \
+                patch.object(_recall, "embed", AsyncMock(side_effect=compute)) as calls:
+            for reused in (False, True):
+                with _recall.query_batch():
+                    trace = {}
+                    _, identity = await _recall.query_embedding(self.ctx, "alpha", "tools", trace)
+                    self.assertEqual(identity, "new")
+                    self.assertIn("inventory_ms", trace)
+                    self.assertEqual("embedding_ms" in trace, not reused)
+                    self.assertEqual(bool(trace.get("query_reused")), reused)
+            self.assertEqual(calls.await_count, 1)
+
+    async def test_inventory_is_bound_to_one_endpoint_and_decision(self):
+        from ai_new.modules.agent.todos.private import _rerank
+        endpoint = "http://localhost:9000"
+        self.ctx.cfg["llm"] = dict(ollama_ports=[9000, 9001], model="abc", base_url=endpoint + "/v1")
+        with patch.object(self.ctx.api, "acall", AsyncMock(return_value={"ok": False}), create=True) as send:
+            with _recall.query_batch():
+                _rerank.remember_inventory(endpoint + "/api/tags", [{"name":"abc", "digest":"version"}])
+                self.assertEqual(await _rerank.local_digest(self.ctx, "default"), "version")
+                self.assertEqual(send.await_count, 0)
+                self.ctx.cfg["llm"]["base_url"] = "http://localhost:9001/v1"
+                self.assertIsNone(await _rerank.local_digest(self.ctx, "default"))
+            self.ctx.cfg["llm"]["base_url"] = endpoint + "/v1"
+            self.assertIsNone(await _rerank.local_digest(self.ctx, "default"))
+            self.assertEqual(send.await_count, 2)
+
     async def test_embedding_overlaps_refresh_but_index_uses_the_finished_generation(self):
         import asyncio
         entered = asyncio.Event()
