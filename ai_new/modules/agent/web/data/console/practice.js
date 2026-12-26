@@ -670,6 +670,26 @@ function methodLinks(d){
     return fold(offered.size+" available tools",[...offered].join(", "),'<section class="methodLinks">'+explanation+'<ul>'+rows.join("")+
         '</ul><small>Availability does not indicate execution.</small></section>',"inventory");
 }
+function noteRerank(trace){
+    if(!trace)return "";
+    const picks=trace.state==="selected"&&Array.isArray(trace.selected)&&trace.selected.every(Number.isInteger)
+        ?trace.selected:null;
+    const status=picks?(picks.length?"Selected "+picks.join(", "):"Empty selection")
+        :trace.state==="reserved"?"Reserved slots only"
+        :trace.state==="fallback"?"Vector fallback":"No recorded selection";
+    const timing=Number.isFinite(trace.elapsed_ms)?" · "+trace.elapsed_ms+" ms":"";
+    const message=trace.request?.messages?.[0]?.content;
+    let body="";
+    if(trace.reason)body+=piece("Reason","",trace.reason,"bad");
+    if(picks){
+        if(typeof trace.requested_capability==="string")
+            body+=piece("Requested capability","Selector description · diagnostics only",trace.requested_capability);
+        body+=piece("Candidate numbers","Local to this selection request. A selection does not run a Checklist.",JSON.stringify(picks));
+    }
+    if(typeof message==="string")body+=piece("Selection input","Independent request · names and situations",message,"",false);
+    else body+="<small>No selector input recorded.</small>";
+    return fold("Note rerank",status+timing,body,"piece");
+}
 function roundView(d,t){
     const wires=d.wire?.length?d.wire:[{}];
     let diagnostics="";
@@ -747,6 +767,7 @@ function roundView(d,t){
     }
     if(Object.keys(vectors).length)diagnostics+=piece("Vector cache","Hits count reused document vectors. Indexed counts new document vectors.",vectors,"",false);
     if(d.memory_lookup?.summaries)diagnostics+=piece("Memory summaries","Separate model calls during retrieval. Cached counts reused decisions, including decisions to skip.",d.memory_lookup.summaries,"",false);
+    diagnostics+=noteRerank(d.note_lookup?.rerank);
     if(d.usage)diagnostics+=piece("Token usage","",d.usage,"",false);
     if(d.window)diagnostics+=piece("Context window","Before generation",d.window,"",false);
     const turns=state.timeline.turns;

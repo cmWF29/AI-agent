@@ -14,6 +14,88 @@ from ai_new.modules.agent import auth
 
 
 class RelayTest(unittest.TestCase):
+    def selection_fixture(self, route):
+        import yaml
+        from ai_new.modules.agent_common.config.private import _loader
+
+        config = Path(__file__).resolve().parents[2] / "agent_common/config/data"
+        defaults = yaml.safe_load((config / "config.default.yaml").read_bytes())
+        profile = yaml.safe_load((config / "pc-model.yaml").read_bytes())
+        profile["llm"]["profiles"]["pc"]["think"] = True
+        ctx = Ctx()
+        ctx.cfg = _loader.resolve(defaults, {"pc_route": route}, profile)
+        ctx.routes["config.get"] = lambda _request: self.fail("A selector must never read a remote credential.")
+        choices = dict(type="array", items=dict(type="integer", enum=[1, 2]), uniqueItems=True, maxItems=2)
+        schema = dict(type="object", properties=dict(requested_capability=dict(type="string"), selected=choices),
+                      required=["requested_capability", "selected"], additionalProperties=False)
+        payload = dict(local_only=True, llm_profile="pc",
+                       messages=[dict(role="user", content="Selection input")],
+                       response_format=dict(type="json_schema", json_schema=dict(name="note_selection",
+                                                                                strict=True, schema=schema)))
+        return ctx, payload
+
+    def test_independent_selection_keeps_the_pc_route_and_ticket_settings_separate(self):
+        for route in ("local", "relay"):
+            with self.subTest(route=route):
+                ctx, request = self.selection_fixture(route)
+                profile = ctx.cfg["llm"]["profiles"]["pc"]
+                if route == "relay":
+                    ctx.cfg["llm"].update(base_url=_client.DEEPSEEK, model="remote", api_key="unused")
+                requests = []
+                selected = json.dumps(dict(requested_capability="Sample", selected=[2]))
+
+                def stream(data):
+                    requests.append(data)
+                    return dict(ok=True, items=[dict(done=True, done_reason="stop",
+                                                     message=dict(content=selected, thinking="hidden fixture"))])
+
+                ctx.routes["net"] = stream
+                estimate = asyncio.run(llm._input_size(ctx, request))
+                self.assertEqual(estimate["capacity"], profile["context_length"])
+                self.assertGreater(estimate["input_tokens"], 0)
+                self.assertFalse(estimate["exact"])
+                self.assertEqual(requests, [])
+                for value in (False, True, None):
+                    choice = dict(request, local_think=value)
+                    reply = asyncio.run(llm._route_chat(ctx, choice))
+                    self.assertEqual(reply["content"], selected)
+                    data = requests[-1]
+                    self.assertEqual(data["url"], profile["base_url"].removesuffix("/v1") + "/api/chat")
+                    self.assertNotIn("Authorization", data["headers"])
+                    body = json.loads(data["body"])
+                    self.assertEqual(body["messages"], request["messages"])
+                    self.assertEqual(body["model"], profile["model"])
+                    self.assertEqual(body["format"], request["response_format"]["json_schema"]["schema"])
+                    self.assertIs(body["think"], value is not False)
+                    self.assertNotIn("tools", body)
+                ordinary = dict(request, local_only=False)
+                self.assertIs(llm._encode_call(ctx, ordinary, True)["payload"]["think"], True)
+                self.assertFalse(llm._encode_call(ctx, dict(ordinary, local_think=False), True)["ok"])
+                self.assertEqual(len(requests), 3)
+
+    def test_independent_selection_fails_closed_before_credentials_or_transport(self):
+        ctx, request = self.selection_fixture("relay")
+        ctx.routes["net"] = lambda _: self.fail("A rejected request reached the network.")
+
+        def reject(payload):
+            for operation in (llm._input_size, llm._route_chat):
+                answer = asyncio.run(operation(ctx, payload))
+                self.assertFalse(answer["ok"])
+
+        for override in (dict(llm_profile="default"), dict(llm_profile="missing"),
+                         dict(tools=[{}]), dict(base_url=_client.DEEPSEEK),
+                         dict(messages=[dict(role="system", content="previous")]),
+                         dict(messages=request["messages"] * 2)):
+            reject(dict(request, **override))
+        self.assertFalse(asyncio.run(llm._route_chat(ctx, dict(request, response_format=None)))["ok"])
+        pc = ctx.cfg["llm"]["profiles"]["pc"]
+        for override in (dict(base_url=_client.DEEPSEEK), dict(model="fixture:cloud"),
+                         dict(api_key="unexpected"), dict(context_length=None)):
+            with mock.patch.dict(pc, override):
+                reject(request)
+        ctx.cfg.pop("pc_route")
+        reject(request)
+
     def test_resident_relay_and_native_request_use_the_same_pc_profile(self):
         from scripts import pc_model
         from ai_new.modules.agent_common.config.private import _loader

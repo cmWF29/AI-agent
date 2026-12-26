@@ -151,6 +151,14 @@ summary:
   purpose: 'Task: $task'
   outcome: 'Outcome: $outcome'
 recall:
+  note_rerank: |-
+    Candidates
+    $candidates
+
+    Select up to $selected candidates most useful for the request. Return a JSON object with requested_capability (the user's request in a few words) and selected (array of candidate numbers) in order of usefulness, or an empty array if none apply.
+
+    Request
+    $query
   prompt_variant: |-
     [Checkpoint · system variation]
     $text

@@ -271,7 +271,7 @@ def messages_events(items):
 
 GRAMMAR_KEYS = {
     "type", "properties", "required", "items", "additionalProperties", "anyOf", "oneOf",
-    "allOf", "enum", "const", "minProperties", "maxProperties", "minItems", "maxItems",
+    "allOf", "enum", "const", "minProperties", "maxProperties", "minItems", "maxItems", "uniqueItems",
     "minLength", "maxLength", "pattern", "minimum", "maximum", "exclusiveMinimum",
     "exclusiveMaximum", "format",
 }

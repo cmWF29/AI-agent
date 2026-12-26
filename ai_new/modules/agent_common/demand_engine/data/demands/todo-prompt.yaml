@@ -307,6 +307,17 @@ what:
     conflicting, hidden and out-of-scope references cannot fall back to the current assignment.
     Keep these quotes outside instructions and out of the index. Drop optional quotes before displacing a task or result. Record actual inclusion,
     no history, no query, unavailable retrieval and insufficient space separately.
+    Automatic Note selection can use one separate PC request. Render recall.note_rerank
+    with numbered names and situations first, the selection instruction, then the
+    original request. Send no system message, history, scores, steps, example, tools
+    or intended answer. A closed JSON Schema requires requested_capability, a short
+    description of the request, and selected, an empty list or an ordered list of
+    available candidate numbers within this request's slots. The short description
+    is diagnostic only. Never reuse it as a query, Todo input or routing rule.
+    The local thinking switch applies to that request only. Preserve the query and
+    remove whole tail candidates if needed to fit the measured window.
+    Keep this private selection outside the Todo dialogue. Selected
+    methods remain optional. Bind visible Note indices only after final window fitting.
     Disclose each recalled Note's linked tools in the same decision, independently of
     tool ranking. Resolve exact names against this session's controls and eligible catalog.
     Share one callable definition across all sources, including on JSON correction.
@@ -316,7 +327,7 @@ what:
     It remains eligible for ordinary retrieval and explicit lookup afterwards.
     Compare expectation with observation and ask what decision would transfer to a different
     task. Separate the experience of doing the work from the product of that work.
-    Show when to use a method and what to try in the Note. Keep the detailed procedure in
+    Show the applicable situation in the Note. Keep the procedure in
     the library. Number visible methods from one. Give each distinct ID and revision a
     single index across origins. Derive Note text, native and correction schema enums and
     execution bindings from the same visible snapshot. Retain the original indexed call

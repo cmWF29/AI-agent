@@ -124,6 +124,67 @@ class TicketFixture(unittest.TestCase):
 
 
 class DisclosurePathTest(TicketFixture):
+    def test_local_note_selection_reaches_the_remote_ticket_without_the_selector_conversation(self):
+        from ai_new.modules.agent_common import llm
+        from ai_new.modules.agent_common.config.private import _loader
+
+        profile = load(MODULES / "agent_common/config/data/pc-model.yaml")
+        resolved = _loader.resolve({}, {"pc_route": "relay"}, profile)
+        self.ctx.cfg["pc_route"] = resolved["pc_route"]
+        self.ctx.cfg["llm"].update(resolved["llm"])
+        self.ctx.cfg["llm"].update(model="ticket-fixture", base_url="https://ticket.invalid/v1", schema_first=True)
+        self.ctx.cfg["todos"].update(note_rerank=resolved["todos"]["note_rerank"])
+        path = self.directory / "agent/todos/label-tree.yaml"
+        rows = {"fixture.a": dict(path=["A"], overview="Candidate alpha.", step="One."),
+                "fixture.b": dict(path=["B"], overview="Candidate beta.", step="Two.")}
+        path.write_text(yaml.safe_dump(dict(checklists=rows)), encoding="utf8")
+        traffic = []
+
+        async def stream(ctx, request):
+            wire = json.loads(request["body"])
+            traffic.append((request["url"], wire))
+            if request["url"].endswith("/api/chat"):
+                choice = dict(requested_capability="selector diagnostic", selected=[2])
+                message = dict(content=json.dumps(choice), thinking="selector private fixture")
+                event = dict(done=True, done_reason="stop", message=message)
+            else:
+                event = dict(choices=[dict(delta=dict(content='{"reply":"returned"}'), finish_reason="stop")])
+            return dict(ok=True, status=200, items=[event], raw=json.dumps(event))
+
+        self.ctx.api.substitute("llm.chat", llm._route_chat)
+        self.ctx.api.substitute("net.request_stream", stream)
+        self.invoke("projects-create", name="demo")
+        ticket = self.invoke("ticket-create", project="demo", goal="Probe the selection boundary.")
+        self.ctx.runtime._run_demand("ticket-run", {"id": ticket["pm"]})
+        turn = self.invoke("ticket-replay", id=ticket["id"], number=1, pair=True)["detail"]
+        self.assertEqual(len(traffic), 2, turn.get("note_lookup"))
+        (local_url, local), (main_url, main) = traffic
+        self.assertEqual(local_url, resolved["llm"]["profiles"]["pc"]["base_url"].removesuffix("/v1") + "/api/chat")
+        self.assertEqual(local["model"], resolved["llm"]["profiles"]["pc"]["model"])
+        self.assertIs(local["think"], False)
+        grammar = local["format"]
+        self.assertEqual(grammar["properties"]["selected"]["items"]["enum"], [1, 2])
+        self.assertEqual(grammar["properties"]["requested_capability"], {"type": "string"})
+        self.assertEqual(set(grammar["required"]), {"requested_capability", "selected"})
+        self.assertIs(grammar["additionalProperties"], False)
+        self.assertEqual([m["role"] for m in local["messages"]], ["user"])
+        self.assertNotIn("tools", local)
+        self.assertIn("Candidate alpha.", local["messages"][0]["content"])
+        self.assertIn("Candidate beta.", local["messages"][0]["content"])
+        self.assertTrue(local["messages"][0]["content"].endswith("Probe the selection boundary."))
+        trace = turn["note_lookup"]["rerank"]
+        self.assertEqual(trace["selected"], [2])
+        self.assertEqual(trace["requested_capability"], "selector diagnostic")
+        self.assertNotIn("selector private fixture", str(trace))
+        self.assertEqual(main_url, "https://ticket.invalid/v1/chat/completions")
+        self.assertEqual(main["model"], "ticket-fixture")
+        self.assertEqual([m["role"] for m in main["messages"]], ["system", "user"])
+        self.assertIn("Candidate beta.", main["messages"][0]["content"])
+        self.assertNotIn("Candidate alpha.", str(main))
+        self.assertNotIn("selector diagnostic", str(main))
+        self.assertNotIn("selector private fixture", str(main))
+        self.assertEqual(turn["status"], "done")
+
     def test_note_response_experiment_follows_rebuilt_decisions_only(self):
         self.ctx.cfg["llm"].setdefault("profiles", {})["pc"] = dict(model="fixture", context_length=16384,
                                                                   schema_first=True)

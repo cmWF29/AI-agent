@@ -95,6 +95,15 @@ def resolve(base, overlay, profile, *, node_overlay=False):
         chat_port = embedding_port
     pc["base_url"] = f"http://127.0.0.1:{chat_port}/v1"
     vectors = dict(profile["todos"], embedding_url=f"http://127.0.0.1:{embedding_port}/api/embed")
+    shortlist = vectors.get("note_rerank")
+    if shortlist is not None:
+        if (not isinstance(shortlist, dict) or type(shortlist.get("enabled")) is not bool
+                or type(shortlist.get("think")) is not bool or shortlist.get("profile") != "pc"
+                or shortlist.get("candidates") != policy.pc.todos.note_rerank.candidates
+                or type(shortlist.get("candidates")) is not int or "selected" in shortlist):
+            raise ValueError("Set note_rerank.enabled, think and profile pc in pc-model.yaml. "
+                             "Candidate and selection limits belong to platform-contract.yaml.")
+        vectors["note_rerank"] = dict(shortlist, selected=policy.recall.checklists)
     profiles = llm.setdefault("profiles", {})
     efforts = llm.setdefault("ollama_reasoning_effort", {})
     if (not node_overlay and ("pc" in profiles or pc["model"] in efforts or

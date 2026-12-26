@@ -37,6 +37,7 @@ capabilities:
     - codec.json_decode
     - codec.json_encode
     - config.get
+    - llm.chat
     - llm.input_size
     - net.request
     - store.cas

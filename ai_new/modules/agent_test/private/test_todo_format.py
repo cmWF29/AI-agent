@@ -983,6 +983,110 @@ class TodoReceiptTest(unittest.TestCase):
         self.assertEqual(_recall.result_guidance({}, "probe", dict(code=0, out="", err="")), "")
 
 
+class NoteRerankTest(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        bind_case(self)
+        from ai_new.modules.agent_common.config.private import _loader
+        profile = load(MODULES / "agent_common/config/data/pc-model.yaml")
+        cfg = _loader.resolve({}, {"pc_route": "local"}, profile)
+        self.ctx = SimpleNamespace(api=self, cfg=cfg)
+        self.options = cfg["todos"]["note_rerank"]
+        self.scores = dict(alpha=.9, beta=.8, gamma=.7, delta=.6)
+        self.rows = {k: dict(path=["Method", k], overview=k + " cue\nHidden step", tree=[], step="Private.")
+                     for k in self.scores}
+        self.capacity = 1000
+        self.calls = []
+        self.reply = dict(content='{"requested_capability":"A capability","selected":[]}', finish="stop")
+
+    async def acall(self, name, payload, caller=None):
+        if name == "llm.input_size":
+            numbers = payload["response_format"]["json_schema"]["schema"]["properties"]["selected"]
+            return dict(ok=True, capacity=self.capacity, input_tokens=len(numbers["items"]["enum"]) * 100)
+        self.calls.append((name, payload))
+        return self.reply
+
+    async def select(self, **events):
+        turn = {}
+        query = "Full request with\na second line and $symbols."
+        with patch.object(_recall.checklists, "snapshot", return_value=(None, self.rows)), \
+                patch.object(_recall.checklists, "revision", return_value="rev"), \
+                patch.object(_recall, "dense_scores", return_value=self.scores):
+            matches = await _recall.label_note(self.ctx, {"checklist": {}}, {}, turn, query=query, **events)
+        return [m["id"] for m in matches or ()], turn["note_lookup"]
+
+    async def test_empty_selection_keeps_only_pins_and_no_tool_or_prior_exchange_is_sent(self):
+        fixed = _contract.text("recall", "pinned_user_method")
+        self.rows[fixed] = dict(path=["Pinned"], overview="Pinned method.")
+        ids, audit = await self.select(source="user")
+        self.assertEqual(ids, [fixed])
+        rerank = audit["rerank"]
+        self.assertEqual((rerank["state"], rerank["selected"]), ("selected", []))
+        self.assertEqual(self.calls, [("llm.chat", rerank["request"])])
+        payload = rerank["request"]
+        self.assertIs(payload["local_only"], True)
+        self.assertEqual(payload["local_think"], self.options["think"])
+        self.assertEqual(payload["llm_profile"], "pc")
+        self.assertNotIn("tools", payload)
+        message, = payload["messages"]
+        self.assertEqual(message["role"], "user")
+        self.assertTrue(message["content"].endswith(audit["query"]))
+        self.assertNotIn("Hidden step", message["content"])
+        self.assertNotIn("Pinned method.", message["content"])
+        self.assertNotIn("A capability", str(audit["matches"]))
+
+    async def test_window_cuts_only_whole_candidates_and_rebinds_the_visible_indices(self):
+        self.capacity = 300
+        self.reply["content"] = '{"requested_capability":"Probe","selected":[2,1]}'
+        ids, audit = await self.select()
+        self.assertEqual(ids, ["beta", "alpha"])
+        trace = audit["rerank"]
+        self.assertEqual(trace["omitted"], 2)
+        request = trace["request"]
+        message, = request["messages"]
+        self.assertNotIn("gamma cue", message["content"])
+        self.assertIn("beta cue", message["content"])
+        self.assertTrue(message["content"].endswith(audit["query"]))
+        schema = request["response_format"]["json_schema"]["schema"]["properties"]["selected"]
+        self.assertEqual((schema["items"]["enum"], schema["maxItems"]), ([1, 2], 2))
+        self.capacity = 100
+        ids, audit = await self.select()
+        self.assertEqual(ids, ["alpha", "beta", "gamma"])
+        self.assertEqual(audit["rerank"]["reason"], "context_length_exceeded")
+        self.assertEqual(len(self.calls), 1)
+
+    async def test_invalid_selection_reverts_to_original_rank_without_saving_private_content(self):
+        for raw in ("[1]", '{"requested_capability":"test","selected":[1],"selected":[2]}',
+                    *[json.dumps(dict(requested_capability="Do not retain", selected=picks))
+                      for picks in ([2, 2], [0], [5], [True], ["1"], [1, 2, 3, 4])]):
+            with self.subTest(raw=raw):
+                self.reply.update(content=raw, wire={"thinking": "Do not retain"})
+                ids, audit = await self.select()
+                self.assertEqual(ids, ["alpha", "beta", "gamma"])
+                self.assertEqual(audit["rerank"]["state"], "fallback")
+                self.assertNotIn("Do not retain", str(audit))
+        self.reply.update(ok=False, code="connection_failed")
+        ids, audit = await self.select()
+        self.assertEqual(ids, ["alpha", "beta", "gamma"])
+        self.assertEqual(audit["rerank"]["reason"], "connection_failed")
+
+    async def test_reserved_receipt_failure_and_repeat_methods_survive_empty_choice(self):
+        self.rows["delta"]["tools"] = ["exec"]
+        ids, audit = await self.select(returned_tools=("exec",))
+        self.assertEqual(ids, ["delta"])
+        self.assertEqual(audit["matches"][0]["via_tools"], ["exec"])
+        self.assertEqual(audit["rerank"]["reserved"], ["delta"])
+        self.assertNotIn("delta cue", self.calls[-1][1]["messages"][0]["content"])
+        ids = await _recall.choose_notes(self.ctx, self.rows, dict(source="resume", query="Work"),
+                                         self.scores, dict(gamma=.99), dict(delta=.98))
+        self.assertEqual([m["source"] for m in ids], ["failure", "repeat"])
+        options = self.calls[-1][1]["response_format"]["json_schema"]["schema"]["properties"]
+        self.assertEqual(options["selected"]["maxItems"], 1)
+        self.options["enabled"] = False
+        ids, _ = await self.select()
+        self.assertEqual(ids, ["alpha", "beta", "gamma"])
+        self.assertEqual(len(self.calls), 2)
+
+
 class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         bind_case(self)

@@ -45,10 +45,16 @@ what:
     empty list clears them. Copy included methods' links when composing their steps.
     Links do not change the embedding text or turn a name into an executable definition.
     On fresh receipts and Todo returns, treat reverse links in the same Checklist snapshot
-    as candidates within the existing Note budget. Keep query and event leaders. If space
-    remains and none is linked, include the highest ranked linked candidate before filling
-    other slots. Without scores use stable ID order for links. Show each selected Note once
+    as candidates within the existing Note budget. Preserve event leaders and linked
+    reservations during automatic selection. Without scores use stable ID order for links.
+    Explicit lookup and pinned Notes do not depend on the selector. Show each selected Note once
     with its origins. Unselected links must not expand the set of offered tools.
+    When PC Note selection is enabled, use up to pc.todos.note_rerank.candidates
+    ranked candidates for the remaining automatic slots. Limit the final ranked set
+    to recall.checklists. Accept a valid empty choice without filling unused slots.
+    A disabled or unavailable selector, invalid response or failed window check
+    leaves the prior vector strategy available. Preserve the specific failure in
+    note_lookup.rerank. Selection never executes a method or changes Tools or Memory ranking.
     Preserve the fixed tool prefix and the relative order of definitions still offered
     from current sources. Ordering and validation fingerprints confer no visibility.
     Append new definitions before volatile ones. Ranking belongs to the matches, not schema order.

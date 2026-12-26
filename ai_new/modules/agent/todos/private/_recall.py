@@ -12,6 +12,7 @@ from . import _journal
 from . import _content as content
 from . import _dialogue as dialogue
 from . import _summary
+from . import _rerank
 from ._schema import description, synopsis
 from . import _graph as graph
 from . import _label_tree as checklists
@@ -425,6 +426,36 @@ def rank_notes(primary, source, failure, repeat=None, linked=()):
             for k in ordered if k in leaders]
 
 
+async def choose_notes(ctx, rows, audit, primary, failure, repeat):
+    linked = audit.get("linked_candidates", ())
+    baseline = rank_notes(primary, audit["source"], failure, repeat, linked)
+    options = ctx.cfg["todos"].get("note_rerank")
+    if not options or not options["enabled"] or not primary:
+        return baseline
+
+    protected = {min(scores, key=lambda k: (-scores[k], k)) for scores in (failure, repeat) if scores}
+    if linked and protected.isdisjoint(linked):
+        for row in baseline:
+            if row["id"] in linked:
+                protected.add(row["id"])
+                break
+    reserved = [row for row in baseline if row["id"] in protected]
+    trace = audit["rerank"] = dict(reserved=[row["id"] for row in reserved])
+    limit = min(policy.recall.checklists - len(reserved), options["selected"])
+    ids = sorted(primary.keys() - protected, key=lambda k: (-primary[k], k))[:options["candidates"]]
+    if limit <= 0 or not ids:
+        trace.update(state="reserved", selected=[])
+        return reserved
+    check_cancelled()
+    selected = await _rerank.choose(ctx, audit["query"], rows, ids, limit, options, trace)
+    check_cancelled()
+    if selected is None:
+        return baseline
+    choices = [dict(id=k, method="reranked", source=audit["source"],
+                    cosine=round(primary[k], policy.recall.score_decimals)) for k in selected]
+    return choices + reserved
+
+
 async def select_note(ctx, catalog, rows, todo, audit, source="todo", *, query=None, failed_tools=(), repeated_tools=()):
     if query is None:
         query = content.todo(todo)
@@ -446,7 +477,7 @@ async def select_note(ctx, catalog, rows, todo, audit, source="todo", *, query=N
                 event = contract.text("recall", key + "_query", names=", ".join(names))
                 events[key] = audit[key] = dict(query=event)
         if not events:
-            return rank_notes(await score(query, audit), source, {}, linked=audit.get("linked_candidates", ()))
+            return await choose_notes(ctx, rows, audit, await score(query, audit), {}, {})
         extra = [score(row["query"], row) for row in events.values()]
         primary, *others = await asyncio.gather(score(query, audit), *extra, return_exceptions=True)
         if isinstance(primary, BaseException):
@@ -459,8 +490,7 @@ async def select_note(ctx, catalog, rows, todo, audit, source="todo", *, query=N
                 events[key]["error"] = str(result) or type(result).__name__
             else:
                 ranks[key] = result
-        return rank_notes(primary, source, ranks.get("failure", {}), ranks.get("repeat"),
-                          audit.get("linked_candidates", ()))
+        return await choose_notes(ctx, rows, audit, primary, ranks.get("failure", {}), ranks.get("repeat", {}))
 
     # Offline installations without embeddings retain literal ID and label lookup.
     intent = content.values(todo["input"]).strip()

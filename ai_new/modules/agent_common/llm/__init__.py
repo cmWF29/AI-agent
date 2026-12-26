@@ -26,6 +26,25 @@ def _profile(ctx, payload):
     return None
 
 
+def _local_error(ctx, payload, cfg):
+    """Check the independent selection boundary before lookup, sizing or dispatch."""
+    model = cfg.get("model")
+    if (payload.get("llm_profile") != "pc" or ctx.cfg.get("pc_route") not in ("local", "relay")
+            or not _client.is_ollama(cfg.get("base_url"), ctx.cfg["llm"].get("ollama_ports", ()))
+            or not isinstance(model, str) or not model.strip() or model.lower().endswith((":cloud", "-cloud"))
+            or cfg.get("api_key") or type(cfg.get("context_length")) is not int or cfg["context_length"] <= 0):
+        return dict(ok=False, code="llm_bad_profile",
+                    error="Local selection requires the managed PC model and its loopback route. No fallback was used.")
+    messages = payload.get("messages")
+    if (not isinstance(messages, list) or len(messages) != 1 or not isinstance(messages[0], dict)
+            or messages[0].get("role") != "user" or not isinstance(messages[0].get("content"), str)
+            or set(messages[0]) != {"role", "content"}
+            or any(payload.get(k) is not None for k in ("base_url", "api_key", "model", "tools", "tool_choice"))):
+        return dict(ok=False, code="llm_bad_payload",
+                    error="Send one independent user message without tools, history or connection overrides.")
+    return None
+
+
 def setup(ctx):
     ctx.api.register("llm.input_size", _input_size, "Measure a prompt including tool schemas without generation.", module="llm", internal=True)
     ctx.api.register("llm.chat", _route_chat, "对话闭环：HTTP 直连 → SSE 解码", module="llm")
@@ -96,6 +115,18 @@ def _encode_call(ctx, payload, stream):
     cfg = _profile(ctx, payload)
     if cfg is None:
         return dict(ok=False, code="llm_bad_profile", error="Unknown ticket model profile.")
+    if payload.get("local_only"):
+        if error := _local_error(ctx, payload, cfg):
+            return error
+        if payload.get("replay_request") is not None:
+            return dict(ok=False, code="llm_bad_payload", error="Local selection cannot replay another request.")
+        response = payload.get("response_format") or {}
+        grammar = response.get("json_schema")
+        if (response.get("type") != "json_schema" or not isinstance(grammar, dict)
+                or not isinstance(grammar.get("schema"), dict) or not grammar["schema"]):
+            return dict(ok=False, code="llm_bad_payload", error="Local selection requires an output grammar.")
+    elif payload.get("local_think") is not None:
+        return dict(ok=False, code="llm_bad_payload", error="local_think applies only to local_only calls.")
     cfgv = dict(cfg)
     if "llm_profile" not in payload:
         for key in ("base_url", "api_key", "model"):
@@ -145,6 +176,8 @@ def _encode_call(ctx, payload, stream):
         if cfgv.get("keep_alive") is not None:
             enc["payload"]["keep_alive"] = cfgv["keep_alive"]
         effort = data.get("reasoning_effort")
+        if payload.get("local_think") is not None:
+            effort = payload["local_think"]
         if effort is not None:
             enc["payload"]["think"] = False if effort == "none" else effort
     if enc.get("ok") and payload.get("output_tokens") is not None and not enc["url"].endswith("/api/chat"):
@@ -175,6 +208,11 @@ async def _input_size(ctx, payload):
     cfg = _profile(ctx, payload)
     if cfg is None:
         return dict(ok=False, code="llm_bad_profile", error="Unknown ticket model profile.")
+    if payload.get("local_only"):
+        if error := _local_error(ctx, payload, cfg):
+            return error
+        vocabulary = ctx.oss_encoding() if hasattr(ctx, "oss_encoding") else None
+        return _oss_size(cfg, payload, vocabulary, None, ctx.codec)
     if cfg.get("input_estimator") == "o200k_base":
         vocabulary = ctx.oss_encoding() if hasattr(ctx, "oss_encoding") else None
         if vocabulary is not None:

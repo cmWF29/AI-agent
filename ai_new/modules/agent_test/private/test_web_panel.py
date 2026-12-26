@@ -186,6 +186,13 @@ def browser_acceptance():
                 replay = page.evaluate("""() => ({
                     grammar: wireChannel({format:{anyOf:[{type:'object'}]}}),
                     plain: wireChannel({messages:[]}),
+                    notes: noteRerank({state:'selected',elapsed_ms:0,selected:[2],requested_capability:'Read tables',
+                        candidates:['private_id'],reserved:['private_id'],thinking:'hidden',
+                        request:{messages:[{role:'user',content:'Task <input> and candidates'}]}}),
+                    empty: noteRerank({state:'selected',selected:[],requested_capability:'Edit tables'}),
+                    fallback: noteRerank({state:'fallback',reason:'invalid_selection',response:'hidden'}),
+                    reserved: noteRerank({state:'reserved',selected:[],reserved:['private_id']}),
+                    absent: noteRerank(),
                     recall: memoryRows({memory_lookup:{shown:[{index:1,number:17,view:'input'}]}},'quoted text','Memory'),
                     reply: modelText('{"reply":"hello"}'),
                     tool: modelText('{"calls":[{"name":"example","arguments":{}}]}')
@@ -193,6 +200,19 @@ def browser_acceptance():
                 check = unittest.TestCase()
                 check.assertEqual(replay["grammar"], "JSON Schema sent")
                 check.assertEqual(replay["plain"], "No wire schema recorded")
+                check.assertIn("Selected 2 · 0 ms", replay["notes"])
+                check.assertIn("Task &lt;input&gt; and candidates", replay["notes"])
+                check.assertIn("[2]", replay["notes"])
+                check.assertIn("Read tables", replay["notes"])
+                check.assertIn("Edit tables", replay["empty"])
+                check.assertIn("Empty selection", replay["empty"])
+                check.assertIn("Vector fallback", replay["fallback"])
+                check.assertIn("invalid_selection", replay["fallback"])
+                check.assertIn("Reserved slots only", replay["reserved"])
+                check.assertEqual("", replay["absent"])
+                for key in ("notes", "reserved", "fallback"):
+                    check.assertNotIn("private_id", replay[key])
+                    check.assertNotIn("hidden", replay[key])
                 check.assertIn("Memory 1", replay["recall"])
                 check.assertIn('data-round="17"', replay["recall"])
                 check.assertIn("quoted text", replay["recall"])

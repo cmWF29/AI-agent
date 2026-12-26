@@ -295,6 +295,35 @@ class NumericPolicy(unittest.TestCase):
                 for key in re.findall(r"\bhiveSettings\.(\w+)", source):
                     self.assertIn(key, public, f"Missing public setting {key} in {path}")
 
+    def test_managed_note_selector_uses_the_pc_profile_and_demand_limits(self):
+        from ai_new.modules.agent_common.config.private import _loader
+        config = ROOT / "ai_new/modules/agent_common/config/data"
+        profile = yaml.safe_load((config / "pc-model.yaml").read_bytes())
+        demand = hive_policy.policy
+        self.assertNotIn("note_rerank", _loader.resolve({}, {}, profile)["todos"])
+        for route in ("local", "relay"):
+            cfg = _loader.resolve({}, {"pc_route": route}, profile)
+            self.assertEqual(cfg["todos"]["note_rerank"], {
+                "enabled": True, "profile": "pc", "think": False,
+                "candidates": demand.pc.todos.note_rerank.candidates,
+                "selected": demand.recall.checklists,
+            })
+            self.assertIs(cfg["llm"]["ollama_reasoning_effort"][profile["llm"]["profiles"]["pc"]["model"]],
+                          profile["llm"]["profiles"]["pc"]["think"])
+        options = profile["todos"]["note_rerank"]
+        options.update(enabled=False, think=True)
+        cfg = _loader.resolve({}, {"pc_route": "local"}, profile)
+        self.assertFalse(cfg["todos"]["note_rerank"]["enabled"])
+        self.assertTrue(cfg["todos"]["note_rerank"]["think"])
+        for name, value in (("profile", "remote"), ("enabled", "false"), ("think", "true"),
+                            ("selected", demand.recall.checklists), ("candidates", 0)):
+            original = dict(options)
+            options[name] = value
+            with self.assertRaisesRegex(ValueError, "note_rerank"):
+                _loader.resolve({}, {"pc_route": "relay"}, profile)
+            options.clear()
+            options.update(original)
+
     def test_reload_from_changed_demand_without_code_edits(self):
         import os
         import subprocess
@@ -311,7 +340,8 @@ class NumericPolicy(unittest.TestCase):
             settings = platform["settings"]
             settings["context"].update(output_reserve=337)
             settings["command"].update(timeout_seconds=67)
-            settings["recall"].update(page_chars=713)
+            settings["recall"].update(page_chars=713, checklists=5)
+            settings["pc"]["todos"]["note_rerank"]["candidates"] = 37
             settings["console"].update(poll_ms=803)
             settings["tickets"].update(title_chars=41)
             settings["defaults"]["runtime"]["session_workers"] = 11
@@ -337,14 +367,15 @@ web = console_settings(policy)
 print(json.dumps([web['until_return'], web['sample_decisions'], web['idle_minutes'], web['poll_ms'],
                   web['title_chars'], _fork.idle_seconds(), _contract.output_reserve(65536),
                   cfg['runtime']['session_workers'], cfg['llm']['num_batch'], arg['desc'],
-                  _runner.policy.command.timeout_seconds, _pure.policy.tickets.title_chars]))
+                  _runner.policy.command.timeout_seconds, _pure.policy.tickets.title_chars,
+                  cfg['todos']['note_rerank']['candidates'], cfg['todos']['note_rerank']['selected']]))
 """
             reply = subprocess.run([sys.executable, "-B", "-c", code], cwd=ROOT, capture_output=True,
                                    text=True, env=dict(os.environ, AI_NEW_DATA=temp, PYTHONUTF8="1"),
                                    timeout=hive_policy.policy.acceptance.startup_seconds)
             self.assertEqual(reply.returncode, 0, reply.stderr)
             self.assertEqual(json.loads(reply.stdout), [False, 13, 7, 803, 41, 420, 337, 11, 219,
-                                                       "Timeout in seconds. Defaults to 67.", 67, 41])
+                                                       "Timeout in seconds. Defaults to 67.", 67, 41, 37, 5])
             for bad in (0, True, "60", -3):
                 fork["settings"]["idle_minutes"] = bad
                 (directory / "ticket-fork.yaml").write_text(yaml.safe_dump(fork), encoding="utf8")

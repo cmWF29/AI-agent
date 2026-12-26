@@ -17,6 +17,9 @@ what:
     only public console fields into HTML. Keep protocol codes, unit conversions,
     indexes and test examples separate from configurable behavior. Verify changes
     with numeric-policy, including previously unconfigured defaults and model switches.
+    Bind pc.todos.note_rerank.candidates and recall.checklists to the managed PC
+    selector's candidate and selection limits on local and relay routes. Keep enabled,
+    profile and think in pc-model.yaml. The selector has no remote provider fallback.
   forbidden:
   - Continuing after a failed call or effect.
   - Running a retrieved suggestion without a model decision.
@@ -284,3 +287,5 @@ settings:
     todos:
       embedding_keep_alive: -1
       embedding_gpu_layers: 12
+      note_rerank:
+        candidates: 100

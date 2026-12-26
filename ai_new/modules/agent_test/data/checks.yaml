@@ -5,7 +5,10 @@ checks:
   kind: contract
   enabled: true
   demands: [platform-contract, ticket-fork, ticket-compare, todo-prompt, todo-tools, ticket-run]
-  expect: Application sources declare no local numeric settings. All public defaults come from the same boot snapshot.
+  expect: >-
+    Application sources declare no local numeric settings. All public defaults come
+    from the same boot snapshot. Verify PC Note candidate width and the shared
+    Checklist limit on both routes, including demand changes and selector switches.
   on_failure: Move the value to the owning demand, bind every consumer and vary the setting in a test.
   forbidden_fix: Do not hide a setting in a constant, a fallback, an exemption or a driver override.
 - id: architecture
@@ -246,6 +249,9 @@ checks:
   - todo-infer
   expect: >-
     Sizing stays local. Capture the submitted request at the network boundary.
+    Local-only selection uses the PC route, one independent user message and a dynamic
+    grammar. Reject missing profiles, remote endpoints, attached history or tool calls
+    without contacting the model or reading provider credentials.
     In the Note response experiment both providers receive the visible questions in the prompt.
     Ollama also receives matching field descriptions for calls and replies, without private annotations.
   on_failure: Compare the submitted messages and grammar with the visible questions. Check the profile, local count and mocked requests.
@@ -337,6 +343,8 @@ checks:
   - todo-tools
   expect: >-
     Persist before dispatch, return each child output to its caller and deliver once.
+    Verify that an independent PC selection reaches the main model as the selected
+    Note, without importing the selector conversation or changing the ticket provider.
     Confirm on-demand tool discovery, distinct calls with shared visible result bodies,
     complete archives and actionable error details for both the caller and its child.
     Trace a rejected publication to the next input with its original path, workspace and reason.
@@ -398,7 +406,11 @@ checks:
   - ticket-replay
   - ticket-compare
   - ticket-fork
-  expect: Serve the console, enforce its access policy and check navigation, drafts, file access, node visibility and round comparison on desktop and mobile.
+  expect: >-
+    Serve the console, enforce its access policy and check navigation, drafts,
+    file access, node visibility and round comparison on desktop and mobile.
+    Distinguish an empty Note selection from fallback, report elapsed time and
+    keep private identifiers and reasoning out of the selection disclosure.
   on_failure: Inspect static file exposure and authentication.
   forbidden_fix: Do not bypass the failing boundary or weaken the expected outcome.
 - id: store-files-edges

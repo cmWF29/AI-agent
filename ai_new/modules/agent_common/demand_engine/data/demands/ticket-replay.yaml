@@ -17,6 +17,12 @@ what:
     missing counters as unknown. Do not combine model, vector and summary cache counts.
     Round details show document vector hits and insertions for Tools, Checklist and Memory
     separately from Memory summary calls, reuse, inference time and reported token usage.
+    In Diagnostics, show an optional Note rerank disclosure with elapsed time, the
+    actual independent request text, the selector's public description of the
+    requested capability and the candidate numbers it chose. Distinguish a
+    selection from an empty choice, a reservation without inference and a fallback
+    with its recorded cause. Candidate numbers refer only to this ranking request.
+    Never display hidden reasoning or the candidate and reservation storage keys.
     Show a read-only dependency graph from recorded delegation, sibling receipt, continuation and return links.
     A new user input has no implicit predecessor. Preserve triggering and receiving round IDs and show
     the owner of each tool duration. Expose committed revision, depth, recovery count, queue and pending

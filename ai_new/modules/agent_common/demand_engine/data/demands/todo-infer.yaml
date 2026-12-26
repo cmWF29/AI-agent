@@ -48,6 +48,14 @@ what:
     message bodies and compact tool definitions with framing. Report the estimator and fall back
     to the character estimate if the vocabulary is unavailable. Do not fetch it at inference time.
     Do not send an inference request to measure input size.
+    For an independent local_only selection, require the managed PC profile on the
+    configured loopback or forwarded Ollama endpoint. Estimate one user message
+    offline. Forward only that message and the requested output grammar. Apply
+    local_think only to this independent call, otherwise retain the resident setting.
+    Never load credentials, reuse a ticket provider, attach
+    a conversation or offer tools in this call. Reject incompatible requests before
+    transport. The selector reads only final content. The main decision stays on
+    the ticket's chosen model.
     Every normal decision uses the strict JSON Schema decision contract: {"calls":[...]}
     or {"reply":"..."}. Bind each call name to its own argument object including required fields,
     variants and forbidden extras. No other offered tool can widen its permitted inputs.
