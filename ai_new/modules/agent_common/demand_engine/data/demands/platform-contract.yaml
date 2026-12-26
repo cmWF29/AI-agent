@@ -265,8 +265,7 @@ settings:
       max_bytes: 262144
   pc:
     ports:
-      chat: 11435
-      embedding: 11434
+      ollama: 11434
       relay: 11439
       forwarded: 11434
     resident:

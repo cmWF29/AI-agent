@@ -12,8 +12,13 @@ what:
     Resolve pc_route from the node configuration. For local, use the resident profile as both
     the default and pc. For relay, expose pc via the tunnel and keep the node default unchanged.
     Use config/pc-model.yaml for model names and thinking settings. Read ports and numeric
-    settings from platform-contract. A fresh single-server install uses the embedding
-    listener for chat as well. Do not change existing resident or relay routes.
+    settings from platform-contract. Use one local Ollama listener for chat, embeddings
+    and model discovery, including the PC end of the relay. The forwarded port belongs
+    to the other host. Reject split listener definitions and a disabled single-server mode.
+    Serialize Windows resident launches across checkouts and user sessions. Refuse a
+    second launch if a resident holds the lock, another Ollama service is running or
+    the port is occupied. Never terminate another service on a failed launch.
+    A Hive node connects to the existing listener without launching Ollama.
     Seed only Git-tracked module data outside the checkout on first launch. Include the
     shared tool and Checklist indexes. Never copy ticket Memory, journals, credentials
     or machine-specific command paths. Never replace a populated data directory.
@@ -37,7 +42,7 @@ what:
     choice if it disappears or changes. Warn about shared inputs and provider charges.
     Include the configured reasoning effort when defined for the model. Listing profiles is offline. On explicit request check generation residency and embedding inventory
     independently on configured loopback services. Do not load models, send a prompt or return addresses,
-    credentials or private provider responses. Relay chat inventory to the chat service and tags to embeddings.
+    credentials or private provider responses. Use the same inventory source for both local models.
     Reconnect the PC link with bounded backoff after launch or transport failures. Never replay requests in the
     relay or emit a successful stream terminator after a short upstream read.
   errors: [Keep the other observation on partial failure. Never switch models automatically.]
@@ -50,7 +55,6 @@ installation:
     commands: [sh, ls, printf, echo, cat, mkdir, cp, find, grep]
   config:
     pc_route: local
-    pc_single_server: true
   image:
     name: generate_image
     description: >-

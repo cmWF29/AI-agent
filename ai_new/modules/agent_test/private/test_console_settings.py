@@ -70,7 +70,8 @@ class ConsoleSettings(unittest.TestCase):
         self.assertNotIn("private-", self.file.read_text())
 
     def test_route_alias_and_restarted_fresh_process(self):
-        self.start(pc_route="local", pc_single_server=True)
+        self.start(pc_route="local")
+        self.assertNotIn("pc_single_server", self.fields)
         self.assertFalse(self.view["pending"])
         self.assertEqual(self.view["sources"], ["pc"])
         self.assertEqual(self.fields["profile.default.provider"]["source"], "Alias of pc")

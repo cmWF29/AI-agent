@@ -80,9 +80,8 @@ class Snapshot:
         self.env = {f"{s}.{k}": name for name, (s, k, _) in _loader.ENV_OVERRIDES.items() if os.getenv(name)}
         self.policy = settings.values()
         overlay = _loader._deep_merge(self.shared, self.local)
-        for key in ("pc_route", "pc_single_server"):
-            if key in values and key not in self.local:
-                overlay[key] = values[key]
+        if "pc_route" in values and "pc_route" not in self.local:
+            overlay["pc_route"] = values["pc_route"]
         if (values.get("pc_route") == "local" and "pc_route" not in self.local
                 and (overlay.get("llm", {}).get("api_key") or "llm.base_url" in self.env)):
             raise Invalid("The default provider is pinned by deployment. Keep the existing route.")

@@ -34,6 +34,15 @@ class Settings:
         return {k: v.values() if isinstance(v, Settings) else v for k, v in self._values.items()}
 
 
+def pc_ports(ports):
+    if set(ports) != {"ollama", "relay", "forwarded"}:
+        raise ValueError("Use one Ollama port for chat and embeddings. Remove separate chat and embedding ports.")
+    if (any(type(port) is not int or not 1 <= port <= 65535 for port in ports.values())
+            or ports["ollama"] == ports["relay"]):
+        raise ValueError("Set valid TCP ports and keep the local relay separate from Ollama.")
+    return ports
+
+
 def demand_directory():
     external = os.environ.get("AI_NEW_DATA")
     if external:

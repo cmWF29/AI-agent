@@ -8,7 +8,7 @@ create a dependency cycle because store needs ctx first.
 """
 from __future__ import annotations
 
-from hive_policy import policy
+from hive_policy import pc_ports, policy
 
 import copy
 from functools import cache
@@ -72,16 +72,14 @@ def resolve(base, overlay, profile, *, node_overlay=False, settings=policy):
         raise ValueError("Set pc_route to local or relay, or omit it.")
     if not profile:
         raise ValueError("A PC route requires a readable config/pc-model.yaml.")
-    ports = profile["ports"]
-    local = [ports[k] for k in ("chat", "embedding", "relay")]
-    if (len(set(local)) != len(local) or
-            any(type(p) is not int or not 1 <= p <= 65535 for p in local + [ports["forwarded"]])):
-        raise ValueError("Use distinct local service ports and valid TCP port numbers in pc-model.yaml.")
+    ports = pc_ports(profile["ports"])
+    if cfg.get("pc_single_server", True) is not True:
+        raise ValueError("Split Ollama services are unsupported. Remove pc_single_server from config.yaml.")
     llm = cfg.setdefault("llm", {})
-    llm["ollama_ports"] = sorted({ports[k] for k in ("chat", "embedding", "forwarded")})
+    llm["ollama_ports"] = sorted({ports["ollama"], ports["forwarded"]})
     todos = cfg.setdefault("todos", {})
     if route is None:
-        todos.setdefault("embedding_url", f"http://127.0.0.1:{ports['embedding']}/api/embed")
+        todos.setdefault("embedding_url", f"http://127.0.0.1:{ports['ollama']}/api/embed")
         return cfg
     pc = dict(profile["llm"]["profiles"]["pc"])
     markers = pc.get("tool_delimiters")
@@ -93,12 +91,9 @@ def resolve(base, overlay, profile, *, node_overlay=False, settings=policy):
         pc["timeout"] = cfg["pc_timeout"]
     thinking = pc.pop("think")
     remote = route == "relay"
-    chat_port = ports["forwarded"] if remote else ports["chat"]
-    embedding_port = ports["forwarded"] if remote else ports["embedding"]
-    if route == "local" and cfg.get("pc_single_server") is True:
-        chat_port = embedding_port
-    pc["base_url"] = f"http://127.0.0.1:{chat_port}/v1"
-    vectors = dict(profile["todos"], embedding_url=f"http://127.0.0.1:{embedding_port}/api/embed")
+    port = ports["forwarded"] if remote else ports["ollama"]
+    pc["base_url"] = f"http://127.0.0.1:{port}/v1"
+    vectors = dict(profile["todos"], embedding_url=f"http://127.0.0.1:{port}/api/embed")
     shortlist = vectors.get("note_rerank")
     if shortlist is not None:
         if (not isinstance(shortlist, dict) or type(shortlist.get("enabled")) is not bool

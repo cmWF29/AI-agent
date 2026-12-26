@@ -13,7 +13,7 @@ import yaml
 
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from hive_policy import demand_directory, policy, settings_path, startup_settings
+from hive_policy import demand_directory, pc_ports, policy, settings_path, startup_settings
 
 
 
@@ -30,7 +30,8 @@ def resident_settings():
             pc[name] = overrides[key]
     if "todos.embedding_model" in overrides:
         config["todos"]["embedding_model"] = overrides["todos.embedding_model"]
-    for group in ("resident", "relay", "ports"):
+    config["ports"] = pc_ports({**policy.pc.ports.values(), **config["ports"]})
+    for group in ("resident", "relay"):
         config[group].update(getattr(policy.pc, group).values())
     return {
         "ports": config["ports"],
@@ -78,7 +79,7 @@ class Inference(BaseHTTPRequestHandler):
         self.forward(body)
 
     def forward(self, body):
-        port = PORTS["chat" if self.path in ("/api/chat", "/api/ps") else "embedding"]
+        port = PORTS["ollama"]
         timeout = RELAY["connect_timeout"] if self.command == "GET" else SETTINGS["timeout"]
         upstream = HTTPConnection("127.0.0.1", port, timeout=timeout)
         started = False

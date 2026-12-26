@@ -116,6 +116,13 @@ Run `python -B test_start.py` for the [acceptance manifest](ai_new/modules/agent
 
 Install the two Ollama models in the [PC profile](ai_new/modules/agent_common/config/data/pc-model.yaml). Deploy the same file to the config data directory on both machines. Set the top-level `pc_route: local` in the PC's private `config.yaml` and `pc_route: relay` on the remote server. Omit this field on installations without a PC profile. Remove copied PC values from the private configuration. Local mode binds the default and PC profiles together. Relay mode preserves the server's default provider.
 
+Use one Ollama server per PC. Both the Windows node and the relay use
+`pc.ports.ollama` for chat, model discovery and embeddings. Remove separate
+`chat` and `embedding` ports and the old `pc_single_server` toggle when upgrading.
+If a desktop service already manages Ollama, connect Hive to that instance and
+skip the resident launcher. Stop old split services before switching to a managed
+resident. A duplicate resident launch fails without terminating the existing service.
+
 On Windows run `scripts/resident.ps1` at sign-in with `-Ollama` pointing to ollama.exe, `-Models` pointing to the model store and `-Python` pointing to the Hive Python interpreter. Restart resident generation, the relay and Hive after updating the profile. See [inference](ai_new/modules/agent_common/demand_engine/data/demands/todo-infer.yaml), [routes](ai_new/modules/agent_common/demand_engine/data/demands/ticket-models.yaml) and [index reuse](ai_new/modules/agent_common/demand_engine/data/demands/todo-tools.yaml).
 
 Run `python -B scripts/pc_model.py USER@HOST` on the PC with a trusted SSH host key and key-based login. The Windows task HivePCModel starts the relay on sign-in. The PC must stay awake. The remote console selects the PC profile when available. Files and program execution stay on the ticket server. Existing tickets retain their profile name. Rebinding a profile changes the model used for future requests without rewriting earlier turns.

@@ -133,7 +133,6 @@ controls:
   config:
     Host and routing:
       pc_route: route
-      pc_single_server: bool
       server.max_body_bytes: body
       nodes.name: name
     Recall and summaries:

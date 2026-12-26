@@ -139,20 +139,64 @@ class RelayTest(unittest.TestCase):
         self.assertEqual(pc_model.Inference.models, {
             "/api/chat": wire["model"], "/api/embed": profile["todos"]["embedding_model"]})
 
+    def test_resident_has_one_launch_and_refuses_a_concurrent_owner(self):
+        import os
+        import subprocess
+        import tempfile
+        import uuid
+        root = Path(__file__).resolve().parents[4]
+        source = (root / "scripts/resident.ps1").read_text()
+        self.assertEqual(source.count("Start-Process"), 1)
+        self.assertLess(source.index("WaitOne("), source.index("Get-CimInstance"))
+        self.assertLess(source.index("Get-CimInstance"), source.index("Start-Process"))
+        self.assertIn("$ports.ollama", source)
+        if sys.platform != "win32":
+            return
+        import ctypes
+        from ctypes import wintypes
+        kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel.CreateMutexW.restype = wintypes.HANDLE
+        kernel.CreateMutexW.argtypes = (wintypes.LPVOID, wintypes.BOOL, wintypes.LPCWSTR)
+        kernel.ReleaseMutex.argtypes = kernel.CloseHandle.argtypes = (wintypes.HANDLE,)
+        name = "Local\\HiveTest" + uuid.uuid4().hex
+        handle = kernel.CreateMutexW(None, True, name)
+        self.assertTrue(handle)
+        try:
+            with tempfile.TemporaryDirectory() as directory:
+                script = Path(directory) / "resident.ps1"
+                source = source.replace("Global\\HiveOllamaResident", name).replace(
+                    "$PSScriptRoot", "'" + str(root / "scripts").replace("'", "''") + "'")
+                script.write_text(source)
+                result = subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy",
+                    "Bypass", "-File", str(script), "-Ollama", str(Path(directory) / "never.exe"),
+                    "-Models", directory, "-Python", sys.executable], capture_output=True,
+                    env={k:v for k,v in os.environ.items() if not k.startswith("AI_NEW_")},
+                    creationflags=subprocess.CREATE_NO_WINDOW)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(b"already manages", result.stderr)
+        finally:
+            kernel.ReleaseMutex(handle)
+            kernel.CloseHandle(handle)
+
     def test_pc_route_resolves_nonstandard_ports_and_rejects_duplicate_values(self):
         from ai_new.modules.agent_common.config.private import _loader
         import yaml
 
         profile = yaml.safe_load((Path(__file__).resolve().parents[2] /
                                   "agent_common/config/data/pc-model.yaml").read_bytes())
-        profile["ports"].update(chat=23010, embedding=23011, forwarded=23012)
+        profile["ports"].update(ollama=23010, forwarded=23012)
+        for extra in (dict(chat=23011), dict(embedding=23011), dict(relay=23010)):
+            with self.assertRaises(ValueError):
+                _loader.resolve({}, {"pc_route": "local"}, dict(profile, ports={**profile["ports"], **extra}))
+        with self.assertRaisesRegex(ValueError, "Split Ollama"):
+            _loader.resolve({}, {"pc_route": "local", "pc_single_server": False}, profile)
         profile["llm"]["profiles"]["pc"].update(model="fixture", think=False, num_batch=127)
         for route, port in (("local", 23010), ("relay", 23012)):
             ctx = Ctx()
             ctx.cfg = _loader.resolve({"llm": {"model": "existing"}}, {"pc_route": route}, profile)
             self.assertEqual(ctx.cfg["llm"]["model"], "fixture" if route == "local" else "existing")
             self.assertEqual(ctx.cfg["todos"]["embedding_url"],
-                             f"http://127.0.0.1:{23011 if route == 'local' else port}/api/embed")
+                             f"http://127.0.0.1:{port}/api/embed")
             for name in (("default", "pc") if route == "local" else ("pc",)):
                 request = dict(llm_profile=name, messages=[dict(role="user", content="Probe")],
                                tools=[dict(type="function", function=dict(name="test", parameters=dict(type="object")))])
@@ -192,7 +236,7 @@ class RelayTest(unittest.TestCase):
             reply.read1.side_effect = [b"part", b""]
             reply.length = 10
             pc_model.Inference.forward(handler, None)
-            self.assertEqual(connection.call_args.args, ("127.0.0.1", 11435))
+            self.assertEqual(connection.call_args.args, ("127.0.0.1", pc_model.PORTS["ollama"]))
             self.assertIs(handler.close_connection, True)
             self.assertEqual(handler.wfile.getvalue(), b"4\r\npart\r\n")
             handler.path = "/api/tags"
@@ -200,7 +244,7 @@ class RelayTest(unittest.TestCase):
             reply.length = 0
             handler.wfile = BytesIO()
             pc_model.Inference.forward(handler, None)
-            self.assertEqual(connection.call_args.args, ("127.0.0.1", 11434))
+            self.assertEqual(connection.call_args.args, ("127.0.0.1", pc_model.PORTS["ollama"]))
             self.assertTrue(handler.wfile.getvalue().endswith(b"0\r\n\r\n"))
 
 
