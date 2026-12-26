@@ -152,7 +152,9 @@ what:
     context estimate and correction grammar from the same selection. Factor common
     field constraints out of native alternatives without relaxing validation.
     Offer the window method by request index like other Notes. Keep its revision in replay. A child can
-    return plain text. File creation and publishing have distinct observable receipts.
+    return text. Only the active decision channel specifies its encoding. Native mode
+    permits plain text. JSON decisions and corrections require a reply object even
+    for a verbatim answer. File creation and publishing have distinct observable receipts.
     For remaining overflow replace blocks in recorded order when a reference saves space.
     If the current input ends in a tool receipt, move earlier receipts first, individually or as a
     contiguous range. Keep offsets into the original input. Retain the assignment and latest result

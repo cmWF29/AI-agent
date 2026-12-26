@@ -1497,6 +1497,11 @@ class TicketPathTest(TicketFixture):
         self.assertEqual([bool(p.get("response_format")) for p in requests], [True, True])
         self.assertIn("[JSON decision]", requests[0]["messages"][0]["content"])
         self.assertIn("[JSON correction]", requests[1]["messages"][0]["content"])
+        for request in requests:
+            contract = request["messages"][0]["content"]
+            self.assertNotIn("plain-text reply", contract)
+            self.assertNotIn("End this Todo with text only", contract)
+            self.assertIn('{"reply":"<text>"}', contract)
         self.assertEqual([m["role"] for m in requests[1]["messages"]], ["system", "user"])
         self.assertIn("not a json decision", requests[1]["messages"][1]["content"])
 
