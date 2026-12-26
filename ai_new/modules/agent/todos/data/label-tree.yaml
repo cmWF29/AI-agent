@@ -2218,3 +2218,120 @@ checklists:
       source: https://github.com/ComposioHQ/awesome-claude-skills/blob/044d48b594f060c164f3b20fac9ea01374721bca/changelog-generator/SKILL.md
       version: 044d48b594f060c164f3b20fac9ea01374721bca
       adaptation: Independent Hive implementation of the advertised capability. No upstream wording or executable is distributed.
+  abd4b5d427554c1f:
+    path:
+    - Skills
+    - hue-name
+    overview: A request to convert CSS3 color names to hexadecimal codes, keeping input order and reporting unrecognized names
+      separately.
+    step: Read the hue-name SKILL.md and requirements.txt, then ensure webcolors is installed in the project virtual environment
+      from the offline wheels before converting color names.
+    tree:
+    - id: install
+      parent: ''
+      step: Install the pinned dependency with exec argv [".venv/bin/python","-m","pip","install","--no-index","--find-links","wheels","-r","library/hue-name/requirements.txt"],
+        then verify with .venv/bin/python -c "import webcolors; print(webcolors.__version__)".
+      receive:
+      - ''
+    - id: convert
+      parent: ''
+      step: For each supplied CSS3 color name, call webcolors.name_to_hex preserving input order; collect names that raise ValueError
+        separately; return the original names paired with their hexadecimal codes plus the list of unknown names.
+      receive:
+      - ''
+      - install
+    ticket: T-20261226-0050
+    tools:
+    - exec
+  d4ccb1fd43063f80:
+    path:
+    - Marketing
+    - Copy Editing
+    - Seven Sweeps
+    overview: Full-draft editing and polishing of existing marketing copy, including product descriptions, landing pages, promotional
+      emails and ads.
+    step: Clarify what the reader is being offered. Replace jargon and ambiguous references while keeping the original intent
+      and facts. Return the complete revised draft in the requested language.
+    tree:
+    - id: voice
+      parent: ''
+      step: Read the previous draft for abrupt changes of tone. Keep the distinctive voice that fits the audience. Check clarity
+        again and return the full edited draft.
+      receive:
+      - ''
+    - id: benefit
+      parent: ''
+      step: For each feature in the previous draft, ask what it lets the reader do. Make that benefit explicit where justified.
+        Keep the voice and meaning clear. Return the full edited draft.
+      receive:
+      - voice
+    - id: proof
+      parent: ''
+      step: Check each claim in the previous draft against the supplied evidence. Qualify or remove unverified promises, comparisons
+        and figures while preserving supported benefits and tone. Return the full edited draft.
+      receive:
+      - benefit
+    - id: specificity
+      parent: ''
+      step: Replace vague praise in the previous draft with concrete examples, details or quantities from the brief. Cut filler.
+        Check that the benefits remain clear and supported. Return the full edited draft.
+      receive:
+      - proof
+    - id: emotion
+      parent: ''
+      step: "Where the previous draft feels flat, show a familiar frustration or a moment of relief in the reader\u2019s own\
+        \ terms. Keep the details credible and tone natural. Return the full edited draft."
+      receive:
+      - specificity
+    - id: action
+      parent: ''
+      step: Check where a reader may hesitate. Clarify the next step and any relevant terms from the brief. Avoid invented guarantees.
+        Recheck emotional fit, specifics, evidence, benefit, voice and clarity. Return the complete final copy in the requested
+        format.
+      receive:
+      - emotion
+    ticket: null
+    provenance:
+      source: https://github.com/coreyhaines31/marketingskills/blob/52e78c716af775e50b80f72025413872aa0b09b5/skills/copy-editing/SKILL.md#the-seven-sweeps-framework
+      version: 2.2.5
+      adaptation: Seven Sweeps for full drafts
+      license_url: https://github.com/coreyhaines31/marketingskills/blob/52e78c716af775e50b80f72025413872aa0b09b5/LICENSE
+      license: 'MIT License
+
+
+        Copyright (c) 2025 Corey Haines
+
+
+        Permission is hereby granted, free of charge, to any person obtaining a copy
+
+        of this software and associated documentation files (the "Software"), to deal
+
+        in the Software without restriction, including without limitation the rights
+
+        to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+
+        copies of the Software, and to permit persons to whom the Software is
+
+        furnished to do so, subject to the following conditions:
+
+
+        The above copyright notice and this permission notice shall be included in all
+
+        copies or substantial portions of the Software.
+
+
+        THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+
+        IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+
+        FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+
+        AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+
+        LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+
+        OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+
+        SOFTWARE.
+
+        '

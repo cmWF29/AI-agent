@@ -23,7 +23,10 @@ function handle(fn){
     return async event=>{
         event?.preventDefault();
         banner();
-        try{ await fn(event); }catch(e){ banner(e.message); }
+        try{ await fn(event); }catch(e){
+            document.body.classList.remove("booting");
+            banner(e.message);
+        }
     };
 }
 function cookie(token){
@@ -527,12 +530,27 @@ function position(){
     $("latest").hidden=el.scrollHeight-el.scrollTop-el.clientHeight<hiveSettings.follow_margin_px;
 }
 const draftOptions=new Map();
+for(const [key,draft] of drafts){
+    if(key.startsWith("new/")&&draft?.options&&hasTicketOptions(draft.options))
+        draftOptions.set(key.slice("new/".length),draft.options);
+}
+function hasTicketOptions(options){
+    return !!(options&&(options.title||options.task||options.tool_access||options.limits&&Object.keys(options.limits).length||
+        options.before_done?.length||options.note_responses!==undefined&&options.note_responses!==hiveSettings.note_responses));
+}
 function rememberDraft(){
     if(state.page||!state.project)return;
     const key=draftKey(),active=$("model").selectedOptions[0],text=$("message").value;
-    if(text||!state.id&&draftOptions.has(state.project)){
-        drafts.set(key,{text,profile:active?.value,model:active?.dataset.model});
-    }else drafts.delete(key);
+    const previous=drafts.get(key)||{};
+    const profile=active?.value||previous.profile;
+    const model=active?.dataset.model||previous.model;
+    const options=!state.id?draftOptions.get(project()):undefined;
+    const optionsSaved=hasTicketOptions(options);
+    const baseline=state.id?(state.timeline?modelChoice(state.timeline):""):(state.defaultProfile||"");
+    const customModel=!!profile&&profile!==baseline;
+    if(text||optionsSaved||customModel)
+        drafts.set(key,{text,profile,model,...(optionsSaved?{options}: {})});
+    else drafts.delete(key);
     persistDrafts();
 }
 function persistDrafts(){
@@ -540,7 +558,7 @@ function persistDrafts(){
 }
 function draftModel(tr){
     const draft=drafts.get(draftKey());
-    if(!draft)return modelChoice(tr);
+    if(!draft?.profile)return modelChoice(tr);
     return Array.from($("model").options).find(o=>o.value===draft.profile&&o.dataset.model===draft.model)?.value||"";
 }
 function composer(){
@@ -551,12 +569,12 @@ function composer(){
     picker.disabled=!!locked||sending;
     picker.title=state.id?"Model for your next message":"Model for this ticket";
     $("message").placeholder=state.id?"Send a follow-up…":"Ask Hive to do something…";
-    const options=!state.id&&draftOptions.get(project());
+    const options=!state.id?draftOptions.get(project()):undefined;
     $("ticketOptions").hidden=!!state.id;
     $("ticketOptions").disabled=sending;
     const summary=state.id?"":[options?.title,options?.task&&"Separate task",options?.tool_access==="read"?"Read tools":options?.tool_access?"No catalog tools":"",
         options?.limits?"Resource limits on":"",options?.before_done?.length?"Required · "+options.before_done.join(", "):"",
-        options&&options.note_responses!==hiveSettings.note_responses?"Custom execution settings":""].filter(Boolean).join(" · ");
+        options&&options.note_responses!==undefined&&options.note_responses!==hiveSettings.note_responses?"Custom execution settings":""].filter(Boolean).join(" · ");
     $("draftOptions").textContent=summary;
     $("draftOptions").hidden=!summary||!!locked;
     $("submit").disabled=!!locked||sending||!($("message").value.trim()||options?.title||options?.task)||!project()||!picker.value;
@@ -564,8 +582,9 @@ function composer(){
     $("redirect").hidden=!busy;
     $("redirect").disabled=$("submit").disabled;
     $("submit").disabled||=!!tr?.uncertain||!!tr?.interrupting||!!tr?.issue;
-    $("submit").setAttribute("aria-label",busy?"Queue message":"Send");
-    $("submit").title=busy?"Queue after current work":"Send";
+    $("submit").setAttribute("aria-busy",String(sending));
+    $("submit").setAttribute("aria-label",sending?"Sending…":busy?"Queue message":"Send");
+    $("submit").title=sending?"Sending…":busy?"Queue after current work":"Send";
     const changed=tr&&picker.value!==modelChoice(tr);
     const used=!changed&&tr?.turns.findLast(t=>t.usage?.total_tokens)?.usage.total_tokens;
     const size=Number(picker.selectedOptions[0]?.dataset.capacity);
@@ -596,7 +615,9 @@ async function refreshModels(){
         option.dataset.capacity=m.capacity??"";
         return option;
     }));
-    picker.value=initial?modelChoice(null):keep?.profile||"";
+    const fallback=modelChoice(null);
+    state.defaultProfile=fallback;
+    picker.value=initial?fallback:keep?.profile||"";
     if(!picker.value){
         const pending=new Option("Select model…","");
         pending.disabled=true;
@@ -620,9 +641,9 @@ function paint(tr){
     $("title").textContent=tr?.title||(state.id?"Loading…":"New ticket");
     $("title").title=tr?.title||"";
     document.title=$("title").textContent+" · Hive";
-    $("status").textContent=tr?phase(tr):"";
+    $("status").textContent=tr?phase(tr):(state.id?"Loading…":"");
     $("pause").hidden=!tr||currentProject()?.archived||!["running","open","frozen"].includes(tr.status)||phase(tr)==="Ready";
-    $("pause").textContent=tr?.status==="frozen"?"Resume":"Pause";
+    $("pause").textContent=state.pausingAction==="resume"?"Resuming…":(tr?.pausing||state.pausingAction==="pause")?"Pausing…":tr?.status==="frozen"?"Resume":"Pause";
     $("pause").disabled=!!tr?.pausing||!!state.pausing;
     $("info").hidden=!tr;
     $("status").dataset.phase=tr?phase(tr):"";
@@ -1289,13 +1310,21 @@ async function start(){
     $("redirect").onclick=handle(()=>submit(true));
     async function changePause(id,resume,reason){
         state.pausing=true;
+        state.pausingAction=resume?"resume":"pause";
         $("pause").disabled=true;
+        $("pause").textContent=resume?"Resuming…":"Pausing…";
         try{
             await api(resume?"ticket-unfreeze":"ticket-freeze",{id,reason});
             if(id!==state.id)return;
             if(!resume)$("editor").close();
             await refresh();await tickets();
-        }finally{state.pausing=false;$("pause").disabled=!!state.timeline?.pausing;}
+        }finally{
+            state.pausing=false;
+            state.pausingAction="";
+            const tr=state.timeline;
+            $("pause").disabled=!!tr?.pausing;
+            $("pause").textContent=tr?.pausing?"Pausing…":tr?.status==="frozen"?"Resume":"Pause";
+        }
     }
     $("pause").onclick=handle(()=>{
         const id=state.id;
@@ -1312,6 +1341,7 @@ async function start(){
     showAccount(auth);
     await locate(projects);
     state.initialized=true;
+    document.body.classList.remove("booting");
     let nextRefresh=0;
     setInterval(async()=>{
         if(refreshing||sending||document.hidden||state.page||document.querySelector("dialog[open]"))return;

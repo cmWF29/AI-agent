@@ -250,11 +250,15 @@ async function ticketOptions(){
         const required=[...new Set(values.before_done.split(/[,\n]/).map(v=>v.trim()).filter(Boolean))];
         const caps=Object.fromEntries(Object.keys(limitLabels).filter(k=>values[k]).map(k=>[k,Number(values[k])]));
         if(Object.values(caps).some(v=>!Number.isFinite(v)||v<=0))throw Error("Use positive limits or leave blank.");
-        draftOptions.set(key,{limits:Object.keys(caps).length?caps:undefined,title:values.title.trim()||undefined,task:values.task.trim()?values.task:undefined,
+        const note=!!values.note_responses;
+        const options={limits:Object.keys(caps).length?caps:undefined,title:values.title.trim()||undefined,task:values.task.trim()?values.task:undefined,
             tool_access:values.tool_access||undefined,before_done:required.length?required:undefined,
-            note_responses:!!values.note_responses});
+            note_responses:note===hiveSettings.note_responses?undefined:note};
+        if(hasTicketOptions(options))draftOptions.set(key,options);
+        else draftOptions.delete(key);
         $("editor").close();
         composer();
+        rememberDraft();
     });
     const fields=$("change").elements,select=$("requiredTool");
     const access=fields.namedItem("tool_access"),required=fields.namedItem("before_done");
@@ -324,6 +328,7 @@ function blockBusy(rows){
     button.insertAdjacentHTML("beforebegin",'<small class="busy">Pause first · '+active.map(t=>esc(t.id)).join(", ")+'</small>');
 }
 function projectEditor(p){
+    selectionVersion++;
     selectedProject=p;
     const rows=state.all.filter(t=>t.project===p.id);
     const open=rows.filter(t=>ticketStatus(t)!=="Closed");
@@ -373,7 +378,7 @@ function projectAction(key){
                 if(!result.deleted)throw Error("Deletion was not confirmed. Refresh the list.");
                 for(const t of rows)drafts.delete(t.id);
                 drafts.delete("new/"+p.id);
-                draftOptions.delete(p.id);
+                draftOptions.delete(p.id);persistDrafts();
                 await afterProject("","Project deleted");
             });
         blockBusy(rows);
@@ -381,18 +386,23 @@ function projectAction(key){
 }
 async function ticketEditor(id){
     const key=++selectionVersion;
-    const detail=await api("ticket-get",{id});
+    editor("Ticket details",'<p class="reading" role="status">Loading ticket details…</p>');
+    let detail;
+    try{detail=await api("ticket-get",{id});}
+    catch(error){if(key===selectionVersion)$("editor").close();throw error;}
+    if(key!==selectionVersion||!$("editor").open)return;
     const t={...state.tickets.find(row=>row.id===id),...detail};
-    if(key!==selectionVersion||t.project!==project())return;
+    if(t.project!==project()){$("editor").close();return;}
     const tr=state.id===id?state.timeline:null;
     if(tr){t.phase=tr.state;t.pausing=tr.pausing;t.frozen=tr.status==="frozen";}
     selectedTicket=t;
     const editable=t.status!=="closed"&&!currentProject()?.archived;
+    const pausedNow=!!detail.frozen&&(tr?tr.status==="frozen":t.status!=="closed");
     const facts='<dl>'+pairRow("Ticket ID",id)+pairRow("Project",currentProject()?.name)+pairRow("Status",tr?phase(tr):ticketStatus(t))+
         pairRow("Tool catalog",({read:"Read tools and context",none:"No catalog tools"})[detail.options?.tool_access]||detail.options?.tool_access||"All eligible tools")+
         pairRow("Required operations",detail.options?.before_done?.join(", ")||"None")+
         pairRow("Note responses",detail.options?.note_responses?"Required for visible Notes":"Optional Notes")+
-        (tr?.limits?pairRow("Resource use",resourceSummary(tr)):"")+(detail.frozen?pairRow("Paused",dateLabel(detail.frozen.at))+pairRow("Pause reason",detail.frozen.reason==="manual_freeze"?"Manual pause":detail.frozen.reason):"")+
+        (tr?.limits?pairRow("Resource use",resourceSummary(tr)):"")+(pausedNow?pairRow("Paused",dateLabel(detail.frozen.at))+pairRow("Pause reason",detail.frozen.reason==="manual_freeze"?"Manual pause":detail.frozen.reason):"")+
         pairRow("Created",dateLabel(t.created))+(tr?pairRow("Model",tr.model)+pairRow("Activity",tr.turns.length+" rounds · "+tr.turns.reduce((s,r)=>s+(operationsOf(r).length||0),0)+" calls"):"")+'</dl>';
     const goal=fold(tr?"Original request":"Original goal","",'<div class="prose">'+esc(tr?.input||t.goal||t.title)+'</div>',"goal",true);
     const body=facts+goal+field("title","Title",t.title,hiveSettings.title_chars,true)+
@@ -401,10 +411,12 @@ async function ticketEditor(id){
     const remove=currentProject()?.archived?"":'<section class="risk">'+action("removeTicket","Delete ticket…","","destructive")+'</section>';
     if(!editable)return editor("Ticket details",facts+goal+(t.verdict?'<dl>'+pairRow("Verdict",t.verdict)+pairRow("Summary",t.summary)+'</dl>':"")+'<p>'+esc(t.workspace_note)+'</p><p>Read only</p>'+remove);
     const canClose=["Ready","Paused"].includes(tr?phase(tr):ticketStatus(t));
-    const close=canClose?action("finishTicket","Close ticket…","","quiet"):"<p>Pause active work before closing a ticket.</p>";
-    const idle=tr&&phase(tr)==="Ready"&&["running","open"].includes(tr.status);
-    const controls=idle?'<div class="actions">'+action("pauseTicket","Pause ticket","","quiet")+close+'</div>':close;
-    editForm("Ticket details",form(body,"Save changes")+controls+remove,async v=>{
+    const activeWork=tr&&["running","open"].includes(tr.status)&&!currentProject()?.archived;
+    const pause=activeWork?action("pauseTicket","Pause ticket","","quiet"):"";
+    const close=canClose?action("finishTicket","Close ticket…","","quiet"):"";
+    const controls=pause||close?'<div class="actions">'+pause+close+'</div>':"";
+    const closeHint=canClose?"":'<p>Pause active work before closing a ticket.</p>';
+    editForm("Ticket details",form(body,"Save changes")+controls+closeHint+remove,async v=>{
         await api("ticket-edit",{id,project:t.project,owner:t.pm,version:t.edit_version||0,title:v.title,note:v.note});
         $("editor").close();
         if(state.page)await showPage(state.page);else{await tickets();await refresh();}
@@ -476,7 +488,7 @@ function setupWorkspace(){
         button.disabled=true;
         try{
             if(key==="cancel")$("editor").close();
-            else if(key==="pauseTicket"&&selectedTicket.id===state.id&&state.timeline&&phase(state.timeline)==="Ready"){
+            else if(key==="pauseTicket"&&selectedTicket.id===state.id&&state.timeline&&["running","open"].includes(state.timeline.status)&&!currentProject()?.archived){
                 $("editor").close();
                 $("pause").click();
             }
@@ -626,6 +638,7 @@ function monitor(tr){
     const label=state.stale?"Retry":state.synced?state.synced.toLocaleTimeString("en-GB"):"Syncing…";
     $("sync").textContent=label;
     $("sync").classList.toggle("stale",!!state.stale);
+    $("sync").classList.toggle("loading",!state.stale&&(!state.synced||!!state.syncing));
     $("sync").title=state.stale?"Refresh failed. Try again.":"Last successful refresh. Click to refresh now.";
     $("sync").setAttribute("aria-label","Refresh ticket · "+label);
     if(view==="activity")drawHistory();
@@ -884,7 +897,13 @@ function setupMonitor(){
         const id=e.target.closest("[data-id]")?.dataset.id;
         if(id)return openTicket(id);
     });
-    $("sync").onclick=handle(async()=>{lastFiles="";await refresh();});
+    $("sync").onclick=handle(async()=>{
+        const button=$("sync");
+        if(button.disabled)return;
+        button.disabled=true;state.syncing=true;button.classList.add("loading");button.setAttribute("aria-busy","true");
+        try{lastFiles="";await refresh();}
+        finally{state.syncing=false;button.disabled=false;button.classList.remove("loading");button.removeAttribute("aria-busy");}
+    });
     $("issueDetail").onclick=()=>{
         const tr=state.timeline;
         const last=tr.turns.at(-1);

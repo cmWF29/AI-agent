@@ -13,6 +13,7 @@ from pathlib import Path
 
 from ._context import Context
 from ._graph import plan as _scan
+from ._release import sync_root
 
 MODULES_ROOT = Path(__file__).resolve().parents[3]   # ai_new/modules
 ROOT_DIR = MODULES_ROOT.parents[1]                   # 项目根
@@ -100,6 +101,9 @@ def _build(ctx, module_dirs=None, start_phase=True):
 
 def main(argv=None):
     root = ROOT_DIR
+    external = os.environ.get("AI_NEW_DATA")
+    if external:
+        sync_root(Path(external), root)
     ctx = Context(root)
     argv = list(argv or [])
     try:

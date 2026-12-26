@@ -189,8 +189,12 @@ class ToolRetrievalTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(len(seeds), 1, f"Check the shipped {scope} seed for the configured embedding model.")
             with closing(sqlite3.connect(seeds[0].as_uri() + "?mode=ro", uri=True)) as db:
                 known = {row[0] for row in db.execute("SELECT digest FROM content")}
+            expected = {sha256(v.encode()).hexdigest() for v in rows.values()}
             missing = [k for k, v in rows.items() if sha256(v.encode()).hexdigest() not in known]
             self.assertFalse(missing, f"Embed changed {scope} documents before release: {missing}")
+            if scope == "checklists":
+                extra = sorted(known - expected)
+                self.assertFalse(extra, f"Shipped {scope} seed has stale documents: {extra}")
         summary = _contract.section("deferred_tools")["publish"]
         for source in ("text", "lines", "workspace file"):
             self.assertIn(source, summary)

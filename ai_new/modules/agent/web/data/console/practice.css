@@ -715,3 +715,11 @@ body:has(#detail:not([hidden])) #open{display:none}
 .pauseNotice{margin:1rem auto;padding:.85rem 1rem;border:1px solid var(--line);border-radius:.75rem;line-height:1.55;overflow-wrap:anywhere}
 #roundMode[aria-pressed=true]{color:white;background:#303030}
 #roundBar button{white-space:nowrap}
+@keyframes spin{to{transform:rotate(360deg)}}
+#boot{display:none;position:fixed;inset:0;z-index:30;align-items:center;justify-content:center;gap:10px;color:var(--sub);background:#fff}
+body.booting #boot{display:flex}
+body.booting>#veil,body.booting>#side,body.booting>main,body.booting>aside,body.booting>dialog{visibility:hidden}
+#boot .spinner{width:18px;height:18px;border:2px solid #ddd;border-top-color:var(--green);border-radius:50%;animation:spin {{spin_ms}}ms linear infinite}
+#sync.loading:before{width:9px;height:9px;background:transparent;border:2px solid #d7d7d7;border-top-color:var(--green);animation:spin {{spin_ms}}ms linear infinite;box-sizing:border-box}
+#submit[aria-busy="true"] svg{animation:spin {{spin_ms}}ms linear infinite;opacity:.55}
+@media(prefers-reduced-motion:reduce){#boot .spinner,#sync.loading:before,#submit[aria-busy="true"] svg{animation:none}}

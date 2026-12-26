@@ -154,7 +154,7 @@ class VectorIndexTest(unittest.IsolatedAsyncioTestCase):
             trace.update(ranking=rows, collection="practices")
 
         with patch.object(_recall, "search_memory", search):
-            hits = await _recall.active_memory(self.ctx, dict(id="s", practices=[prior]), turn, "query", set())
+            hits = await _recall.active_memory(self.ctx, dict(id="s", practices=[prior]), turn, "query")
         self.assertEqual([hit.get("elapsed_seconds") for hit in hits], [22, 29, None])
         messages = [{}, dict(content="current")]
         _recall.window.memory_quotes(dict(memories=hits), turn, messages, [])
@@ -179,22 +179,25 @@ class VectorIndexTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(_recall.content.digests(turn, {"input": {"messages.3.tool": encoded}, "output": {}}, 1000)["input"], "")
         self.assertNotIn("hidden", encoded)
 
-    async def test_automatic_memory_quotes_ranked_records_and_skips_visible_or_duplicate_text(self):
+    async def test_automatic_memory_keeps_distinct_records_and_skips_only_same_record(self):
         turn = dict(practice_id=5)
         rows = [
             dict(number=4, view="output", part="digest", text="same", origin="model_output"),
-            dict(number=3, view="input", part="digest", text="visible", origin="user_input"),
+            dict(number=3, view="input", part="digest", text="same", origin="user_input"),
             dict(number=3, view="output", part="digest", text="same", origin="model_output"),
-            dict(number=2, view="input", part="digest", text="original", origin="user_input")]
+            dict(number=2, view="input", part="digest", text="original", origin="user_input"),
+            dict(number=4, view="output", part="digest", text="same", origin="model_output")]
 
         async def search(ctx, rec, filters, view, trace):
             trace["ranking"] = rows
 
         with patch.object(_recall, "search_memory", search), patch.object(
                 _recall.window, "candidate", side_effect=lambda ctx, hit, trace, record: hit):
-            hits = await _recall.active_memory(self.ctx, dict(id="s", practices=[turn]), turn, "query", {"visible"})
-        self.assertEqual([hit["text"] for hit in hits], ["same", "original"])
-        self.assertEqual(turn["memory_lookup"]["selected"], 2)
+            hits = await _recall.active_memory(self.ctx, dict(id="s", practices=[turn]), turn, "query")
+        self.assertEqual([(hit["number"], hit["view"], hit["text"]) for hit in hits],
+                         [(4, "output", "same"), (3, "input", "same"),
+                          (3, "output", "same"), (2, "input", "original")])
+        self.assertEqual(turn["memory_lookup"]["selected"], 4)
 
     async def test_automatic_memory_can_expose_an_earlier_request_beyond_the_first_page(self):
         turns = [dict(practice_id=i) for i in range(1, 13)]
@@ -212,8 +215,8 @@ class VectorIndexTest(unittest.IsolatedAsyncioTestCase):
                 with patch.object(_recall, "policy", SimpleNamespace(
                         recall=SimpleNamespace(**dict(policy.recall.values(), memory=width)))):
                     hits = await _recall.active_memory(self.ctx, dict(id="s", practices=turns),
-                                                      turns[-1], "query", {"request 11"})
-                self.assertEqual([hit["number"] for hit in hits], list(range(10, 10 - width, -1)))
+                                                      turns[-1], "query")
+                self.assertEqual([hit["number"] for hit in hits], list(range(11, 11 - width, -1)))
 
     async def test_dispatched_child_has_no_conversation_index_but_keeps_memory_retrieval(self):
         rec = dict(id="s", meta=dict(request_number=5), practices=[dict(practice_id=1)])
@@ -228,7 +231,7 @@ class VectorIndexTest(unittest.IsolatedAsyncioTestCase):
             trace["ranking"] = []
         turn = dict(practice_id=2, input_kind="child")
         with patch.object(_recall, "search_memory", search):
-            hits = await _recall.active_memory(self.ctx, rec, turn, "child's own assignment", set())
+            hits = await _recall.active_memory(self.ctx, rec, turn, "child's own assignment")
         self.assertEqual(hits, [])
         self.assertEqual(seen["query"], "child's own assignment")
         self.assertEqual(seen["before"], 2)

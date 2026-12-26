@@ -395,7 +395,7 @@ class MemorySummaryTest(unittest.IsolatedAsyncioTestCase):
             return {key: 1.0 for key in documents}
         with _journal.private_archive({}, vectors={}), patch.object(_recall, "settings", return_value=True), \
                 patch.object(_recall, "score_documents", scores):
-            hits = await _recall.active_memory(self.ctx, rec, dict(practice_id=2), "previous", set())
+            hits = await _recall.active_memory(self.ctx, rec, dict(practice_id=2), "previous")
         first, second = _context.ordered_quotes(hits)
         self.assertEqual(first["text"], original)
         self.assertEqual(second["text"], "Already saved")
@@ -414,10 +414,10 @@ class MemorySummaryTest(unittest.IsolatedAsyncioTestCase):
                  "3/4": dict(name="exec", text="Claim")}
         prior = dict(observations=batch)
         with patch.object(_context, "resolve", return_value="Found A") as read:
-            quotes = list(_recall.observation_quotes(self.ctx, prior, set()))
+            quotes = list(_recall.observation_quotes(self.ctx, prior))
             read.assert_called_once_with(self.ctx, ref)
             self.assertEqual(quotes, [dict(name="exec", invocation="3/1", text="Found A")])
-            self.assertFalse(list(_recall.observation_quotes(self.ctx, prior, {"Found A"})))
+            self.assertEqual(list(_recall.observation_quotes(self.ctx, prior)), quotes)
         hit = dict(number=3, view="output", part="digest", offset=0,
                    origin="model_output", text="exec()", observation_quotes=quotes)
         messages = [{}, dict(content="Task")]
@@ -435,7 +435,7 @@ class MemorySummaryTest(unittest.IsolatedAsyncioTestCase):
                                     for side in sides]
             with patch.object(_recall, "settings", return_value=True), patch.object(
                     _recall, "search_memory", ranked), patch.object(_context, "resolve", return_value="File A"):
-                hits = await _recall.active_memory(self.ctx, rec, dict(practice_id=2), "query", set())
+                hits = await _recall.active_memory(self.ctx, rec, dict(practice_id=2), "query")
             self.assertEqual(len(hits), len(sides))
             self.assertEqual(hits[0]["observation_quotes"][0]["text"], "File A")
             messages = [{}, dict(content="Next")]
@@ -472,7 +472,7 @@ class MemorySummaryTest(unittest.IsolatedAsyncioTestCase):
                 self.assertNotIn("Tool receipts", documents[query]["text"])
                 return {query: 1.0}
             with patch.object(_recall, "settings", return_value=True), patch.object(_recall, "score_documents", scores):
-                hits = await _recall.active_memory(self.ctx, rec, current, "assignment", set())
+                hits = await _recall.active_memory(self.ctx, rec, current, "assignment")
             self.assertEqual(len(hits), 1, current)
             messages = [dict(role="system"), dict(role="user", content="Current input")]
             mapped = []
@@ -583,7 +583,7 @@ class MemorySummaryTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.api.rows, shared)
 
 
-async def test_conversation_index_and_memory_dedupe_by_record_and_source_not_text(self):
+    async def test_conversation_index_and_memory_dedupe_by_record_and_source_not_text(self):
         history = dict(count=1, turns=[dict(turn=1, practice=3, text="same words", cosine=.9)])
         quotes = [
             dict(number=3, view="input", origin="user_input", text="same words", scope="root"),
@@ -594,7 +594,7 @@ async def test_conversation_index_and_memory_dedupe_by_record_and_source_not_tex
         turn = {}
         with patch.object(_recall, "conversation_index", AsyncMock(return_value=history)), \
                 patch.object(_recall, "active_memory", AsyncMock(return_value=list(quotes))):
-            got_history, kept = await _recall.prior_context(None, {}, turn, "q", "q", set())
+            got_history, kept = await _recall.prior_context(None, {}, turn, "q", "q")
         self.assertIs(got_history, history)
         self.assertEqual([row["origin"] + "@" + str(row["number"]) for row in kept],
                          ["model_output@3", "user_input@4", "model_summary@3"])

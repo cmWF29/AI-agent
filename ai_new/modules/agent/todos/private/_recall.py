@@ -1238,10 +1238,10 @@ def prior_user_leads(ctx, rows, trace, start=1):
     return leads
 
 
-async def prior_context(ctx, rec, turn, assignment, query, visible: set[str]):
+async def prior_context(ctx, rec, turn, assignment, query):
     # The two views share a journal cursor. Do not race two index updates.
     history = await conversation_index(ctx, rec, turn, assignment)
-    memories = await active_memory(ctx, rec, turn, query, visible)
+    memories = await active_memory(ctx, rec, turn, query)
     # The conversation index already shows the first input of prior user turns.
     # Drop a Memory quote only when it is the same practice record from the same source.
     indexed = {row["practice"] for row in history.get("turns", ()) if isinstance(row.get("practice"), int)}
@@ -1288,7 +1288,7 @@ def memory_scope(source):
     return contract.text("recall", "memory_root" if source.get("input_kind") else "memory_unknown")
 
 
-def observation_quotes(ctx, source, visible):
+def observation_quotes(ctx, source):
     observations = source.get("observations") or {}
     for key, receipt in observations.items():
         if not isinstance(receipt, dict):
@@ -1305,7 +1305,7 @@ def observation_quotes(ctx, source, visible):
             raw = window.resolve(ctx, ref)
         except graph.Gap:
             continue
-        if raw and raw not in visible and len(raw) == ref["chars"]:
+        if raw and len(raw) == ref["chars"]:
             yield dict(name=receipt.get("operation") or name,
                        invocation=receipt.get("invocation") or key, text=raw)
 
@@ -1336,7 +1336,7 @@ def automatic_quote(ctx, rec, passage, source, record):
                 text=text, chars=len(text), limit=len(text), tool_record=content.tool_record(source))
 
 
-async def active_memory(ctx, rec, turn, query, visible: set[str]):
+async def active_memory(ctx, rec, turn, query):
     number = turn["practice_id"]
     filters = dict(query=query)
     prior_practices(rec, turn, filters)
@@ -1373,12 +1373,15 @@ async def active_memory(ctx, rec, turn, query, visible: set[str]):
                 continue
             text = passage.get("text", "")
             observations = source.get("observations") or {}
-            key = (passage.get("origin"), text, passage.get("tool_record"), tuple(observations))
-            if not text.strip() or text in visible or key in seen:
+            identity = hit.get("candidate") or (
+                hit.get("number"), hit.get("view"), passage.get("origin"),
+                passage.get("source_origin"), passage.get("summary_profile"),
+                passage.get("summarized_at"))
+            if not text.strip() or identity in seen:
                 continue
-            seen.add(key)
+            seen.add(identity)
             if observations and hit["number"] not in attached:
-                passage["observation_quotes"] = list(observation_quotes(ctx, source, visible))
+                passage["observation_quotes"] = list(observation_quotes(ctx, source))
                 attached.add(hit["number"])
             stamp = window.observation_time(source, hit["view"])
             current = turn.get("started_at")

@@ -8,7 +8,8 @@
 <link rel="stylesheet" href="/library.css?v=policy">
 <script defer src="/assets/js-yaml.min.js"></script><script defer src="/assets/markdown-it.min.js?v=15.2.0"></script><script defer src="/practice.js?v=policy"></script>
 <script defer src="/workspace.js?v=policy"></script><script defer src="/compare.js?v=policy"></script>
-<script defer src="/settings.js?v=policy"></script><script defer src="/library.js?v=policy"></script></head><body>
+<script defer src="/settings.js?v=policy"></script><script defer src="/library.js?v=policy"></script></head><body class="booting">
+<div id="boot" role="status" aria-live="polite"><span class="spinner"></span>Loading Hive…</div>
 <button id="veil" aria-label="Close sidebar" hidden></button>
 <nav id="side" aria-label="Workspace">
 <div class="line brand"><strong><i data-icon="hive"></i>Hive</strong><button id="menu" aria-label="Collapse sidebar" data-icon="side"></button></div>
@@ -25,7 +26,6 @@
 <main>
 <div class="topbar">
 <header><button id="open" aria-label="Open sidebar" aria-controls="side" data-icon="side"></button><button id="up" data-icon="back" aria-label="Back to project"></button><div class="heading"><div class="trailName"><button id="crumb"></button><span id="ticketNo"></span></div><h1 id="title">New ticket</h1></div><span id="status"></span><button id="pause" hidden></button><button hidden id="info" data-icon="more" title="Ticket details" aria-label="Ticket details"></button></header>
-<div id="collection" hidden></div>
 <div id="views" hidden>
 <div role="group" aria-label="Ticket views">
 <button data-view="chat">Conversation</button>
@@ -34,6 +34,7 @@
 </div><button id="sync" title="Refresh ticket"></button>
 </div>
 </div>
+<div id="collection" hidden></div>
 <div id="authWarning" role="alert" hidden></div>
 <div role="status" hidden id="flash"></div><div id="banner" role="alert" hidden></div>
 <div id="attention" hidden><button id="issueDetail"><i data-icon="alert"></i><span id="issueText"></span><i data-icon="forward"></i></button></div>

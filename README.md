@@ -77,7 +77,7 @@ The local service check does not send a request to a company endpoint.
 
 Use Python 3.13 or later. Install dependencies with `python -m pip install -r scripts/requirements.txt`. Set `AI_NEW_DATA` to a private directory outside this checkout. For GPT-OSS run `python -c "import tiktoken; tiktoken.get_encoding('o200k_base')"` once as the Hive service user to populate the offline vocabulary cache. Set `TIKTOKEN_CACHE_DIR` to a persistent directory for installation and startup if temporary files are cleared. When the vocabulary is absent Hive budgets UTF-8 bytes conservatively. On first setup copy each data directory under `ai_new/modules/{agent,agent_common}` to `AI_NEW_DATA/<group>/<module>`, omitting the `data` segment. Include the vector seeds in `agent/logs`. Configure `agent_common/config/config.yaml` from `config.default.yaml`. Keep credentials outside Git. Start with `python -B agent_start.py`.
 
-When upgrading, replace the deployed demand definitions as a set. Overlaying individual files leaves retired YAML files discoverable. Update the shipped API declarations, prompts, console and configuration defaults together. Preserve credentials, ticket records, user files and learned data.
+When upgrading, update the checkout and restart Hive. Startup copies release-owned module data (demands, API declarations, console assets and configuration defaults) into `AI_NEW_DATA` before loading policy. A `.hive-release.json` manifest tracks shipped file digests: unmodified mutable YAML follows the release, local edits are preserved, new shared Checklist entries merge without deleting learned entries, and existing vector indexes plus ticket records, user files and credentials remain untouched.
 
 ## Run multiple nodes
 

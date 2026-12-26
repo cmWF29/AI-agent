@@ -475,3 +475,23 @@ checks:
   expect: Verify the storage peer and refuse stale owners before effects. Do not replay ambiguous mutations.
   on_failure: Inspect the rejected lease, transport error and recorded effects.
   forbidden_fix: Never bypass peer verification or silently retry unconfirmed writes.
+
+- id: test-discovery
+  title: Keep every test reachable by the unittest gate
+  module: test_test_discovery
+  kind: static
+  enabled: true
+  demands: []
+  expect: Every test module has an enabled gate and every declared test method is discovered by unittest.
+  on_failure: Move the test into a unittest TestCase, register its module in checks.yaml, and rerun this gate.
+  forbidden_fix: Do not hide a test outside unittest discovery or disable its gate.
+
+- id: release-sync
+  title: Apply release data without replacing runtime state
+  module: test_release_sync
+  kind: integration
+  enabled: true
+  demands: []
+  expect: Existing roots receive updated release assets, keep runtime data, and merge shared checklist entries without erasing local methods.
+  on_failure: Inspect the release state manifest and whether the path is release-owned, mutable, merged or a runtime vector store.
+  forbidden_fix: Do not overwrite runtime state, user edits or learned checklist methods to make deployment files match.

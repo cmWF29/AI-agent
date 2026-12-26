@@ -290,8 +290,6 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
     failed = [r for r in receipts if not r["ok"]]
     repeated_tools = list(dict.fromkeys(r["name"] for r in receipts if r.get("repeat_of")))
     failed_tools = list(dict.fromkeys(r["name"] for r in failed))
-    visible = {body for _, _, body in recall.content.sections(text, parts)}
-    visible.update("next_page" if item.get("continued_from") else item["name"] for item in current["tools"])
     begin = contract.now()
     task = recall.content.tool_input(text, intent_parts[:1], ())
     returned = dict.fromkeys(item["name"] for item in receipts)
@@ -305,7 +303,7 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
         matches, (suggestions, trace), (history, memories) = await asyncio.gather(
             initial_notes(ctx, rec, turn, frame, catalog, query, failed_tools, repeated_tools, tuple(returned)),
             recall.suggest_tools(ctx, deferred, query, turn),
-            recall.prior_context(ctx, rec, turn, task, query, visible))
+            recall.prior_context(ctx, rec, turn, task, query))
     focus["memories"] = list(memories)
     turn.setdefault("timings_ms", {})["recall"] = round(1000 * (contract.now() - begin))
     turn["retrieval_ms"] = {

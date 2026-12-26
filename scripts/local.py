@@ -210,6 +210,8 @@ def provision(destination, images=None, checkpoint=None):
         if images:
             bind_renderer(stage, destination, images, install["image"])
         stage.rename(destination)
+    from ai_new.modules.agent_common.boot.private._release import sync_root
+    sync_root(destination, ROOT)
 
 
 @contextmanager
