@@ -26,7 +26,10 @@ what:
     visible Checklist indices after fitting, including correction requests. Place
     one question beside each visible situation. Ask whether it applies to the
     current practice and whether and how the model would use that Checklist.
-    Accept uncertainty, non-applicability and non-use. Distinguish a public choice
+    Show the declared choices from execution.yaml in the decision and error
+    contracts. Each response separates applicability, intended use and how the
+    model would use the method. Accept uncertainty, non-applicability and non-use.
+    Distinguish a public choice
     from a call, a receipt and a task result. Preserve the exact numbered question
     as the matching response field description. Keep omitted situations out of
     the question list and schema. Leave ordinary Notes unchanged.

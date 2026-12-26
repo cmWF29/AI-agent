@@ -318,7 +318,9 @@ def browser_acceptance():
                     yield "Unedited control"
                     indices = re.findall(r"\[Candidate Note (\d+)\]", case.systems[-1])
                     case.assertTrue(indices)
-                    yield json.dumps(dict(note_responses={k: "Unrelated <sample>" for k in indices},
+                    answer = dict(applies_to_current_practice="undecided", use_checklist="no",
+                                  how="Unrelated <sample>")
+                    yield json.dumps(dict(note_responses={k: answer for k in indices},
                                           reply="Private response"))
 
                 case.steps = paired_steps()
@@ -330,6 +332,9 @@ def browser_acceptance():
                 expect(pair).to_have_count(2)
                 expect(pair.first).to_contain_text("Unedited control")
                 expect(pair.last).to_contain_text("Unrelated <sample>")
+                expect(pair.last).to_contain_text("Applies here undecided")
+                expect(pair.last).to_contain_text("Would use Checklist no")
+                expect(pair.first).not_to_contain_text("Would use Checklist")
                 expect(pair.last).to_contain_text("Private response")
                 expect(pair.last.locator("sample")).to_have_count(0)
                 expect(pair.last).to_contain_text("0 receipts")
@@ -349,6 +354,10 @@ def browser_acceptance():
                 experiment = trace["branches"][1]["rows"][0]
                 questions = [experiment["note_questions"][str(i)] for i in experiment["note_response_indices"]]
                 case.assertEqual(pair.last.locator(".noteQuestion").all_text_contents(), questions)
+                case.assertEqual(set(experiment["note_responses"]), set(experiment["note_questions"]))
+                for decision in experiment["note_responses"].values():
+                    case.assertEqual(decision, dict(applies_to_current_practice="undecided", use_checklist="no",
+                                                   how="Unrelated <sample>"))
                 for question in questions:
                     case.assertIn(question, experiment["request"]["messages"][0]["content"])
                 rendered = page.evaluate("""() => {
@@ -361,7 +370,9 @@ def browser_acceptance():
                         receipts:[{invocation:"1/0",name:"example",arguments:action.arguments,
                                    header:"Read failed",text:"Unavailable",ok:false}]},true);
                     const source = forkTrace({...row,note_questions:{2:"Exact <literal> question?"}},true);
-                    return [rejected,executed,source];
+                    const nullable = forkTrace({...row,note_responses:{2:{
+                        applies_to_current_practice:"no", use_checklist:"yes", how:null}}},true);
+                    return [rejected,executed,source,nullable];
                 }""")
                 case.assertNotIn("Hidden candidate", rendered[0])
                 case.assertIn("No validated response recorded", rendered[0])
@@ -373,6 +384,8 @@ def browser_acceptance():
                 case.assertNotIn("<literal>", rendered[2])
                 case.assertNotIn("Visible candidate", rendered[2])
                 case.assertIn("No validated response recorded", rendered[2])
+                case.assertIn("Unspecified (null)", rendered[3])
+                case.assertNotIn("No validated response recorded", rendered[3])
                 case.assertIn("Applicable", rendered[1])
                 case.assertIn("1 receipt", rendered[1])
                 case.assertIn("Read failed", rendered[1])

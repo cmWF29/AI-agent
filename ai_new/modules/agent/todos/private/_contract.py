@@ -100,6 +100,11 @@ def input_policy():
     return _active.get()[2]["model_input"]
 
 
+def note_choices():
+    choices = input_policy()["note_response_fields"]["applies_to_current_practice"]["enum"]
+    return ", ".join(codec().dumps(choice) for choice in choices)
+
+
 async def run(name, inputs):
     """Propagate the step's actual receipt including any partial output on failure."""
     envelope = await _active.get()[1].arun_callable(name, inputs)

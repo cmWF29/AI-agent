@@ -56,8 +56,12 @@ what:
     property-count schema in recorded exchanges without changing the recorded request.
     Only a private fork with note_responses enabled and visible indexed Notes
     adds note_responses before calls or reply in both forms. Its keys are exactly
-    the visible indices as strings. Each value is nonblank public text. Reject the
-    entire submission on missing, extra or malformed responses, including plain
+    the visible indices as strings. Each value is a closed object containing all
+    model_input.note_response_fields from execution.yaml. The model independently
+    decides applies_to_current_practice and use_checklist. Accept any combination
+    of the declared choices. The how field can contain nonblank text or null
+    for every combination. Reject the entire submission on missing, extra
+    or malformed responses, including plain
     text and native calls that omit them. No repair fabricates a response. Keep
     the original submission and record the validated map separately from the
     reply or calls. No extra inference, private reasoning or content judgment is required.

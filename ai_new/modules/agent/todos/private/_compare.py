@@ -51,7 +51,12 @@ def _request(ctx, payload):
     elif body.get("response_format"):
         request["response_format"] = deepcopy(body["response_format"])
     elif body.get("format"):
-        request["response_format"] = dict(type="json_schema", json_schema=dict(schema=body["format"]))
+        schema = deepcopy(body["format"])
+        for branch in schema.get("anyOf", ()):
+            notes = branch.get("properties", {}).get("note_responses")
+            if notes and any("description" in field for field in notes.get("properties", {}).values()):
+                notes["x-hive-public-descriptions"] = True
+        request["response_format"] = dict(type="json_schema", json_schema=dict(schema=schema))
     else:
         raise ValueError("This recording has no supported decision format.")
     seen = set()
@@ -104,6 +109,9 @@ def _preview(result, request):
                 responses = variant.get("properties", {}).get("note_responses")
                 if responses:
                     turn["note_response_indices"] = list(responses["required"])
+                    fields = responses.get("properties", {})
+                    if fields and all(field.get("type") == "string" for field in fields.values()):
+                        turn["recorded_string_notes"] = True
                     break
         operations, reply = _format.decision(result, tools, turn)
         if not operations:

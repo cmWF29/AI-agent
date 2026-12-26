@@ -193,6 +193,19 @@ function comparePrompts(id,detail,exchange){
     dialog.showModal();dialog.scrollTop=0;
 }
 
+function publicNoteResponse(response){
+    if(typeof response==="string"&&response.trim()){
+        return '<p dir="auto"><b>Response</b> '+esc(response)+'</p>';
+    }
+    if(response&&typeof response.applies_to_current_practice==="string"&&
+        typeof response.use_checklist==="string"&&(response.how===null||typeof response.how==="string")){
+        return '<p><b>Applies here</b> '+esc(response.applies_to_current_practice)+
+            ' · <b>Would use Checklist</b> '+esc(response.use_checklist)+'</p>'+
+            '<p dir="auto"><b>How</b> '+(response.how===null?'<i>Unspecified (null)</i>':esc(response.how))+'</p>';
+    }
+    return '<p class="absent">No validated response recorded</p>';
+}
+
 function decisionNotes(row){
     const required=row.note_response_indices||[],responses=row.note_responses||{};
     const shown=(row.notes||[]).filter(m=>m.shown);
@@ -204,9 +217,7 @@ function decisionNotes(row){
         const prompt=typeof question==="string"&&question.trim()?
             '<p class="noteQuestion" dir="auto">'+esc(question)+'</p>':
             '<strong>Note '+esc(String(index))+'</strong> '+esc(match?.overview||"Description unavailable");
-        const value=typeof response==="string"&&response.trim()?
-            '<p dir="auto"><b>Response</b> '+esc(response)+'</p>':
-            row.note_responses_enabled?'<p class="absent">No validated response recorded</p>':"";
+        const value=row.note_responses_enabled?publicNoteResponse(response):"";
         return '<div>'+prompt+value+'</div>';
     });
     return '<div class="decisionNotes"><b>'+title+'</b>'+(rows.join("")||

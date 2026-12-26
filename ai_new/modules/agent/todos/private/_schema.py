@@ -208,7 +208,12 @@ def _call_form(fn):
 
 
 def note_response_schema(indices, note_questions=None):
-    fields = {str(index): dict(type="string", minLength=1) for index in indices}
+    shape = contract.input_policy()["note_response_fields"]
+    choices = shape["applies_to_current_practice"]["enum"]
+    if (not choices or not all(isinstance(item, str) and item.strip() for item in choices)
+            or choices != shape["use_checklist"]["enum"]):
+        raise ValueError("Note choices in execution.yaml must be matching lists of quoted strings.")
+    fields = {str(index): _record(**deepcopy(shape)) for index in indices}
     result = _record(**fields)
     if note_questions is not None:
         if not isinstance(note_questions, dict) or note_questions.keys() != fields.keys():

@@ -52,6 +52,10 @@ model_input:
   system: [base, rules, tools, notes, scores, state, guidance]
   split_system_after: {}
   variable_schemas: [checklist, done, next_page, session_recall, archive]
+  note_response_fields:
+    applies_to_current_practice: &note_choice {type: string, enum: ["yes", "no", "undecided"]}
+    use_checklist: *note_choice
+    how: {anyOf: [{type: string, minLength: 1}, {type: "null"}]}
   signature_help:
     todo: [input.constraints, receive]
   # Tool definitions and the JSON decision grammar are mutually exclusive on the

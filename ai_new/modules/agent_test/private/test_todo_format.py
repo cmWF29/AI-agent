@@ -70,7 +70,8 @@ class TodoFormatTest(unittest.TestCase):
             self.assertEqual(field["required"], ["2", "5"])
             self.assertFalse(field["additionalProperties"])
             self.assertEqual({k: v["description"] for k, v in field["properties"].items()}, questions)
-        responses = {"2": "Unused", "5": "Undecided"}
+        responses = {"2": dict(applies_to_current_practice="yes", use_checklist="no", how=None),
+                     "5": dict(applies_to_current_practice="no", use_checklist="undecided", how="Any text.")}
         call = dict(name="memory", arguments=dict(query="a"))
         for obj, expected in [(dict(calls=[call]), ([call], None)), (dict(reply="plain"), ([], "plain"))]:
             text = json.dumps(dict(note_responses=responses, **obj))
@@ -85,6 +86,66 @@ class TodoFormatTest(unittest.TestCase):
             self.assertEqual(submitted, [(expected[1] or "", turn.get("tool_calls", ()))])
             preview = _compare._preview(result, dict(response_format=form))
             self.assertIn(preview["verdict"], ("Reply", "Proposed"))
+
+    def test_note_choices_are_independent_and_have_no_execution_effect(self):
+        from itertools import product
+        options = ("yes", "no", "undecided")
+        fields = _contract.input_policy()["note_response_fields"]
+        for name in ("applies_to_current_practice", "use_checklist"):
+            self.assertEqual(fields[name]["enum"], list(options))
+            self.assertTrue(all(type(value) is str for value in fields[name]["enum"]))
+        self.assertEqual(_contract.note_choices(), '"yes", "no", "undecided"')
+        for applies, use, how in product(options, options, (None, "Unverified claim.")):
+            choice = dict(applies_to_current_practice=applies, use_checklist=use, how=how)
+            result = dict(finish="stop", content=json.dumps(dict(note_responses={"1": choice}, reply="Done")))
+            turn = dict(decision_mode="json_schema", note_response_indices=[1])
+            self.assertEqual(_format.decision(result, self.response, turn), ([], "Done"))
+            self.assertNotIn("tool_calls", turn)
+            self.assertEqual(turn["note_responses"]["1"], choice)
+        with patch.dict(fields["use_checklist"], enum=[True, False, "undecided"]):
+            with self.assertRaisesRegex(ValueError, "quoted strings"):
+                _schema.note_response_schema([1])
+
+    def test_archived_string_note_preview_cannot_widen_a_new_experiment(self):
+        from ai_new.modules.agent.todos.private import _compare
+        from ai_new.modules.agent_common.llm.private import _client
+        current = _schema.correction(self.response, [1], note_questions={"1": "Use here?"})
+        wire = _client.ollama_grammar(current["json_schema"]["schema"])
+        for branch in wire["anyOf"]:
+            branch["properties"]["note_responses"]["properties"]["1"] = dict(
+                type="string", minLength=1, description="Use here?")
+        body = dict(format=wire, options={}, messages=[dict(role="user", content="Test")])
+        request = _compare._request(SimpleNamespace(codec=json),
+                                    dict(wire=[dict(request=json.dumps(body))], exchange=0, edits=[]))
+        self.assertEqual(_client.ollama_grammar(request["response_format"]["json_schema"]["schema"]), wire)
+        result = dict(finish="stop", content='{"note_responses":{"1":"Old answer"},"reply":"Legacy"}')
+        self.assertEqual(_compare._preview(result, request)["verdict"], "Reply")
+        self.assertEqual(_compare._preview(result, dict(response_format=current))["verdict"], "Rejected")
+        with self.assertRaisesRegex(_graph.Gap, "applies_to_current_practice"):
+            _format.decision(result, self.response, dict(decision_mode="json_schema", note_response_indices=[1]))
+
+    def test_note_response_grammar_and_validator_reject_invalid_shapes_before_dispatch(self):
+        from ai_new.modules.agent_common.llm.private import _client
+        import fastjsonschema
+        schema = _schema.correction(self.response, [3], note_questions={"3": "Apply here?"})
+        validate = fastjsonschema.compile(_client.ollama_grammar(schema["json_schema"]["schema"]))
+        example = dict(applies_to_current_practice="no", use_checklist="yes", how=None)
+        call = dict(name="memory", arguments=dict(query="test"))
+        bad = ["File ready.", None, {}, dict(example, extra="no"), dict(example, how=""),
+               dict(example, how=False), dict(example, how=[]), dict(example, use_checklist=True),
+               dict(example, applies_to_current_practice="maybe"),
+               *({k: v for k, v in example.items() if k != missing} for missing in example)]
+        for value in [*bad, dict(example, how="  ")]:
+            doc = dict(note_responses={"3": value}, calls=[call])
+            if value in bad:
+                with self.assertRaises(fastjsonschema.JsonSchemaException):
+                    validate(doc)
+            turn = dict(decision_mode="json_schema", note_response_indices=[3])
+            with self.assertRaisesRegex(_graph.Gap, 'note_responses.*"3".*use_checklist.*"undecided".*how'):
+                _format.decision(dict(finish="stop", content=json.dumps(doc)), self.response, turn)
+            self.assertNotIn("tool_calls", turn)
+            self.assertNotIn("note_responses", turn)
+            self.assertNotIn("format_repairs", turn)
 
     def test_note_question_contract_checks_the_visible_section_and_both_alternatives(self):
         from ai_new.modules.agent.todos.private import _inputs
@@ -2046,8 +2107,8 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn("Test 1.", system)
             if pinned:
                 self.assertIn('exact Note keys: "3"', system)
-                self.assertIn("You may be unsure, find it inapplicable or choose not to use it.", system)
-                self.assertIn("It cannot execute a tool or deliver a result.", system)
+                self.assertIn('Choose independently from "yes", "no", "undecided".', system)
+                self.assertIn("An answer cannot execute a tool or deliver a result.", system)
                 self.assertEqual(list(turn["note_questions"]), ["3"])
                 question = turn["note_questions"]["3"]
                 self.assertEqual(system.count(question), 1)
@@ -2064,6 +2125,22 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(turn["note_questions"], {})
                 self.assertNotIn("Does this situation apply", system)
                 self.assertNotIn("decision_mode", turn)
+
+    def test_note_choice_policy_reaches_prompt_schema_and_rejection_together(self):
+        fields = _contract.input_policy()["note_response_fields"]
+        values = ["first", "second", "unsure"]
+        shape = {key: dict(fields[key], enum=values) for key in ("applies_to_current_practice", "use_checklist")}
+        with patch.dict(fields, shape):
+            choices = _contract.note_choices()
+            values_for_prompt = dict(note_response_keys='"7"', note_choices=choices,
+                                     names="", number=1, started_at="now")
+            rules = _contract.assemble(dict(note_responses=True), values_for_prompt)["rules"]
+            self.assertEqual(choices, '"first", "second", "unsure"')
+            self.assertIn(choices, rules)
+            self.assertIn(choices, _format._invalid_decision([7]))
+            actual = _schema.note_response_schema([7])["properties"]["7"]["properties"]
+            for field in shape:
+                self.assertEqual(actual[field]["enum"], values)
 
     async def test_note_keeps_choice_and_overview_under_pressure(self):
         matches = [dict(slot=1, rank=i, cosine=-i/10, path=["test", str(i)],

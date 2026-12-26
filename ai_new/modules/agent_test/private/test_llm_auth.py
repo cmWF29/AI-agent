@@ -483,7 +483,8 @@ class LlmTest(unittest.TestCase):
         fmt = _schema.correction(tools, [2, 5], note_questions=questions)
         prompt = _context.compact_notes(matches, note_responses=True)
         messages = [dict(role="system", content=prompt), dict(role="user", content="Inspect.")]
-        responses = {"2": "Unused.", "5": "Uncertain."}
+        responses = {"2": dict(applies_to_current_practice="yes", use_checklist="no", how=None),
+                     "5": dict(applies_to_current_practice="undecided", use_checklist="yes", how="Review.")}
         output = json.dumps(dict(note_responses=responses, reply="Done."))
         sent = []
 
@@ -518,6 +519,11 @@ class LlmTest(unittest.TestCase):
             self.assertEqual({k: v["description"] for k, v in fields.items()}, questions)
             for field in fields.values():
                 self.assertIn(field["description"], prompt)
+                self.assertEqual(field["required"], ["applies_to_current_practice", "use_checklist", "how"])
+                self.assertFalse(field["additionalProperties"])
+                for key in ("applies_to_current_practice", "use_checklist"):
+                    self.assertEqual(field["properties"][key], dict(type="string", enum=["yes", "no", "undecided"]))
+                self.assertIn(dict(type="null"), field["properties"]["how"]["anyOf"])
 
     def test_ollama_never_erases_native_calls(self):
         call = dict(function=dict(name="tool.exec", arguments=dict(argv=["echo"])))

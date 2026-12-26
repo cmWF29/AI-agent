@@ -629,6 +629,7 @@ structures:
     method: str?
     forms: str?
     note_response_keys: str?
+    note_choices: str?
     receipt_count: int?
     publish_count: int?
     failed_count: int?

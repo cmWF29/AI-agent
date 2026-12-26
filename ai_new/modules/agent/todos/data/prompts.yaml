@@ -25,7 +25,10 @@ system:
     note_responses: |-
       [JSON decision with public Note responses]
       Return exactly one JSON object with two fields.
-      1. "note_responses": an object with these exact Note keys: $note_response_keys. Each value is a short public answer to that Note's question. You may be unsure, find it inapplicable or choose not to use it. An answer records a choice. It cannot execute a tool or deliver a result. No reasoning trace.
+      1. "note_responses": an object with these exact Note keys: $note_response_keys. Each key answers the matching Note's question with all three fields:
+         - "applies_to_current_practice" and "use_checklist": Choose independently from $note_choices.
+         - "how": a brief description of the intended use or null.
+         An answer cannot execute a tool or deliver a result. No reasoning trace.
       2. Either "calls": [{"name":"<tool name>","arguments":{...}}] for one or more calls, or "reply": "<text>" to end this Todo.
     schema: |-
       [JSON decision]
@@ -721,7 +724,11 @@ validate_slot:
   nonblank: $field must contain at least one non-whitespace character.
   form: '${field}: ${message}. Fields for this form (brackets optional): ${form}.'
 repair:
-  note_responses: 'Rejected decision. That request required note_responses with exactly these keys: $keys. Each value must be a nonblank string. The other field is either calls or reply. No call ran. The current request has its own Note keys, if any.'
+  note_responses: >-
+    Rejected decision. No call ran. The rejected request required exactly these note_responses keys: $keys.
+    Each value requires exactly three fields. "applies_to_current_practice" and "use_checklist"
+    independently accept $note_choices. "how" accepts a nonblank string or null.
+    The other decision field is calls or reply. The current request lists its own Note keys, if any.
   literal: Wrapped completed plain text as a JSON reply without changing its content. No tool call was inferred.
   unicode: $path contains an unpaired Unicode surrogate. No action ran. Resubmit valid Unicode text or a complete escape pair.
   bare: A tool call was written as plain text. This submission ran no calls. The decision protocol distinguishes calls from quoted text.

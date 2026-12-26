@@ -146,7 +146,7 @@ class DisclosurePathTest(TicketFixture):
         self.assertNotIn("note_responses", str(control["request"]["format"]))
         self.assertEqual(control["output"], "control")
         action = dict(name="checklist", arguments=dict(action="open", index=1))
-        responses = {"1": "Considered."}
+        responses = {"1": dict(applies_to_current_practice="undecided", use_checklist="no", how=None)}
         self.steps = iter([json.dumps(dict(calls=[action])),
                            json.dumps(dict(calls=[action], note_responses=responses))])
         rejected = self.invoke("ticket-fork", **start, rebuild=True, note_responses=True)
@@ -163,6 +163,9 @@ class DisclosurePathTest(TicketFixture):
         self.assertEqual(rejected["receipts"], [])
         self.assertEqual(rejected["state"], "ready")
         self.assertTrue(rejected["diagnostic"])
+        for phrase in ('"applies_to_current_practice"', '"use_checklist"', '"how"', '"yes", "no", "undecided"', 'null'):
+            self.assertIn(phrase, rejected["diagnostic"])
+            self.assertIn(phrase, rejected["request"]["messages"][0]["content"])
         changed = self.ctx.demand_engine.run_callable("ticket-fork", dict(start, cursor=rejected["cursor"],
                                                                            note_responses=False))
         self.assertFalse(changed["ok"])
@@ -178,7 +181,8 @@ class DisclosurePathTest(TicketFixture):
                 choices = self.offered[-1].get("checklist", {}).get("parameters", {}).get("properties", {})
                 indices = choices.get("index", {}).get("enum", [])
                 if indices:
-                    operation["note_responses"] = {str(i): "Reviewed." for i in indices}
+                    operation["note_responses"] = {str(i): dict(applies_to_current_practice="no",
+                                                                use_checklist="undecided", how=None) for i in indices}
                 yield json.dumps(operation)
 
         self.steps = continuations()

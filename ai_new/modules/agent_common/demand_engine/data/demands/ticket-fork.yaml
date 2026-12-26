@@ -48,7 +48,9 @@ what:
     At each decision bind the response contract to the Note positions actually visible after
     window fitting. Export the exact displayed questions by index and show each beside
     its public response, including questions with no validated response. Keep ordinary
-    controls and older records free of reconstructed questions. Record the required
+    controls and older records free of reconstructed questions. Display applicability
+    and intended use separately, preserving undecided choices, null for no description
+    and the original text of legacy responses. Record the required
     indices and responses separately from execution receipts. A response establishes
     no relevance, adoption or execution.
     Do not import a Checklist read into or from a response experiment.

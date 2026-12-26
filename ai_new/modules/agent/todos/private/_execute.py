@@ -452,6 +452,7 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
             if note_indices:
                 flags.update(note_responses=True, native=False, schema_decision=False, schema_retry=False)
                 menu["note_response_keys"] = ", ".join(f'"{i}"' for i in note_indices)
+                menu["note_choices"] = contract.note_choices()
             else:
                 flags["schema_retry" if retry else "schema_decision"] = True
             flags["schema_signatures"] = True
