@@ -447,7 +447,8 @@ class LlmTest(unittest.TestCase):
             subset = _schema.disclose(checklist, selected)
             subset = _schema.checklist_choices(subset, [dict(index=1), dict(index=2)])
             fmt = _schema.correction(_schema.signatures([command, subset]))
-            forms = _schema.decision_forms(fmt["json_schema"]["schema"])
+            help_fields = load(MODULES / "agent/todos/data/execution.yaml")["model_input"]["signature_help"]
+            forms = _schema.decision_forms(fmt["json_schema"]["schema"], help_fields)
             self.assertEqual(forms.count("argv:string[]"), 1)
             self.assertIn("index=1|2", forms)
             self.assertIn("input:{goal,context,constraints,expected_output}", forms)

@@ -22,6 +22,9 @@ what:
     request as a fresh invocation. Record the final system boundaries, message spans,
     tool definitions or correction schema, and the call-to-receipt bindings after fitting.
     Reject unmapped sections and unpaired native calls before inference.
+    On an opt-in private fork, bind public Note responses to the current request's
+    visible Checklist indices after fitting, including correction requests. A Note
+    invites no mandatory adoption or call. Omitted Notes require no response.
     Record the source key and rendered size of each selected prompt fragment.
     Record substitutions of delegated fields and Checklist steps as character ranges.
     Render caller fields as background for the active step. Use only the literal field
@@ -39,6 +42,12 @@ what:
     it. The model chooses whether a Note applies and whether to delegate. Keep both
     direct execution and delegation available regardless of task size. A tool definition
     grants no additional user authorization. Do not assume the workspace is empty.
+    Apply the same boundary on entry, return, rejection, interruption, recall and replay.
+    The system describes state, provenance and the decision protocol. Tool contracts own
+    argument meanings, effects and availability. A diagnostic identifies the failing
+    field or reference, its valid domain and any effects. It does not select a record,
+    prescribe another operation or propose a strategy. A stored procedure belongs to
+    a Checklist. Quoted material and model summaries keep their distinct sources.
     Identify the obligation to respond to the user only in the root frame.
     Keep those contract meanings separate from the currently offered calls and their wire protocol.
     A child assignment requires goal, context, constraints and expected_output as nonblank strings. Explain each field in the native tool definition before the first call.
@@ -72,9 +81,13 @@ what:
     Identify meaning through practice. Keep the shared contract independent of the
     protocol. Show each offered signature once on JSON decisions and retries, with
     field shapes and required and optional arguments from the same eligible definition.
-    Every profile uses the strict JSON Schema decision by default; provider adapters
-    may apply the grammar where supported. The offered operations are the same on
-    every turn; ordinary text remains a literal reply. A bare operation envelope, including an isolated tool_call tag or an offered function with
+    Every profile uses the strict JSON Schema decision by default. Provider adapters
+    may apply the grammar where supported. Project this turn's eligible operations
+    identically for both profiles. For a schema decision include the declared parameter
+    explanations from the offered definition alongside its signature. Distinguish a tool's
+    search rank from a Note or Memory selection index. Omit empty guidance. Attribute
+    rejection to that submission alone, preserving the status of earlier operations.
+    Ordinary text remains a literal reply. A bare operation envelope, including an isolated tool_call tag or an offered function with
     named or positional arguments, needs a fresh decision. Recognize bare done calls even when
     deferred. Never execute a prose envelope. On correction, keep the rejected turn's eligible
     definitions and disclose all eligible tools explicitly named by a rejected batch.
@@ -186,8 +199,11 @@ what:
     No rejected operation ran. Exclude private reasoning from feedback,
     Memory and tool search. Drop this diagnostic after the decision is replaced.
     Preserve the current assignment and concrete rejection. No previous receipt accompanies
-    a rejection. Extra generation headroom on a retry is a soft
-    target. Archive oversized parts with their original offsets, leaving short diagnostics visible.
+    a rejection. Size the retry from its current input and the normal output reserve.
+    A previous generation's length is diagnostic data only, even when it filled the
+    entire window. Never evict input, methods, Memory or rejection details to match
+    that length. Do not add a submitted-calls heading when no public text was returned.
+    Archive genuinely oversized parts with their original offsets, leaving short diagnostics visible.
     Show current matches and bindings only. A past match never expands a later prompt.
     Recompute temporary bindings from current evidence only.
     A saved search and a declared result reader remain usable with the receipt at each return,
@@ -223,7 +239,11 @@ what:
     Without a profile or on failure, records fall back to the
     deterministic digest:
     the authored input and the model decision (reply text and submitted calls) followed by
-    one receipt-status line per observation. Omit system text, tool schemas, receipt bodies,
+    one receipt-status line per observation. For accepted schema decisions, project the
+    validated calls in submission order or the reply value. Preserve literal native prose.
+    Use that projection for summaries and indexing. A call-only decision stays call-only
+    on deterministic fallback. Invalidate prior projection caches even without a journal change.
+    Omit system text, tool schemas, receipt bodies,
     protocol envelopes, private diagnostics, rejected, interrupted or failed decisions and
     replayed exchanges from Memory. Limit each deterministic record to recall.digest_chars
     characters and each summary field to recall.summary_chars characters. Raw text is
@@ -331,6 +351,10 @@ how:
     do:
     - append: selected
       value: {section: rules, key: correction, template: {get: input.text.rules.correction}}
+  - when: {get: input.facts.note_responses}
+    do:
+    - append: selected
+      value: {section: rules, key: note_responses, template: {get: input.text.rules.note_responses}}
   - when: {get: input.facts.schema_signatures}
     do:
     - append: selected
@@ -407,8 +431,6 @@ how:
     do:
     - append: selected
       value: {section: state, key: required, template: {get: input.text.state.required}}
-  - append: selected
-    value: {section: guidance, key: always, template: {get: input.text.guidance.always}}
   - when: {get: input.facts.indexed_history}
     do:
     - append: selected

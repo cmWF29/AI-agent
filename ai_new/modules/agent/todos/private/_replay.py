@@ -61,8 +61,6 @@ def _origins(rec, detail, turn):
     for name in turn.get("offered", []):
         for row in chain:
             source = row.get("tool_sources", {}).get(name)
-            if source == "Retained in frame" or row.get("retry_of"):
-                continue
             if source:
                 found = row.get("retrieval") or {}
                 search = found.get("search") if not found.get("automatic") or name in found["offered"] else None

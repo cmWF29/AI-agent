@@ -99,6 +99,52 @@ class MemorySummaryTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(stats["calls"], generated + failed)
         self.assertGreaterEqual(stats["elapsed_ms"], 0)
 
+    async def test_schema_and_native_calls_share_memory_and_summary_material(self):
+        ops = [dict(name="archive", arguments=dict(number=1, offset=n)) for n in (20, 0)]
+        calls = [dict(function=op) for op in ops]
+        self.turn.update(operation="batch", tool_calls=calls, observations={
+            str(i): dict(operation="archive", invocation=f"1/{i}", ok=(i == 0))
+            for i in range(len(ops))})
+        self.turn["messages"][-1].update(content="", tool_calls=calls)
+        expected = _context.digests_from(self.ctx, None, self.turn, parts(self.turn))
+        self.turn.update(decision_mode="json_schema")
+        self.turn["messages"][-1].update(content=json.dumps(dict(calls=ops)), tool_calls=[])
+        original = copy.deepcopy(self.turn)
+        raw = _context.digests_from(self.ctx, None, self.turn, parts(self.turn))
+        self.assertEqual(raw, expected)
+        self.assertTrue(raw["calls_only"])
+        self.assertEqual(raw["output"], "Decision: archive(number=1, offset=20) / archive(number=1, offset=0)\n"
+                         "Receipts: archive 1/0 ok, archive 1/1 failed")
+        self.api.reply = "invalid"
+        await _summary.ensure(self.ctx, self.rec, {})
+        self.assertIn(raw["output"], self.api.requests[0]["messages"][1]["content"])
+        self.assertNotIn('"calls"', self.api.requests[0]["messages"][1]["content"])
+        docs = _recall.memory_documents(self.ctx, self.rec, [self.turn], "exchange", {})
+        self.assertTrue(docs["practice/1/output/digest/0"]["origin"]["calls_only"])
+        self.assertEqual(self.turn, original)
+
+    def test_decode_only_the_accepted_schema_envelope_once(self):
+        literal = '{"reply":"literal data"}'
+        for mode, public in [("native", literal), ("json_schema", json.dumps(dict(reply=literal))),
+                             ("json_schema", "unwrapped answer")]:
+            item = dict(plain_turn(1, public), decision_mode=mode)
+            digest = _context.digests_from(self.ctx, None, item, parts(item))
+            self.assertEqual(digest["output"], "Decision: " + (literal if public != "unwrapped answer" else public))
+            self.assertFalse(digest["calls_only"])
+            item["status"] = "rejected"
+            self.assertEqual(_context.digests_from(self.ctx, None, item, parts(item))["output"], "")
+
+    async def test_projection_change_rebuilds_cached_summary_without_a_new_practice(self):
+        await _summary.ensure(self.ctx, self.rec, {})
+        original = self.saved()["signature"]
+        self.saved()["signature"] = "prior-projection"
+        self.saved()["rows"]["1"]["outcome"] = "stale"
+        self.assertEqual(_summary.read_rows(self.ctx, "ticket-1"), {})
+        await _summary.ensure(self.ctx, self.rec, {})
+        self.assertEqual(self.saved()["signature"], original)
+        self.assertNotEqual(self.saved()["rows"]["1"]["outcome"], "stale")
+        self.assertEqual(len(self.api.requests), 2)
+
     async def test_model_summary_replaces_only_output_and_is_cached(self):
         raw = _context.digests_from(self.ctx, None, self.turn, parts(self.turn))
         self.assertEqual(raw["input"], "Input: Write marker K-1 into marker.txt")

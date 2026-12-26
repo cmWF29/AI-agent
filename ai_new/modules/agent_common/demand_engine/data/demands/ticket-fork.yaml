@@ -13,6 +13,7 @@ input:
   restore_open: map?
   layout: str?
   rebuild: bool?
+  note_responses: bool?
   learn: bool?
   prompt: str?
   note: str?
@@ -29,6 +30,9 @@ what:
     Identify prompt and Note variations by source and update the recorded boundaries
     after insertion. Validate current request mappings after layout changes. Preserve
     exact unedited provider requests and never invent sections for older recordings.
+    Check the complete added Note block against the submitted system text, whether carried
+    in a system message or a top-level system field. A mention elsewhere does not count.
+    Do not mark a correctly decoded decision as repaired.
     Start at the committed input revision of the selected PC decision. Reuse its request and
     prior stack, including the result slots and page source visible at that decision. Never import later results. Insert optional additions in their own sections.
     By default preserve the recorded first input. On request, reassemble that decision with
@@ -39,6 +43,12 @@ what:
     If the inventory is unknown or a later publish invalidated it, return a diagnostic.
     Never open a live file for a branch.
     Label the rebuilt first decision and keep the selected model. Do not reuse old matches.
+    An opt-in note_responses experiment belongs to a rebuilt branch only. Its default is off.
+    Preserve the chosen mode on continuations, including child decisions and retries.
+    At each decision bind the response contract to the Note positions actually visible after
+    window fitting. Record the required indices and the model's submitted responses separately
+    from execution receipts. A response establishes no relevance, adoption or execution.
+    Do not import a Checklist read into or from a response experiment.
     Default to the recorded PC profile. Allow explicit selection of another configured
     profile for the whole branch. Re-encode native messages and tools for its provider.
     Keep the input intact on the first recorded decision. Refuse incompatible recordings
@@ -46,7 +56,8 @@ what:
     Support a single control branch without running two additional experiments.
     On rebuild only, undo the original preparation's tool grants, reflection marker and
     automatic search entry for this decision. Preserve earlier grants, searches and receipts
-    in storage. Rebuild inputs with the live current-batch rule, including corrections.
+    in storage. Discard legacy Note fingerprints without an earlier native disclosure in
+    this frame. Rebuild inputs with the live current-batch rule, including corrections.
     A plain replay keeps the recorded request unchanged.
     Compare task-first and native tool messages at each eligible decision. Mark unchanged inputs
     for other decisions. Preserve source boundaries for Memory and reserve space for call envelopes.
@@ -130,6 +141,7 @@ how:
       restore_open: {get: input.restore_open}
       layout: {get: input.layout}
       rebuild: {get: input.rebuild}
+      note_responses: {get: input.note_responses}
       learn: {get: input.learn}
       prompt: {get: input.prompt}
       note: {get: input.note}

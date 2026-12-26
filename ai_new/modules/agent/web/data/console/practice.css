@@ -579,6 +579,18 @@ body:has(#detail:not([hidden])) #open{display:none}
 #contents mark{background:#ffedaa;color:#31240e}
 #trace .compareOpen{padding:6px 11px;margin:0 0 9px;background:var(--wash);border:1px solid var(--line);font-size:13px}
 #trace .compareOpen:hover{background:var(--hover)}
+#trace .modelHeader{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:6px}
+#trace .modelHeader .reading{padding:0;flex:1;min-width:12ch}
+#trace .modelHeader .compareOpen{margin:0;padding:4px 8px;border:0;font-size:12px}
+#trace .inventory>summary{display:grid;grid-template-columns:auto minmax(0,1fr);row-gap:0}
+#trace .inventory>summary small{grid-column:2;max-width:none;margin:0;font-size:13px;color:#55565a}
+#trace>.group:not([open])>summary small,#trace>.prior:not([open])>summary small{display:none}
+#trace>.piece.user>summary small,#trace>.piece.result:not([open])>summary small{display:none}
+#trace .noteList>summary small{align-self:center;max-width:52%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--sub)}
+#trace .inspectorStats{margin-top:14px;border-top:1px solid var(--line);padding-top:6px}
+#trace .value{white-space:pre-wrap;overflow-wrap:anywhere}
+#trace .recall>ul{margin:4px 0;padding:0;list-style:none;font-size:13px}
+#trace h2[data-anchor="output"]{border-top:1px solid var(--line);padding-top:18px}
 #compare{width:min(1000px,96%);max-height:94dvh;color:inherit;overscroll-behavior:contain}
 #compare h1{flex:1}
 #compareSource{font-size:13px;margin:3px 0 12px}
@@ -625,6 +637,16 @@ body:has(#detail:not([hidden])) #open{display:none}
 #forkResults section{min-width:0;overflow-wrap:anywhere}
 #forkResults h2{font-size:14px;margin:20px 0 8px}
 #forkResults .sampleError{color:var(--red)}
+#forkResults.paired{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+#forkResults .decisionNotes{margin:10px 12px;line-height:1.5;font-size:13px}
+#forkResults .decisionNotes>div{border-bottom:1px solid var(--line);padding:9px 0}
+#forkResults .decisionNotes strong{color:var(--green)}
+#forkResults .decisionNotes p{margin:4px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
+#forkResults .decisionNotes .absent{color:var(--gold)}
+#forkResults .decisionAction{margin:12px;font-size:13px}
+@media(max-width:{{panel_px}}px){
+ #forkResults.paired{grid-template-columns:minmax(0,1fr);gap:0}
+}
 #clusterList .intent{padding-left:14px;margin:14px 0}
 #clusterList .intent>small,#clusterList .intent>p{display:block;margin:4px 0}
 #clusterList .intent>h2{margin:2px 0 5px}

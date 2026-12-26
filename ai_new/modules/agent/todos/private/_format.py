@@ -285,12 +285,18 @@ def envelope_error(text, tools, turn=None):
     return None
 
 
-def _check_correction(value, tools):
+def _invalid_decision(indices):
+    if indices:
+        return contract.text("repair", "note_responses", keys=", ".join(f'"{i}"' for i in indices))
+    return contract.text("repair", "invalid")
+
+
+def _check_correction(value, tools, indices):
     try:
-        schema = _schema.correction(tools)["json_schema"]["schema"]
+        schema = _schema.correction(tools, indices)["json_schema"]["schema"]
         fastjsonschema.compile(schema, use_default=False)(value)
     except (TypeError, ValueError, RecursionError, fastjsonschema.JsonSchemaException) as exc:
-        raise graph.Gap(contract.text("repair", "invalid")) from exc
+        raise graph.Gap(_invalid_decision(indices)) from exc
 
 
 def _unframed(text):
@@ -306,27 +312,37 @@ def _unframed(text):
 
 
 def correction(text, tools, turn):
+    indices = turn.get("note_response_indices", ())
     try:
         value = load_arguments(text, "decision", "object")
     except graph.Gap:
         raise
     except (TypeError, ValueError, RecursionError) as exc:
+        if indices:
+            raise graph.Gap(_invalid_decision(indices)) from exc
         reason = envelope_error(text, tools, turn)
         if reason or not isinstance(exc, ValueError) or not _unframed(text):
             raise graph.Gap(reason or contract.text("repair", "invalid")) from exc
         require_utf8(text, "reply")
         value = dict(reply=text)
         turn.setdefault("format_repairs", []).append(contract.text("repair", "literal"))
-    if isinstance(value, dict) and set(value) == {"calls"} and isinstance(value["calls"], list):
+    if indices:
+        responses = value.get("note_responses") if isinstance(value, dict) else None
+        if (not isinstance(responses, dict) or set(responses) != {str(i) for i in indices}
+                or any(not isinstance(item, str) or not item.strip() for item in responses.values())):
+            raise graph.Gap(_invalid_decision(indices))
+    call_keys = {"note_responses", "calls"} if indices else {"calls"}
+    if isinstance(value, dict) and set(value) == call_keys and isinstance(value["calls"], list):
         rows = value["calls"]
         if all(isinstance(row, dict) and set(row) == {"name", "arguments"} for row in rows):
-            value = dict(calls=parse_native([dict(function=row) for row in rows], tools, turn))
-    _check_correction(value, tools)
+            value["calls"] = parse_native([dict(function=row) for row in rows], tools, turn)
+    _check_correction(value, tools, indices)
+    if "reply" in value and not value["reply"].strip():
+        raise graph.Gap(contract.text("validate", "empty"))
+    if indices:
+        turn["note_responses"] = value["note_responses"]
     if "reply" in value:
-        if not value["reply"].strip():
-            raise graph.Gap(contract.text("validate", "empty"))
         return [], value["reply"]
-    turn.setdefault("format_repairs", []).append(contract.text("repair", "corrected"))
     return [dict(function=op) for op in value["calls"]], None
 
 
@@ -336,7 +352,11 @@ def decision(result, tools, turn):
         raise graph.Gap(result.get("error") or contract.text("interpret", "incomplete"))
     calls = result.get("tool_calls") or []
     text = result.get("content")
-    structured = turn.get("decision_mode") == "json_schema"
+    indices = turn.get("note_response_indices", ())
+    structured = bool(indices) or turn.get("decision_mode") == "json_schema"
+    if indices and calls:
+        turn["format_error"] = True
+        raise graph.Gap(_invalid_decision(indices))
     if structured and calls and (text or "").strip():
         turn["format_error"] = True
         raise graph.Gap(contract.text("interpret", "shape"))
@@ -362,7 +382,7 @@ def decision(result, tools, turn):
         try:
             items = parse_native(calls, tools, turn)
             if structured:
-                _check_correction(dict(calls=items), tools)
+                _check_correction(dict(calls=items), tools, indices)
                 turn.setdefault("format_repairs", []).append(contract.text("repair", "native"))
         except graph.Gap:
             turn["format_error"] = True

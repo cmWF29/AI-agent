@@ -108,8 +108,6 @@ settings:
     assignment_edge_chars: 256
     output_reserve: 2048
     reserve_divisor: 4
-    retry_growth: 256
-    retry_divisor: 2
     reader_divisor: 8
     archive_divisor: 2
     repetition_count: 3

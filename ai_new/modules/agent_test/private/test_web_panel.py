@@ -2,6 +2,7 @@
 
 from hive_policy import policy
 import tempfile
+import re
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -197,6 +198,30 @@ def browser_acceptance():
                 check.assertIn("quoted text", replay["recall"])
                 check.assertIn("Original model output", replay["reply"])
                 check.assertIn("Requested example", replay["tool"])
+                blocks = page.evaluate("""() => {
+                    const body = {
+                        messages: [
+                            {role:"user",content:"Original task"},
+                            {role:"assistant",content:[{type:"tool_use",id:"a",name:"exec",input:{}}]},
+                            {role:"user",content:[{type:"tool_result",tool_use_id:"a",content:"Tool receipt"}]}
+                        ], system:"System guidelines"
+                    };
+                    const input = inputView({offered:["exec","todo"]},body);
+                    const events = [
+                        {type:"content_block_start", index:0, content_block:{type:"tool_use",name:"exec",input:{}}},
+                        {type:"content_block_delta", index:0, delta:{partial_json:'{"argv":'}},
+                        {type:"content_block_delta", index:0, delta:{partial_json:'["sample"]}'}}
+                    ];
+                    return [input, outputView({}, {response:events.map(x=>"event: "+x.type+"\\ndata: "+JSON.stringify(x)).join("\\n")})];
+                }""")
+                check.assertLess(blocks[0].index("System guidelines"), blocks[0].index("Original task"))
+                check.assertEqual(blocks[0].count("User input"), 1)
+                check.assertIn("exec result", blocks[0])
+                check.assertIn("Tool receipt", blocks[0])
+                check.assertIn("exec, todo", blocks[0])
+                check.assertIn("Requested exec", blocks[1])
+                check.assertIn("sample", blocks[1])
+                expect(page.locator("#trace .inspectorStats")).not_to_have_attribute("open", "")
                 page.locator("#trace [data-compare]").first.click()
                 expect(page.locator("#samplePrompts")).to_be_disabled()
                 page.locator("#promptField").select_option(label="todo · Description")
@@ -276,6 +301,69 @@ def browser_acceptance():
                 case.assertFalse(case.ctx.forks.waiting)
                 case.assertEqual([f["path"] for f in case.invoke("ticket-files", id=ticket["id"])["items"]], ["Notes.txt"])
                 case.ctx.forks.fixture = None
+                page.locator("#forkStudy").select_option("rebuild")
+                toggle = page.locator("#forkResponses")
+                expect(toggle).to_be_visible()
+                expect(toggle).not_to_be_checked()
+                toggle.check()
+                expect(page.locator("#forkEdits")).to_be_hidden()
+                expect(page.locator("#forkNew")).to_have_text("Run two branches")
+                page.locator("#forkStudy").select_option("text")
+                expect(toggle).to_be_hidden()
+                expect(toggle).not_to_be_checked()
+                page.locator("#forkStudy").select_option("rebuild")
+                toggle.check()
+
+                def paired_steps():
+                    yield "Unedited control"
+                    indices = re.findall(r"\[Candidate Note (\d+)\]", case.systems[-1])
+                    case.assertTrue(indices)
+                    yield json.dumps(dict(note_responses={k: "Unrelated <sample>" for k in indices},
+                                          reply="Private response"))
+
+                case.steps = paired_steps()
+                page.locator("#forkAuto").uncheck()
+                page.locator("#forkCount").fill("1")
+                page.locator("#forkNew").click()
+                expect(page.locator("#forkStatus")).to_contain_text("Branches stopped", timeout=policy.acceptance.fork_wait_ms)
+                pair = page.locator("#forkResults.paired > section")
+                expect(pair).to_have_count(2)
+                expect(pair.first).to_contain_text("Unedited control")
+                expect(pair.last).to_contain_text("Unrelated <sample>")
+                expect(pair.last).to_contain_text("Private response")
+                expect(pair.last.locator("sample")).to_have_count(0)
+                expect(pair.last).to_contain_text("0 receipts")
+                case.assertTrue(page.locator("#compare").evaluate("d=>d.scrollWidth<=d.clientWidth"))
+                with page.expect_download() as paired:
+                    page.locator("#forkExport").click()
+                trace = json.loads(paired.value.path().read_text("utf8"))
+                case.assertEqual([branch["edit"] for branch in trace["branches"]],
+                                 [dict(rebuild=True, target_profile="pc", note_responses=mode) for mode in (False, True)])
+                shown = [[(n["index"], n["overview"]) for n in branch["rows"][0]["notes"] if n["shown"]]
+                         for branch in trace["branches"]]
+                case.assertTrue(shown[0])
+                case.assertEqual(shown[0], shown[1])
+                case.assertEqual(trace["branches"][1]["rows"][0]["note_response_indices"], [i for i, _ in shown[1]])
+                rendered = page.evaluate("""() => {
+                    const action = {name:"example", arguments:{mode:"read"}};
+                    const row = {number:1, request:{}, calls:[], receipts:[], note_responses_enabled:true,
+                        notes:[{shown:false,overview:"Hidden candidate"},{shown:true,index:2,overview:"Visible candidate"}],
+                        note_response_indices:[2], text:JSON.stringify({calls:[action]})};
+                    const rejected = forkTrace({...row, diagnostic:"Missing response"},true);
+                    const executed = forkTrace({...row,note_responses:{2:"Applicable"},
+                        receipts:[{invocation:"1/0",name:"example",arguments:action.arguments,
+                                   header:"Read failed",text:"Unavailable",ok:false}]},true);
+                    return [rejected,executed];
+                }""")
+                case.assertNotIn("Hidden candidate", rendered[0])
+                case.assertIn("No validated response recorded", rendered[0])
+                case.assertIn("Missing response", rendered[0])
+                case.assertIn("0 receipts", rendered[0])
+                case.assertIn("Note 2", rendered[1])
+                case.assertIn("Applicable", rendered[1])
+                case.assertIn("1 receipt", rendered[1])
+                case.assertIn("Read failed", rendered[1])
+                case.assertFalse(case.ctx.forks.waiting)
                 page.keyboard.press("Escape")
                 if width == 1152:
                     attempts = []

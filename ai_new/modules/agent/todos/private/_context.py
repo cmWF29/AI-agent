@@ -522,7 +522,7 @@ def _ranges(focus):
             start += part["length"]
 
 
-def _reduce(focus, *, only=None, history_only=False):
+def _reduce(focus, *, only=None):
     parts = focus["parts"]
     _ranges(focus)
 
@@ -586,8 +586,6 @@ def _reduce(focus, *, only=None, history_only=False):
         order.sort(key=lambda i: parts[i]["length"], reverse=True)
     else:
         order = range(1, len(parts))
-    if history_only:
-        return False
     if any(shorten(i) for i in order):
         return True
     if _group_outputs(focus):
@@ -742,7 +740,7 @@ def memory_quotes(focus, turn, messages, mapped):
                 time = contract.text("recall", "memory_elapsed", at=time, seconds=hit["elapsed_seconds"])
             lines.append(contract.text("recall", "memory_row", index=index, number=hit["number"],
                                        scope=hit.get("scope", contract.text("recall", "memory_unknown")),
-                                       origin=source, part=hit["part"], chars=hit.get("chars", len(hit["text"])),
+                                       origin=source, chars=hit.get("chars", len(hit["text"])),
                                        status=hit["status"], time=time))
             body = hit["text"]
             quote = contract.template("recall", "memory_line")
@@ -762,7 +760,6 @@ async def fit(ctx, session, focus, turn, system, tools, note=None, *, render=Non
     previous = None
     archive_note = ""
     deferred = ""
-    retry_output = focus.get("retry_output", 0)
     _messages.bind(focus)
     offset = 0
     for index, part in enumerate(focus["parts"]):
@@ -815,8 +812,7 @@ async def fit(ctx, session, focus, turn, system, tools, note=None, *, render=Non
         else:
             used = tool_cost + estimate(_json(ctx, messages))
         reserve = contract.output_reserve(capacity) if capacity else 0
-        target = max(reserve, retry_output + min(max(policy.context.retry_growth, retry_output // policy.context.retry_divisor), max(1, (capacity-retry_output)//policy.context.retry_divisor)) if retry_output else 0)
-        if not capacity or (used < capacity and capacity - used >= target):
+        if not capacity or (used < capacity and capacity - used >= reserve):
             if deferred:
                 turn["notes_outside_window"] = True
                 turn["note_omitted"] = contract.text("fit", "note_full")
@@ -835,12 +831,7 @@ async def fit(ctx, session, focus, turn, system, tools, note=None, *, render=Non
             focus.pop("resume", None)
             turn["guidance_omitted"] = contract.text("fit", "optional")
             continue
-        # Extra retry headroom is a preference. Keep the task, latest result
-        # and rejection once there is more room than the truncated generation.
-        fits_retry = capacity - used >= reserve and capacity - used > retry_output
-        if not _reduce(focus, history_only=fits_retry):
-            if fits_retry:
-                break
+        if not _reduce(focus):
             if show_window:
                 turn["window_note"]["omitted"] = contract.text("fit", "checklist")
                 continue
@@ -848,7 +839,7 @@ async def fit(ctx, session, focus, turn, system, tools, note=None, *, render=Non
                 archive_note = contract.text("recall", "overflow_short")
                 turn["window_note"]["compact"] = True
                 continue
-            raise graph.Gap(contract.text("fit", "capacity", used=used, capacity=capacity, value=max(reserve, retry_output + 1)))
+            raise graph.Gap(contract.text("fit", "capacity", used=used, capacity=capacity, value=max(reserve, 1)))
         if deferred:
             note, deferred = deferred, ""
         if not archive_note:
@@ -868,7 +859,7 @@ async def fit(ctx, session, focus, turn, system, tools, note=None, *, render=Non
     if size.get("method"):
         turn["window"]["method"] = size["method"]
     if capacity:
-        turn["window"].update(output_tokens=capacity-used, reserved=reserve, truncated_at=retry_output)
+        turn["window"].update(output_tokens=capacity-used, reserved=reserve, truncated_at=focus.get("retry_output", 0))
     if combined:
         turn["inserted_note"] = combined
     return messages

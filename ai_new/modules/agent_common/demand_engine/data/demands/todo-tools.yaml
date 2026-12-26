@@ -49,7 +49,8 @@ what:
     remains and none is linked, include the highest ranked linked candidate before filling
     other slots. Without scores use stable ID order for links. Show each selected Note once
     with its origins. Unselected links must not expand the set of offered tools.
-    Preserve the fixed tool prefix and the order of retained definitions within a frame.
+    Preserve the fixed tool prefix and the relative order of definitions still offered
+    from current sources. Ordering and validation fingerprints confer no visibility.
     Append new definitions before volatile ones. Ranking belongs to the matches, not schema order.
     Use request-local index for open and run, and zero-based step_index for read.
     Archive accepts the current Memory index or a saved Memory search and its index.
@@ -64,7 +65,8 @@ what:
     ranked matches, linked Notes, current frame bindings and explicit discovery, with
     exact lookup through means even without embeddings. A past suggestion or Note does
     not keep a definition in later requests. Remember only a fingerprint of a stable,
-    fully disclosed native tool in the issuing frame. If a native call explicitly names it,
+    fully disclosed native tool in the issuing frame at native validation time. A
+    prepared Note must not populate that cache. If a native call explicitly names it,
     recheck the live eligible contract and validate every argument before dispatch.
     Never extend the JSON correction grammar or infer a call from prose. Changed, unknown,
     request-bound and partially disclosed definitions require fresh disclosure.

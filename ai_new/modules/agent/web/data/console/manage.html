@@ -72,10 +72,14 @@
 <p>Branches use the same tools as tickets. Files, project commands, labels, call history and Checklist edits stay in the branch. Save the trace to keep a record.</p>
 <label>Experiment <select id="forkStudy"><option value="control">Recorded input · one branch</option><option value="text">Recorded prompt and Note</option><option value="rebuild">Current prompts and recall</option><option value="layout">Tool receipt layout</option><option value="learn">Practice, reflect and repeat</option></select></label>
 <p id="forkLearning" hidden>Run the task, apply the reflection Checklist, then repeat from the same checkpoint. Only private Checklist changes carry over. No new files, messages or Memory carry over.</p>
-<div id="forkText"><p id="forkSource">Start with the recorded input. Later rounds use current retrieval and tools.</p><p>Each addition applies to its own branch at every decision.</p>
+<div id="forkText"><p id="forkSource">Start with the recorded input. Later rounds use current retrieval and tools.</p>
+<label id="forkResponsesOption" hidden><input type="checkbox" id="forkResponses" aria-describedby="forkResponsesInfo"> Compare responses to Notes</label>
+<p id="forkResponsesInfo" hidden>Both branches rebuild the same checkpoint without edits. Only the second requires a public response to each visible Note alongside the decision. The model chooses whether to use a method.</p>
+<div id="forkEdits"><p>Each addition applies to its own branch at every decision.</p>
 <div class="comparison">
 <label>Prompt only · add to response rules<textarea id="forkPrompt" spellcheck="false" dir="auto"></textarea></label>
 <label>Note only · add after retrieved Notes<textarea id="forkNote" spellcheck="false" dir="auto"></textarea></label>
+</div>
 </div>
 </div>
 <p id="forkLayout" hidden>Compare the original input, task before receipts, and native tool messages. Applies at each decision containing a task and complete local receipts. Other inputs stay unchanged.</p>

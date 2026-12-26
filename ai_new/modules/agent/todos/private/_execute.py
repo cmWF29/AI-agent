@@ -210,7 +210,8 @@ def note_tools(matches, catalog, controls):
     return links
 
 
-async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", recorded_inventory=None, replay_time=None):
+async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", recorded_inventory=None,
+                  replay_time=None, note_responses=False):
     number = turn["practice_id"]
     turn["started_at"] = contract.timestamp() if replay_time is None else replay_time
     if turn["input_kind"] == "user":
@@ -340,15 +341,8 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
     selections = {}
     for choice in frame.get("action_requests", ()):
         selections.setdefault(choice["name"], []).append(choice["action"])
-    variable = contract.input_policy()["variable_schemas"]
-    base_names = dict.fromkeys([*direct, *frame["available"], *restored, *requested, *selections,
-                                *registered, *suggested, *linked])
-    disclosed = frame.get("disclosed_contracts") or {}
-    retained_tools = [name for name, signature in disclosed.items()
-                      if name not in base_names and name in eligible and name not in variable
-                      and name not in turn.get("deferred_actions", {})
-                      and signature == labels.signature(ctx, eligible[name])]
-    names = dict.fromkeys([*base_names, *retained_tools])
+    names = dict.fromkeys([*direct, *frame["available"], *restored, *requested, *selections,
+                          *registered, *suggested])
     if history.get("turns"):
         names["session_recall"] = None
     if "diagnostic" in frame or any(r["name"] == "memory" for r in receipts):
@@ -412,13 +406,14 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
                   required=", ".join(required), note_error=turn.get("note_error"))
 
     def render(visible, overflow):
+        nonlocal linked
         offered = original.copy()
-        if overflow:
-            links = note_tools([overflow], catalog, controls)
-            linked.update(links)
-            for name in ("archive", *links):
-                if name in eligible:
-                    offered[name] = eligible[name]
+        linked = note_tools(visible, catalog, controls)
+        for name in linked:
+            if name in eligible:
+                offered.setdefault(name, eligible[name])
+        if overflow and "archive" in eligible:
+            offered.setdefault("archive", eligible["archive"])
         if focus.get("memories"):
             reader = offered.get("archive") or eligible["archive"]
             indices = list(range(1, len(focus["memories"]) + 1))
@@ -442,16 +437,26 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
             offered["checklist"] = dict(spec, desc=spec.get("desc", "") + " " + contract.text("recall", scope))
         top[:] = _schema.ordered(offered, direct, previous)
         flags, menu = recall.tool_facts(turn, top, suggested, trace, eligible)
-        if retry or schema_first:
-            focus["response_format"] = _schema.correction(_schema.signatures(top))
+        note_indices = [choice["index"] for choice in bindings] if note_responses else []
+        if note_responses:
+            turn["note_response_indices"] = note_indices
+        if retry or schema_first or note_indices:
+            focus["response_format"] = _schema.correction(_schema.signatures(top), note_indices)
             turn["decision_mode"] = "json_schema"
-            if retry:
-                flags["schema_retry"] = True
-            else:
-                flags["schema_decision"] = True
+            if not retry:
                 focus["schema_replay"] = True
+            if note_indices:
+                flags.update(note_responses=True, native=False, schema_decision=False, schema_retry=False)
+                menu["note_response_keys"] = ", ".join(f'"{i}"' for i in note_indices)
+            else:
+                flags["schema_retry" if retry else "schema_decision"] = True
             flags["schema_signatures"] = True
-            menu["forms"] = _schema.decision_forms(focus["response_format"]["json_schema"]["schema"])
+            menu["forms"] = _schema.decision_forms(focus["response_format"]["json_schema"]["schema"],
+                                                    contract.input_policy()["signature_help"])
+        elif note_responses:
+            focus.pop("response_format", None)
+            focus.pop("schema_replay", None)
+            turn.pop("decision_mode", None)
         disclosed = [name for name in requested if name in offered and name not in restored]
         facts["disclosed"] = bool(disclosed)
         values["disclosed"] = ", ".join(disclosed)
@@ -462,7 +467,7 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
         if prompt:
             rules += "\n" + contract.text("recall", "prompt_variant", text=prompt)
         focus["state"] = "\n" + sections["state"]
-        focus["decision"] = "\n" + sections["guidance"]
+        focus["decision"] = "\n" + sections["guidance"] if sections["guidance"] else ""
         focus["prefix_ends"] = [len(base), len(rules)]
         return rules + "\n" + sections["tools"]
 
@@ -483,11 +488,7 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
               "Suggested" if item["name"] in suggested else
               "Note " + ", ".join(linked[item["name"]]) if item["name"] in linked else
               "Receipt " + registered[item["name"]] if item["name"] in registered else
-              "Retained in frame" if item["name"] in retained_tools else "Available") for item in top}
-    contracts = frame.setdefault("disclosed_contracts", {})
-    for item in top:
-        if origin[item["name"]].startswith("Note "):
-            contracts[item["name"]] = labels.signature(ctx, item)
+              "Correction" if item["name"] in restored else "Available") for item in top}
     turn.update(request=number, offered=list(origin), tool_sources=origin, operation_names=list(origin),
                 deferred_tools=[name for name in eligible if name not in origin])
     turn["command_revisions"] = {op["name"]: op["binding"]["revision"] for op in top

@@ -50,7 +50,7 @@ def annotated(group, key, fields, /, **values):
 
 def compose(ctx, payload):
     """Resolve literal fragments once. Substituted values never become templates."""
-    groups, fragments = {}, []
+    groups, fragments = {"guidance": []}, []
     for part in payload["parts"]:
         name, template = part["section"], part["template"]
         if not isinstance(template, str) or not template.strip():

@@ -49,7 +49,7 @@ def fingerprint(value):
 def identity(ctx):
     """One opaque configuration key for the summary file and the vector index."""
     name = profile(ctx)
-    key = dict(format="separate-authored-input", digest_chars=policy.recall.digest_chars)
+    key = dict(format="authored-input-and-decoded-decision", digest_chars=policy.recall.digest_chars)
     if name:
         llm = ctx.cfg.get("llm") or {}
         config = llm if name == "default" else llm.get("profiles", {}).get(name, {})

@@ -546,7 +546,7 @@ def assemble(ctx, frame):
         append("diagnostic", "\n\n" + contract.text("user", reason_key, reason=diagnostic["text"],
                                                      number=diagnostic["number"]),
                number=diagnostic["number"])
-        if "submitted" in diagnostic:
+        if diagnostic.get("submitted", "").strip():
             append("diagnostic", "\n" + contract.text("user", "submitted", calls=diagnostic["submitted"]),
                    number=diagnostic["number"], submitted=True)
         elif "provider_input" in diagnostic:

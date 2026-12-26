@@ -265,6 +265,9 @@ structures:
     sha256: str
     content: str
   ForkStep:
+    note_responses_enabled: bool?
+    note_response_indices: int[]?
+    note_responses: map?
     prepared_at: number?
     restored: bool?
     target_profile: str?
@@ -613,6 +616,7 @@ structures:
     schema_retry: bool?
     schema_decision: bool?
     schema_signatures: bool?
+    note_responses: bool?
     native: bool?
   PromptFragment:
     section: str
@@ -623,6 +627,7 @@ structures:
     started_at: str
     method: str?
     forms: str?
+    note_response_keys: str?
     receipt_count: int?
     publish_count: int?
     failed_count: int?

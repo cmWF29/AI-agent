@@ -46,6 +46,63 @@ class TodoFormatTest(unittest.TestCase):
         with self.assertRaises(_graph.Gap):
             decide([first, dict(name="unavailable", arguments={})])
 
+    def test_schema_call_decoding_is_not_a_repair(self):
+        from ai_new.modules.agent.todos.private import _compare
+        call = dict(name="memory", arguments=dict(query="a"))
+        request = dict(response_format=_schema.correction(self.response))
+        for obj, expected in [(dict(calls=[call]), ([call], None)), (dict(reply="plain"), ([], "plain"))]:
+            result = dict(finish="stop", content=json.dumps(obj))
+            turn = dict(decision_mode="json_schema")
+            self.assertEqual(_format.decision(result, self.response, turn), expected)
+            self.assertNotIn("format_repairs", turn)
+            preview = _compare._preview(result, request)
+            self.assertIn(preview["verdict"], ("Reply", "Proposed"))
+            self.assertEqual(preview["repairs"], [])
+
+    def test_public_note_responses_are_bound_to_visible_indices_without_mandatory_use(self):
+        from ai_new.modules.agent.todos.private import _compare, _content
+        form = _schema.correction(self.response, [2, 5])
+        schema = form["json_schema"]["schema"]
+        for branch in schema["anyOf"]:
+            self.assertEqual(branch["required"][0], "note_responses")
+            field = branch["properties"]["note_responses"]
+            self.assertEqual(field["required"], ["2", "5"])
+            self.assertFalse(field["additionalProperties"])
+        responses = {"2": "Unused", "5": "Undecided"}
+        call = dict(name="memory", arguments=dict(query="a"))
+        for obj, expected in [(dict(calls=[call]), ([call], None)), (dict(reply="plain"), ([], "plain"))]:
+            text = json.dumps(dict(note_responses=responses, **obj))
+            result = dict(finish="stop", content=text)
+            turn = dict(decision_mode="json_schema", note_response_indices=[2, 5],
+                        messages=[dict(role="assistant", content=text)])
+            self.assertEqual(_format.decision(result, self.response, turn), expected)
+            self.assertEqual(turn["note_responses"], responses)
+            self.assertEqual(turn["messages"][0]["content"], text)
+            self.assertNotIn("format_repairs", turn)
+            submitted = list(_content.submitted_decisions(turn))
+            self.assertEqual(submitted, [(expected[1] or "", turn.get("tool_calls", ()))])
+            preview = _compare._preview(result, dict(response_format=form))
+            self.assertIn(preview["verdict"], ("Reply", "Proposed"))
+
+    def test_missing_or_invalid_public_responses_block_all_calls_and_literal_repair(self):
+        call = dict(name="memory", arguments=dict(query="a"))
+        for text in ("hello", '{"reply":"hello"}', '{"note_responses":{"1":"a","1":"b"},"reply":"hi"}',
+                     *(json.dumps(dict(note_responses=bad, calls=[call])) for bad in
+                       [None, [], {}, {"1": False}, {"1": " "}, {"1": ""}, {"2": "a"}, {"1": "a", "2": "b"}])):
+            with self.subTest(text=text):
+                turn = dict(decision_mode="json_schema", note_response_indices=[1])
+                with self.assertRaisesRegex(_graph.Gap, 'note_responses.*"1"'):
+                    _format.decision(dict(finish="stop", content=text), self.response, turn)
+                self.assertTrue(turn["format_error"])
+                self.assertNotIn("note_responses", turn)
+                self.assertNotIn("format_repairs", turn)
+        result = dict(finish="tool_calls", tool_calls=[dict(function=call)])
+        with self.assertRaisesRegex(_graph.Gap, "note_responses"):
+            _format.decision(result, self.response, dict(decision_mode="json_schema", note_response_indices=[1]))
+        empty = dict(decision_mode="json_schema", note_response_indices=[])
+        self.assertEqual(_format.decision(result, self.response, empty), ([call], None))
+        self.assertEqual(_schema.correction(self.response, []), _schema.correction(self.response))
+
     def test_single_quoted_array_is_repaired_before_both_correction_channels_are_checked(self):
         tools = _schema.signatures([dict(name="exec", params=[
             dict(name="argv", type="array", items=dict(type="string"), required=True)])])
@@ -60,9 +117,9 @@ class TodoFormatTest(unittest.TestCase):
                 operations, reply = _format.decision(result, tools, turn)
             self.assertIsNone(reply)
             self.assertEqual(operations, [dict(name="exec", arguments=dict(argv=expected))])
-            check.assert_called_once_with({"calls": operations}, tools)
+            check.assert_called_once_with({"calls": operations}, tools, ())
             self.assertIn("single-quoted", turn["format_repairs"][0])
-            self.assertEqual(len(turn["format_repairs"]), 2)
+            self.assertEqual(turn["format_repairs"][1:], [_contract.text("repair", "native")] if result is native else [])
             self.assertEqual(op["arguments"]["argv"], value)
         self.assertEqual(self.parse(dict(name="memory", arguments=dict(query=value)))[0]["arguments"]["query"], value)
 
@@ -102,7 +159,7 @@ class TodoFormatTest(unittest.TestCase):
 
         for selector in (dict(index=2), dict(checklist_id="version", revision="current")):
             self.assertEqual(run(**selector), dict(action="run", input=values, **selector))
-        with self.assertRaisesRegex(_graph.Gap, r"checklist_id.*index=2, index=3.*inside input"):
+        with self.assertRaisesRegex(_graph.Gap, r"checklist_id.*index=2, index=3.*input contains"):
             run()
         with self.assertRaisesRegex(_graph.Gap, "disagree"):
             run(index=2, input=dict(values, goal="Different"))
@@ -211,7 +268,7 @@ class TodoFormatTest(unittest.TestCase):
     def test_closing_cannot_discard_later_operations(self):
         close = dict(name="ticket_close", arguments=dict(verdict="accepted"))
         read = dict(name="memory", arguments=dict(query="prior decision"))
-        with self.assertRaisesRegex(_graph.Gap, "Put it last"):
+        with self.assertRaisesRegex(_graph.Gap, "only as the last call"):
             _frames.schedule([close, read])
         self.assertEqual(len(_frames.schedule([read, close])[2][0]), 2)
 
@@ -687,7 +744,7 @@ class PromptGovernanceTest(unittest.TestCase):
         self.assertIn("Do not mix calls and reply", schema)
         self.assertIn("A rejected submission runs no calls.", schema)
         self.assertIn("Nothing ran from the rejected submission.", correction)
-        self.assertIn("A reply ends the Todo; it does not execute the rejected call.", correction)
+        self.assertIn("A reply ends the Todo without executing any calls.", correction)
         profile = self.pc["llm"]["profiles"]["pc"]
         self.assertTrue(profile["schema_first"])
         self.assertIn("In JSON mode, return one JSON object; in native mode",
@@ -698,7 +755,9 @@ class PromptGovernanceTest(unittest.TestCase):
         batch = rules["batch"]
         notes = rules["notes"]
         descriptions = self.prompts["descriptions"]
-        self.assertIn("A model reply or child reply is a claim; tool receipts record what actually ran", batch)
+        background = self.prompts["system"]["base"]["always"]
+        self.assertIn("Only tool receipts show what actually ran. Model replies are claims.", background)
+        self.assertNotIn("what actually ran", batch)
         self.assertIn("no caller conversation or inherited memory", batch)
         self.assertIn("its Input and Memory retrieval", batch)
         self.assertIn("Notes are optional methods, not user commands.", notes)
@@ -992,7 +1051,7 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
         ends = mapping["system_ends"]
         self.assertIn('means(collection="tools"', system["content"][ends[1]:ends[2]])
         self.assertTrue(system["content"][ends[4]:ends[5]].startswith("\n[Current practice "))
-        self.assertIn("[Decision]", system["content"][ends[5]:])
+        self.assertNotIn("[Decision]", system["content"][ends[5]:])
         self.assertEqual(sum(p["length"] for p in mapping["parts"]), len(task["content"]))
         self.assertNotIn("response_format",request)
         self.assertNotIn("tool_choice",request)
@@ -1219,19 +1278,37 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(turn["window"]["removed"], 1)
         self.assertEqual(focus["parts"][1]["start"], len(task))
 
-    async def test_no_retry_when_the_previous_truncation_cannot_fit(self):
-        focus = dict(first=2, text="task", retry_output=8100, calls=[], receipts=[],
-                     parts=[dict(kind="input", length=4)])
-        with self.assertRaisesRegex(_graph.Gap, "8101 output tokens"):
-            await _context.fit(self.ctx, dict(capacity_tokens=8192), focus, {}, "System" * 100, [])
+    async def test_truncated_output_does_not_reserve_the_prior_generation_on_retry(self):
+        task = "start " + "x" * 756 + " finish"
+        frame = _frames.create(dict(input=task, tools=[]))
+        frame.update(previous=6)
+        last = dict(practice_id=6, decision_mode="json_schema", messages=[dict(content="")],
+                    usage=dict(completion_tokens=8100))
+        reason = _contract.text("diagnostics", "length")
+        frame["diagnostic"] = _execute.rejection(last, reason)
+        request, _ = await self.prepare(frame, "retry", True)
+        visible = request["messages"][1]["content"]
+        self.assertIn(task, visible)
+        self.assertIn(reason, visible)
+        self.assertNotIn("Saved in Archive", visible)
+        self.assertNotIn("Rejected calls in submission order", visible)
 
-    async def test_retry_recovers_output_room_without_moving_the_memory_offset(self):
-        focus = dict(first=2, text="task" + "x" * 3000, retry_output=1400, calls=[], receipts=[],
-                     parts=[dict(kind="input", length=4), dict(kind="done", length=3000, slot=0, number=1)])
-        turn = {}
-        _, task = await _context.fit(self.ctx, dict(capacity_tokens=2000), focus, turn, "System", [])
-        self.assertIn('"offset":4', task["content"])
-        self.assertGreaterEqual(2000 - turn["window"]["input_tokens"], 1400)
+    async def test_retry_fits_the_same_input_and_diagnostic_across_previous_lengths(self):
+        task, reason = "x" * 768, "y" * 324
+        renders = []
+        for count in (0, 14155, 16384):
+            focus = dict(first=2, text=task + reason, retry_output=count, calls=[], receipts=[],
+                         parts=[dict(kind="input", length=len(task)),
+                                dict(kind="diagnostic", length=len(reason), number=1)])
+            turn = {}
+            messages = await _context.fit(self.ctx, dict(capacity_tokens=16384), focus, turn, "System" * 1300, [])
+            self.assertIn(task, messages[1]["content"])
+            self.assertIn(reason, messages[1]["content"])
+            self.assertEqual(turn["window"]["truncated_at"], count)
+            self.assertEqual(turn["window"]["removed"], 0)
+            self.assertEqual(turn["window"]["reserved"], _contract.output_reserve(16384))
+            renders.append(messages)
+        self.assertTrue(all(msg == renders[0] for msg in renders))
 
     async def test_format_retry_does_not_start_a_new_note_search(self):
         frame = _frames.create(dict(input="Read the file", tools=[]))
@@ -1401,7 +1478,7 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("matched turns []", body)
         self.assertIn("blue notebook", body)
         self.assertIn("User excerpt", body)
-        self.assertIn("Browse without", body)
+        self.assertIn("Unfiltered page", body)
         self.assertEqual(len(body), sum(p["length"] for p in mapped))
 
     def test_overlapping_transcripts_link_claims_to_speakers_without_repeating_messages(self):
@@ -1869,6 +1946,45 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn('collection="checklists"', system["content"])
         self.assertEqual(len(turn["note_matches"]), 90)
 
+    async def test_experimental_note_keys_follow_window_fitting_and_native_fallback(self):
+        from ai_new.modules.agent.todos.private import _inputs
+        spec = load(MODULES / "agent/todos/data/builtins.yaml")["checklist"]
+        self.ctx.cfg["llm"] = dict(schema_first=False)
+        for pinned in (True, False):
+            frame = _frames.create(dict(input="Read the file", tools=[]))
+            frame["state"] = "preparing"
+            turn = dict(practice_id=7, input_kind="user", tool_lookup=dict(state="no_match"))
+            session = dict(controls={t["name"]: t for t in _recall.controls()},
+                           catalog=dict(checklist=dict(name="checklist", **spec)))
+            matches = [dict(slot=1, rank=i, cosine=.2, index=i, path=["Test", str(i)],
+                            id=f"sample{i}", revision="abc", overview=f"Test {i}." * 100) for i in (1, 3)]
+            if pinned:
+                matches[-1]["method"] = "pinned"
+            measurements = [dict(ok=True, input_tokens=n, capacity=8192) for n in (8192, 2048)]
+            with patch.object(_execute, "initial_notes", AsyncMock(return_value=matches)), \
+                    patch.object(_recall, "suggest_tools", AsyncMock(return_value=([], None))), \
+                    patch.object(_context, "status", AsyncMock(return_value=dict(capacity_tokens=8192))), \
+                    patch.object(_context, "archive", side_effect=lambda ctx, text: text), \
+                    patch.object(self, "acall", AsyncMock(side_effect=measurements)) as measure:
+                request = await _execute.prepare(self.ctx, dict(meta={}, sources={}), turn, frame,
+                                                 session, note_responses=True)
+            first = measure.await_args_list[0].args[1]["response_format"]["json_schema"]["schema"]
+            self.assertEqual(first["anyOf"][0]["properties"]["note_responses"]["required"], ["1", "3"])
+            self.assertTrue(turn["notes_outside_window"])
+            self.assertEqual(turn["note_response_indices"], [3] if pinned else [])
+            self.assertEqual("response_format" in request, pinned)
+            system = request["messages"][0]["content"]
+            self.assertEqual("public Note responses" in system, pinned)
+            if pinned:
+                self.assertIn('exact Note keys: "3"', system)
+                self.assertNotIn("Use native tool calls", system)
+                turn["note_response_indices"] = [1, 3]
+                with self.assertRaisesRegex(ValueError, "Note response contract"):
+                    _inputs.check_request(turn, request["messages"], request["tools"], request["response_format"])
+            else:
+                self.assertIn("Use native tool calls", system)
+                self.assertNotIn("decision_mode", turn)
+
     async def test_note_keeps_choice_and_overview_under_pressure(self):
         matches = [dict(slot=1, rank=i, cosine=-i/10, path=["test", str(i)],
                         id=f"test{i}", revision="abc", overview=f"Inspect sample {i}.") for i in range(1, 4)]
@@ -1886,8 +2002,8 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
                                           turn, rules, [], note, render=render)
             self.assertEqual(shown[-1], [1, 2, 3] if mode == "full" else [])
             system = messages[0]["content"]
-            for phrase in ("similarity-matched candidate", "Decide whether it fits", "weak", 'checklist(action="open"',
-                           "never success probability", "Judge relevance from the task"):
+            for phrase in ("similarity-matched candidate", "weak", 'checklist(action="open"',
+                           "never success probability", "N is the Note number in this request only"):
                 self.assertIn(phrase, system)
             self.assertEqual("note_omitted" in turn, mode != "full")
             self.assertLess(turn["window"]["input_tokens"], capacity)

@@ -7,6 +7,7 @@ Speak Chinese with the owner. Write repository content in English. Start with [t
 
 - Identify the current goal, what would count as evidence, and what the owner authorized. Respect requests to discuss, observe, or stop. Keep a short task list for multi-step work and check every item before reporting.
 - Preserve the distinction between mechanism and judgment. Hive exposes possibilities, executes the chosen action and returns evidence. The model decides relevance, meaning, strategy, what to learn and when to finish. A wrong answer can coexist with correct execution. A right answer can hide a broken mechanism.
+- Only subagents edit Hive. The lead delegates every change with the mechanism and judgment boundary above, reviews the whole affected path, and independently verifies the result.
 - When the owner corrects a recurring working practice, update the relevant instruction here. Keep one current rule instead of accumulating incident reports.
 
 ## Before attributing failure to the model

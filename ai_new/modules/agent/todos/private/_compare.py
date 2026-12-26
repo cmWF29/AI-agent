@@ -98,7 +98,13 @@ def _preview(result, request):
         tools = request.get("tools")
         if not tools:
             turn["decision_mode"] = "json_schema"
-            tools = _schema.correction_tools(request["response_format"]["json_schema"]["schema"])
+            schema = request["response_format"]["json_schema"]["schema"]
+            tools = _schema.correction_tools(schema)
+            for variant in schema.get("anyOf", ()):
+                responses = variant.get("properties", {}).get("note_responses")
+                if responses:
+                    turn["note_response_indices"] = list(responses["required"])
+                    break
         operations, reply = _format.decision(result, tools, turn)
         if not operations:
             return dict(display, verdict="Reply", text=reply, repairs=turn.get("format_repairs", []))

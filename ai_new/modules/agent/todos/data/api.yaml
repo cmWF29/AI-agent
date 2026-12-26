@@ -16,6 +16,7 @@ routes:
       restore_open: ForkStep?
       layout: str?
       rebuild: bool?
+      note_responses: bool?
       learn: bool?
       prompt: str?
       note: str?

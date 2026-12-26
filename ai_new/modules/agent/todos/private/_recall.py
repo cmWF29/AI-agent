@@ -1363,12 +1363,13 @@ def bind_memory(ctx, turn, item, session):
     if type(index) is not int or index < 1 or {"number", "part", "result"}.intersection(args):
         raise graph.Gap(contract.text("read_archive", "bad_index"))
     if "search" in args:
+        search = args.pop("search")
         try:
-            trace = labels.inspect_search(ctx, session, args.pop("search"))
+            trace = labels.inspect_search(ctx, session, search)
         except (KeyError, ValueError, graph.Gap) as exc:
-            raise graph.Gap(contract.text("read_archive", "missing_search")) from exc
+            raise graph.Gap(contract.text("read_archive", "missing_search", search=search)) from exc
         if trace.get("collection") != "practices":
-            raise graph.Gap(contract.text("read_archive", "missing_search"))
+            raise graph.Gap(contract.text("read_archive", "missing_search", search=search))
         rows = trace.get("ranking", [])
         field = "rank"
     else:

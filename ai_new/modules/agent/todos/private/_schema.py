@@ -161,7 +161,7 @@ def _shape(prop):
     return kind
 
 
-def decision_forms(schema):
+def decision_forms(schema, help_fields):
     """Both providers read the same projected definitions regardless of grammar support."""
     lines = []
     for tool in schema["x-hive-tools"]:
@@ -172,6 +172,12 @@ def decision_forms(schema):
         typed = [key + ":" + _shape(prop) for key, prop in params["properties"].items()
                  if prop.get("type") != "string" and not prop.get("enum")]
         lines.append(" ".join(part for part in (signatures, ", ".join(typed), fn.get("description")) if part))
+        for path in help_fields.get(fn["name"], ()):
+            field = params
+            for key in path.split("."):
+                field = field.get("properties", {}).get(key, {})
+            if field.get("description"):
+                lines.append(f"  {path}: {field['description']}")
     return "\n".join(lines)
 
 
@@ -201,7 +207,11 @@ def _call_form(fn):
                    arguments=parameters)
 
 
-def correction(tools):
+def note_response_schema(indices):
+    return _record(**{str(index): dict(type="string", minLength=1) for index in indices})
+
+
+def correction(tools, note_indices=()):
     canonical = []
     choices = []
     for tool in tools:
@@ -211,7 +221,9 @@ def correction(tools):
         choices.append(_call_form(fn))
     calls = dict(type="array", minItems=1,
                  items=dict(anyOf=choices) if len(choices) > 1 else choices[0])
-    schema = dict(anyOf=[_record(calls=calls), _record(reply=dict(type="string", minLength=1))])
+    prefix = dict(note_responses=note_response_schema(note_indices)) if note_indices else {}
+    schema = dict(anyOf=[_record(**prefix, calls=calls),
+                         _record(**prefix, reply=dict(type="string", minLength=1))])
     schema["x-hive-tools"] = canonical
     return dict(type="json_schema", json_schema=dict(name="decision", strict=True, schema=schema))
 

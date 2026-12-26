@@ -54,6 +54,13 @@ what:
     Use disjoint closed objects with required fields for the two decisions. Grammar
     encoders need not enforce property counts. Read both this form and the prior
     property-count schema in recorded exchanges without changing the recorded request.
+    Only a private fork with note_responses enabled and visible indexed Notes
+    adds note_responses before calls or reply in both forms. Its keys are exactly
+    the visible indices as strings. Each value is nonblank public text. Reject the
+    entire submission on missing, extra or malformed responses, including plain
+    text and native calls that omit them. No repair fabricates a response. Keep
+    the original submission and record the validated map separately from the
+    reply or calls. No extra inference, private reasoning or content judgment is required.
     Local models receive the schema as an Ollama grammar without
     schema metadata; remote providers receive the same prompt contract without a grammar field.
     Generate visible signatures directly from the selected operation schemas for both
@@ -77,6 +84,9 @@ what:
     calls after a valid correction.
     A completed native batch can arrive instead of formatted text even with response_format set.
     Normalize the calls, then enforce the full correction schema locally for either channel.
+    Decoding an unchanged schema-compliant calls or reply object is ordinary parsing.
+    Record only actual structural repairs and channel fallbacks in repair diagnostics,
+    including in previews and checkpoint branches.
     Journal a native fallback. Reject concurrent nonblank content on that retry.
     A provider may also finish directly in the assistant text channel without activating
     a requested grammar. On a normal stop with no native calls, wrap unframed nonblank

@@ -28,11 +28,27 @@ what:
     Show measured model timing separately from transport time. Missing measurements stay unknown.
     In the round inspector, show the recorded model and the tool links of the Notes actually
     visible in that request. Distinguish offered tools from missing links and from execution.
+    Show the recorded source of a retained or corrected offer. Do not present a historical
+    match as if the same Note or search had been retrieved in this request.
     Start with the ordered model input, output and observed effects. Keep the reason each
     tool was offered in a collapsed disclosure. Identify the actual wire channel separately
     from local validation. Distinguish request-local Memory and Note indices from practice
     numbers. Keep internal fingerprints out of the navigation and cache counters. Keep
     the full request and response available as recorded, including malformed decisions.
+    Show the actual tool names, matching subset, optional Notes and source rounds for
+    visible Memory before unfolding technical details. Preserve message order. Show a
+    provider's separate system instructions before conversation blocks. Keep tool
+    results associated with the issuing call even in a user-role envelope. Read typed
+    response blocks and their streamed deltas in order. Show the observed effect and
+    next round before diagnostics. Keep a missing result distinct from a failed call.
+    Offer a Note response comparison only when rebuilding a checkpoint. Leave it
+    unchecked on entry. Compare the unedited control with one branch requiring
+    a public response to every visible Note in the same decision as calls or a
+    reply. Never add prompt or Note edits to this pair. On continuation preserve
+    the original branch mode. Show the requested response indices, the visible
+    Note at each index, the recorded response or its absence, the selected action
+    and the separate execution receipts. A response does not establish adoption
+    or execution. Preserve the original output when a decision is rejected.
     Never use another project's tool registry as evidence of availability here.
     For a reply with recorded tool calls, show the count of distinct Ticket Files published by its branch
     separately from reply text and from the current ticket inventory. Never derive publication from prose.

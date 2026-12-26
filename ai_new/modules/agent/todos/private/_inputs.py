@@ -126,6 +126,13 @@ def check_request(turn, messages, signatures, correction):
     enum = schema.get("properties", {}).get("index", {}).get("enum", [])
     if enum != indices or len(indices) != len(set(indices)):
         raise ValueError("Checklist choices differ from the request snapshot.")
+    if "note_response_indices" in turn:
+        variants = (correction or {}).get("json_schema", {}).get("schema", {}).get("anyOf", [])
+        expected = _schema.note_response_schema(indices) if indices else None
+        if (turn["note_response_indices"] != indices or (indices and not variants)
+                or any(form["properties"].get("note_responses") != expected
+                       or ("note_responses" in form["required"]) != bool(indices) for form in variants)):
+            raise ValueError("Note response contract differs from visible Checklist choices.")
     shown = turn.get("memory_lookup", {}).get("shown", [])
     if any("index" in hit for hit in shown):
         slots = [hit.get("index") for hit in shown]

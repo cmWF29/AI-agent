@@ -173,6 +173,28 @@ def digest_source(part):
     return dict(origin=kind or "input")
 
 
+def submitted_decisions(turn):
+    """Read accepted decisions without interpreting a native reply as a protocol object."""
+    structured = turn.get("decision_mode") == "json_schema"
+    if structured and turn.get("tool_calls"):
+        yield "", turn["tool_calls"]
+        return
+    for message in turn.get("messages") or ():
+        if message.get("role") != "assistant":
+            continue
+        text = message.get("content")
+        if structured and isinstance(text, str) and text.lstrip().startswith("{"):
+            try:
+                envelope = contract.codec().loads(text)
+            except (ValueError, RecursionError):
+                continue
+            fields = {"note_responses", "reply"} if turn.get("note_responses") else {"reply"}
+            if not isinstance(envelope, dict) or set(envelope) != fields:
+                continue
+            text = envelope["reply"]
+        yield text, message.get("tool_calls") or ()
+
+
 def digests(turn, parts, limit):
     """One compressed record per practice: authored input, model decision and receipt status."""
     result = dict(input="", output="", source={}, calls_only=False, summarized=False)
@@ -205,13 +227,11 @@ def digests(turn, parts, limit):
         result["source"] = source
     if turn.get("status") in ("done", "waiting"):
         pieces, helped = [], False
-        for message in turn.get("messages") or []:
-            if message.get("role") != "assistant":
-                continue
-            if isinstance(message.get("content"), str) and message["content"].strip():
-                pieces.append(compact(message["content"]))
+        for text, calls in submitted_decisions(turn):
+            if isinstance(text, str) and text.strip():
+                pieces.append(compact(text))
                 helped = True
-            pieces.extend(compact(call_text(item)) for item in message.get("tool_calls") or [])
+            pieces.extend(compact(call_text(item)) for item in calls)
         pieces = [piece for piece in pieces if piece]
         result["calls_only"] = bool(pieces) and not helped
         if pieces:

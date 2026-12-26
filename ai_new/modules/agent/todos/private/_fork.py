@@ -72,11 +72,32 @@ def last_search(rec):
                 if key.startswith("search/") and key[7:].isdigit()), default=0)
 
 
+def prior_native_contracts(rec, turn, contracts):
+    """Legacy frames also cached Note signatures before the decision was submitted."""
+    pending = set(contracts)
+    keep = {}
+    prior = {row["practice_id"]: row for row in rec["practices"]}
+    while pending:
+        previous = turn.get("previous_in_frame")
+        if previous not in prior or previous >= turn["practice_id"]:
+            break
+        turn = prior[previous]
+        if turn.get("decision_mode") == "json_schema":
+            continue
+        for name in pending.intersection(turn.get("offered", ())):
+            if name not in turn.get("deferred_actions", {}):
+                keep[name] = contracts[name]
+                pending.remove(name)
+    return keep
+
+
 def reset_preparation(rec, turn):
     """The saved waiting_model frame already contains this decision's automatic grants."""
     frame = rec["stack"][-1]
     number = turn["practice_id"]
     frame["available"] = {k: v for k, v in frame.get("available", {}).items() if v != number}
+    if frame.get("disclosed_contracts"):
+        frame["disclosed_contracts"] = prior_native_contracts(rec, turn, frame["disclosed_contracts"])
     previous = turn.get("previous_in_frame")
     if previous:
         frame["schema_order"] = _recall.decision_record(rec, previous).get("offered", [])
@@ -345,6 +366,9 @@ class Branch:
         self.model = self.request.get("replay_request", {}).get("model") or _context.model_config(ctx, self.request).get("model")
         self.layout = payload.get("layout") or ""
         self.rebuild = bool(payload.get("rebuild"))
+        self.note_responses = payload.get("note_responses")
+        if self.note_responses and not self.rebuild:
+            raise ValueError("Note responses require a checkpoint rebuild.")
         self.phase = "practice" if payload.get("learn") else None
         if self.phase and (not self.rebuild or self.layout or self.note or self.prompt):
             raise ValueError("Learning requires an unedited checkpoint rebuild.")
@@ -397,6 +421,10 @@ class Branch:
         rec = self.rec
         frame = rec["stack"][-1]
         inventory = None
+        if saved is not None and (self.note_responses or saved.get("note_responses_enabled")):
+            raise ValueError("A saved Checklist read cannot restore a Note response experiment.")
+        if saved is not None and saved.get("note_responses_enabled") is False:
+            self.note_responses = False
         if saved is not None and (not self.rebuild or self.prompt or self.note or self.layout or self.phase
                 or self.step or saved["step"] != 1 or saved["revision"] != self.revision
                 or saved["number"] != self.source[1] or saved["target_profile"] != self.profile
@@ -427,6 +455,7 @@ class Branch:
             if _context.model_config(ctx, session).get("model") != self.model:
                 raise ValueError("The selected model changed during this fork.")
             request = await _execute.prepare(ctx, rec, turn, frame, session, prompt=self.prompt,
+                                             note_responses=bool(self.note_responses),
                                              extra_note=self.note, recorded_inventory=inventory,
                                              replay_time=observation_time(rec, saved) if saved is not None else None)
             tools = request["tools"]
@@ -464,6 +493,10 @@ class Branch:
             row.update(request=saved["request"], restored=True)
         if inventory is not None:
             row["rebuilt"] = True
+        if self.note_responses is not None:
+            row["note_responses_enabled"] = self.note_responses
+        if self.note_responses:
+            row["note_response_indices"] = list(turn.get("note_response_indices", ()))
         if "memory_lookup" in turn:
             row["memory_lookup"] = turn["memory_lookup"]
         candidates = list(turn.get("note_matches", []))
@@ -473,16 +506,23 @@ class Branch:
             visible = _context.visible_notes(turn)
             row["notes"] = [dict(id=m["id"], revision=m["revision"], source=m["source"],
                                  **{k: m[k] for k in ("tools", "unavailable_tools", "via_tools") if k in m},
+                                 **(dict(index=m["index"], overview=_label_tree.situation(m["overview"]))
+                                    if self.note_responses is not None and m in visible else {}),
                                  shown=m in visible)
                             for m in candidates]
         if self.layout:
             row["layout"] = self.layout if applied else "unchanged"
             if reason:
                 row["layout_reason"] = reason
-        if self.note and not any(self.note in m["content"] for m in inputs["messages"] if m["role"] == "system"):
-            row["note_omitted"] = True
+        if self.note:
+            variant = _contract.text("recall", "note_variant", text=self.note)
+            systems = [inputs.get("system"), *(m.get("content") for m in inputs["messages"] if m["role"] == "system")]
+            if not any(isinstance(text, str) and variant in text for text in systems):
+                row["note_omitted"] = True
         try:
             _execute.interpret(ctx, rec, turn, {k: v for k, v in result.items() if k != "wire"}, tools, session)
+            if self.note_responses and "note_responses" in turn:
+                row["note_responses"] = deepcopy(turn["note_responses"])
             if turn.get("reused_contracts"):
                 row["reused_contracts"] = turn["reused_contracts"]
         except _graph.Gap as exc:
@@ -571,7 +611,7 @@ class Forks:
                             raise ValueError("Expired, mismatched or already used fork. Start at the checkpoint again.")
                         if payload.get("target_profile") and claimed[1].profile != payload["target_profile"]:
                             raise ValueError("A continuation must keep the starting model profile.")
-                        if any(payload.get(k) for k in ("prompt", "note", "layout", "rebuild", "learn")):
+                        if payload.get("note_responses") is not None or any(payload.get(k) for k in ("prompt", "note", "layout", "rebuild", "learn")):
                             raise ValueError("Edits belong to the starting checkpoint only.")
                         _, branch, timer = self.waiting.pop(cursor)
                         timer.cancel()
@@ -605,7 +645,7 @@ class Forks:
                         with previous.space.activate():
                             library = _label_tree.read(ctx, _label_tree.STORE)
                         branch = await self.new_branch(ctx, dict(payload, rebuild=True, target_profile=previous.profile, prompts=previous.prompts,
-                                                                  execution=previous.policy))
+                                                                  execution=previous.policy, note_responses=previous.note_responses))
                         await asyncio.to_thread(previous.space.close)
                         if branch.revision != previous.revision or branch.model != previous.model:
                             raise ValueError("The checkpoint or selected model changed during the experiment.")

@@ -52,6 +52,8 @@ model_input:
   system: [base, rules, tools, notes, scores, state, guidance]
   split_system_after: {}
   variable_schemas: [checklist, done, next_page, session_recall, archive]
+  signature_help:
+    todo: [input.constraints, receive]
   # Tool definitions and the JSON decision grammar are mutually exclusive on the
 # provider wire. A schema-first or corrected decision may replay paired calls and
 # receipts as messages; the schema grammar constrains the next decision.
