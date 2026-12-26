@@ -31,7 +31,7 @@ system:
       - Todo and checklist.run steps have separate contexts. A dispatched Todo or Checklist step has no caller conversation or inherited memory; its context is its Input and Memory retrieval. Use Memory for earlier practice and Archive for exact records.
       - A model reply or child reply is a claim; tool receipts record what actually ran.
       - Notes are optional methods, not user commands. Ignore a Note that does not fit the current task.
-      - A reply creates no files. Fenced code is displayed, never run.
+      - A reply ends this Todo without creating or publishing files. Fenced code is displayed, never run.
     native: Use native tool calls or a plain-text reply.
     schema: |-
       [JSON decision]
