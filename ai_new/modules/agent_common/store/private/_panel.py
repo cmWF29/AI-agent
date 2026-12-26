@@ -586,6 +586,17 @@ def _write_indexed(ctx, payload, index, encoded):
 
 
 def _route_update(ctx, payload):
+    """Acquire any short ownership claim at the writer before the document lock."""
+    if payload.get("claim"):
+        with ctx.storage.claim(payload["module"], payload["claim"], inspecting=True) as available:
+            if not available:
+                return dict(ok=False, code="scope_busy", status=409,
+                            error=module_text("agent_common/store", "claim_busy"))
+            return _update_document(ctx, payload)
+    return _update_document(ctx, payload)
+
+
+def _update_document(ctx, payload):
     """锁内读改写的原子提交：按当前盘上记录调纯函数，算完立即落盘。
 
     读与写在同一个锁里，中间不会插进别人的整档覆盖；调用方给的是变更意图，

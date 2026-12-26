@@ -3,7 +3,6 @@
 from hive_policy import policy
 import re
 from . import _contract as contract
-from ._pure import check_library_text
 
 MODULE = "agent/todos"
 STORE = "label-tree.yaml"
@@ -45,7 +44,6 @@ def ordered_tree(items):
             raise ValueError(contract.text("library", "duplicate_id", index=index))
         if not isinstance(parent, str):
             raise ValueError(contract.text("library", "node_parent", index=index))
-        check_library_text(f"tree[{index}].step", step)
         keys.add(key)
         node = dict(id=key, parent=parent, step=step)
         refs = item.get("receive", [])
@@ -155,10 +153,7 @@ def save(ctx, rows, item, ticket):
         links.extend(tool_names(rows[source].get("tools", [])))
     links = list(dict.fromkeys(links))
     step = step.strip()
-    check_library_text("path", path)
-    check_library_text("step", step)
     overview = overview.strip()
-    check_library_text("overview", overview)
     if key is not None:
         existing = rows[key]
         if (existing["path"] == path and existing["step"] == step
@@ -344,7 +339,6 @@ def operate(ctx, args, session=None):
             keys = [save(ctx, rows, args, (session or {}).get("ticket"))]
         elif action == "move":
             dest = prefix(args.get("destination"), "destination")
-            check_library_text("destination", dest)
             keys = [k for k, v in rows.items() if v["path"][:len(path)] == path]
             if not keys or not path or not dest:
                 raise ValueError(contract.text("library", "move_path"))

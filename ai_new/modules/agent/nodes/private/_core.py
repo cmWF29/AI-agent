@@ -106,7 +106,7 @@ class Cluster:
     # ---- local admission -------------------------------------------------
     def admit(self):
         with self._lock:
-            return bool(self._admit)
+            return bool(self._admit) and not self._stopping.is_set()
 
     def _sync_doc(self, doc):
         desired = doc.get("desired_state") if doc.get("desired_state") in DESIRED_STATES else "online"
@@ -546,6 +546,13 @@ def _scheduler_loop(cluster):
                 cluster.ctx.demand_engine.run_callable("ticket-recover", {})
         except Exception:  # noqa: BLE001
             _LOG.exception("Cluster recovery poll failed. The next poll remains scheduled.")
+        try:
+            if cluster.admit():
+                reply = cluster.ctx.demand_engine.run_callable("ticket-due", {})
+                if not reply.get("ok"):
+                    _LOG.warning("Scheduled messages could not be checked.")
+        except Exception:
+            _LOG.warning("Scheduled messages could not be checked. The next poll remains scheduled.")
         cluster._stopping.wait(policy.nodes.poll_seconds)
 
 

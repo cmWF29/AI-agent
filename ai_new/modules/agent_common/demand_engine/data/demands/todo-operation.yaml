@@ -24,7 +24,10 @@ what:
     Run the selected tool once. Only a registered demand binding can request deferred execution.
     A Checklist Note offers a method. Open and read inspect it. Explicit checklist adapt
     uses the local model to propose a method from supplied Markdown and the eligible
-    tool catalog. Reject incomplete responses, invalid links and malformed steps.
+    tool catalog. Both the shipped Skill onboarding method and the preview
+    accept Checklist text in any language without requiring translation.
+    Preserve the selected wording through proposal, review and save.
+    Reject incomplete responses, invalid links and malformed steps.
     Return an editable save proposal and prerequisites without performing either.
     A successful preview offers the save form beside that receipt. Offer it
     only for eligible tools. Disclosing a form never schedules an operation.

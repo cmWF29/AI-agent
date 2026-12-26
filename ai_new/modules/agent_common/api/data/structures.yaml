@@ -202,6 +202,7 @@ structures:
     action: str
   Frame:
     action_requests: ToolAction[]?
+    lookup_actions: ToolAction[]?
     schema_order: str[]?
     disclosed_contracts: map?
     registrations: CommandGrant[]?
@@ -263,6 +264,7 @@ structures:
     memory_reference: MemoryReference?
   Effect:
     kind: str
+    claim: str?
     module: str?
     path: str?
     value: value?
@@ -521,7 +523,8 @@ structures:
     invocation_id: str?
     search_id: int?
     offered: str[]?
-    offered_by_lookup: value?
+    offered_by_lookup: str[]?
+    disclosed_actions: ToolAction[]?
     search_source: value?
     capacity_tokens: int?
   Tool:

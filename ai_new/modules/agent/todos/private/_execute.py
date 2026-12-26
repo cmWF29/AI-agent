@@ -243,7 +243,24 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
     controls, catalog = dict(session["controls"]), session["catalog"]
     receipts = frames.evidence(current)
     bind_readers(current, receipts, catalog, detached=detached)
+    if "diagnostic" not in frame:
+        previous_lookups = frame.pop("lookup_actions", ())
+        batch = current["results"]
+        if batch and not current["history"] and all(r.get("disclosed_actions") and r["name"] == "means" for r in batch):
+            selected = {(c["name"], c["action"]) for r in batch for c in r["disclosed_actions"]}
+            names = {name for name, _ in selected}
+            selected.update((c["name"], c["action"]) for c in previous_lookups if c["name"] in names)
+            frame["lookup_actions"] = [dict(name=name, action=action) for name, action in sorted(selected)
+                                       if action in _schema.actions(catalog.get(name, {}))]
+            for choice in frame["lookup_actions"]:
+                request_action(frame, **choice)
     for receipt in receipts:
+        name = receipt["name"]
+        if not receipt["ok"] and (spec := controls.get(name) or catalog.get(name)):
+            frame["available"].setdefault(name, receipt["number"])
+            operation = receipt.get("operation")
+            if operation in frames.qualified_actions(spec):
+                request_action(frame, name, operation[len(name) + 1:])
         if receipt.get("disclosed_action"):
             request_action(frame, **receipt["disclosed_action"])
         for choice in receipt.get("disclosed_actions", ()):
@@ -302,9 +319,10 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
     deferred = {name: spec for name, spec in eligible.items() if name not in direct and name not in excluded}
     with recall.query_batch(query, task):
         matches, (suggestions, trace), (history, memories) = await asyncio.gather(
-            initial_notes(ctx, rec, turn, frame, catalog, query, failed_tools, repeated_tools, tuple(returned)),
+            initial_notes(ctx, rec, turn, current, catalog, query, failed_tools, repeated_tools, tuple(returned)),
             recall.suggest_tools(ctx, deferred, query, turn),
-            recall.prior_context(ctx, rec, turn, task, query))
+            recall.prior_context(ctx, rec, turn, task, query, parts=parts,
+                                 retained=frame.get("conversation_index")))
     focus["memories"] = list(memories)
     turn.setdefault("timings_ms", {})["recall"] = round(1000 * (contract.now() - begin))
     turn["retrieval_ms"] = {
@@ -393,7 +411,9 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
             words = " ".join(str(row.get("text", "")).split())
             if len(words) > policy.recall.inline_chars:
                 words = words[:policy.recall.inline_chars - 1] + "…"
-            briefs.append(contract.text("decision_text", "turn", number=row["turn"], text=words))
+            briefs.append(contract.text("decision_text", "turn", number=row["turn"], text=words,
+                                        practice=row.get("practice") or contract.text("memory_labels", "unknown"),
+                                        time=row.get("observed_at") or contract.text("recall", "memory_time_unknown")))
         facts.update(indexed_history=bool(scores) and not compact_index, retained_history=compact_index,
                      unranked_history=not scores)
         values.update(prior_turns=history["count"], turn_ids=str(list(scores)),
@@ -599,6 +619,10 @@ async def search(ctx, frame, session, args, invocation):
             return "\n".join(contract.text("disclosure", "selected", **row) for row in selected)
     if collection == "manual":
         parts = target.split(maxsplit=1)
+        if len(parts) == 1 and target not in lookup:
+            name, dot, action = target.rpartition(".")
+            if dot and name in lookup and _schema.actions(lookup[name]):
+                parts = [name, action]
         spec = lookup.get(parts[0])
         if not spec:
             active = labels.active(ctx, lookup.values(), labels.read(ctx))
@@ -607,7 +631,13 @@ async def search(ctx, frame, session, args, invocation):
                 names = ", ".join(hit["id"] for hit in hits)
                 raise graph.Gap(contract.text("search", "label", names=names))
             raise graph.Gap(contract.text("search", "unknown", target=target))
-        return recall.manual(spec, parts[1] if len(parts) == 2 else None)
+        action = parts[1] if len(parts) == 2 else None
+        text = recall.manual(spec, action)
+        if action in _schema.actions(spec):
+            session["disclosed_actions"] = [dict(name=parts[0], action=action)]
+            session["offered_by_lookup"] = [parts[0]]
+            text += "\n" + contract.text("disclosure", "selected", name=parts[0], action=action)
+        return text
     if collection == "tools" and target == "*":
         return recall.catalog_summary(ctx, session)
     trace = {}
@@ -836,8 +866,9 @@ def interpret(ctx, rec, turn, result, tools, session=None):
         if done and len(rec["stack"]) == 1:
             frames.check_completion(remaining(rec))
     except graph.Gap as exc:
-        if turn.get("requested_action"):
-            request_action(frame, **turn["requested_action"])
+        for choice in turn.get("requested_actions", ()):
+            if not session or choice["action"] in _schema.actions(session["catalog"].get(choice["name"], {})):
+                request_action(frame, **choice)
         previous = frame.get("diagnostic", {}).get("number")
         if previous and rec.get("practices"):
             prior = practice_by_id(rec, previous)

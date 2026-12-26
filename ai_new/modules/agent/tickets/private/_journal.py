@@ -69,6 +69,18 @@ def reusable(ctx, rec):
                         ticket=rec["ticket"], project=rec["project"], delivery=delivery), caller=None)["available"]
 
 
+def idle(rec, project):
+    """Match the completed owner and the inbound cursor at the point of append."""
+    meta = rec.get("meta") or {}
+    return (rec.get("project") == project and rec.get("kind") == "ticket" and rec.get("status") == "idle"
+            and meta.get("todo_owner") is True and meta.get("role_state") == "completed"
+            and not any(rec.get(key) for key in ("stack", "in_flight", "pending_tool", "next_input"))
+            and not any(meta.get(key) for key in ("blocked", "recovery", "ticket_closed", "interrupting", "exceeded"))
+            and meta.get("human_count", 0) == sum(1 for message in rec["messages"]
+                                                  if message.get("kind") in ("human", "assignment")
+                                                  and message.get("content")))
+
+
 def append(ctx, payload):
     rec = payload.get("rec")
     if not rec or rec.get("id") != payload["owner"] or rec.get("ticket") != payload["ticket"]:
@@ -95,6 +107,9 @@ def append(ctx, payload):
         msg["request_id"] = key
         if ack is not None:
             msg["requested_ack"] = ack
+    if payload.get("idle_project") is not None and not idle(rec, payload["idle_project"]):
+        return dict(ok=False, code="schedule_busy", status=409,
+                    error=module_text("agent/tickets", "schedule_busy"))
     profile = msg.get("llm_profile", rec["meta"].get("llm_profile", "default"))
     if profile not in payload["available_profiles"]:
         return dict(ok=False, code="invalid_llm_profile", status=400,

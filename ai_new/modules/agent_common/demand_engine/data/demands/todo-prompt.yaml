@@ -63,6 +63,10 @@ what:
     it. The model chooses whether a Note applies and whether to delegate. Keep both
     direct execution and delegation available regardless of task size. A tool definition
     grants no additional user authorization. Do not assume the workspace is empty.
+    Present the ranked matches as an optional subset. An offered operation needs
+    no lookup. Describe program execution only when the program runner is offered.
+    In JSON mode and correction include the selected field descriptions from
+    execution.yaml once, only for fields present in the current forms.
     Apply the same boundary on entry, return, rejection, interruption, recall and replay.
     The system describes state, provenance and the decision protocol. Tool contracts own
     argument meanings, effects and availability. A diagnostic identifies the failing
@@ -166,8 +170,9 @@ what:
     For new failed receipts, also search Checklist overviews by the failure event and distinct
     tool names. For a newly observed duplicate receipt search by the repeat event and tool names.
     Identical content alone does not imply failure or forbid a retry. Exclude receipt text, errors,
-    arguments and digests from event queries. Keep each query's leading match. Fill up to three
-    distinct methods by best similarity per method.
+    arguments and digests from event queries. Include each query's leading match and
+    the strongest reverse link in the selection pool within capacity. Bound the
+    ranked Notes by recall.checklists. Use the current batch even for label fallback.
     Show the winning source. Run the searches together, sharing cold index work. A secondary
     search failure must not discard primary matches. Do not pin a method or schedule a retry.
     Keep revisions and full label paths in replay. Pair each visible situation with its
@@ -273,14 +278,28 @@ what:
     Scope summary reuse to the ticket journal, source material, model profile and configuration,
     including the independent PC summary thinking flag. Project the same task and received
     evidence into summary material for detached receipts and separate tool messages.
+    Give the summarizer separate, attributed sections for the results of this practice's
+    own calls and the earlier receipts it received. Resolve its own results by recorded
+    invocation and Archive reference. Preserve status, apply the configured per-receipt
+    excerpt limit and prioritize these results over incoming context. Never feed successful
+    history reads back as fresh outcomes. An absent receipt body cannot be supplied by a claim.
     Use the first user message's fallback spans when no role map exists. Exclude recalled
     quotations and keep received evidence out of the authored input digest. Scope reuse to the
     templates, schema and configured lengths. A managed PC and its relay share a summary
     and ticket vector identity across transport addresses and timeouts. Keep the thinking
     setting, model, embedding digest and journal in their respective cache keys.
-    Change the vector index identity when the
-    summary contract changes. Retry unavailable or malformed replies on the next lookup
-    even with no journal change. A recovered summary must replace its fallback in retrieval.
+    Change the vector index identity when the summary contract changes. One shared
+    summary lookup can interpret one practice. Prefer the newest changed completion.
+    Keep other unprocessed practices in ticket order from newest to oldest. Without
+    a new completion, take the next pending practice. Put an unavailable or malformed
+    response at the back of the queue. Never retry across the backlog in this lookup.
+    New completions can delay older work. Keep every pending record searchable by
+    its deterministic digest. Never reuse an obsolete interpretation. Record the
+    requested practice and remaining queue size separately from failures and reuse.
+    A recovery or explicit omission updates the affected practice in the same vector
+    index even without a journal change. Reuse the winning cache snapshot when
+    concurrent lookups publish the same revision. Retain concurrent completions
+    from older revisions only for unchanged sources. Never overwrite a newer snapshot.
     Branches generate their own summaries and never write to the live summary cache.
     Record summary cache reuse, generated rows, failures, elapsed time and reported token
     counts separately from embedding reuse. Absent provider cache counts remain unknown.
@@ -313,12 +332,22 @@ what:
     Preserve timestamps on replay and keep them outside embedding text. Keep the
     ranking for window eviction. The conversation index does not establish which excerpts
     have been seen. Identify the current assignment separately from historical requests.
-    On a new follow-up show the count and up to three similar prior turn IDs. A dispatched Todo
+    On a new follow-up show the count and up to three similar prior turn IDs. Each
+    indexed input keeps the source practice and its preparation time, including
+    on checkpoint rebuild. A separately recalled reply keeps its own response
+    time even when its text matches the indexed input. A dispatched Todo
     or Checklist step has no conversation index, session_recall or inherited memory; it starts
     from its Input and retrieves earlier ticket practices only through Memory. Keep the prior
     conversation index independent of automatic practice Memory. On every decision, including
     retries, nested Todos and returns, search earlier ticket practices from the current
     assignment and authored actions. Never use receipt bodies as queries.
+    Before spending a Memory slot, exclude an indexed user input by practice and
+    source, including retained indices. Exclude the decisions and receipts already
+    returning in this batch by practice and invocation. Fill from the next ranked
+    records and retain their original ranks. Do not collapse equal text from
+    different practices. A deterministic call-only record needs an actual recorded
+    observation to qualify for automatic display. Keep bare submissions available
+    for explicit reads. A historical reply cannot establish present capabilities.
     For automatic Tools, Notes and Memory, give the original assignment and the complete
     evolving query one unit vector each when distinct. Use the normalized sum and record
     the length of the assignment prefix. Use the complete query alone for an absent or
@@ -329,7 +358,7 @@ what:
     statuses. After ranking, a hit on either side of a practice carries that
     practice's complete small tool observations once, on the highest ranked
     retained side. Label observations separately from the speaker and bind them
-    by invocation. Use up to recall.summary_receipt_chars per receipt. Resolve
+    by invocation, operation and recorded status. Use up to recall.summary_receipt_chars per receipt. Resolve
     only the recorded reference from this ticket. Skip a receipt already present
     in the current batch, recalled history and unavailable or oversized bodies.
     Keep these quotations outside the ranking, summary and status ledger. Drop
@@ -340,6 +369,15 @@ what:
     Display up to recall.memory distinct records. When the window is full, shorten
     expanded quotes to marked excerpts with Archive indices before dropping records
     from the bottom of the ranking. Do not change stored digests or rankings.
+    If a return, assignment or optional guidance also needs shortening, first fit
+    the current task and batch without Memory. Refill the resulting space from the
+    same ranking. Measure the bound Archive forms and quotes together. Keep the
+    highest ranked compact prefix. Compare the rendered excerpt, including its
+    Archive notice, with the full quote using local input sizing. Keep the original
+    if shortening saves no space. Even when only part of the ranking fits, expand
+    that prefix in rank order, restoring each full quote before its observations.
+    Rebind the displayed indices and sources after the last measurement. Never
+    rerun retrieval or request a model decision for fitting.
     Skip exact matches to complete visible sections. A substring of a different value
     is not a duplicate.
     Number visible automatic Memory quotes from one in presentation order after window fitting.
@@ -375,6 +413,12 @@ what:
     description of the capability sought, and selected, an empty list or an ordered list of
     available candidate numbers within this request's slots. The short description
     is diagnostic only. Never reuse it as a query, Todo input or routing rule.
+    When authored actions follow the assignment, mark the assignment boundary
+    without changing the original query. The selector judges whether a method
+    fits the work. Topic or tool overlap alone does not establish applicability.
+    Honor its order or empty choice even after a failure or a repeated receipt.
+    A fresh tool link gives the method a place among candidates, never a mandatory
+    place in the final Notes. Preserve the ranked fallback on selector failure.
     The local thinking switch applies to that request only. Preserve the query and
     remove whole tail candidates if needed to fit the measured window.
     Keep this private selection outside the Todo dialogue. Selected

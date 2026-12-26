@@ -15,8 +15,11 @@ async function api(id,input={}){
     if(response.status===401 && !$("login")) location.replace("/login.html"+location.hash);
     const body=jsyaml.load(await response.text(),{schema:jsyaml.JSON_SCHEMA});
     const result=body?.result?.result ?? body?.result ?? body;
-    if(!response.ok || body?.ok===false || result?.ok===false)
-        throw Error(body?.error?.message || body?.error || result?.error || body?.code || response.statusText);
+    if(!response.ok || body?.ok===false || result?.ok===false){
+        const error=Error(body?.error?.message || body?.error || result?.error || body?.code || response.statusText);
+        error.code=body?.code||result?.code;
+        throw error;
+    }
     return result;
 }
 function handle(fn){
@@ -320,6 +323,10 @@ function outputView(d,wire){
 }
 
 const paths={
+ clock:"M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM12 7v5l3 2",
+ chat:"M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-5 3v-3a2 2 0 0 1-1-2V6a2 2 0 0 1 2-2z",
+ pulse:"M2 12h5l3-8 4 16 3-8h5",chevron:"m6 9 6 6 6-6",
+ account:"M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0ZM6 18a7 7 0 0 1 12 0",
  books:"M3 4h4v16H3zM10 4h3v16h-3zM15 5l3-1 4 15-3 1z",
  copy:"M9 9h11v12H9a2 2 0 0 1-2-2V11a2 2 0 0 1 2-2ZM4 15V5a2 2 0 0 1 2-2h10v3",
  download:"M12 3v11m-4-4 4 4 4-4M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3",
@@ -361,8 +368,11 @@ function sidebar(open){
     $("veil").hidden=!open||!mobile.matches;
     $("open").setAttribute("aria-expanded",String(open));
     syncLayers();
+    if(open)$("tickets").querySelector(".ticket.on")?.scrollIntoView({block:"nearest"});
 }
 function paintTickets(){
+    const selected=$("tickets").querySelector(".ticket.on")?.dataset.id;
+    const expanded=new Set([...$("tickets").querySelectorAll('.revealTitle[aria-expanded="true"]')].map(el=>el.previousElementSibling.dataset.id));
     const q=$("filter").value.trim().toLowerCase();
     const matched=state.tickets.filter(t=>[t.title,t.id,t.goal,t.summary].join(" ").toLowerCase().includes(q));
     $("count").textContent=q?matched.length+" of "+state.tickets.length+" tickets":
@@ -371,12 +381,19 @@ function paintTickets(){
     const html=matched.map(t=>{
         const active=t.id===state.id;
         const status=active&&state.timeline?phase(state.timeline):ticketStatus(t);
-        const number="#"+esc(t.id.replace(/^T-/,""));
+        const number="#"+esc(t.id.replace(/^T-/,"")),open=expanded.has(t.id);
         return '<div class="ticketRow"><button class="ticket '+(active?"on":"")+'" data-id="'+esc(t.id)+'" aria-current="'+(active?"page":"false")+'" title="'+esc(t.id+" · "+status+" · "+t.title)+'">'+
            '<span>'+esc(t.title||t.id)+'</span><small data-phase="'+esc(status)+'">'+esc(status)+'</small><small class="short">'+number+'</small></button>'+
-           '<button class="revealTitle" aria-label="Show full title of '+number+'" aria-expanded="false">'+icon("down")+'</button></div>';
+           '<button class="revealTitle" aria-label="'+(open?"Collapse":"Show full title of")+' '+number+'" aria-expanded="'+open+'">'+icon("chevron")+'</button></div>';
     }).join("")||"<p>"+(q?"No matching tickets":"No tickets yet")+"</p>";
-    if(state.sidebarHTML!==html)$("tickets").innerHTML=state.sidebarHTML=html;
+    if(state.sidebarHTML!==html){
+        const focus=document.activeElement,row=focus.closest(".ticketRow");
+        const id=row?.querySelector(".ticket").dataset.id;
+        $("tickets").innerHTML=state.sidebarHTML=html;
+        const target=id&&$("tickets").querySelector('[data-id="'+CSS.escape(id)+'"]');
+        if(target)(focus===row.firstElementChild?target:target.nextElementSibling).focus({preventScroll:true});
+        else if(state.id&&selected!==state.id)$("tickets").querySelector(".ticket.on")?.scrollIntoView({block:"nearest"});
+    }
     if(!state.id&&!state.page)recentTicket();
 }
 async function tickets(){
@@ -463,6 +480,14 @@ if(markdown){
         tokens[i].attrSet("target","_blank");
         return self.renderToken(tokens,i,options);
     };
+    for(const type of ["fence","code_block"]){
+        const render=markdown.renderer.rules[type];
+        markdown.renderer.rules[type]=(tokens,index,...args)=>{
+            const language=tokens[index].info.trim().split(/\s+/)[0]||"Code";
+            return '<div class="codeBlock"><div><span>'+esc(language)+'</span><button type="button" data-code>'+
+                icon("copy")+'Copy code</button></div>'+render(tokens,index,...args)+'</div>';
+        };
+    }
 }
 function renderText(text){
     try{if(markdown)return markdown.render(String(text??""));}
@@ -478,8 +503,8 @@ function fileActions({path,revision,size},reply){
     const name=esc(path);
     const attrs=' data-path="'+name+'"'+(reply!=null?' data-file-reply="'+reply+'"':"");
     const meta=[Number.isFinite(size)?byteSize.format(size):"",reply!=null&&!revision?"Current version":""].filter(Boolean);
-    return '<div class="fileActions"><button class="file"'+attrs+' aria-label="Preview '+name+'">'+icon("file")+'<span>'+name+
-        (meta.length?'<small>'+esc(meta.join(" · "))+'</small>':"")+'</span><span class="previewLabel">Preview</span></button>'+
+    return '<div class="fileActions"><button class="file"'+attrs+' aria-label="Preview '+name+'"><i>'+icon("file")+'</i><span class="fileName">'+name+
+        '<small>'+esc([...meta,"Preview"].join(" · "))+'</small></span></button>'+
         '<button class="saveFile"'+attrs+' data-download title="Download '+name+'" aria-label="Download '+name+'">'+icon("download")+'Download</button></div>';
 }
 async function originalBytes(id,path,revision){
@@ -500,6 +525,21 @@ function saveBytes(name,bytes){
     link.remove();
     setTimeout(()=>URL.revokeObjectURL(link.href),hiveSettings.download_release_ms);
 }
+function replyActions(message,rootRound,partial){
+    const log=message.actions;
+    if(!Array.isArray(log))return "<small>Tool history unavailable for this reply.</small>";
+    if(!log.length)return "<small>No tool calls recorded for this reply.</small>";
+    const failed=log.filter(action=>!action.ok).length;
+    const scope=partial?"Subtask reply at round #"+message.practice:
+        (rootRound===message.practice?"Round #"+rootRound:"Rounds #"+rootRound+"–"+message.practice)+" for this request";
+    const summary=plural(log.length,"tool call")+(failed?" · "+plural(failed,"tool error"):"");
+    const filter=failed?'<label><input type="checkbox"> Show errors only</label>':"";
+    return '<section class="receiptList"><strong>'+summary+'</strong><p>'+esc(scope)+
+        '. Includes calls from completed subtasks.'+(partial?' The parent can report these calls again.':'')+'</p>'+
+        filter+'<ol aria-label="Recorded tool calls" tabindex="0">'+log.map((action,index)=>
+            '<li value="'+(index+1)+'" data-ok="'+!!action.ok+'"><div><span>'+esc(action.name)+'</span><span>'+
+            (action.ok?'Returned':'Error')+'</span></div></li>').join("")+'</ol></section>';
+}
 function thread(tr){
     const inbound=[{content:tr.input||tr.goal},...tr.messages.filter(m=>m.kind!=="delivery")];
     const delivery=tr.messages.filter(m=>m.kind==="delivery");
@@ -508,7 +548,7 @@ function thread(tr){
         if(!entries.has(m.practice))entries.set(m.practice,[]);
         entries.get(m.practice).push({...m,index});
     }
-    let sequence=0,html="",batch=[];
+    let sequence=0,html="",batch=[],rootRound;
     const bubble=text=>'<div class="bubble" dir="auto">'+esc(text)+'</div>';
     const add=()=>{
         const msg=inbound[sequence++];
@@ -529,17 +569,16 @@ function thread(tr){
         const running=live&&runningTool(tr);
         const status=running?(tools.length?actions+" recorded · ":"")+"Running "+esc(running):actions;
         const note=(stops?" · "+stops+" interrupted":"")+" · "+status+(errors?' · <span class="issueCount">'+plural(errors,"round")+' with errors</span>':"");
-        const log=message?.actions,failed=log?.filter(a=>!a.ok).length;
-        const title=log?.length?plural(log.length,"action")+(failed?" · "+failed+" failed":""):
-            live?'<span class="dot"></span>Working':"Activity";
-        const receipts=!Array.isArray(log)?"":!log.length?'<small>No tool calls recorded for this reply</small>':
-            '<ol>'+log.map(a=>'<li>'+esc(a.name)+' · '+(a.ok?'Returned':'Failed')+'</li>').join("")+'</ol>';
-        const details=batch.length?'<small>'+label+note+'</small>'+batch.map(step).join(""):"";
+        const title=message?'<span><span class="viewVerb">View </span>activity</span>':live?'<span class="dot"></span>Working':"Activity";
+        const receipts=message?replyActions(message,rootRound,last?.caller):"";
+        const heading=message?"Round history · "+label:label+note;
+        const details=batch.length?'<small>'+heading+'</small><div class="replyRounds">'+batch.map(step).join("")+'</div>':"";
         html+='<details class="activity'+(message?' actionLog':'')+'" data-first="'+(message?'reply-'+message.index:batch[0].number)+'"><summary>'+
             title+'</summary>'+receipts+details+'</details>';
         batch=[];
     };
     for(const t of tr.turns){
+        if(t.kind==="user"||!rootRound)rootRound=t.number;
         if(!sequence)add();
         if(t.kind==="user"&&t.number>1){
             flush();
@@ -556,10 +595,11 @@ function thread(tr){
             const files=attachments.length?'<div class="attachments">'+count+attachments.map(f=>fileActions(f,m.index)).join("")+'</div>':"";
             html+='<article class="reply" aria-label="Hive reply">'+(t.caller?'<small>Partial reply</small>':"")+
                 (t.caller&&(text.length>hiveSettings.reply_fold_chars||text.split("\n").length>hiveSettings.value_fold_lines)?fold("View full reply",text.length.toLocaleString()+" characters",content,"long"):content)+
-                files+'<div class="replyTools">'+(files?"":count);
+                files+'<div class="replyTools"><div class="replyExports"><button data-copy="'+m.index+'" aria-label="Copy reply from round '+t.number+'" title="Copy reply">'+icon("copy")+'</button>'+
+                '<button class="saveReply" data-reply="'+m.index+'" aria-label="Download reply .md from round '+t.number+'" title="Download reply as Markdown">'+icon("download")+
+                '<span><span class="downloadVerb">Download </span>reply .md</span></button></div>'+(files?"":count);
             flush(m);
-            html+='<div class="replyExports"><button data-copy="'+m.index+'" aria-label="Copy reply from round '+t.number+'" title="Copy reply">'+icon("copy")+'</button>'+
-                '<button class="saveReply" data-reply="'+m.index+'" aria-label="Download reply .md from round '+t.number+'">Download reply .md</button></div></div></article>';
+            html+='</div></article>';
         }
     }
     flush();
@@ -646,6 +686,12 @@ function composer(){
     $("hint").textContent=[hint,change].filter(Boolean).join(" ")||(state.id&&locked&&tr?.status!=="frozen"?(tr?"Read only":"Loading…"):"");
 }
 let modelRequest=0;
+function modelOption(m){
+    const option=new Option(m.model+" · "+(m.profile==="pc"?"PC":m.profile)+(m.reasoning?" · think "+m.reasoning:""),m.profile);
+    option.dataset.model=m.model;
+    option.dataset.capacity=m.capacity??"";
+    return option;
+}
 async function refreshModels(){
     const serial=++modelRequest;
     const {items}=await api("ticket-models");
@@ -657,12 +703,7 @@ async function refreshModels(){
     state.modelItems=items;
     state.modelList=signature;
     const keep=items.find(m=>m.profile===active?.value&&m.model===active.dataset.model);
-    picker.replaceChildren(...items.map(m=>{
-        const option=new Option(m.model+" · "+(m.profile==="pc"?"PC":m.profile)+(m.reasoning?" · think "+m.reasoning:""),m.profile);
-        option.dataset.model=m.model;
-        option.dataset.capacity=m.capacity??"";
-        return option;
-    }));
+    picker.replaceChildren(...items.map(modelOption));
     const fallback=modelChoice(null);
     state.defaultProfile=fallback;
     picker.value=initial?fallback:keep?.profile||"";
@@ -682,6 +723,7 @@ function modelChoice(tr){
         (profile==="default"&&options.some(o=>o.value==="pc"&&o.dataset.model===tr.model)?"pc":"");
 }
 function paint(tr){
+    followUp.ticket(tr);
     if(tr&&!state.timeline)$("model").value=draftModel(tr);
     state.timeline=tr;
     document.body.classList.toggle("empty",!state.id&&!state.page);
@@ -689,7 +731,7 @@ function paint(tr){
     $("title").textContent=tr?.title||(state.id?"Loading…":"New ticket");
     $("title").title=tr?.title||"";
     document.title=$("title").textContent+" · Hive";
-    $("status").textContent=tr?(phase(tr)==="Ready"?"Ready to chat":phase(tr)):(state.id?"Loading…":"");
+    $("status").textContent=tr?phase(tr):(state.id?"Loading…":"");
     $("pause").hidden=!tr||currentProject()?.archived||!["running","open","frozen"].includes(tr.status)||phase(tr)==="Ready";
     $("pause").textContent=state.pausingAction==="resume"?"Resuming…":(tr?.pausing||state.pausingAction==="pause")?"Pausing…":tr?.status==="frozen"?"Resume":"Pause";
     $("pause").disabled=!!tr?.pausing||!!state.pausing;
@@ -704,9 +746,11 @@ function paint(tr){
     state.threadStamp=stamp;
     if(html!==drawn){
         const open=new Set([...$("messages").querySelectorAll("details[open]")].map(el=>el.dataset.first||el.closest(".reply")?.querySelector("button")?.dataset.round+"-reply"));
+        const errorsOnly=new Set([...$("messages").querySelectorAll(".receiptList input:checked")].map(el=>el.closest("details").dataset.first));
         const follow=($("latest").hidden||!drawn)&&!open.size;
         const scroll=$("scroll").scrollTop;
         $("messages").innerHTML=drawn=html;
+        for(const el of $("messages").querySelectorAll(".receiptList input"))el.checked=errorsOnly.has(el.closest("details").dataset.first);
         for(const el of $("messages").querySelectorAll("details"))el.open=open.has(el.dataset.first||el.closest(".reply")?.querySelector("button")?.dataset.round+"-reply");
         $("scroll").scrollTop=follow?$("scroll").scrollHeight:scroll;
         position();
@@ -1134,6 +1178,7 @@ async function erase(){
 const nodeLabels={online:"Online",draining:"Draining",offline:"Offline"};
 function showAccount(auth){
     $("logout").hidden=!auth.enabled;
+    $("identity").textContent=auth.username||(auth.enabled?"Signed in":"Login disabled");
     $("account").textContent=[auth.enabled?"Login enabled":"Login disabled",auth.username&&"Account "+auth.username,
         auth.legacy?"Legacy token enabled":"Legacy token off"].filter(Boolean).join(" · ");
     const warning=auth.default_password?"Default or empty password. Change the password before exposing this console to others.":auth.warning;
@@ -1199,6 +1244,7 @@ async function clusterAction(button){
 }
 let previewFile;
 async function start(){
+    if(/Mac|iPhone|iPad/.test(navigator.platform))$("searchKey").textContent="⌘ K";
     for(const el of document.querySelectorAll("[data-icon]"))el.innerHTML=icon(el.dataset.icon);
     for(const el of document.querySelectorAll("[data-dismiss]"))el.onclick=()=>el.closest("dialog").close();
     $("open").onclick=()=>{sidebar(true);$("menu").focus();};
@@ -1214,6 +1260,17 @@ async function start(){
     $("ticketOptions").onclick=handle(ticketOptions);
     $("new").onclick=handle(()=>openTicket());
     $("filter").oninput=paintTickets;
+    $("filter").onkeydown=e=>{
+        if(e.isComposing)return;
+        const rows=$("tickets").querySelectorAll(".ticket");
+        if(e.key==="ArrowDown"&&rows.length){
+            e.preventDefault();
+            rows[0].focus();
+        }else if(e.key==="Enter"&&rows.length===1){
+            e.preventDefault();
+            rows[0].click();
+        }
+    };
     $("manage").onclick=handle(manage);
     $("bulkPause").onclick=()=>bulkAction(false);
     $("bulkClose").onclick=()=>bulkAction(true);
@@ -1349,6 +1406,18 @@ async function start(){
     $("fileRows").onclick=openFile;
     function go(e){
         if(e.target.closest("[data-path]"))return openFile(e);
+        const codeButton=e.target.closest("button[data-code]");
+        if(codeButton)return handle(async()=>{
+            const code=codeButton.closest(".codeBlock").querySelector("code");
+            try{
+                await navigator.clipboard.writeText(code.textContent);
+                codeButton.textContent="Copied";
+            }catch{
+                window.getSelection().selectAllChildren(code);
+                codeButton.textContent="Selected";
+            }
+            setTimeout(()=>codeButton.innerHTML=icon("copy")+"Copy code",hiveSettings.flash_ms);
+        })(e);
         const copy=e.target.closest("button[data-copy]");
         if(copy)return handle(async()=>{
             const message=state.timeline.messages.filter(m=>m.kind==="delivery")[Number(copy.dataset.copy)];
@@ -1372,7 +1441,7 @@ async function start(){
         const el=e.target.closest("button[data-round]");
         if(el)return handle(()=>inspect(Number(el.dataset.round)))(e);
     }
-    $("messages").onclick=$("trace").onclick=go;
+    $("messages").onclick=$("trace").onclick=$("contents").onclick=go;
     const relative=delta=>()=>{
         const turns=state.timeline.turns;
         const target=turns[turns.findIndex(t=>t.number===state.number)+delta];

@@ -1,0 +1,50 @@
+id: ticket-schedule
+title: Schedule a message on one existing ticket
+tags: [ticket, write]
+enabled: true
+callable: true
+inherit: [platform-contract]
+input:
+  id: str
+  action: str
+  revision: str?
+  text: str?
+  llm_profile: str?
+  after_seconds: int?
+  interval_seconds: int?
+what:
+  claim: Keep one optional message schedule per ticket.
+  promise: >-
+    Get returns the current revision, initially disabled. Save and cancel must
+    match that revision. Before showing or changing a schedule, reconcile a
+    committed occurrence even if the poll lost its progress write. An accepted
+    one-time message disables the schedule and invalidates earlier edits and
+    cancellations. A repeat advances without invalidating its configuration
+    revision. Management never sends a message.
+    Save requires the exact nonblank message, an explicit
+    configured profile and a positive whole number of seconds until the first
+    delivery. Repeat only when a positive interval in seconds is supplied.
+    Keep the next due time and last accepted time in the console time zone.
+    A schedule cannot reopen a ticket. Closing or deleting it clears the schedule.
+    Allow cancellation while a project is archived. Restrict management to
+    signed-in or loopback console users.
+how:
+  do:
+  - call: tickets.schedule
+    with:
+      id: {get: input.id}
+      action: {get: input.action}
+      revision: {get: input.revision}
+      text: {get: input.text}
+      llm_profile: {get: input.llm_profile}
+      after_seconds: {get: input.after_seconds}
+      interval_seconds: {get: input.interval_seconds}
+    as: out
+  expect:
+    given:
+      input: {id: T-example, action: get}
+    calls: [tickets.schedule]
+    payload:
+      tickets.schedule:
+        id: {get: input.id}
+        action: {get: input.action}

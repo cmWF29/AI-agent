@@ -20,6 +20,14 @@ what:
     collapsed record for that delivery only, in execution order, with operation names
     and returned statuses. Do not infer completion or failure of the user's goal.
     Preserve the difference between an empty record and missing historical evidence.
+    Read each delivery's action record independently. Include returned subtasks in
+    its scope. Keep counts and tool errors in that reply's expandable history.
+    Let users isolate failed calls without losing their execution order or hiding
+    round navigation. Earlier partial replies may share work with their parent.
+    Render Markdown within the conversation column. Keep inline code in the text
+    flow and let users scroll and copy individual code blocks. Contain wide tables
+    and long identifiers without widening the page. Keep reply text and Markdown
+    downloads faithful to the recorded answer.
     Show the reply before its attachments. Label the Markdown reply download separately
     and count the attachments offered with each reply, including zero. Show only actual
     file links. Keep the current ticket inventory separate. Combine activity and action

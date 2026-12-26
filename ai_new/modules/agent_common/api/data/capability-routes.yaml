@@ -157,6 +157,7 @@ capabilities:
     - store.read
     - store.update
     - tickets.record_event
+    - store.remove
   tickets.note_write:
     calls: [clock.now, config.get, store.read, store.glob, store.update, tickets.record_event]
   tickets.freeze:
@@ -227,6 +228,11 @@ capabilities:
     calls:
     - store.update
     - tickets.append
+  tickets.schedule:
+    calls: [clock.now, codec.nonce, store.id, store.read, store.cas, tickets.record_path]
+  tickets.due:
+    calls: [clock.now, codec.nonce, store.id, store.glob, store.read_heads, store.read, store.cas,
+            store.remove, tickets.record_path, demand_engine.run]
   tickets.recover:
     calls:
     - clock.sleep

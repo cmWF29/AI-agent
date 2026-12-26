@@ -188,6 +188,7 @@ routes:
       id: str
       text: str
       llm_profile: str?
+      idle_project: str?
       request_id: str?
       acknowledge: str?
       interrupt: bool?
@@ -272,6 +273,7 @@ routes:
   tickets.append:
     in:
       rec: Journal
+      idle_project: str?
       available_profiles: str[]
       owner: str
       ticket: str
@@ -288,3 +290,27 @@ routes:
       effects: Effect[]
       resumed: str[]
       issues: RecoveryIssue[]?
+  tickets.schedule:
+    in:
+      id: str
+      action: str
+      revision: str?
+      text: str?
+      llm_profile: str?
+      after_seconds: int?
+      interval_seconds: int?
+    out:
+      id: str
+      revision: str
+      enabled: bool
+      text: str?
+      llm_profile: str?
+      due_at: str?
+      interval_seconds: int?
+      last_at: str?
+      error: str?
+  tickets.due:
+    in: {}
+    out:
+      accepted: str[]
+      issues: RecoveryIssue[]

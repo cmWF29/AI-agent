@@ -1420,7 +1420,7 @@ checklists:
     - id: stage2
       parent: ''
       step: |-
-        Translate the source method into English Checklist arguments for the next step. Return the complete proposed arguments as text.
+        Prepare the complete Checklist arguments from the source method for the next step. The method can be written in any language. Return the proposed arguments as text.
         Example for a different task: {"action":"save","path":["Text","Word counts"],"overview":"A word frequency report is requested.","step":"Read and tokenize the supplied text.","tree":[{"id":"count","step":"Count occurrences of each token and return the frequency table.","receive":[""]}],"tools":["exec"]}.
         Use the actual Skill's situation, procedure, step dependencies and available tools.
       receive:

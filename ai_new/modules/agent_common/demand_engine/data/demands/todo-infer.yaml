@@ -132,6 +132,9 @@ what:
     Only decode stringified containers in declared object or array positions. For declared
     label path fields accept one nonblank string as one literal label. Never split labels,
     coerce other arrays, or treat malformed JSON containers as labels. Record each conversion.
+    Report malformed native arguments at the original call, line and column.
+    Keep the parser reason and submitted text. A failed alternate decoding
+    must not replace the original location. Execute none of the rejected batch.
     Show the required item type for an invalid array. Accept JSON and
     its single-quoted string variant without evaluating expressions, inventing missing delimiters,
     merging adjacent literals or changing string arguments. Preserve raw calls in the record.

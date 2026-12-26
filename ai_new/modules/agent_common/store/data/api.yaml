@@ -162,6 +162,7 @@ routes:
       path: str
   store.update:
     in:
+      claim: str?
       create: bool?
       return_value: bool?
       retain: bool?

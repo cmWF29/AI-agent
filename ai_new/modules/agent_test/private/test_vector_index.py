@@ -99,7 +99,8 @@ class VectorIndexTest(unittest.IsolatedAsyncioTestCase):
                 patch.object(self.ctx.storage, "vectors") as open_index:
             summaries, _ = await _recall.memory_query(self.ctx, {}, "text", ["p", "t", "s"], trace, "s")
         self.assertEqual(summaries, {"summary": "ready"})
-        self.assertEqual(open_index.call_args.args[2][-2:], ["fresh", "fallback"])
+        self.assertEqual(open_index.call_args.args[2][-1], "fresh")
+        self.assertNotIn("fallback", open_index.call_args.args[2])
 
     async def test_capabilities_share_a_query_but_memory_uses_unmodified_text(self):
         model, prefix = next(iter(_contract.section("capability_queries").items()))
@@ -546,6 +547,41 @@ class VectorIndexTest(unittest.IsolatedAsyncioTestCase):
                 empty, _ = await search()
                 self.assertEqual(empty, [])
             self.assertEqual(self.ctx.api.acall.await_count, 4)
+
+    async def test_summary_backfill_updates_the_same_index_after_an_independent_lookup(self):
+        self.ctx.cfg["todos"]["summary_profile"] = "pc"
+        self.ctx.api.acall = AsyncMock(side_effect=[
+            dict(ok=False, code="offline"),
+            dict(ok=True, content='{"durable":true,"task":"Recovery","outcome":"Second"}'),
+            dict(ok=True, content='{"durable":false,"task":"","outcome":""}'),
+            dict(ok=True, content='{"durable":true,"task":"Recovery","outcome":"Third"}')])
+        log = self.ctx.storage.journal("agent/logs")
+        rec = dict(project="P", ticket="T", id="test", practices=_journal.Practices(log, {}, []))
+        log._stage([("practice", i, dict(practice_id=i, status="done", input_ref=True,
+                    messages=[dict(role="assistant", content=f"Original {i}")])) for i in (1, 2, 3)])
+        log.revision += 1
+
+        async def search():
+            trace = dict(collection="practices", session="test")
+            await _recall.search_memory(self.ctx, rec, dict(query="beta"), "output", trace)
+            self.assertNotIn("vector_error", trace)
+            return {r["number"]: _recall.window.candidate(self.ctx, r, trace)["text"] for r in trace["ranking"]}
+
+        with patch.object(_recall.window, "experience", return_value={"input": {"messages.1.user": "Input here"}}), \
+                patch.object(self.ctx.storage, "vectors", wraps=self.ctx.storage.vectors) as indexes:
+            self.assertEqual(await search(), {i: f"Decision: Original {i}" for i in (1, 2, 3)})
+            self.assertEqual(self.ctx.api.acall.await_count, 1)
+            # A listing can refresh a summary without synchronizing an embedding index.
+            await _recall.browse_memory(self.ctx, rec, {}, "output", {})
+            updated = await search()
+            self.assertEqual(updated, {2: "Task: Recovery\nOutcome: Second", 3: "Decision: Original 3"})
+            complete = await search()
+            self.assertEqual(complete[3], "Task: Recovery\nOutcome: Third")
+            self.assertEqual(await search(), complete)
+            self.assertEqual(self.ctx.api.acall.await_count, 4)
+            self.assertEqual(len({str(call.args[2]) for call in indexes.call_args_list}), 1)
+            self.assertEqual(self.sent.count("Decision: Original 1"), 1)
+            self.assertEqual(log.revision, 1)
 
     def test_memory_keeps_decision_values_without_protocol_envelopes(self):
         content = _recall.content

@@ -88,7 +88,9 @@ def replayed_input(turn, part):
         return False
     if part["name"] in ("memory", "session_recall", "archive"):
         return True
-    return part["name"] == "context" and part.get("arguments", {}).get("action") in ("match", "read")
+    return part["name"] == "context" and (
+        part.get("operation") in ("context.match", "context.read")
+        or part.get("arguments", {}).get("action") in ("match", "read"))
 
 
 def assignment_text(part, raw):
@@ -206,22 +208,31 @@ def submitted_decisions(turn):
         yield text, message.get("tool_calls") or ()
 
 
+def receipt_state(key, receipt):
+    name = receipt.get("operation") or receipt.get("name") or contract.text("memory_labels", "unnamed_tool")
+    ok = receipt.get("ok")
+    state = "success" if ok is True else "failure" if ok is False else "unknown"
+    return contract.text("memory_labels", "receipt", name=name, invocation=receipt.get("invocation") or key,
+                         status=contract.text("memory_labels", state))
+
+
 def receipt_states(turn):
     observations = turn.get("observations") or {}
     if not isinstance(observations, dict):
         return
     for key, receipt in observations.items():
         if isinstance(receipt, dict):
-            name = receipt.get("operation") or receipt.get("name") or contract.text("memory_labels", "unnamed_tool")
-            ok = receipt.get("ok")
-            if ok is True:
-                status = contract.text("memory_labels", "success")
-            elif ok is False:
-                status = contract.text("memory_labels", "failure")
-            else:
-                status = contract.text("memory_labels", "unknown")
-            yield contract.text("memory_labels", "receipt", name=name,
-                                invocation=receipt.get("invocation") or key, status=status)
+            yield receipt_state(key, receipt)
+
+
+def own_receipts(turn):
+    """Keep originating observations separate from incoming evidence and historical reads."""
+    for key, receipt in (turn.get("observations") or {}).items():
+        if not isinstance(receipt, dict) or receipt.get("number", turn.get("practice_id")) != turn.get("practice_id"):
+            continue
+        name = receipt.get("name") or receipt.get("operation")
+        if name and not replayed_input(turn, dict(receipt, kind="result", name=name)):
+            yield key, receipt
 
 
 def tool_record(turn):
@@ -304,7 +315,7 @@ def _unfooter(text, prefix):
     return text[len(prefix):] if text.startswith(prefix) else text
 
 
-def material(turn, parts, records, limit, receipt_chars):
+def material(turn, parts, records, limit, receipt_chars, effects=()):
     """The current assignment may repeat in a continuation without becoming a new input record."""
     request = _unfooter(records["input"], contract.text("memory_labels", "input"))
     action = records["output"]
@@ -314,6 +325,8 @@ def material(turn, parts, records, limit, receipt_chars):
             if part.get("kind") in ("input", "assignment") and not request:
                 request = clip(compact(assignment_text(part, raw)), policy.recall.digest_chars)
             if part.get("kind") not in ("result", "evidence") or not part.get("name"):
+                continue
+            if replayed_input(turn, part):
                 continue
             value = compact(raw)
             if not value:
@@ -325,6 +338,12 @@ def material(turn, parts, records, limit, receipt_chars):
         lines.extend([contract.text("summary", "request"), request])
     if action:
         lines.extend([contract.text("summary", "decision"), action])
+    for index, observation in enumerate(effects):
+        if index == 0:
+            lines.append(contract.text("summary", "effects"))
+        lines.extend([observation["receipt"], clip(compact(observation["text"]), receipt_chars)])
+        if sum(map(len, lines)) >= limit:
+            break
     if results:
         lines.extend([contract.text("summary", "results"), *results])
     return clip("\n".join(lines), limit)

@@ -50,7 +50,7 @@ tool_labels:
   returns:
     summary: Routes belong to a tool signature. evaluate records a judgment only; it does not change rankings.
     conflict: show returns the current revision. Use it for the next edit.
-  desc: Manage reusable tool routes, saved labels and project-level ranking reviews. Use English for stored labels. show returns
+  desc: Manage reusable tool routes, saved labels and project-level ranking reviews. show returns
     the current definition and revision; pending lists unmerged routes; save replaces routes. Use revision from show for edits
     or removal. find searches exact names, labels and paths on active routes. inspect reads a saved search by number; evaluate
     records your judgment for a candidate; reviews lists those records; revise appends a correction. No action here runs the
@@ -160,7 +160,7 @@ checklist:
   result_reader: checklist
   desc: Run a saved method with input. Each step runs as a Todo in its own context and returns here in order. open only inspects;
     read returns one step; list browses saved methods. adapt converts SKILL.md into a proposed method and prerequisites.
-    save returns the committed English method. Path groups methods. Omit ID and revision to create, supply both to edit.
+    save returns the committed method. Path groups methods. Omit ID and revision to create, supply both to edit.
     move and remove edit the method library.
   params:
   - name: action

@@ -69,15 +69,17 @@ def identity(ctx):
             key["managed_pc"] = True
             key["thinking"] = local_options(ctx, name).get(
                 "local_think", llm.get("ollama_reasoning_effort", {}).get(config.get("model")))
-        key["material"] = "mapped-receipts"
+        key["projection"] = "owned-and-received-observations"
         key.update(profile=name, model_config=config, templates=contract.section("summary"), schema=SCHEMA,
                    chars=policy.recall.summary_chars, material=policy.recall.summary_material,
                    receipt=policy.recall.summary_receipt_chars)
     return fingerprint(key)
 
 
-def material(turn, parts, records):
-    return content.material(turn, parts, records, policy.recall.summary_material, policy.recall.summary_receipt_chars)
+def material(turn, parts, records, *, ctx=None):
+    effects = _window().observation_quotes(ctx, turn, complete=False) if ctx is not None else ()
+    return content.material(turn, parts, records, policy.recall.summary_material, policy.recall.summary_receipt_chars,
+                            effects)
 
 
 def _read(ctx, uid):
@@ -172,37 +174,49 @@ async def request(ctx, profile_name, turn, material_text, stats):
     return parse(ctx, result["content"], policy.recall.summary_chars)
 
 
-def _save(ctx, uid, old, value):
+def _save(ctx, uid, old, value, log):
     private = _journal.private_vectors()
     if private is not None:
         private["summary", uid] = value
-        return True
+        return value
     for _ in range(policy.recall.summary_attempts):
         _journal.require_owner()
         result = ctx.api.call("store.cas", dict(module=MODULE, path=store_path(uid),
                                                expected=old, value=value), caller=None)
         if result.get("ok"):
-            return True
+            return value
         if not result.get("conflict"):
-            return False
+            return None
         old = result.get("current")
         if not _matches(old, value["signature"]) or old["revision"] > value["revision"]:
-            return False
+            return None
         if old["revision"] == value["revision"]:
             # A concurrently saved interpretation is already referenced by the other reader.
-            return old == value
-    return False
+            return old
+        # Preserve a competing lookup's completed work unless the source changed after it read the journal.
+        changed = log.changes("practice", old["revision"])
+        carried = {key: item for key, item in old["rows"].items() if key not in changed and not item.get("error")}
+        rows = dict(value["rows"], **carried)
+        for key in old.get("pending", ()):
+            if key not in changed and key in rows and not rows[key].get("error"):
+                rows[key] = dict(rows[key], refreshed_at_revision=value["revision"])
+        value = dict(value, generation=old["generation"], rows=rows,
+                     pending=[key for key in value["pending"] if key not in carried])
+    return None
 
 
-def _changes(log, rec, cached, retry):
+def _changes(log, rec, cached):
     if log is None:
         # Each branch owns its material, including any practice rewritten after a child returns.
         return {str(t["practice_id"]): t for t in rec["practices"]}
     previous = cached["revision"] if cached else 0
-    changes = {} if previous == log.revision else log.changes("practice", previous)
-    for key in retry - changes.keys():
-        changes.update(log.read("practice", key))
-    return changes
+    return {} if previous == log.revision else log.changes("practice", previous)
+
+
+def _practice_material(ctx, rec, turn):
+    parts = _window().experience(ctx, rec["id"], turn)
+    records = content.digests(turn, parts, policy.recall.digest_chars)
+    return material(turn, parts, records, ctx=ctx)
 
 
 async def ensure(ctx, rec, trace=None):
@@ -216,43 +230,66 @@ async def ensure(ctx, rec, trace=None):
     revision = log.revision if log is not None else len(rec["practices"])
     signature = identity(ctx)
     old = _read(ctx, uid)
-    cached = old if _matches(old, signature) and old["revision"] <= revision else None
+    if isinstance(old, dict) and type(old.get("revision")) is int and old["revision"] > revision:
+        raise graph.Gap(contract.text("journal_errors", "summary"))
+    cached = old if _matches(old, signature) else None
     rows = dict(cached["rows"]) if cached else {}
     stats = dict(profile=name, generated=0, cached=0, failed=0, calls=0, request_ms=[], reported_usage=[])
-    retry = {key for key, row in rows.items() if row.get("error")}
-    changes = _changes(log, rec, cached, retry)
+    pending = dict.fromkeys((cached or {}).get("pending", ()))
+    pending.update(dict.fromkeys(key for key, row in rows.items() if row.get("error")))
+    changes = _changes(log, rec, cached)
+    fresh = []
     for number, turn in changes.items():
         if not turn.get("input_ref") or turn.get("status") != "done":
             rows.pop(number, None)
+            pending.pop(number, None)
             continue
-        parts = _window().experience(ctx, rec["id"], turn)
-        records = content.digests(turn, parts, policy.recall.digest_chars)
-        body = material(turn, parts, records)
+        if log is None and number in pending:
+            continue
+        if number in rows and not rows[number].get("error"):
+            if rows[number].get("hash") == fingerprint(_practice_material(ctx, rec, turn)):
+                continue
+        rows.pop(number, None)
+        pending.pop(number, None)
+        fresh.append(number)
+    queue = dict.fromkeys([*sorted(fresh, key=int, reverse=True), *pending])
+    stats["cached"] = sum(not item.get("error") for item in rows.values())
+    if queue:
+        number = next(iter(queue))
+        del queue[number]
+        turn = changes.get(number) or log.read("practice", number)[number]
+        stats["practice"] = turn["practice_id"]
+        body = _practice_material(ctx, rec, turn)
         key = fingerprint(body)
-        if number not in retry and rows.get(number, {}).get("hash") == key:
-            continue
         result = await request(ctx, name, turn, body, stats)
         if result is None:
             stats["failed"] += 1
             rows[number] = dict(hash=key, error="unavailable")
-            continue
-        durable, task, outcome = result
-        rows[number] = dict(hash=key, durable=durable, task=task, outcome=outcome,
-                            profile=name, generated_at=contract.iso(contract.timestamp()))
-        stats["generated"] += 1
+            queue[number] = None
+        else:
+            durable, task, outcome = result
+            rows[number] = dict(hash=key, durable=durable, task=task, outcome=outcome,
+                                profile=name, generated_at=contract.iso(contract.timestamp()))
+            if number in pending:
+                rows[number]["refreshed_at_revision"] = revision
+            stats["generated"] += 1
     generation = cached["generation"] if cached else contract.timestamp()
-    value = dict(signature=signature, generation=generation, revision=revision, rows=rows)
-    if old != value and not _save(ctx, uid, old, value):
-        raise graph.Gap(contract.text("journal_errors", "summary"))
+    value = dict(signature=signature, generation=generation, revision=revision, rows=rows, pending=list(queue))
+    if old != value:
+        saved = _save(ctx, uid, old, value, log)
+        if saved is None:
+            raise graph.Gap(contract.text("journal_errors", "summary"))
+        if saved is not value:
+            stats["concurrent"] = True
+            rows, generation, queue = saved["rows"], saved["generation"], saved.get("pending", ())
     if (cache := _snapshots.get()) is not None:
         cache[uid] = rows
     stats["generation"] = generation
     stats["inference_ms"] = sum(stats.pop("request_ms"))
-    stats["cached"] = len(rows) - stats["calls"]
+    stats["pending"] = len(queue)
     stats["elapsed_ms"] = round((contract.now() - start) * 1000)
-    if stats["failed"]:
-        # Failed revisions must never advance the cursor of the successful vector index.
-        stats["fallback"] = fingerprint(sorted(key for key, item in rows.items() if item.get("error")))
+    if queue:
+        stats["fallback"] = len(queue)
     if trace is not None:
         trace["summaries"] = stats
     return rows

@@ -32,7 +32,7 @@ tools:
     ticket: null
     author: teacher
   checklist:
-    signature: 062cae1a07c3f7e73e048d7184acbacd6c10e8de24b3ee84d655d69464fe7f07
+    signature: 30acedcbc9023309ebd38efd492ed1db9b61e749a1667e98af7da4b34dedf203
     labels:
     - checklist
     path: []
@@ -165,7 +165,7 @@ tools:
     - - Look up an earlier relevance assessment by its project review number
     author: teacher
     ticket: null
-    signature: f49801852a1bc59fdce936194eb57fcbc3854ad918e5f2829a681a36c6f2ff23
+    signature: e04a0989c22d8aafbca569c21b36cc11fd085c2657b8d0723eb3703615bf7b23
   publish:
     signature: 78fd0fe2eb52798eac326eb0788d7c6a1de034c57b66391d73ae5e7ec2ffab2c
     labels: []

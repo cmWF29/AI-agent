@@ -182,7 +182,7 @@ def _make_handler(ctx):
                 verdict = ctx.api.call("auth.verify", {"token": _extract_token(self)}, direct=True)
                 if not verdict.get("allow"):
                     raise ctx.ApiError("Sign in again.", code="unauthorized", status=401)
-            if name in ("settings-control", "library-control"):
+            if name in ("settings-control", "library-control", "ticket-schedule"):
                 host = self.headers.get("Host", "")
                 origin = self.headers.get("Origin")
                 local = (verdict.get("mode") == "open" and _is_loopback(self.client_address[0])

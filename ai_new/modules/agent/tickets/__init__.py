@@ -3,13 +3,15 @@ from __future__ import annotations
 
 from hive_policy import module_text, policy
 
-from .private import _journal, _pure
+from .private import _journal, _pure, _schedule
 
 
 def setup(ctx):
     ctx.api.register("tickets.journal", _journal.read, module="tickets", internal=True)
     ctx.api.register("tickets.append", _journal.append, module="tickets", internal=True)
     ctx.api.register("tickets.recover", _journal.recover, module="tickets", internal=True)
+    ctx.api.register("tickets.schedule", _schedule.manage, module="tickets", internal=True)
+    ctx.api.register("tickets.due", _schedule.due, module="tickets", internal=True)
     ctx.api.register("tickets.present", _as_handler(_pure.present), module="tickets")
     ctx.api.register("tickets.files_filter", _as_handler(_pure.files_filter), module="tickets")
     ctx.api.register("tickets.apply_freeze", lambda ctx, payload: _pure.apply_freeze(payload),
@@ -159,6 +161,12 @@ def _route_send(ctx, payload):
         return _err(ctx, "no_session", 409, tpl.get("pm_started") or "")
     view = _as_handler(_pure.view)(ctx, {"rec": rec})
     profile = payload.get("llm_profile")
+    idle_project = payload.get("idle_project")
+    if idle_project is not None:
+        if (not profile or payload.get("interrupt") or payload.get("acknowledge")
+                or rec.get("id") != tid or rec.get("project") != idle_project or not proj["exists"]
+                or rec.get("frozen") or not ctx.cluster.admit() or sid in ctx.runtime.active_keys()):
+            return _err(ctx, "schedule_busy", 409, module_text("agent/tickets", "schedule_busy"))
     view["effects"] = [
         dict(kind="update", module="agent/logs", path=_journal.path(ctx, sid), fn="tickets.append",
              args=dict(owner=sid, ticket=tid, text=text, request_id=payload.get("request_id"), llm_profile=profile,
@@ -167,6 +175,9 @@ def _route_send(ctx, payload):
                        acknowledge=payload.get("acknowledge"), now=ctx.api.call("clock.now", {}, caller=None)["ts"])),
         {"kind": "dispatch", "id": "ticket-run", "key": sid, "input": {"id": sid}, "queue": True},
     ]
+    if idle_project is not None:
+        view["effects"][0]["claim"] = sid
+        view["effects"][0]["args"]["idle_project"] = idle_project
     return view
 
 
@@ -176,6 +187,7 @@ def _record_event(ctx, rec, tpl, **fields):
                 closed_text=tpl.get("ticket_closed") or "", **fields)
     result = ctx.api.call("store.update", dict(module="agent/tickets",
                           path=_ticket_path(ctx, rec["id"], rec["project"]),
+                          claim=rec["id"] if fields.get("verdict") else None,
                           fn="tickets.record_event", args=args), caller=None)
     if not result.get("ok"):
         return _err(ctx, result.get("code") or "ticket_changed", result.get("status") or 409,
@@ -235,6 +247,7 @@ def _freeze_effects(ctx, out, sessions, now, frozen, text):
     tid = ticket["id"]
     update = dict(kind="update", fn="tickets.apply_freeze")
     effects = [dict(update, module="agent/tickets", path=_ticket_path(ctx, tid, ticket.get("project")),
+                    claim=tid,
                     args=dict(ticket=tid, frozen=frozen, now=now, text=text,
                               reason=(ticket.get("frozen") or {}).get("reason", ""),
                               released=bool(out.get("release"))))]
@@ -478,6 +491,7 @@ def _route_close(ctx, payload):
                     _msg_tpl(ctx).get("project_archived") or "")
     verdict = str(payload.get("verdict") or "").strip().lower()
     if rec.get("status") == "closed":
+        _schedule.clear(ctx, rec)
         view = _as_handler(_pure.view)(ctx, {"rec": rec})
         if verdict != rec.get("verdict"):
             return _err(ctx, "ticket_closed", 409, module_text("agent/tickets", "closed_verdict"))
@@ -492,6 +506,7 @@ def _route_close(ctx, payload):
                            rejected_text=tpl.get("close_rejected") or "")
     if closed.get("ok") is False:
         return closed
+    _schedule.clear(ctx, closed)
     for _, owner in sessions:
         if owner["id"] != payload.get("session"):
             ctx.runtime.stop(owner["id"])
@@ -758,6 +773,7 @@ def _delete(ctx, payload):
             call("store.remove", module="agent/tickets", path=path)
         for tid, path in paths.items():
             folder = path.rsplit("/", 1)[0]
+            _schedule.clear(ctx, record("agent/tickets", path))
             identifier = call("store.id", value=tid)["id"]
             owner = call("store.id", value=project)["id"]
             if not identifier or not owner:

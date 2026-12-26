@@ -14,7 +14,9 @@ what:
   promise: >-
     Read the current data root. Inspect without inference. Bind each edit to a confirmed
     revision, reject stale submissions and preserve unrelated fields. Install one reviewed
-    Checklist at a time from structured data. Adapt raw SKILL.md only on explicit
+    Checklist at a time from structured data. Preserve the language of user-authored
+    methods and tool labels in storage, loading and retrieval. Validate the same
+    references and revisions in every language. Adapt raw SKILL.md only on explicit
     request through the same local preview as checklist.adapt. Return the proposed
     situation, steps, links and prerequisites for review. Keep the original source
     visible in the editor. Preview never installs packages, executes steps or writes

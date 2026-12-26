@@ -13,7 +13,7 @@ from . import _content as content
 from . import _dialogue as dialogue
 from . import _summary
 from . import _rerank
-from ._schema import description, synopsis
+from ._schema import actions, description, synopsis
 from . import _graph as graph
 from . import _label_tree as checklists
 from . import _tool_labels as labels
@@ -257,8 +257,6 @@ def vector_index(ctx, scope, trace, target, digest, journal):
             if ctx.cfg.get("pc_route") in ("local", "relay"):
                 identity[1] = "managed-pc"
             identity.extend([_summary.identity(ctx), trace.get("summaries", {}).get("generation")])
-            if fallback := trace.get("summaries", {}).get("fallback"):
-                identity.append(fallback)
     else:
         cache["disabled"] = contract.text("vector_messages", "unknown_digest")
     collection = scope if isinstance(scope, str) else "memory"
@@ -441,27 +439,30 @@ async def suggest_tools(ctx, catalog, text, turn):
         return [], None
 
 
-def rank_notes(primary, source, failure, repeat=None, linked=()):
-    best, leaders = {}, set()
+def rank_notes(primary, source, failure, repeat=None, linked=(), *, candidate_limit=None):
+    best, leaders = {}, {}
     for origin, scores in ((source, primary), ("failure", failure), ("repeat", repeat)):
         if not scores:
             continue
-        leaders.add(min(scores, key=lambda k: (-scores[k], k)))
+        leaders[min(scores, key=lambda k: (-scores[k], k))] = None
         for key, score in scores.items():
             if key not in best or score > best[key][0]:
                 best[key] = score, origin
     ordered = sorted(best, key=lambda k: (-best[k][0], k))
-    if linked and len(leaders) < policy.recall.checklists and leaders.isdisjoint(linked):
+    if linked and leaders.keys().isdisjoint(linked):
         for key in ordered:
             if key in linked:
-                leaders.add(key)
+                leaders[key] = None
                 break
-    for key in ordered:
-        if len(leaders) >= policy.recall.checklists:
-            break
-        leaders.add(key)
+    if candidate_limit is not None:
+        # Fit may remove the tail. Shortlist each source before filling by assignment rank.
+        by_task = sorted(primary, key=lambda k: (-primary[k], k))
+        visible = list(dict.fromkeys([*leaders, *by_task]))[:candidate_limit]
+    else:
+        selected = set(list(dict.fromkeys([*leaders, *ordered]))[:policy.recall.checklists])
+        visible = [key for key in ordered if key in selected]
     return [dict(id=k, method="nearest_label", source=best[k][1], cosine=round(best[k][0], policy.recall.score_decimals))
-            for k in ordered if k in leaders]
+            for k in visible]
 
 
 async def choose_notes(ctx, rows, audit, primary, failure, repeat):
@@ -473,29 +474,22 @@ async def choose_notes(ctx, rows, audit, primary, failure, repeat):
         audit["rerank"] = dict(state="fallback", reason=reason)
         return baseline
 
-    protected = {min(scores, key=lambda k: (-scores[k], k)) for scores in (failure, repeat) if scores}
-    if linked and protected.isdisjoint(linked):
-        for row in baseline:
-            if row["id"] in linked:
-                protected.add(row["id"])
-                break
-    reserved = [row for row in baseline if row["id"] in protected]
-    trace = audit["rerank"] = dict(reserved=[row["id"] for row in reserved])
-    limit = min(policy.recall.checklists - len(reserved), options["selected"])
-    ids = sorted(primary.keys() - protected, key=lambda k: (-primary[k], k))[:options["candidates"]]
-    if limit <= 0 or not ids:
-        trace.update(state="reserved", selected=[])
-        return reserved
+    candidates = rank_notes(primary, audit["source"], failure, repeat, linked, candidate_limit=options["candidates"])
+    by_id = {row["id"]: row for row in candidates}
+    trace = audit["rerank"] = dict(ranking=candidates)
+    limit = min(policy.recall.checklists, options["selected"])
+    query = audit["query"]
+    anchor = _assignment.get()
+    if anchor and anchor[0] == query:
+        query = contract.text("recall", "selector_context", length=len(anchor[1]), query=query)
     check_cancelled()
     run = _run_queries.get()
     cache = run[0].setdefault("selector", {}) if run is not None else None
-    selected = await _rerank.choose(ctx, audit["query"], rows, ids, limit, options, trace, cache)
+    selected = await _rerank.choose(ctx, query, rows, list(by_id), limit, options, trace, cache)
     check_cancelled()
     if selected is None:
         return baseline
-    choices = [dict(id=k, method="reranked", source=audit["source"],
-                    cosine=round(primary[k], policy.recall.score_decimals)) for k in selected]
-    return choices + reserved
+    return [dict(by_id[key], method="reranked") for key in selected]
 
 
 async def select_note(ctx, catalog, rows, todo, audit, source="todo", *, query=None, failed_tools=(), repeated_tools=()):
@@ -627,7 +621,7 @@ async def label_note(ctx, catalog, args, turn, source="todo", *, query=None, fai
             row = rows[candidate["id"]]
             matches.append(dict(candidate, rank=rank, path=row["path"], revision=checklists.revision(ctx, row),
                                 overview=checklists.situation(row["overview"])))
-        if linked and not any("cosine" in item for item in selected):
+        if linked and audit.get("rerank", {}).get("state") != "selected" and not any("cosine" in item for item in selected):
             remaining = policy.recall.checklists - len(selected)
             missing = sorted(linked.keys() - {item["id"] for item in selected})
             matches.extend(linked[k] for k in missing[:max(0, remaining)])
@@ -708,18 +702,20 @@ def tool_facts(turn, operations, suggested, trace, catalog=()):
     lookup = turn["tool_lookup"]
     ranks = {row["candidate"]: row for row in trace["ranking"][:policy.recall.tools]} if suggested else {}
     candidates = []
+    visible = {tool["name"] for tool in operations}
     for name in suggested:
+        if name not in visible:
+            continue
         hit = ranks.get(name, {})
         rank = hit.get("rank", contract.text("tool_output", "related"))
         candidates.append(f"{rank} · {name}" + matched_route(hit))
-    visible = {tool["name"] for tool in operations}
     deferred = [desc for name, desc in contract.section("deferred_tools").items()
                 if name in catalog and name not in visible]
     if candidates and "search" in lookup and "tool_labels" in catalog:
         key = "inspect" if "tool_labels" in visible else "deferred"
         candidates.append(contract.text("search_guidance", key, number=lookup["search"]))
     flags = dict(suggestions=bool(candidates),
-                 lookup_failed=not candidates and lookup["state"] != "empty_catalog",
+                 lookup_failed=not suggested and lookup["state"] != "empty_catalog",
                  label_error=bool(lookup.get("label_error")))
     values = dict(names=" " + ", ".join(deferred) + "." if deferred else "",
                   suggestions="\n".join(candidates),
@@ -734,6 +730,7 @@ def catalog_summary(ctx, session):
     direct = contract.direct_tools(eligible)
     summary = dict(controls=list(session["controls"]), discoverable=sorted(eligible.keys() - set(direct)),
                    direct=direct,
+                   actions=[f"{tool['name']}.{action}" for tool in eligible.values() for action in actions(tool)],
                    manual=contract.text("catalog_summary", "manual"),
                    search=contract.text("catalog_summary", "tools"))
     if "tool_labels" in catalog:
@@ -1060,6 +1057,8 @@ def memory_documents(ctx, rec, turns, view, filters, *, summaries=None, snapshot
                     origin["tool_record"] = content.tool_record(turn)
             else:
                 origin.update(origin="model_output", calls_only=records["calls_only"])
+            if snapshot:
+                origin.update(window.passage_source(turn, origin))
             if (number == filters.get("exclude_assignment") and side == "input"
                     and origin["origin"] in ("user_input", "todo_assignment", "input")):
                 continue
@@ -1072,10 +1071,15 @@ async def sync_memory(ctx, rec, db, cache, *, summaries=None):
     log = rec["practices"].log
     cursor = db.cursor()
     changes = log.changes("practice", cursor)
+    # A pending summary can be filled by another lookup without appending to the journal.
+    if cursor:
+        for number, row in (summaries or {}).items():
+            if number not in changes and row.get("refreshed_at_revision", 0) >= cursor:
+                changes.update(log.read("practice", number))
     cache.update(revision=log.revision, changed=len(changes))
     docs = memory_documents(ctx, rec, changes.values(), "exchange", {}, summaries=summaries)
     keys = await index_documents(ctx, db, {k: v["text"] for k, v in docs.items()}, cache)
-    if cursor == log.revision:
+    if cursor == log.revision and not changes:
         return
     rows = []
     for key, doc in docs.items():
@@ -1231,6 +1235,8 @@ def prior_user_leads(ctx, rows, trace, start=1):
         seen.add(row["practice"])
         leads.append(dict(turn=row["turn"], practice=row["practice"], user=passage["text"],
                           partial=passage["text"] != row["user"], cosine=hit["cosine"]))
+        if passage.get("observed_at"):
+            leads[-1]["observed_at"] = passage["observed_at"]
         if row["user"] == rows[-1]["user"]:
             leads[-1]["same_as_current"] = True
         if len(leads) == policy.recall.prior_turns:
@@ -1238,20 +1244,12 @@ def prior_user_leads(ctx, rows, trace, start=1):
     return leads
 
 
-async def prior_context(ctx, rec, turn, assignment, query):
+async def prior_context(ctx, rec, turn, assignment, query, *, parts=(), retained=None):
     # The two views share a journal cursor. Do not race two index updates.
     history = await conversation_index(ctx, rec, turn, assignment)
-    memories = await active_memory(ctx, rec, turn, query)
-    # The conversation index already shows the first input of prior user turns.
-    # Drop a Memory quote only when it is the same practice record from the same source.
-    indexed = {row["practice"] for row in history.get("turns", ()) if isinstance(row.get("practice"), int)}
-    if indexed:
-        kept = [quote for quote in memories
-                if not (quote.get("view") == "input" and quote.get("origin") == "user_input"
-                        and quote.get("number") in indexed)]
-        if len(kept) != len(memories):
-            turn.setdefault("memory_lookup", {})["indexed_removed"] = len(memories) - len(kept)
-        memories = kept
+    index = history or retained or {}
+    indexed = {row["practice"] for row in index.get("turns", ()) if isinstance(row.get("practice"), int)}
+    memories = await active_memory(ctx, rec, turn, query, parts=parts, indexed=indexed)
     return history, memories
 
 
@@ -1288,28 +1286,6 @@ def memory_scope(source):
     return contract.text("recall", "memory_root" if source.get("input_kind") else "memory_unknown")
 
 
-def observation_quotes(ctx, source):
-    observations = source.get("observations") or {}
-    for key, receipt in observations.items():
-        if not isinstance(receipt, dict):
-            continue
-        name = receipt.get("name") or receipt.get("operation")
-        if not name:
-            continue
-        ref = receipt.get("ref")
-        if (not isinstance(ref, dict) or "digest" not in ref or "chars" not in ref
-                or ref["chars"] > policy.recall.summary_receipt_chars
-                or content.replayed_input(source, dict(receipt, kind="result", name=name))):
-            continue
-        try:
-            raw = window.resolve(ctx, ref)
-        except graph.Gap:
-            continue
-        if raw and len(raw) == ref["chars"]:
-            yield dict(name=receipt.get("operation") or name,
-                       invocation=receipt.get("invocation") or key, text=raw)
-
-
 def automatic_quote(ctx, rec, passage, source, record):
     """Resolve a ranked key against the same journal or private fork."""
     if passage.get("part") != "digest" or not source.get("input_ref"):
@@ -1336,7 +1312,7 @@ def automatic_quote(ctx, rec, passage, source, record):
                 text=text, chars=len(text), limit=len(text), tool_record=content.tool_record(source))
 
 
-async def active_memory(ctx, rec, turn, query):
+async def active_memory(ctx, rec, turn, query, *, parts=(), indexed=()):
     number = turn["practice_id"]
     filters = dict(query=query)
     prior_practices(rec, turn, filters)
@@ -1360,16 +1336,39 @@ async def active_memory(ctx, rec, turn, query):
         if trace.get("vector_error"):
             raise graph.Gap(trace["vector_error"])
         seen, matches, record, attached = set(), [], {}, set()
+        visible = {part.get("number") for part in parts if part["kind"] in ("result", "assignment", "done", "received")}
+        visible.update(link["source"] for link in turn.get("dependencies", ()) if link["kind"] == "return")
+        present = {part["invocation"] for part in parts if part["kind"] in ("result", "evidence") and part.get("invocation")}
         audit["ranked"] = len(trace["ranking"])
+        audit["candidates"] = []
         for hit in trace["ranking"]:
-            if hit.get("view") == "output" and (hit.get("status") not in (None, "done") or hit.get("calls_only")):
+            row = {k: hit[k] for k in ("rank", "number", "view", "origin", "cosine") if k in hit}
+            audit["candidates"].append(row)
+            if hit["view"] == "input" and hit.get("origin") == "user_input" and hit["number"] in indexed:
+                row["excluded"] = "conversation_index"
+                audit["indexed_removed"] = audit.get("indexed_removed", 0) + 1
+                continue
+            if hit["view"] == "output" and hit["number"] in visible:
+                row["excluded"] = "returning_batch"
+                continue
+            if hit["view"] == "output" and hit.get("status") not in (None, "done"):
+                row["excluded"] = "unfinished"
                 audit["omitted_submissions"] = audit.get("omitted_submissions", 0) + 1
                 continue
-            passage = window.candidate(ctx, hit, trace, record=record)
-            source = record.get("turn") if record.get("number") == str(hit["number"]) else None
-            source = source or decision_record(rec, hit["number"])
-            passage = automatic_quote(ctx, rec, passage, source, record)
+            try:
+                passage = window.candidate(ctx, hit, trace, record=record)
+                source = record.get("turn") if record.get("number") == str(hit["number"]) else None
+                source = source or decision_record(rec, hit["number"])
+                if hit.get("calls_only") and not any(content.own_receipts(source)):
+                    row["excluded"] = "submission_only"
+                    audit["omitted_submissions"] = audit.get("omitted_submissions", 0) + 1
+                    continue
+                passage = automatic_quote(ctx, rec, passage, source, record)
+            except graph.Gap as exc:
+                row.update(excluded="unavailable", error=str(exc))
+                continue
             if not passage:
+                row["excluded"] = "missing_source"
                 continue
             text = passage.get("text", "")
             observations = source.get("observations") or {}
@@ -1378,10 +1377,11 @@ async def active_memory(ctx, rec, turn, query):
                 passage.get("source_origin"), passage.get("summary_profile"),
                 passage.get("summarized_at"))
             if not text.strip() or identity in seen:
+                row["excluded"] = "duplicate" if identity in seen else "empty"
                 continue
             seen.add(identity)
             if observations and hit["number"] not in attached:
-                passage["observation_quotes"] = list(observation_quotes(ctx, source))
+                passage["observation_quotes"] = list(window.observation_quotes(ctx, source, exclude=present))
                 attached.add(hit["number"])
             stamp = window.observation_time(source, hit["view"])
             current = turn.get("started_at")
@@ -1418,7 +1418,8 @@ async def conversation_index(ctx, rec, turn, query):
             note["error"] = trace["vector_error"]
         else:
             for lead in prior_user_leads(ctx, rows, trace):
-                note["turns"].append(dict(turn=lead["turn"], practice=lead["practice"], text=lead["user"], cosine=lead["cosine"]))
+                note["turns"].append(dict(turn=lead["turn"], practice=lead["practice"], text=lead["user"],
+                                          observed_at=lead.get("observed_at"), cosine=lead["cosine"]))
     except Exception as exc:
         note["error"] = str(exc) or type(exc).__name__
     return note

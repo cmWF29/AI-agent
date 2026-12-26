@@ -15,6 +15,10 @@ what:
   promise: >-
     Return the requested project scope and omit missing records. Keep the selected project,
     searchable ticket list, ticket number and current selection identifiable in the console.
+    Keep the current project, full ticket titles, status, account details and workspace
+    actions accessible by keyboard and touch. Preserve the expanded title while the list
+    updates. Keep the conversation and composer aligned in a readable column. Distinguish
+    the model selector, measured usage, queue and interrupt actions on narrow screens.
     Show the conversation first. Expand recorded actions inline, with access to individual
     rounds, file previews, published downloads and the original Markdown of a reply.
     Keep live progress near the composer while work is active. Move past issues to activity
@@ -34,6 +38,13 @@ what:
     titles on touch and keyboard focus. Show the pause reason and renewed allowance next
     to Resume. Keep lifetime usage in a separate disclosure. Ready means ready for another
     message. A ticket state does not verify a requested outcome.
+    Offer Schedule follow-up on existing open tickets. Require an explicit model,
+    message, delay and save, with a separate opt-in for repetition. Preserve each
+    schedule draft independently of the conversation and other tickets. Show the
+    current schedule, local time zone, next due time, last accepted message time
+    and delivery errors. Explain idle delivery, billing and cancellation. Check
+    the saved revision for edits and cancellation, retain rejected edits and
+    let the user review intervening changes before replacing them.
 how:
   do:
   - call: config.get

@@ -1021,6 +1021,10 @@ class TodoReceiptTest(unittest.TestCase):
         trace = dict(ranking=[hit], matches=[hit])
         flags, fields = _recall.tool_facts(dict(tool_lookup=dict(state="selected")), [spec], ["probe"], trace)
         self.assertTrue(flags["suggestions"])
+        hidden, fields_hidden = _recall.tool_facts(dict(tool_lookup=dict(state="selected")), [], ["probe"], trace)
+        self.assertFalse(hidden["suggestions"])
+        self.assertFalse(hidden["lookup_failed"])
+        self.assertNotIn("probe", fields_hidden["suggestions"])
         found = _recall.tool_matches(self.ctx, "probe", [spec], trace)
         for view in (found, fields["suggestions"]):
             self.assertIn('probe via label "sample tag"', view)
@@ -1154,18 +1158,36 @@ class NoteRerankTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(ids, ["alpha", "beta", "gamma"])
         self.assertEqual(audit["rerank"]["reason"], "connection_failed")
 
-    async def test_reserved_receipt_failure_and_repeat_methods_survive_empty_choice(self):
+    async def test_receipt_failure_and_repeat_are_selectable_without_forcing_notes(self):
         self.rows["delta"]["tools"] = ["exec"]
         ids, audit = await self.select(returned_tools=("exec",))
+        self.assertEqual(ids, [], "A linked candidate bypassed the selector's empty answer")
+        self.assertEqual(audit["linked_candidates"], ["delta"])
+        self.assertIn("delta cue", self.calls[-1][1]["messages"][0]["content"])
+        self.assertNotIn("matches", audit)
+        self.options["candidates"] = 2
+        self.reply["content"] = '{"requested_capability":"Review","selected":[2]}'
+        ids, audit = await self.select(returned_tools=("exec",))
+        self.assertEqual(audit["rerank"]["candidates"], ["alpha", "delta"])
         self.assertEqual(ids, ["delta"])
         self.assertEqual(audit["matches"][0]["via_tools"], ["exec"])
-        self.assertEqual(audit["rerank"]["reserved"], ["delta"])
-        self.assertNotIn("delta cue", self.calls[-1][1]["messages"][0]["content"])
+        self.assertEqual(audit["matches"][0]["method"], "reranked")
+        self.options["candidates"] = 3
+        self.reply["content"] = '{"requested_capability":"Review","selected":[]}'
+        trace = dict(source="resume", query="Work")
+        ids = await _recall.choose_notes(self.ctx, self.rows, trace, self.scores, dict(gamma=.99), dict(delta=.98))
+        self.assertEqual(trace["rerank"]["candidates"], ["alpha", "gamma", "delta"])
+        self.assertEqual(ids, [], "An event candidate bypassed the selector's empty answer")
+        self.reply["content"] = '{"requested_capability":"Review","selected":[3,2]}'
         ids = await _recall.choose_notes(self.ctx, self.rows, dict(source="resume", query="Work"),
                                          self.scores, dict(gamma=.99), dict(delta=.98))
-        self.assertEqual([m["source"] for m in ids], ["failure", "repeat"])
+        self.assertEqual([m["source"] for m in ids], ["repeat", "failure"])
         options = self.calls[-1][1]["response_format"]["json_schema"]["schema"]["properties"]
-        self.assertEqual(options["selected"]["maxItems"], 1)
+        self.assertEqual(options["selected"]["maxItems"], 3)
+        self.reply = dict(ok=False, code="offline")
+        ids, audit = await self.select(returned_tools=("exec",))
+        self.assertEqual(ids, ["alpha", "beta", "delta"])
+        self.assertEqual(audit["rerank"]["reason"], "offline")
         self.options["enabled"] = False
         ids, audit = await self.select()
         self.assertEqual(ids, ["alpha", "beta", "gamma"])
@@ -1173,7 +1195,18 @@ class NoteRerankTest(unittest.IsolatedAsyncioTestCase):
         with patch.dict(self.ctx.cfg["todos"], note_rerank=None):
             _, audit = await self.select()
             self.assertEqual(audit["rerank"]["reason"], "not_configured")
-        self.assertEqual(len(self.calls), 2)
+        self.assertEqual(len(self.calls), 5)
+
+    async def test_selector_distinguishes_assignment_from_activity_without_changing_search(self):
+        task = "Review the situation."
+        query = task + "\ninspect\n$length"
+        audit = dict(source="resume", query=query)
+        group = _contract.section("recall")
+        with _recall.query_batch(query, task), patch.dict(group, selector_context="MARK $length\n$query"):
+            await _recall.choose_notes(self.ctx, self.rows, audit, self.scores, {}, {})
+        self.assertEqual(audit["query"], query)
+        prompt = self.calls[-1][1]["messages"][0]["content"]
+        self.assertTrue(prompt.endswith(f"MARK {len(task)}\n{query}"), prompt)
 
 
 class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
@@ -1355,7 +1388,8 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("starts empty", background)
         self.assertNotIn("not for a single lookup", background)
         self.assertNotIn("ignore it for ordinary conversation", system["content"])
-        self.assertIn("Shell is named exec.", system["content"][ends[0]:ends[1]])
+        self.assertNotIn("Shell is named exec.", system["content"])
+        self.assertIn("without a lookup", system["content"])
         self.assertNotIn("Emit one native call per turn", system["content"])
         self.assertIn(_contract.section("system")["rules"]["batch"],system["content"])
         for marker in ("additionalProperties", "[Response format]", "here=true", "todo.tools"):
@@ -2306,6 +2340,109 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(user["content"], "task")
         self.assertEqual(turn["memory_lookup"]["state"], "outside_window")
         self.assertEqual(turn["memory_lookup"]["shown"], [])
+
+    async def test_memory_refills_after_archiving_a_large_return(self):
+        from ai_new.modules.agent_common.llm.private import _client
+        body = "LARGE-RETURN" + "r" * 2400
+        records = [dict(number=n, rank=i, view="input", origin="user_input", part="digest",
+                        offset=0, text=f"Practice marker {n}") for i, n in enumerate((5, 2, 4), 1)]
+        records[0]["observation_quotes"] = [dict(invocation="5/0", receipt="exec 5/0 ok", text="Owned result")]
+        for endpoint in (_client.DEEPSEEK, "http://localhost:11434/v1"):
+            for room in (0, 2, 3):
+                self.ctx.cfg["llm"] = dict(base_url=endpoint, schema_first=True)
+                frame = _frames.create(dict(input="Standing task", tools=[
+                    dict(name="means", arguments=dict(collection="tools", query="search"))]))
+                frame.update(previous=6, state="preparing", results=[dict(number=6, name="means", invocation="6/0",
+                             ok=True, detail="", ref=dict(chars=len(body)))])
+                current = dict(practice_id=7, input_kind="resume", previous_in_frame=6,
+                               memory_lookup=dict(state="matched"), tool_lookup=dict(state="no_match"))
+                session = dict(controls={t["name"]: t for t in _recall.controls()}, catalog={})
+                measurements = []
+
+                async def size(name, payload, caller=None):
+                    self.assertEqual(name, "llm.input_size")
+                    text = "\n".join(m.get("content") or "" for m in payload["messages"])
+                    count = text.count("> Practice marker ")
+                    overflow = "LARGE-RETURN" in text or count > room
+                    measurements.append((count, overflow))
+                    return dict(ok=True, input_tokens=8192 if overflow else 2000 + count * 300, capacity=8192)
+
+                with patch.object(_recall, "prior_context", AsyncMock(return_value=({}, records))) as recall, \
+                        patch.object(_recall, "suggest_tools", AsyncMock(return_value=([], None))), \
+                        patch.object(_context, "status", AsyncMock(return_value=dict(capacity_tokens=8192))), \
+                        patch.object(_context, "resolve", return_value=body), \
+                        patch.object(_context, "archive", side_effect=lambda ctx, text: text), patch.object(self, "acall", size):
+                    request = await _execute.prepare(self.ctx, dict(meta={}, sources={}), current, frame, session)
+                recall.assert_awaited_once()
+                text = request["messages"][1]["content"]
+                self.assertNotIn("LARGE-RETURN", text)
+                self.assertIn("Standing task", text)
+                self.assertEqual(current["window"]["removed"], 1)
+                expected = sorted((5, 2, 4)[:room])
+                shown = current["memory_lookup"]["shown"]
+                self.assertEqual([row["number"] for row in shown], expected, (endpoint, measurements))
+                self.assertEqual(measurements[-1], (room, False))
+                self.assertEqual(text.count("Owned result"), int(room > 0))
+                for i, n in enumerate(expected, 1):
+                    self.assertIn(f"[Memory {i} · practice {n} ", text)
+                    self.assertIn(f"> Practice marker {n}", text)
+                    operation = dict(name="archive", arguments=dict(index=i))
+                    self.assertEqual(_recall.bind_memory(self.ctx, current, operation, session)["arguments"]["number"], n)
+                with self.assertRaises(_graph.Gap):
+                    _recall.bind_memory(self.ctx, current, dict(name="archive", arguments=dict(index=room+1)), session)
+
+    async def test_memory_fits_the_rendered_excerpt_and_restores_body_before_observations(self):
+        limit = _context.policy.recall.digest_chars
+        receipt = dict(invocation="5/0", receipt="exec 5/0 failed", text="Recorded failure")
+        first = dict(number=5, rank=1, view="input", origin="user_input", part="digest", offset=0)
+        lower = dict(first, number=2, rank=2, text="L" * limit)
+
+        async def check(body, *, short=False, observed=False, partial=False, compress=False):
+            source = dict(first, text=body, chars=len(body), limit=len(body))
+            expected = dict(source)
+            if short:
+                expected.update(text=_context.content.clip(body, limit), excerpt=True, limit=limit)
+            if observed:
+                expected["observation_quotes"] = [receipt]
+            messages = [dict(content="System"), dict(content="task")]
+            _context.memory_quotes(dict(memories=[expected]), {}, messages, [])
+
+            def tokens(rows):
+                return sum(len(m["content"].replace("Z" * limit, "Z") if compress else m["content"]) for m in rows)
+
+            budget = tokens(messages)
+            capacity = budget
+            while capacity - _contract.output_reserve(capacity) < budget:
+                capacity += 1
+            measurements = []
+
+            async def size(name, payload, caller=None):
+                self.assertEqual(name, "llm.input_size")
+                measured = tokens(payload["messages"])
+                measurements.append(measured)
+                return dict(ok=True, input_tokens=measured, capacity=capacity)
+
+            records = [dict(source, observation_quotes=[receipt])] + ([lower] if partial else [])
+            focus = dict(first=6, text="task", parts=[dict(kind="input", length=4)], memories=records)
+            turn = dict(memory_lookup=dict(state="matched"))
+            with patch.object(self, "acall", size):
+                _, user = await _context.fit(self.ctx, dict(capacity_tokens=capacity), focus, turn, "System", [])
+            self.assertEqual(user["content"], messages[1]["content"], measurements)
+            self.assertEqual(measurements[-1], budget)
+            self.assertEqual(focus["mapped_parts"][0]["length"], len(user["content"]) - len("task"))
+            shown, = turn["memory_lookup"]["shown"]
+            self.assertEqual((shown["index"], shown["rank"], shown["number"]), (1, 1, 5))
+            self.assertEqual(shown["observations"], ["5/0"] if observed else [])
+            self.assertEqual(bool(shown.get("excerpt")), short)
+
+        await check("X" * (limit + 1))
+        await check("X" * limit + "Z" * limit, compress=True)
+        body = "A" * limit + "extra " * 40
+        with patch.dict(_contract.section("recall"), memory_excerpt="notice " * 50 + "$index $view"):
+            await check(body)
+        await check(body, short=True, partial=True)
+        await check(body, partial=True)
+        await check(body, observed=True, partial=True)
 
     async def test_archived_quotes_yield_to_the_current_assignment_under_pressure(self):
         hit = dict(number=1, origin="model_output", status="done", part="assistant.0",

@@ -4,7 +4,6 @@ from hive_policy import policy
 
 from . import _context as window
 from . import _contract as contract
-from ._pure import check_library_text
 
 
 def canonical(value):
@@ -395,8 +394,6 @@ def operate(ctx, args, session=None):
         paths = [strings(route) for route in paths]
         if not (labels or path or paths) or any(not route for route in paths):
             raise ValueError(contract.text("routes", "missing"))
-        for field, value in (("labels", labels), ("path", path), ("paths", paths)):
-            check_library_text(field, value)
         entry = dict(signature=signature(ctx, tool), labels=list(dict.fromkeys(labels)), path=path, paths=paths,
                      ticket=session.get("ticket"))
         return update(ctx, old, tool, entry, args.get("revision"))

@@ -60,7 +60,8 @@ def disclose(spec, requested=()):
         elif p.get("required") or p["name"] in keys:
             params.append(p)
     desc = spec["desc"] if visible.keys() - set(entry) else contract.section("disclosure")["entry"][name]
-    directory = contract.text("disclosure", "directory", name=name, actions=", ".join(hidden), example=hidden[0])
+    directory = contract.text("disclosure", "directory", name=name,
+                              actions=", ".join(f"{name}.{action}" for action in hidden), example=hidden[0])
     return dict(spec, params=params, desc=desc + " " + directory)
 
 

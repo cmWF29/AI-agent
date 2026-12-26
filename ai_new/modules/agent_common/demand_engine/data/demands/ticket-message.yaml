@@ -12,6 +12,7 @@ input:
   text: str
   request_id: str?
   llm_profile: str?
+  idle_project: str?
   interrupt: bool?
   acknowledge: str?
 what:
@@ -33,6 +34,9 @@ what:
     configured names under the journal lock. Send names only. Preserve execution-time
     validation on the worker. Return the failed operation's code, numeric status
     and diagnostic without substituting a ticket lifecycle state.
+    An optional idle_project narrows delivery to an idle owner in that project.
+    Require an explicit profile and prohibit interruption in that mode. Recheck
+    pending inputs under the same lock as the append.
     Keep all unconfirmed sends for this ticket across edits, clearing the draft and
     reloading this tab. Match the full input on explicit resubmission and retire only
     the acknowledged ID. A new input or a repeat after acknowledgement gets its own ID.
@@ -47,6 +51,7 @@ how:
         get: input.text
       request_id: {get: input.request_id}
       llm_profile: {get: input.llm_profile}
+      idle_project: {get: input.idle_project}
       acknowledge:
         get: input.acknowledge
       interrupt:
@@ -69,6 +74,7 @@ how:
       tickets.send:
         request_id: {get: input.request_id}
         llm_profile: {get: input.llm_profile}
+        idle_project: {get: input.idle_project}
 effects:
   modules:
     agent/logs:

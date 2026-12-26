@@ -110,6 +110,9 @@ def browser_acceptance():
         case.invoke("artifacts-write", layer="ticket", project="demo", ticket=ticket["id"],
                     path="Notes.txt", content="Start\n" + "x"*16003 + "Needle one\nNeedle two")
         delivery = delivery_fixture(case)
+        scheduled = case.invoke("ticket-create", project="demo", goal="Follow-up fixture")
+        case.steps = iter(["Ready for another message"])
+        case.assertTrue(case.ctx.runtime._run_demand("ticket-run", {"id": scheduled["pm"]})["ok"])
         host = case.ctx.http
         case.assertEqual(host.server_address[0], "127.0.0.1")
         threading.Thread(target=host.serve_forever, daemon=True).start()
@@ -166,10 +169,11 @@ def browser_acceptance():
                 case.assertTrue(reply.value.suggested_filename.endswith(".md"))
                 expect(page.locator("#messages details.activity")).to_have_count(1)
                 expect(page.locator("#messages details.activity > small").first).to_be_hidden()
-                expect(page.locator(".reply .actionLog summary")).to_contain_text("action")
+                expect(page.locator(".reply .actionLog summary")).to_have_text("View activity")
                 expect(page.locator(".reply .actionLog ol")).to_be_hidden()
                 page.locator(".reply .actionLog summary").click()
                 expect(page.locator(".reply .actionLog ol")).to_be_visible()
+                expect(page.locator(".receiptList")).to_contain_text("for this request")
                 page.locator(".reply .actionLog summary").click()
                 expect(page.locator("#meter")).to_be_hidden()
                 expect(page.locator("#pause")).to_be_hidden()
@@ -181,6 +185,8 @@ def browser_acceptance():
                 page.locator("#message").fill("Unsent text")
                 page.keyboard.press("Control+k")
                 expect(page.locator("#filter")).to_be_focused()
+                page.locator("#filter").press("ArrowDown")
+                expect(page.locator(".ticket").first).to_be_focused()
                 expect(page.locator(".ticket[aria-current=page]")).to_be_visible()
                 active = page.locator(".ticket[aria-current=page]")
                 case.assertTrue(active.locator("small[data-phase]").evaluate(
@@ -189,8 +195,15 @@ def browser_acceptance():
                 reveal = page.locator(".ticketRow").filter(has=active).locator(".revealTitle")
                 reveal.press("Enter")
                 expect(reveal).to_have_attribute("aria-expanded", "true")
+                with page.expect_response(lambda response: response.request.method == "POST" and
+                        json.loads(response.request.post_data or "{}").get("id") == "ticket-list"):
+                    page.locator("#refresh").click()
+                expect(reveal).to_have_attribute("aria-expanded", "true")
                 reveal.click()
                 expect(reveal).to_have_attribute("aria-expanded", "false")
+                page.locator("#sessionInfo summary").click()
+                expect(page.locator("#account")).to_be_visible()
+                page.locator("#sessionInfo summary").click()
                 browser_settings(page, case)
                 browser_library(page, case)
                 page.locator("#cluster").click()
@@ -567,9 +580,174 @@ def browser_acceptance():
                 case.assertFalse(errors, errors)
                 page.close()
             browser_navigation(browser, case, delivery[0])
+            browser_schedule(browser, case, scheduled["id"])
             browser.close()
     finally:
         case.doCleanups()
+
+
+def browser_schedule(browser, case, ticket):
+    """Exercise the ticket schedule through two independent console sessions."""
+    from datetime import datetime
+    from playwright.sync_api import expect
+
+    root = f"http://127.0.0.1:{case.ctx.http.server_address[1]}/#"
+    wide = browser.new_page(viewport=dict(width=1280, height=800), timezone_id="America/New_York")
+    phone = browser.new_page(viewport=dict(width=390, height=844), has_touch=True, timezone_id="Asia/Shanghai")
+    errors = []
+    for page in (wide, phone):
+        page.set_default_timeout(policy.acceptance.browser_ms)
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.goto(root + ticket)
+        expect(page.locator(".reply")).to_contain_text("Ready for another message")
+        case.assertTrue(page.locator("#openSchedule").is_visible(),
+                        "Expected Schedule follow-up in the open ticket toolbar. Check the console template. "
+                        "Rerun py -3.13 -B test_start.py --only web-panel --browser.")
+        page.locator("#model").select_option("alternate")
+        page.locator("#message").fill("Unsent conversation draft")
+        page.locator("#openSchedule").press("Enter")
+        expect(page.locator("#scheduleState")).to_have_text("Off")
+        expect(page.locator("#scheduleModel")).to_have_value("")
+        expect(page.locator("#scheduleAfter")).to_have_value("")
+        expect(page.locator("#scheduleMode")).to_have_value("once")
+        case.assertTrue(page.locator("#scheduler").evaluate("el=>el.scrollWidth<=el.clientWidth"))
+        page.locator("#scheduleText").fill("   ")
+        page.locator("#scheduleSave").click()
+        expect(page.locator("#scheduleText")).to_be_focused()
+        page.locator("#scheduleText").fill("  Exact message\n\nSecond line  ")
+        page.locator("#scheduleSave").click()
+        expect(page.locator("#scheduleModel")).to_be_focused()
+        page.locator("#scheduleModel").select_option("pc")
+        page.locator("#scheduleAfter").fill("0")
+        page.locator("#scheduleSave").click()
+        expect(page.locator("#scheduleAfter")).to_be_focused()
+        page.locator("#scheduleAfter").fill("120")
+        page.locator("#scheduleMode").select_option("repeat")
+        page.locator("#scheduleInterval").fill("1.5")
+        page.locator("#scheduleSave").click()
+        expect(page.locator("#scheduleInterval")).to_be_focused()
+        page.locator("#scheduleInterval").fill("45")
+        page.locator("#scheduleMode").select_option("once")
+        expect(page.locator("#scheduleEvery")).to_be_hidden()
+        page.locator("#scheduleMode").select_option("repeat")
+        expect(page.locator("#scheduleInterval")).to_have_value("45")
+        page.keyboard.press("Escape")
+        expect(page.locator("#openSchedule")).to_be_focused()
+        expect(page.locator("#model")).to_have_value("alternate")
+        expect(page.locator("#message")).to_have_value("Unsent conversation draft")
+        page.reload()
+        page.locator("#openSchedule").click()
+        expect(page.locator("#scheduleText")).to_have_value("  Exact message\n\nSecond line  ")
+        expect(page.locator("#scheduleModel")).to_have_value("pc")
+        expect(page.locator("#scheduleInterval")).to_have_value("45")
+
+    def schedule():
+        return case.invoke("ticket-schedule", id=ticket, action="get")
+
+    # A changed profile still has the same name. Require the user to see and select the new model.
+    models = case.ctx.cfg["llm"]["profiles"]
+    previous = models["pc"]["model"]
+    try:
+        models["pc"]["model"] = "replacement-model"
+        wide.locator("#scheduleSave").click()
+        expect(wide.locator("#scheduleError")).to_contain_text("profile changed")
+        expect(wide.locator("#scheduleModel")).to_have_value("")
+        case.assertFalse(schedule()["enabled"])
+    finally:
+        models["pc"]["model"] = previous
+    wide.locator("#scheduleReload").click()
+    expect(wide.locator('#scheduleModel option[value="pc"]')).to_contain_text(previous)
+    wide.locator("#scheduleModel").select_option("pc")
+    wide.locator("#scheduleSave").click()
+    expect(wide.locator("#scheduleState")).to_have_text("On · Every 45 seconds")
+    initial = schedule()
+    case.assertEqual((initial["text"], initial["llm_profile"], initial["interval_seconds"]),
+                     ("  Exact message\n\nSecond line  ", "pc", 45))
+    expect(wide.locator("#scheduleTimes time")).to_have_attribute("datetime", initial["due_at"])
+    expect(wide.locator("#scheduleTimes time")).to_contain_text("America/New_York")
+    expect(wide.locator("#scheduleLabel")).to_have_text("Scheduled")
+
+    # A stale writer must see the intervening revision and explicitly retain or discard its edits.
+    changed = "  Independent draft\n\nKept exactly  "
+    phone.locator("#scheduleText").fill(changed)
+    phone.locator("#scheduleMode").select_option("once")
+    phone.locator("#scheduleSave").click()
+    expect(phone.locator("#scheduleError")).to_contain_text("schedule changed")
+    expect(phone.locator("#scheduleSave")).to_be_disabled()
+    case.assertEqual(schedule(), initial)
+    phone.locator("#scheduleReview").click()
+    expect(phone.locator("#scheduleTimes time")).to_contain_text("Asia/Shanghai")
+    expect(phone.locator("#scheduleConflict")).to_be_visible()
+    expect(phone.locator("#scheduleSaved")).to_contain_text("Exact message")
+    expect(phone.locator("#scheduleText")).to_have_value(changed)
+    expect(phone.locator("#scheduleSave")).to_be_disabled()
+    phone.locator("#scheduleKeep").click()
+    case.assertEqual(schedule(), initial)
+    phone.locator("#scheduleSave").click()
+    expect(phone.locator("#scheduleState")).to_have_text("On · Once")
+    updated = schedule()
+    case.assertEqual(updated["text"], changed)
+    case.assertNotIn("interval_seconds", updated)
+    wide.locator("#scheduleCancel").click()
+    expect(wide.locator("#scheduleError")).to_contain_text("schedule changed")
+    case.assertEqual(schedule(), updated)
+    wide.locator("#scheduleReview").click()
+    expect(wide.locator("#scheduleSaved")).to_contain_text("Independent draft")
+    wide.locator("#scheduleCancel").click()
+    expect(wide.locator("#scheduleState")).to_have_text("Off")
+    case.assertFalse(schedule()["enabled"])
+    expect(wide.locator("#scheduleModel")).to_have_value("")
+
+    # Check a fresh save and edit, then run the real polling path on a temporary clock.
+    wide.locator("#scheduleText").fill("Original")
+    wide.locator("#scheduleModel").select_option("alternate")
+    wide.locator("#scheduleAfter").fill("60")
+    wide.locator("#scheduleSave").click()
+    wide.locator("#scheduleEdit").click()
+    expect(wide.locator("#scheduleText")).to_have_value("Original")
+    expect(wide.locator("#scheduleModel")).to_have_value("")
+    wide.locator("#scheduleText").fill(changed)
+    wide.locator("#scheduleModel").select_option("pc")
+    wide.locator("#scheduleAfter").fill("120")
+    wide.locator("#scheduleSave").click()
+    expect(wide.locator("#scheduleSaved")).to_contain_text("Independent draft")
+    ctx = case.ctx
+    original = ctx.api.route("clock.now")["fn"]
+    future = datetime.fromisoformat(schedule()["due_at"]).timestamp() + 1
+    ctx.api.substitute("clock.now", lambda c, p: dict(ts=future, iso=c.clock.iso(future)))
+    try:
+        try:
+            models["pc"]["model"] = ""
+            case.assertEqual(case.invoke("ticket-due")["accepted"], [])
+            phone.locator("#scheduleReload").click()
+            expect(phone.locator("#scheduleDeliveryError")).to_have_text(schedule()["error"])
+            expect(phone.locator("#scheduleSaved")).to_contain_text("unavailable")
+        finally:
+            models["pc"]["model"] = previous
+        case.assertEqual(case.invoke("ticket-due")["accepted"], [ticket])
+        case.assertEqual(case.invoke("ticket-due")["accepted"], [])
+    finally:
+        ctx.api.substitute("clock.now", original)
+    sent = schedule()
+    case.assertFalse(sent["enabled"])
+    case.assertNotIn("due_at", sent)
+    for page in (wide, phone):
+        if page is phone:
+            page.locator("#scheduleReload").click()
+        expect(page.locator("#scheduleState")).to_have_text(
+            "Off · One-time message sent", timeout=policy.console.model_refresh_ms + policy.acceptance.browser_ms)
+        expect(page.locator("#scheduleTimes time")).to_have_attribute("datetime", sent["last_at"])
+        expect(page.locator("#scheduleTimes")).to_contain_text("Last sent to ticket")
+        expect(page.locator("#scheduleDeliveryError")).to_be_hidden()
+        expect(page.locator("#scheduleCancel")).to_be_hidden()
+        page.keyboard.press("Escape")
+        page.locator("#sync").click()
+        expect(page.locator("#messages")).to_contain_text("Independent draft")
+        case.assertEqual(page.locator("#messages").text_content().count(changed), 1)
+        expect(page.locator("#message")).to_have_value("Unsent conversation draft")
+        expect(page.locator("#model")).to_have_value("alternate")
+        page.close()
+    case.assertFalse(errors, errors)
 
 
 def delivery_fixture(case):
@@ -580,7 +758,11 @@ def delivery_fixture(case):
         if index:
             case.invoke("ticket-message", id=ticket["id"], text="Replace the file")
         publish = dict(name="publish", arguments=dict(path="Notes.txt", text=text))
-        case.steps = iter([discover, dict(here=[publish]), f"Reply {index}"])
+        reply = ("First draft in `Notes.txt`." if not index else
+                 "## Verification\n\n- Open `Notes.txt` to check the update.\n\n"
+                 "```shell\npython -B test_start.py --only web-panel --browser\n```\n\n"
+                 "| File | Change |\n| --- | --- |\n| Notes.txt | Revised |")
+        case.steps = iter([discover, dict(here=[publish]), reply])
         case.assertTrue(case.ctx.runtime._run_demand("ticket-run", {"id": ticket["pm"]})["ok"])
     paused = case.invoke("ticket-create", project="demo", goal="Check allowance", meta=dict(limits=dict(rounds=1)))
     case.steps = iter([discover])
@@ -599,6 +781,45 @@ def browser_delivery(browser, case, ticket, paused):
     page.set_default_timeout(policy.acceptance.browser_ms)
     page.goto(root + ticket)
     expect(page.locator(".reply .attachmentCount")).to_have_text(["1 attachment", "1 attachment"])
+    inline = page.locator(".reply li code").last
+    expect(inline).to_have_text("Notes.txt")
+    case.assertEqual(inline.evaluate("el=>getComputedStyle(el).display"), "inline",
+                     "Markdown inline code must stay in the sentence. Scope diagnostic code styles "
+                     "in practice.css and rerun py -3.13 -B test_start.py --only web-panel --browser")
+    expect(page.locator(".reply pre code")).to_contain_text("python -B test_start.py")
+    expect(page.locator(".reply table td").first).to_have_text("Notes.txt")
+    # Record the clipboard boundary locally, without depending on OS permissions or replacing user data.
+    page.evaluate("""()=>Object.defineProperty(navigator,'clipboard',{configurable:true,
+        value:{writeText:async text=>{window.copiedCode=text}}})""")
+    page.locator(".reply [data-code]").press("Enter")
+    expect(page.locator(".reply [data-code]")).to_have_text("Copied")
+    case.assertEqual(page.evaluate("window.copiedCode"), "python -B test_start.py --only web-panel --browser\n")
+    page.evaluate("""()=>{navigator.clipboard.writeText=async()=>{throw Error('Denied')}}""")
+    page.locator(".reply [data-code]").press("Enter")
+    expect(page.locator(".reply [data-code]")).to_have_text("Selected")
+    case.assertEqual(page.evaluate("getSelection().getRangeAt(0).toString()"), page.evaluate("window.copiedCode"))
+    for width in (320, 1440, 390):
+        page.set_viewport_size(dict(width=width, height=844))
+        case.assertTrue(page.evaluate("""()=>['.topbar','#scroll','#conversation','#bottom','#send','.replyTools','.attachments']
+            .every(selector=>[...document.querySelectorAll(selector)].every(el=>el.scrollWidth<=el.clientWidth))"""),
+            f"Conversation must fit at {width}px. Keep wide code blocks independently scrollable.")
+        case.assertEqual(inline.evaluate("el=>getComputedStyle(el).display"), "inline")
+    expect(page.locator(".receiptList strong")).to_have_text(["2 tool calls", "2 tool calls"])
+    page.locator(".reply .actionLog summary").last.click()
+    expect(page.locator(".receiptList p").last).to_contain_text("Rounds #4–6 for this request")
+    page.locator(".reply .actionLog summary").last.click()
+    filtered = page.evaluate("""()=> {
+        const panel=document.createElement('div');
+        panel.innerHTML=replyActions({practice:4,actions:[{name:"first",ok:true},{name:"second",ok:false},
+            {name:"third",ok:true},{name:"fourth",ok:false}]},1,false);
+        document.body.append(panel);
+        panel.querySelector('input').click();
+        const result=[panel.querySelector("strong").textContent,...Array.from(panel.querySelectorAll("li"))
+            .filter(el=>el.getClientRects().length).map(el=>[el.value,el.querySelector('span').textContent])];
+        panel.remove();
+        return result;
+    }""")
+    case.assertEqual(filtered, ["4 tool calls · 2 tool errors", [2, "second"], [4, "fourth"]])
     expect(page.locator(".reply .file").first).to_contain_text("11 bytes")
     page.locator(".reply .file").first.click()
     expect(page.locator("#contents")).to_have_text("Older bytes")

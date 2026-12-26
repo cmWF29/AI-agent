@@ -47,6 +47,127 @@ class StorageMutations(TicketFixture):
     def remote(self, name, /, **args):
         return asyncio.run(self.peer.demand_engine.arun_callable(name, args))
 
+    def test_schedule_reconciles_before_view_edit_and_cancel(self):
+        self.peer.cluster.id = "schedule-peer"
+        self.assertIsNotNone(self.peer.cluster.register())
+        now = int(self.ctx.clock.now()["ts"])
+        for node in (self.ctx, self.peer):
+            node.cfg["llm"]["profiles"]["pc"] = dict(model="fixture")
+            node.api.substitute("clock.now", lambda c, p: dict(ts=now, iso=c.clock.iso(now)))
+
+        def lose_progress(route, payload):
+            if route == "store.cas" and payload["path"].startswith("schedules/"):
+                raise OSError("Lost progress write")
+
+        for action in ("get", "cancel", "repeat", "save"):
+            with self.subTest(action=action):
+                ticket = self.invoke("ticket-create", project="demo", goal="Start")
+                tid, owner = ticket["id"], ticket["pm"]
+                self.steps = iter(["Original", "Follow-up"])
+                self.ctx.runtime._run_demand("ticket-run", {"id": owner})
+                self.ctx.runtime.dispatch.reset_mock()
+                self.peer.runtime.dispatch.reset_mock()
+                initial = self.invoke("ticket-schedule", id=tid, action="get")
+                args = dict(id=tid, action="save", revision=initial["revision"], text="Check once " + action,
+                            llm_profile="pc", after_seconds=5)
+                if action == "repeat":
+                    args["interval_seconds"] = 7
+                saved = self.invoke("ticket-schedule", **args)
+                now += args["after_seconds"]
+                with patch.object(self, "intercept", lose_progress):
+                    failed = self.remote("ticket-due")["result"]
+                self.assertEqual(failed["issues"][0]["reason"], "schedule_failed")
+                self.peer.runtime.dispatch.assert_called_once()
+                if action != "cancel":
+                    self.ctx.runtime._run_demand("ticket-run", {"id": owner})
+                    self.assertEqual(self.current_input(self.requests[-1]), "[User input]\n" + args["text"])
+                edit = dict(args, revision=saved["revision"], after_seconds=2)
+                if action in ("save", "cancel"):
+                    change = edit if action == "save" else dict(id=tid, action="cancel", revision=saved["revision"])
+                    rejected = self.ctx.demand_engine.run_callable("ticket-schedule", change)
+                    self.assertFalse(rejected["ok"], "A consumed or queued one-time message supersedes its old revision")
+                    self.assertEqual(rejected["result"]["code"], "schedule_changed")
+                view = self.invoke("ticket-schedule", id=tid, action="get")
+                self.assertEqual(view.get("last_at"), saved["due_at"])
+                self.assertEqual(view["enabled"], action == "repeat")
+                if action == "repeat":
+                    self.assertEqual(view["revision"], saved["revision"])
+                    self.assertEqual(view["due_at"], self.ctx.clock.iso(now + args["interval_seconds"]))
+                    updated = self.invoke("ticket-schedule", **edit)
+                    self.invoke("ticket-schedule", id=tid, action="cancel", revision=updated["revision"])
+                else:
+                    self.assertNotEqual(view["revision"], saved["revision"])
+                now += edit["after_seconds"]
+                self.assertEqual(self.invoke("ticket-due"), dict(accepted=[], issues=[]))
+                self.ctx.runtime.dispatch.assert_not_called()
+                self.peer.runtime.dispatch.assert_called_once()
+                journal = self.ctx.api.call("tickets.journal", dict(id=owner))["value"]
+                self.assertEqual([m["content"] for m in journal["messages"] if m["kind"] == "human"], [args["text"]])
+            self.invoke("ticket-close", id=tid, verdict="accepted")
+
+    def test_schedule_competing_nodes_and_lost_progress_across_restart(self):
+        ticket = self.invoke("ticket-create", project="demo", goal="Start")
+        tid, owner = ticket["id"], ticket["pm"]
+        self.steps = iter(["Original", "Follow-up"])
+        self.ctx.runtime._run_demand("ticket-run", {"id": owner})
+        self.ctx.runtime.dispatch.reset_mock()
+        self.peer.cluster.id = "schedule-peer"
+        self.assertIsNotNone(self.peer.cluster.register())
+        self.peer.cfg["llm"]["model"] = "fixture"
+        now = int(self.ctx.clock.now()["ts"])
+        for node in (self.ctx, self.peer):
+            node.api.substitute("clock.now", lambda c, p: dict(ts=now, iso=c.clock.iso(now)))
+        initial = self.invoke("ticket-schedule", id=tid, action="get")
+        args = dict(id=tid, action="save", revision=initial["revision"], text="Private marker",
+                    llm_profile="default", after_seconds=1)
+        saved = self.remote("ticket-schedule", **args)["result"]
+        now += args["after_seconds"]
+        traces = []
+
+        def compete(route, payload):
+            if route == "store.update" and payload["fn"] == "tickets.append":
+                traces.append(self.invoke("ticket-due"))
+                for demand, change in (
+                        ("ticket-schedule", dict(action="cancel", id=tid, revision=saved["revision"])),
+                        ("ticket-schedule", dict(args, revision=saved["revision"], text="New edit")),
+                        ("ticket-close", dict(id=tid, verdict="accepted")),
+                        ("ticket-freeze", dict(id=tid)),
+                        ("projects-archive", dict(id="demo", archived=True)),
+                        ("ticket-delete", dict(project="demo", ids=[tid], permanent=True, owners={tid: owner}))):
+                    reply = self.ctx.demand_engine.run_callable(demand, change)
+                    traces.append(reply["result"].get("code"))
+            if route == "store.cas" and payload["path"].startswith("schedules/"):
+                # Simulate termination after append and dispatch, before the progress write.
+                raise OSError(args["text"])
+
+        self.intercept = compete
+        result = self.remote("ticket-due")
+        self.intercept = None
+        self.assertEqual(traces, [dict(accepted=[], issues=[]), "schedule_changed", "schedule_changed",
+                                  "scope_busy", "scope_busy", "scope_busy", "scope_busy"])
+        self.assertEqual(result["result"]["issues"][0]["reason"], "schedule_failed")
+        self.assertNotIn(args["text"], str(result))
+        self.peer.runtime.dispatch.assert_called_once()
+        self.ctx.runtime.dispatch.assert_not_called()
+        self.ctx.runtime._run_demand("ticket-run", {"id": owner})
+        self.assertEqual(self.current_input(self.requests[-1]), "[User input]\n" + args["text"])
+
+        restarted = Context(Path.cwd())
+        _build(restarted, start_phase=False)
+        self.addCleanup(restarted.http.server_close)
+        self.assertIsNotNone(restarted.cluster.register())
+        restarted.runtime.dispatch = Mock(return_value=dict(ok=True))
+        now += 1
+        restarted.api.substitute("clock.now", lambda c, p: dict(ts=now, iso=c.clock.iso(now)))
+        recovered = restarted.demand_engine.run_callable("ticket-due", {})
+        self.assertEqual(recovered["result"], dict(accepted=[tid], issues=[]))
+        self.assertFalse(self.invoke("ticket-schedule", id=tid, action="get")["enabled"])
+        self.assertFalse(self.remote("ticket-due")["result"]["accepted"])
+        restarted.runtime.dispatch.assert_not_called()
+        self.peer.runtime.dispatch.assert_called_once()
+        journal = self.ctx.api.call("tickets.journal", dict(id=owner))["value"]
+        self.assertEqual([m["content"] for m in journal["messages"] if m["kind"] == "human"], [args["text"]])
+
     def test_purge_holds_project_through_final_effect_and_creation_holds_it_through_dispatch(self):
         purge = dict(id="demo", confirm="demo", purge=True, owners={})
         attempts = []

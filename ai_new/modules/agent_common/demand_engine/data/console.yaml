@@ -28,5 +28,6 @@ console:
 - ticket-message
 - ticket-models
 - ticket-replay
+- ticket-schedule
 - ticket-storage
 - ticket-unfreeze

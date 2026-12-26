@@ -480,12 +480,13 @@ async function ticketEditor(id){
         '<label class="field">Workspace note<textarea name="note" rows="'+hiveSettings.note_rows+'" maxlength="'+hiveSettings.note_chars+'" placeholder="Add context for your own reference">'+esc(t.workspace_note)+'</textarea></label>'+
         '<p>These edits organize your workspace. To change the task, send a follow-up in the conversation. The original request stays intact.</p>';
     const remove=currentProject()?.archived?"":'<section class="risk">'+action("removeTicket","Delete ticket…","","destructive")+'</section>';
-    if(!editable)return editor("Ticket details",facts+goal+(t.verdict?'<dl>'+pairRow("Verdict",t.verdict)+pairRow("Summary",t.summary)+'</dl>':"")+'<p>'+esc(t.workspace_note)+'</p><p>Read only</p>'+remove);
+    const schedule=t.status==="closed"?"":action("schedule","Schedule follow-up","clock","quiet");
+    if(!editable)return editor("Ticket details",facts+goal+(t.verdict?'<dl>'+pairRow("Verdict",t.verdict)+pairRow("Summary",t.summary)+'</dl>':"")+'<p>'+esc(t.workspace_note)+'</p><p>Read only</p>'+schedule+remove);
     const canClose=["Ready","Paused"].includes(tr?phase(tr):ticketStatus(t));
     const activeWork=tr&&["running","open"].includes(tr.status)&&!currentProject()?.archived;
     const pause=activeWork?action("pauseTicket","Pause ticket","","quiet"):"";
     const close=canClose?action("finishTicket","Close ticket…","","quiet"):"";
-    const controls=pause||close?'<div class="actions">'+pause+close+'</div>':"";
+    const controls='<div class="actions">'+schedule+pause+close+'</div>';
     const closeHint=canClose?"":'<p>Pause active work before closing a ticket.</p>';
     editForm("Ticket details",form(body,"Save changes")+controls+closeHint+remove,async v=>{
         await api("ticket-edit",{id,project:t.project,owner:t.pm,version:t.edit_version||0,title:v.title,note:v.note});
@@ -497,7 +498,7 @@ async function ticketEditor(id){
 function bulkAction(close){
     const ids=checked(),pid=project(),verb=close?"Close":"Pause";
     $("manager").close();
-    const detail=close?'Closing is permanent. These tickets cannot resume or receive messages.':'You can resume each paused ticket separately.';
+    const detail=close?'Closing is permanent. These tickets cannot resume or receive messages. Scheduled follow-ups stop.':'You can resume each paused ticket separately.';
     const fields=close?'<label class="field">Verdict<select name="verdict" required><option value="">Choose a verdict</option><option value="accepted">Accepted</option><option value="rejected">Rejected</option></select></label>'+field("summary","Closing summary","",hiveSettings.summary_chars,true):field("reason","Pause reason (optional)","");
     editForm(verb+" selected tickets",form("<p>"+detail+"</p><p>"+esc(ids.join(", "))+"</p>"+fields,verb+" selected"),async values=>{
         const failed=[];
@@ -513,7 +514,7 @@ function bulkAction(close){
 }
 function finishTicket(){
     const t=selectedTicket;
-    editForm("Close ticket?",form('<p>'+esc(t.id)+' · '+esc(t.title)+'</p><p>Closing ends this ticket permanently. Its history and files remain available. You cannot resume it or send more messages.</p><label class="field">Verdict<select name="verdict" required><option value="">Choose a verdict</option><option value="accepted">Accepted</option><option value="rejected">Rejected</option></select></label>'+field("summary","Closing summary","",hiveSettings.summary_chars,true),"Close ticket","ticketBack","Back to details"),async v=>{
+    editForm("Close ticket?",form('<p>'+esc(t.id)+' · '+esc(t.title)+'</p><p>Closing ends this ticket permanently. Its history and files remain available. Scheduled follow-ups stop. You cannot resume it or send more messages.</p><label class="field">Verdict<select name="verdict" required><option value="">Choose a verdict</option><option value="accepted">Accepted</option><option value="rejected">Rejected</option></select></label>'+field("summary","Closing summary","",hiveSettings.summary_chars,true),"Close ticket","ticketBack","Back to details"),async v=>{
         await api("ticket-close",{id:t.id,...v});
         $("editor").close();
         if(state.page)await showPage(state.page);else{await tickets();await refresh();}
@@ -533,6 +534,7 @@ function reviewTicket(){
     blockBusy([t]);
 }
 function setupWorkspace(){
+    $("openSchedule").onclick=()=>followUp.open(state.id);
     $("projects").onclick=handle(()=>showPage("projects"));
     $("overview").onclick=handle(()=>showPage("project"));
     setupMonitor();
@@ -559,6 +561,7 @@ function setupWorkspace(){
         button.disabled=true;
         try{
             if(key==="cancel")$("editor").close();
+            else if(key==="schedule")followUp.open(selectedTicket.id);
             else if(key==="pauseTicket"&&selectedTicket.id===state.id&&state.timeline&&["running","open"].includes(state.timeline.status)&&!currentProject()?.archived){
                 $("editor").close();
                 $("pause").click();
@@ -570,8 +573,11 @@ function setupWorkspace(){
         }catch(error){panelError(error);}finally{button.disabled=false;}
     };
     setInterval(()=>{
-        if(!state.initialized||document.hidden||document.querySelector("dialog[open]")||sending)return;
+        if(!state.initialized||document.hidden||sending)return;
+        if($("scheduler").open)return followUp.progress();
+        if(document.querySelector("dialog[open]"))return;
         refreshModels().catch(e=>banner("Could not refresh models. "+e.message));
+        followUp.refresh();
         if(state.page&&!refreshing){
             refreshing=true;
             refreshList().catch(e=>banner(e.message)).finally(()=>refreshing=false);
@@ -703,7 +709,7 @@ function monitor(tr){
     $("fileCount").textContent=state.files?(state.fileQuery.pattern?"Matched ":"")+numberLabel(state.files.total):"";
     $("issueText").textContent=issueReason(tr);
     const label=state.stale?"Retry":state.synced?state.synced.toLocaleTimeString("en-GB"):"Syncing…";
-    $("sync").textContent=label;
+    $("syncLabel").textContent=state.stale?label:"";
     $("sync").classList.toggle("stale",!!state.stale);
     $("sync").classList.toggle("loading",!state.stale&&(!state.synced||!!state.syncing));
     $("sync").title=state.stale?"Refresh failed. Try again.":"Last successful refresh. Click to refresh now.";

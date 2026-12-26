@@ -7,31 +7,33 @@
 <link rel="stylesheet" href="/settings.css?v=policy">
 <link rel="stylesheet" href="/library.css?v=policy">
 <script defer src="/assets/js-yaml.min.js"></script><script defer src="/assets/markdown-it.min.js?v=15.2.0"></script><script defer src="/practice.js?v=policy"></script>
-<script defer src="/workspace.js?v=policy"></script><script defer src="/compare.js?v=policy"></script>
+<script defer src="/workspace.js?v=policy"></script><script defer src="/schedule.js?v=policy"></script><script defer src="/compare.js?v=policy"></script>
 <script defer src="/settings.js?v=policy"></script><script defer src="/library.js?v=policy"></script></head><body class="booting">
 <div id="boot" role="status" aria-live="polite"><span class="spinner"></span>Loading Hive…</div>
 <button id="veil" aria-label="Close sidebar" hidden></button>
 <nav id="side" aria-label="Workspace">
 <div class="line brand"><strong><i data-icon="hive"></i>Hive</strong><button id="menu" aria-label="Collapse sidebar" data-icon="side"></button></div>
 <button id="new"><i data-icon="new"></i>New ticket</button>
-<label class="search"><i data-icon="search"></i><input id="filter" type="search" placeholder="Search tickets" aria-label="Search tickets"></label>
+<label class="search"><i data-icon="search"></i><input id="filter" type="search" autocomplete="off" placeholder="Search tickets" aria-label="Search tickets" aria-keyshortcuts="Control+k Meta+k"><kbd aria-hidden="true" id="searchKey">Ctrl K</kbd></label>
 <button id="projects"><i data-icon="grid"></i>Projects</button>
 <div class="projectRow"><label class="project"><i data-icon="folder"></i><select id="project" aria-label="Project"></select></label><button id="overview" aria-label="Project overview" title="Project overview" data-icon="forward"></button></div>
 <div class="line"><h2>Tickets <span id="count"></span></h2><button id="manage" aria-label="Manage tickets" title="Manage tickets" data-icon="list"></button></div>
 <div id="tickets"></div>
 <div class="line" id="admin"><button id="open-library"><i data-icon="books"></i>Library</button><button id="open-settings"><i data-icon="settings"></i>Settings</button></div>
-<small id="account"></small>
-<footer><button id="cluster"><i data-icon="nodes"></i>Nodes</button><button id="refresh" data-icon="refresh" aria-label="Refresh workspace" title="Refresh workspace"></button><button id="logout" hidden>Sign out</button></footer>
+<footer><button id="cluster"><i data-icon="nodes"></i>Nodes</button><button id="refresh" data-icon="refresh" aria-label="Refresh workspace" title="Refresh workspace"></button></footer>
+<details id="sessionInfo"><summary><i data-icon="account"></i><span id="identity">Account</span></summary>
+<small id="account"></small><button id="logout" hidden>Sign out</button></details>
 </nav>
 <main>
 <div class="topbar">
 <header><button id="open" aria-label="Open sidebar" aria-controls="side" data-icon="side"></button><button id="up" data-icon="back" aria-label="Back to project"></button><div class="heading"><div class="trailName"><button id="crumb"></button><span id="ticketNo"></span></div><h1 id="title">New ticket</h1></div><span id="status"></span><button id="pause" hidden></button><button hidden id="info" data-icon="more" title="Ticket details" aria-label="Ticket details"></button></header>
 <div id="views" hidden>
 <div role="group" aria-label="Ticket views">
-<button data-view="chat">Conversation</button>
-<button data-view="activity">Activity <span id="roundCount"></span></button>
-<button data-view="files">Files <span id="fileCount"></span></button>
-</div><button id="sync" title="Refresh ticket"></button>
+<button data-view="chat"><i data-icon="chat"></i>Conversation</button>
+<button data-view="activity"><i data-icon="pulse"></i>Activity <span id="roundCount"></span></button>
+<button data-view="files"><i data-icon="file"></i>Files <span id="fileCount"></span></button>
+</div><button id="openSchedule" aria-label="Schedule follow-up" aria-haspopup="dialog" title="Schedule follow-up"><i data-icon="clock"></i><span id="scheduleLabel">Schedule</span></button>
+<button id="sync" title="Refresh ticket"><i data-icon="refresh"></i><span id="syncLabel"></span></button>
 </div>
 </div>
 <div id="collection" hidden></div>
@@ -71,9 +73,10 @@
 <div id="bottom">
 <button id="latest" aria-label="Scroll to latest" hidden data-icon="down"></button>
 <div id="meter" hidden><button id="allRounds" title="Ticket activity" aria-label="Ticket activity" data-icon="list"></button><button id="lastRound"></button><button id="roundIssues"></button></div><form id="send">
-<textarea id="message" rows="{{composer_rows}}" aria-label="Message Hive" placeholder="Ask Hive to do something…"></textarea>
-<div class="line"><label id="chooser"><i data-icon="model"></i><select id="model" aria-label="Model"></select></label><span id="context"></span>
-<button id="ticketOptions" type="button" aria-label="New ticket options" aria-haspopup="dialog"><i data-icon="settings"></i>Options</button>
+<textarea id="message" rows="{{composer_rows}}" aria-label="Message Hive" placeholder="Ask Hive to do something…" dir="auto"></textarea>
+<div class="line">
+<button id="ticketOptions" type="button" aria-label="New ticket options" title="New ticket options" aria-haspopup="dialog"><i data-icon="settings"></i>Options</button>
+<label id="chooser"><i data-icon="model"></i><select id="model" aria-label="Model"></select><i data-icon="chevron"></i></label><span id="context"></span>
 <button id="redirect" type="button" hidden>Interrupt &amp; send</button><button id="submit" aria-label="Send" data-icon="up"></button></div>
 </form><div id="draftOptions" hidden></div><div id="hint"></div><div id="recent" hidden></div>
 </div>
@@ -83,6 +86,37 @@
 <div id="roundBar"><button data-section="input">Input</button><button data-section="output">Output</button><button data-section="effects">Execution</button><button id="roundMode" aria-pressed="false">Developer</button><button id="expandRound">Expand all</button></div>
 <div id="trace" tabindex="0"></div></aside>
 <dialog id="editor" aria-labelledby="editorTitle"><div class="line"><h1 id="editorTitle"></h1><button data-dismiss data-icon="close" aria-label="Close details"></button></div><div id="panel"></div><p role="alert" id="editorError" hidden></p></dialog>
+<dialog id="scheduler" aria-labelledby="scheduleTitle">
+<div class="line"><h1 id="scheduleTitle">Schedule follow-up</h1>
+<button id="scheduleReload" data-icon="refresh" aria-label="Refresh schedule" title="Refresh schedule"></button>
+<button data-dismiss data-icon="close" aria-label="Close schedule"></button></div>
+<small id="scheduleTicket"></small>
+<section id="scheduleStatus" aria-label="Current schedule">
+<strong id="scheduleState" role="status"></strong>
+<div id="scheduleTimes"></div><div id="scheduleSaved"></div>
+<p id="scheduleDeliveryError" role="alert" hidden></p>
+</section>
+<p id="scheduleRules"></p>
+<p id="scheduleError" role="alert" tabindex="-1" hidden></p>
+<button id="scheduleReview" class="quiet" hidden>Refresh schedule</button>
+<div id="scheduleConflict" hidden><p role="alert">The schedule changed while you were editing. Review the current schedule above before using your draft.</p>
+<button id="scheduleKeep" class="quiet">Keep my edits</button></div>
+<fieldset id="scheduleFields" hidden>
+<label class="field">Follow-up message<textarea id="scheduleText" dir="auto" required></textarea></label>
+<label class="field">Model profile<select id="scheduleModel" required aria-describedby="scheduleCost"></select></label>
+<small id="scheduleCost">Each run uses this profile’s current model. The provider receives ticket context and may charge for each run.</small>
+<div class="scheduleCadence">
+<label class="field">First delay (seconds)<input id="scheduleAfter" inputmode="numeric" autocomplete="off" required></label>
+<label class="field">Frequency<select id="scheduleMode"><option value="once">Once</option><option value="repeat">Repeat</option></select></label>
+<label id="scheduleEvery" class="field" hidden>Repeat every (seconds)<input id="scheduleInterval" inputmode="numeric" autocomplete="off"></label>
+</div>
+<p id="schedulePreview"></p>
+</fieldset>
+<footer><button id="scheduleCancel" class="destructive" hidden>Cancel schedule</button>
+<button id="scheduleDiscard" hidden>Discard draft</button>
+<button id="scheduleEdit" class="quiet" hidden>Edit schedule</button>
+<button id="scheduleSave" class="primary" hidden>Enable schedule</button></footer>
+</dialog>
 <dialog id="compare" aria-labelledby="compareTitle">
 <div class="line"><h1 id="compareTitle">Compare prompts</h1><button data-dismiss data-icon="close" aria-label="Close comparison"></button></div>
 <p id="compareSource"></p>

@@ -64,7 +64,10 @@ model_input:
     how: {anyOf: [{type: string, minLength: 1}, {type: "null"}]}
   signature_help:
     todo: [input.constraints, input.expected_output, receive]
-    checklist: [input.expected_output, markdown]
+    means: [query]
+    exec: [argv, cwd, timeout, max_out_chars]
+    session_recall: [turns, start, indexed, query]
+    checklist: [input.expected_output, markdown, overview, tree]
   # Tool definitions and the JSON decision grammar are mutually exclusive on the
 # provider wire. A schema-first or corrected decision may replay paired calls and
 # receipts as messages; the schema grammar constrains the next decision.

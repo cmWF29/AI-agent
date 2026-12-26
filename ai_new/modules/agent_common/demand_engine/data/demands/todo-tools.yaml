@@ -59,13 +59,15 @@ what:
     empty list clears them. Copy included methods' links when composing their steps.
     Links do not change the embedding text or turn a name into an executable definition.
     On fresh receipts and Todo returns, treat reverse links in the same Checklist snapshot
-    as candidates within the existing Note budget. Preserve event leaders and linked
-    reservations during automatic selection. Without scores use stable ID order for links.
+    as candidates within the existing Note budget. Give the task, event leaders and
+    a linked method priority in the selector's candidate pool, subject to its capacity.
+    These are candidates only. Without scores use stable ID order for links.
     Explicit lookup and pinned Notes do not depend on the selector. Show each selected Note once
     with its origins. Unselected links must not expand the set of offered tools.
     When PC Note selection is enabled, use up to pc.todos.note_rerank.candidates
-    ranked candidates for the remaining automatic slots. Limit the final ranked set
-    to recall.checklists. Accept a valid empty choice without filling unused slots.
+    ranked candidates for all automatic slots. Limit the final ranked set to
+    recall.checklists. Only selected candidates may become automatic Notes. A valid
+    empty choice excludes event and linked candidates too. Never refill unused slots.
     A disabled or unavailable selector, invalid response or failed window check
     leaves the prior vector strategy available. Preserve the specific failure in
     note_lookup.rerank. Distinguish disabled, not configured, no vector candidates,
@@ -100,14 +102,22 @@ what:
     List remaining operation names without their parameter trees. Resolve an exact
     tool.action through means in the eligible catalog before vector lookup. Exact
     registered tool names take precedence. Loading an operation never executes it.
-    Keep the selected forms through correction. After execution return to the entry
-    forms unless another action was requested. Preserve request-local Note indices.
+    Combine the forms requested in a batch. Keep them through correction.
+    Consecutive lookup-only decisions naming actions on the same tool retain
+    the union of those explicit selections. Recheck eligibility each time.
+    End this sequence on another tool, a non-action lookup or any non-lookup
+    decision. Do not retain failure or suggestion grants this way.
+    A failed receipt offers the same tool and action for the receiving decision
+    if still eligible. Use the current contract. Never replay a call. Expire
+    temporary offers on acceptance unless fresh evidence supplies them again.
+    Preserve request-local Note indices.
     Validate supplied arguments against the disclosed forms before any dispatch.
     A direct attempt at a deferred operation must name the missing form in its
     diagnostic and disclose it for correction without executing the failed batch.
     Preserve the complete contract for manual inspection, routing and tool identity.
     Explicit discovery, command receipts and registered tools offer their related controls
-    for the receiving decision and its correction. Consume those offers on acceptance.
+    for the receiving decision and its correction. Consume those offers on acceptance
+    except for consecutive action lookups on the same tool.
     Rebuild further offers from fresh results, not the accumulated set of prior lookups.
     Only evidence actually returned from another Todo can grant a receipt reader.
     A Checklist step can access the Checklist it is running. A saved command's receipt
@@ -197,8 +207,12 @@ what:
     Show the same winning label when present in automatic and explicit tool matches.
     If a manual query uses an exact active label instead of a tool name, list all matching
     eligible names. Do not open a manual or invoke a tool on the caller's behalf.
-    For a manual, accept a tool name or its exact name followed by a variant. Limit
-    that synopsis and option list to the selected form. Never execute a lookup.
+    For a manual, accept an exact tool name, tool.action or the earlier space-separated
+    variant. An exact registered name wins. Limit that synopsis and option list to
+    the requested action and offer its form beside the manual. Keep the submitted
+    query on its own call. Never execute an operation from a lookup.
+    List qualified deferred actions and the loading syntax for matched tools.
+    Only an explicit wildcard lookup lists all eligible action names at once.
     Let a tool describe its own failure environment through returns.failure. Preserve the
     original diagnostic and any partial effects. Give specific interruption, host and conflict
     guidance precedence. Never infer a retry or rewrite arguments from the diagnostic text.
@@ -208,7 +222,9 @@ what:
     substitute any argument or list unrelated branches. Preserve navigation for other misses.
     Describe Checklist writes as changes to a method library. The path names categories.
     Opening a method exposes its steps. Saving one neither executes the steps nor creates
-    a workspace file or a delivery. State how to distinguish creation from revision and
+    a workspace file or a delivery. Accept user-authored method text and labels
+    in any language. Validate structure, tool names, dependencies and revisions
+    separately. State how to distinguish creation from revision and
     what a save receipt confirms. Return the exact committed method fields alongside
     the ID and revision in the same successful save receipt. Use the snapshot accepted
     by compare-and-swap so a concurrent edit cannot replace the evidence. A path may

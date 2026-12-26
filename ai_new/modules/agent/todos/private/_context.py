@@ -123,7 +123,7 @@ def digests_from(ctx, uid, turn, parts, *, summaries=None):
     item = summaries.get(str(turn["practice_id"]))
     if not item or item.get("error"):
         return records
-    if item.get("hash") != _summary.fingerprint(_summary.material(turn, parts, records)):
+    if item.get("hash") != _summary.fingerprint(_summary.material(turn, parts, records, ctx=ctx)):
         return records
     return dict(records, output=_summary.describe(item), summarized=True, calls_only=False,
                 summary_profile=item["profile"], summarized_at=item["generated_at"])
@@ -225,6 +225,23 @@ def resolve(ctx, entry):
     if call(ctx, "codec.digest", text=text, algorithm="sha256")["hex"] != entry["digest"]:
         raise graph.Gap(contract.text("context_messages", "digest_mismatch"))
     return text
+
+
+def observation_quotes(ctx, source, *, complete=True, exclude=()):
+    """Read only archived receipts from this decision. Older rows can have status alone."""
+    for key, receipt in content.own_receipts(source):
+        invocation = receipt.get("invocation") or key
+        ref = receipt.get("ref")
+        if (invocation in exclude or not isinstance(ref, dict) or not ref.get("digest")
+                or type(ref.get("chars")) is not int or not ref["chars"]
+                or complete and ref["chars"] > policy.recall.summary_receipt_chars):
+            continue
+        try:
+            raw = resolve(ctx, ref)
+        except graph.Gap:
+            continue
+        if raw and len(raw) == ref["chars"]:
+            yield dict(receipt=content.receipt_state(key, receipt), invocation=invocation, text=raw)
 
 
 def ref(key, entry):
@@ -736,17 +753,28 @@ async def block_fits(ctx, session, text, *, budget=None):
         budget = capacity - contract.output_reserve(capacity)
     if len(text.encode("utf-8")) + policy.context.inline_margin <= budget:
         return True
+    return await _block_size(ctx, session, text) <= budget
+
+
+async def _block_size(ctx, session, text):
     size = await ctx.api.acall("llm.input_size", dict(
         llm_profile=session.get("llm_profile", "default"),
         messages=[dict(role="user", content=text)]), caller=None)
     if not size.get("ok"):
         raise graph.Gap(size.get("error") or contract.text("fit", "measure"))
-    return size.get("input_tokens", estimate(text)) <= budget
+    return size.get("input_tokens", estimate(text))
 
 
 def ordered_quotes(matches):
     return sorted(matches, key=lambda hit: (hit["number"], hit.get("view") == "output" or hit["origin"] == "model_output",
                                             hit["part"], hit["offset"]))
+
+
+def _quoted_body(index, hit):
+    quote = contract.template("recall", "memory_line")
+    lines = [_inputs.memory_header(index, hit)]
+    lines.extend(quote.substitute(line=line) for line in hit["text"].splitlines() or [""])
+    return "\n".join(lines)
 
 
 def memory_quotes(focus, turn, messages, mapped):
@@ -755,13 +783,10 @@ def memory_quotes(focus, turn, messages, mapped):
     if matches:
         lines = [contract.text("recall", "memory_title")]
         for index, hit in enumerate(ordered_quotes(matches), 1):
-            lines.append(_inputs.memory_header(index, hit))
-            body = hit["text"]
+            lines.append(_quoted_body(index, hit))
             quote = contract.template("recall", "memory_line")
-            lines.extend(quote.substitute(line=line) for line in body.splitlines() or [""])
             for observation in hit.get("observation_quotes", ()):
-                lines.append(contract.text("recall", "memory_observation",
-                                           name=observation["name"], invocation=observation["invocation"]))
+                lines.append(contract.text("recall", "memory_observation", receipt=observation["receipt"]))
                 lines.extend(quote.substitute(line=line) for line in observation["text"].splitlines())
         lines.append(contract.text("recall", "memory_end"))
     elif audit.get("state") == "unavailable" and not focus.get("omit_memory_error"):
@@ -773,11 +798,37 @@ def memory_quotes(focus, turn, messages, mapped):
     mapped.insert(0, dict(kind="memory_quote", length=len(prefix)))
 
 
+async def _memory_levels(ctx, session, matches):
+    """A compact prefix first, then full quotations and their observations in retrieval order."""
+    compact, upgrades = [], []
+    indices = {id(hit): index for index, hit in enumerate(ordered_quotes(matches), 1)}
+    for i, hit in enumerate(matches):
+        item = hit
+        if hit.get("observation_quotes"):
+            item = {k: v for k, v in hit.items() if k != "observation_quotes"}
+        if hit.get("view") and len(hit["text"]) > policy.recall.digest_chars:
+            excerpt = dict(item, text=content.clip(hit["text"], policy.recall.digest_chars),
+                           limit=policy.recall.digest_chars, excerpt=True)
+            # A notice can cost more than the omitted text. Compare just this row
+            # locally before searching the lengths of whole, bound requests.
+            index = indices[id(hit)]
+            short = await _block_size(ctx, session, _quoted_body(index, excerpt))
+            if short < await _block_size(ctx, session, _quoted_body(index, item)):
+                upgrades.append((i, item))
+                item = excerpt
+        if hit.get("observation_quotes"):
+            upgrades.append((i, hit))
+        compact.append(item)
+    return compact, upgrades
+
+
 async def fit(ctx, session, focus, turn, system, tools, note=None, *, render=None, note_responses=False):
     capacity = session.get("capacity_tokens")
     previous = None
     archive_note = ""
     deferred = ""
+    held = level = None
+    original_count = len(focus.get("memories", ()))
     if not focus.get("detached_receipts"):
         _messages.bind(focus)
     offset = 0
@@ -831,24 +882,42 @@ async def fit(ctx, session, focus, turn, system, tools, note=None, *, render=Non
         else:
             used = tool_cost + estimate(_json(ctx, messages))
         reserve = contract.output_reserve(capacity) if capacity else 0
-        if not capacity or (used < capacity and capacity - used >= reserve):
+        fits = not capacity or (used < capacity and capacity - used >= reserve)
+        if not fits and level is None and focus.get("memories"):
+            # Establish the fitting task, returning batch and Notes before spending space on quotations.
+            held, focus["memories"] = focus["memories"], []
+            continue
+        if fits and held:
+            compact, upgrades = await _memory_levels(ctx, session, held)
+            finding_prefix = True
+            low, high = 0, len(compact)
+            level = high
+            focus["memories"], held = compact, None
+            continue
+        if level is not None:
+            # The empty projection already fits. Each trial rebinds the actual Archive menu.
+            if fits:
+                low = level
+            else:
+                high = level - 1
+            if finding_prefix and low == high:
+                # Restore bodies and receipts even if a lower-ranked record did not fit.
+                finding_prefix = False
+                compact = compact[:low]
+                upgrades = [(i, hit) for i, hit in upgrades if i < low]
+                high += len(upgrades)
+            if low < high or level != low:
+                level = (low + high + 1) // 2
+                selected = compact[:level]
+                for i, full in upgrades[:max(0, level - len(compact))]:
+                    selected[i] = full
+                focus["memories"] = selected
+                continue
+        if fits:
             if deferred:
                 turn["notes_outside_window"] = True
                 turn["note_omitted"] = contract.text("fit", "note_full")
             break
-        if focus.get("memories"):
-            for hit in reversed(focus["memories"]):
-                if hit.get("observation_quotes"):
-                    hit.pop("observation_quotes")
-                    break
-                if hit.get("view") and len(hit["text"]) > policy.recall.digest_chars:
-                    hit.update(text=content.clip(hit["text"], policy.recall.digest_chars),
-                               limit=policy.recall.digest_chars, excerpt=True)
-                    break
-            else:
-                focus["memories"].pop()
-                turn["memory_lookup"]["omitted"] = "window"
-            continue
         if turn.get("memory_lookup", {}).get("state") == "unavailable" and not focus.get("omit_memory_error"):
             focus["omit_memory_error"] = True
             continue
@@ -880,6 +949,8 @@ async def fit(ctx, session, focus, turn, system, tools, note=None, *, render=Non
                           for i, hit in enumerate(ordered_quotes(focus.get("memories", [])), 1)]
         if audit["state"] == "matched":
             audit["state"] = "shown" if audit["shown"] else "outside_window"
+            if len(audit["shown"]) < original_count:
+                audit["omitted"] = "window"
     session["capacity_tokens"] = capacity
     turn.pop("capacity_tokens", None)
     turn["window"] = dict(capacity=capacity, input_tokens=used, exact=size.get("exact", False),

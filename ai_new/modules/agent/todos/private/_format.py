@@ -73,10 +73,13 @@ def _container(text, path, kind, changes):
     try:
         value = load_arguments(text, path, kind)
         repair = "decoded"
-    except ValueError:
+    except ValueError as original:
         if "'" not in text:
             raise
-        value = load_arguments(_quoted_json(text), path, kind)
+        try:
+            value = load_arguments(_quoted_json(text), path, kind)
+        except ValueError:
+            raise original from None
         repair = "quoted"
     changes.append(contract.text("normalize", repair, path=path, kind=kind))
     return value
@@ -424,6 +427,35 @@ def canonical_fields(name, args, spec, field, changes):
     return renamed
 
 
+def _requested_forms(calls, turn):
+    """Keep literal selections from the whole rejected batch, without scheduling it."""
+    deferred = set(turn.get("deferred_tools", ()))
+    partial = turn.get("deferred_actions", {})
+    names, actions = {}, turn.get("requested_actions", [])
+    for item in calls:
+        fn = item.get("function") if isinstance(item, dict) else None
+        name = fn.get("name") if isinstance(fn, dict) else None
+        if not isinstance(name, str) or (name not in deferred and name not in partial):
+            continue
+        if name in deferred:
+            names[name] = None
+        args = fn.get("arguments")
+        if isinstance(args, str):
+            try:
+                args = load_arguments(args, name, "object")
+            except (ValueError, TypeError, RecursionError, graph.Gap):
+                continue
+        action = args.get("action") if isinstance(args, dict) else None
+        if isinstance(action, str) and (name in deferred or action in partial[name]):
+            choice = dict(name=name, action=action)
+            if choice not in actions:
+                actions.append(choice)
+    if names:
+        turn["requested_tools"] = list(names)
+    if actions:
+        turn["requested_actions"] = actions
+
+
 def parse_native(calls, tools, turn):
     offered = {t["function"]["name"]: _schema.expand(t["function"]["parameters"]) for t in tools}
     changes = []
@@ -457,8 +489,8 @@ def parse_native(calls, tools, turn):
                 args = {k: v for k, v in args.items() if k != "receive"}
                 changes.append(contract.text("decode", "receive"))
             if isinstance(args, dict) and args.get("action") in turn.get("deferred_actions", {}).get(name, ()):
-                turn["requested_action"] = dict(name=name, action=args["action"])
-                raise ValueError(contract.text("disclosure", "retry", **turn["requested_action"]))
+                turn["requested_actions"] = [dict(name=name, action=args["action"])]
+                raise ValueError(contract.text("disclosure", "retry", name=name, action=args["action"]))
             run = name == "checklist" and isinstance(args, dict) and args.get("action") == "run"
             if (name == "todo" or run) and isinstance(args, dict):
                 args = _assignment(args, spec, field, changes)
@@ -473,6 +505,7 @@ def parse_native(calls, tools, turn):
             _validate_slot(item, spec, path)
             operations.append(item)
     except (ValueError, TypeError, OverflowError, RecursionError) as exc:
+        _requested_forms(calls, turn)
         raise graph.Gap(str(exc)) from exc
     finally:
         if changes:

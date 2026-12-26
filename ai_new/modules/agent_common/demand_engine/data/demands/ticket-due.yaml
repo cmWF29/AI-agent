@@ -1,0 +1,30 @@
+id: ticket-due
+title: Deliver due ticket messages
+tags: [ticket, write]
+enabled: true
+callable: true
+inherit: [platform-contract]
+input: {}
+what:
+  claim: Check saved schedules at startup and on the node polling interval.
+  promise: >-
+    Only an admitting node can deliver. Skip paused, busy, blocked, closed,
+    deleted, unbound or archived tickets. Wait for an eligible ticket without
+    building a backlog. After a late delivery, move to the next future interval
+    on the original schedule. Check a private occurrence ID against the journal
+    before retrying. A committed message counts once even across a lost reply,
+    concurrent poll or restart. Use ticket-message unchanged for text and
+    profile selection. Never substitute another model. Report the ticket IDs
+    separately from errors without copying message text to service logs.
+how:
+  do:
+  - call: tickets.due
+    with: {}
+    as: out
+  expect:
+    given:
+      input: {}
+    calls: [tickets.due]
+    payload: {}
+effects:
+  demands: [ticket-message]

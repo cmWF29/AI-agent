@@ -139,7 +139,7 @@ controls:
         policy.nodes.heartbeat_seconds: {label: "Heartbeat interval", description: "Time between node status updates. Keep it shorter than the node expiry interval.", unit: "seconds"}
         policy.nodes.ttl_seconds: {label: "Node expiry interval", description: "How long a missing heartbeat can be tolerated. Keep it above the heartbeat interval and within the lease lifetime.", unit: "seconds"}
         policy.nodes.lease_ttl_seconds: {label: "Worker lease lifetime", description: "How long a worker can hold a lease without renewal. Must cover the node expiry interval.", unit: "seconds"}
-        policy.nodes.poll_seconds: {label: "Cluster recovery polling interval", description: "Time between scheduler checks for eligible interrupted tickets. Recovery requires automatic ticket recovery to be on.", unit: "seconds"}
+        policy.nodes.poll_seconds: {label: "Scheduler polling interval", description: "Time between checks for scheduled ticket messages and interrupted tickets. Only recovery requires automatic ticket recovery to be on.", unit: "seconds"}
         policy.nodes.cas_retries: {label: "Concurrent update attempts", description: "Limits attempts to update shared records when workers race.", unit: "attempts"}
         policy.nodes.event_limit: {label: "Recent node events", description: "Number of cluster event records to retain in the recent history.", unit: "events"}
         policy.nodes.renew_min_seconds: {label: "Minimum claim renewal interval", description: "Lower bound on the renewal delay. Cannot exceed the maximum renewal interval.", unit: "seconds"}
