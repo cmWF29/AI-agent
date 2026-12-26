@@ -4,6 +4,7 @@ The net, codec and config modules handle networking, serialization and configura
 """
 from __future__ import annotations
 
+from hive_policy import module_text
 
 DEEPSEEK = "https://api.deepseek.com/anthropic"
 
@@ -31,7 +32,7 @@ def messages_payload(payload, decode, thinking=None):
                 if isinstance(args, str):
                     args = decode(args)
                 if not isinstance(args, dict):
-                    raise ValueError("Expected a JSON object for the recorded tool arguments.")
+                    raise ValueError(module_text("agent_common/llm", "recorded_arguments"))
                 blocks.append(dict(type="tool_use", id=call["id"], name=fn["name"], input=args))
             messages.append(dict(role=role, content=blocks))
         else:
@@ -91,10 +92,10 @@ def encode(base_url=None, api_key=None, model=None, messages=None,
     """标准输入 → {url, headers, payload}。payload 是对象，序列化交给 codec。"""
     base = (base_url or "").rstrip("/")
     if not base:
-        return {"ok": False, "error": "Configure the model base_url.", "code": "llm_not_configured"}
+        return {"ok": False, "error": module_text("agent_common/llm", "missing_url"), "code": "llm_not_configured"}
     clean = _sanitize(messages or [], is_ollama(base, ollama_ports))
     if clean is None:
-        return {"ok": False, "error": "Expected an array of message objects.",
+        return {"ok": False, "error": module_text("agent_common/llm", "invalid_messages"),
                 "code": "bad_messages"}
     payload = {"model": model or "", "messages": clean,
                "stream": bool(stream)}
@@ -105,7 +106,7 @@ def encode(base_url=None, api_key=None, model=None, messages=None,
             payload["reasoning_effort"] = ollama_reasoning_effort
     if tools:
         if not isinstance(tools, (list, tuple)):
-            return {"ok": False, "error": "Expected an array of tools.", "code": "bad_tools"}
+            return {"ok": False, "error": module_text("agent_common/llm", "invalid_tools"), "code": "bad_tools"}
         payload["tools"] = list(tools)
         if tool_choice:
             payload["tool_choice"] = tool_choice
@@ -113,10 +114,10 @@ def encode(base_url=None, api_key=None, model=None, messages=None,
         try:
             temp = float(temperature)
         except (TypeError, ValueError):
-            return {"ok": False, "error": "Expected a numeric temperature.",
+            return {"ok": False, "error": module_text("agent_common/llm", "invalid_temperature"),
                     "code": "bad_temperature"}
         if temp != temp or temp in (float("inf"), float("-inf")):
-            return {"ok": False, "error": "Expected a finite temperature.",
+            return {"ok": False, "error": module_text("agent_common/llm", "nonfinite_temperature"),
                     "code": "bad_temperature"}
         payload["temperature"] = temp
     headers = {"Content-Type": "application/json"}
@@ -183,23 +184,23 @@ def usage_norm(raw):
 def decode(payload):
     """响应对象 → {content, tool_calls, finish, usage}；形状不对返回 ok=False。"""
     if not isinstance(payload, dict):
-        return {"ok": False, "error": "Expected an object in the model response.", "code": "llm_bad_payload"}
+        return {"ok": False, "error": module_text("agent_common/llm", "invalid_response"), "code": "llm_bad_payload"}
     if payload.get("error"):
         return {"ok": False, "error": str(payload.get("error")), "code": "llm_error"}
     choice = _choice(payload)
     if choice is None:
-        return {"ok": False, "error": "No usable choices in the model response.", "code": "llm_bad_payload"}
+        return {"ok": False, "error": module_text("agent_common/llm", "no_choices"), "code": "llm_bad_payload"}
     msg = choice.get("message")
     if msg is None:
         msg = {}
     if not isinstance(msg, dict):
-        return {"ok": False, "error": "Expected a message object.", "code": "llm_bad_payload"}
+        return {"ok": False, "error": module_text("agent_common/llm", "invalid_message"), "code": "llm_bad_payload"}
     content = msg.get("content")
     if content is not None and not isinstance(content, str):
-        return {"ok": False, "error": "Expected text in content.", "code": "llm_bad_payload"}
+        return {"ok": False, "error": module_text("agent_common/llm", "invalid_content"), "code": "llm_bad_payload"}
     tool_calls = msg.get("tool_calls")
     if tool_calls is not None and not isinstance(tool_calls, (list, tuple)):
-        return {"ok": False, "error": "Expected an array in tool_calls.", "code": "llm_bad_payload"}
+        return {"ok": False, "error": module_text("agent_common/llm", "invalid_calls"), "code": "llm_bad_payload"}
     return {"ok": True, "content": content or "",
             "tool_calls": list(tool_calls) if tool_calls else None,
             "finish": choice.get("finish_reason"),
@@ -213,58 +214,58 @@ def messages_events(items):
     for obj in items:
         kind = obj.get("type")
         if kind == "error" or obj.get("error"):
-            raise ValueError(str(obj.get("error") or "DeepSeek stream error."))
+            raise ValueError(str(obj.get("error") or module_text("agent_common/llm", "deepseek_error")))
         if stopped:
-            raise ValueError("Unexpected event after message_stop.")
+            raise ValueError(module_text("agent_common/llm", "past_stop"))
         if kind == "message_start":
             usage.update(obj["message"].get("usage") or {})
         elif kind == "content_block_start":
             index, block = obj["index"], obj["content_block"]
             if index in seen:
-                raise ValueError("Duplicate stream block index.")
+                raise ValueError(module_text("agent_common/llm", "duplicate_block"))
             seen.add(index)
             active[index] = block["type"]
             if block["type"] == "text" and block.get("text"):
                 yield dict(choices=[dict(delta=dict(content=block["text"]))])
             if block["type"] == "tool_use":
                 if not block.get("id") or not block.get("name"):
-                    raise ValueError("A tool block requires both id and name.")
+                    raise ValueError(module_text("agent_common/llm", "tool_block"))
                 if block.get("input"):
-                    raise ValueError("Unexpected nonempty initial tool input in the stream.")
+                    raise ValueError(module_text("agent_common/llm", "initial_input"))
                 call = dict(index=index, id=block["id"], function=dict(name=block["name"]))
                 yield dict(choices=[dict(delta=dict(tool_calls=[call]))])
         elif kind == "content_block_delta":
             index, delta = obj["index"], obj["delta"]
             if index not in active:
-                raise ValueError("Delta outside a stream block.")
+                raise ValueError(module_text("agent_common/llm", "outside_block"))
             if delta["type"] == "text_delta":
                 if active[index] != "text":
-                    raise ValueError("Text outside a text block.")
+                    raise ValueError(module_text("agent_common/llm", "text_block"))
                 yield dict(choices=[dict(delta=dict(content=delta["text"]))])
             elif delta["type"] == "input_json_delta":
                 if active[index] != "tool_use":
-                    raise ValueError("Arguments outside a tool block.")
+                    raise ValueError(module_text("agent_common/llm", "argument_block"))
                 call = dict(index=index, function=dict(arguments=delta["partial_json"]))
                 yield dict(choices=[dict(delta=dict(tool_calls=[call]))])
             elif active[index] in ("text", "tool_use"):
-                raise ValueError("Unexpected delta in a text or tool block.")
+                raise ValueError(module_text("agent_common/llm", "unexpected_delta"))
         elif kind == "content_block_stop":
             del active[obj["index"]]
         elif kind == "message_delta":
             usage.update(obj.get("usage") or {})
             stop = obj["delta"].get("stop_reason")
             if stop and finish and finish != stop:
-                raise ValueError("Conflicting stop reasons.")
+                raise ValueError(module_text("agent_common/llm", "stop_conflict"))
             finish = stop or finish
         elif kind == "message_stop":
             stopped = True
         elif kind != "ping":
-            raise ValueError("Malformed message event.")
+            raise ValueError(module_text("agent_common/llm", "malformed_event"))
     if active or not finish or not stopped:
-        raise ValueError("Incomplete message. No tool call can be executed.")
+        raise ValueError(module_text("agent_common/llm", "incomplete"))
     for key in ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens", "output_tokens"):
         if key in usage and (type(usage[key]) is not int or usage[key] < 0):
-            raise ValueError("Invalid token count in the message stream.")
+            raise ValueError(module_text("agent_common/llm", "invalid_tokens"))
     mapped = {"end_turn": "stop", "tool_use": "tool_calls", "max_tokens": "length"}
     yield dict(choices=[dict(delta={}, finish_reason=mapped.get(finish, finish))], usage=usage)
 
@@ -309,16 +310,16 @@ def _ollama(items, delimiters=None):
             error = obj["error"]
             malformed = isinstance(error, str) and error.startswith("error parsing tool call:")
             return dict(ok=False, code="ollama_tool_parse" if malformed else "ollama_stream_error",
-                        error=f"Ollama stopped generation: {error}. No operation ran.")
+                        error=module_text("agent_common/llm", "ollama_stopped", error=error))
         if not isinstance(obj, dict) or obj.get("done") is not (i == len(items)-1):
-            return dict(ok=False, code="incomplete_reply", error="Incomplete Ollama response. No operation ran.")
+            return dict(ok=False, code="incomplete_reply", error=module_text("agent_common/llm", "ollama_incomplete"))
         message = obj.get("message")
         if not isinstance(message, dict) or not isinstance(message.get("content"), str):
-            return dict(ok=False, code="llm_bad_payload", error="Missing Ollama message content.")
+            return dict(ok=False, code="llm_bad_payload", error=module_text("agent_common/llm", "ollama_missing_content"))
         native = message.get("tool_calls", [])
         if native is not None:
             if not isinstance(native, list) or not all(isinstance(call, dict) for call in native):
-                return dict(ok=False, code="llm_bad_payload", error="Invalid Ollama tool_calls. No operation ran.")
+                return dict(ok=False, code="llm_bad_payload", error=module_text("agent_common/llm", "ollama_invalid_calls"))
             calls.extend(native)
     last = items[-1]
     usage = dict(prompt_tokens=last.get("prompt_eval_count"), completion_tokens=last.get("eval_count"),
@@ -346,7 +347,7 @@ def decode_sse(items):
     usage 藏在流尾事件里（如 DeepSeek 末块）：流式也不能把账丢了，逐事件拾取。
     """
     if not isinstance(items, (list, tuple)):
-        return {"ok": False, "error": "Expected an array of SSE events.", "code": "llm_bad_payload"}
+        return {"ok": False, "error": module_text("agent_common/llm", "invalid_stream"), "code": "llm_bad_payload"}
     if items and isinstance(items[0], dict) and "done" in items[0]:
         return _ollama(items)
     if any(isinstance(e, dict) and e.get("type") == "message_start" for e in items):
@@ -361,86 +362,86 @@ def decode_sse(items):
     usage = None
     for obj in items:
         if not isinstance(obj, dict):
-            return {"ok": False, "error": "Expected an object for each SSE event.", "code": "llm_bad_payload"}
+            return {"ok": False, "error": module_text("agent_common/llm", "invalid_event"), "code": "llm_bad_payload"}
         if obj.get("error"):
             return {"ok": False, "error": str(obj["error"]), "code": "llm_error"}
         if isinstance(obj.get("usage"), dict):
             usage = obj["usage"]
         if not _STREAM_FIELDS.isdisjoint(obj):
-            return dict(ok=False, error="Unexpected top-level decision fragment.", code="llm_bad_payload")
+            return dict(ok=False, error=module_text("agent_common/llm", "decision_fragment"), code="llm_bad_payload")
         if not obj.get("choices") and isinstance(obj.get("usage"), dict) and obj.get("choices", []) == []:
             continue
         choice = _choice(obj)
         if choice is None or not _CHOICE_FIELDS.isdisjoint(choice):
-            return dict(ok=False, error="Expected one choice at index zero in each delta.", code="llm_bad_payload")
+            return dict(ok=False, error=module_text("agent_common/llm", "choice_index"), code="llm_bad_payload")
         delta = choice.get("delta")
         if delta is None and choice.get("finish_reason"):
             delta = {}
         if finish and delta:
-            return dict(ok=False, error="Unexpected content after the final choice.", code="llm_bad_payload")
+            return dict(ok=False, error=module_text("agent_common/llm", "past_choice"), code="llm_bad_payload")
         if not isinstance(delta, dict):
-            return {"ok": False, "error": "Expected a delta object.", "code": "llm_bad_payload"}
+            return {"ok": False, "error": module_text("agent_common/llm", "invalid_delta"), "code": "llm_bad_payload"}
         marker = choice.get("finish_reason")
         if marker and finish and marker != finish:
-            return {"ok": False, "error": "Conflicting stream finish markers.", "code": "llm_bad_payload"}
+            return {"ok": False, "error": module_text("agent_common/llm", "finish_conflict"), "code": "llm_bad_payload"}
         finish = finish or marker
         if not _DELTA_FIELDS.isdisjoint(delta):
-            return dict(ok=False, error="Expected function fragments under tool_calls.", code="llm_bad_payload")
+            return dict(ok=False, error=module_text("agent_common/llm", "call_fragments"), code="llm_bad_payload")
         if delta.get("content") is not None:
             if not isinstance(delta["content"], str):
-                return {"ok": False, "error": "Expected text in content.", "code": "llm_bad_payload"}
+                return {"ok": False, "error": module_text("agent_common/llm", "invalid_content"), "code": "llm_bad_payload"}
             content.append(delta["content"])
         calls = delta.get("tool_calls")
         if calls is None:
             calls = []
         if not isinstance(calls, (list, tuple)):
-            return {"ok": False, "error": "Expected an array in tool_calls.", "code": "llm_bad_payload"}
+            return {"ok": False, "error": module_text("agent_common/llm", "invalid_calls"), "code": "llm_bad_payload"}
         for tc in calls:
             if not isinstance(tc, dict):
-                return {"ok": False, "error": "Expected a tool call object.", "code": "llm_bad_payload"}
+                return {"ok": False, "error": module_text("agent_common/llm", "call_object"), "code": "llm_bad_payload"}
             if ("name" in tc or not _CALL_FIELDS.isdisjoint(tc) or tc.get("type") not in (None, "function")
                     or "function" not in tc and not tc.get("id")):
-                return dict(ok=False, error="Expected a function fragment at the selected tool index.", code="llm_bad_payload")
+                return dict(ok=False, error=module_text("agent_common/llm", "function_fragment"), code="llm_bad_payload")
             idx = tc.get("index", 0)
             implicit_index |= "index" not in tc
             if (type(idx) is not int or idx < 0 or
                     (implicit_index and (len(calls) > 1 or idx != 0 or set(tool_parts) - {0}))):
-                return {"ok": False, "error": "Missing or invalid stream tool index.", "code": "llm_bad_payload"}
+                return {"ok": False, "error": module_text("agent_common/llm", "tool_index"), "code": "llm_bad_payload"}
             if tc.get("id") is not None and not isinstance(tc["id"], str):
-                return {"ok": False, "error": "Expected a text tool call ID.", "code": "llm_bad_payload"}
+                return {"ok": False, "error": module_text("agent_common/llm", "call_id_type"), "code": "llm_bad_payload"}
             if tc.get("id") is not None and (not tc["id"] or not tc["id"].isprintable()
                                              or any(c.isspace() for c in tc["id"])):
-                return {"ok": False, "error": "Invalid stream tool call ID.", "code": "llm_bad_payload"}
+                return {"ok": False, "error": module_text("agent_common/llm", "invalid_call_id"), "code": "llm_bad_payload"}
             part = tool_parts.setdefault(idx, {"id": tc.get("id") or "", "name": "", "args": ""})
             fn = tc.get("function")
             if "function" not in tc:
                 fn = {}
             if not isinstance(fn, dict):
-                return {"ok": False, "error": "Expected a function object.", "code": "llm_bad_payload"}
+                return {"ok": False, "error": module_text("agent_common/llm", "invalid_function"), "code": "llm_bad_payload"}
             if set(fn) - {"name", "arguments"} or ("function" in tc and not fn and not tc.get("id")):
-                return dict(ok=False, error="Unexpected function fragment fields.", code="llm_bad_payload")
+                return dict(ok=False, error=module_text("agent_common/llm", "function_fields"), code="llm_bad_payload")
             if tc.get("id"):
                 if part["id"] and tc["id"] != part["id"]:
-                    return {"ok": False, "error": "Conflicting tool call IDs at one stream index.", "code": "llm_bad_payload"}
+                    return {"ok": False, "error": module_text("agent_common/llm", "id_conflict"), "code": "llm_bad_payload"}
                 part["id"] = tc["id"]
             if fn.get("name"):
                 if part["name"] and part["name"] != fn["name"]:
-                    return {"ok": False, "error": "Conflicting names at one stream index.", "code": "llm_bad_payload"}
+                    return {"ok": False, "error": module_text("agent_common/llm", "name_conflict"), "code": "llm_bad_payload"}
                 part["name"] = fn["name"]
             args = fn.get("arguments")
             if "arguments" in fn:
                 if not isinstance(args, str):
-                    return {"ok": False, "error": "Expected a string fragment for tool arguments.",
+                    return {"ok": False, "error": module_text("agent_common/llm", "argument_type"),
                             "code": "llm_bad_payload"}
                 part["args"] += args
     tool_calls = []
     local_ids = []
     provider_ids = [part["id"] for part in tool_parts.values() if part["id"]]
     if len(provider_ids) != len(set(provider_ids)):
-        return {"ok": False, "error": "Duplicate stream tool call ID.", "code": "llm_bad_payload"}
+        return {"ok": False, "error": module_text("agent_common/llm", "duplicate_id"), "code": "llm_bad_payload"}
     for index, part in sorted(tool_parts.items()):
         if not isinstance(part["name"], str) or not part["name"].strip():
-            return {"ok": False, "error": "Incomplete tool call without a name.", "code": "llm_bad_payload"}
+            return {"ok": False, "error": module_text("agent_common/llm", "incomplete_call"), "code": "llm_bad_payload"}
         call_id = part["id"]
         if not call_id:
             local_ids.append(len(tool_calls))

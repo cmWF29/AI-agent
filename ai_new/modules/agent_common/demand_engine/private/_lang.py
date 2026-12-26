@@ -1,7 +1,7 @@
 """Execute ordered calls, conditional blocks and list assembly."""
 from __future__ import annotations
 
-from hive_policy import policy
+from hive_policy import module_text, policy
 
 from . import _effects
 
@@ -32,7 +32,7 @@ def is_expr(value):
 
 def eval_expr(expr, scope, depth=0):
     if depth > _MAX_DEPTH:
-        raise ValueError("表达式嵌套过深")
+        raise ValueError(module_text("agent_common/demand_engine", "deep_expression"))
     if isinstance(expr, list):
         return [eval_expr(item, scope, depth + 1) for item in expr]
     if isinstance(expr, dict) and not is_expr(expr):
@@ -49,7 +49,7 @@ def eval_expr(expr, scope, depth=0):
     # 比较（== != > < >= <=）、逻辑（and or not）、集合（in）、度量（len）、
     # 字符串/列表拼装（+ append）都是业务装配，必须下沉到模块纯函数内用 Python 完成；
     # 需求层不保留这些运算符，避免编排树变成一门小语言。
-    raise ValueError("需求层不支持运算符 %r：判断/兜底/度量/拼装请下沉模块纯函数" % (op,))
+    raise ValueError(module_text("agent_common/demand_engine", "unsupported_operator", op=repr(op)))
 
 
 def _get(scope, path):
@@ -91,12 +91,12 @@ def _calls(stmts, scope):
         elif kind == "append":
             name = stmt["append"]
             if not name:
-                raise ValueError("Specify an append target.")
+                raise ValueError(module_text("agent_common/demand_engine", "missing_append"))
             scope.setdefault(name, []).append(eval_expr(stmt.get("value"), scope))
         elif kind == "call":
             yield stmt
         else:
-            raise ValueError(f"Expected call, when or append. Received {stmt!r}.")
+            raise ValueError(module_text("agent_common/demand_engine", "unexpected_statement", stmt=repr(stmt)))
 
 
 def _prepare(stmt, scope, contract):
@@ -121,7 +121,7 @@ def _record(rows, scope, demand, stmt, value):
 
 
 def _exception(exc):
-    return dict(ok=False, code="call_error", error=f"{type(exc).__name__}: {exc}")
+    return dict(ok=False, code="call_error", error=module_text("agent_common/demand_engine", "call_error", kind=type(exc).__name__, error=exc))
 
 
 def run(stmts, scope, api, ctx, demand_id="", results=None, contract=None):

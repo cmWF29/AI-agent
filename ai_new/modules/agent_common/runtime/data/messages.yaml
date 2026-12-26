@@ -1,0 +1,2 @@
+effect_failed: Effect $index failed ($code).
+recovery_failed: Recovery failed.

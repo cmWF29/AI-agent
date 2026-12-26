@@ -5,7 +5,7 @@ URL-encoded and double-encoded traversal, UNC paths, null bytes, Windows reserve
 """
 from __future__ import annotations
 
-from hive_policy import policy
+from hive_policy import module_text, policy
 
 import re
 import urllib.parse
@@ -43,36 +43,36 @@ def guard(module, rel):
     """
     raw = str(rel or "")
     if "\x00" in raw:
-        return {"ok": False, "code": "null_byte", "error": "路径含空字节"}
+        return {"ok": False, "code": "null_byte", "error": module_text("agent_common/store", "null_byte")}
     if len(raw) > MAX_PATH_LEN:
-        return {"ok": False, "code": "path_too_long", "error": "路径超长"}
+        return {"ok": False, "code": "path_too_long", "error": module_text("agent_common/store", "path_length")}
 
     decoded = _decode_twice(raw)
     if decoded.startswith("/") or decoded.startswith("\\\\") or _ABS_RE.match(decoded):
         return {"ok": False, "code": "abs_path",
-                "error": "禁止绝对路径或 UNC 注入"}
+                "error": module_text("agent_common/store", "absolute")}
 
     parts = _segments(decoded)
     if any(s == ".." for s in parts):
-        return {"ok": False, "code": "traversal", "error": "路径穿越片段被拒绝"}
+        return {"ok": False, "code": "traversal", "error": module_text("agent_common/store", "parent_path")}
     for seg in parts:
         if len(seg) > MAX_SEG_LEN:
-            return {"ok": False, "code": "path_too_long", "error": "路径段超长"}
+            return {"ok": False, "code": "path_too_long", "error": module_text("agent_common/store", "segment_length")}
         stem = seg.split(".")[0].upper()
         if stem in _WIN_RESERVED:
             return {"ok": False, "code": "reserved_name",
-                    "error": "Windows 保留名被拒绝"}
+                    "error": module_text("agent_common/store", "reserved")}
 
     module_parts = _segments(str(module or ""))
     if any(s == ".." for s in module_parts):
-        return {"ok": False, "code": "traversal", "error": "模块名含穿越片段"}
+        return {"ok": False, "code": "traversal", "error": module_text("agent_common/store", "module_parent")}
 
     root_real = _panel._dir_of(module).resolve(strict=False)
     real = (root_real / decoded).resolve(strict=False)
     try:
         real.relative_to(root_real)
     except ValueError:
-        return {"ok": False, "code": "escape", "error": "解析后越出模块数据根"}
+        return {"ok": False, "code": "escape", "error": module_text("agent_common/store", "outside")}
     return {"ok": True, "rel": raw, "real": str(real), "root": str(root_real)}
 
 
@@ -95,21 +95,21 @@ def guard_pattern(pattern):
     """
     raw = str(pattern or "")
     if "\x00" in raw:
-        return {"ok": False, "code": "null_byte", "error": "模式含空字节"}
+        return {"ok": False, "code": "null_byte", "error": module_text("agent_common/store", "pattern_null")}
     if len(raw) > MAX_PATH_LEN:
-        return {"ok": False, "code": "path_too_long", "error": "模式超长"}
+        return {"ok": False, "code": "path_too_long", "error": module_text("agent_common/store", "pattern_length")}
     decoded = _decode_twice(raw)
     if decoded.startswith("/") or decoded.startswith("\\\\") or _ABS_RE.match(decoded):
         return {"ok": False, "code": "abs_path",
-                "error": "禁止绝对路径或 UNC 模式"}
+                "error": module_text("agent_common/store", "pattern_absolute")}
     parts = _segments(decoded)
     if any(s == ".." for s in parts):
-        return {"ok": False, "code": "traversal", "error": "模式含穿越片段"}
+        return {"ok": False, "code": "traversal", "error": module_text("agent_common/store", "pattern_parent")}
     for seg in parts:
         if len(seg) > MAX_SEG_LEN:
-            return {"ok": False, "code": "path_too_long", "error": "模式段超长"}
+            return {"ok": False, "code": "path_too_long", "error": module_text("agent_common/store", "pattern_segment")}
         stem = seg.split(".")[0].upper()
         if stem in _WIN_RESERVED:
             return {"ok": False, "code": "reserved_name",
-                    "error": "Windows 保留名被拒绝"}
+                    "error": module_text("agent_common/store", "reserved")}
     return {"ok": True, "pattern": decoded}

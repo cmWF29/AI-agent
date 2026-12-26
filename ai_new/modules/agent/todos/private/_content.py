@@ -58,12 +58,14 @@ def sections(text, parts):
             right = len(raw) - part.get("suffix", 0)
             if "prefix" not in part:
                 if kind == "input":
-                    for label in ("User input", "Current user input", "Parent assignment"):
-                        header, tail = f"[{label}]\n", f"\n[End of {label}]"
-                        if raw.startswith(header):
-                            left = len(header)
-                            if raw.endswith(tail):
-                                right -= len(tail)
+                    for label in (contract.text("user", "root"), contract.text("user", "legacy_root"),
+                                  contract.text("user", "child")):
+                        shell, prefix, suffix = contract.input_block(label, "")
+                        tail = "\n" + contract.text("user", "end", origin=label)
+                        inner = raw.removesuffix(tail)
+                        if (len(inner) >= len(shell) and inner.startswith(shell[:prefix])
+                                and inner.endswith(shell[prefix:])):
+                            left, right = prefix, len(inner) - suffix
                             break
                 elif kind in ("received", "done", "result", "assignment") and raw.startswith("\n\n["):
                     pos = raw.find("]\n")
@@ -94,16 +96,25 @@ def assignment_text(part, raw):
         return join(raw[s["start"]:s["start"]+s["length"]] for s in part["authored"])
     if part["kind"] != "assignment" and not (part["kind"] == "input" and part.get("number")):
         return raw
-    if not raw.startswith("[goal]\n"):
-        return raw
-    remainder = raw[len("[goal]\n"):]
+    # Older frames have no authored spans. Recover only an intact projection.
+    remainder, tail = raw, None
     fields = []
-    for key in ("context", "constraints", "expected_output"):
-        before, marker, remainder = remainder.partition(f"\n[{key}]\n")
-        if not marker:
-            return raw
-        fields.append(before)
-    return join([*fields, remainder])
+    for key in ("goal", "context", "constraints", "expected_output"):
+        shell, [slot] = contract.annotated("user", "field", {"value"}, key=key, value="")
+        header = shell[:slot["start"]]
+        if tail is None:
+            if not remainder.startswith(header):
+                return raw
+            remainder = remainder[len(header):]
+        else:
+            before, marker, remainder = remainder.partition(tail + "\n" + header)
+            if not marker:
+                return raw
+            fields.append(before)
+        tail = shell[slot["start"]:]
+    if not remainder.endswith(tail):
+        return raw
+    return join([*fields, remainder.removesuffix(tail)])
 
 
 def tool_input(text, parts, calls, *, resolve=None):
@@ -201,10 +212,16 @@ def receipt_states(turn):
         return
     for key, receipt in observations.items():
         if isinstance(receipt, dict):
-            name = receipt.get("operation") or receipt.get("name") or "tool"
+            name = receipt.get("operation") or receipt.get("name") or contract.text("memory_labels", "unnamed_tool")
             ok = receipt.get("ok")
-            status = "ok" if ok is True else "failed" if ok is False else "unknown"
-            yield f"{name} {receipt.get('invocation') or key} {status}"
+            if ok is True:
+                status = contract.text("memory_labels", "success")
+            elif ok is False:
+                status = contract.text("memory_labels", "failure")
+            else:
+                status = contract.text("memory_labels", "unknown")
+            yield contract.text("memory_labels", "receipt", name=name,
+                                invocation=receipt.get("invocation") or key, status=status)
 
 
 def tool_record(turn):
@@ -251,7 +268,7 @@ def digests(turn, parts, limit):
             chunks.append(value)
             source = source or digest_source(part)
     if chunks:
-        result["input"] = clip("Input: " + " / ".join(chunks), limit)
+        result["input"] = clip(contract.text("memory_labels", "input") + " / ".join(chunks), limit)
         result["source"] = source
     if turn.get("status") in ("done", "waiting"):
         pieces, helped = [], False
@@ -264,9 +281,9 @@ def digests(turn, parts, limit):
         result["calls_only"] = bool(pieces) and not helped
         if pieces:
             receipts = list(receipt_states(turn))
-            ledger = clip("Receipts: " + ", ".join(receipts), limit) if receipts else ""
+            ledger = clip(contract.text("memory_labels", "receipts") + ", ".join(receipts), limit) if receipts else ""
             room = limit - len(ledger) - 1 if ledger else limit
-            decision = clip("Decision: " + " / ".join(pieces), room) if room > 0 else ""
+            decision = clip(contract.text("memory_labels", "decision") + " / ".join(pieces), room) if room > 0 else ""
             result["output"] = "\n".join(value for value in (decision, ledger) if value)
     return result
 
@@ -277,7 +294,7 @@ def _unfooter(text, prefix):
 
 def material(turn, parts, records, limit, receipt_chars):
     """The current assignment may repeat in a continuation without becoming a new input record."""
-    request = _unfooter(records["input"], "Input: ")
+    request = _unfooter(records["input"], contract.text("memory_labels", "input"))
     action = records["output"]
     mapping = (turn.get("input_map") or {}).get("message_parts") or {}
     results = []
@@ -293,7 +310,8 @@ def material(turn, parts, records, limit, receipt_chars):
             value = compact(raw)
             if not value:
                 continue
-            results.append(f"{part['name']} {part.get('invocation', '')}: {clip(value, receipt_chars)}")
+            results.append(contract.text("summary", "result", name=part["name"],
+                                         invocation=part.get("invocation", ""), value=clip(value, receipt_chars)))
     lines = []
     if request:
         lines.extend([contract.text("summary", "request"), request])

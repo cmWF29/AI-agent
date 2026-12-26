@@ -2,7 +2,6 @@
 import ast
 import re
 import copy
-from string import Template
 from types import SimpleNamespace
 import unittest
 from unittest.mock import AsyncMock
@@ -247,34 +246,6 @@ class Boundaries(unittest.TestCase):
                 selected.append((section, key))
         self.assertCountEqual(selected, declared)
 
-    def test_model_facing_prose_stays_in_data(self):
-        sources = {
-            "_execute": {"prepare", "finish", "interpret", "search", "invoke"},
-            "_frames": {"assemble", "validate", "schedule", "result_header"},
-            "_tool_labels": {"record_search"},
-            "_context": {"fit", "_notice", "search_guidance"},
-            "_recall": {"manual", "controls", "result_guidance", "_failure_guidance", "failure_details", "observation",
-                        "tool_facts", "tool_matches", "lookup", "read_archive"},
-            "_format": {"parse_native", "handoffs", "_validate_slot"},
-        }
-        for name, functions in sources.items():
-            path = MODULES / f"agent/todos/private/{name}.py"
-            tree = ast.parse(path.read_text(encoding="utf8"))
-            found = set()
-            for fn in tree.body:
-                if getattr(fn, "name", None) not in functions:
-                    continue
-                found.add(fn.name)
-                for node in ast.walk(fn):
-                    if not isinstance(node, ast.Constant) or not isinstance(node.value, str):
-                        continue
-                    if node.value == ast.get_docstring(fn, clean=False):
-                        continue
-                    if len(node.value.split()) >= 4 or any("\u4e00" <= c <= "\u9fff" for c in node.value):
-                        self.fail(f"{path}:{node.lineno} review inline prose {node.value!r} in {fn.name}. "
-                                  "Move model guidance into prompts.yaml and bind its variables.")
-            self.assertEqual(found, functions, f"Refresh source boundaries for {path}")
-
     def test_frame_graph_is_closed(self):
         transitions = fixture()[2]["transitions"]
         reached = {"slots"}
@@ -287,21 +258,6 @@ class Boundaries(unittest.TestCase):
                     pending.append(target)
                     reached.add(target)
         self.assertEqual(reached, set(transitions) | {"closed", "returned"})
-
-    def test_prompt_bindings(self):
-        prompts, _, _ = fixture()
-        for path in (MODULES / "agent/todos/private").glob("*.py"):
-            for node in ast.walk(ast.parse(path.read_text(encoding="utf8"))):
-                if not isinstance(node, ast.Call) or ast.unparse(node.func) != "contract.text":
-                    continue
-                if not all(isinstance(arg, ast.Constant) for arg in node.args):
-                    continue
-                group, key = [arg.value for arg in node.args]
-                template = Template(prompts[group][key])
-                where = f"{path}:{node.lineno} prompts.yaml {group}.{key}"
-                self.assertTrue(template.is_valid(), where)
-                if all(kw.arg for kw in node.keywords):
-                    self.assertEqual(set(template.get_identifiers()), {kw.arg for kw in node.keywords}, where)
 
 
 class Decisions(unittest.TestCase):

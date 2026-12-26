@@ -1,7 +1,7 @@
 """Shape tickets, transition state, attach roles and child tickets and fill message templates without disk or clock access."""
 from __future__ import annotations
 
-from hive_policy import policy
+from hive_policy import module_text, policy
 
 
 def _glob_one(text, pattern):
@@ -164,10 +164,10 @@ def validate_create(p):
     if meta is not None and not isinstance(meta, dict):
         return _bad("bad_input", 400, _tpl_text(p, "bad_meta"))
     if "on_input" in (meta or {}):
-        return _bad("bad_input", 400, "Remove meta.on_input. Checklists provide reference text only.")
+        return _bad("bad_input", 400, module_text("agent/tickets", "retired_input"))
     required = (meta or {}).get("before_done", [])
     if not isinstance(required, list) or any(not isinstance(s, str) or not s.strip() for s in required):
-        return _bad("bad_input", 400, "meta.before_done expects a list of operation names.")
+        return _bad("bad_input", 400, module_text("agent/tickets", "invalid_before_done"))
     return check
 
 
@@ -367,7 +367,7 @@ def files_filter(p):
     items = (p.get("items") or []) if ticket else []
     pattern = p.get("pattern") or "**/*"
     if ((p.get("offset") or 0) < 0 or (p.get("limit") is not None and p["limit"] <= 0)):
-        return _bad("invalid_page", 400, "Use a nonnegative offset and a positive file count.")
+        return _bad("invalid_page", 400, module_text("agent/tickets", "invalid_page"))
     items = list(items)
     if pattern != "**/*":
         items = [it for it in items if _glob(it["path"], pattern)]
@@ -408,9 +408,9 @@ def edit_record(p):
     rec = p["rec"]
     if (rec.get("id") != p["id"] or rec.get("project") != p["project"] or rec.get("pm") != p.get("owner")
             or rec.get("status") == "closed" or rec.get("edit_version", 0) != p["version"]):
-        return dict(ok=False, error="Ticket changed or is read-only. Reopen its details.")
+        return dict(ok=False, error=module_text("agent/tickets", "edit_unavailable"))
     title = p["title"].strip()
     note = p["note"].strip()
     if not title or len(title) > policy.tickets.title_chars or len(note) > policy.tickets.note_chars:
-        return dict(ok=False, error=f"Use a title of 1 to {policy.tickets.title_chars} characters and a note of up to {policy.tickets.note_chars}.")
+        return dict(ok=False, error=module_text("agent/tickets", "edit_size", title=policy.tickets.title_chars, note=policy.tickets.note_chars))
     return dict(rec, title=title, workspace_note=note, edit_version=p["version"] + 1, updated=p["now"])

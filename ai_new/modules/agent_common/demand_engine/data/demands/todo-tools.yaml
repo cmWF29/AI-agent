@@ -54,7 +54,9 @@ what:
     to recall.checklists. Accept a valid empty choice without filling unused slots.
     A disabled or unavailable selector, invalid response or failed window check
     leaves the prior vector strategy available. Preserve the specific failure in
-    note_lookup.rerank. Selection never executes a method or changes Tools or Memory ranking.
+    note_lookup.rerank. Distinguish disabled, not configured, no vector candidates,
+    missing template and invalid template, without leaking the provider's raw failure
+    text into the main request. Selection never executes a method or changes Tools or Memory ranking.
     Preserve the fixed tool prefix and the relative order of definitions still offered
     from current sources. Ordering and validation fingerprints confer no visibility.
     Append new definitions before volatile ones. Ranking belongs to the matches, not schema order.

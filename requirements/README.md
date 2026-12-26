@@ -26,9 +26,19 @@ Automatic Notes can take a second selection pass on the managed PC. The
 `todos.note_rerank.enabled` and the selector's own `think` flag. The platform demand
 owns the candidate count and reuses `recall.checklists` for final slots. Inspect
 `note_lookup.rerank` for selection or fallback. The selector gets one fresh request
-with numbered descriptions first and the original request last. The selector's
+with numbered descriptions first and the current retrieval query last. Depending
+on the frame, this can include delegated input, submitted tool names and arguments
+or a returned child result. The selector's
 short description of the requested capability stays in Diagnostics. A method
 runs only when the Todo calls it.
+
+Keep fixed model text in the owning YAML. Todo uses [prompts.yaml](../ai_new/modules/agent/todos/data/prompts.yaml).
+Other modules use their own `data/messages.yaml` and tool contracts. Pass user data,
+external results and model outputs as values. Run `python -B test_start.py --only prompt-sources`.
+The [source check](../ai_new/modules/agent_test/private/_text_gate.py) discovers production Python
+files, follows text assembly and tool callbacks, and checks template bindings.
+Static analysis cannot establish runtime provenance through arbitrary dynamic dispatch.
+Verify the actual request and returned evidence when extending an input path.
 
 ## Trace a field
 

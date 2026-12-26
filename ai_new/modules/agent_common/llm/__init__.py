@@ -9,7 +9,7 @@ The net module sends requests, codec parses JSON and config reads configuration.
 """
 from __future__ import annotations
 
-from hive_policy import policy
+from hive_policy import module_text, policy
 
 from functools import lru_cache
 
@@ -34,14 +34,14 @@ def _local_error(ctx, payload, cfg):
             or not isinstance(model, str) or not model.strip() or model.lower().endswith((":cloud", "-cloud"))
             or cfg.get("api_key") or type(cfg.get("context_length")) is not int or cfg["context_length"] <= 0):
         return dict(ok=False, code="llm_bad_profile",
-                    error="Local selection requires the managed PC model and its loopback route. No fallback was used.")
+                    error=module_text("agent_common/llm", "local_profile"))
     messages = payload.get("messages")
     if (not isinstance(messages, list) or len(messages) != 1 or not isinstance(messages[0], dict)
             or messages[0].get("role") != "user" or not isinstance(messages[0].get("content"), str)
             or set(messages[0]) != {"role", "content"}
             or any(payload.get(k) is not None for k in ("base_url", "api_key", "model", "tools", "tool_choice"))):
         return dict(ok=False, code="llm_bad_payload",
-                    error="Send one independent user message without tools, history or connection overrides.")
+                    error=module_text("agent_common/llm", "local_messages"))
     return None
 
 
@@ -114,19 +114,19 @@ def _encode_call(ctx, payload, stream):
     # 配置是缺省值，调用方显式给的优先；明文只在能力内部流转，不经 config.get 的脱敏面
     cfg = _profile(ctx, payload)
     if cfg is None:
-        return dict(ok=False, code="llm_bad_profile", error="Unknown ticket model profile.")
+        return dict(ok=False, code="llm_bad_profile", error=module_text("agent_common/llm", "unknown_profile"))
     if payload.get("local_only"):
         if error := _local_error(ctx, payload, cfg):
             return error
         if payload.get("replay_request") is not None:
-            return dict(ok=False, code="llm_bad_payload", error="Local selection cannot replay another request.")
+            return dict(ok=False, code="llm_bad_payload", error=module_text("agent_common/llm", "local_replay"))
         response = payload.get("response_format") or {}
         grammar = response.get("json_schema")
         if (response.get("type") != "json_schema" or not isinstance(grammar, dict)
                 or not isinstance(grammar.get("schema"), dict) or not grammar["schema"]):
-            return dict(ok=False, code="llm_bad_payload", error="Local selection requires an output grammar.")
+            return dict(ok=False, code="llm_bad_payload", error=module_text("agent_common/llm", "local_grammar"))
     elif payload.get("local_think") is not None:
-        return dict(ok=False, code="llm_bad_payload", error="local_think applies only to local_only calls.")
+        return dict(ok=False, code="llm_bad_payload", error=module_text("agent_common/llm", "local_think"))
     cfgv = dict(cfg)
     if "llm_profile" not in payload:
         for key in ("base_url", "api_key", "model"):
@@ -135,7 +135,7 @@ def _encode_call(ctx, payload, stream):
     if (cfgv.get("base_url") or "").rstrip("/") == _client.DEEPSEEK and not cfgv.get("api_key"):
         cfgv["api_key"] = ctx.api.call("config.get", {"key": "llm.deepseek_api_key", "profile": payload.get("llm_profile", "default")}, caller=None).get("value")
         if not cfgv["api_key"]:
-            return dict(ok=False, code="llm_not_configured", error="Configure the DeepSeek credential for this profile.")
+            return dict(ok=False, code="llm_not_configured", error=module_text("agent_common/llm", "missing_credential"))
     structured = payload.get("response_format")
     enc = _route_encode(ctx, {
         "base_url": cfgv.get("base_url"),
@@ -152,7 +152,7 @@ def _encode_call(ctx, payload, stream):
     local = _client.is_ollama(cfgv.get("base_url"), ctx.cfg["llm"].get("ollama_ports", ()))
     if structured and payload.get("tools"):
         return dict(ok=False, code="llm_bad_payload",
-                    error="A structured decision cannot also send native tools. Offer operations in the decision schema only.")
+                    error=module_text("agent_common/llm", "multiple_formats"))
     if local and (structured or payload.get("tools")):
         data = enc["payload"]
         capacity = cfgv.get("context_length", ctx.cfg["llm"].get("context_length"))
@@ -161,7 +161,7 @@ def _encode_call(ctx, payload, stream):
         batch = cfgv.get("num_batch")
         if batch is not None:
             if type(batch) is not int or batch <= 0:
-                return dict(ok=False, code="llm_bad_profile", error="Ollama num_batch must be a positive integer.")
+                return dict(ok=False, code="llm_bad_profile", error=module_text("agent_common/llm", "invalid_batch"))
             options["num_batch"] = batch
         if payload.get("output_tokens") is not None:
             options["num_predict"] = payload["output_tokens"]
@@ -207,7 +207,7 @@ def _oss_size(cfg, payload, vocabulary, definitions, codec):
 async def _input_size(ctx, payload):
     cfg = _profile(ctx, payload)
     if cfg is None:
-        return dict(ok=False, code="llm_bad_profile", error="Unknown ticket model profile.")
+        return dict(ok=False, code="llm_bad_profile", error=module_text("agent_common/llm", "unknown_profile"))
     if payload.get("local_only"):
         if error := _local_error(ctx, payload, cfg):
             return error
@@ -243,8 +243,7 @@ async def _prepare_call(ctx, payload):
     limit, used = measured["capacity"], measured["input_tokens"]
     if used >= limit:
         return dict(ok=False, code="context_length_exceeded",
-                    error=f"Input including tools is estimated at {used} tokens in a {limit}-token window. "
-                          "No generation requested. Use a smaller input or a saved source by range.")
+                    error=module_text("agent_common/llm", "context_exceeded", used=used, limit=limit))
     enc["payload"]["max_tokens"] = min(limit - used, payload.get("output_tokens") or limit - used)
     enc["budget"] = dict(capacity=limit, input_tokens=used, count_ms=measured["count_ms"],
                          method=measured["method"], exact=False)
@@ -293,7 +292,7 @@ def _measure(ctx, enc, payload):
     cfg = _profile(ctx, payload)
     limit = cfg.get("context_length", policy.defaults.llm.context_length)
     if type(limit) is not int or limit < 1:
-        return dict(ok=False, code="bad_context_length", error="Set llm.context_length to a positive token count.")
+        return dict(ok=False, code="bad_context_length", error=module_text("agent_common/llm", "invalid_context"))
     start = ctx.clock.monotonic()["ts"]
     tokenizer = _offline_tokenizer(cfg.get("tokenizer_path"))
     used = _estimate_input(enc["payload"], tokenizer, ctx.codec)
@@ -358,10 +357,10 @@ def _result(ctx, out, wire):
             usage = out.get("usage") or {}
             if not usage.get("prompt_tokens") or usage["total_tokens"] > budget["capacity"]:
                 return dict(ok=False, code="context_usage_invalid", wire=wire, usage=usage,
-                            error="DeepSeek usage is missing or exceeds the window. No tool call was accepted.")
+                            error=module_text("agent_common/llm", "usage_missing"))
         if out.get("tool_calls") and out.get("finish") not in ("tool_calls", "stop", "length"):
             return dict(ok=False, code="incomplete_reply", wire=wire, usage=out.get("usage"),
-                        error="The provider did not complete the tool response. No operation ran.")
+                        error=module_text("agent_common/llm", "unfinished_tool"))
         indices = out.pop("local_id_indices", [])
         if indices:
             # Some Chat Completions providers return only stream indices. Scope each
@@ -369,14 +368,14 @@ def _result(ctx, out, wire):
             token = ctx.api.call("codec.nonce", {}, caller=None).get("token")
             if not token:
                 return dict(ok=False, code="llm_bad_payload", wire=wire,
-                            error="Cannot assign local tool call IDs. No operation ran.")
+                            error=module_text("agent_common/llm", "missing_id"))
             ids = {}
             used = {call["id"] for call in out["tool_calls"]}
             for position in indices:
                 key = f"local_{token}_{position}"
                 if key in used:
                     return dict(ok=False, code="llm_bad_payload", wire=wire,
-                                error="Local tool ID collision. No operation ran.")
+                                error=module_text("agent_common/llm", "id_collision"))
                 out["tool_calls"][position]["id"] = key
                 ids[str(position)] = key
             wire["local_tool_call_ids"] = ids
@@ -389,7 +388,7 @@ async def _route_chat(ctx, payload):
     if payload.get("replay_request") is not None and (
             payload.get("llm_profile") != "pc" or not enc.get("url", "").endswith("/api/chat")
             or enc.get("payload") != payload["replay_request"]):
-        raise ctx.ApiError("The current PC model or settings differ from this recording. No request sent.",
+        raise ctx.ApiError(module_text("agent_common/llm", "settings_changed"),
                            code="incompatible_replay", status=409)
     if not enc.get("ok"):
         return enc
@@ -413,10 +412,9 @@ async def _route_chat(ctx, payload):
     if not resp.get("ok"):
         out = _fail(ctx, resp)
         if resp.get("code") == "stream_error":
-            out["error"] = "Hive could not process the response stream. " + str(out.get("error") or out["code"])
+            out["error"] = module_text("agent_common/llm", "stream_error", detail=out.get("error") or out["code"])
         elif payload.get("llm_profile") == "pc":
-            out["error"] = ("PC model request failed. Check that the PC is awake, Ollama is running "
-                            "and HivePCModel is connected. No fallback was used. " + str(out.get("error") or out["code"]))
+            out["error"] = (module_text("agent_common/llm", "pc_unavailable", detail=out.get("error") or out["code"]))
         out["wire"] = wire
         return out
     if resp.get("interruption"):

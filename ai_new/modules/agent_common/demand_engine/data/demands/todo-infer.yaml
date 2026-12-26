@@ -21,6 +21,9 @@ what:
     field with a recoverable error before scheduling any action. Never repair content.
     A complete square-bracket tool_call envelope in plain text, like its angle-bracket
     equivalent, requests protocol correction. Never execute the text as a tool call.
+    Source provider rejection and correction text from agent_common/llm/messages.yaml
+    and network diagnostics from agent_common/net/messages.yaml. Keep raw model
+    text and provider errors separate from fixed adapter guidance.
     Read the PC model, thinking option, window, batch size and residency from config/pc-model.yaml.
     Use the same profile for warmup and native requests. The resident section supplies slot count,
     Flash Attention, KV cache format and startup checks. Run embeddings separately with their own

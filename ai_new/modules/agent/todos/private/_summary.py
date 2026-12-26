@@ -49,7 +49,10 @@ def fingerprint(value):
 def identity(ctx):
     """One opaque configuration key for the summary file and the vector index."""
     name = profile(ctx)
-    key = dict(format="authored-input-and-decoded-decision", digest_chars=policy.recall.digest_chars)
+    labels = contract.section("user")
+    key = dict(format="authored-input-and-decoded-decision", digest_chars=policy.recall.digest_chars,
+               memory_labels=contract.section("memory_labels"),
+               input_labels={k: labels[k] for k in ("root", "legacy_root", "child", "input", "end", "field")})
     if name:
         llm = ctx.cfg.get("llm") or {}
         config = llm if name == "default" else llm.get("profiles", {}).get(name, {})
@@ -229,7 +232,7 @@ async def ensure(ctx, rec, trace=None):
     generation = cached["generation"] if cached else contract.timestamp()
     value = dict(signature=signature, generation=generation, revision=revision, rows=rows)
     if old != value and not _save(ctx, uid, old, value):
-        raise graph.Gap("Could not save this journal's summary revision.")
+        raise graph.Gap(contract.text("journal_errors", "summary"))
     if (cache := _snapshots.get()) is not None:
         cache[uid] = rows
     stats["generation"] = generation

@@ -46,7 +46,7 @@ def fragments(focus):
         yield part, focus["text"][cursor:end]
         cursor = end
     if cursor != len(focus["text"]):
-        raise ValueError("Recorded sections do not cover the frame input.")
+        raise ValueError(contract.text("input_errors", "frame"))
 
 
 def visible_fragments(focus):
@@ -70,7 +70,7 @@ def visible_fragments(focus):
 
 def compose(focus, system):
     if focus.get("response_format") and focus.get("actions") and not focus.get("schema_replay"):
-        raise ValueError("A correction cannot replay accepted calls.")
+        raise ValueError(contract.text("input_errors", "replay"))
     messages = [dict(role="system", content=system)]
     sections, origins, used = {}, [], set()
     batch = None
@@ -90,9 +90,8 @@ def compose(focus, system):
     for index, (part, value) in enumerate(visible_fragments(focus)):
         if index == 0:
             if focus.get("origin"):
-                prefix = contract.text("user", "input", origin=focus["origin"], text="")
-                value = prefix + value
-                part = dict(part, prefix=len(prefix))
+                value, prefix, suffix = contract.input_block(focus["origin"], value)
+                part = dict(part, prefix=prefix, suffix=suffix)
             add("user", value, part)
             continue
         action = action_for(focus, part)

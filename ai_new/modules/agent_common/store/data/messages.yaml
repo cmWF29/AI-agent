@@ -1,0 +1,87 @@
+missing_data: Missing $module/$path. Stage the required module data.
+invalid_data: Check $module/$path for empty or invalid YAML.
+encode_failed: 'YAML encoding failed: $error'
+missing_workspace: No ticket workspace is available.
+empty_path: Supply a relative file path.
+absolute_path: Rooted and drive paths are not accepted. Use a path relative to workspace, without a drive or leading
+  slash.
+path_separator: Use forward slashes between path components.
+traversal: Parent directory components (..) are not allowed.
+component: Use a file path without empty or current-directory (.) components.
+hidden_path: Hidden files and directories cannot be published.
+invalid_name: A path component uses a reserved name, character or ending.
+ticket_scope: Cannot publish another ticket's files.
+link_directory: A directory in the file path is a link or junction.
+is_directory: The source is a directory. Select a regular file.
+not_file: Only regular workspace files can be published. Links are excluded.
+file_changed: The workspace file changed while opening it.
+file_not_found: No file exists at this path relative to workspace.
+not_directory: A parent component is not a directory.
+permission_denied: The source could not be opened for reading with the current permissions.
+read_error: Cannot read the selected workspace file.
+missing_checkpoint_file: The checkpoint recorded file metadata without its bytes.
+open_changed: File changed while opening a page. Read the current file again.
+empty_keyword: Use a nonempty literal keyword or omit it for a page read.
+invalid_page: Use a nonnegative offset and a positive limit and byte allowance.
+binary_search: Literal search requires UTF-8 text. Omit keyword to read this binary file.
+search_changed: File changed during search. Read the current file again.
+page_bytes: The next UTF-8 character needs $size bytes. Increase the page byte allowance.
+paging_changed: File changed during paging. Read the current file again.
+missing_modules: The modules directory was not found.
+null_byte: The path contains a null byte.
+path_length: The path is too long.
+absolute: Absolute and UNC paths are not permitted.
+parent_path: Parent path components are not permitted.
+segment_length: A path component is too long.
+reserved: Reserved Windows names are not permitted.
+module_parent: The module name contains a parent component.
+outside: The path resolves outside the module data directory.
+pattern_null: The pattern contains a null byte.
+pattern_length: The pattern is too long.
+pattern_absolute: Absolute and UNC patterns are not permitted.
+pattern_parent: Parent components are not permitted in patterns.
+pattern_segment: A pattern component is too long.
+missing_project: A project is required.
+unsafe_root: The project root cannot be a filesystem root.
+root_relative: Use an absolute project root.
+workspace_escape: 'Directory resolves outside the project root: $name'
+workspace_link: The ticket workspace must not be a link.
+bwrap_ready: The namespace probe passed. The project root is mounted at /workspace.
+bwrap_failed: The namespace probe did not pass. Only path boundaries apply.
+independent_uid: Separate UID execution is not active in this installation.
+job_ready: The Job Object probe assigned a process successfully. The execution sandbox uses this engine on Windows.
+job_failed: The Job Object probe could not assign a process. Only path boundaries apply.
+path_boundary: Windows uses directory ACLs and path boundaries without POSIX UID isolation.
+unknown_collection: Unknown vector collection.
+vector_dimension: Invalid vector dimension.
+identity_mismatch: Vector index identity mismatch.
+cursor_race: Vector cursor changed concurrently. Retry from the current revision.
+cursor_backwards: Cannot move the vector cursor backwards.
+missing_vector: A vector is missing from the index.
+index_advanced: Memory index advanced during retrieval. Retry on the latest journal.
+bad_claim: Cannot establish ownership from a malformed storage claim.
+expired_claim: Storage claim expired or replaced. No write applied.
+workspace_ticket: The workspace must belong to the checkpoint ticket.
+missing_inventory: The checkpoint has no complete ticket file inventory.
+mechanism_bwrap: bwrap
+mechanism_namespace: user/mount/pid namespace
+mechanism_mount: project root bind-mounted at /workspace
+mechanism_toolchain: read-only host toolchain
+mechanism_uid: separate UID
+mechanism_permissions: directory owner and permissions
+mechanism_job: Job Object process tree
+mechanism_job_limits: active process and memory limits
+mechanism_job_cleanup: kill-on-close process tree cleanup
+mechanism_boundary: directory boundary check
+mechanism_acl: directory ACL
+mechanism_realpath: resolved paths beneath the root
+mechanism_cwd: working directory boundary
+journal_cursor: Invalid journal cursor.
+vector_owner: Unknown vector owner.
+live_journal: A branch cannot publish to the live journal.
+bad_checkpoint_source: Invalid checkpoint source path.
+bad_seed: Only shared catalog embeddings can seed a branch.
+vector_operation: Unknown vector operation.
+owner_token: A remote claim requires an owner token.
+claim_operation: Unknown claim operation.
+store_operation: 'Unknown remote store operation: $route'

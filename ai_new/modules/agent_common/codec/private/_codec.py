@@ -1,7 +1,7 @@
 """Handle JSON, YAML, SSE, binary conversions and digests. Return failures as {ok: False, error} without raising exceptions."""
 from __future__ import annotations
 
-from hive_policy import policy
+from hive_policy import module_text, policy
 
 import base64
 import hashlib
@@ -38,7 +38,7 @@ def distinct_fields(pairs):
     fields = {}
     for key, value in pairs:
         if key in fields:
-            raise ValueError(f"Duplicate JSON key {key!r}.")
+            raise ValueError(module_text("agent_common/codec", "duplicate_key", key=repr(key)))
         fields[key] = value
     return fields
 
@@ -85,7 +85,7 @@ def yaml_decode(text):
 def sse_decode(text):
     """把 `data: {...}` 行解析成对象列表；非 data 行（注释/空行）忽略。"""
     if not isinstance(text, (str, bytes, bytearray)):
-        return {"ok": False, "error": "SSE 文本必须是字符串", "code": "decode_failed"}
+        return {"ok": False, "error": module_text("agent_common/codec", "invalid_sse"), "code": "decode_failed"}
     if isinstance(text, (bytes, bytearray)):
         text = bytes(text).decode("utf-8", "replace")
     items = []
@@ -117,7 +117,7 @@ def digest(text, algorithm="sha256"):
     """
     algo_name = str(algorithm or "sha256").strip().lower()
     if algo_name not in _DIGEST_ALGOS:
-        return {"ok": False, "error": "不支持的摘要算法: %s" % algo_name,
+        return {"ok": False, "error": module_text("agent_common/codec", "digest_failure", algorithm=algo_name),
                 "code": "bad_algorithm"}
     try:
         algo = getattr(hashlib, algo_name)

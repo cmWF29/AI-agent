@@ -17,7 +17,7 @@ def search_guidance(collection, method):
         "tools": contract.text("search_guidance", "tools"),
         "checklists": contract.text("search_guidance", "checklists"),
     }
-    guide = contract.section("system")["rules"]["scores"] if method == "Cosine similarity" else contract.text("search_guidance", "exact")
+    guide = contract.section("system")["rules"]["scores"] if method == contract.text("ranking_labels", "vector") else contract.text("search_guidance", "exact")
     return guide + " " + purpose.get(collection, contract.text("search_guidance", "fallback"))
 
 
@@ -25,7 +25,7 @@ def _payload(ctx, sid, turn):
     path = turn.get("wire_path")
     if path:
         if path != f"wire/{sid}/practice-{turn['practice_id']}.jsonl":
-            raise graph.Gap("Provider request does not belong to this ticket and practice.")
+            raise graph.Gap(contract.text("context_messages", "wire_mismatch"))
         record = call(ctx, "store.read_text", module="agent/logs", path=path)
         if record.get("exists"):
             wire = contract.codec().loads(record["value"].split("\n", 1)[0])["wire"]
@@ -172,7 +172,7 @@ def candidate(ctx, row, trace, *, record=None):
         if hit["origin"] == "model_summary":
             hit.pop("status", None)
     else:
-        hit["notice"] = "Historical archive ranking. Use archive with the recorded number and view."
+        hit["notice"] = contract.text("context_messages", "historical")
     return hit
 
 
@@ -207,7 +207,7 @@ def source_path(entry, codec=None):
     prefix = (codec or contract.codec()).uuid_text(owner) + "/" if owner else ""
     digest = entry["digest"]
     if len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest):
-        raise graph.Gap("Invalid archive digest.")
+        raise graph.Gap(contract.text("context_messages", "digest"))
     return "context/" + prefix + digest + ".json"
 
 
@@ -217,13 +217,13 @@ def resolve(ctx, entry):
     if text is None:
         raw = call(ctx, "store.read_text", module="agent/logs", path=path)
         if not raw.get("exists"):
-            raise graph.Gap("The saved source is missing. Check the ticket archive.")
+            raise graph.Gap(contract.text("context_messages", "source_missing"))
         body = call(ctx, "codec.json_decode", text=raw["value"]).get("value")
         if not isinstance(body, dict) or not isinstance(body.get("text"), str):
-            raise graph.Gap("Invalid saved source. Check the ticket archive.")
+            raise graph.Gap(contract.text("context_messages", "invalid_source"))
         text = body["text"]
     if call(ctx, "codec.digest", text=text, algorithm="sha256")["hex"] != entry["digest"]:
-        raise graph.Gap("The saved text does not match its source digest.")
+        raise graph.Gap(contract.text("context_messages", "digest_mismatch"))
     return text
 
 
@@ -258,7 +258,7 @@ def model_config(ctx, session):
     if name != "default":
         cfg = cfg.get("profiles", {}).get(name)
         if not cfg:
-            raise graph.Gap(f"Unknown ticket model profile {name!r}. Check llm.profiles.")
+            raise graph.Gap(contract.text("context_messages", "profile", name=repr(name)))
     return cfg
 
 
@@ -299,7 +299,7 @@ async def match(ctx, session, args):
 
 async def operate(ctx, args, session=None):
     if not session or "sources" not in session:
-        return dict(ok=False, error="Open a ticket session to access its named sources.")
+        return dict(ok=False, error=contract.text("context_messages", "session"))
     action = args.get("action")
     try:
         if action == "status":
@@ -314,7 +314,7 @@ async def operate(ctx, args, session=None):
             return dict(ok=True, total=len(rows), items=rows[offset:end], offset=offset,
                         next_offset=end if end < len(rows) else None)
         if action != "read":
-            raise ValueError("Choose status, list, match or read.")
+            raise ValueError(contract.text("context_messages", "action"))
         key = args.get("source")
         text = await source_text(ctx, session, key)
         out = dict(ok=True, source=key, **describe(text))
@@ -327,7 +327,7 @@ async def operate(ctx, args, session=None):
             if not threshold or size <= threshold:
                 return out
             if len(page) <= 1:
-                raise ValueError("Increase sessions.context.tool_output_chars to fit one source character.")
+                raise ValueError(contract.text("context_messages", "threshold"))
             page = page[:max(1, len(page) * threshold // size)]
     except (KeyError, TypeError, ValueError) as exc:
         return dict(ok=False, error=str(exc), code="context")
@@ -388,7 +388,7 @@ def _notice(focus, part):
             return "\n\n" + contract.text("recall", "archive_page", args=args, value=slot+1)
         label = receipt.get("header")
         if not label:
-            status = "returned" if part["ok"] else "failed"
+            status = contract.receipt_status(part["ok"])
             label = contract.text("notice", "result", value=slot + 1, item_name=part["name"], status=status)
             if slot < len(focus.get("calls", [])):
                 raw = contract.codec().dumps(focus["calls"][slot]["arguments"], ensure_ascii=False)
@@ -400,18 +400,23 @@ def _notice(focus, part):
             label += contract.text("notice", "dropped", value=dropped.get('out', 0), value1=dropped.get('err', 0))
     else:
         args["offset"] = part["start"]
-        origin = part["kind"].capitalize()
+        origin = part["kind"]
+        if origin in ("evidence", "done", "history", "diagnostic"):
+            origin = contract.text("notice", origin)
+        elif origin == "received":
+            origin = contract.text("notice", "received_label")
         if part.get("submitted"):
             origin = contract.text("notice", "submitted", number=part["number"])
         if part["kind"] == "evidence" and part.get("invocation"):
             origin = contract.text("notice", "receipt", invocation=part["invocation"], item_name=part["name"],
-                                   status="returned" if part["ok"] else "failed")
+                                   status=contract.receipt_status(part["ok"]))
         if part["kind"] in ("received", "done"):
             origin += contract.text("notice", "received", value=part['slot'] + 1, number=part['number'])
         elif part["kind"] == "assignment":
             origin = contract.text("notice", "assignment", number=part['number'], value=part['slot'] + 1)
         elif part["kind"] == "outputs":
-            origin = contract.text("notice", "outputs", count=part['count'], source=part['source'])
+            source = contract.text("notice", "sibling" if part["source"] == "sibling" else "child")
+            origin = contract.text("notice", "outputs", count=part["count"], source=source)
             if part.get("assignments"):
                 origin += contract.text("notice", "includes")
         label = contract.text("notice", "reference", origin=origin, start=part['start'], length=part['length'])
@@ -700,19 +705,20 @@ def input_text(focus):
         return focus["text"], list(focus["parts"])
     parts = [dict(part) for part in focus["parts"]]
     boundary = parts[0]["length"]
-    prefix = contract.text("user", "input", origin=origin, text="")
     text, parts = _dialogue.present(focus["text"], parts)
+    rendered, prefix, suffix = contract.input_block(origin, text[:boundary])
     if focus.get("with_results") and len(parts) > 1 and not focus.get("fresh_assignment"):
         original = parts.pop(0)
         notice = focus.get("receipt_notice")
-        heading = ("\n\n" + notice if notice else "") + "\n\n" + prefix
-        parts.append(dict(kind="return_guide", number=focus["first"], length=len(heading)))
+        heading = ("\n\n" + notice if notice else "") + "\n\n"
+        parts.append(dict(kind="return_guide", number=focus["first"], length=len(heading) + prefix))
         parts.append(original)
-        return text[boundary:] + heading + text[:boundary], parts
-    suffix = "\n" + contract.text("user", "end", origin=origin) if len(parts) > 1 else ""
-    parts[0]["length"] += len(prefix) + len(suffix)
-    parts[0].update(prefix=len(prefix), suffix=len(suffix))
-    return prefix + text[:boundary] + suffix + text[boundary:], parts
+        if suffix:
+            parts.append(dict(kind="return_guide", number=focus["first"], length=suffix))
+        return text[boundary:] + heading + rendered, parts
+    end = "\n" + contract.text("user", "end", origin=origin) if len(parts) > 1 else ""
+    parts[0].update(length=len(rendered) + len(end), prefix=prefix, suffix=suffix + len(end))
+    return rendered + end + text[boundary:], parts
 
 
 async def block_fits(ctx, session, text, *, budget=None):

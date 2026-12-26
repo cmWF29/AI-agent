@@ -1,0 +1,12 @@
+undeclared: $record.$key is undeclared. Check the handler and data/api.yaml.
+expected: $path expected $expected, got $actual
+unexpected_fields: $path undeclared fields $fields
+required: $path.$key is required ($kind)
+alternatives: ' or '
+bad_record: $error. Check $name in api/data/structures.yaml.
+bad_input_kind: $name.input expected a mapping
+bad_input: $error. Check the input in $name.yaml.
+bad_update: $path requires an update handler with a rec input, got $name.
+bad_write: $error. No writes started. Check $module/data/api.yaml.
+bad_dispatch: $error. Check $module/data/api.yaml before dispatch.
+bad_return: $error. Check the return in $module/data/api.yaml.

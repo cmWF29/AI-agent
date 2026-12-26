@@ -12,7 +12,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 import yaml
 
-from hive_policy import policy
+from hive_policy import bind_messages, module_text, policy
 from ai_new.modules.agent_common.api.private._registry import Registry
 from ai_new.modules.agent_common.codec.private import _codec
 from ai_new.modules.agent_common.http.private import _server
@@ -88,6 +88,30 @@ class RemoteStoreTest(unittest.TestCase):
         self.client = _remote.Client(self.ctx, "http://127.0.0.1:%s" % self.httpd.server_port, "secret")
         self.addCleanup(self.client._drop)
         self.storage = _remote.RemoteStorage(self.ctx, self.client, _panel.Storage(self.ctx))
+
+    def test_remote_catalog_is_pinned_inside_each_scope_and_isolated_on_fork(self):
+        source = dict(module="agent_common/exec", path="messages.yaml")
+        self.storage.rpc("store.write", dict(source, value={"stdin_error": "fork $error"}))
+        work = self.storage.fork_workspace("test", sources=[(source["module"], source["path"])])
+        self.addCleanup(work.close)
+        self.storage.rpc("store.write", dict(source, value={"stdin_error": "live $error"}))
+
+        def diagnostic():
+            return module_text("agent_common/exec", "stdin_error", error="$error {}")
+
+        with bind_messages(self.storage):
+            count = _Handler.requests
+            self.assertEqual(diagnostic(), "live $error {}")
+            self.assertEqual(diagnostic(), "live $error {}")
+            self.assertEqual(_Handler.requests, count + 1)
+            with work.activate():
+                self.assertEqual(diagnostic(), "fork $error {}")
+            self.assertEqual(diagnostic(), "live $error {}")
+            self.assertEqual(_Handler.requests, count + 1)
+            (work.data / source["module"] / source["path"]).unlink()
+            with work.activate(), self.assertRaisesRegex(ValueError, "messages.yaml"):
+                diagnostic()
+            self.assertEqual(_Handler.requests, count + 1)
 
     def test_store_routes_proxy_and_retry_transient_failure(self):
         self.storage.rpc("store.write", {"module": "agent/demo", "path": "a.yaml", "value": {"n": 1}})

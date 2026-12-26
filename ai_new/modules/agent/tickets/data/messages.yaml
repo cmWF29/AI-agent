@@ -17,3 +17,22 @@ bad_text_type: Expected a string for text. No note was written.
 bad_text_long: The note exceeds {limit} characters. No note was written.
 frozen: Automatic work paused. Unfreeze or send a direct message to continue.
 unfrozen: Automatic work may resume.
+ambiguous: Ticket $ticket is listed in multiple projects ($owners). Resolve its project before retrying.
+select_profile: Select a configured model before sending.
+ownership_changed: Ticket journal ownership changed. Reload the ticket.
+wait_for_stop: Wait for the current operation to stop before resuming.
+invalid_meta: Ticket meta must be an object.
+profile_required: Select a configured llm_profile or omit it for default.
+invalid_request_id: Supply a nonblank request_id or omit it.
+request_unavailable: Cannot inspect this request ID.
+request_conflict: Request ID conflict. Check the original inputs before retrying.
+closed_verdict: The ticket already has a different verdict.
+missing_verdict: Supply a verdict to close the ticket.
+unknown_profile: Select a configured profile.
+inactive_project: Choose an active project.
+ticket_changed: The ticket changed. Refresh before saving.
+retired_input: Remove meta.on_input. Checklists provide reference text only.
+invalid_before_done: meta.before_done expects a list of operation names.
+invalid_page: Use a nonnegative offset and a positive file count.
+edit_unavailable: Ticket changed or is read-only. Reopen its details.
+edit_size: Use a title of 1 to $title characters and a note of up to $note.

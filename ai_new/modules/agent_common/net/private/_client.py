@@ -5,7 +5,7 @@ transient connection errors and 5xx responses after a short backoff. Do not retr
 """
 from __future__ import annotations
 
-from hive_policy import policy
+from hive_policy import module_text, policy
 
 import asyncio
 from functools import cache
@@ -29,7 +29,7 @@ def _retryable(code, status):
 def _err_text(exc):
     """故障文案：超时的异常自带空字符串，直接 str() 会得到空 error，日志里查不出原因。"""
     if isinstance(exc, asyncio.TimeoutError):
-        return "读写超时"
+        return module_text("agent_common/net", "timeout")
     return str(exc) or type(exc).__name__
 
 
@@ -124,7 +124,7 @@ def _reuse(key, headers, reader, writer):
 async def _read_status(reader):
     status_line = await reader.readline()
     if not status_line:
-        raise IOError("连接被关闭")
+        raise IOError(module_text("agent_common/net", "connection_closed"))
     parts = status_line.decode("utf-8", "replace").split()
     status = int(parts[1]) if len(parts) > 1 else 0
     headers = {}
@@ -141,7 +141,7 @@ async def _trailers(reader):
     while True:
         line = await reader.readline()
         if not line:
-            raise IOError("Incomplete HTTP trailers")
+            raise IOError(module_text("agent_common/net", "bad_trailers"))
         if line in (b"\r\n", b"\n"):
             return
 
@@ -152,7 +152,7 @@ async def _read_chunked(reader):
     while True:
         line = await reader.readline()
         if not line:
-            raise IOError("Incomplete HTTP chunk header")
+            raise IOError(module_text("agent_common/net", "bad_header"))
         size = int(line.split(b";", 1)[0].strip(), 16)
         if size == 0:
             await _trailers(reader)
@@ -176,13 +176,13 @@ async def _read_body(reader, headers):
 
 async def arequest(ctx, url, method="GET", headers=None, body=None, timeout=None, retries=policy.net.retries):
     if not url:
-        return {"ok": False, "error": "缺少 url", "code": "bad_request"}
+        return {"ok": False, "error": module_text("agent_common/net", "no_url"), "code": "bad_request"}
     if body is not None and not isinstance(body, (str, bytes, bytearray)):
-        return {"ok": False, "error": "body 必须是文本或字节（二进制对象通道用字节透传）",
+        return {"ok": False, "error": module_text("agent_common/net", "bad_body"),
                 "code": "bad_body"}
     scheme, host, port, path = _split_url(url)
     if not host:
-        return {"ok": False, "error": "缺少 url", "code": "bad_request"}
+        return {"ok": False, "error": module_text("agent_common/net", "no_url"), "code": "bad_request"}
     limit = float(timeout or policy.net.timeout_seconds)
     payload = _build_request(method, host, path, headers, body)
     last = None
@@ -260,13 +260,13 @@ async def arequest_stream(ctx, url, method="POST", headers=None, body=None, time
                           retries=policy.net.retries, stop_when=None):
     """Collect wire events and pass each fragment to the optional stop predicate."""
     if not url:
-        return {"ok": False, "error": "缺少 url", "code": "bad_request"}
+        return {"ok": False, "error": module_text("agent_common/net", "no_url"), "code": "bad_request"}
     if body is not None and not isinstance(body, (str, bytes, bytearray)):
-        return {"ok": False, "error": "body 必须是文本或字节（二进制对象通道用字节透传）",
+        return {"ok": False, "error": module_text("agent_common/net", "bad_body"),
                 "code": "bad_body"}
     scheme, host, port, path = _split_url(url)
     if not host:
-        return {"ok": False, "error": "缺少 url", "code": "bad_request"}
+        return {"ok": False, "error": module_text("agent_common/net", "no_url"), "code": "bad_request"}
     payload = _build_request(method, host, path, headers, body)
     limit = float(timeout or policy.net.timeout_seconds)
     items = []
@@ -308,7 +308,7 @@ async def arequest_stream(ctx, url, method="POST", headers=None, body=None, time
                     try:
                         line = raw.decode("utf-8").strip()
                     except UnicodeDecodeError:
-                        return dict(ok=False, status=status, error="Invalid UTF-8 in model stream.", code="invalid_stream")
+                        return dict(ok=False, status=status, error=module_text("agent_common/net", "invalid_utf8"), code="invalid_stream")
                     if not line or (not native and not line.startswith("data:")):
                         continue
                     chunk = line if native else line[5:].strip()
@@ -317,7 +317,7 @@ async def arequest_stream(ctx, url, method="POST", headers=None, body=None, time
                     dec = ctx.api.call("codec.json_decode", {"text": chunk, "unique_keys": True}, caller=None)
                     obj = dec.get("value")
                     if not dec.get("ok") or not isinstance(obj, dict):
-                        return dict(ok=False, status=status, error="Invalid JSON event in model stream.", code="invalid_stream")
+                        return dict(ok=False, status=status, error=module_text("agent_common/net", "invalid_json"), code="invalid_stream")
                     if first is None:
                         first = perf_counter()
                     items.append(obj)

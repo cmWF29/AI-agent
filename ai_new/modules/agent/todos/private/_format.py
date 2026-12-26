@@ -193,14 +193,14 @@ def _validate_slot(slot, spec, path):
         if len(selected) != 1:
             forms = [_schema.usage(option) for option in variants]
             raise ValueError(contract.text("validate_slot", "choice", field=field, fields=", ".join(supplied),
-                                           value=" or ".join(forms)))
+                                           value=contract.text("decision_text", "choice").join(forms)))
         args = selected[0]
     try:
         fastjsonschema.compile(args, use_default=False)(supplied)
     except fastjsonschema.JsonSchemaValueException as exc:
         location = field + exc.name.removeprefix("data")
         if exc.rule == "type" and exc.definition.get("type") == "array":
-            items = exc.definition.get("items", {}).get("type", "JSON")
+            items = exc.definition.get("items", {}).get("type") or contract.text("validate_slot", "item_type")
             reason = contract.text("validate_slot", "array", field=location, items=items)
             raise ValueError(_field_feedback(reason, slot["name"], field, [location], spec)) from exc
         if exc.rule == "required":
@@ -211,7 +211,7 @@ def _validate_slot(slot, spec, path):
                 or (exc.rule == "minLength" and exc.definition["minLength"] == 1)):
             reason = contract.text("validate_slot", "nonblank", field=location)
             raise ValueError(_field_feedback(reason, slot["name"], field, [location], spec)) from exc
-        form = _schema.usage(args) or "empty object"
+        form = _schema.usage(args) or contract.text("decision_text", "empty")
         message = exc.message.removeprefix(exc.name).lstrip()
         reason = contract.text("validate_slot", "form", field=location, message=message, form=form)
         if exc.rule == "additionalProperties":
@@ -229,7 +229,7 @@ def handoffs(batch, *, shared=False):
             validate(value)
             for key in schema["required"]:
                 if not value[key].strip():
-                    raise ValueError(f"{key} is blank.")
+                    raise ValueError(contract.text("decision_text", "blank", name=key))
         except (ValueError, fastjsonschema.JsonSchemaException) as exc:
             raise graph.Gap(contract.text("validate", "handoff", index=index, reason=str(exc))) from exc
         lines, spans, offset = [], [], 0

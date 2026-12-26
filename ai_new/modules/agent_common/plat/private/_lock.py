@@ -12,7 +12,7 @@ Windows 上装配不会因为缺 ``fcntl`` 崩。能力做探测：不支持的�
 """
 from __future__ import annotations
 
-from hive_policy import policy
+from hive_policy import module_text, policy
 
 import errno
 import os
@@ -126,7 +126,7 @@ class ExclusiveLock:
                 current = _held.get(self._path)
                 if current is not None and current == token:
                     raise LockError("lock_reentrant",
-                                    "同一路径锁不可重入: %s" % self._path)
+                                    module_text("agent_common/plat", "lock_reentry", path=self._path))
                 self._token = token
         self._fd = self._fileno()
         try:
@@ -162,7 +162,7 @@ class ExclusiveLock:
                 if exc.errno not in (errno.EACCES, errno.EAGAIN):
                     raise
                 if time.time() >= deadline:
-                    raise LockError("lock_timeout", "等待锁超时: %s" % self._path)
+                    raise LockError("lock_timeout", module_text("agent_common/plat", "lock_timeout", path=self._path))
                 time.sleep(_LOCK_POLL_BASE)
 
     def _acquire_nt(self):
@@ -179,7 +179,7 @@ class ExclusiveLock:
                 return
             except OSError:
                 if time.time() >= deadline:
-                    raise LockError("lock_timeout", "等待锁超时: %s" % self._path)
+                    raise LockError("lock_timeout", module_text("agent_common/plat", "lock_timeout", path=self._path))
                 attempt += 1
                 time.sleep(_LOCK_POLL_BASE * min(attempt, policy.storage.lock_multiplier))
 

@@ -1,6 +1,8 @@
 """Manage the tool registry and output policy."""
 from __future__ import annotations
 
+from hive_policy import module_text
+
 from hive_policy import tool_parameters
 
 import asyncio
@@ -74,16 +76,9 @@ class ToolRegistry:
             if t["builtin"] and (session is None or not t["available"] or t["available"](session))
         ]
 
-    def _tpl(self):
-        row = self.ctx.api.call("store.read", {
-            "module": "agent_common/tools", "path": "messages.yaml"}, caller=None)
-        return row.get("value") or {}
-
     async def execute(self, name, args, session=None, defer=False):
-        tpl = self._tpl()
         if name not in self._tools:
-            t = tpl.get("tool_missing") or ""
-            raise self.ctx.ApiError(t.format(name=name) if t else "",
+            raise self.ctx.ApiError(module_text("agent_common/tools", "tool_missing", name=name),
                                     code="no_tool", status=404)
         t = self._tools[name]
         args = dict(args or {})
@@ -91,18 +86,18 @@ class ToolRegistry:
         if isinstance(demand, dict):
             action = args.pop("action", None)
             if not isinstance(action, str) or action not in demand:
-                return dict(ok=False, code="bad_request", error="Choose action from " + ", ".join(demand))
+                return dict(ok=False, code="bad_request", error=module_text("agent_common/tools", "invalid_action", actions=", ".join(demand)))
             variant = self.variants(name, "action")[action]
             required = set(variant.get("required", ()))
             allowed = required.union(variant.get("optional", ()))
             if args.keys() - allowed or required - args.keys():
-                return dict(ok=False, code="bad_request", error=f"{name}.{action} requires {sorted(required)} and accepts only {sorted(allowed)}.")
+                return dict(ok=False, code="bad_request", error=module_text("agent_common/tools", "invalid_fields", name=name, action=action, required=sorted(required), allowed=sorted(allowed)))
             demand = demand[action]
         if isinstance(session, dict):
             binding = (session.get("tool_bindings") or {}).get(name)
             if binding:
                 if args.keys() & binding.keys():
-                    return dict(ok=False, code="bound_arguments", error="Omit fields supplied by the current session.")
+                    return dict(ok=False, code="bound_arguments", error=module_text("agent_common/tools", "bound_fields"))
                 args.update(binding)
             if demand:
                 fields = self.ctx.demand_engine.input_fields(demand)
@@ -125,15 +120,15 @@ class ToolRegistry:
             result = fn(self.ctx, args or {}, session=session)
         if isinstance(result, dict) and result.get("deferred"):
             return dict(result, ok=False, deferred=False, code="unexpected_deferred",
-                        error=result.get("error") or tpl["unexpected_deferred"])
+                        error=result.get("error") or module_text("agent_common/tools", "unexpected_deferred"))
         if t["process"]:
             if not isinstance(result, dict):
-                return dict(ok=False, code="missing_exit", error=tpl["missing_exit"])
+                return dict(ok=False, code="missing_exit", error=module_text("agent_common/tools", "missing_exit"))
             if result.get("ok") is False:
                 return result
             if type(result.get("code")) is not int:
                 return dict(result, ok=False, code=result.get("code") or "missing_exit",
-                            error=result.get("error") or tpl["missing_exit"])
+                            error=result.get("error") or module_text("agent_common/tools", "missing_exit"))
             if result.get("killed") or result["code"] != 0:
                 return dict(result, ok=False)
         return result

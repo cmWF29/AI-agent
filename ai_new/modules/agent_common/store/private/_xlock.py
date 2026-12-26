@@ -9,7 +9,7 @@ capability() explicitly marks unsupported platforms with supported/verified=fals
 """
 from __future__ import annotations
 
-from hive_policy import policy
+from hive_policy import module_text, policy
 
 import json
 import os
@@ -50,7 +50,7 @@ def _load_lease(path):
     except FileNotFoundError:
         return None
     if not isinstance(row, dict) or not isinstance(row.get("token"), str):
-        raise ValueError("Cannot establish ownership from a malformed storage claim.")
+        raise ValueError(module_text("agent_common/store", "bad_claim"))
     expires = float(row["expires"])
     if expires <= time.time():
         return None
@@ -140,7 +140,7 @@ def lease_guard(path, token):
     with _entry(path):
         row = _load_lease(path)
         if not token or not row or row["token"] != token:
-            raise RuntimeError("Storage claim expired or replaced. No write applied.")
+            raise RuntimeError(module_text("agent_common/store", "expired_claim"))
         yield
 
 

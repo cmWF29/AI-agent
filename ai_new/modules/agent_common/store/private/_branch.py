@@ -7,11 +7,14 @@ import os
 from pathlib import Path
 import tempfile
 
+from hive_policy import bind_messages, module_text
+
 active = ContextVar("checkpoint_storage", default=None)
 
 
 class Workspace:
-    def __init__(self, ticket, inventory=None):
+    def __init__(self, ticket, inventory=None, *, storage=None):
+        self.storage = storage
         self.ticket = ticket
         self.inventory = inventory
         self.owner = tempfile.TemporaryDirectory(prefix="hive-run-")
@@ -26,13 +29,14 @@ class Workspace:
     def activate(self):
         token = active.set(self)
         try:
-            yield
+            with bind_messages(self.storage):
+                yield
         finally:
             active.reset(token)
 
     def resolve(self, payload):
         if (payload.get("ticket") or "").casefold() != self.ticket.casefold():
-            raise ValueError("The workspace must belong to the checkpoint ticket.")
+            raise ValueError(module_text("agent_common/store", "workspace_ticket"))
         cwd = (self.root / (payload.get("cwd") or ".")).resolve()
         visible = str(cwd) if os.name == "nt" else (
             (Path("/workspace") / cwd.relative_to(self.root)).as_posix() if cwd.is_relative_to(self.root) else "")
@@ -47,7 +51,7 @@ class Workspace:
 
     def listing(self, rows):
         if self.inventory is None:
-            raise ValueError("The checkpoint has no complete ticket file inventory.")
+            raise ValueError(module_text("agent_common/store", "missing_inventory"))
         items = {i["path"]: i for i in self.inventory}
         items.update((i["path"], i) for i in rows)
         return list(items.values())

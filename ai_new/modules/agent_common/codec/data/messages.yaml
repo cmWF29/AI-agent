@@ -1,0 +1,3 @@
+duplicate_key: Duplicate JSON key $key.
+invalid_sse: SSE data must be a string.
+digest_failure: 'Unsupported digest algorithm: $algorithm'

@@ -13,6 +13,10 @@ what:
   claim: Run one bound ticket stack
   promise: >-
     A paused, closed, missing or mismatched journal cannot start a practice.
+    Read fixed diagnostics and tool receipts from the owning module's messages.yaml.
+    Bind the active storage context for the ticket. A fork reads its own copied catalogs
+    and fails on a missing definition. Never substitute a live catalog for a missing copy.
+    Preserve dynamic output verbatim when inserting it into a diagnostic.
     A confirmed tool result belongs to its issuing round, including its elapsed time and invocation ID.
     Save the pending invocation before effects and publish the result before the next effect.
     After a transport failure with no response, explicit release may retry the outstanding model call.

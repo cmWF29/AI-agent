@@ -9,7 +9,7 @@ Linux 用 bwrap mount namespace；Windows 没有等价 namespace，用 Job Objec
 """
 from __future__ import annotations
 
-from hive_policy import policy
+from hive_policy import module_text, policy
 
 import os
 import subprocess
@@ -40,7 +40,7 @@ class JobError(Exception):
 
 def _kernel32():
     if PLATFORM != "nt":
-        raise JobError("unsupported_platform", "Job Object 仅 Windows 可用")
+        raise JobError("unsupported_platform", module_text("agent_common/plat", "platform"))
     import ctypes
     from ctypes import wintypes
     k32 = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -99,7 +99,7 @@ class Job:
         self._k32 = k32
         handle = k32.CreateJobObjectW(None, None)
         if not handle:
-            raise JobError("job_create_failed", "CreateJobObject 失败")
+            raise JobError("job_create_failed", module_text("agent_common/plat", "create_failed"))
         info = ext_cls()
         flags = _JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
         if active_processes:
@@ -114,7 +114,7 @@ class Job:
             __import__("ctypes").byref(info), __import__("ctypes").sizeof(info))
         if not ok:
             k32.CloseHandle(handle)
-            raise JobError("job_config_failed", "SetInformationJobObject 失败")
+            raise JobError("job_config_failed", module_text("agent_common/plat", "set_failed"))
         self._handle = handle
 
     def launch_options(self):

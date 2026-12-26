@@ -14,7 +14,7 @@ class TestExecRunnerTest(PublicApiCase):
         program = Path(os.environ["SystemRoot"]) / "System32/cmd.exe"
         runtime = dict(path=str(program), sha256=hashlib.sha256(program.read_bytes()).hexdigest(),
                        commands=["hivecmd"])
-        work = self.ctx.storage.fork_workspace("test")
+        work = self.ctx.storage.fork_workspace("test", sources=[("agent_common/exec", "messages.yaml")])
         self.addCleanup(work.close)
         args = dict(argv=["HiveCmd.exe", "/d", "/c", "echo sample>sample.txt"])
         with work.activate(), patch.dict(self.ctx.cfg["exec"], windows_checkpoint_runtime=runtime):

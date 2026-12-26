@@ -1,0 +1,19 @@
+undeclared_module: Declare the allowed write targets in effects.modules.
+bad_effect: Supply an object for each effect.
+undeclared_demand: 'Undeclared $kind target in effects.demands: $target'
+bad_recovery_target: Session recovery can only write agent/logs.
+missing_recovery_target: Declare the recovery target in effects.demands before scheduling a ticket.
+bad_target: Check the target $module against effects.modules.
+bad_kind: Target $module does not allow $kind. Inspect effects.modules.
+missing_target: Required target $module has no effect. Review the write plan.
+private_demand: Private demand requires a bound runner.
+not_callable: Demand $name is not callable.
+unknown_demand: Unknown demand $name.
+invalid_demand: Demand $name is $code.
+invalid_id: Demand ID must be a nonempty string.
+invalid_input: Demand input must be an object.
+deep_expression: The expression exceeds the configured nesting depth.
+unsupported_operator: Unsupported demand operator $op. Keep computation in the owning module.
+missing_append: Specify an append target.
+unexpected_statement: Expected call, when or append. Received $stmt.
+call_error: '$kind: $error'

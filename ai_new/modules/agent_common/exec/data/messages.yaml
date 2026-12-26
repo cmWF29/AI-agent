@@ -1,0 +1,43 @@
+path_null: $label contains a null byte.
+path_relative: $label must be an absolute path.
+path_escape: $label contains an out-of-bounds path segment.
+path_normalization: $label is invalid after normalization.
+bwrap_missing: Sandbox isolation unavailable. bwrap is missing from PATH.
+missing_paths: Supply root, mount and cwd in the sandbox settings.
+unsafe_root: Supply an absolute sandbox root other than the filesystem root.
+sandbox_error: sandbox $detail
+cwd_scope: The sandbox cwd must be within the project mount.
+mkdir_error: 'Cannot create project root: $error'
+incomplete_bind: Incomplete sandbox bind settings.
+bind_destination: Bind destination
+bind_scope: Bind destination outside the mount.
+bind_unavailable: 'Bind source unavailable: $error'
+bind_root: Bind source outside the project root.
+fork_cwd: The working directory must be inside this fork.
+missing_executable: No executable command supplied.
+command_not_found: 'Command not found: $name'
+fork_program: Use a program from PATH or inside this workspace.
+prepare_failed: Could not prepare the private executable.
+loader_missing: Windows could not load a required library in the private workspace (0xC0000135). The program did
+  not start. No host retry was made.
+loader_init: Windows could not initialize a dependency in the private workspace (0xC0000142). No host retry was
+  made.
+windows_isolation: bwrap requires Linux. Use winjob for Windows isolation.
+cwd_unavailable: Working directory does not exist or is not a directory. Nothing ran.
+cancelled_before_launch: Cancelled before launch. No process ran.
+probe_failed: Windows Job Object probe failed.
+launch_failed: Could not start the process in the Windows Job Object.
+exit: Process exited with code $code
+timeout: Command timed out after $seconds seconds.
+alias: argv[0] resolved to $candidate. A WindowsApps alias may be a stub. This exit status does not establish whether
+  a script exists.
+interpreter: ' The Python interpreter running Hive is $interpreter.'
+invalid_program: Invalid Windows checkpoint command names.
+invalid_checkpoint_runtime: Configure an absolute checkpoint runtime path and lowercase SHA-256.
+hash_mismatch: Windows checkpoint runtime SHA-256 mismatch. No command ran.
+staged_hash_mismatch: Staged checkpoint runtime SHA-256 mismatch. No command ran.
+profile_failure: 'Could not prepare a private Windows profile: $code'
+identity_failure: 'Cannot create the fork identity: $code'
+start_failure: 'Could not start the private command: $error'
+stdin_error: 'stdin: $error'
+cancelled: Command cancelled.

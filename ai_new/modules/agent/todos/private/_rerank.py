@@ -7,7 +7,11 @@ from . import _label_tree as checklists
 
 def request(profile, query, candidates, limit):
     lines = [contract.codec().dumps(item, ensure_ascii=False, separators=(",", ":")) for item in candidates]
-    text = contract.text("recall", "note_rerank", query=query, candidates="\n".join(lines), selected=limit)
+    template = contract.template("recall", "note_rerank")
+    values = dict(query=query, candidates="\n".join(lines), selected=limit)
+    if not isinstance(template.template, str) or set(template.get_identifiers()) != values.keys():
+        raise ValueError("recall.note_rerank")
+    text = template.substitute(values)
     numbers = dict(type="array", maxItems=limit, uniqueItems=True,
                    items=dict(type="integer", enum=[item["number"] for item in candidates]))
     fields = dict(requested_capability=dict(type="string"), selected=numbers)
@@ -23,7 +27,12 @@ async def fit(ctx, profile, query, candidates, limit, trace):
     count = hi
     choice = None
     while lo < hi:
-        payload = request(profile, query, candidates[:count], min(limit, count))
+        try:
+            payload = request(profile, query, candidates[:count], min(limit, count))
+        except (KeyError, TypeError, ValueError) as exc:
+            trace.update(template="recall.note_rerank",
+                         reason="missing_template" if isinstance(exc, KeyError) else "invalid_template")
+            return None
         size = await ctx.api.acall("llm.input_size", payload, caller=None)
         used, capacity = size.get("input_tokens"), size.get("capacity")
         if (not size.get("ok") or type(used) is not int or type(capacity) is not int

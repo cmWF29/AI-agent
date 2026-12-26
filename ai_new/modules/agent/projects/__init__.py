@@ -1,6 +1,8 @@
 """Manage project profiles with pure functions. Demands retrieve and persist data."""
 from __future__ import annotations
 
+from hive_policy import module_text
+
 from .private import _pure
 
 
@@ -37,7 +39,7 @@ def _project_root(ctx, pid, root):
     ws = ctx.api.call("store.workspace", {
         "project": pid, "root": root}, caller=None)
     if not ws.get("ok"):
-        raise ctx.ApiError(ws.get("error") or "Project path unavailable. Check the configured root.",
+        raise ctx.ApiError(ws.get("error") or module_text("agent/projects", "root_unavailable"),
                            code=ws.get("code") or "bad_root",
                            status=int(ws.get("status") or 400))
     return ws.get("root") or ""
@@ -61,7 +63,7 @@ def _route_create(ctx, payload):
     name = str(payload.get("name") or "").strip()
     if not name:
         return {"ok": False, "code": "missing_name", "status": 400,
-                "error": "Supply a project name."}
+                "error": module_text("agent/projects", "missing_name")}
     paths = _cfg_paths(ctx)
     pid = ctx.api.call("store.id", {"value": name}, caller=None)
     root = _project_root(ctx, pid.get("id"), payload.get("root"))
@@ -100,7 +102,7 @@ def _route_set_root(ctx, payload):
         if ticket.get("pm"):
             with ctx.storage.claim("agent/logs", ticket["pm"], inspecting=True) as available:
                 if not available:
-                    raise ctx.ApiError("Pause running tickets before changing workspace.", code="busy", status=409)
+                    raise ctx.ApiError(module_text("agent/projects", "active_workspace"), code="busy", status=409)
     root = _project_root(ctx, pid.get("id"), payload.get("root"))
     now = ctx.api.call("clock.now", {}, caller=None)
     rec = _as_handler(_pure.rooted)(ctx, {
@@ -134,19 +136,19 @@ def _route_workspace(ctx, payload):
                         or _msg_tpl(ctx).get("workspace_default_root") or "")
     dirs = ws.get("dirs") or {}
     tickets = (dirs.get("tickets") or "").rstrip("/")
-    pattern = (tickets + "/<工单ID>") if tickets else ""
+    pattern = (tickets + module_text("agent/projects", "ticket_suffix")) if tickets else ""
     ws["ticket_pattern"] = pattern
     ws["layers"] = [
-        {"name": "项目根", "path": ws.get("root_label") or "—",
-         "scope": "外层边界；工单会话不整体挂载"},
-        {"name": "公共文档", "path": dirs.get("documents") or "—",
-         "scope": "项目内公共"},
-        {"name": "公共日志", "path": dirs.get("logs") or "—",
-         "scope": "项目内公共"},
-        {"name": "公共交付件", "path": dirs.get("artifacts") or "—",
-         "scope": "项目内公共"},
-        {"name": "工单工作区", "path": pattern or "—",
-         "scope": "仅本工单可见"},
+        {"name": module_text("agent/projects", "root_name"), "path": ws.get("root_label") or "—",
+         "scope": module_text("agent/projects", "root_scope")},
+        {"name": module_text("agent/projects", "docs_name"), "path": dirs.get("documents") or "—",
+         "scope": module_text("agent/projects", "project_scope")},
+        {"name": module_text("agent/projects", "logs_name"), "path": dirs.get("logs") or "—",
+         "scope": module_text("agent/projects", "project_scope")},
+        {"name": module_text("agent/projects", "artifacts_name"), "path": dirs.get("artifacts") or "—",
+         "scope": module_text("agent/projects", "project_scope")},
+        {"name": module_text("agent/projects", "ticket_name"), "path": pattern or "—",
+         "scope": module_text("agent/projects", "ticket_scope")},
     ]
     return ws
 
@@ -245,7 +247,7 @@ def _route_remove(ctx, payload):
     row = ctx.api.call("store.read", {"module": "agent/projects",
         "path": _record(paths, pid.get("id"))}, caller=None)
     if payload.get("purge") is not True:
-        raise ctx.ApiError("Confirm permanent project deletion.", code="project_scope", status=409)
+        raise ctx.ApiError(module_text("agent/projects", "confirm_project"), code="project_scope", status=409)
     if row.get("value") is None:
         return ctx.api.call("projects.missing",
             {"id": pid.get("id"), "tpl": _msg_tpl(ctx).get("missing")}, caller=None)
@@ -255,7 +257,7 @@ def _route_remove(ctx, payload):
     if (payload.get("id") != pid["id"] or payload.get("confirm") != pid["id"]
             or row["value"].get("id") != pid["id"] or not isinstance(selected, dict)
             or set(selected) != set(ticket_ids)):
-        raise ctx.ApiError("Project or tickets changed. Review the current deletion scope.",
+        raise ctx.ApiError(module_text("agent/projects", "project_changed"),
                            code="project_scope", status=409)
     ctx.api.call("tickets.delete", dict(project=pid["id"], ids=ticket_ids, project_purge=True,
                  permanent=True, owners=selected), caller=None)
@@ -270,7 +272,7 @@ def _route_remove(ctx, payload):
         if result.get("ok"):
             break
         if not result.get("conflict"):
-            raise ctx.ApiError("Could not remove project commands.", code="project_commands", status=409)
+            raise ctx.ApiError(module_text("agent/projects", "command_removal"), code="project_commands", status=409)
     effects = list(ticket_effects)
     effects += _purge_legacy_ticket_logs(ctx, ticket_ids)
     effects += _purge_project_tree(ctx, "agent/artifacts", pid.get("id"),

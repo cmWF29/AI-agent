@@ -21,6 +21,14 @@ class TodoFormatTest(unittest.TestCase):
     def parse(self, *items, turn=None):
         return _format.parse_native([dict(function=i) for i in items], self.response, turn if turn is not None else {})
 
+    def test_private_checkpoint_covers_all_module_message_catalogs(self):
+        sources = load(MODULES / "agent/todos/data/execution.yaml")["checkpoint_sources"]
+        copied = {name for name, paths in sources.items() if "messages.yaml" in paths}
+        catalogs = {path.parent.parent.relative_to(MODULES).as_posix()
+                    for path in MODULES.rglob("data/messages.yaml")}
+        self.assertTrue(catalogs)
+        self.assertEqual(copied, catalogs)
+
     def schedule(self, plan):
         return _frames.schedule(_format.parse_native(native_reply(plan)["tool_calls"], self.response, {}))
 
@@ -916,6 +924,34 @@ class TodoReceiptTest(unittest.TestCase):
         self.assertEqual(name, "codec.json_encode")
         return {"text": json.dumps(payload["value"])}
 
+    def test_active_yaml_supplies_tool_memory_and_error_text_once(self):
+        from ai_new.modules.agent.todos.private import _label_tree, _tool_labels
+        with patch.dict(_contract.section("library"), method="Selected $entry [$revision]",
+                        root="Methods", linked="Use $tools", placeholder="Variable {X}",
+                        run_unknown="Unknown method"), \
+                patch.dict(_contract.section("routes"), add="No labels recorded"), \
+                patch.dict(_contract.section("tool_output"), diagnostics="Troubleshooting",
+                           usage="Arguments $form", stored_definitions="Archived definitions"), \
+                patch.dict(_contract.section("memory_labels"), decision="Choice "), \
+                patch.object(_label_tree, "revision", return_value="rev"):
+            rows = {"$test": dict(path=[], step="Read {X}", tools=["$tool"])}
+            result = _label_tree.open_branch(self.ctx, rows, [], "$test")
+            self.assertIn("Methods\n\nSelected $test [rev]\nUse $tool\nVariable {X}", result["text"])
+            spec = dict(name="probe", params=[])
+            self.assertIn("Troubleshooting", _recall.manual(spec))
+            self.assertIn("Arguments probe()", _recall.failure_details(
+                self.ctx, dict(name="probe", arguments={}), spec, "failure"))
+            with patch.object(_tool_labels, "revision", return_value="rev"), \
+                    patch.object(_tool_labels, "signature", return_value="sig"):
+                route = _tool_labels.route_snapshot(self.ctx, spec, {})
+                self.assertEqual(route["guidance"], "No labels recorded")
+            turn = dict(status="done", messages=[dict(role="assistant", content="literal $test")])
+            record = _recall.content.digests(turn, {"input": {}, "output": {}}, 1000)
+            self.assertEqual(record["output"], "Choice literal $test")
+            archive = _recall.transcript(self.ctx, dict(number=1, node="root", status="done", error=None,
+                                            input=dict(messages=[], tools=[]), output=[]), include_schemas=True)
+            self.assertIn("Archived definitions", archive)
+
     def test_failed_operation_keeps_diagnostics_and_partial_output_once(self):
         spec = dict(name="exec", params=[dict(name="argv", type="list", required=True)])
         item = dict(name="exec", arguments=dict(argv=["example"]))
@@ -1033,6 +1069,23 @@ class NoteRerankTest(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("Hidden step", message["content"])
         self.assertNotIn("Pinned method.", message["content"])
         self.assertNotIn("A capability", str(audit["matches"]))
+        self.assertIn("retrieval clues", message["content"])
+        self.assertIn("set selected to [] inside the object", message["content"])
+        self.assertNotIn("the user's request", message["content"])
+
+    async def test_selector_uses_bound_template_and_reports_missing_or_malformed_entries(self):
+        group = _contract.section("recall")
+        with patch.dict(group, note_rerank="$candidates\nPick $selected\n$query"):
+            _, audit = await self.select()
+            self.assertIn("Pick 3\n" + audit["query"], audit["rerank"]["request"]["messages"][0]["content"])
+            del group["note_rerank"]
+            _, audit = await self.select()
+            self.assertEqual(audit["rerank"]["reason"], "missing_template")
+            for broken in ("$query", "$invalid $selected $query $candidates", None, "$$"):
+                group["note_rerank"] = broken
+                _, audit = await self.select()
+                self.assertEqual(audit["rerank"]["reason"], "invalid_template")
+            self.assertEqual(len(self.calls), 1)
 
     async def test_window_cuts_only_whole_candidates_and_rebinds_the_visible_indices(self):
         self.capacity = 300
@@ -1082,8 +1135,12 @@ class NoteRerankTest(unittest.IsolatedAsyncioTestCase):
         options = self.calls[-1][1]["response_format"]["json_schema"]["schema"]["properties"]
         self.assertEqual(options["selected"]["maxItems"], 1)
         self.options["enabled"] = False
-        ids, _ = await self.select()
+        ids, audit = await self.select()
         self.assertEqual(ids, ["alpha", "beta", "gamma"])
+        self.assertEqual(audit["rerank"]["reason"], "disabled")
+        with patch.dict(self.ctx.cfg["todos"], note_rerank=None):
+            _, audit = await self.select()
+            self.assertEqual(audit["rerank"]["reason"], "not_configured")
         self.assertEqual(len(self.calls), 2)
 
 
@@ -1973,6 +2030,34 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("1000000", notice)
         self.assertNotIn('"number":15', notice)
 
+    def test_status_labels_follow_yaml_across_direct_child_and_archived_receipts(self):
+        from ai_new.modules.agent.todos.private import _inputs
+
+        with patch.dict(_contract.section("receipt"), returned="GOOD", failed="BAD"), \
+                patch.object(_context, "resolve", return_value="payload"):
+            for ok, label in ((True, "GOOD"), (False, "BAD")):
+                item = dict(name="exec", arguments={})
+                receipt = dict(name="exec", invocation="1/0", number=1, ok=ok, ref=dict(chars=42))
+                self.assertIn(label, _frames.result_header(0, item, receipt))
+                frame = dict(input="literal", tools=[item], results=[dict(receipt, detail="")], caller=None,
+                             history=[dict(owner=2, returns=[dict(number=3, invocation="2/0", ref={},
+                                                                 evidence=[receipt])])])
+                body, mapped = _frames.assemble(None, frame)
+                self.assertEqual(body.count(label), 2)
+                self.assertEqual([p["ok"] for p in mapped if "ok" in p], [ok, ok])
+                for kind in ("result", "evidence"):
+                    part = dict(receipt, kind=kind, slot=0, start=0, length=42)
+                    self.assertIn(label, _context._notice(dict(first=1, receipts=[receipt]), part))
+        with patch.dict(_contract.section("memory_labels"), unknown="NO-VALUE"):
+            self.assertIn("NO-VALUE", _inputs.memory_header(1, dict(number=1, origin="user_input")))
+            summary = _inputs.memory_header(1, dict(number=2, origin="model_summary"))
+            self.assertEqual(summary.count("NO-VALUE"), 2)
+            self.assertNotIn("NO-VALUE", _inputs.memory_header(1, dict(number=1, origin="input", status="done")))
+        with patch.dict(_contract.section("tool_output"), lookup_disabled="OFF", lookup_unavailable="DOWN"):
+            for state, label in (("disabled", "OFF"), ("failed", "DOWN")):
+                _, values = _recall.tool_facts(dict(tool_lookup=dict(state=state)), [], [], {})
+                self.assertEqual(values["lookup_status"], label)
+
     async def test_keyword_search_within_one_archived_result(self):
         turn = dict(practice_id=21, request=21, status="waiting", input_ref=True,
                     dispatch=dict(slots=1), result_sources=["first", "last"])
@@ -2460,6 +2545,35 @@ class TodoToolSuggestionTest(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(body.endswith("[Parent assignment]\nsaved"))
         self.assertEqual(mapped[-1], pointer)
         self.assertEqual(sum(p["length"] for p in mapped), len(body))
+
+    def test_input_template_infix_keeps_literal_assignment_and_offsets_across_projections(self):
+        from ai_new.modules.agent.todos.private import _content, _messages
+        task = "literal $origin $text [end] and [User input]"
+        origin = "User input"
+        rendered = f"[{origin}] {task} [end]"
+        payload = dict(kind="input", length=len(task), number=None)
+        fresh = dict(first=1, origin=origin, text=task, parts=[payload])
+        receipt = "\n\n[Receipt]\nvalue"
+        returned = dict(fresh, with_results=True, text=task + receipt,
+                        parts=[payload, dict(kind="result", length=len(receipt), name="exec")])
+        with patch.dict(_contract.section("user"), input="[$origin] $text [end]"):
+            messages, native = _messages.compose(fresh, "system")
+            self.assertEqual(messages[1]["content"], rendered)
+            self.assertEqual(_context.input_text(fresh), (rendered, native))
+            for focus in (fresh, returned, dict(returned, fresh_assignment=True)):
+                body, mapped = _context.input_text(focus)
+                self.assertEqual(body.count(rendered), 1)
+                self.assertEqual(len(body), sum(p["length"] for p in mapped))
+                spans = [(offset, raw) for p, offset, raw in _content.sections(body, mapped)
+                         if p["kind"] == "input"]
+                self.assertEqual(spans, [(body.index(task), task)])
+            legacy = [dict(payload, length=len(rendered))]
+            self.assertEqual(list(_content.sections(rendered, legacy))[0][2], task)
+        with patch.dict(_contract.section("user"), field="[$key] $value [end]"):
+            fields = assignment(task)
+            legacy = "\n".join(f"[{k}] {v} [end]" for k, v in fields.items())
+            self.assertEqual(_content.assignment_text(dict(kind="assignment"), legacy),
+                             "\n".join(fields.values()))
 
     def test_scores_follow_definitions_and_retain_source_and_rank(self):
         tools = [dict(name="first", desc="Description one."), dict(name="second", desc="Description two.")]

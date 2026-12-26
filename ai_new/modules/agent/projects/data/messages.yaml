@@ -3,3 +3,17 @@ conflict: Project {id} already exists. Nothing was overwritten.
 missing_name: Supply a project name. No project was created.
 project_archived: Archived project. Read only; no change was made.
 workspace_default_root: Default workspace
+root_unavailable: Project path unavailable. Check the configured root.
+active_workspace: Pause running tickets before changing workspace.
+ticket_suffix: /<ticket-id>
+root_name: Project root
+root_scope: Workspace boundary. Ticket sessions do not mount the whole tree.
+docs_name: Shared documents
+project_scope: Shared within this project
+logs_name: Shared logs
+artifacts_name: Shared deliverables
+ticket_name: Ticket workspace
+ticket_scope: Visible to this ticket only
+confirm_project: Confirm permanent project deletion.
+project_changed: Project or tickets changed. Review the current deletion scope.
+command_removal: Could not remove project commands.

@@ -9,6 +9,10 @@ import subprocess
 import sys
 import shutil
 from contextlib import contextmanager
+from string import Template
+
+if __name__ != "__main__":
+    from hive_policy import module_text
 
 
 class Security(c.Structure):
@@ -78,7 +82,7 @@ def checkpoint_program(root, name, settings):
     if not isinstance(commands, list) or not commands or any(
             not isinstance(cmd, str) or not re.fullmatch("[a-z0-9][a-z0-9_-]*", cmd)
             or reserved(cmd + ".exe") for cmd in commands):
-        raise ValueError("Invalid Windows checkpoint command names.")
+        raise ValueError(module_text("agent_common/exec", "invalid_program"))
     key = name.lower().removesuffix(".exe")
     if key not in commands:
         return None
@@ -86,7 +90,7 @@ def checkpoint_program(root, name, settings):
     source = Path(filename if isinstance(filename, str) else "")
     digest = settings.get("sha256")
     if not source.is_absolute() or not isinstance(digest, str) or not re.fullmatch("[0-9a-f]{64}", digest):
-        raise ValueError("Configure an absolute checkpoint runtime path and lowercase SHA-256.")
+        raise ValueError(module_text("agent_common/exec", "invalid_checkpoint_runtime"))
     target = root.parent / "checkpoint-bin"
     if not target.exists():
         import tempfile
@@ -95,13 +99,13 @@ def checkpoint_program(root, name, settings):
             staged.mkdir()
             payload = source.read_bytes()
             if hashlib.sha256(payload).hexdigest() != digest:
-                raise ValueError("Windows checkpoint runtime SHA-256 mismatch. No command ran.")
+                raise ValueError(module_text("agent_common/exec", "hash_mismatch"))
             for cmd in set(commands):
                 (staged / (cmd + ".exe")).write_bytes(payload)
             staged.rename(target)
     executable = target / (key + ".exe")
     if hashlib.sha256(executable.read_bytes()).hexdigest() != digest:
-        raise ValueError("Staged checkpoint runtime SHA-256 mismatch. No command ran.")
+        raise ValueError(module_text("agent_common/exec", "staged_hash_mismatch"))
     return executable
 
 
@@ -112,7 +116,7 @@ def private_command(root, argv, cwd):
     name = "Hive.Fork." + root.name
     code = profile.CreateAppContainerProfile(name, name, name, None, 0, c.byref(sid))
     if code:
-        raise OSError("Could not prepare a private Windows profile: %x" % code)
+        raise OSError(module_text("agent_common/exec", "profile_failure", code=format(code,'x')))
     try:
         grant(root, sid, "M")
         if Path(argv[0]).parent == root.parent / "checkpoint-bin":
@@ -120,20 +124,24 @@ def private_command(root, argv, cwd):
             program = argv[0]
         else:
             program = runtime(root, argv[0], sid)
+        # The isolated launcher has no package path or YAML dependencies. It receives
+        # the two launch diagnostics from this fork, never the outer environment.
         yield [sys.executable, "-I", "-S", "-B", str(Path(__file__).resolve()),
+               module_text("agent_common/exec", "identity_failure", code="$code"),
+               module_text("agent_common/exec", "start_failure", error="$error"),
                str(root), str(cwd), str(program), *argv[1:]]
     finally:
         c.WinDLL("advapi32").FreeSid(sid)
         profile.DeleteAppContainerProfile(name)
 
 
-def launch(root, cwd, argv):
+def launch(root, cwd, argv, identity_failure):
     import msvcrt
     kernel = c.WinDLL("kernel32", use_last_error=True)
     sid = c.c_void_p()
     code = c.WinDLL("userenv").DeriveAppContainerSidFromAppContainerName("Hive.Fork." + root.name, c.byref(sid))
     if code:
-        raise OSError("Cannot create the fork identity: %x" % code)
+        raise OSError(Template(identity_failure).substitute(code=format(code, "x")))
     caps = Security(sid)
     size = c.c_size_t()
     kernel.InitializeProcThreadAttributeList(None, 1, 0, c.byref(size))
@@ -167,6 +175,6 @@ def launch(root, cwd, argv):
 
 if __name__ == "__main__":
     try:
-        sys.exit(launch(Path(sys.argv[1]), sys.argv[2], sys.argv[3:]))
+        sys.exit(launch(Path(sys.argv[3]), sys.argv[4], sys.argv[5:], sys.argv[1]))
     except (OSError, subprocess.SubprocessError) as exc:
-        sys.exit(f"Could not start the private command: {exc}")
+        sys.exit(Template(sys.argv[2]).substitute(error=exc))

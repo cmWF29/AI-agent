@@ -1,0 +1,68 @@
+recorded_arguments: Expected a JSON object for the recorded tool arguments.
+missing_url: Configure the model base_url.
+invalid_messages: Expected an array of message objects.
+invalid_tools: Expected an array of tools.
+invalid_temperature: Expected a numeric temperature.
+nonfinite_temperature: Expected a finite temperature.
+invalid_response: Expected an object in the model response.
+no_choices: No usable choices in the model response.
+invalid_message: Expected a message object.
+invalid_content: Expected text in content.
+invalid_calls: Expected an array in tool_calls.
+deepseek_error: DeepSeek stream error.
+past_stop: Unexpected event after message_stop.
+duplicate_block: Duplicate stream block index.
+tool_block: A tool block requires both id and name.
+initial_input: Unexpected nonempty initial tool input in the stream.
+outside_block: Delta outside a stream block.
+text_block: Text outside a text block.
+argument_block: Arguments outside a tool block.
+unexpected_delta: Unexpected delta in a text or tool block.
+stop_conflict: Conflicting stop reasons.
+malformed_event: Malformed message event.
+incomplete: Incomplete message. No tool call can be executed.
+invalid_tokens: Invalid token count in the message stream.
+ollama_stopped: 'Ollama stopped generation: $error. No operation ran.'
+ollama_incomplete: Incomplete Ollama response. No operation ran.
+ollama_missing_content: Missing Ollama message content.
+ollama_invalid_calls: Invalid Ollama tool_calls. No operation ran.
+invalid_stream: Expected an array of SSE events.
+invalid_event: Expected an object for each SSE event.
+decision_fragment: Unexpected top-level decision fragment.
+choice_index: Expected one choice at index zero in each delta.
+past_choice: Unexpected content after the final choice.
+invalid_delta: Expected a delta object.
+finish_conflict: Conflicting stream finish markers.
+call_fragments: Expected function fragments under tool_calls.
+call_object: Expected a tool call object.
+function_fragment: Expected a function fragment at the selected tool index.
+tool_index: Missing or invalid stream tool index.
+call_id_type: Expected a text tool call ID.
+invalid_call_id: Invalid stream tool call ID.
+invalid_function: Expected a function object.
+function_fields: Unexpected function fragment fields.
+id_conflict: Conflicting tool call IDs at one stream index.
+name_conflict: Conflicting names at one stream index.
+argument_type: Expected a string fragment for tool arguments.
+duplicate_id: Duplicate stream tool call ID.
+incomplete_call: Incomplete tool call without a name.
+local_profile: Local selection requires the managed PC model and its loopback route. No fallback was used.
+local_messages: Send one independent user message without tools, history or connection overrides.
+unknown_profile: Unknown ticket model profile.
+local_replay: Local selection cannot replay another request.
+local_grammar: Local selection requires an output grammar.
+local_think: local_think applies only to local_only calls.
+missing_credential: Configure the DeepSeek credential for this profile.
+multiple_formats: A structured decision cannot also send native tools. Offer operations in the decision schema only.
+invalid_batch: Ollama num_batch must be a positive integer.
+context_exceeded: Input including tools is estimated at $used tokens in a $limit-token window. No generation requested.
+  Use a smaller input or a saved source by range.
+invalid_context: Set llm.context_length to a positive token count.
+usage_missing: DeepSeek usage is missing or exceeds the window. No tool call was accepted.
+unfinished_tool: The provider did not complete the tool response. No operation ran.
+missing_id: Cannot assign local tool call IDs. No operation ran.
+id_collision: Local tool ID collision. No operation ran.
+settings_changed: The current PC model or settings differ from this recording. No request sent.
+stream_error: Hive could not process the response stream. $detail
+pc_unavailable: PC model request failed. Check that the PC is awake, Ollama is running and HivePCModel is connected.
+  No fallback was used. $detail

@@ -42,7 +42,7 @@ def disclose(spec, requested=()):
     if not entry or not variants or "binding" in spec:
         return spec
     if set(entry) - variants.keys():
-        raise ValueError(f"{name}: unknown entry action")
+        raise ValueError(contract.text("schema_errors", "action", name=name))
     visible = {k: v for k, v in variants.items() if k in entry or k in requested}
     hidden = [k for k in variants if k not in visible]
     if not hidden:
@@ -91,18 +91,18 @@ def arguments(spec):
     selectors = [p for p in params if "variants" in p]
     name = spec["name"]
     if len(props) != len(params) or sum(map(bool, (alone, selectors, "forms" in spec))) > 1:
-        raise ValueError(f"{name}: duplicate parameters or conflicting forms")
+        raise ValueError(contract.text("schema_errors", "parameters", name=name))
     if len(selectors) > 1:
-        raise ValueError(f"{name}: multiple variant selectors")
+        raise ValueError(contract.text("schema_errors", "variants", name=name))
     if selectors:
         selector = selectors[0]
         key = selector["name"]
         forms = [dict(fields, enum={key: [action]}) for action, fields in selector["variants"].items()]
         if key not in fixed:
-            raise ValueError(f"{name}: {key} selector must be required")
+            raise ValueError(contract.text("schema_errors", "selector", name=name, field_name=key))
     elif alone:
         if fixed:
-            raise ValueError(f"{name}: standalone parameters conflict with required fields")
+            raise ValueError(contract.text("schema_errors", "standalone", name=name))
         forms = [dict(required=[k]) for k in alone] + [dict(optional=[k for k in props if k not in alone])]
     elif "forms" in spec:
         forms = spec["forms"]
@@ -114,16 +114,16 @@ def arguments(spec):
         required = fixed + form.get("required", [])
         keys = required + form.get("optional", [])
         if len(set(keys)) != len(keys) or set(keys) - props.keys() or form.keys() - {"required", "optional", "enum"}:
-            raise ValueError(f"{name}: invalid fields in {form}")
+            raise ValueError(contract.text("schema_errors", "fields", name=name, form=form))
         fields = {k: props[k] for k in keys}
         for k, values in form.get("enum", {}).items():
             if k not in fields or not values or not set(values) <= set(fields[k].get("enum", values)):
-                raise ValueError(f"{name}: invalid choices for {k}")
+                raise ValueError(contract.text("schema_errors", "choices", name=name, k=k))
             fields[k] = dict(fields[k], enum=values)
         used.update(keys)
         choices.append(dict(type="object", properties=fields, required=required, additionalProperties=False))
     if not choices or props.keys() - used:
-        raise ValueError(f"{name}: no form for {sorted(props.keys() - used)}")
+        raise ValueError(contract.text("schema_errors", "missing_form", name=name, fields=sorted(props.keys() - used)))
     return dict(anyOf=choices)
 
 
@@ -187,7 +187,7 @@ def description(spec):
         stats = spec["activity"]
         key = "observed" if stats["calls"] else "unobserved"
         guide = contract.text("project_command", "callable", signature=" | ".join(synopsis(spec)))
-        scope = "Shared" if spec.get("binding", {}).get("project") == "*" else "Project"
+        scope = contract.text("decision_text", "shared") if spec.get("binding", {}).get("project") == "*" else contract.text("decision_text", "project")
         return guide + " " + contract.text("project_command", key, scope=scope, purpose=contract.codec().dumps(desc, ensure_ascii=False), **stats)
     if spec.get("workspace"):
         cwd = "." if _journal.is_private() else spec["workspace"]
@@ -212,16 +212,16 @@ def note_response_schema(indices, note_questions=None):
     choices = shape["applies_to_current_practice"]["enum"]
     if (not choices or not all(isinstance(item, str) and item.strip() for item in choices)
             or choices != shape["use_checklist"]["enum"]):
-        raise ValueError("Note choices in execution.yaml must be matching lists of quoted strings.")
+        raise ValueError(contract.text("schema_errors", "note_choices"))
     fields = {str(index): _record(**deepcopy(shape)) for index in indices}
     result = _record(**fields)
     if note_questions is not None:
         if not isinstance(note_questions, dict) or note_questions.keys() != fields.keys():
-            raise ValueError("Note response contract differs from visible question keys.")
+            raise ValueError(contract.text("schema_errors", "note_keys"))
         for key, field in fields.items():
             question = note_questions[key]
             if not isinstance(question, str) or not question.strip():
-                raise ValueError("Note response contract requires a visible question for each field.")
+                raise ValueError(contract.text("schema_errors", "note_question"))
             field["description"] = question
         result["x-hive-public-descriptions"] = True
     return result
@@ -251,7 +251,7 @@ def correction_tools(schema):
     forms = schema.get("anyOf", [schema])
     calls = [form["properties"]["calls"] for form in forms if "calls" in form.get("properties", {})]
     if len(calls) != 1:
-        raise ValueError("Expected a single recorded call contract.")
+        raise ValueError(contract.text("schema_errors", "recorded_call"))
     items = calls[0]["items"]
     choices = items.get("anyOf") or [items]
     return [dict(function=dict(name=c["properties"]["name"]["enum"][0],

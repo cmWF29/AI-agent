@@ -1,6 +1,6 @@
 """Persistent exact cosine search with separate content and occurrence identities."""
 
-from hive_policy import policy
+from hive_policy import module_text, policy
 from hashlib import sha256
 import json
 import math
@@ -16,9 +16,9 @@ PARTITION = policy.storage.vector_partition
 class VectorIndex:
     def __init__(self, root, collection, identity, dimensions):
         if collection not in ("memory", "tools", "checklists"):
-            raise ValueError("Unknown vector collection.")
+            raise ValueError(module_text("agent_common/store", "unknown_collection"))
         if type(dimensions) is not int or dimensions < 1:
-            raise ValueError("Invalid vector dimension.")
+            raise ValueError(module_text("agent_common/store", "vector_dimension"))
         self.dimensions = dimensions
         self.identity = json.dumps([1, collection, identity, dimensions], separators=(",", ":"))
         self.path = root / collection / (sha256(self.identity.encode()).hexdigest() + ".sqlite3")
@@ -51,7 +51,7 @@ class VectorIndex:
             if not self.db.execute("PRAGMA user_version").fetchone()[0]:
                 self._create()
             if self.db.execute("SELECT identity FROM state").fetchone() != (self.identity,):
-                raise ValueError("Vector index identity mismatch.")
+                raise ValueError(module_text("agent_common/store", "identity_mismatch"))
             return self
         except BaseException:
             self.db.close()
@@ -101,7 +101,7 @@ class VectorIndex:
         with self.db:
             self.db.execute("BEGIN IMMEDIATE")
             if expected is not None and self.cursor() != expected:
-                raise ValueError("Vector cursor changed concurrently. Retry from the current revision.")
+                raise ValueError(module_text("agent_common/store", "cursor_race"))
             for digest, vector in vectors.items():
                 row = self.db.execute("INSERT OR IGNORE INTO content(digest) VALUES(?)", (digest,))
                 if row.rowcount:
@@ -111,7 +111,7 @@ class VectorIndex:
             if revision is None:
                 return
             if revision < expected:
-                raise ValueError("Cannot move the vector cursor backwards.")
+                raise ValueError(module_text("agent_common/store", "cursor_backwards"))
             self.db.executemany("DELETE FROM passages WHERE owner=?", ((x,) for x in owners))
             ids = self.known({row[2] for row in passages})
             self.db.executemany("INSERT INTO passages VALUES(?,?,?,?,?,?,?)",
@@ -164,14 +164,14 @@ class VectorIndex:
                 if ids is None or idx in ids:
                     scores[idx] = max(-1.0, min(1.0, 1.0 - distance))
         if ids is not None and len(scores) != len(ids):
-            raise ValueError("A vector is missing from the index.")
+            raise ValueError(module_text("agent_common/store", "missing_vector"))
         return scores
 
     def ranking(self, target, view, filters, exact="", revision=None):
         with self.db:
             self.db.execute("BEGIN")
             if revision is not None and self.cursor() != revision:
-                raise ValueError("Memory index advanced during retrieval. Retry on the latest journal.")
+                raise ValueError(module_text("agent_common/store", "index_advanced"))
             return self._rank_snapshot(target, view, filters, exact)
 
     def _rank_snapshot(self, target, view, filters, exact):

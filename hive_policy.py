@@ -1,10 +1,16 @@
 """Bootstrap read-only demand settings before any Hive module is assembled."""
+from contextlib import contextmanager
+from contextvars import ContextVar
+from functools import cache
 from pathlib import Path
+from string import Template
 from types import MappingProxyType
 import math
 import os
 
 import yaml
+
+_MODULES = Path(__file__).resolve().parent / "ai_new/modules"
 
 
 class Settings:
@@ -32,7 +38,63 @@ def demand_directory():
     external = os.environ.get("AI_NEW_DATA")
     if external:
         return Path(external) / "agent_common/demand_engine/demands"
-    return Path(__file__).resolve().parent / "ai_new/modules/agent_common/demand_engine/data/demands"
+    return _MODULES / "agent_common/demand_engine/data/demands"
+
+
+def data_text(module, filename):
+    """Read a static module catalog from the same deployment as the demands."""
+    group, owner = module.split("/")
+    if (group not in {"agent", "agent_common"} or not owner.isidentifier()
+            or not filename.endswith(".yaml") or not filename[:-5].isidentifier()):
+        raise ValueError(f"Invalid text catalog {module}/{filename}")
+    external = os.environ.get("AI_NEW_DATA")
+    directory = (type(_MODULES)(external) / group / owner if external else _MODULES / group / owner / "data")
+    return _text_catalog(directory / filename)
+
+
+@cache
+def _text_catalog(path):
+    data = yaml.safe_load(path.read_bytes())
+    if not isinstance(data, dict):
+        raise ValueError(f"Expected a text catalog in {path}")
+    return data
+
+
+_messages = ContextVar("module_messages", default=None)
+_reading = ContextVar("reading_module_messages", default=False)
+
+
+@contextmanager
+def bind_messages(storage):
+    """Pin each module's text on first use within the current ticket or fork."""
+    reader = getattr(storage, "message_catalog", None)
+    token = _messages.set((reader, {}) if reader else None)
+    try:
+        yield
+    finally:
+        _messages.reset(token)
+
+
+def module_text(module, key, /, **fields):
+    """Substitute runtime data once, without interpreting its contents as a template."""
+    binding = _messages.get()
+    if binding is None:
+        catalog = data_text(module, "messages.yaml")
+    else:
+        reader, sources = binding
+        if module not in sources:
+            if _reading.get():
+                raise RuntimeError(f"Nested message catalog request for {module}")
+            token = _reading.set(True)
+            try:
+                data = reader(module)
+                if not isinstance(data, dict):
+                    raise ValueError(f"{module}/messages.yaml")
+                sources[module] = data
+            finally:
+                _reading.reset(token)
+        catalog = sources[module]
+    return Template(catalog[key]).substitute(fields)
 
 
 def _validate(values, prefix=""):

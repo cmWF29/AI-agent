@@ -1,4 +1,6 @@
 """Compile module declarations once. Validate both sides of every registered call."""
+from hive_policy import module_text
+
 from collections.abc import Mapping
 
 from ._errors import ApiError
@@ -16,7 +18,7 @@ class Struct(dict):
 
     def _field(self, key):
         if key not in self.__annotations__:
-            raise ApiError(f"{type(self).__name__}.{key} is undeclared. Check the handler and data/api.yaml.",
+            raise ApiError(module_text("agent_common/api", "undeclared", record=type(self).__name__, key=key),
                            code="unknown_field", status=500)
 
     def get(self, key, default=None):
@@ -79,18 +81,18 @@ class Structures:
 
     def _record(self, name, data, path, extras=()):
         if not isinstance(data, dict):
-            raise ValueError(f"{path} expected {name}, got {type(data).__name__}")
+            raise ValueError(module_text("agent_common/api", "expected", path=path, expected=name, actual=type(data).__name__))
         self._fields(self.fields[name], data, path, extras, name in self.open)
 
     def _fields(self, fields, data, path, extras=(), allow_extensions=False):
         if not allow_extensions:
             unknown = data.keys() - fields.keys() - set(extras)
             if unknown:
-                raise ValueError(f"{path} undeclared fields {sorted(map(str, unknown))}")
+                raise ValueError(module_text("agent_common/api", "unexpected_fields", path=path, fields=sorted(map(str, unknown))))
         for key, kind in fields.items():
             if key not in data:
                 if not kind.endswith("?"):
-                    raise ValueError(f"{path}.{key} is required ({kind})")
+                    raise ValueError(module_text("agent_common/api", "required", path=path, key=key, kind=kind))
                 continue
             self._value(kind, data[key], f"{path}.{key}")
 
@@ -105,7 +107,7 @@ class Structures:
                     return self._value(variant, value, path)
                 except ValueError as exc:
                     errors.append(str(exc))
-            raise ValueError(" or ".join(dict.fromkeys(errors)))
+            raise ValueError(module_text("agent_common/api", "alternatives").join(dict.fromkeys(errors)))
         if kind.endswith("[]") and isinstance(value, (list, tuple)):
             for i, item in enumerate(value):
                 self._value(kind[:-2], item, f"{path}[{i}]")
@@ -117,34 +119,34 @@ class Structures:
         if isinstance(value, _PRIMITIVES.get(kind, ())) and not (
                 kind in ("int", "number") and isinstance(value, bool)):
             return
-        raise ValueError(f"{path} expected {kind}, got {type(value).__name__}")
+        raise ValueError(module_text("agent_common/api", "expected", path=path, expected=kind, actual=type(value).__name__))
 
     def validate(self, name, data, path):
         try:
             self._record(name, data, path)
         except ValueError as exc:
-            raise ApiError(f"{exc}. Check {name} in api/data/structures.yaml.", code="bad_record", status=500) from exc
+            raise ApiError(module_text("agent_common/api", "bad_record", error=exc, name=name), code="bad_record", status=500) from exc
 
     def demand(self, name, fields, data):
         if not isinstance(fields, dict):
             raise ValueError(f"{name}.yaml requires an input structure")
         if not isinstance(data, dict):
-            raise ApiError(f"{name}.input expected a mapping", code="bad_input")
+            raise ApiError(module_text("agent_common/api", "bad_input_kind", name=name), code="bad_input")
         try:
             self._fields(fields, data, name + ".input")
         except ValueError as exc:
-            raise ApiError(f"{exc}. Check the input in {name}.yaml.", code="bad_input") from exc
+            raise ApiError(module_text("agent_common/api", "bad_input", error=exc, name=name), code="bad_input") from exc
 
     def update_args(self, name, args, path):
         """The store binds rec under the lock. Check every other field before the batch starts."""
         fields = self.fields.get(self.inputs.get(name), {})
         if "rec" not in fields:
-            raise ApiError(f"{path} requires an update handler with a rec input, got {name}.",
+            raise ApiError(module_text("agent_common/api", "bad_update", path=path, name=name),
                            code="bad_update")
         try:
             self._fields({k: v for k, v in fields.items() if k != "rec"}, args, f"{path}.{name}.in")
         except ValueError as exc:
-            raise ApiError(f"{exc}. No writes started. Check {name.split('.')[0]}/data/api.yaml.",
+            raise ApiError(module_text("agent_common/api", "bad_write", error=exc, module=name.split(".")[0]),
                            code="bad_update") from exc
 
     def request(self, route, payload):
@@ -152,7 +154,7 @@ class Structures:
         try:
             self._record(name, payload, route + ".in")
         except ValueError as exc:
-            raise ApiError(f"{exc}. Check {route.split('.')[0]}/data/api.yaml before dispatch.",
+            raise ApiError(module_text("agent_common/api", "bad_dispatch", error=exc, module=route.split(".")[0]),
                            code="bad_payload", status=400) from exc
         return self.classes[name](payload)
 
@@ -174,6 +176,6 @@ class Structures:
             else:
                 self._value(kind, result, path)
         except ValueError as exc:
-            raise ApiError(f"{exc}. Check the return in {route.split('.')[0]}/data/api.yaml.",
+            raise ApiError(module_text("agent_common/api", "bad_return", error=exc, module=route.split(".")[0]),
                            code="bad_result", status=500) from exc
         return dict(result) if isinstance(result, Struct) else result

@@ -1,4 +1,15 @@
 checks:
+- id: prompt-sources
+  title: Keep fixed model text in YAML across every production module
+  module: test_prompt_sources
+  kind: contract
+  enabled: true
+  demands: [todo-prompt, todo-infer, todo-tools, todo-operation]
+  expect: >-
+    Discover model fields, message assembly, tool and error paths across new files
+    and helpers. Check template references and variables against their YAML declarations.
+  on_failure: Move the fixed text into the owning YAML catalog. Pass runtime evidence as substitutions and run the source check again.
+  forbidden_fix: Do not exempt a file, function or phrase, hide text behind an alias or change model decisions.
 - id: numeric-policy
   title: Keep executable numeric policy in demand YAML
   module: test_numeric_policy

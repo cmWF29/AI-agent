@@ -1,6 +1,8 @@
 """Build artifact paths by scope and format reads. The artifacts-* demands handle disk I/O."""
 from __future__ import annotations
 
+from hive_policy import module_text
+
 from .private import _pure
 
 
@@ -65,7 +67,7 @@ def _route_resolve(ctx, payload):
     if layer == "ticket" and not pid_id:
         tpl = _msg_tpl(ctx)
         return {"ok": False, "code": "missing_project", "status": 404,
-                "error": (tpl.get("missing_project") or "Cannot resolve the project for ticket {ticket}.").format(ticket=tid_raw)}
+                "error": (tpl.get("missing_project") or module_text("agent/artifacts", "missing_project")).format(ticket=tid_raw)}
     pid = _scope(ctx, pid_id, "project")
     return {"layer": layer, "project": pid.get("id") or "",
             "ticket": tid_id}

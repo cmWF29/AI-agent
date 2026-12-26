@@ -13,7 +13,7 @@
 """
 from __future__ import annotations
 
-from hive_policy import policy
+from hive_policy import module_text, policy
 
 import os
 import sys
@@ -100,19 +100,21 @@ def _cap_posix():
             "tier": "bwrap-mount-namespace",
             "supported": bool(bwrap),
             "verified": bool(ready),
-            "mechanisms": ["bwrap", "user/mount/pid namespace",
-                           "project root bind-mounted at /workspace",
-                           "read-only host toolchain"],
-            "note": ("bwrap 已实测可起；项目根只以 /workspace 挂载视图出现。"
+            "mechanisms": [module_text("agent_common/store", "mechanism_bwrap"),
+                           module_text("agent_common/store", "mechanism_namespace"),
+                           module_text("agent_common/store", "mechanism_mount"),
+                           module_text("agent_common/store", "mechanism_toolchain")],
+            "note": (module_text("agent_common/store", "bwrap_ready")
                      if ready else
-                     "bwrap 入口存在但最小 namespace 探针未通过，实际仍走路径档。"),
+                     module_text("agent_common/store", "bwrap_failed")),
         },
         "weak": {
             "tier": "independent-uid-and-directory-permissions",
             "supported": True,
             "verified": False,
-            "mechanisms": ["独立 uid 运行", "目录属主/权限位"],
-            "note": "弱档口径已定义；独立 uid 运行尚未在装配中落地，verified=false。",
+            "mechanisms": [module_text("agent_common/store", "mechanism_uid"),
+                           module_text("agent_common/store", "mechanism_permissions")],
+            "note": module_text("agent_common/store", "independent_uid"),
         },
     }
 
@@ -125,19 +127,22 @@ def _cap_nt():
             "tier": "job-object-process-tree",
             "supported": True,
             "verified": bool(job.get("verified")),
-            "mechanisms": ["Job Object 进程树", "活动进程数/内存上限",
-                           "kill-on-close 收掉整棵进程树", "目录路径边界校验"],
-            "note": ("Job Object 已起短进程 assign 实测通过；与 POSIX bwrap 在 "
-                     "exec 的 sandbox 接口层归一为同一 engine 槽位。"
+            "mechanisms": [module_text("agent_common/store", "mechanism_job"),
+                           module_text("agent_common/store", "mechanism_job_limits"),
+                           module_text("agent_common/store", "mechanism_job_cleanup"),
+                           module_text("agent_common/store", "mechanism_boundary")],
+            "note": (module_text("agent_common/store", "job_ready")
                      if job.get("verified") else
-                     "Job Object 入口存在但 assign 探针未通过，实际仍走路径档。"),
+                     module_text("agent_common/store", "job_failed")),
         },
         "weak": {
             "tier": "directory-acl-and-path-boundary",
             "supported": True,
             "verified": True,
-            "mechanisms": ["目录 ACL", "realpath 根内校验", "cwd 层级约束"],
-            "note": "Windows 弱档走目录 ACL + 路径边界；不做 POSIX uid 语义的假等价。",
+            "mechanisms": [module_text("agent_common/store", "mechanism_acl"),
+                           module_text("agent_common/store", "mechanism_realpath"),
+                           module_text("agent_common/store", "mechanism_cwd")],
+            "note": module_text("agent_common/store", "path_boundary"),
         },
     }
 
@@ -264,7 +269,7 @@ def resolve_workspace(payload, dir_of=None):
     tid = _seg(payload.get("ticket"))
     if not pid:
         return {"ok": False, "code": "missing_project", "status": 400,
-                "error": "project 不能为空", "capability": cap}
+                "error": module_text("agent_common/store", "missing_project"), "capability": cap}
 
     if dir_of is None:
         from . import _panel
@@ -277,16 +282,16 @@ def resolve_workspace(payload, dir_of=None):
         # 且 bwrap 也拒绝 root=/；在落档前就拒，避免建出“看着配了、实际跑不了”的项目。
         if root_path == root_path.parent:
             return {"ok": False, "code": "root_unsafe", "status": 400,
-                    "error": "项目根不能是文件系统根目录", "capability": cap}
+                    "error": module_text("agent_common/store", "unsafe_root"), "capability": cap}
         if not root_path.is_absolute():
             return {"ok": False, "code": "root_not_absolute", "status": 400,
-                    "error": "项目根路径必须是绝对路径", "capability": cap}
+                    "error": module_text("agent_common/store", "root_relative"), "capability": cap}
         root_real = _real(root_path)
         dirs = _configured_dirs(root_real, pid, tid)
         for name, candidate in dirs.items():
             if not _is_within(root_real, _real(candidate)):
                 return {"ok": False, "code": "escape", "status": 400,
-                        "error": "目录解析越出项目根: %s" % name, "capability": cap}
+                        "error": module_text("agent_common/store", "workspace_escape", name=name), "capability": cap}
         out = {"ok": True, "mode": "root", "project": pid, "ticket": tid,
                "root": str(root_real),
                "dirs": {k: str(v) for k, v in dirs.items()},
@@ -302,7 +307,7 @@ def resolve_workspace(payload, dir_of=None):
     if tid:
         folder = dirs["tickets"].absolute() / "workspace"
         if folder.resolve() != folder:
-            return dict(ok=False, code="escape", error="The ticket workspace must not be a link.")
+            return dict(ok=False, code="escape", error=module_text("agent_common/store", "workspace_link"))
         requested = Path(payload.get("cwd") or ".")
         cwd = (folder / requested).resolve()
         out.update(cwd=str(cwd), cwd_allowed=_is_within(folder, cwd))

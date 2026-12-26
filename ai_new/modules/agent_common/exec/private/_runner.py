@@ -6,7 +6,7 @@ synchronous wrapper bridges internal and legacy callers to the process-wide even
 """
 from __future__ import annotations
 
-from hive_policy import policy
+from hive_policy import module_text, policy
 
 import asyncio
 import os
@@ -75,15 +75,15 @@ def _virtual_path(raw, label):
     """Validate and normalize an absolute path inside the bwrap namespace."""
     value = str(raw or "")
     if "\x00" in value:
-        return "", "%s contains a null byte." % label
+        return "", module_text("agent_common/exec", "path_null", label=label)
     if not value.startswith("/"):
-        return "", "%s must be an absolute path." % label
+        return "", module_text("agent_common/exec", "path_relative", label=label)
     parts = [p for p in value.split("/") if p not in ("", ".")]
     if any(p == ".." for p in parts):
-        return "", "%s contains an out-of-bounds path segment." % label
+        return "", module_text("agent_common/exec", "path_escape", label=label)
     norm = posixpath.normpath(value)
     if norm == "/" or not norm.startswith("/"):
-        return "", "%s is invalid after normalization." % label
+        return "", module_text("agent_common/exec", "path_normalization", label=label)
     return norm, None
 
 
@@ -94,26 +94,26 @@ def _bwrap_command(payload, cwd):
         return [], None
     bwrap = shutil.which("bwrap")
     if not bwrap:
-        return [], "Sandbox isolation unavailable. bwrap is missing from PATH."
+        return [], module_text("agent_common/exec", "bwrap_missing")
     root = str(sandbox.get("root") or "")
     mount_raw = str(sandbox.get("mount") or "")
     inner_raw = str(sandbox.get("cwd") or "")
     if not root or not mount_raw or not inner_raw:
-        return [], "Supply root, mount and cwd in the sandbox settings."
+        return [], module_text("agent_common/exec", "missing_paths")
     if not os.path.isabs(root) or root == "/":
-        return [], "Supply an absolute sandbox root other than the filesystem root."
+        return [], module_text("agent_common/exec", "unsafe_root")
     mount, err = _virtual_path(mount_raw, "mount")
     if err:
-        return [], "sandbox " + err
+        return [], module_text("agent_common/exec", "sandbox_error", detail=err)
     inner, err = _virtual_path(inner_raw, "cwd")
     if err:
-        return [], "sandbox " + err
+        return [], module_text("agent_common/exec", "sandbox_error", detail=err)
     if inner != mount and not inner.startswith(mount.rstrip("/") + "/"):
-        return [], "The sandbox cwd must be within the project mount."
+        return [], module_text("agent_common/exec", "cwd_scope")
     try:
         Path(root).mkdir(parents=True, exist_ok=True)
     except OSError as exc:
-        return [], "Cannot create project root: %s" % exc
+        return [], module_text("agent_common/exec", "mkdir_error", error=exc)
     binds = sandbox.get("binds") or [{"src": root, "dst": mount}]
     prepared = []
     root_real = Path(root).resolve(strict=False)
@@ -121,24 +121,24 @@ def _bwrap_command(payload, cwd):
         src = str(bind.get("src") or "")
         dst_raw = str(bind.get("dst") or "")
         if not src or not dst_raw or not os.path.isabs(src):
-            return [], "Incomplete sandbox bind settings."
-        dst, err = _virtual_path(dst_raw, "Bind destination")
+            return [], module_text("agent_common/exec", "incomplete_bind")
+        dst, err = _virtual_path(dst_raw, module_text("agent_common/exec", "bind_destination"))
         if err:
-            return [], "sandbox " + err
+            return [], module_text("agent_common/exec", "sandbox_error", detail=err)
         if dst != mount and not dst.startswith(mount.rstrip("/") + "/"):
-            return [], "Bind destination outside the mount."
+            return [], module_text("agent_common/exec", "bind_scope")
         try:
             src_real = Path(src).resolve(strict=False)
         except OSError as exc:
-            return [], "Bind source unavailable: %s" % exc
+            return [], module_text("agent_common/exec", "bind_unavailable", error=exc)
         try:
             src_real.relative_to(root_real)
         except ValueError:
-            return [], "Bind source outside the project root."
+            return [], module_text("agent_common/exec", "bind_root")
         try:
             Path(src).mkdir(parents=True, exist_ok=True)
         except OSError as exc:
-            return [], "Bind source unavailable: %s" % exc
+            return [], module_text("agent_common/exec", "bind_unavailable", error=exc)
         prepared.append((str(src_real), dst))
     args = [bwrap, "--unshare-all", "--die-with-parent", "--new-session"]
     if not sandbox.get("private"):
@@ -186,7 +186,7 @@ async def _checkpoint(ctx, payload, sandbox):
     root = Path(sandbox["root"])
     cwd = Path(payload["cwd"])
     if root.resolve(strict=True) != root or cwd.resolve(strict=True) != cwd or not cwd.is_relative_to(root):
-        raise ValueError("The working directory must be inside this fork.")
+        raise ValueError(module_text("agent_common/exec", "fork_cwd"))
     if os.name != "nt":
         inner = (Path("/workspace") / cwd.relative_to(root)).as_posix()
         isolation = dict(engine="bwrap", root=str(root), mount="/workspace", cwd=inner, private=True)
@@ -194,7 +194,7 @@ async def _checkpoint(ctx, payload, sandbox):
     from . import _appcontainer
     argv = list(payload.get("argv") or [])
     if not argv or not argv[0]:
-        raise ValueError("No executable command supplied.")
+        raise ValueError(module_text("agent_common/exec", "missing_executable"))
     name = argv[0]
     runtime = ctx.api.call("config.get", {"key": "exec.windows_checkpoint_runtime"}, caller=None)["value"]
     selected = await asyncio.to_thread(_appcontainer.checkpoint_program, root, name, runtime)
@@ -203,26 +203,24 @@ async def _checkpoint(ctx, payload, sandbox):
     if name.lower() in ("python3", "python3.exe") and (not program or "windowsapps" in program.lower()):
         program = shutil.which("python") or sys.executable
     if not program or not Path(program).is_file():
-        return dict(ok=False, code="command_not_found", error="Command not found: " + name)
+        return dict(ok=False, code="command_not_found", error=module_text("agent_common/exec", "command_not_found", name=name))
     if os.path.dirname(name) and not Path(program).is_relative_to(root):
         installed = {sys.executable, shutil.which(Path(program).name)}
         if Path(program) not in {Path(p) for p in installed if p}:
-            raise ValueError("Use a program from PATH or inside this workspace.")
+            raise ValueError(module_text("agent_common/exec", "fork_program"))
     manager = _appcontainer.private_command(root, [program, *argv[1:]], cwd)
     try:
         command = await asyncio.to_thread(manager.__enter__)
     except _appcontainer.subprocess.SubprocessError as exc:
-        raise RuntimeError("Could not prepare the private executable.") from exc
+        raise RuntimeError(module_text("agent_common/exec", "prepare_failed")) from exc
     try:
         result = await _run_process(ctx, dict(payload, argv=command, cwd=str(root.parent),
                                               sandbox=dict(engine="winjob")))
         result["cwd"] = str(cwd)
         if result.get("code") == 0xC0000135:
-            result["error"] = ("Windows could not load a required library in the private workspace "
-                               "(0xC0000135). The program did not start. No host retry was made.")
+            result["error"] = (module_text("agent_common/exec", "loader_missing"))
         elif result.get("code") == 0xC0000142:
-            result["error"] = ("Windows could not initialize a dependency in the private workspace "
-                               "(0xC0000142). No host retry was made.")
+            result["error"] = (module_text("agent_common/exec", "loader_init"))
         if "path_lookup" in result:
             result["path_lookup"] = program
         return result
@@ -234,16 +232,16 @@ async def _run_process(ctx, payload):
     payload = payload or {}
     argv = [str(a) for a in (payload.get("argv") or [])]
     if not argv or not argv[0]:
-        return {"ok": False, "code": "no_argv", "error": "No executable command supplied."}
+        return {"ok": False, "code": "no_argv", "error": module_text("agent_common/exec", "missing_executable")}
     sandbox = payload.get("sandbox") or {}
     if sandbox.get("engine") == "bwrap" and os.name == "nt":
         return {"ok": False, "code": "sandbox_unavailable",
-                "error": "bwrap requires Linux. Use winjob for Windows isolation."}
+                "error": module_text("agent_common/exec", "windows_isolation")}
     cwd = str(payload.get("cwd") or "")
     visible = (sandbox.get("cwd") or "") if sandbox.get("engine") == "bwrap" else os.path.abspath(cwd or ".")
     if cwd and not payload.get("ensure_cwd") and not os.path.isdir(cwd):
         return dict(ok=False, code="cwd_unavailable", cwd=visible,
-                    error="Working directory does not exist or is not a directory. Nothing ran.")
+                    error=module_text("agent_common/exec", "cwd_unavailable"))
     candidate = None
     if sandbox.get("engine") != "bwrap":
         if cwd and os.path.dirname(argv[0]) and not os.path.isabs(argv[0]):
@@ -251,7 +249,7 @@ async def _run_process(ctx, payload):
         candidate = shutil.which(argv[0])
         if candidate is None:
             return {"ok": False, "code": "command_not_found", "cwd": visible,
-                    "error": "Command not found: %s" % argv[0]}
+                    "error": module_text("agent_common/exec", "command_not_found", name=argv[0])}
         if os.name == "nt":
             candidate = os.path.abspath(candidate)
             argv[0] = candidate
@@ -260,7 +258,7 @@ async def _run_process(ctx, payload):
     cancel = payload.get("cancel") or {}
     runtime = getattr(ctx, "runtime", None)
     if cancel and runtime is not None and runtime.cancelled(cancel.get("key") or cancel.get("id"), cancel.get("since")):
-        return dict(ok=False, code="cancelled", error="Cancelled before launch. No process ran.")
+        return dict(ok=False, code="cancelled", error=module_text("agent_common/exec", "cancelled_before_launch"))
     stdin_text = str(payload.get("stdin") or "")
     if cwd and payload.get("ensure_cwd"):
         # The caller validates workspace boundaries before directory creation.
@@ -278,7 +276,7 @@ async def _run_process(ctx, payload):
     if sandbox.get("engine") == "winjob":
         if not plat.job_ready():
             return {"ok": False, "code": "sandbox_unavailable",
-                    "error": "Windows Job Object probe failed."}
+                    "error": module_text("agent_common/exec", "probe_failed")}
         limits = sandbox.get("limits") or {}
         try:
             job = plat.Job(
@@ -317,7 +315,7 @@ async def _run_process(ctx, payload):
                 job.close()
             await proc.wait()
             return {"ok": False, "code": "sandbox_assign_failed",
-                    "error": "Could not start the process in the Windows Job Object."}
+                    "error": module_text("agent_common/exec", "launch_failed")}
 
     async def feed():
         try:
@@ -327,7 +325,7 @@ async def _run_process(ctx, payload):
         except (BrokenPipeError, ConnectionResetError):
             pass
         except OSError as exc:
-            io_errors.append(f"stdin: {exc}")
+            io_errors.append(module_text("agent_common/exec", "stdin_error", error=exc))
         finally:
             proc.stdin.close()
 
@@ -407,19 +405,19 @@ async def _run_process(ctx, payload):
             result["path_lookup"] = candidate
         cap = int(ctx.api.call("config.get", {"key": "exec.error_chars"},
                                caller=None).get("value") or policy.defaults.exec.error_chars)
-        reason = (err or out or "Process exited with code %s" % code).strip()
+        reason = (err or out or module_text("agent_common/exec", "exit", code=code)).strip()
         if io_errors:
             reason = "\n".join(io_errors)
         if killed:
-            reason = f"Command timed out after {limit:g} seconds." if killed == "timeout" else "Command cancelled."
+            reason = (module_text("agent_common/exec", "timeout", seconds=format(limit, "g"))
+                      if killed == "timeout" else module_text("agent_common/exec", "cancelled"))
             if io_errors:
                 reason += "\n" + "\n".join(io_errors)
         result["error"] = reason[-cap:] if cap > 0 else reason
         if code == 9009 and os.name == "nt":
-            result["hint"] = (f"argv[0] resolved to {candidate!r}. A WindowsApps alias may be a stub. "
-                              "This exit status does not establish whether a script exists.")
+            result["hint"] = (module_text("agent_common/exec", "alias", candidate=repr(candidate)))
             if Path(candidate or "").stem.lower() in {"python", "python3"}:
-                result["hint"] += f" The Python interpreter running Hive is {sys.executable}."
+                result["hint"] += module_text("agent_common/exec", "interpreter", interpreter=sys.executable)
     return result
 
 

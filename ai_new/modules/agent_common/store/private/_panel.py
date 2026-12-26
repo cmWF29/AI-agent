@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 
+from hive_policy import module_text
+
 import hashlib
 import uuid
 
@@ -112,6 +114,9 @@ class Storage:
     def __init__(self, ctx):
 
         self.ctx = ctx
+
+    def message_catalog(self, module):
+        return _route_read(self.ctx, dict(module=module, path="messages.yaml"))["value"]
 
     def vectors(self, module, collection, identity, dimensions):
         from ._vectors import VectorIndex
@@ -267,7 +272,7 @@ class Storage:
         return str(space.root) if space else None
 
     def fork_workspace(self, ticket, inventory=None, *, sources=()):
-        space = _branch.Workspace(ticket, inventory)
+        space = _branch.Workspace(ticket, inventory, storage=self)
         try:
             for module, pattern in sources:
                 _guard(self.ctx, module, "")
@@ -388,13 +393,13 @@ def _route_read(ctx, payload):
     if text is None:
         if payload.get("required"):
             return dict(ok=False, exists=False, code="missing_data",
-                        error=f"Missing {payload['module']}/{payload['path']}. Stage the required module data.")
+                        error=module_text("agent_common/store", "missing_data", module=payload["module"], path=payload["path"]))
         return {"value": fallback, "exists": False}
     out = ctx.codec.yaml_decode(text)
     if not out.get("ok") or (payload.get("required") and out.get("value") is None):
         if payload.get("required"):
             return dict(ok=False, exists=True, bad=True, code="invalid_data",
-                        error=f"Check {payload['module']}/{payload['path']} for empty or invalid YAML.")
+                        error=module_text("agent_common/store", "invalid_data", module=payload["module"], path=payload["path"]))
         return {"value": fallback, "exists": True, "bad": True}
     return {"value": out["value"], "exists": True}
 
@@ -427,7 +432,7 @@ def _route_cas(ctx, payload):
                     "current": old}
         enc = ctx.codec.yaml_encode(payload.get("value"))
         if not enc.get("ok"):
-            raise ValueError("YAML 编码失败: %s" % enc.get("error"))
+            raise ValueError(module_text("agent_common/store", "encode_failed", error=enc.get("error")))
         _files.write_text_atomic(path, enc["text"])
     return {"ok": True, "written": True, "conflict": False,
             "path": str(path), "current": payload.get("value")}
@@ -476,13 +481,13 @@ def _route_write(ctx, payload):
             value = _merge_lists(old, value, fields)
             out = ctx.codec.yaml_encode(value)
             if not out.get("ok"):
-                raise ValueError("YAML 编码失败: %s" % out.get("error"))
+                raise ValueError(module_text("agent_common/store", "encode_failed", error=out.get("error")))
             _files.write_text_atomic(path, out["text"])
         return {"written": True, "path": str(path), "merge_lists": fields}
 
     out = ctx.codec.yaml_encode(value)
     if not out.get("ok"):
-        raise ValueError("YAML 编码失败: %s" % out.get("error"))
+        raise ValueError(module_text("agent_common/store", "encode_failed", error=out.get("error")))
     _files.write_text_atomic(path, out["text"])
     return {"written": True, "path": str(path)}
 
@@ -513,7 +518,7 @@ def _route_update(ctx, payload):
             return result
         out = ctx.codec.yaml_encode(result)
         if not out.get("ok"):
-            raise ValueError("YAML 编码失败: %s" % out.get("error"))
+            raise ValueError(module_text("agent_common/store", "encode_failed", error=out.get("error")))
         _files.write_text_atomic(path, out["text"])
     return {"ok": True, "written": True, "path": str(path), "value": result}
 
@@ -656,7 +661,7 @@ def _route_ticket_output(ctx, payload):
         return dict(content=base64.b64encode(payload["text"].encode("utf-8")).decode("ascii"))
     ws = ctx.api.call("projects.workspace", dict(id=payload["project"], ticket=payload["ticket"]), caller=None)
     if not ws.get("ok") or not payload["ticket"]:
-        return dict(ok=False, code="workspace_unavailable", path=payload["path"], error="No ticket workspace is available.")
+        return dict(ok=False, code="workspace_unavailable", path=payload["path"], error=module_text("agent_common/store", "missing_workspace"))
     sandbox = ws.get("sandbox") or {}
     visible = sandbox.get("cwd") or ws["cwd"]
     return _workspace_bytes(Path(ws["cwd"]), payload["ticket"], payload["path"], visible)
@@ -664,22 +669,22 @@ def _route_ticket_output(ctx, payload):
 
 def _workspace_path_error(rel, parts, ticket):
     if not rel:
-        return "empty_path", "Supply a relative file path."
+        return "empty_path", module_text("agent_common/store", "empty_path")
     if rel.startswith(("/", "\\")) or rel[1:2] == ":":
-        return "absolute_path", "Rooted and drive paths are not accepted. Use a path relative to workspace, without a drive or leading slash."
+        return "absolute_path", module_text("agent_common/store", "absolute_path")
     if "\\" in rel:
-        return "separator", "Use forward slashes between path components."
+        return "separator", module_text("agent_common/store", "path_separator")
     if ".." in parts:
-        return "traversal", "Parent directory components (..) are not allowed."
+        return "traversal", module_text("agent_common/store", "traversal")
     if "." in parts or "" in parts:
-        return "component", "Use a file path without empty or current-directory (.) components."
+        return "component", module_text("agent_common/store", "component")
     if any(part.startswith(".") for part in parts):
-        return "hidden_path", "Hidden files and directories cannot be published."
+        return "hidden_path", module_text("agent_common/store", "hidden_path")
     if (any(part.endswith((".", " ")) for part in parts) or ":" in rel or "\x00" in rel
             or (os.name == "nt" and os.path.isreserved(rel))):
-        return "reserved_path", "A path component uses a reserved name, character or ending."
+        return "reserved_path", module_text("agent_common/store", "invalid_name")
     if parts[0].casefold() == "tickets" and parts[1:2] != [ticket]:
-        return "other_ticket", "Cannot publish another ticket's files."
+        return "other_ticket", module_text("agent_common/store", "ticket_scope")
 
 
 def _workspace_bytes(root, ticket, rel, visible=None):
@@ -696,25 +701,25 @@ def _workspace_bytes(root, ticket, rel, visible=None):
     target = root.joinpath(*parts)
     try:
         if any(p.is_symlink() or p.is_junction() for p in target.parents if p.is_relative_to(root)):
-            return failure("linked_path", "A directory in the file path is a link or junction.")
+            return failure("linked_path", module_text("agent_common/store", "link_directory"))
         checked = target.stat(follow_symlinks=False)
         if stat.S_ISDIR(checked.st_mode):
-            return failure("directory", "The source is a directory. Select a regular file.")
+            return failure("directory", module_text("agent_common/store", "is_directory"))
         if not stat.S_ISREG(checked.st_mode) or checked.st_nlink != 1 or target.resolve(strict=True) != target:
-            return failure("unsafe_file", "Only regular workspace files can be published. Links are excluded.")
+            return failure("unsafe_file", module_text("agent_common/store", "not_file"))
         with target.open("rb") as source:
             opened = os.fstat(source.fileno())
             if not os.path.samestat(checked, opened) or opened.st_nlink != 1:
-                return failure("source_changed", "The workspace file changed while opening it.")
+                return failure("source_changed", module_text("agent_common/store", "file_changed"))
             content = source.read()
     except FileNotFoundError:
-        return failure("missing_file", "No file exists at this path relative to workspace.")
+        return failure("missing_file", module_text("agent_common/store", "file_not_found"))
     except NotADirectoryError:
-        return failure("not_directory", "A parent component is not a directory.")
+        return failure("not_directory", module_text("agent_common/store", "not_directory"))
     except PermissionError:
-        return failure("permission_denied", "The source could not be opened for reading with the current permissions.")
+        return failure("permission_denied", module_text("agent_common/store", "permission_denied"))
     except OSError:
-        return failure("read_failed", "Cannot read the selected workspace file.")
+        return failure("read_failed", module_text("agent_common/store", "read_error"))
     return dict(content=base64.b64encode(content).decode("ascii"))
 
 
@@ -724,7 +729,7 @@ def _route_read_page(ctx, payload):
     space = _branch.active.get()
     if space and payload["module"] == "agent/artifacts" and not path.exists() and any(
             path.as_posix().endswith("/" + item["path"]) for item in space.inventory or []):
-        raise ctx.ApiError("The checkpoint recorded file metadata without its bytes.",
+        raise ctx.ApiError(module_text("agent_common/store", "missing_checkpoint_file"),
                            code="missing_snapshot_bytes", status=409)
     try:
         return _archive_read.read_page(path, payload.get("offset") or 0, payload.get("limit"), payload["max_bytes"], payload.get("keyword"))

@@ -89,7 +89,7 @@ class NetClientTest(unittest.TestCase):
     def test_stream(self):
         ctx = Ctx()
         ctx.api = Api(config=2, decode=lambda text: {"ok": True, "value": {"choices": [{"delta": {"content": "x"}}]}})
-        self.assertEqual(asyncio.run(n.arequest_stream(ctx, "")), {"ok": False, "error": "缺少 url", "code": "bad_request"})
+        self.assertEqual(asyncio.run(n.arequest_stream(ctx, "")), {"ok": False, "error": "Missing URL.", "code": "bad_request"})
         self.assertEqual(asyncio.run(n.arequest_stream(ctx, "http://h", body=1))["code"], "bad_body")
         self.assertEqual(asyncio.run(n.arequest_stream(ctx, "http:///x"))["code"], "bad_request")
         lines = [b"data: {}\n", b"\n", b": comment\n", b"data: [DONE]\n", b""]

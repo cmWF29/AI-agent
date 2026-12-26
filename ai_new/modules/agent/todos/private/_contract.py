@@ -1,6 +1,6 @@
 """Bind one serial ticket to its demand snapshot, data and platform capabilities."""
 
-from hive_policy import policy
+from hive_policy import bind_messages, data_text, policy
 from contextlib import contextmanager
 from contextvars import ContextVar
 from string import Template
@@ -17,21 +17,27 @@ def bind(data, engine, execution, codec, clock):
         raise ValueError("Missing transitions in agent/todos/execution.yaml. Stage the matching module data.")
     token = _active.set((data, engine.bind_internal(), execution, codec, clock))
     try:
-        yield
+        with bind_messages(getattr(getattr(engine, "ctx", None), "storage", None)):
+            yield
     finally:
         _active.reset(token)
 
 
 def section(name):
-    return _active.get()[0][name]
+    active = _active.get(None)
+    return (active[0] if active is not None else data_text("agent/todos", "prompts.yaml"))[name]
 
 
 def template(group, key):
     return Template(section(group)[key])
 
 
-def text(group, key, **values):
+def text(group, key, /, **values):
     return template(group, key).substitute(values)
+
+
+def receipt_status(ok):
+    return text("receipt", "returned") if ok else text("receipt", "failed")
 
 
 def annotated(group, key, fields, /, **values):
@@ -46,6 +52,13 @@ def annotated(group, key, fields, /, **values):
             spans.append(dict(field=name, start=match.start() + shift, length=length))
         shift += length - len(match[0])
     return spec.substitute(values), spans
+
+
+def input_block(origin, text):
+    """Return the rendered assignment and its exact boundaries, including any trailing label."""
+    rendered, [span] = annotated("user", "input", {"text"}, origin=origin, text=text)
+    left = span["start"]
+    return rendered, left, len(rendered) - left - span["length"]
 
 
 def compose(ctx, payload):

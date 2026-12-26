@@ -1,7 +1,7 @@
 """Compute ticket records. The ticket-* demands orchestrate the lifecycle."""
 from __future__ import annotations
 
-from hive_policy import policy
+from hive_policy import module_text, policy
 
 from .private import _journal, _pure
 
@@ -76,8 +76,7 @@ def _lookup_project(ctx, tid):
         "pattern": "projects/*/tickets/%s/ticket.yaml" % tid}, caller=None)
     owners = [str(rel).split("/")[1] for rel in (listed.get("items") or [])]
     if len(owners) > 1:
-        raise ctx.ApiError("Ticket %s is listed in multiple projects (%s). Resolve its project before retrying."
-                           % (tid, "、".join(sorted(owners))), code="ticket_ambiguous", status=409)
+        raise ctx.ApiError(module_text("agent/tickets", "ambiguous", ticket=tid, owners=", ".join(sorted(owners))), code="ticket_ambiguous", status=409)
     if owners:
         _TICKET_PROJECT[tid] = owners[0]
         return owners[0]
@@ -167,7 +166,7 @@ def _route_send(ctx, payload):
     view = _as_handler(_pure.view)(ctx, {"rec": rec})
     profile = payload.get("llm_profile")
     if profile is not None and not _configured_profile(ctx, profile):
-        return _err(ctx, "invalid_llm_profile", 400, "Select a configured model before sending.")
+        return _err(ctx, "invalid_llm_profile", 400, module_text("agent/tickets", "select_profile"))
     view["effects"] = [
         dict(kind="update", module="agent/logs", path=_journal.path(ctx, sid), fn="tickets.append",
              args=dict(owner=sid, ticket=tid, text=text, request_id=payload.get("request_id"), llm_profile=profile,
@@ -225,7 +224,7 @@ def _ticket_sessions(ctx, rec):
     if not item:
         return []
     if (item.get("id"), item.get("ticket"), item.get("project")) != (owner, rec["id"], rec["project"]):
-        raise ctx.ApiError("Ticket journal ownership changed. Reload the ticket.",
+        raise ctx.ApiError(module_text("agent/tickets", "ownership_changed"),
                            code="journal_owner", status=409)
     return [(path, item)]
 
@@ -298,7 +297,7 @@ def _route_unfreeze(ctx, payload):
         if session.get("id") and (session.get("meta") or {}).get("serial"):
             with ctx.storage.claim("agent/logs", session["id"], inspecting=True) as available:
                 if not available:
-                    return _err(ctx, "still_pausing", 409, "Wait for the current operation to stop before resuming.")
+                    return _err(ctx, "still_pausing", 409, module_text("agent/tickets", "wait_for_stop"))
     out = _as_handler(_pure.unfreezep)(ctx, {
         "rec": rec, "sessions": [r for _p, r in sess_rows], "now": now.get("iso"),
         "tpl": tpl})
@@ -315,10 +314,10 @@ def _route_create(ctx, payload):
     """Only a caller-supplied occurrence ID can identify a replay."""
     meta = payload.get("meta")
     if meta is not None and not isinstance(meta, dict):
-        return _err(ctx, "invalid_ticket_meta", 400, "Ticket meta must be an object.")
+        return _err(ctx, "invalid_ticket_meta", 400, module_text("agent/tickets", "invalid_meta"))
     profile = (meta or {}).get("llm_profile", "default")
     if not _configured_profile(ctx, profile):
-        return _err(ctx, "invalid_llm_profile", 400, "Select a configured llm_profile or omit it for default.")
+        return _err(ctx, "invalid_llm_profile", 400, module_text("agent/tickets", "profile_required"))
     shape = _pure.validate_create(dict(payload, tpl=_msg_tpl(ctx)))
     if shape.get("ok") is False:
         return _err(ctx, shape.get("code"), shape.get("status"), shape.get("error"))
@@ -326,14 +325,14 @@ def _route_create(ctx, payload):
     if request_id is None:
         return _create(ctx, payload)
     if not isinstance(request_id, str) or not request_id.strip():
-        return _err(ctx, "invalid_request_id", 400, "Supply a nonblank request_id or omit it.")
+        return _err(ctx, "invalid_request_id", 400, module_text("agent/tickets", "invalid_request_id"))
     project = payload.get("project")
     key = _digest(ctx, [project, request_id])
     address = dict(module="agent/tickets", path="requests/" + key + ".yaml")
     signature = _digest(ctx, {k: v for k, v in payload.items() if k != "prerequisite_error"})
     existing = ctx.api.call("store.read", address, caller=None)
     if existing.get("bad") or existing.get("ok") is False:
-        raise ctx.ApiError("Cannot inspect this request ID.", code="request_read", status=409)
+        raise ctx.ApiError(module_text("agent/tickets", "request_unavailable"), code="request_read", status=409)
     first = existing.get("value")
     if first is None:
         view = _create(ctx, payload)
@@ -345,7 +344,7 @@ def _route_create(ctx, payload):
             return view
         first = saved.get("current")
     if not first or first.get("signature") != signature:
-        raise ctx.ApiError("Request ID conflict. Check the original inputs before retrying.",
+        raise ctx.ApiError(module_text("agent/tickets", "request_conflict"),
                            code="request_conflict", status=409)
     tid = first["ticket"]
     view = _reuse_created(ctx, tid)
@@ -462,12 +461,12 @@ def _route_close(ctx, payload):
     if rec.get("status") == "closed":
         view = _as_handler(_pure.view)(ctx, {"rec": rec})
         if payload.get("verdict") != rec.get("verdict"):
-            return _err(ctx, "ticket_closed", 409, "The ticket already has a different verdict.")
+            return _err(ctx, "ticket_closed", 409, module_text("agent/tickets", "closed_verdict"))
         return dict(view, effects=[])
     verdict = str(payload.get("verdict") or "").strip().lower()
     if verdict not in ("accepted", "rejected"):
         return {"ok": False, "code": "verdict_required", "status": 400,
-                "error": _msg_tpl(ctx).get("close_verdict_required") or "Supply a verdict to close the ticket."}
+                "error": _msg_tpl(ctx).get("close_verdict_required") or module_text("agent/tickets", "missing_verdict")}
     now = ctx.api.call("clock.now", {}, caller=None)
     closed = _as_handler(_pure.closefin)(ctx, {
         "rec": rec, "summary": payload.get("summary"),
@@ -653,7 +652,7 @@ async def _models(ctx, payload):
     if probe is not None:
         target = next((row for row in items if row["profile"] == probe), None)
         if target is None:
-            return _err(ctx, "invalid_llm_profile", 400, "Select a configured profile.")
+            return _err(ctx, "invalid_llm_profile", 400, module_text("agent/tickets", "unknown_profile"))
         vectors = ctx.cfg.get("todos") or {}
         generation, embedding = await asyncio.gather(
             _probe(ctx, profiles[probe].get("base_url"), target["model"], True),
@@ -765,12 +764,12 @@ def _edit(ctx, payload):
     project = payload["project"]
     state = _project_state(ctx, project)
     if not state["exists"] or state["archived"]:
-        raise ctx.ApiError("Choose an active project.", code="project_read_only", status=409)
+        raise ctx.ApiError(module_text("agent/tickets", "inactive_project"), code="project_read_only", status=409)
     args = dict(payload, now=ctx.api.call("clock.now", {}, caller=None)["iso"])
     result = ctx.api.call("store.update", dict(module="agent/tickets",
                           path=_ticket_path(ctx, tid, project), fn="tickets.edit_record", args=args), caller=None)
     if not result.get("ok"):
-        raise ctx.ApiError(result.get("error") or "The ticket changed. Refresh before saving.",
+        raise ctx.ApiError(result.get("error") or module_text("agent/tickets", "ticket_changed"),
                            code="edit_conflict", status=409)
     return _pure.view({"rec": result["value"]})
 

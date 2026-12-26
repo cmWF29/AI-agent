@@ -24,7 +24,7 @@ import time
 import urllib.parse
 import uuid
 
-from hive_policy import policy
+from hive_policy import module_text, policy
 
 from . import _branch, _vectors
 
@@ -205,7 +205,7 @@ class RemoteJournal:
         if not self.revision:
             if after == 0:
                 return {}
-            raise ValueError("Invalid journal cursor.")
+            raise ValueError(module_text("agent_common/store", "journal_cursor"))
         return self._call("changes", bucket=bucket, after=after)
 
     def expand(self, records, bucket, reference):
@@ -376,6 +376,11 @@ class RemoteStorage:
     def rpc(self, route, payload):
         return self.client.call(route, payload)
 
+    def message_catalog(self, module):
+        if _branch.active.get():
+            return self.local.message_catalog(module)
+        return self.rpc("store.read", dict(module=module, path="messages.yaml"))["value"]
+
     # Static definitions and config paths remain on the node.
     def own(self, anchor):
         return self.local.own(anchor)
@@ -403,14 +408,14 @@ class RemoteStorage:
 
     def vectors(self, module, collection, identity, dimensions):
         if module != "agent/logs":
-            raise ValueError("Unknown vector owner.")
+            raise ValueError(module_text("agent_common/store", "vector_owner"))
         index = RemoteVectorIndex(self, collection, identity, dimensions)
         return index.detached() if _branch.active.get() or index.transient else index
 
     def publish(self, module, path, journal, expected, head, changes):
         if _branch.active.get():
             if isinstance(journal, RemoteJournal):
-                raise ValueError("A branch cannot publish to the live journal.")
+                raise ValueError(module_text("agent_common/store", "live_journal"))
             return self.local.publish(module, path, journal, expected, head, changes)
         row = self.rpc("cluster.store.publish", {
             "module": module, "path": path, "uid": journal.uid,
@@ -421,7 +426,7 @@ class RemoteStorage:
         return row
 
     def fork_workspace(self, ticket, inventory=None, *, sources=()):
-        space = _branch.Workspace(ticket, inventory)
+        space = _branch.Workspace(ticket, inventory, storage=self)
         material = list(sources)
         try:
             rows = self.rpc("cluster.store.sources", {"sources": [list(item) for item in material]}) if material else []
@@ -429,7 +434,7 @@ class RemoteStorage:
                 module, rel = row["module"], row["path"]
                 target = space.data / module / rel
                 if not target.resolve().is_relative_to(space.data.resolve()):
-                    raise ValueError("Invalid checkpoint source path.")
+                    raise ValueError(module_text("agent_common/store", "bad_checkpoint_source"))
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(base64.b64decode(row["content"]))
             return space
@@ -537,7 +542,7 @@ def _serve(ctx, route, payload):
         index = _vector(ctx, payload)
         if op == "lookup":
             if payload["collection"] not in ("tools", "checklists"):
-                raise ValueError("Only shared catalog embeddings can seed a branch.")
+                raise ValueError(module_text("agent_common/store", "bad_seed"))
             with index.detached() as db:
                 return {key: base64.b64encode(raw).decode("ascii")
                         for key, raw in db.embeddings(payload["digests"]).items()}
@@ -562,14 +567,14 @@ def _serve(ctx, route, payload):
             if op == "ranking":
                 return db.ranking(payload["target"], payload["view"], payload.get("filters") or {},
                                   payload.get("exact") or "", payload.get("revision"))
-        raise ValueError("Unknown vector operation.")
+        raise ValueError(module_text("agent_common/store", "vector_operation"))
     if route.startswith("cluster.store.claim."):
         op = route.rsplit(".", 1)[1]
         from . import _xlock
         path = _claim_path(ctx, payload)
         token = str(payload.get("token") or "")
         if not token:
-            raise ValueError("A remote claim requires an owner token.")
+            raise ValueError(module_text("agent_common/store", "owner_token"))
         if op == "acquire":
             return {"acquired": _xlock.lease_acquire(
                 path, token, _claim_ttl(), inspecting=bool(payload.get("inspecting")))}
@@ -577,7 +582,7 @@ def _serve(ctx, route, payload):
             return {"renewed": _xlock.lease_renew(path, token, _claim_ttl())}
         if op == "release":
             return {"released": _xlock.lease_release(path, token)}
-        raise ValueError("Unknown claim operation.")
+        raise ValueError(module_text("agent_common/store", "claim_operation"))
     if route == "cluster.store.sources":
         from ._panel import _dir_of, _guard, _guard_pattern
         out = []
@@ -599,4 +604,4 @@ def _serve(ctx, route, payload):
         return ctx.storage.remove_unowned_history(payload["plan"])
     if route == "cluster.store.unused_sources":
         return sorted(ctx.storage.unused_sources(payload["removed"], payload["retained"]))
-    raise ValueError("Unknown remote store operation: %s" % route)
+    raise ValueError(module_text("agent_common/store", "store_operation", route=route))

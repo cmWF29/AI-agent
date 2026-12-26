@@ -7,6 +7,8 @@ from contextlib import contextmanager
 from contextvars import ContextVar, copy_context
 from copy import deepcopy
 
+from . import _contract as contract
+
 
 _current = ContextVar("ticket_writer", default=None)
 _ownership = ContextVar("ticket_ownership", default=None)
@@ -17,7 +19,7 @@ def private_archive(texts, *, vectors=None):
     class Buffer:
         def submit(self, write, ctx, path, value):
             if not isinstance(value, str):
-                raise ValueError("A fork cannot publish a wire record.")
+                raise ValueError(contract.text("journal_errors", "fork"))
 
     writer = Buffer()
     writer.private = True
@@ -53,9 +55,9 @@ def require_owner():
         if hasattr(claim, "check"):
             claim.check()
         if lease and hasattr(cluster, "owns") and not cluster.owns(owner, lease["token"]):
-            raise WriteError("Execution lease lost. Recover from the last confirmed checkpoint.")
+            raise WriteError(contract.text("journal_errors", "lease"))
     except Exception as exc:
-        raise WriteError("Ticket ownership lost. No new action may start.") from exc
+        raise WriteError(contract.text("journal_errors", "owner")) from exc
 
 
 def archive(write, ctx, path, value):
@@ -130,14 +132,14 @@ class Writer:
             await last
             raise
         except Exception as exc:
-            raise WriteError(f"Ticket write failed. No further action was started. {exc}") from exc
+            raise WriteError(contract.text("journal_errors", "write", detail=exc)) from exc
         finally:
             self.jobs.clear()
             self.texts.clear()
 
     def record(self, checkpoint, ctx, path, before, rec):
         if self.background is not None:
-            raise WriteError("The previous action is still awaiting publication.")
+            raise WriteError(contract.text("journal_errors", "pending"))
         batch = rec.detach()
         count = len(batch["messages"])
         self.background = (self.submit(checkpoint, ctx, path, before, batch), count)
@@ -209,14 +211,14 @@ class Practices:
     def edit(self, number):
         row = self.get(number)
         if row is None:
-            raise ValueError(f"Missing saved practice {number}.")
+            raise ValueError(contract.text("journal_errors", "missing", number=number))
         self.pending[number] = row
         return row
 
     def append(self, row):
         number = row["practice_id"]
         if self.last is not None and number <= self.last:
-            raise ValueError(f"Practice numbers must increase. Got {number} after {self.last}.")
+            raise ValueError(contract.text("journal_errors", "increment", number=number, previous=self.last))
         self.pending[number] = row
         self.last = number
         self.latest = row

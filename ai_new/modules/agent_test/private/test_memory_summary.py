@@ -440,6 +440,30 @@ class MemorySummaryTest(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(self.api.requests[-1]["messages"][1]["content"].endswith("New template"))
         self.assertEqual(len(self.api.requests), 3)
 
+    async def test_receipt_templates_invalidate_summary_and_memory_identity_without_journal_changes(self):
+        self.turn["observations"].update({"other": dict(ok=False), "pending": dict()})
+        original = copy.deepcopy(self.turn["observations"])
+        await _summary.ensure(self.ctx, self.rec, {})
+        signature = self.saved()["signature"]
+        labels = _contract.section("memory_labels")
+        with patch.dict(labels, receipt="<$status $invocation $name>"):
+            self.assertNotEqual(signature, _summary.identity(self.ctx))
+            self.assertEqual(_summary.read_rows(self.ctx, "ticket-1"), {})
+            await _summary.ensure(self.ctx, self.rec, {})
+            self.assertIn("<ok 1/0 exec>", self.api.requests[-1]["messages"][1]["content"])
+            self.assertEqual(self.saved()["signature"], _summary.identity(self.ctx))
+            with patch.dict(labels, success="yes", failure="no", unknown="na", unnamed_tool="action"):
+                await _summary.ensure(self.ctx, self.rec, {})
+                self.assertIn("<yes 1/0 exec>, <no other action>, <na pending action>",
+                              self.api.requests[-1]["messages"][1]["content"])
+        self.assertEqual(len(self.api.requests), 3)
+        self.assertEqual(self.turn["observations"], original)
+        self.ctx.cfg["todos"].clear()
+        baseline = _summary.identity(self.ctx)
+        for name in labels:
+            with self.subTest(name=name), patch.dict(labels, {name: labels[name] + "!"}):
+                self.assertNotEqual(_summary.identity(self.ctx), baseline)
+
     async def test_managed_pc_route_reuses_summaries_but_thinking_changes_do_not(self):
         config = dict(model="same", base_url="local", timeout=3)
         efforts = {"same": True}

@@ -33,7 +33,7 @@ def signature(ctx, tool):
 def read(ctx):
     row = ctx.api.call("store.read", STORE, caller=None)
     if row.get("ok") is False or row.get("bad"):
-        raise ValueError("Cannot read the tool label index: " + str(row.get("code")))
+        raise ValueError(contract.text("routes", "read", code=row.get("code")))
     return row.get("value")
 
 
@@ -78,7 +78,7 @@ def ranked(query, rows):
 
 def strings(values):
     if not isinstance(values, list) or not all(isinstance(s, str) and s.strip() for s in values):
-        raise ValueError("Use a list of nonblank strings.")
+        raise ValueError(contract.text("routes", "invalid_labels"))
     return [s.strip() for s in values]
 
 
@@ -138,7 +138,7 @@ def record_search(ctx, session, trace, number, invocation):
     session["search_source"] = key
     ranking = trace["ranking"]
     if trace["collection"] == "practices":
-        shown = ranking if trace.get("method") == "Listing" else ranking[:policy.recall.archive]
+        shown = ranking if trace.get("method") == contract.text("ranking_labels", "listing") else ranking[:policy.recall.archive]
     else:
         shown = ranking if trace["collection"] == "routes" else ranking[:policy.recall.checklists if trace["collection"] == "checklists" else policy.recall.tools]
     info = dict(search=number, collection=trace["collection"], population=trace["population"],
@@ -149,7 +149,7 @@ def record_search(ctx, session, trace, number, invocation):
         info["matches"] = [dict(window.candidate(ctx, hit, trace, record=record), index=index)
                            for index, hit in enumerate(shown, 1)]
     if shown and trace["collection"] in ("practices", "checklists", "tools"):
-        info["guidance"] = (contract.text("search_guidance", "listing") if trace.get("method") == "Listing"
+        info["guidance"] = (contract.text("search_guidance", "listing") if trace.get("method") == contract.text("ranking_labels", "listing")
                             else window.search_guidance(trace["collection"], trace["method"]))
     elif not shown:
         key_name = "empty_" + trace["collection"]
@@ -172,15 +172,15 @@ def record_search(ctx, session, trace, number, invocation):
 
 def inspect_search(ctx, session, number):
     if type(number) is not int or number < 1:
-        raise ValueError("Use a positive search number from a search result.")
+        raise ValueError(contract.text("routes", "search_number"))
     source = session.get("sources", {}).get("search/" + str(number))
     if not source:
-        raise ValueError("No record for this search. Use a search number in this ticket.")
+        raise ValueError(contract.text("routes", "search_unknown"))
     text = window.resolve(ctx, source)
     trace = window.call(ctx, "codec.json_decode", text=text)["value"]
     if (trace.get("session") != session["id"] or trace.get("project") != session["project"]
             or trace.get("ticket") != session["ticket"] or trace.get("search") != number):
-        raise ValueError("The saved search belongs to another scope.")
+        raise ValueError(contract.text("routes", "search_scope"))
     return dict(trace, digest=source["digest"])
 
 
@@ -191,7 +191,7 @@ def review_numbers(rows):
             continue
         number = row["index"]
         if type(number) is not int or number < 1 or number in numbers:
-            raise ValueError("Ambiguous project review index. No review changed.")
+            raise ValueError(contract.text("routes", "review_index"))
         numbers[number] = key
     for key in sorted(k for k in rows if "index" not in rows[k]):
         number = max(numbers, default=0) + 1
@@ -210,11 +210,11 @@ def review_record(row, *, latest=False):
 def reviews(ctx, session, args):
     project = session.get("project")
     if not project or not session.get("ticket") or not session.get("practice_id"):
-        raise ValueError("Open a project ticket to review a recall.")
+        raise ValueError(contract.text("routes", "review_ticket"))
     store = dict(module="agent/todos", path="reviews/" + revision(ctx, project) + ".yaml")
     data = window.call(ctx, "store.read", **store)
     if data.get("bad"):
-        raise ValueError("Cannot read recall reviews for this project. Nothing changed.")
+        raise ValueError(contract.text("routes", "review_read"))
     old = data.get("value")
     rows = dict(old or {})
     action, candidate = args["action"], args.get("candidate")
@@ -223,26 +223,26 @@ def reviews(ctx, session, args):
     key = numbers.get(index) if type(index) is int else None
     if action == "reviews":
         if "review" in args and "candidate" in args:
-            raise ValueError("Use review for one history or candidate to filter the list.")
+            raise ValueError(contract.text("routes", "review_filter"))
         if "review" in args:
             if not isinstance(key, str) or key not in rows:
-                raise ValueError("Unknown review number. Call reviews without a number to list reviews.")
+                raise ValueError(contract.text("routes", "review_number"))
             return dict(ok=True, **review_record(rows[key]))
         return dict(ok=True, reviews=[review_record(rows[k], latest=True) for _, k in sorted(numbers.items())
                                       if candidate is None or rows[k]["origin"]["candidate"] == candidate])
     assessment = args.get("assessment")
     if not isinstance(assessment, str) or not assessment.strip():
-        raise ValueError("Supply the assessment and its basis as nonblank text.")
+        raise ValueError(contract.text("routes", "review_fields"))
     if action == "evaluate":
         trace = inspect_search(ctx, session, args.get("search"))
         if trace["collection"] == "practices":
             raise ValueError(contract.text("search_guidance", "private_memory"))
         hit = next((h for h in trace["ranking"] if h["candidate"] == candidate), None)
         if not hit:
-            raise ValueError("Use an exact candidate from inspect for this search. No evaluation saved.")
+            raise ValueError(contract.text("routes", "review_candidate"))
         key = revision(ctx, [trace["digest"], candidate])
         if key in rows:
-            raise ValueError(f"Already evaluated. Read reviews with review={rows[key]['index']} and revise its latest version.")
+            raise ValueError(contract.text("routes", "evaluated", review=rows[key]["index"]))
         origin = {k: trace[k] for k in ("project", "ticket", "session", "search", "invocation", "digest",
                                         "collection", "query", "population", "method")}
         origin["selected"] = candidate in trace["selected"]
@@ -251,14 +251,14 @@ def reviews(ctx, session, args):
         rows[key] = dict(origin=dict(origin, **hit), history=[], index=max(numbers, default=0) + 1)
     elif not isinstance(key, str) or key not in rows or type(args.get("version")) is not int or (
             args["version"] != len(rows[key]["history"])):
-        raise ValueError("Read reviews for the current project review number and version before revising.")
+        raise ValueError(contract.text("routes", "review_revision"))
     event = dict(ticket=session["ticket"], session=session["id"], practice=session["practice_id"],
                  invocation=session.get("invocation_id"), assessment=assessment, at=window.call(ctx, "clock.now")["ts"])
     history = rows[key]["history"] + [event]
     rows[key] = dict(rows[key], history=history)
     result = ctx.api.call("store.cas", dict(store, expected=old, value=rows), caller=None)
     if not result.get("ok"):
-        raise ValueError("The review changed or its write failed. Read reviews before retrying.")
+        raise ValueError(contract.text("routes", "review_conflict"))
     return dict(ok=True, review=rows[key]["index"], version=len(history))
 
 
@@ -270,7 +270,7 @@ def update_command_route(ctx, tool, previous, entry):
         commands = (old or {}).get(project, {})
         current = commands.get(name)
         if not current or current.get("revision") != tool["binding"]["revision"] or current.get("route") != previous:
-            return dict(ok=False, code="conflict", error="The project command or its labels changed. Read it again.")
+            return dict(ok=False, code="conflict", error=contract.text("routes", "changed"))
         command = dict(current)
         if entry is None:
             command.pop("route", None)
@@ -281,7 +281,7 @@ def update_command_route(ctx, tool, previous, entry):
         if result.get("ok"):
             return dict(ok=True, name=name, changed=entry != previous, revision=revision(ctx, entry))
         if not result.get("conflict"):
-            return dict(ok=False, code=result.get("code"), error="Project command labels were not saved.")
+            return dict(ok=False, code=result.get("code"), error=contract.text("routes", "command_failed"))
         old = result["current"]
 
 
@@ -290,22 +290,22 @@ def route_snapshot(ctx, tool, stored):
     current = active(ctx, [tool], stored).get(tool["name"])
     return dict(name=tool["name"], revision=revision(ctx, prior), learned=current,
                 stale=prior if current is None else None, signature=signature(ctx, tool),
-                guidance=("No saved routes. Omit revision to add labels for this exact name." if prior is None
-                          else "Use this route revision to replace or remove labels. The tool definition is unchanged."))
+                guidance=(contract.text("routes", "add") if prior is None
+                          else contract.text("routes", "replace")))
 
 
 def update(ctx, old, tool, entry, expected):
     name = tool["name"]
     previous = route(tool, old)
     if expected != revision(ctx, previous):
-        return dict(ok=False, code="conflict", error="Route revision mismatch. No labels changed.",
+        return dict(ok=False, code="conflict", error=contract.text("routes", "conflict"),
                     **route_snapshot(ctx, tool, old))
     if "binding" in tool:
         return update_command_route(ctx, tool, previous, entry)
     while True:
         rows = dict((old or {}).get("tools", {}))
         if rows.get(name) != previous:
-            return dict(ok=False, code="conflict", error="Read the changed tool with show before revising it.")
+            return dict(ok=False, code="conflict", error=contract.text("routes", "stale"))
         if entry is None:
             rows.pop(name, None)
         else:
@@ -313,7 +313,7 @@ def update(ctx, old, tool, entry, expected):
         result = ctx.api.call("store.cas", dict(STORE, expected=old, value=dict(tools=rows)), caller=None)
         if not result.get("conflict"):
             if not result.get("ok"):
-                return dict(ok=False, code=result.get("code"), error="Tool label update failed.")
+                return dict(ok=False, code=result.get("code"), error=contract.text("routes", "update_failed"))
             return dict(ok=True, name=tool["name"], changed=entry != previous, revision=revision(ctx, entry))
         old = result["current"]
 
@@ -366,16 +366,15 @@ def operate(ctx, args, session=None):
                                 paths=routes(rows[hit["id"]]), signature=rows[hit["id"]]["signature"])
                            for i, hit in enumerate(hits, 1)]
                 trace = dict(collection="routes", query=query, population=len(rows), ranking=ranking,
-                             selected=[h["id"] for h in hits], method="Exact active name, label or path.")
+                             selected=[h["id"] for h in hits], method=contract.text("routes", "exact"))
                 out.update(record_search(ctx, session, trace, session.get("search_id", session["practice_id"]), session["invocation_id"]))
             return out
         missing = [key for key in ("action", "name") if not args.get(key)]
         if missing:
-            raise ValueError("Supply action and the registered tool name.")
+            raise ValueError(contract.text("routes", "required"))
         if not isinstance(name, str) or name not in catalog:
             return dict(ok=False, code="tool_labels", tools=sorted(catalog),
-                        error="Unknown or unavailable name " + str(name) +
-                              ". The name identifies an existing tool. New search terms go in labels or paths.")
+                        error=contract.text("routes", "unknown", name=name))
         tool = catalog[name]
         if action == "show":
             snapshot = route_snapshot(ctx, tool, old)
@@ -385,15 +384,15 @@ def operate(ctx, args, session=None):
         if action == "remove":
             return update(ctx, old, tool, None, args.get("revision"))
         if action != "save":
-            raise ValueError("Choose pending, show, save, open, find or remove.")
+            raise ValueError(contract.text("routes", "action"))
         labels = strings(args.get("labels", []))
         path = strings(args.get("path", []))
         paths = args.get("paths", [])
         if not isinstance(paths, list):
-            raise ValueError("Supply a list of label paths.")
+            raise ValueError(contract.text("routes", "paths"))
         paths = [strings(route) for route in paths]
         if not (labels or path or paths) or any(not route for route in paths):
-            raise ValueError("Supply at least one nonempty route in labels, path or paths.")
+            raise ValueError(contract.text("routes", "missing"))
         for field, value in (("labels", labels), ("path", path), ("paths", paths)):
             check_library_text(field, value)
         entry = dict(signature=signature(ctx, tool), labels=list(dict.fromkeys(labels)), path=path, paths=paths,

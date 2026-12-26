@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from hive_policy import policy
+from hive_policy import module_text, policy
 
 
 
@@ -291,5 +291,5 @@ def modules_root():
 
             return parent
 
-    raise ValueError("找不到 modules 根")
+    raise ValueError(module_text("agent_common/store", "missing_modules"))
 

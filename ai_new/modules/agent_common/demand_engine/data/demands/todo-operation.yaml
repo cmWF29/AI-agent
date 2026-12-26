@@ -11,6 +11,8 @@ input:
   session: ToolSession
 what:
   claim: The ticket passes the operation, its fixed arguments and the bound session after dispatch.
+    The current contract supplies the fixed wording of result and error messages.
+    A receipt keeps the actual operation values separate from its YAML instructions.
   promise: >-
     Run the selected tool once. Only a registered demand binding can request deferred execution.
     A Checklist Note offers a method. Open and read inspect it. Only explicit checklist run

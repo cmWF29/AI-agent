@@ -38,9 +38,9 @@ def ticket(ctx, rec, paths):
     path = paths["ticket_path"]
     row = read(ctx, "agent/tickets", path)
     if row.get("pm") != rec["id"] or row.get("id") != rec["ticket"]:
-        raise graph.Gap("Verify the session owner binding for " + rec["ticket"])
+        raise graph.Gap(contract.text("journal_errors", "owner_session", ticket=rec["ticket"]))
     if row.get("frozen") or row.get("status") == "closed":
-        raise graph.Gap("Ticket frozen or closed")
+        raise graph.Gap(contract.text("journal_errors", "frozen"))
     return path, row
 
 
@@ -84,14 +84,14 @@ def checkpoint(ctx, path, before, rec):
             return head
         current = result.get("current")
         if not result.get("conflict") or not isinstance(current, dict):
-            raise graph.Gap(str(result.get("error") or "Could not save the ticket."))
+            raise graph.Gap(str(result.get("error") or contract.text("journal_errors", "save")))
         old = before["messages"]
         new = current["messages"]
         extra = new[len(old):]
         if (not extra or new[:len(old)] != old or
                 any(m.get("kind") not in ("human", "assignment") for m in extra) or
                 dict(before, messages=new, updated=current["updated"]) != current):
-            raise graph.Gap("Ticket changed during execution. Reconcile the saved practice before resuming.")
+            raise graph.Gap(contract.text("journal_errors", "reconcile"))
         rec["messages"].extend(deepcopy(extra))
         before = current
 
@@ -366,7 +366,7 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
             words = " ".join(str(row.get("text", "")).split())
             if len(words) > policy.recall.inline_chars:
                 words = words[:policy.recall.inline_chars - 1] + "…"
-            briefs.append(f"- Turn {row['turn']}: {words}")
+            briefs.append(contract.text("decision_text", "turn", number=row["turn"], text=words))
         facts.update(indexed_history=bool(scores) and not compact_index, retained_history=compact_index,
                      unranked_history=not scores)
         values.update(prior_turns=history["count"], turn_ids=str(list(scores)),
@@ -594,7 +594,7 @@ async def invoke(ctx, rec, frame, session, item, invocation):
         saved = await contract.run("todo-publish", dict(project=rec["project"], ticket=rec["ticket"], **args))
         if not saved.get("path") or saved.get("ok") is False:
             return dict(saved, ok=False, error=saved.get("error") or contract.text("invoke", "publish_failure"))
-        result = dict(ok=True, file=args["path"], size=saved["size"], location="Ticket Files")
+        result = dict(ok=True, file=args["path"], size=saved["size"], location=contract.text("decision_text", "location"))
         if "text" in args:
             result.update(line_breaks=args["text"].count("\n"), literal_backslash_n=args["text"].count("\\n"))
         return result
@@ -646,7 +646,7 @@ def rejection(turn, reason):
             size, copies = repeated
             turn["repeated_suffix"] = dict(characters=size, copies=copies)
             reason += contract.text("rejection", "truncated", copies=copies, size=size)
-    diagnostic = dict(number=number, text=f"Practice {number}. {reason}", output_tokens=tokens,
+    diagnostic = dict(number=number, text=contract.text("decision_text", "practice", number=number, reason=reason), output_tokens=tokens,
                       truncated=truncated)
     methods = window.visible_notes(turn)
     if methods:
@@ -860,7 +860,7 @@ def close_journal(rec, turn, closed):
     turn["closure"] = dict(ticket=closed["id"], verdict=closed.get("verdict"), at=closed.get("closed"))
     for practice in rec["practices"]:
         if practice.get("status") == "waiting":
-            practice_by_id(rec, practice["practice_id"]).update(status="interrupted", error="Ticket closed before the child returned.")
+            practice_by_id(rec, practice["practice_id"]).update(status="interrupted", error=contract.text("journal_errors", "closed"))
     rec.pop("next_input", None)
     rec.pop("focus", None)
     rec["stack"] = []
@@ -888,7 +888,7 @@ def redirect(rec):
             if owner:
                 turn = practice_by_id(rec, owner)
                 if turn.get("status") == "waiting":
-                    turn.update(status="interrupted", error="Stopped by a new user instruction.")
+                    turn.update(status="interrupted", error=contract.text("journal_errors", "stop"))
         rec["stack"] = []
         for key in ("pending_tool", "next_input"):
             rec.pop(key, None)
@@ -908,7 +908,7 @@ def start(rec):
     if "next_input" in rec:
         initial = rec.pop("next_input")
         if initial.get("kind") != "user":
-            raise graph.Gap("Interrupted earlier protocol. Supply a new ticket input.")
+            raise graph.Gap(contract.text("journal_errors", "interrupted"))
         text = initial["text"]
     else:
         message = pending(rec)[0]
@@ -1182,7 +1182,7 @@ async def _drive(ctx, payload, before, policy, writer):
         else:
             meta["recovery"] = active["error"]
     if rec.get("pending_tool"):
-        meta["recovery"] = "Unconfirmed execution. " + contract.text("drive", "uncertain", name=rec["pending_tool"])
+        meta["recovery"] = contract.text("decision_text", "unconfirmed") + contract.text("drive", "uncertain", name=rec["pending_tool"])
     if meta.get("recovery"):
         redirect(rec)
     meta.pop("blocked", None)
@@ -1286,7 +1286,7 @@ async def run_ticket(ctx, payload):
         before = read(ctx, "agent/logs", payload["path"])
         meta = before.get("meta") or {}
         if not (meta.get("todo_owner") and before.get("id") == payload["id"]):
-            raise graph.Gap("Run the ticket relay from its bound owner session")
+            raise graph.Gap(contract.text("journal_errors", "session"))
         if not acquired:
             return dict(ok=True, rec=before, skipped="session_active")
         _, bound = ticket(ctx, before, payload)

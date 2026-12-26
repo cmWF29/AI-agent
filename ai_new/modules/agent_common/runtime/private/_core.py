@@ -4,7 +4,7 @@ Calls within one session remain serial. Worker keys coalesce queued inputs.
 """
 from __future__ import annotations
 
-from hive_policy import policy
+from hive_policy import module_text, policy
 
 import asyncio
 import concurrent.futures
@@ -171,7 +171,7 @@ class Runtime:
                     if "resumed" in echo:
                         echo["resumed"] = [sid for sid in echo["resumed"] if sid != effect["key"]]
                     if not result.get("ok"):
-                        reason = result.get("error") or result.get("code") or "Recovery failed."
+                        reason = result.get("error") or result.get("code") or module_text("agent_common/runtime", "recovery_failed")
                         echo.setdefault("issues", []).append(dict(path=effect["path"], reason=reason))
             # effects 保留骨架（kind/path/动作参数），剔掉内联正文与二进制：
             # 整份索引/台账塞回模型会让回执膨胀到几十 KB 并被截断，模型误判写失败；
@@ -186,7 +186,7 @@ class Runtime:
                 echo["failed"] = failed
                 failure = applied[failed[0]]
                 echo["code"] = failure.get("code") or "effect_failed"
-                echo["error"] = failure.get("error") or f"Effect {failed[0]} failed ({echo['code']})."
+                echo["error"] = failure.get("error") or module_text("agent_common/runtime", "effect_failed", index=failed[0], code=echo["code"])
             return echo
         return {"ok": ok, "applied": applied, "count": len(applied),
                 "skipped": not items, "failed": failed}

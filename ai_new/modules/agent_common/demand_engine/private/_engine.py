@@ -1,7 +1,7 @@
 """Load and execute the declared demand tree. Pin private steps for each active ticket."""
 from __future__ import annotations
 
-from hive_policy import policy
+from hive_policy import module_text, policy
 
 import copy
 
@@ -115,11 +115,11 @@ class Engine:
             if not rec.get("enabled", True):
                 return None
             if rec.get("internal") and self._bound is None:
-                raise self.ctx.ApiError("Private demand requires a bound runner.", code="internal_demand", status=403)
+                raise self.ctx.ApiError(module_text("agent_common/demand_engine", "private_demand"), code="internal_demand", status=403)
             if not rec.get("callable"):
-                raise self.ctx.ApiError(f"Demand {name} is not callable.", code="not_callable", status=400)
+                raise self.ctx.ApiError(module_text("agent_common/demand_engine", "not_callable", name=name), code="not_callable", status=400)
             return rec
-        raise self.ctx.ApiError(f"Unknown demand {name}.", code="no_demand", status=404)
+        raise self.ctx.ApiError(module_text("agent_common/demand_engine", "unknown_demand", name=name), code="no_demand", status=404)
 
     def input_fields(self, name):
         return self._lookup(name)["input"]
@@ -133,7 +133,7 @@ class Engine:
     def _response(self, name, rows):
         if not rows:
             code = "disabled" if rows is None else "empty"
-            return dict(ok=False, demand=name, code=code, error=f"Demand {name} is {code}.")
+            return dict(ok=False, demand=name, code=code, error=module_text("agent_common/demand_engine", "invalid_demand", name=name, code=code))
         last = rows[-1]
         response = dict(ok=last["ok"], demand=name, result=last.get("result"),
                         calls=[row["call"] for row in rows])

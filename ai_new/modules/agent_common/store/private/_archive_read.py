@@ -1,7 +1,7 @@
 """Read scoped files. Cache character offsets only, never file contents."""
 from __future__ import annotations
 
-from hive_policy import policy
+from hive_policy import module_text, policy
 
 import base64
 import codecs
@@ -23,7 +23,7 @@ def _layout(path, version):
     chars = 0
     with path.open("rb") as stream:
         if _version(stream) != version:
-            raise OSError("File changed while opening a page. Read the current file again.")
+            raise OSError(module_text("agent_common/store", "open_changed"))
         try:
             while block := stream.read(policy.storage.read_bytes):
                 chars += len(decoder.decode(block))
@@ -59,9 +59,9 @@ def _find(stream, offsets, version, start, keyword):
 
 def read_page(path, offset, limit, cap, keyword=None):
     if keyword is not None and (not isinstance(keyword, str) or not keyword):
-        raise ValueError("Use a nonempty literal keyword or omit it for a page read.")
+        raise ValueError(module_text("agent_common/store", "empty_keyword"))
     if offset < 0 or (limit is not None and limit <= 0) or cap <= 0:
-        raise ValueError("Use a nonnegative offset and a positive limit and byte allowance.")
+        raise ValueError(module_text("agent_common/store", "invalid_page"))
     if not path.is_file():
         return dict(exists=False, size=0, encoding="utf8", text="", total=0, offset=offset)
     with path.open("rb") as stream:
@@ -70,10 +70,10 @@ def read_page(path, offset, limit, cap, keyword=None):
         match = {}
         if keyword is not None:
             if encoding != "utf8":
-                raise ValueError("Literal search requires UTF-8 text. Omit keyword to read this binary file.")
+                raise ValueError(module_text("agent_common/store", "binary_search"))
             hit, following = _find(stream, offsets, version, offset, keyword) if offset < total else (None, None)
             if _version(stream) != version:
-                raise OSError("File changed during search. Read the current file again.")
+                raise OSError(module_text("agent_common/store", "search_changed"))
             if hit is None:
                 return dict(exists=True, size=version[2], encoding=encoding, text="", total=total,
                             offset=offset, matched=False)
@@ -95,9 +95,9 @@ def read_page(path, offset, limit, cap, keyword=None):
             body = text.encode("utf-8")[:cap].decode("utf-8", errors="ignore")
             if text and not body:
                 required = len(text[0].encode("utf-8"))
-                raise ValueError(f"The next UTF-8 character needs {required} bytes. Increase the page byte allowance.")
+                raise ValueError(module_text("agent_common/store", "page_bytes", size=required))
         if _version(stream) != version or (count and not body):
-            raise OSError("File changed during paging. Read the current file again.")
+            raise OSError(module_text("agent_common/store", "paging_changed"))
         return dict(exists=True, size=version[2], encoding=encoding, text=body, total=total, offset=offset, **match)
 
 

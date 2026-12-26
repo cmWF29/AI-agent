@@ -1,5 +1,5 @@
-tool_disabled: 'Tool disabled for this project: {name}. No call ran.'
-tool_missing: 'Unknown tool: {name}. No call ran. Check the offered tools or search with means(collection="tools", query="*").'
+tool_disabled: 'Tool disabled for this project: $name. No call ran.'
+tool_missing: 'Unknown tool: $name. No call ran. Check the offered tools or search with means(collection="tools", query="*").'
 unexpected_deferred: The tool returned an undeclared demand. No nested demand ran.
 missing_exit: exec did not receive an integer exit status from its process handler. Treat the outcome as unconfirmed and inspect
   the workspace before retrying.
@@ -8,7 +8,38 @@ invalid_url: Supply one URL starting with http:// or https:// and containing a h
   was sent.
 argv_must_be_list: Supply argv as an array of strings such as ["git","status"]. A single command string is invalid. No command
   ran.
-cwd_outside: 'Working directory outside the allowed project or ticket scope: {path}. No command ran. Omit cwd to use the default
+cwd_outside: 'Working directory outside the allowed project or ticket scope: $path. No command ran. Omit cwd to use the default
   working directory shown by exec.'
-workspace_unavailable: 'Project workspace unavailable. Execution outside the isolated directory was refused: {error}. No command
+workspace_unavailable: 'Project workspace unavailable. Execution outside the isolated directory was refused: $error. No command
   ran.'
+read_commands: Cannot read project tool definitions.
+record_failed: Could not record the command outcome.
+missing_description: Supply a nonblank description of the tool and its inputs. No command saved.
+missing_prefix: Supply argv as a list of strings starting with an executable. No command saved.
+invalid_workspace_files: workspace_files must be true or false. No command saved.
+invalid_name: Use a tool name of 1 to $limit letters, digits, hyphens or underscores. No command saved.
+unknown_action: Choose list, show, save or remove. No change made.
+reserved_name: That name is reserved or unavailable in this project. Choose another name. No command saved.
+invalid_scope: Choose project or shared scope. No change made.
+shared_command: This command is shared. Inspect it before editing with scope=shared. No change made.
+shared_conflict: A project already owns this name. Choose an unused shared name. No command saved.
+revision_mismatch: Revision mismatch. No change was saved. Compare the current definition with your proposed edit.
+save_failed: The project tool change was not committed.
+extra_arguments: Extra arguments in order, passed literally to the saved executable. Omit for none.
+invalid_action: Choose action from $actions
+invalid_fields: $name.$action requires $required and accepts only $allowed.
+bound_fields: Omit fields supplied by the current session.
+argv_quoted: argv is a quoted string. Pass the array itself, e.g. {"argv":["git","status"]}. Nothing ran.
+invalid_limit: max_out_chars must be a nonnegative integer.
+project_required: Open the project before managing its tools.
+exec_unavailable: exec is unavailable in this session.
+stale_command: No command ran. Select the current project tool again.
+record_warning: This execution result could not be recorded in project history.
+no_registration: No registered tool named $name
+renderer_base64: Expected base64 image text from the local renderer.
+renderer_png: Invalid PNG from the local renderer ($size decoded bytes).
+renderer_credential: Missing local service credential.
+renderer_http: 'Local renderer returned HTTP $status: $detail'
+renderer_empty: Local renderer returned no image data.
+renderer_input: Pass one complete image prompt as a single string in argv.
+renderer_error: 'Local image generation failed: $error'

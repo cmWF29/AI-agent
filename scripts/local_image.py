@@ -12,7 +12,7 @@ import yaml
 
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from hive_policy import policy
+from hive_policy import module_text, policy
 
 
 
@@ -31,18 +31,18 @@ def serve(root, config):
 
 def decode_png(encoded):
     if not isinstance(encoded, str):
-        raise ValueError("Expected base64 image text from the local renderer.")
+        raise ValueError(module_text("agent_common/tools", "renderer_base64"))
     payload = encoded.removeprefix("data:image/png;base64,")
     data = base64.b64decode(payload, validate=True)
     if not data.startswith(b"\x89PNG\r\n\x1a\n") or not data.endswith(b"IEND\xaeB`\x82"):
-        raise ValueError(f"Invalid PNG from the local renderer ({len(data)} decoded bytes).")
+        raise ValueError(module_text("agent_common/tools", "renderer_png", size=len(data)))
     return data
 
 
 def render(root, config, prompt):
     key = (root / "service.key").read_text(encoding="ascii").strip()
     if not key:
-        raise ValueError("Missing local service credential.")
+        raise ValueError(module_text("agent_common/tools", "renderer_credential"))
     body = json.dumps(dict(config["render"], prompt=prompt), ensure_ascii=False).encode()
     conn = HTTPConnection("127.0.0.1", config["port"], timeout=config["timeout"])
     try:
@@ -51,12 +51,12 @@ def render(root, config, prompt):
         response = conn.getresponse()
         raw = response.read()
         if response.status != 200:
-            raise ValueError(f"Local renderer returned HTTP {response.status}: {raw[:policy.net.renderer_error_chars].decode(errors='replace')}")
+            raise ValueError(module_text("agent_common/tools", "renderer_http", status=response.status, detail=raw[:policy.net.renderer_error_chars].decode(errors='replace')))
     finally:
         conn.close()
     outputs = json.loads(raw).get("images")
     if not isinstance(outputs, list) or not outputs:
-        raise ValueError("Local renderer returned no image data.")
+        raise ValueError(module_text("agent_common/tools", "renderer_empty"))
     paths = []
     for data in map(decode_png, outputs):
         path = Path("image-" + uuid.uuid4().hex + ".png")
@@ -73,7 +73,7 @@ def main(argv):
     if mode == "serve":
         return serve(path.parent, config)
     if mode != "render" or len(values) != 1 or not values[0].strip():
-        raise ValueError("Pass one complete image prompt as a single string in argv.")
+        raise ValueError(module_text("agent_common/tools", "renderer_input"))
     print(json.dumps(render(path.parent, config, values[0])))
     return 0
 
@@ -82,4 +82,4 @@ if __name__ == "__main__":
     try:
         sys.exit(main(sys.argv[1:]))
     except (OSError, HTTPException, ValueError, binascii.Error) as exc:
-        sys.exit(f"Local image generation failed: {exc}")
+        sys.exit(module_text("agent_common/tools", "renderer_error", error=exc))

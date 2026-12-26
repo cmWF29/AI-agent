@@ -36,7 +36,7 @@ def run_queries(cancelled):
 def check_cancelled():
     run = _run_queries.get()
     if run and run[1]():
-        raise graph.Gap("Embedding interrupted by a stop request.")
+        raise graph.Gap(contract.text("vector_messages", "stop"))
 
 
 async def query_vector(ctx, scope, query, trace, digest):
@@ -95,7 +95,7 @@ def settings(ctx):
     endpoint = cfg.get("embedding_url")
     match = re.fullmatch(r"http://(?:127\.0\.0\.1|localhost):([0-9]{1,5})/api/embed", endpoint or "")
     if not match or not 1 <= int(match[1]) <= 65535:
-        raise graph.Gap("Set todos.embedding_url to a local Ollama /api/embed endpoint.")
+        raise graph.Gap(contract.text("vector_messages", "local"))
     return endpoint, model
 
 
@@ -112,12 +112,12 @@ async def embed(ctx, texts):
     layers = cfg.get("embedding_gpu_layers")
     if layers is not None:
         if type(layers) is not int or layers < 0:
-            raise graph.Gap("Set todos.embedding_gpu_layers to a nonnegative integer or omit it for automatic placement.")
+            raise graph.Gap(contract.text("vector_messages", "layers"))
         request["options"] = dict(num_gpu=layers)
     if "embedding_context_length" in cfg:
         size = cfg["embedding_context_length"]
         if type(size) is not int or size < 1:
-            raise graph.Gap("Set todos.embedding_context_length to a positive token count.")
+            raise graph.Gap(contract.text("vector_messages", "length"))
         request.setdefault("options", {})["num_ctx"] = size
     track = getattr(getattr(ctx, "runtime", None), "embedding_call", None)
     if track:
@@ -130,21 +130,21 @@ async def embed(ctx, texts):
         if track:
             track(-1)
     if not reply.get("ok") or reply.get("status", 200) != 200:
-        detail = reply.get("error") or reply.get("text") or "Embedding service unavailable."
+        detail = reply.get("error") or reply.get("text") or contract.text("vector_messages", "unavailable")
         raise graph.Gap(str(detail))
     obj = window.call(ctx, "codec.json_decode", text=reply["text"])["value"]
     vectors = obj.get("embeddings", [])
     if len(vectors) != len(texts):
-        raise graph.Gap("Missing embedding rows.")
+        raise graph.Gap(contract.text("vector_messages", "missing"))
     return [unit(v) for v in vectors]
 
 
 def unit(vector):
     if not isinstance(vector, list) or any(type(x) not in (int, float) for x in vector):
-        raise graph.Gap("Expected a numeric embedding vector.")
+        raise graph.Gap(contract.text("vector_messages", "numeric"))
     norm = math.sqrt(sum(x*x for x in vector))
     if not norm or not math.isfinite(norm):
-        raise graph.Gap("Invalid embedding vector.")
+        raise graph.Gap(contract.text("vector_messages", "invalid"))
     return [x/norm for x in vector]
 
 
@@ -185,7 +185,7 @@ async def full_query(ctx, scope, text, trace):
         if total is None:
             total = [0.0] * len(vector)
         if len(vector) != len(total):
-            raise graph.Gap("Embedding dimensions changed within a single Todo.")
+            raise graph.Gap(contract.text("vector_messages", "changed_dimensions"))
         sizes.append(len(part))
         for i, value in enumerate(vector):
             total[i] += len(part) * value
@@ -222,7 +222,7 @@ async def vector_queries(ctx, query, scope, trace, journal=None):
             if fallback := trace.get("summaries", {}).get("fallback"):
                 identity.append(fallback)
     else:
-        cache["disabled"] = "Cannot verify the model digest from local Ollama tags."
+        cache["disabled"] = contract.text("vector_messages", "unknown_digest")
     collection = scope if isinstance(scope, str) else "memory"
     private = _journal.is_private()
     if private and collection == "memory":
@@ -254,7 +254,7 @@ async def index_documents(ctx, db, documents, cache):
             rows = await shared(("documents", db.identity, tuple(batch)), embed, ctx, [unique[v] for v in batch])
             for token, row in zip(batch, rows):
                 if len(row) != db.dimensions:
-                    raise graph.Gap("Embedding dimensions changed. Check the local model.")
+                    raise graph.Gap(contract.text("vector_messages", "dimensions"))
                 new[token] = row
         await verify_model(ctx, cache)
         db.update(new)
@@ -266,7 +266,7 @@ async def index_documents(ctx, db, documents, cache):
 
 async def verify_model(ctx, cache):
     if cache["model_digest"] and await fingerprint(ctx) != cache["model_digest"]:
-        raise graph.Gap("The local embedding model changed during retrieval. Retry the search.")
+        raise graph.Gap(contract.text("vector_messages", "model_changed"))
 
 
 async def dense_scores(ctx, query, documents, scope, trace, *, groups=None):
@@ -319,7 +319,7 @@ async def ranked(ctx, query, documents, scope, trace):
     exact = query.strip()
     if exact in documents and not trace.get("automatic"):
         names = [exact]
-        trace.update(population=len(documents), selected=names, method="Exact ID",
+        trace.update(population=len(documents), selected=names, method=contract.text("ranking_labels", "exact"),
                      ranking=[dict(candidate=exact, rank=1, exact=True, **documents[exact]["origin"])])
         return names
     scores = {}
@@ -328,7 +328,7 @@ async def ranked(ctx, query, documents, scope, trace):
             if settings(ctx):
                 scores = await score_documents(ctx, query, documents, scope, trace)
             else:
-                trace["vector_error"] = "No local embedding model configured."
+                trace["vector_error"] = contract.text("vector_messages", "missing_model")
         except asyncio.CancelledError:
             raise
         except Exception as exc:
@@ -338,7 +338,7 @@ async def ranked(ctx, query, documents, scope, trace):
         trace["passages"] = len(documents)
     matched = trace.get("matched_labels", {})
     centroids = set(trace.get("matched_centroids", []))
-    trace.update(population=len(documents), selected=names[:policy.recall.checklists if scope == "checklists" else policy.recall.tools], method="Cosine similarity",
+    trace.update(population=len(documents), selected=names[:policy.recall.checklists if scope == "checklists" else policy.recall.tools], method=contract.text("ranking_labels", "vector"),
                  ranking=[dict(candidate=k, rank=i, vector_rank=i, cosine=round(scores[k], policy.recall.score_decimals),
                                **({"matched_label": matched[k]} if k in matched else {}),
                                **({"matched_centroid": True} if k in centroids else {}),
@@ -431,6 +431,8 @@ async def choose_notes(ctx, rows, audit, primary, failure, repeat):
     baseline = rank_notes(primary, audit["source"], failure, repeat, linked)
     options = ctx.cfg["todos"].get("note_rerank")
     if not options or not options["enabled"] or not primary:
+        reason = "not_configured" if not options else "disabled" if not options["enabled"] else "no_candidates"
+        audit["rerank"] = dict(state="fallback", reason=reason)
         return baseline
 
     protected = {min(scores, key=lambda k: (-scores[k], k)) for scores in (failure, repeat) if scores}
@@ -648,7 +650,7 @@ async def candidates(ctx, tools, intent, turn, collection="tools", *, automatic=
 
 def tool_scores(rows):
     scores = [f"{row['rank']}={row['cosine']:.4f}" for row in rows if "cosine" in row]
-    return "Tools: " + " ".join(scores) if scores else ""
+    return contract.text("tool_output", "scores") + " ".join(scores) if scores else ""
 
 
 def call_guide(spec):
@@ -668,7 +670,8 @@ def tool_facts(turn, operations, suggested, trace, catalog=()):
     candidates = []
     for name in suggested:
         hit = ranks.get(name, {})
-        candidates.append(f"{hit.get('rank', 'Related definition')} · {name}" + matched_route(hit))
+        rank = hit.get("rank", contract.text("tool_output", "related"))
+        candidates.append(f"{rank} · {name}" + matched_route(hit))
     visible = {tool["name"] for tool in operations}
     deferred = [desc for name, desc in contract.section("deferred_tools").items()
                 if name in catalog and name not in visible]
@@ -680,7 +683,8 @@ def tool_facts(turn, operations, suggested, trace, catalog=()):
                  label_error=bool(lookup.get("label_error")))
     values = dict(names=" " + ", ".join(deferred) + "." if deferred else "",
                   suggestions="\n".join(candidates),
-                  lookup_status="disabled" if lookup["state"] == "disabled" else "unavailable")
+                  lookup_status=contract.text("tool_output", "lookup_disabled" if lookup["state"] == "disabled"
+                                              else "lookup_unavailable"))
     return flags, values
 
 
@@ -708,14 +712,14 @@ def controls():
 def option_type(param):
     kind = param.get("type") or "value"
     if kind in ("list", "array"):
-        return "array of " + option_type(param.get("items") or {})
+        return contract.text("tool_output", "array", item=option_type(param.get("items") or {}))
     if kind == "object" and param.get("properties"):
         required = param.get("fields", param.get("required", []))
         fields = []
         for key, value in param["properties"].items():
             field = key + ": " + option_type(value)
             fields.append(field if key in required else "[" + field + "]")
-        return "object {" + ", ".join(fields) + "}"
+        return contract.text("tool_output", "object", fields=", ".join(fields))
     choices = param.get("enum") or param.get("variants")
     return kind + (" " + "|".join(map(str, choices)) if choices else "")
 
@@ -734,33 +738,34 @@ def manual(spec, action=None):
         params = [restricted if p is selector else p for p in spec["params"]
                   if p is selector or p.get("required") or p["name"] in fields]
         spec = dict(spec, params=params)
-    lines = [name.upper() + "(1)", "NAME", "    " + name, "SYNOPSIS"]
+    lines = [name.upper() + "(1)", contract.text("tool_output", "name"), "    " + name, contract.text("tool_output", "synopsis")]
     lines.extend("    " + line for line in synopsis(spec))
     if name == "means":
-        lines.extend(["EXAMPLE", contract.text("manual", "example_heading"), "    " + contract.text("manual", "example")])
-    lines.extend(["DESCRIPTION", "    " + (description(spec) or contract.text("manual", "missing_description")), "OPTIONS"])
+        lines.extend([contract.text("tool_output", "example"), contract.text("manual", "example_heading"), "    " + contract.text("manual", "example")])
+    lines.extend([contract.text("tool_output", "description"), "    " + (description(spec) or contract.text("manual", "missing_description")),
+                  contract.text("tool_output", "options")])
     if not spec.get("params"):
         lines.append(contract.text("manual", "empty_arguments"))
     for param in spec.get("params", []):
         desc = param.get("desc") or (contract.text("manual", "variants") if param.get("variants") else "")
         lines.append(("    " + param["name"] + " (" + option_type(param) + ") " + desc).rstrip())
-    lines.append("EXIT STATUS")
+    lines.append(contract.text("tool_output", "exit_status"))
     if name == "todo":
         lines.append(contract.section("system")["rules"]["batch"])
     elif name == "done":
         lines.append(contract.text("manual", "done"))
     else:
         lines.append("    " + spec.get("returns", {}).get("summary", contract.text("manual", "generic")))
-    lines.extend(["DIAGNOSTICS",
+    lines.extend([contract.text("tool_output", "diagnostics"),
                   contract.text("manual", "rejected")])
     if spec.get("result_reader"):
-        lines.extend(["SEE ALSO", "    " + spec["result_reader"] + "(1)"])
+        lines.extend([contract.text("tool_output", "see_also"), "    " + spec["result_reader"] + "(1)"])
     return "\n".join(lines)
 
 
 def tool_matches(ctx, query, matches, info):
     lines = [contract.text("recall", "discovered")]
-    if info.get("method") == "Cosine similarity":
+    if info.get("method") == contract.text("ranking_labels", "vector"):
         lines.append(contract.text("tool_matches", "ranking"))
     else:
         lines.append(contract.text("tool_matches", "exact"))
@@ -772,9 +777,10 @@ def tool_matches(ctx, query, matches, info):
             lines.append(contract.text("tool_matches", "available", item_name=name))
             lines.extend(call_guide(tool))
             continue
-        score = "" if "cosine" in hit else " · exact ID"
+        score = "" if "cosine" in hit else contract.text("tool_output", "exact")
         route = matched_route(hit)
-        lines.append(f"Rank {hit['rank']}{score} · {name}{route} — {description(tool)}".rstrip(" —"))
+        lines.append(contract.text("tool_output", "ranked", rank=hit["rank"], score=score, name=name,
+                                   route=route, detail=description(tool)).rstrip(" —"))
         lines.extend(call_guide(tool))
     if info.get("label_error"):
         lines.append(info["label_error"])
@@ -783,7 +789,7 @@ def tool_matches(ctx, query, matches, info):
     if info.get("read"):
         lines.append(info["read"])
     if info.get("source"):
-        lines.append("Search record: " + info["source"])
+        lines.append(contract.text("tool_output", "source", source=info["source"]))
     return "\n".join(lines)
 
 
@@ -858,7 +864,7 @@ def failure_details(ctx, item, spec, value):
     if _cut_output(data) and (spec or {}).get("returns", {}).get("truncated"):
         lines.append(spec["returns"]["truncated"])
     if spec and type(data.get("code")) is not int:
-        lines.extend("Usage: " + form for form in synopsis(spec, item["arguments"].get("action")))
+        lines.extend(contract.text("tool_output", "usage", form=form) for form in synopsis(spec, item["arguments"].get("action")))
         lines.append(contract.text("observation", "manual", name=item["name"]))
     return "\n".join(lines)
 
@@ -954,11 +960,12 @@ def render(ctx, rec, turn, view, include_schemas=False):
 
 
 def transcript(ctx, row, include_schemas=False, view="exchange"):
-    lines = [f"Practice {row['number']} ({row['node']}, {row['status']})"]
+    lines = [contract.text("tool_output", "practice", number=row["number"], node=row["node"], status=row["status"])]
     if row["error"] and view != "input":
         lines.append(str(row["error"]))
-    for heading, messages in (("Input", row["input"]["messages"]), ("Output", row["output"])):
-        if view != "exchange" and view != heading.lower():
+    for kind, heading, messages in (("input", contract.text("tool_output", "input"), row["input"]["messages"]),
+                                    ("output", contract.text("tool_output", "output"), row["output"])):
+        if view != "exchange" and view != kind:
             continue
         lines.append(heading)
         for message in messages:
@@ -978,8 +985,7 @@ def transcript(ctx, row, include_schemas=False, view="exchange"):
                     content = obj["out"]
             lines.append(content if isinstance(content, str) else encode(ctx, content))
     if include_schemas and view == "exchange":
-        lines.extend(["Tool definitions saved for this practice before provider formatting. "
-                      "Availability may have changed.", encode(ctx, row["input"].get("response_format") or row["input"]["tools"])])
+        lines.extend([contract.text("tool_output", "stored_definitions"), encode(ctx, row["input"].get("response_format") or row["input"]["tools"])])
     return "\n".join(lines)
 
 
@@ -1063,10 +1069,10 @@ async def search_memory(ctx, rec, args, view, trace):
         for row in trace["ranking"]:
             row["text"] = docs[row["candidate"]]["text"]
         return
-    trace.update(population=0, selected=[], method="Cosine similarity", ranking=[])
+    trace.update(population=0, selected=[], method=contract.text("ranking_labels", "vector"), ranking=[])
     try:
         if not settings(ctx):
-            raise graph.Gap("No local embedding model configured.")
+            raise graph.Gap(contract.text("vector_messages", "missing_model"))
         summaries = await summary_snapshot(ctx, rec, trace)
         target, index = await vector_queries(ctx, query, scope, trace, turns.log.uid)
         trace["journal"] = dict(id=turns.log.uid, revision=turns.log.revision)
@@ -1078,7 +1084,7 @@ async def search_memory(ctx, rec, args, view, trace):
         for i, (key, score, origin) in enumerate(hits, 1):
             row = dict(candidate=key, rank=i, **origin)
             if score is None:
-                trace.update(method="Exact ID", population=count)
+                trace.update(method=contract.text("ranking_labels", "exact"), population=count)
                 trace.pop("passages", None)
                 row["exact"] = True
             else:
@@ -1113,7 +1119,7 @@ async def browse_memory(ctx, rec, args, view, trace):
         origin = doc["origin"]
         row = dict(origin, candidate=key, rank=rank, text=doc["text"], exact=True)
         ranking.append(row)
-    trace.update(collection="practices", method="Listing", population=len(docs), selected=selected,
+    trace.update(collection="practices", method=contract.text("ranking_labels", "listing"), population=len(docs), selected=selected,
                  ranking=ranking)
     if selected and numbers and selected[0] > numbers[0]:
         trace["next_before"] = selected[0]
@@ -1270,7 +1276,8 @@ async def active_memory(ctx, rec, turn, query, visible: set[str]):
                 passage["observed_at"] = contract.iso(stamp)
                 if current is not None and current >= stamp:
                     passage["elapsed_seconds"] = int(current) - int(stamp)
-            matches.append(dict(passage, scope=memory_scope(source), status=hit.get("status", "unknown")))
+            matches.append(dict(passage, scope=memory_scope(source),
+                                status=hit.get("status") or contract.text("memory_labels", "unknown")))
             if len(matches) >= policy.recall.memory:
                 break
         audit.update(state="matched" if matches else "no_new_text", selected=len(matches))

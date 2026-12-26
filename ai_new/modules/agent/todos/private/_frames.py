@@ -13,7 +13,8 @@ def transition(frame, event, **details):
     state = frame["state"]
     target = contract.transitions().get(state, {}).get(event)
     if not target:
-        raise graph.Gap(contract.text("transition", "invalid", event=event, state=state, value=frame['path'] or 'root'))
+        label = frame["path"] or contract.text("transition", "root")
+        raise graph.Gap(contract.text("transition", "invalid", event=event, state=state, value=label))
     frame["events"].append(dict(state=state, event=event, target=target, **details))
     if target == "preparing":
         frame["prepared_by"] = event
@@ -84,7 +85,7 @@ def duplicate_call(seen, item, location, note=None, codec=None, template=None):
 
 def validate(children):
     for i, args in enumerate(children, 1):
-        label = f"Todo {i}"
+        label = contract.text("decision_text", "todo", position=i)
         refs = args.get("receive", [])
         if not isinstance(refs, list):
             raise graph.Gap(contract.text("validate", "receive", label=label))
@@ -431,7 +432,7 @@ def complete(frame):
 
 
 def result_header(index, item, receipt, *, ctx=None, sources=None):
-    status = "returned" if receipt["ok"] else "failed"
+    status = contract.receipt_status(receipt["ok"])
     args = item["arguments"]
     encode = contract.codec().dumps
     target = {}
@@ -479,7 +480,7 @@ def assemble(ctx, frame):
 
     def append_evidence(index, reply, *, checklist_call=None):
         for item in reply.get("evidence", []):
-            state = "returned" if item["ok"] else "failed"
+            state = contract.receipt_status(item["ok"])
             label = item.get("operation", item["name"])
             heading = heading_for("receipt", id=item["invocation"], name=label, status=state)
             if item.get("header"):
@@ -508,7 +509,7 @@ def assemble(ctx, frame):
         body = window.resolve(ctx, receipt["ref"])
         if "detail" in receipt and receipt.get("invocation") and not receipt.get("continued_from"):
             header = contract.text("user", "result", position=index+1, name=name, target="",
-                                   status="returned" if receipt["ok"] else "failed", id=receipt["invocation"])
+                                   status=contract.receipt_status(receipt["ok"]), id=receipt["invocation"])
             if receipt.get("detail"):
                 header += "\n" + receipt["detail"]
         else:

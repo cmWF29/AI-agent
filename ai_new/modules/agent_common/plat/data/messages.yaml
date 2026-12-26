@@ -1,0 +1,5 @@
+platform: Job Object requires Windows.
+create_failed: CreateJobObject failed.
+set_failed: SetInformationJobObject failed.
+lock_reentry: 'The path is already locked by this caller: $path'
+lock_timeout: 'Timed out waiting for lock: $path'
