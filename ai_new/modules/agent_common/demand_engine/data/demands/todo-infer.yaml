@@ -51,8 +51,15 @@ what:
     Every normal decision uses the strict JSON Schema decision contract: {"calls":[...]}
     or {"reply":"..."}. Bind each call name to its own argument object including required fields,
     variants and forbidden extras. No other offered tool can widen its permitted inputs.
+    Use disjoint closed objects with required fields for the two decisions. Grammar
+    encoders need not enforce property counts. Read both this form and the prior
+    property-count schema in recorded exchanges without changing the recorded request.
     Local models receive the schema as an Ollama grammar without
     schema metadata; remote providers receive the same prompt contract without a grammar field.
+    Generate visible signatures directly from the selected operation schemas for both
+    channels, including correction. Show only available variants, their required and
+    optional fields, enum choices and non-string types including array elements and
+    nested object fields. Share each parameter shape across variants of that tool.
     Never send native tool definitions beside a structured decision request. Replay accepted
     calls and their receipts as paired messages. Keep provider thinking channels intact.
     Profiles may set schema_first=false only for an explicit legacy test path.
@@ -71,6 +78,15 @@ what:
     A completed native batch can arrive instead of formatted text even with response_format set.
     Normalize the calls, then enforce the full correction schema locally for either channel.
     Journal a native fallback. Reject concurrent nonblank content on that retry.
+    A provider may also finish directly in the assistant text channel without activating
+    a requested grammar. On a normal stop with no native calls, wrap unframed nonblank
+    text in the reply field verbatim and validate that object against the same schema.
+    Record this repair in the live journal, comparisons and private forks. Preserve the
+    original provider response. Do not submit another request or replay prior effects.
+    Never wrap a tool expression, reserved delimiter, damaged object or array, mixed
+    envelope, invalid Unicode, truncated generation or provider error. Require an
+    explicit reply object for ambiguous text. Leave decisions about completion and
+    relevance to the model. The reply does not prove an action was performed.
     Only decode stringified containers in declared object or array positions. For declared
     label path fields accept one nonblank string as one literal label. Never split labels,
     coerce other arrays, or treat malformed JSON containers as labels. Record each conversion.

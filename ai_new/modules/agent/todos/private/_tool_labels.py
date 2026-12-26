@@ -138,14 +138,16 @@ def record_search(ctx, session, trace, number, invocation):
     session["search_source"] = key
     ranking = trace["ranking"]
     if trace["collection"] == "practices":
-        shown = ranking if trace.get("method") == "Listing" else ranking[:policy.recall.tools]
+        shown = ranking if trace.get("method") == "Listing" else ranking[:policy.recall.archive]
     else:
         shown = ranking if trace["collection"] == "routes" else ranking[:policy.recall.checklists if trace["collection"] == "checklists" else policy.recall.tools]
     info = dict(search=number, collection=trace["collection"], population=trace["population"],
                 method=trace["method"], ranked=len(ranking), more_ranked=len(ranking) > len(shown),
                 matches=ranked_entries(shown))
     if trace["collection"] == "practices":
-        info["matches"] = [window.candidate(ctx, hit, trace) for hit in shown]
+        record = {}
+        info["matches"] = [dict(window.candidate(ctx, hit, trace, record=record), index=index)
+                           for index, hit in enumerate(shown, 1)]
     if shown and trace["collection"] in ("practices", "checklists", "tools"):
         info["guidance"] = (contract.text("search_guidance", "listing") if trace.get("method") == "Listing"
                             else window.search_guidance(trace["collection"], trace["method"]))
@@ -182,6 +184,29 @@ def inspect_search(ctx, session, number):
     return dict(trace, digest=source["digest"])
 
 
+def review_numbers(rows):
+    numbers = {}
+    for key, row in rows.items():
+        if "index" not in row:
+            continue
+        number = row["index"]
+        if type(number) is not int or number < 1 or number in numbers:
+            raise ValueError("Ambiguous project review index. No review changed.")
+        numbers[number] = key
+    for key in sorted(k for k in rows if "index" not in rows[k]):
+        number = max(numbers, default=0) + 1
+        numbers[number] = key
+        rows[key] = dict(rows[key], index=number)
+    return numbers
+
+
+def review_record(row, *, latest=False):
+    origin = {k: v for k, v in row["origin"].items() if k not in ("digest", "signature", "revision")}
+    result = dict(review=row["index"], version=len(row["history"]), origin=origin)
+    result["latest" if latest else "history"] = row["history"][-1] if latest else row["history"]
+    return result
+
+
 def reviews(ctx, session, args):
     project = session.get("project")
     if not project or not session.get("ticket") or not session.get("practice_id"):
@@ -193,37 +218,40 @@ def reviews(ctx, session, args):
     old = data.get("value")
     rows = dict(old or {})
     action, candidate = args["action"], args.get("candidate")
-    key = args.get("review")
+    numbers = review_numbers(rows)
+    index = args.get("review")
+    key = numbers.get(index) if type(index) is int else None
     if action == "reviews":
         if "review" in args and "candidate" in args:
             raise ValueError("Use review for one history or candidate to filter the list.")
         if "review" in args:
             if not isinstance(key, str) or key not in rows:
-                raise ValueError("Unknown project review. Use reviews without a review ID.")
-            return dict(ok=True, review=key, version=len(rows[key]["history"]), **rows[key])
-        return dict(ok=True, reviews=[dict(review=k, version=len(row["history"]), latest=row["history"][-1],
-                                           origin=row["origin"])
-                                      for k, row in rows.items() if candidate is None or row["origin"]["candidate"] == candidate])
+                raise ValueError("Unknown review number. Call reviews without a number to list reviews.")
+            return dict(ok=True, **review_record(rows[key]))
+        return dict(ok=True, reviews=[review_record(rows[k], latest=True) for _, k in sorted(numbers.items())
+                                      if candidate is None or rows[k]["origin"]["candidate"] == candidate])
     assessment = args.get("assessment")
     if not isinstance(assessment, str) or not assessment.strip():
         raise ValueError("Supply the assessment and its basis as nonblank text.")
     if action == "evaluate":
         trace = inspect_search(ctx, session, args.get("search"))
+        if trace["collection"] == "practices":
+            raise ValueError(contract.text("search_guidance", "private_memory"))
         hit = next((h for h in trace["ranking"] if h["candidate"] == candidate), None)
         if not hit:
             raise ValueError("Use an exact candidate from inspect for this search. No evaluation saved.")
         key = revision(ctx, [trace["digest"], candidate])
         if key in rows:
-            raise ValueError(f"Already evaluated. Read reviews with review={key} and revise its latest version.")
+            raise ValueError(f"Already evaluated. Read reviews with review={rows[key]['index']} and revise its latest version.")
         origin = {k: trace[k] for k in ("project", "ticket", "session", "search", "invocation", "digest",
                                         "collection", "query", "population", "method")}
         origin["selected"] = candidate in trace["selected"]
         if "offered" in trace:
             origin["offered"] = trace["offered"]
-        rows[key] = dict(origin=dict(origin, **hit), history=[])
+        rows[key] = dict(origin=dict(origin, **hit), history=[], index=max(numbers, default=0) + 1)
     elif not isinstance(key, str) or key not in rows or type(args.get("version")) is not int or (
             args["version"] != len(rows[key]["history"])):
-        raise ValueError("Read reviews for the current project review ID and version before revising.")
+        raise ValueError("Read reviews for the current project review number and version before revising.")
     event = dict(ticket=session["ticket"], session=session["id"], practice=session["practice_id"],
                  invocation=session.get("invocation_id"), assessment=assessment, at=window.call(ctx, "clock.now")["ts"])
     history = rows[key]["history"] + [event]
@@ -231,7 +259,7 @@ def reviews(ctx, session, args):
     result = ctx.api.call("store.cas", dict(store, expected=old, value=rows), caller=None)
     if not result.get("ok"):
         raise ValueError("The review changed or its write failed. Read reviews before retrying.")
-    return dict(ok=True, review=key, version=len(history))
+    return dict(ok=True, review=rows[key]["index"], version=len(history))
 
 
 def update_command_route(ctx, tool, previous, entry):
@@ -305,10 +333,19 @@ def operate(ctx, args, session=None):
     try:
         if action == "inspect":
             trace = inspect_search(ctx, session, args.get("search"))
+            if trace["collection"] == "practices":
+                fields = ("rank", "number", "origin", "view", "part", "status", "observed_at")
+                if args.get("full"):
+                    fields += ("offset", "limit", "chars", "cosine", "exact", "vector_rank", "summarized_at")
+                matches = [dict({k: hit[k] for k in fields if k in hit}, index=hit["rank"])
+                           for hit in trace["ranking"]]
+                return dict(ok=True, search=trace["search"], query=trace.get("query", ""),
+                            collection=trace["collection"], ranking=matches, method=trace["method"],
+                            read=contract.text("search_guidance", "memory_index", search=trace["search"]))
             if trace["collection"] == "tools" and not args.get("full"):
                 return dict(ok=True, search=trace["search"], query=trace.get("query", ""),
                             collection=trace["collection"], ranking=ranked_entries(trace["ranking"]),
-                            method=trace["method"], digest=trace["digest"])
+                            method=trace["method"])
             keys = ("search", "query", "collection", "ranking", "ranked", "project", "session", "ticket", "digest")
             result = {key: trace.pop(key) for key in keys if key in trace}
             return dict(ok=True, **result, details=trace)

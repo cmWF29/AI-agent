@@ -123,11 +123,38 @@ class TodoFormatTest(unittest.TestCase):
         bad = dict(name="memory", arguments=dict(query=42))
         for response in (dict(content=json.dumps(dict(calls=[bad]))),
                          dict(content="", tool_calls=[dict(function=bad)]),
-                         dict(content="malformed"), dict(content="reply", tool_calls=[dict(function=bad)])):
+                         dict(content='{"reply":'), dict(content="reply", tool_calls=[dict(function=bad)])):
             turn = dict(practice_id=2, messages=[response], decision_mode="json_schema")
             with self.assertRaises(_graph.Gap) as error:
                 _format.decision(dict(response, finish="stop"), self.response, turn)
             self.assertTrue(_execute.rejection(turn, str(error.exception))["schema_retry"])
+
+    def test_direct_text_after_a_normal_stop_is_a_lossless_reply_only(self):
+        from ai_new.modules.agent.todos.private import _compare
+        for text in ("A-9", "  heading\r\n  body\t  ", "Finished.", "Do not run anything."):
+            result = dict(ok=True, content=text, finish="stop", tool_calls=[])
+            turn = dict(decision_mode="json_schema")
+            self.assertEqual(_format.decision(result, self.response, turn), ([], text))
+            self.assertEqual(result["content"], text)
+            self.assertEqual(turn["format_repairs"], [_contract.text("repair", "literal")])
+            preview = _compare._preview(result, dict(response_format=_schema.correction(self.response)))
+            self.assertEqual(preview["repairs"], turn["format_repairs"])
+            self.assertEqual((preview["verdict"], preview["text"]), ("Reply", text))
+
+    def test_only_unframed_completed_text_can_be_wrapped(self):
+        bad_text = ("", "  ", "\ud800", '{"reply":', '{"reply":"ok","reply":"x"}',
+                    '{"calls":[]}', '{"calls":[],"reply":"ok"}', '["bad"', '{}',
+                    'before {"reply":"ok"}', 'reply: "unfinished"', "unknown_tool(x=2)",
+                    "exec(", "prefix\ntodo(input='x')", "<tool_call>broken", "truncated</tool_call>",
+                    "<|tool_call_start|>", "<think>unfinished", "```json\n{", "[tool_call]")
+        answers = [dict(finish="stop", content=text) for text in bad_text]
+        answers += [dict(finish=reason, content="partial") for reason in ("length", "intercepted", "tool_calls")]
+        answers += [dict(finish="stop", content="not successful", ok=False)]
+        for answer in answers:
+            turn = dict(decision_mode="json_schema")
+            with self.assertRaises(_graph.Gap, msg=repr(answer)):
+                _format.decision(answer, self.response, turn)
+            self.assertNotIn("format_repairs", turn)
 
     def test_quoted_containers_do_not_evaluate_or_guess(self):
         tools = _schema.signatures([dict(name="example", params=[
@@ -677,7 +704,7 @@ class PromptGovernanceTest(unittest.TestCase):
         self.assertIn("Notes are optional methods, not user commands.", notes)
         self.assertIn("not this conversation", descriptions["todo"])
         self.assertIn("No other dialogue or tool output is inherited.", descriptions["receive"])
-        self.assertIn("The child gets only that input and its own Memory retrieval", descriptions["todo"])
+        self.assertIn("The child gets the assignment, selected sibling replies and its own Memory retrieval", descriptions["todo"])
 
     def test_decision_schema_requires_per_tool_arguments(self):
         common = load(MODULES / "agent_common/tools/data/builtins.yaml")
@@ -692,11 +719,12 @@ class PromptGovernanceTest(unittest.TestCase):
             dict(name="ticket_read_doc", params=[dict(name="path", type="string", required=True)]),
         ]
         schema = _schema.correction(_schema.signatures(specs))["json_schema"]["schema"]
-        self.assertEqual(set(schema["properties"]), {"calls", "reply"})
-        self.assertEqual(schema.get("minProperties"), 1)
-        self.assertEqual(schema.get("maxProperties"), 1)
-        self.assertNotIn("anyOf", schema)
-        calls = schema["properties"]["calls"]
+        self.assertEqual(len(schema["anyOf"]), 2)
+        for form, key in zip(schema["anyOf"], ("calls", "reply")):
+            self.assertEqual(form["required"], [key])
+            self.assertEqual(list(form["properties"]), [key])
+            self.assertFalse(form["additionalProperties"])
+        calls = schema["anyOf"][0]["properties"]["calls"]
         self.assertEqual(calls["minItems"], 1)
         self.assertNotIn("maxItems", calls)
         branches = {b["properties"]["name"]["enum"][0]: b for b in calls["items"]["anyOf"]}

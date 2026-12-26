@@ -60,6 +60,15 @@ function piece(label,path,value,style="",open=true,ref=""){
 }
 function modelText(value){
     const data=json(value);
+    if(data&&Object.keys(data).length===1){
+        if(typeof data.reply==="string")return piece("Reply","reply",data.reply,"user")+
+            piece("Original model output","",value,"",false);
+        if(Array.isArray(data.calls)&&data.calls.length&&data.calls.every(call=>
+                typeof call?.name==="string"&&call.arguments&&typeof call.arguments==="object")){
+            return data.calls.map((call,i)=>piece("Requested "+call.name,"calls["+i+"]",call.arguments,"call")).join("")+
+                piece("Original model output","",value,"",false);
+        }
+    }
     if(typeof data?.done?.input==="string"){
         const text=data.done.input;
         const content='<div class="prose markdown" dir="auto">'+renderText(text)+'</div>';
@@ -96,16 +105,16 @@ function systemRows(d,value,path,index=0){
     const o=d.origins||{},rows=systemSections(o,value,index);
     if(!rows.length)return piece("System prompt",path,value,"",false);
     const matches=o.state?.checklist_choices||d.note_matches||[];
-    const sources={base:"Hive prompt",rules:"Response rules",state:"Current state",
-        tools:o.parts?"Available tools":"Round instruction",
+    const sources={base:"How Hive works",rules:d.decision_mode==="json_schema"?"Response format and tool signatures":"Response rules",state:"Current task and workspace",
+        tools:o.parts?"Tool discovery":"Round instruction",
         notes:matches.length?fromRound(o.note_at)+"Checklist Notes":"Checklist guidance",
         scores:"Recall scores",guidance:"Guidance for this turn"};
     const hasTools=rows.some(row=>row.key==="tools");
     const offered=d.retrieval?.automatic?d.retrieval.offered||[]:[];
     if(offered.length)sources.tools+=" · Suggested "+offered.join(", ");
     if(d.notes_outside_window)sources.notes="Checklist window notice";
-    const parts=rows.map(({key,text})=>piece(sources[key],path,text,
-        (key==="notes"&&matches.length)||key==="scores"||(key==="tools"&&offered.length)?"recall":"")).join("");
+    const parts=rows.map(({key,text})=>piece(sources[key]||key,path,text,
+        (key==="notes"&&matches.length)||key==="scores"||(key==="tools"&&offered.length)?"recall":"",false)).join("");
     const note=matches.length&&rows.some(row=>row.key==="notes");
     return fold((index?"Current system context":"System prompt")+(hasTools&&offered.length?" · "+offered.length+" suggested tools":"")+(note?" · "+matches.length+" Checklist Notes":""),"",parts,"group"+(note?" noted":""));
 }
@@ -144,7 +153,7 @@ function messageRows(d,list,system){
                     input:part.number?"Todo input":"User input",
                     evidence:part.name?"Execution receipt · "+part.name:"No operation ran",
                     previous_user:"Previous user input · historical only",
-                    memory_quote:"Memory · earlier practice",
+                    memory_quote:"Memory · earlier practices",
                     proposal:"Proposed Todo "+(part.slot+1),
                     proposed_done:"Proposed Done · pending review",
                     rejected_output:"Rejected submission · not executed",
@@ -160,9 +169,10 @@ function messageRows(d,list,system){
                 };
                 const label=fromRound(part.number)+(labels[part.kind]||part.kind);
                 const back=part.number&&part.number!==d.practice_id?jump(part.number,"Source"):"";
+                if(part.kind==="memory_quote")return memoryRows(d,content,label);
                 const style=part.kind==="input"?"user":part.kind==="result"&&!part.ok?"bad":part.kind==="memory_quote"||part.kind==="result"&&part.name==="memory"?"recall":"result";
                 const text='<div class="value" dir="auto">'+esc(content).replaceAll("\r","&#13;")+'</div>';
-                return fold(label,"",text+back,"piece "+style,(part.kind==="input"||part.kind==="previous_user"||part===latest)&&content.length<=hiveSettings.input_fold_chars);
+                return fold(label,path,text+back,"piece "+style,(part.kind==="input"||part.kind==="previous_user"||part===latest)&&content.length<=hiveSettings.input_fold_chars);
             });
             if(offset===chars.length)return rows.join("");
         }
@@ -264,7 +274,9 @@ function outputView(d,wire){
                     values.push(fn?piece("Tool call · "+fn.name,"arguments",fn.arguments,"call",true,call.id):piece("Model","tool_calls",call));
                 }
             }else if(key==="content"){
-                values.push(request?.format||request?.response_format?modelText(value):piece("Assistant","",value));
+                values.push(request?.format||request?.response_format||d.decision_mode==="json_schema"?modelText(value):piece("Assistant","",value));
+            }else if(key==="thinking"||key==="reasoning_content"){
+                values.push(piece("Reasoning",key,value,"",false));
             }else values.push(piece("Model",key,value));
         }
     }
@@ -275,6 +287,9 @@ function outputView(d,wire){
 }
 
 const paths={
+ copy:"M9 9h11v12H9a2 2 0 0 1-2-2V11a2 2 0 0 1 2-2ZM4 15V5a2 2 0 0 1 2-2h10v3",
+ download:"M12 3v11m-4-4 4 4 4-4M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3",
+ nodes:"M3 4h18v6H3zM3 14h18v6H3zM7 7h1m-1 10h1",
  alert:"M12 3 2 21h20z M12 9v5m0 3v.1",
  grid:"M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",more:"M5 12h.1M12 12h.1M19 12h.1",plus:"M12 4v16M4 12h16",settings:"M4 7h9m4 0h3M4 17h3m4 0h9M17 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0M11 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0",
  hive:"M12 2 21 7v10l-9 5-9-5V7z M3 7l9 5 9-5M12 12v10M7.5 4.5l9 5v5",
@@ -301,6 +316,8 @@ function sidebar(open){
     document.body.classList.toggle("nav-open",open&&mobile.matches);
     document.body.classList.toggle("folded",!open&&!mobile.matches);
     $("veil").hidden=!open||!mobile.matches;
+    $("open").setAttribute("aria-expanded",String(open));
+    document.querySelector("main").inert=open&&mobile.matches;
 }
 function paintTickets(){
     $("count").textContent=state.tickets.length;
@@ -309,8 +326,8 @@ function paintTickets(){
     const html=state.tickets.filter(t=>(t.title+" "+t.id).toLowerCase().includes(q)).map(t=>{
         const active=t.id===state.id;
         const status=active&&state.timeline?phase(state.timeline):ticketStatus(t);
-        return '<button class="ticket '+(active?"on":"")+'" data-id="'+esc(t.id)+'" title="'+esc(t.id+" · "+t.title)+'">'+
-           '<span>'+esc(t.title||t.id)+'</span><small data-phase="'+esc(status)+'">'+esc(status)+'</small><small class="short">#'+esc(t.id.split("-").at(-1))+'</small></button>';
+        return '<button class="ticket '+(active?"on":"")+'" data-id="'+esc(t.id)+'" aria-current="'+(active?"page":"false")+'" title="'+esc(t.id+" · "+status+" · "+t.title)+'">'+
+           '<small data-phase="'+esc(status)+'">'+esc(status)+'</small><span>'+esc(t.title||t.id)+'</span><small class="short">#'+esc(t.id.split("-").at(-1))+'</small></button>';
     }).join("")||"<p>"+(q?"No matching tickets":"No tickets yet")+"</p>";
     if(state.sidebarHTML!==html)$("tickets").innerHTML=state.sidebarHTML=html;
     if(!state.id&&!state.page)recentTicket();
@@ -363,7 +380,7 @@ function renderText(text){
 function fileActions(path){
     const name=esc(path);
     return '<div class="fileActions"><button class="file" data-path="'+name+'">'+icon("file")+'<span>'+name+'</span>'+icon("forward")+'</button>'+
-        '<button class="saveFile" data-path="'+name+'" data-download aria-label="Download '+name+'">Download</button></div>';
+        '<button class="saveFile" data-path="'+name+'" data-download title="Download '+name+'" aria-label="Download '+name+'">'+icon("download")+'</button></div>';
 }
 async function originalBytes(id,path){
     const data=await api("ticket-download",{id,path});
@@ -411,7 +428,7 @@ function thread(tr){
         const live=last===tr.turns.at(-1)&&phase(tr)==="Working";
         const running=live&&runningTool(tr);
         const status=running?(tools.length?actions+" recorded · ":"")+"Running "+esc(running):actions;
-        const note=(stops?" · "+stops+" interrupted":"")+" · "+status+(errors?" · "+errors+" with errors":"");
+        const note=(stops?" · "+stops+" interrupted":"")+" · "+status+(errors?' <span class="issueCount">'+errors+' with errors</span>':"");
         html+='<details class="activity" data-first="'+batch[0].number+'"><summary>'+
             (live?'<span class="dot"></span>Working · ':"")+label+note+'</summary>'+batch.map(step).join("")+'</details>';
         batch=[];
@@ -431,11 +448,12 @@ function thread(tr){
             const text=String(m.content??"");
             const content='<div class="prose markdown" dir="auto">'+renderText(text)+'</div>';
             const published=Number.isInteger(m.published_count)?
-                '<div class="publicationCount">Ticket Files published in this branch · '+m.published_count+'</div>':"";
+                '<div class="publicationCount">'+plural(m.published_count,"file")+' published by this branch</div>':"";
             const files=published+(m.files||[]).map(fileActions).join("");
             html+='<article class="reply"><button class="author" data-round="'+t.number+'">'+icon("hive")+origin+icon("forward")+'</button>'+
                 (t.caller&&(text.length>hiveSettings.reply_fold_chars||text.split("\n").length>hiveSettings.value_fold_lines)?fold("View full reply",text.length.toLocaleString()+" characters",content,"long"):content)+files+
-                '<button class="saveReply" data-reply="'+m.index+'" aria-label="Download Markdown reply from round '+t.number+'">Download .md</button></article>';
+                '<div class="replyTools"><button data-copy="'+m.index+'" aria-label="Copy reply from round '+t.number+'" title="Copy reply">'+icon("copy")+'</button>'+
+                '<button class="saveReply" data-reply="'+m.index+'" aria-label="Download Markdown reply from round '+t.number+'" title="Download Markdown">'+icon("download")+'</button></div></article>';
         }
     }
     flush();
@@ -466,12 +484,12 @@ function composer(){
     const changed=tr&&picker.value!==modelChoice(tr);
     const used=!changed&&tr?.turns.findLast(t=>t.usage?.total_tokens)?.usage.total_tokens;
     const size=Number(picker.selectedOptions[0]?.dataset.capacity);
-    $("context").textContent=(used?used.toLocaleString()+" / ":"")+capacity(size)+(size?" context":"");
+    $("context").textContent=(used?used.toLocaleString()+" / ":"")+capacity(size);
     $("context").title="Most recent recorded round usage and configured context capacity";
     const hint=tr?.issue&&!tr?.uncertain&&!locked?"Pause and resume to retry an interrupted request, or interrupt to replace unfinished work.":tr?.uncertain?"Check the last tool’s effects before replacing unfinished work. It will not be replayed.":busy&&!locked?
         (tr.queued?tr.queued+" queued · ":"")+"Enter queues a follow-up. Interrupt replaces unfinished work at the next safe point.":!state.id&&$("model").value==="pc"?"Inference on your PC · Files and exec on this server":"";
     const change=changed&&!locked?(busy?"Running on ":"Last model ")+tr.model+". Selection applies to your next message.":"";
-    $("hint").textContent=[hint,change].filter(Boolean).join(" ")||(state.id?state.id+(locked?(tr?.status==="frozen"?" · Resume to send a message":tr?" · Read only":" · Loading…"):""):(mobile.matches?"":"Enter to send · Shift + Enter for a new line"));
+    $("hint").textContent=[hint,change].filter(Boolean).join(" ")||(state.id&&locked?(tr?.status==="frozen"?"Resume to send a message":tr?"Read only":"Loading…"):"");
 }
 function modelChoice(tr){
     const options=Array.from($("model").options);
@@ -489,7 +507,7 @@ function paint(tr){
     $("title").title=tr?.title||"";
     document.title=$("title").textContent+" · Hive";
     $("status").textContent=tr?phase(tr):"";
-    $("pause").hidden=!tr||currentProject()?.archived||!["running","open","frozen"].includes(tr.status);
+    $("pause").hidden=!tr||currentProject()?.archived||!["running","open","frozen"].includes(tr.status)||phase(tr)==="Ready";
     $("pause").textContent=tr?.status==="frozen"?"Resume":"Pause";
     $("pause").disabled=!!tr?.pausing||!!state.pausing;
     $("info").hidden=!tr;
@@ -573,22 +591,45 @@ async function openTicket(id="",number=0){
 function jump(n,text){
     return n?'<button class="jump" data-round="'+n+'">'+esc(text+" #"+n)+'</button>':"";
 }
+function memoryRows(d,content,label){
+    const shown=d.memory_lookup?.shown||[];
+    if(!shown.length)return piece(label,"",content,"recall",false);
+    const refs=shown.map(row=>{
+        const name=Number.isInteger(row.index)?"Memory "+row.index:"Source";
+        return '<li>'+esc(name)+' · '+esc(row.origin||row.view)+' '+jump(row.number,"Round")+'</li>';
+    }).join("");
+    return fold(label,shown.length+" recalled",'<ul>'+refs+'</ul><div class="value" dir="auto">'+
+        esc(content).replaceAll("\r","&#13;")+'</div>',"recall");
+}
+function wireChannel(body){
+    if((body?.format&&typeof body.format==="object")||body?.response_format?.type==="json_schema")return "JSON Schema sent";
+    if(body?.tools?.length)return "Native tools sent";
+    if(body?.response_format?.type==="json_object")return "JSON mode sent";
+    return "No wire schema recorded";
+}
 function methodLinks(d){
     const choices=d.origins?.state?.checklist_choices||[];
     const offered=new Set(d.offered||[]);
-    const rows=[];
+    const rows=[],sources=d.origins?.tools||{};
+    const origin={System:"Built-in",Direct:"Built-in",Suggested:"Suggested by search",Search:"Found by search",
+        "Retained in frame":"Available from an earlier call","Result reader":"Reads a returned result"};
+    for(const name of offered){
+        const raw=sources[name]?.source||d.tool_sources?.[name]||"Available";
+        const source=raw.startsWith("Note ")?"Linked to a Note":origin[raw]||raw;
+        rows.push('<li><b>'+esc(name)+'</b> · '+esc(source)+'</li>');
+    }
     for(const choice of choices){
         const note=d.note_matches?.find(n=>n.id===choice.id&&n.revision===choice.revision);
         if(!note?.tools?.length)continue;
         const missing=note.tools.filter(name=>!offered.has(name));
         const available=note.tools.filter(name=>offered.has(name));
-        rows.push('<li><b>'+esc(note.path?.join(" / ")||choice.id)+'</b>'+
+        rows.push('<li><b>Note '+esc(choice.index)+' · '+esc(note.path?.join(" / ")||"Checklist")+'</b>'+
             (missing.length?'<div class="missingTool">Not offered in this round · '+esc(missing.join(", "))+'</div>':"")+
             (available.length?'<div>Offered · '+esc(available.join(", "))+'</div>':"")+'</li>');
     }
     if(!rows.length)return "";
-    return '<section class="methodLinks"><strong>Tools linked to visible Notes</strong><ul>'+rows.join("")+
-        '</ul><small>Availability is specific to this request. See Execution for calls and results.</small></section>';
+    return fold("Why these tools were available",offered.size+" offered",'<section class="methodLinks"><ul>'+rows.join("")+
+        '</ul><small>See Execution for calls and results.</small></section>');
 }
 function roundView(d,t){
     const wires=d.wire?.length?d.wire:[{}];
@@ -615,8 +656,7 @@ function roundView(d,t){
         const body=json(wire.request);
         const tag=wires.length>1?" · "+(i+1)+" of "+wires.length:"";
         html+='<h2 data-anchor="input">'+icon("down")+'Model input'+tag+'</h2>';
-        if(body?.model)html+='<div class="reading">'+esc(body.model)+'</div>';
-        html+=methodLinks(d);
+        if(body?.model)html+='<div class="reading">'+esc(body.model)+' · '+esc(wireChannel(body))+'</div>';
         if(body?.options && body?.messages && (body.tools || body.format)){
             html+='<button class="compareOpen" data-compare="'+i+'">Compare prompts'+icon("forward")+'</button>';
         }
@@ -624,8 +664,9 @@ function roundView(d,t){
         else if(wire.request)html+=piece("Request","",wire.request);
         else if(d.input?.messages?.length)html+=inputView(d,d.input);
         else html+='<small>Request not yet recorded</small>';
+        html+=methodLinks(d);
         html+='<h2 data-anchor="output">'+icon("hive")+'Model output'+tag+'</h2>';
-        if(wire.response)html+=outputView({status:d.status},wire);
+        if(wire.response)html+=outputView(d,wire);
         else if(d.messages?.length)html+=piece("Assistant","",d.messages);
         else html+=t.status==="doing"?'<small>Waiting for a response</small>':'<small>No response recorded</small>';
         if(wire.inference)html+=piece("Ollama inference","Requested thinking level and reported generation statistics",wire.inference,"",false);
@@ -651,7 +692,10 @@ function roundView(d,t){
     if(d.retrieval_ms)html+=piece("Retrieval timing (ms)","Overlapping queries share work. Index includes new entries.",d.retrieval_ms,"",false);
     const vectors={};
     for(const [name,lookup] of Object.entries({tools:d.tool_lookup,checklists:d.note_lookup,memory:d.memory_lookup})){
-        if(lookup?.cache)vectors[name]=lookup.cache;
+        if(lookup?.cache){
+            const {hits,indexed,changed,backend,disabled}=lookup.cache;
+            vectors[name]={hits,indexed,changed,backend,disabled};
+        }
     }
     if(Object.keys(vectors).length)html+=piece("Vector cache","Hits count reused document vectors. Indexed counts new document vectors.",vectors,"",false);
     if(d.memory_lookup?.summaries)html+=piece("Memory summaries","Separate model calls during retrieval. Cached counts reused decisions, including decisions to skip.",d.memory_lookup.summaries,"",false);
@@ -852,8 +896,8 @@ async function clusterAction(button){
 async function start(){
     for(const el of document.querySelectorAll("[data-icon]"))el.innerHTML=icon(el.dataset.icon);
     for(const el of document.querySelectorAll("[data-dismiss]"))el.onclick=()=>el.closest("dialog").close();
-    $("open").onclick=()=>sidebar(true);
-    $("menu").onclick=$("veil").onclick=()=>sidebar(false);
+    $("open").onclick=()=>{sidebar(true);$("menu").focus();};
+    $("menu").onclick=$("veil").onclick=()=>{sidebar(false);$("open").focus();};
     mobile.onchange=()=>sidebar(!mobile.matches);
     $("close").onclick=$("roundBack").onclick=backToTicket;
     $("scroll").onscroll=position;
@@ -971,6 +1015,19 @@ async function start(){
     $("files").onclick=openFile;
     function go(e){
         if(e.target.closest("[data-path]"))return openFile(e);
+        const copy=e.target.closest("button[data-copy]");
+        if(copy)return handle(async()=>{
+            const message=state.timeline.messages.filter(m=>m.kind==="delivery")[Number(copy.dataset.copy)];
+            if(!message)return;
+            try{
+                await navigator.clipboard.writeText(message.content??"");
+                flash("Reply copied");
+            }catch{
+                const selection=window.getSelection();
+                selection.selectAllChildren(copy.closest(".reply").querySelector(".prose"));
+                flash("Clipboard access unavailable. Copy the selected text.");
+            }
+        })(e);
         const reply=e.target.closest("button[data-reply]");
         if(reply){
             const index=Number(reply.dataset.reply);
@@ -996,8 +1053,19 @@ async function start(){
         }
     };
     document.onkeydown=e=>{
+        if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="k"&&!state.number&&!document.querySelector("dialog[open]")){
+            e.preventDefault();
+            sidebar(true);
+            $("filter").focus();
+            $("filter").select();
+            return;
+        }
         if(e.key==="Escape"&&!document.querySelector("dialog[open]")){
-            if(state.number)backToTicket();else if(mobile.matches)sidebar(false);
+            if(state.number)backToTicket();
+            else if(mobile.matches&&document.body.classList.contains("nav-open")){
+                sidebar(false);
+                $("open").focus();
+            }
         }
     };
     $("send").onsubmit=handle(()=>submit());

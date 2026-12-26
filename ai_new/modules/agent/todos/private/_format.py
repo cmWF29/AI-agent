@@ -1,6 +1,7 @@
 """Validate native calls against the exact operations offered in this turn."""
 
 import ast
+import re
 
 import fastjsonschema
 
@@ -292,6 +293,18 @@ def _check_correction(value, tools):
         raise graph.Gap(contract.text("repair", "invalid")) from exc
 
 
+def _unframed(text):
+    """Reserve structural syntax for explicit decisions, including partial submissions."""
+    value = text.strip()
+    if not value or value.startswith(('"', "'", "\ufeff")):
+        return False
+    if any(token in value for token in ("{", "}", "[", "]", "```", "~~~", "<|", "|>")):
+        return False
+    if re.search(r"</?(?:tool_call|think)|(?:^|\n)\s*[\w.-]+\s*\(", value):
+        return False
+    return not re.search(r"""(?:^|\s)["']?(?:calls|reply|name|arguments|tool_calls)["']?\s*:""", value)
+
+
 def correction(text, tools, turn):
     try:
         value = load_arguments(text, "decision", "object")
@@ -299,7 +312,11 @@ def correction(text, tools, turn):
         raise
     except (TypeError, ValueError, RecursionError) as exc:
         reason = envelope_error(text, tools, turn)
-        raise graph.Gap(reason or contract.text("repair", "invalid")) from exc
+        if reason or not isinstance(exc, ValueError) or not _unframed(text):
+            raise graph.Gap(reason or contract.text("repair", "invalid")) from exc
+        require_utf8(text, "reply")
+        value = dict(reply=text)
+        turn.setdefault("format_repairs", []).append(contract.text("repair", "literal"))
     if isinstance(value, dict) and set(value) == {"calls"} and isinstance(value["calls"], list):
         rows = value["calls"]
         if all(isinstance(row, dict) and set(row) == {"name", "arguments"} for row in rows):
@@ -315,6 +332,8 @@ def correction(text, tools, turn):
 
 def decision(result, tools, turn):
     """Decode a completed decision the same way for live execution and replay."""
+    if result.get("ok") is False:
+        raise graph.Gap(result.get("error") or contract.text("interpret", "incomplete"))
     calls = result.get("tool_calls") or []
     text = result.get("content")
     structured = turn.get("decision_mode") == "json_schema"

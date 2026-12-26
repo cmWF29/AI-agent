@@ -1354,6 +1354,35 @@ def archive_scope(rec, turn, view):
     return {}
 
 
+def bind_memory(ctx, turn, item, session):
+    """Freeze the practice address before a child runs or a later page is requested."""
+    if item["name"] != "archive" or not {"search", "index"}.intersection(item["arguments"]):
+        return item
+    args = dict(item["arguments"])
+    index = args.pop("index", None)
+    if type(index) is not int or index < 1 or {"number", "part", "result"}.intersection(args):
+        raise graph.Gap(contract.text("read_archive", "bad_index"))
+    if "search" in args:
+        try:
+            trace = labels.inspect_search(ctx, session, args.pop("search"))
+        except (KeyError, ValueError, graph.Gap) as exc:
+            raise graph.Gap(contract.text("read_archive", "missing_search")) from exc
+        if trace.get("collection") != "practices":
+            raise graph.Gap(contract.text("read_archive", "missing_search"))
+        rows = trace.get("ranking", [])
+        field = "rank"
+    else:
+        rows = turn.get("memory_lookup", {}).get("shown", [])
+        field = "index"
+    if index > len(rows) or rows[index - 1].get(field) != index:
+        raise graph.Gap(contract.text("read_archive", "bad_index"))
+    number = rows[index - 1].get("number")
+    if type(number) is not int or not 0 < number < turn["practice_id"]:
+        raise graph.Gap(contract.text("read_archive", "stale_index"))
+    reference = {k: v for k, v in item["arguments"].items() if k in ("search", "index")}
+    return dict(item, arguments=dict(args, number=number), memory_reference=reference)
+
+
 async def archive_page(ctx, rec, args, session, *, assignment=None):
     if "number" not in args and assignment is not None:
         if args.get("view", "input") != "input" or args.keys() - {"keyword", "view", "limit", "offset"}:

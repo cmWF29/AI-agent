@@ -126,6 +126,15 @@ def check_request(turn, messages, signatures, correction):
     enum = schema.get("properties", {}).get("index", {}).get("enum", [])
     if enum != indices or len(indices) != len(set(indices)):
         raise ValueError("Checklist choices differ from the request snapshot.")
+    shown = turn.get("memory_lookup", {}).get("shown", [])
+    if any("index" in hit for hit in shown):
+        slots = [hit.get("index") for hit in shown]
+        archive = next((t["function"]["parameters"] for t in definitions
+                        if t["function"]["name"] == "archive"), {})
+        menus = [f["properties"]["index"].get("enum") for f in archive.get("anyOf", [])
+                 if f.get("required") == ["index"]]
+        if slots != list(range(1, len(shown) + 1)) or menus != [slots]:
+            raise ValueError("Archive choices differ from visible Memory quotes.")
     if mapping["state"]["channel"] != channel or names != turn["offered"] or len(names) != len(set(names)):
         raise ValueError(f"Offered definitions differ from the recorded {channel} request.")
     check(messages, mapping, channel)

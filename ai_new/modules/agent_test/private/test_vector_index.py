@@ -4,12 +4,28 @@ import unittest
 from ai_new.modules.agent_test.private._prompt_fixture import bind_case
 from unittest.mock import AsyncMock, patch
 
-from ai_new.modules.agent.todos.private import _contract, _execute, _journal, _recall
+from ai_new.modules.agent.todos.private import _contract, _execute, _graph, _journal, _recall
 from ai_new.modules.agent_common.llm.private import _client
 from .test_session_ownership import context
 
 
 class VectorIndexTest(unittest.IsolatedAsyncioTestCase):
+    def test_memory_indices_are_distinct_from_ranking_and_bound_to_one_request(self):
+        turn = dict(practice_id=20, memory_lookup=dict(shown=[
+            dict(index=1, rank=7, number=4), dict(index=2, rank=1, number=16)]))
+        item = dict(name="archive", arguments=dict(index=1, keyword="A", offset=3))
+        bound = _recall.bind_memory(self.ctx, turn, item, {})
+        self.assertEqual(bound["arguments"], dict(number=4, keyword="A", offset=3))
+        self.assertEqual(item["arguments"], dict(index=1, keyword="A", offset=3))
+        for bad in (dict(number=3, index=1), dict(index=0), dict(index=True), dict(index=3)):
+            with self.assertRaises(_graph.Gap):
+                _recall.bind_memory(self.ctx, turn, dict(item, arguments=bad), {})
+        with self.assertRaises(_graph.Gap):
+            _recall.bind_memory(self.ctx, dict(practice_id=21), item, {})
+        turn["memory_lookup"]["shown"][0]["number"] = 20
+        with self.assertRaises(_graph.Gap):
+            _recall.bind_memory(self.ctx, turn, item, {})
+
     def setUp(self):
         bind_case(self)
         root = tempfile.TemporaryDirectory()

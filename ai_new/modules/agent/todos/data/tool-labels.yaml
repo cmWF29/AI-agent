@@ -160,9 +160,10 @@ tools:
       - Inspect tool search results, update labels or review retrieval quality
     - - Show the labels attached to a tool
     - - Update search routes for a callable capability
+    - - Look up an earlier relevance assessment by its project review number
     author: teacher
     ticket: null
-    signature: 9682759f5453fc7573b2b42a82f10b0b96990efcce72289cd95b4e974c3e7861
+    signature: f49801852a1bc59fdce936194eb57fcbc3854ad918e5f2829a681a36c6f2ff23
   publish:
     signature: 5bc0eb22a1b667bee79be19bab2af2480a7161b341535b28fd1a30ddfc4c92f6
     labels: []
@@ -180,11 +181,13 @@ tools:
     ticket: null
     author: teacher
   archive:
-    signature: 6dfb47a166a92d7f5481719580103c46d8e5552258de4bc24e917e51ecfa53e4
+    signature: 8d7e9f3477eee83c5c25729c81d9055fd5137e680167036bc33c48d4c43ddbd9
     labels: []
     path: []
     paths:
     - - Search the entire original input for matching lines
+    - - Read the original exchange behind a recalled Memory number
+    - - Inspect the exact source for a match in a saved memory search
     - - Read an exact passage omitted from this task or a long result
     - - Look up values by keyword in a supplied document
     ticket: null
@@ -215,7 +218,7 @@ tools:
     ticket: null
     author: teacher
   todo:
-    signature: b1ca78319c25a6a143c2abccab65181aa15909eaae102a4adfa67b7edc991211
+    signature: b93ec6097a2fc4399ea5824efb04fd86a1b5ba05bf2b6736d165b5db5648da6f
     labels: []
     path: []
     paths:

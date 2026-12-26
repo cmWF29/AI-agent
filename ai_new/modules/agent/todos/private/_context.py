@@ -732,7 +732,7 @@ def memory_quotes(focus, turn, messages, mapped):
     audit = turn.get("memory_lookup", {})
     if matches:
         lines = [contract.text("recall", "memory_title")]
-        for hit in ordered_quotes(matches):
+        for index, hit in enumerate(ordered_quotes(matches), 1):
             source = hit["origin"]
             if source == "model_summary":
                 source = contract.text("recall", "memory_summary", profile=hit["summary_profile"],
@@ -740,7 +740,7 @@ def memory_quotes(focus, turn, messages, mapped):
             time = hit.get("observed_at") or contract.text("recall", "memory_time_unknown")
             if hit.get("observed_at") and "elapsed_seconds" in hit:
                 time = contract.text("recall", "memory_elapsed", at=time, seconds=hit["elapsed_seconds"])
-            lines.append(contract.text("recall", "memory_row", number=hit["number"],
+            lines.append(contract.text("recall", "memory_row", index=index, number=hit["number"],
                                        scope=hit.get("scope", contract.text("recall", "memory_unknown")),
                                        origin=source, part=hit["part"], chars=hit.get("chars", len(hit["text"])),
                                        status=hit["status"], time=time))
@@ -783,7 +783,7 @@ async def fit(ctx, session, focus, turn, system, tools, note=None, *, render=Non
         show_window = "index" in overflow and not (overflow.get("omitted") or overflow.get("compact"))
         if show_window:
             visible.append(overflow)
-        configuration = (bool(deferred), bool(archive_note), show_window)
+        configuration = (bool(deferred), bool(archive_note), show_window, len(focus.get("memories", ())))
         if configuration != previous:
             previous = configuration
             if render:
@@ -856,7 +856,8 @@ async def fit(ctx, session, focus, turn, system, tools, note=None, *, render=Non
     focus["mapped_parts"] = mapped
     if "memory_lookup" in turn:
         audit = turn["memory_lookup"]
-        audit["shown"] = [{k: v for k, v in hit.items() if k != "text"} for hit in ordered_quotes(focus.get("memories", []))]
+        audit["shown"] = [dict({k: v for k, v in hit.items() if k != "text"}, index=i)
+                          for i, hit in enumerate(ordered_quotes(focus.get("memories", [])), 1)]
         if audit["state"] == "matched":
             audit["state"] = "shown" if audit["shown"] else "outside_window"
     session["capacity_tokens"] = capacity

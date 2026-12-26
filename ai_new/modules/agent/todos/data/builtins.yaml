@@ -116,8 +116,8 @@ tool_labels:
     type: string
     desc: Your judgment of the candidate and the reason for it. It does not change rankings automatically.
   - name: review
-    type: string
-    desc: Project review ID for history or correction.
+    type: integer
+    desc: Project review number from evaluate or reviews. Filtering keeps the same numbers.
   - name: version
     type: integer
     desc: Current review version to revise.

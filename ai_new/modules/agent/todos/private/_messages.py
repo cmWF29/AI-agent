@@ -23,8 +23,12 @@ def bind(focus):
             if part["slot"] >= len(focus.get("calls", [])):
                 continue
             item = focus["calls"][part["slot"]]
+            args = item["arguments"]
+            if "memory_reference" in item:
+                args = dict(args, **item["memory_reference"])
+                del args["number"]
             function = (dict(name="next_page", arguments={}) if item.get("continued_from")
-                        else dict(name=item["name"], arguments=item["arguments"]))
+                        else dict(name=item["name"], arguments=args))
         action = dict(function=function, id=ids[position] if position < len(ids) else "",
                       text=submission.get("content", "") if not position else "")
         focus.setdefault("actions", {})[part["invocation"]] = action

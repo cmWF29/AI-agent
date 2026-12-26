@@ -47,6 +47,32 @@ class ToolRetrievalTest(unittest.IsolatedAsyncioTestCase):
         self.enterContext(patch.object(_recall, "embed", embed))
         self.enterContext(patch.object(_recall, "fingerprint", AsyncMock(return_value="fixture-model")))
 
+    def test_review_numbers_survive_filtering_and_require_the_latest_version(self):
+        session = dict(project="A", ticket="T", id="S", practice_id=1)
+        trace = dict(session, search=1, session="S", invocation="1/0", digest="opaque",
+                     collection="tools", query="x", population=2, method="vector", selected=["foo"],
+                     ranking=[dict(candidate="foo"), dict(candidate="bar")])
+
+        def review(action, **kwargs):
+            return _tool_labels.reviews(self.ctx, session, dict(action=action, **kwargs))
+
+        with patch.object(_tool_labels, "inspect_search", return_value=trace):
+            for n, candidate in enumerate(("foo", "bar"), 1):
+                result = review("evaluate", search=1, candidate=candidate, assessment="Seen")
+                self.assertEqual(result["review"], n)
+            with self.assertRaisesRegex(ValueError, "review=2"):
+                review("evaluate", search=1, candidate="bar", assessment="Duplicate")
+        listed = review("reviews", candidate="bar")["reviews"]
+        self.assertEqual([row["review"] for row in listed], [2])
+        self.assertNotIn("digest", listed[0]["origin"])
+        self.assertEqual(review("revise", review=2, version=1, assessment="Update")["version"], 2)
+        with self.assertRaises(ValueError):
+            review("revise", review=2, version=1, assessment="Stale")
+        for invalid in (True, 0, "opaque"):
+            with self.assertRaises(ValueError):
+                review("reviews", review=invalid)
+        self.assertEqual(len(review("reviews", review=2)["history"]), 2)
+
     def test_passive_disclosure_is_local_and_does_not_grow_later_prompts(self):
         from ai_new.modules.agent.todos.private import _format, _frames, _schema
         frame = _frames.create(dict(input="test"))

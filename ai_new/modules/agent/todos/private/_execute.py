@@ -351,7 +351,7 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
     names = dict.fromkeys([*base_names, *retained_tools])
     if history.get("turns"):
         names["session_recall"] = None
-    if "diagnostic" in frame:
+    if "diagnostic" in frame or any(r["name"] == "memory" for r in receipts):
         names["archive"] = None
     top = [eligible[name] for name in names if name in eligible]
     page = frames.page_offer(ctx, frame, top, turn, catalog)
@@ -419,6 +419,11 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
             for name in ("archive", *links):
                 if name in eligible:
                     offered[name] = eligible[name]
+        if focus.get("memories"):
+            reader = offered.get("archive") or eligible["archive"]
+            indices = list(range(1, len(focus["memories"]) + 1))
+            form = dict(contract.section("recall")["memory_index_form"], enum=dict(index=indices))
+            offered["archive"] = dict(reader, forms=[*reader["forms"], form])
         bindings = window.note_bindings(visible)
         if bindings:
             offered.setdefault("checklist", catalog["checklist"])
@@ -445,7 +450,8 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
             else:
                 flags["schema_decision"] = True
                 focus["schema_replay"] = True
-            menu["forms"] = "\n".join(" | ".join(_schema.synopsis(op)) + " " + _schema.description(op) for op in top)
+            flags["schema_signatures"] = True
+            menu["forms"] = _schema.decision_forms(focus["response_format"]["json_schema"]["schema"])
         disclosed = [name for name in requested if name in offered and name not in restored]
         facts["disclosed"] = bool(disclosed)
         values["disclosed"] = ", ".join(disclosed)
@@ -760,6 +766,7 @@ def interpret(ctx, rec, turn, result, tools, session=None):
         if items:
             for item in items:
                 bind_checklist(item, turn)
+            items = [recall.bind_memory(ctx, turn, item, session) for item in items]
             items = frames.bind_page(items, turn, frame, tools)
             if len(calls) == len(items):
                 for index, item in enumerate(items):

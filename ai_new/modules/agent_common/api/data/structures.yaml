@@ -156,11 +156,15 @@ structures:
     assignments: map[]
   LocalGroup:
     calls: Operation[]
+  MemoryReference:
+    search: int?
+    index: int
   Operation:
     submission_index: int?
     name: str
     arguments: map
     continued_from: str?
+    memory_reference: MemoryReference?
   Effect:
     kind: str
     module: str?
@@ -608,6 +612,7 @@ structures:
     rejected: bool?
     schema_retry: bool?
     schema_decision: bool?
+    schema_signatures: bool?
     native: bool?
   PromptFragment:
     section: str

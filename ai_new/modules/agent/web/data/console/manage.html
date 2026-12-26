@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en" data-settings='{{console_settings}}'><head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <title>Hive</title>
 <link rel="stylesheet" href="/practice.css?v=policy">
@@ -10,15 +10,16 @@
 <nav id="side" aria-label="Workspace">
 <div class="line brand"><strong><i data-icon="hive"></i>Hive</strong><button id="menu" aria-label="Collapse sidebar" data-icon="side"></button></div>
 <button id="new"><i data-icon="new"></i>New ticket</button>
-<button id="projects"><i data-icon="grid"></i>Projects</button><label class="search"><i data-icon="search"></i><input id="filter" type="search" placeholder="Search tickets" aria-label="Search tickets"></label>
-<label class="project"><i data-icon="folder"></i><select id="project" aria-label="Project"></select></label><button id="overview"><i data-icon="list"></i>Project overview</button>
+<label class="search"><i data-icon="search"></i><input id="filter" type="search" placeholder="Search tickets" aria-label="Search tickets"></label>
+<button id="projects"><i data-icon="grid"></i>Projects</button>
+<div class="projectRow"><label class="project"><i data-icon="folder"></i><select id="project" aria-label="Project"></select></label><button id="overview" aria-label="Project overview" title="Project overview" data-icon="forward"></button></div>
 <div class="line"><h2>Tickets <span id="count"></span></h2><button id="manage" aria-label="Manage tickets" title="Manage tickets" data-icon="list"></button></div>
 <div id="tickets"></div>
-<footer><button id="refresh"><i data-icon="refresh"></i>Refresh</button><button id="cluster"><i data-icon="grid"></i>Nodes</button><button id="logout" hidden>Sign out</button></footer>
+<footer><button id="cluster"><i data-icon="nodes"></i>Nodes</button><button id="refresh" data-icon="refresh" aria-label="Refresh workspace" title="Refresh workspace"></button><button id="logout" hidden>Sign out</button></footer>
 </nav>
 <main>
-<header><button id="open" aria-label="Open sidebar" data-icon="side"></button><button id="up" data-icon="back" aria-label="Back to project"></button><div class="heading"><button id="crumb"></button><h1 id="title">New ticket</h1></div><span id="status"></span><button id="pause" hidden></button><button hidden id="info" data-icon="more" title="Ticket details" aria-label="Ticket details"></button></header>
-<div role="status" hidden id="flash"></div><div id="banner" role="alert" hidden></div>
+<div class="topbar">
+<header><button id="open" aria-label="Open sidebar" aria-controls="side" data-icon="side"></button><button id="up" data-icon="back" aria-label="Back to project"></button><div class="heading"><div class="trailName"><button id="crumb"></button><span id="ticketNo"></span></div><h1 id="title">New ticket</h1></div><span id="status"></span><button id="pause" hidden></button><button hidden id="info" data-icon="more" title="Ticket details" aria-label="Ticket details"></button></header>
 <div id="collection" hidden></div>
 <div id="views" hidden>
 <div role="group" aria-label="Ticket views">
@@ -27,6 +28,8 @@
 <button data-view="files">Files <span id="fileCount"></span></button>
 </div><button id="sync" title="Refresh ticket"></button>
 </div>
+</div>
+<div role="status" hidden id="flash"></div><div id="banner" role="alert" hidden></div>
 <div id="attention" hidden><button id="issueDetail"><i data-icon="alert"></i><span id="issueText"></span><i data-icon="forward"></i></button></div>
 <section id="history" hidden aria-label="Ticket activity">
 <div id="activityToolbar">
@@ -40,7 +43,7 @@
 <div id="pages"><button id="older" aria-label="Earlier rounds"><i data-icon="back"></i>Earlier</button><span id="range"></span><button id="newer" aria-label="Later rounds">Later<i data-icon="forward"></i></button></div>
 </section>
 <section id="files" hidden aria-label="Ticket files"></section><div id="scroll"><div id="conversation">
-<section id="welcome"><i data-icon="hive"></i><h1>What should we work on?</h1><p id="startHint"></p></section>
+<section id="welcome"><h1>What should we work on?</h1><p id="startHint"></p></section>
 <div id="messages"></div>
 
 </div></div>

@@ -69,7 +69,10 @@ function updateShell(){
     $("up").setAttribute("aria-label",over?"Back to projects":"Back to project");
     $("crumb").hidden=home;
     $("crumb").textContent=over?"Projects":p?.name||"Projects";
+    $("ticketNo").textContent=state.id?"#"+state.id.split("-").at(-1):"";
+    $("ticketNo").title=state.id;
     $("overview").disabled=!p;
+    $("project").title=p?.name||"Select a project";
     $("projects").classList.toggle("on",home);
     $("overview").classList.toggle("on",over);
     $("new").disabled=!p||!!p.archived;
@@ -317,7 +320,9 @@ async function ticketEditor(id){
     if(!editable)return editor("Ticket details",facts+goal+(t.verdict?'<dl>'+pairRow("Verdict",t.verdict)+pairRow("Summary",t.summary)+'</dl>':"")+'<p>'+esc(t.workspace_note)+'</p><p>Read only</p>'+remove);
     const canClose=["Ready","Paused"].includes(tr?phase(tr):ticketStatus(t));
     const close=canClose?action("finishTicket","Close ticket…","","quiet"):"<p>Pause active work before closing a ticket.</p>";
-    editForm("Ticket details",form(body,"Save changes")+close+remove,async v=>{
+    const idle=tr&&phase(tr)==="Ready"&&["running","open"].includes(tr.status);
+    const controls=idle?'<div class="actions">'+action("pauseTicket","Pause ticket","","quiet")+close+'</div>':close;
+    editForm("Ticket details",form(body,"Save changes")+controls+remove,async v=>{
         await api("ticket-edit",{id,project:t.project,owner:t.pm,version:t.edit_version||0,title:v.title,note:v.note});
         $("editor").close();
         if(state.page)await showPage(state.page);else{await tickets();await refresh();}
@@ -371,6 +376,10 @@ function setupWorkspace(){
         button.disabled=true;
         try{
             if(key==="cancel")$("editor").close();
+            else if(key==="pauseTicket"&&selectedTicket.id===state.id&&state.timeline&&phase(state.timeline)==="Ready"){
+                $("editor").close();
+                $("pause").click();
+            }
             else if(key==="finishTicket")finishTicket();
             else if(key==="removeTicket")reviewTicket();
             else if(key==="ticketBack")await ticketEditor(selectedTicket.id);
@@ -405,7 +414,7 @@ function runningTool(tr){
 }
 function paintMeter(tr){
     const turns=tr?.turns||[],tail=turns.at(-1);
-    $("meter").hidden=!tail;
+    $("meter").hidden=!tail||!["Working","Starting","Queued","Needs attention"].includes(phase(tr));
     if(!tail)return;
     const failed=turns.filter(roundIssue);
     const labels={waiting_model:"Waiting for model",waiting_tool:"Running tool",preparing:"Preparing input",slots:"Processing tools",
@@ -506,7 +515,7 @@ function monitor(tr){
     $("files").hidden=!show||view!=="files";
     $("scroll").hidden=$("bottom").hidden=!!state.page||view!=="chat";
     $("attention").hidden=!show||!issueReason(tr)||view==="files";
-    $("startHint").textContent="Create a ticket in "+(currentProject()?.name||project())+".";
+    $("startHint").textContent=currentProject()?.name||project();
     if(!show){recentTicket();return;}
     for(const button of $("views").querySelectorAll("[data-view]"))
         button.setAttribute("aria-pressed",String(button.dataset.view===view));

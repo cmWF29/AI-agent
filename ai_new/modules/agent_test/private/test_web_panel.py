@@ -126,7 +126,31 @@ def browser_acceptance():
                             usageStats([rows[1]]).pct,usageStats([rows[2]]).pct];
                 }"""), [400, 100, "60.0%", 2, "0.0%", "—"])
                 page.get_by_text("Mixed", exact=True).last.click()
-                expect(page.locator(".reply .publicationCount")).to_have_text("Ticket Files published in this branch · 0")
+                expect(page.locator(".reply .publicationCount")).to_have_text("0 files published by this branch")
+                expect(page.locator("#meter")).to_be_hidden()
+                expect(page.locator("#pause")).to_be_hidden()
+                page.locator("#info").click()
+                expect(page.locator('[data-action="pauseTicket"]')).to_be_visible()
+                page.keyboard.press("Escape")
+                expect(page.locator(".reply [data-copy]")).to_be_visible()
+                expect(page.locator("#ticketNo")).to_have_text("#" + ticket["id"].split("-")[-1])
+                page.locator("#message").fill("Unsent text")
+                page.keyboard.press("Control+k")
+                expect(page.locator("#filter")).to_be_focused()
+                expect(page.locator(".ticket[aria-current=page]")).to_be_visible()
+                page.locator("#cluster").click()
+                expect(page.locator("#clusterDialog")).to_be_visible()
+                page.keyboard.press("Escape")
+                if width == 375:
+                    page.keyboard.press("Escape")
+                    expect(page.locator("#side")).to_be_hidden()
+                page.locator("#messages details.activity summary").first.click()
+                expect(page.locator("#messages .step").first).to_be_visible()
+                page.locator("#messages details.activity summary").first.click()
+                case.assertTrue(page.evaluate("""() => ['.topbar','#send','#views','#bottom'].every(s=>{
+                    const element=document.querySelector(s);
+                    return element.scrollWidth<=element.clientWidth;
+                })"""))
                 page.locator('[data-view="files"]').click()
                 page.locator('#files .file').first.click()
                 expect(page.locator("#contents")).to_contain_text("Start")
@@ -141,6 +165,8 @@ def browser_acceptance():
                 expect(page.locator("#contents")).to_contain_text("Needle one")
                 case.assertTrue(page.locator("#preview").evaluate("el=>el.scrollWidth<=el.clientWidth"))
                 page.keyboard.press("Escape")
+                page.locator('[data-view="chat"]').click()
+                expect(page.locator("#message")).to_have_value("Unsent text")
                 page.locator('[data-view="activity"]').click()
                 page.locator("#graphMode").click()
                 page.wait_for_function("""() => {
@@ -156,6 +182,21 @@ def browser_acceptance():
                 page.locator(".edge").first.click()
                 page.locator('#trace [data-anchor="input"]').first.wait_for()
                 expect(page.locator("#trace")).to_contain_text("Vector cache")
+                replay = page.evaluate("""() => ({
+                    grammar: wireChannel({format:{anyOf:[{type:'object'}]}}),
+                    plain: wireChannel({messages:[]}),
+                    recall: memoryRows({memory_lookup:{shown:[{index:1,number:17,view:'input'}]}},'quoted text','Memory'),
+                    reply: modelText('{"reply":"hello"}'),
+                    tool: modelText('{"calls":[{"name":"example","arguments":{}}]}')
+                })""")
+                check = unittest.TestCase()
+                check.assertEqual(replay["grammar"], "JSON Schema sent")
+                check.assertEqual(replay["plain"], "No wire schema recorded")
+                check.assertIn("Memory 1", replay["recall"])
+                check.assertIn('data-round="17"', replay["recall"])
+                check.assertIn("quoted text", replay["recall"])
+                check.assertIn("Original model output", replay["reply"])
+                check.assertIn("Requested example", replay["tool"])
                 page.locator("#trace [data-compare]").first.click()
                 expect(page.locator("#samplePrompts")).to_be_disabled()
                 page.locator("#promptField").select_option(label="todo · Description")

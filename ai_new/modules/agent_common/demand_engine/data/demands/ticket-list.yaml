@@ -12,7 +12,15 @@ input:
   status: str?
 what:
   claim: List tickets
-  promise: Return the requested project scope and omit missing records.
+  promise: >-
+    Return the requested project scope and omit missing records. Keep the selected project,
+    searchable ticket list, ticket number and current selection identifiable in the console.
+    Show the conversation first. Expand recorded actions inline, with access to individual
+    rounds, file previews, published downloads and the original Markdown of a reply.
+    Keep live progress near the composer while work is active. Move past issues to activity
+    when work ends. Offer pause in ticket details when idle and in the header during
+    active work. Keep the node list, activity, inspector and return controls reachable
+    on a phone without horizontal page scrolling. Switching views must preserve unsent text.
 how:
   do:
   - call: config.get

@@ -148,6 +148,33 @@ def synopsis(spec, action=None):
     return [spec["name"] + "(" + usage(form) + ")" for form in forms]
 
 
+def _shape(prop):
+    kind = prop.get("type", "value")
+    if kind == "array":
+        return _shape(prop.get("items", {})) + "[]"
+    if kind == "object" and prop.get("properties"):
+        fields = []
+        for name, field in prop["properties"].items():
+            text = name if field.get("type") == "string" else name + ":" + _shape(field)
+            fields.append(text if name in prop.get("required", ()) else "[" + text + "]")
+        return "{" + ",".join(fields) + "}"
+    return kind
+
+
+def decision_forms(schema):
+    """Both providers read the same projected definitions regardless of grammar support."""
+    lines = []
+    for tool in schema["x-hive-tools"]:
+        fn = tool["function"]
+        params = fn["parameters"]
+        forms = params.get("anyOf", [params])
+        signatures = " | ".join(fn["name"] + "(" + usage(form) + ")" for form in forms)
+        typed = [key + ":" + _shape(prop) for key, prop in params["properties"].items()
+                 if prop.get("type") != "string" and not prop.get("enum")]
+        lines.append(" ".join(part for part in (signatures, ", ".join(typed), fn.get("description")) if part))
+    return "\n".join(lines)
+
+
 def description(spec):
     desc = spec.get("desc", "")
     if spec.get("module") == "project_command" and "activity" in spec:
@@ -184,9 +211,7 @@ def correction(tools):
         choices.append(_call_form(fn))
     calls = dict(type="array", minItems=1,
                  items=dict(anyOf=choices) if len(choices) > 1 else choices[0])
-    schema = dict(type="object",
-                  properties=dict(calls=calls, reply=dict(type="string", minLength=1)),
-                  minProperties=1, maxProperties=1, additionalProperties=False)
+    schema = dict(anyOf=[_record(calls=calls), _record(reply=dict(type="string", minLength=1))])
     schema["x-hive-tools"] = canonical
     return dict(type="json_schema", json_schema=dict(name="decision", strict=True, schema=schema))
 
@@ -195,7 +220,12 @@ def correction_tools(schema):
     stored = schema.get("x-hive-tools")
     if isinstance(stored, list):
         return deepcopy(stored)
-    choices = schema["properties"]["calls"]["items"].get("anyOf") or [schema["properties"]["calls"]["items"]]
+    forms = schema.get("anyOf", [schema])
+    calls = [form["properties"]["calls"] for form in forms if "calls" in form.get("properties", {})]
+    if len(calls) != 1:
+        raise ValueError("Expected a single recorded call contract.")
+    items = calls[0]["items"]
+    choices = items.get("anyOf") or [items]
     return [dict(function=dict(name=c["properties"]["name"]["enum"][0],
                                parameters=c["properties"]["arguments"])) for c in choices]
 

@@ -28,6 +28,11 @@ what:
     Show measured model timing separately from transport time. Missing measurements stay unknown.
     In the round inspector, show the recorded model and the tool links of the Notes actually
     visible in that request. Distinguish offered tools from missing links and from execution.
+    Start with the ordered model input, output and observed effects. Keep the reason each
+    tool was offered in a collapsed disclosure. Identify the actual wire channel separately
+    from local validation. Distinguish request-local Memory and Note indices from practice
+    numbers. Keep internal fingerprints out of the navigation and cache counters. Keep
+    the full request and response available as recorded, including malformed decisions.
     Never use another project's tool registry as evidence of availability here.
     For a reply with recorded tool calls, show the count of distinct Ticket Files published by its branch
     separately from reply text and from the current ticket inventory. Never derive publication from prose.

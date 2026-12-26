@@ -433,6 +433,39 @@ class LlmTest(unittest.TestCase):
         self.assertEqual(result["content"], '{"here":[]}')
         self.assertIsNone(result["tool_calls"])
 
+    def test_schema_prompt_and_projection_survive_ollama_and_deepseek_transport(self):
+        from ai_new.modules.agent.todos.private import _schema
+        from ai_new.modules.agent_test.private._prompt_fixture import MODULES, bind_case, load
+        bind_case(self)
+        ctx = self.ctx()
+        local = dict(base_url="http://localhost:11435/v1", model="local")
+        remote = dict(base_url=_client.DEEPSEEK, model="remote", api_key="unused")
+        ctx.cfg["llm"].update(profiles=dict(pc=local, remote=remote), ollama_reasoning_effort={"local": True})
+        checklist = dict(name="checklist", **load(MODULES / "agent/todos/data/builtins.yaml")["checklist"])
+        command = dict(name="exec", **load(MODULES / "agent_common/tools/data/builtins.yaml")["exec"])
+        for selected in ([], ["save"]):
+            subset = _schema.disclose(checklist, selected)
+            subset = _schema.checklist_choices(subset, [dict(index=1), dict(index=2)])
+            fmt = _schema.correction(_schema.signatures([command, subset]))
+            forms = _schema.decision_forms(fmt["json_schema"]["schema"])
+            self.assertEqual(forms.count("argv:string[]"), 1)
+            self.assertIn("index=1|2", forms)
+            self.assertIn("input:{goal,context,constraints,expected_output}", forms)
+            self.assertEqual("checklist(action='save'" in forms, bool(selected))
+            messages = [dict(role="system", content=forms), dict(role="user", content="Inspect.")]
+            def send(profile):
+                request = dict(llm_profile=profile, response_format=fmt, messages=messages)
+                return llm._encode_call(ctx, request, True)["payload"]
+            pc, api = send("pc"), send("remote")
+            self.assertTrue(pc["think"])
+            self.assertIn("format", pc)
+            self.assertNotIn("format", api)
+            self.assertNotIn("tools", api)
+            self.assertNotIn("tools", pc)
+            self.assertEqual(pc["messages"][0]["content"], api["system"])
+            self.assertEqual(pc["messages"][1:], api["messages"])
+            self.assertEqual(pc["format"], _client.ollama_grammar(fmt["json_schema"]["schema"]))
+
     def test_ollama_never_erases_native_calls(self):
         call = dict(function=dict(name="tool.exec", arguments=dict(argv=["echo"])))
         first = dict(message=dict(content="", tool_calls=[call]), done=False)
@@ -467,7 +500,19 @@ class LlmTest(unittest.TestCase):
         schema = _schema.correction(tools)["json_schema"]["schema"]
         grammar = _client.ollama_grammar(schema)
         self.assertNotIn("x-hive-tools", grammar)
-        choices = grammar["properties"]["calls"]["items"]["anyOf"]
+        import fastjsonschema
+        validate = fastjsonschema.compile(grammar)
+        call = dict(name="publish", arguments=dict(path="result.txt"))
+        for valid in (dict(calls=[call]), dict(reply="ok")):
+            self.assertEqual(validate(valid), valid)
+        for invalid in ({}, dict(calls=[call], reply="ok"), dict(calls=[]),
+                        dict(calls=[dict(name="publish", arguments=dict(query="other"))])):
+            with self.assertRaises(fastjsonschema.JsonSchemaException):
+                validate(invalid)
+        fields = {k: v for item in grammar["anyOf"] for k, v in item["properties"].items()}
+        old = dict(type="object", properties=fields, minProperties=1, maxProperties=1, additionalProperties=False)
+        self.assertEqual(_schema.correction_tools(old), _schema.correction_tools(grammar))
+        choices = fields["calls"]["items"]["anyOf"]
         self.assertEqual(len(choices), len(tools))
         for choice, (name, field) in zip(choices, [("publish", "path"), ("means", "query")]):
             self.assertEqual(choice["properties"]["name"]["enum"], [name])

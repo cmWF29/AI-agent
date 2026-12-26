@@ -69,6 +69,9 @@ what:
     never the parent's query or memory. Its caller receives the returned reply and
     evidence under the originating Todo call.
     Never reconstruct a child's private sequence as the caller's own operations.
+    Identify meaning through practice. Keep the shared contract independent of the
+    protocol. Show each offered signature once on JSON decisions and retries, with
+    field shapes and required and optional arguments from the same eligible definition.
     Every profile uses the strict JSON Schema decision by default; provider adapters
     may apply the grammar where supported. The offered operations are the same on
     every turn; ordinary text remains a literal reply. A bare operation envelope, including an isolated tool_call tag or an offered function with
@@ -230,7 +233,7 @@ what:
     Apply stricter caller cutoffs. Keep earlier independent turns searchable regardless of wording.
     Rank each compressed record independently by the embedding model's cosine similarity to
     the query; inputs and outputs of one practice keep separate ranks. Explicit Memory search
-    returns up to three immediately. Keep all later ranks readable by search ID.
+    returns up to recall.archive immediately. Keep all later ranks readable by search number.
     Separate literal matches from similar prior user inputs drawn from the ticket Memory ranking.
     Keep origin and source practice visible; keep cosine scores in journal traces, not in model-visible text. No change to the saved ordering or paging of either search.
     Present selected automatic records in practice order, input before output. Keep the
@@ -255,7 +258,13 @@ what:
     practice, status and similarity. Drop lower ranks first when the window is full.
     Skip exact matches to complete visible sections. A substring of a different value
     is not a duplicate.
-    Do not change explicit Memory results, Archive or retrieval ranks.
+    Number visible automatic Memory quotes from one in presentation order after window fitting.
+    Bind Archive index to the issuing decision's shown rows. Do not re-rank on execution,
+    retry, resume or checkpoint replay. Never reuse an earlier decision's map on a fresh request.
+    Preserve the practice number, actual retrieval rank and source independently of this index.
+    Keep storage hashes internal. Explicit searches number their own matches and supply a
+    ticket-local search number. Archive(search, index) reads that saved result. Unknown,
+    conflicting, hidden and out-of-scope references cannot fall back to the current assignment.
     Keep these quotes outside instructions and out of the index. Drop optional quotes before displacing a task or result. Record actual inclusion,
     no history, no query, unavailable retrieval and insufficient space separately.
     Disclose each recalled Note's linked tools in the same decision, independently of
@@ -321,6 +330,10 @@ how:
     do:
     - append: selected
       value: {section: rules, key: correction, template: {get: input.text.rules.correction}}
+  - when: {get: input.facts.schema_signatures}
+    do:
+    - append: selected
+      value: {section: rules, key: signatures, template: {get: input.text.rules.signatures}}
   - when: {get: input.facts.scores}
     do:
     - append: selected

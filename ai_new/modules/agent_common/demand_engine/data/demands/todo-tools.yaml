@@ -52,6 +52,12 @@ what:
     Preserve the fixed tool prefix and the order of retained definitions within a frame.
     Append new definitions before volatile ones. Ranking belongs to the matches, not schema order.
     Use request-local index for open and run, and zero-based step_index for read.
+    Archive accepts the current Memory index or a saved Memory search and its index.
+    Offer only visible automatic index values. Resolve the source before dispatch, preserving
+    original arguments in replay and binding pagination to the resolved practice number.
+    Retain direct practice numbers for durable reads. Index resolution never runs inference.
+    Inspecting a practice search exposes its numbered sources without storage identities.
+    Project ranking reviews must never copy ticket-private Memory records.
     Offering a definition alone is not a receipt. Links never imply success or require a call.
     Use the same direct_tools list for the catalog summary and each model request. Only todo,
     means and exec are fixed, subject to eligibility. Disclose other eligible controls through
@@ -88,6 +94,10 @@ what:
     search receipts when eligible. An exact lookup preserves the previous ranking by ID.
     Inspect returns every tool rank with the same candidate fields as lookup. Keep complete
     definitions, labels and diagnostics available with full=true from the same saved search.
+    Expose project reviews by positive integer index. Allocate indices once when saving,
+    including stable numbering for existing records. Filtering by candidate keeps the same
+    numbers. Keep digests internal for deduplication, enforce the version on revision and
+    commit index, history and origin together. Never select a different review on conflict.
     A route inspection or a revision conflict shares the same snapshot of the exact tool
     name and label revision. Include the underlying definition only on explicit full inspection.
     Return eligible names on an unknown tool. Never guess the intended name or rebind an edit.

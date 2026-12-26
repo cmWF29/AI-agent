@@ -20,6 +20,8 @@ Speak Chinese with the owner. Write repository content in English. Start with [t
 
 ## When changing Hive
 
+- Inspect a real round in the browser at desktop and phone widths. Distinguish the tool menu from the provider's wire constraints and Hive's repairs. Use visible recall positions for selection and keep storage keys internal.
+
 - Start with the owning demand YAML and explicit API structures. Define every numeric setting, default and stopping policy once in YAML. Read it from that source across the UI, runtime and test drivers. Verify the untouched defaults and profile changes, then vary the YAML and check that the behavior follows. For convergence checks, run through root return unless the owner requests sampling or a stop. Report any interruption. Keep model-facing text and implementation consistent through failure and return paths. Retire obsolete declarations, labels, indexes and tests with the behavior they describe.
 - Explain stable mechanics concisely. Put tool usage, parameter meanings, results and actionable errors in the tool contract. Keep reusable methods in Checklist and Note. Preserve provenance in Memory. Avoid task-specific instructions, hidden semantic routing and arbitrary limits added to make one example pass.
 - Inspect the actual model request on continuation and correction. Keep only the current Todo input and newly returned batch or rejection. Earlier practice belongs in Memory and Archive. Verify this boundary on checkpoint rebuilds too.

@@ -101,7 +101,7 @@ def _preview(result, request):
             tools = _schema.correction_tools(request["response_format"]["json_schema"]["schema"])
         operations, reply = _format.decision(result, tools, turn)
         if not operations:
-            return dict(display, verdict="Reply", text=reply)
+            return dict(display, verdict="Reply", text=reply, repairs=turn.get("format_repairs", []))
         _frames.schedule(operations)
         display.update(calls=operations, repairs=turn.get("format_repairs", []))
         return dict(display, verdict="Proposed")

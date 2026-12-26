@@ -155,7 +155,8 @@ checks:
   demands:
   - todo-prompt
   - todo-infer
-  expect: Keep assignment and action signals in automatic recall. Exclude replayed arguments from automatic quotes. Preserve independent calls, failures and explicit search.
+  - todo-tools
+  expect: Preserve automatic signals and explicitly scoped searches. Verify displayed Memory indices, ticket identity, source resolution and stale references.
   on_failure: Compare the visible input, passage offsets, receipt ID and source. Check archived bodies stay out of the index.
   forbidden_fix: Do not force a preferred ranking or replace the original evidence.
 - id: ownership
@@ -390,9 +391,11 @@ checks:
   enabled: true
   demands:
   - auth-status
+  - ticket-list
+  - ticket-replay
   - ticket-compare
   - ticket-fork
-  expect: Serve the console, enforce its access policy and compare recorded inputs on desktop and mobile.
+  expect: Serve the console, enforce its access policy and check navigation, drafts, file access, node visibility and round comparison on desktop and mobile.
   on_failure: Inspect static file exposure and authentication.
   forbidden_fix: Do not bypass the failing boundary or weaken the expected outcome.
 - id: store-files-edges
