@@ -215,6 +215,8 @@ async def vector_queries(ctx, query, scope, trace, journal=None):
     if digest:
         identity = [scope, endpoint, model, digest, ctx.cfg["todos"].get("embedding_context_length"), journal]
         if not isinstance(scope, str):
+            if ctx.cfg.get("pc_route") in ("local", "relay"):
+                identity[1] = "managed-pc"
             identity.extend([_summary.identity(ctx), trace.get("summaries", {}).get("generation")])
             if fallback := trace.get("summaries", {}).get("fallback"):
                 identity.append(fallback)
@@ -388,6 +390,8 @@ async def suggest_tools(ctx, catalog, text, turn):
         trace = lookup["retrieval"]
         audit.update(state="matched" if items else "no_match", matches=trace["selected"],
                      population=trace["population"])
+        if "cache" in trace:
+            audit["cache"] = dict(trace["cache"])
         if trace.get("vector_error"):
             audit.update(state="failed", error=trace["vector_error"])
         if trace.get("label_error"):

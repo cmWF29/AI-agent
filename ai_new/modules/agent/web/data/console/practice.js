@@ -649,6 +649,12 @@ function roundView(d,t){
     if(d.transitions?.length)html+=piece("State transitions","",d.transitions,"",false);
     if(d.timings_ms)html+=piece("Round timing (ms)","Model includes transport. Prepare excludes recall. Tool durations belong to the round that issued the calls.",d.timings_ms,"",false);
     if(d.retrieval_ms)html+=piece("Retrieval timing (ms)","Overlapping queries share work. Index includes new entries.",d.retrieval_ms,"",false);
+    const vectors={};
+    for(const [name,lookup] of Object.entries({tools:d.tool_lookup,checklists:d.note_lookup,memory:d.memory_lookup})){
+        if(lookup?.cache)vectors[name]=lookup.cache;
+    }
+    if(Object.keys(vectors).length)html+=piece("Vector cache","Hits count reused document vectors. Indexed counts new document vectors.",vectors,"",false);
+    if(d.memory_lookup?.summaries)html+=piece("Memory summaries","Separate model calls during retrieval. Cached counts reused decisions, including decisions to skip.",d.memory_lookup.summaries,"",false);
     if(d.usage)html+=piece("Token usage","",d.usage,"",false);
     if(d.window)html+=piece("Context window","Before generation",d.window,"",false);
     const turns=state.timeline.turns;

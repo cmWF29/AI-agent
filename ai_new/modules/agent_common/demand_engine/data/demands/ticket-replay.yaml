@@ -15,6 +15,8 @@ what:
     Show reported cached input tokens divided by the sum of prompt tokens in measured
     decisions, with measured and total round counts. Preserve explicit zero and mark
     missing counters as unknown. Do not combine model, vector and summary cache counts.
+    Round details show document vector hits and insertions for Tools, Checklist and Memory
+    separately from Memory summary calls, reuse, inference time and reported token usage.
     Show a read-only dependency graph from recorded delegation, sibling receipt, continuation and return links.
     A new user input has no implicit predecessor. Preserve triggering and receiving round IDs and show
     the owner of each tool duration. Expose committed revision, depth, recovery count, queue and pending

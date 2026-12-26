@@ -399,6 +399,7 @@ class VectorIndexTest(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(any("label" in t or "archived" in t for t in self.sent))
 
     async def test_summary_retry_and_changed_config_replace_stale_vectors_without_journal_growth(self):
+        self.ctx.cfg["pc_route"] = "local"
         self.ctx.cfg["todos"]["summary_profile"] = "pc"
         self.ctx.cfg["llm"] = dict(profiles=dict(pc=dict(model="first")))
         self.ctx.api.acall = AsyncMock(side_effect=[
@@ -426,6 +427,8 @@ class VectorIndexTest(unittest.IsolatedAsyncioTestCase):
             first, trace = await search()
             self.assertIn("Outcome: first", first[0])
             self.assertEqual(trace["ranking"][0]["origin"], "model_summary")
+            self.ctx.cfg["pc_route"] = "relay"
+            self.ctx.cfg["todos"]["embedding_url"] = "http://localhost:12345/api/embed"
             same, trace = await search()
             self.assertEqual(same, first)
             self.assertEqual(trace["cache"]["indexed"], 0)

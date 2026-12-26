@@ -309,6 +309,22 @@ class MemorySummaryTest(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(self.api.requests[-1]["messages"][1]["content"].endswith("New template"))
         self.assertEqual(len(self.api.requests), 3)
 
+    async def test_managed_pc_route_reuses_summaries_but_thinking_changes_do_not(self):
+        config = dict(model="same", base_url="local", timeout=3)
+        efforts = {"same": True}
+        self.ctx.cfg.update(pc_route="local", llm=dict(profiles=dict(pc=config), ollama_reasoning_effort=efforts))
+        await _summary.ensure(self.ctx, self.rec, {})
+        self.ctx.cfg["pc_route"] = "relay"
+        config.update(base_url="forwarded", timeout=6)
+        trace = {}
+        await _summary.ensure(self.ctx, self.rec, trace)
+        self.counts(trace, generated=0, cached=1)
+        self.assertEqual(config["base_url"], "forwarded")
+        efforts["same"] = False
+        await _summary.ensure(self.ctx, self.rec, trace)
+        self.counts(trace, generated=1)
+        self.assertEqual(len(self.api.requests), 2)
+
     async def test_private_branch_never_writes_shared_summaries(self):
         shared = copy.deepcopy(self.api.rows)
         rec = dict(id="branch", practices=[self.turn])

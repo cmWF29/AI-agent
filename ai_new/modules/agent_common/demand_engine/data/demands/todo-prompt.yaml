@@ -205,7 +205,10 @@ what:
     and original speaker separately. A summary is a model interpretation. The corresponding
     request, reply and observed effects remain independently readable in Archive.
     Scope summary reuse to the ticket journal, source material, model profile and configuration,
-    templates, schema and configured lengths. Change the vector index identity when the
+    templates, schema and configured lengths. A managed PC and its relay share a summary
+    and ticket vector identity across transport addresses and timeouts. Keep the thinking
+    setting, model, embedding digest and journal in their respective cache keys.
+    Change the vector index identity when the
     summary contract changes. Retry unavailable or malformed replies on the next lookup
     even with no journal change. A recovered summary must replace its fallback in retrieval.
     Branches generate their own summaries and never write to the live summary cache.

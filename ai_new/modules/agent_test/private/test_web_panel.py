@@ -155,6 +155,7 @@ def browser_acceptance():
                 page.keyboard.press("Escape")
                 page.locator(".edge").first.click()
                 page.locator('#trace [data-anchor="input"]').first.wait_for()
+                expect(page.locator("#trace")).to_contain_text("Vector cache")
                 page.locator("#trace [data-compare]").first.click()
                 expect(page.locator("#samplePrompts")).to_be_disabled()
                 page.locator("#promptField").select_option(label="todo · Description")

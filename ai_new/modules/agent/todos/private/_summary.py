@@ -53,6 +53,10 @@ def identity(ctx):
     if name:
         llm = ctx.cfg.get("llm") or {}
         config = llm if name == "default" else llm.get("profiles", {}).get(name, {})
+        if name == "pc" and ctx.cfg.get("pc_route") in ("local", "relay"):
+            config = {k: v for k, v in config.items() if k not in ("base_url", "timeout")}
+            key["managed_pc"] = True
+            key["thinking"] = llm.get("ollama_reasoning_effort", {}).get(config.get("model"))
         key.update(profile=name, model_config=config, templates=contract.section("summary"), schema=SCHEMA,
                    chars=policy.recall.summary_chars, material=policy.recall.summary_material,
                    receipt=policy.recall.summary_receipt_chars)

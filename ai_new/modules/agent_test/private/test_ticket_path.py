@@ -3109,6 +3109,8 @@ class TicketPathTest(TicketFixture):
         self.assertTrue(run["ok"], run)
         turn = self.invoke("ticket-replay", id=ticket["id"], number=1)["detail"]
         self.assertEqual(turn["tool_lookup"]["search"], 1)
+        self.assertIn("indexed", turn["tool_lookup"]["cache"])
+        self.assertIn("hits", turn["tool_lookup"]["cache"])
         self.assertIn('Ranking 1', self.systems[0])
         self.assertIn('Load tool_labels', self.systems[0])
         self.assertNotIn("tool_labels", self.offered[0])
