@@ -165,7 +165,7 @@ recall:
   note_variant: |-
     [Checkpoint · optional Note]
     $text
-  user_origin: Earlier user turn
+  user_origin: Matched to the user input
   todo_origin: Todo $slot
   ranked: '[$origin$basis]'
   linked_heading: '[Linked to returned $tools]'

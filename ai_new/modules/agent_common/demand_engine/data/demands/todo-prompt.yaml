@@ -104,6 +104,7 @@ what:
     Preserve receipt IDs and Archive locations. Never send orphaned calls or results.
     Keep the response contract, argument meanings, available actions and observed state in the
     prompt and tool definitions. A Note describes only when the Checklist applies.
+    Label a match to the user's input by its retrieval trigger. It carries no prior user message.
     Keep guidance, questions, examples and procedures in the executable steps.
     Cover capability probes, assumptions in handoffs, document coverage, repeated reads, writing,
     inspecting and delivering files without choosing a workflow or inferring success.

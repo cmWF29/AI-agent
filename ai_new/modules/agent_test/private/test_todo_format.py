@@ -1848,6 +1848,8 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(focus["mapped_parts"], [dict(kind="input", length=4)])
 
     async def test_optional_methods_cannot_displace_a_batch_that_fits(self):
+        matched = _context.ranked_heading(dict(source="user", method="vector", cosine=.2))
+        self.assertEqual(matched, "[Matched to the user input]")
         matches = [dict(slot=slot, rank=rank, cosine=0.1, path=[str(rank)],
                         id=f"m{rank}", revision="rev", overview=f"Method {rank} for the task.")
                    for slot in range(1, 31) for rank in range(1, 4)]
