@@ -11,11 +11,17 @@ input: {}
 what:
   claim: Recover interrupted tickets
   promise: >-
+    Derive the journal scan from logs.paths.session, including any filename prefix.
     Scan journals independently at startup and on the configured interval. Report unreadable records,
     leave them unchanged and continue scanning. Report missing checkpoints for started sessions and inline
-    history as invalid journal headers. Only unlocked, bound journals with pending work may resume.
+    history as invalid journal headers. Check the same published revision, ticket, owner,
+    project, stack depth, last practice and latest delivery as the worker. Only unlocked,
+    bound journals with pending work may resume.
     Compare snapshots under the owner lock. A failed recovery write must not suppress independent wake-ups or later reconciliation.
-    Keep an uncertain tool execution blocked until the owner explicitly replaces it.
+    Use the same blocked journal admission as direct dispatch. Keep ordinary
+    input queued. Keep an uncertain tool execution blocked until the owner explicitly replaces it.
+    If dispatch was lost after a valid acknowledgement or explicit model retry, recover
+    the accepted request without a second append. An unconfirmed call may never be retried.
   errors: [Return per-record issues separately from accepted wake-ups.]
 how:
   do:

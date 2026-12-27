@@ -1,5 +1,5 @@
 """Select executable tools for the current ticket."""
-from . import _journal
+from . import _contract, _journal
 
 
 async def available(rec, policy, demand, ctx):
@@ -11,5 +11,11 @@ async def available(rec, policy, demand, ctx):
 
 
 def eligible(items, access, policy):
-    return {item["name"]: item for item in items if access is None
-            or (access == "read" and (item["name"] == "context" or item["name"] in policy["read_tools"]))}
+    modes = [mode["catalog"] for mode in policy["tool_access"] if mode["value"] == access]
+    if modes == ["all"]:
+        return {item["name"]: item for item in items}
+    if modes == ["read"]:
+        return {item["name"]: item for item in items if item["name"] in policy["read_tools"]}
+    if modes == ["none"]:
+        return {}
+    raise ValueError(_contract.text("requirements", "unknown_access", value=repr(access)))

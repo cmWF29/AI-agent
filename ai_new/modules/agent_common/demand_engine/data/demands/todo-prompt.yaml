@@ -16,8 +16,18 @@ what:
     between the displayed signatures, the call variants and the current return
     policy, including decisions without Note responses.
     Expose each pending owner-selected operation with its actual parameters on the
-    root Todo. Until the required receipts arrive, omit terminal actions and the
-    JSON reply branch. Preserve all intermediate choices and Note fields. Restore
+    root Todo. Show its callable forms from the fitted menu, including only the
+    current visible Note positions. Identify which fresh receipts or explicit
+    child returns qualify. Keep this distinct from task success. Leave discovery,
+    preparation, operation order, method choice and arguments to the model.
+    Project the current batch through the same execution.yaml completion events
+    as the root return check. Show acceptance of a Todo batch separately from
+    the matching child return. Use the same parent acceptance, slot and invocation
+    evidence for the receipt notice and for release of the root reply.
+    A Checklist step cannot stand in for a delegation.
+    Never report an earlier root or an unconfirmed receipt as a fresh success.
+    Until the required receipts arrive, omit terminal actions from the menu,
+    discovery hints and JSON reply branch. Preserve all intermediate choices and Note fields. Restore
     normal return forms on completion. Never transfer this requirement to a child.
     Project each preparing transition through execution.yaml model_input. Preserve the
     entry event, the current frame's recipient, and the difference between a Checklist
@@ -68,6 +78,11 @@ what:
     grants no additional user authorization. Do not assume the workspace is empty.
     Present the ranked matches as an optional subset. An offered operation needs
     no lookup. Describe program execution only when the program runner is offered.
+    For a private checkpoint disclose the command runner's lack of external network
+    access in each newly assembled decision and each Tool and Note selection request.
+    Keep this environment fact outside the assignment, source citations, vector
+    queries, indexed documents and Memory selection. Preserve the recorded first
+    request on exact replay. Keep all eligible choices and actual receipts intact.
     In JSON mode and correction include the selected field descriptions from
     execution.yaml once, only for fields present in the current forms.
     Apply the same boundary on entry, return, rejection, interruption, recall and replay.
@@ -268,11 +283,12 @@ what:
     Never replace it with a paraphrase or expose a summary through user leads. The
     summary model compresses the task and outcome only. Every recorded decision and
     receipt status keeps its deterministic digest regardless of the model response.
-    Append a valid compression to that output's retrieval text under the same key.
-    For failed or unconfirmed tool outcomes keep the model's interpretation in
-    explicit reads only. Show the recorded statuses alongside it in the Library.
-    Embed authored words, recorded operations, statuses, result facts and available
-    summary fields. Exclude headings, invocation IDs, pointers, submitted arguments
+    Append a valid reply compression to that output's retrieval text under the same key.
+    For tool records keep free-form interpretations in explicit reads and the Library,
+    paired with the recorded statuses. An optional model selection of exact excerpts
+    from this practice's own successful public results can enrich the output vector.
+    Embed authored words, recorded operations, statuses, result facts and these
+    selected excerpts. Exclude headings, invocation IDs, pointers, submitted arguments
     and raw receipts. Preserve the full submission in Archive. A compression
     cannot create or remove a candidate or change whether it contains only calls.
     In explicit results label model_summary, its author profile, practice number
@@ -294,7 +310,8 @@ what:
     record together. Never append this display record to the summary, embedding text
     or digest used to check the summary cache. Never copy receipt bodies into it.
     Before inference, verify that the fitted Memory section pairs each quoted model
-    summary with the matching practice header and recorded statuses in display order.
+    summary and selected receipt excerpt with the matching practice header and
+    recorded statuses in display order.
     Scope summary reuse to the ticket journal, source material, model profile and configuration,
     including the independent PC summary thinking flag. Project the same task and received
     evidence into summary material for detached receipts and separate tool messages.
@@ -360,7 +377,17 @@ what:
     requested fields. Reject duplicate keys, Markdown wrappers and private thinking
     delimiters in public strings. Ignore separate reasoning channels.
     A compression requires two strings, task and outcome. At least one must contain
-    non-whitespace text.
+    non-whitespace text. When a successful originating receipt has visible fresh
+    public text, offer an excerpts array for the available sources.
+    Each item identifies the invocation and a nonblank continuous passage copied
+    verbatim from its supplied body. Allow no selections and several distinct passages,
+    including separate choices from the same invocation. Limit the combined excerpt
+    text to recall.summary_chars. Check the visible range and original public text
+    for each invocation. An incoming receipt, assignment or model opinion cannot
+    supply a missing source. Reject invalid references and fabricated text. Cache
+    source locations under the practice's material fingerprint. Recheck them on use.
+    Preserve the independent request and accepted public response in private
+    retrieval diagnostics. Keep them out of saved searches and future model inputs.
     Record the failure category and reported usage without retaining rejected content.
     Keep the practice pending for a later lookup. Invalidate summaries and vectors
     built under a different response contract.
@@ -428,9 +455,11 @@ what:
     batch out of the record. Only a selected output may carry its own outcomes.
     Show a confirmed publication's status, recorded file name and Archive link
     once. Keep the submitted content and complete receipt separately readable.
-    For successful results with available public evidence, an optional compressed
-    outcome is a separate attributed model claim. Omit that claim for failed,
-    unconfirmed, missing or partly excluded evidence. For replies longer than
+    For successful tool results show only optional model-selected passages from
+    the corresponding public receipts beside their invocation and model profile.
+    Keep free-form summaries of tool actions out of the selector and automatic
+    quotes. Exclude failed, unconfirmed, missing and already returning invocations
+    individually. Keep independent successful sources available. For replies longer than
     recall.digest_chars show an available outcome summary with its profile in
     place of the full reply. Preserve each receipt status
     independently of compression. Never infer task completion or judge relevance
@@ -462,7 +491,10 @@ what:
     Render every fixed phrase sent to a model from the active YAML snapshot. This
     includes manual headings, library and label responses, lookup and revision
     errors, digest labels, protocol corrections and Archive explanations. Leave
-    authored data, recorded output, protocol keys and wire grammar intact. Substitute
+    authored data, recorded output, protocol keys and wire grammar intact.
+    Check sources through sequence unpacking, mapping construction and updates,
+    including defaults. Follow each candidate row across expansion, concatenation
+    and branches. Keep keys and values distinct when pairing columns. Substitute
     once. Never interpret inserted content as a second template. Direct tool calls
     without an active ticket use the deployed catalog. A missing entry on a bound
     ticket cannot silently fall through to repository defaults.
@@ -474,8 +506,12 @@ what:
     Show overlapping retrieval timings separately from wall time. Memory query time
     includes waiting for summaries. Index time includes synchronization and ranking.
     Use independent PC requests for every nonempty automatic Tools, Checklist Notes
-    and Memory shortlist, one per batch. Render recall.selector with the assignment or excerpt
+    and Memory shortlist, one per batch. Render recall.selector for Tools and Memory and
+    recall.selector_notes for Notes. Show the assignment or excerpt
     before any numbered tool descriptions, method situations or prior records.
+    When retrieval uses assignment excerpts, mark them for all three selectors
+    with the original assignment's character count and whether this Todo can read
+    it in Archive. Keep this notice out of vector queries and full assignments.
     If the retrieval query includes activity after the assignment, use the recorded
     assignment boundary to place that activity under its own heading. Preserve
     submitted tool names and argument values, delegated work and selected sibling or child replies.
@@ -483,16 +519,27 @@ what:
     including any recorded process code and repeated content. Distinguish direct calls from
     returned evidence. On correction give only the latest rejection event with its issuing
     practice and the absence of execution. Keep these labels outside the authored vector query.
-    Never send receipt bodies, provider diagnostics or rejected argument text as selector context.
+    Never send current receipt bodies, provider diagnostics or rejected argument text as selector context.
     Render each value once. Keep the original vector query and candidate order.
     Send no system message, history, scores, steps, example, tools
     or intended answer. A closed JSON Schema requires requested_capability, a short
     description of the requested work and its target based on the assignment,
-    and selected, an empty list or an ordered list of
-    available candidate numbers within this request's slots. The short description
-    is diagnostic only. Never reuse it as a query, Todo input or routing rule.
-    Validate the complete public response and the current batch schema before
-    accepting or caching any positions. A valid empty list is a completed choice.
+    and selected, an empty list or an ordered subset of this batch.
+    Tools and Memory return candidate numbers. Only for Notes, give the excerpt
+    notice, each nonblank assignment or activity line and each current receipt or
+    rejection distinct temporary source references. Label their origins. Keep
+    headings and candidates outside the source set. Reuse the same references
+    across candidate batches. If the first candidate cannot fit with per-line
+    references, measure again with a single reference per assignment and
+    activity block. Keep all text. Without sources, offer no automatic Notes.
+    For each selected Note require its candidate number and a reference to a
+    visible source. The same source can support multiple selections. Preserve
+    each citation and its literal source in diagnostics only. Never use the
+    selector's description or citation as a query, Todo input, receipt or routing rule.
+    Check the complete public envelope and distinct candidate numbers. Omit a
+    choice with an unresolved source, record the affected number and keep the
+    other choices in order. Never cache a partial answer or export its invalid
+    response. A valid empty list is a completed choice.
     The selector decides relevance to the current work. Candidate descriptions
     cannot establish the assignment or an observed event.
     Honor its order or empty choice even after a failure or a repeated receipt.
@@ -516,7 +563,10 @@ what:
     Show the applicable situation in the Note. Keep the procedure in
     the library. Start numbering at one. Give each distinct ID and revision a
     single index across origins. Derive Note text, native and correction schema enums and
-    execution bindings from the same visible snapshot. Retain the original indexed call
+    execution bindings from the same visible snapshot. For open and run, present those
+    indices first in both channels. With visible Notes, show the indexed form in the
+    pending requirement and distinguish direct access by a known ID. Keep directory
+    discovery and known IDs available with or without Notes. Retain the original indexed call
     in dialogue. Resolve it only against its issuing decision. Across successive corrections
     preserve a reselected revision's number and reserve earlier visible numbers and rejected
     indices against reassignment. Reject out-of-range, ambiguous or stale choices before
@@ -615,6 +665,10 @@ how:
       value: {section: tools, key: label_error, template: {get: input.text.tools.label_error}}
   - append: selected
     value: {section: state, key: always, template: {get: input.text.state.always}}
+  - when: {get: input.facts.offline_commands}
+    do:
+    - append: selected
+      value: {section: state, key: offline_commands, template: {get: input.text.state.offline_commands}}
   - when: {get: input.facts.root}
     do:
     - append: selected
@@ -663,6 +717,10 @@ how:
     do:
     - append: selected
       value: {section: state, key: required, template: {get: input.text.state.required}}
+  - when: {get: input.facts.requirement_results}
+    do:
+    - append: selected
+      value: {section: state, key: requirement_results, template: {get: input.text.state.requirement_results}}
   - when: {get: input.facts.prior_history}
     do:
     - append: selected

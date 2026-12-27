@@ -4,6 +4,9 @@ Catch regressions such as manually specifying module order,
 omitting a ctx interface or adding dependencies with no provider.
 """
 import ast
+from contextlib import contextmanager
+from types import SimpleNamespace
+from unittest.mock import patch
 import yaml
 import os
 import sys
@@ -44,20 +47,38 @@ def module_dirs():
     return sorted(names)
 
 
+@contextmanager
+def assembled(root):
+    with patch.dict(os.environ, AI_NEW_DATA=str(root)):
+        ctx = Context(root)
+        try:
+            _build(ctx, start_phase=False)
+            yield ctx
+        finally:
+            if getattr(ctx, "http", None) is not None:
+                ctx.http.server_close()
+
+
 class BootGraphTest(unittest.TestCase):
 
     def test_http_serves_only_in_start_phase(self):
-        """监听不在 setup 里发生：http.setup 只绑端口，http.start 才 serve_forever。"""
-        source = (module_path("http") / "private" / "_server.py").read_text(encoding="utf-8")
-        tree = ast.parse(source)
-        setup_fn = next(n for n in tree.body
-                        if isinstance(n, ast.FunctionDef) and n.name == "setup")
-        called = [n.attr for n in ast.walk(setup_fn) if isinstance(n, ast.Attribute)]
-        self.assertNotIn("serve_forever", called, "setup 里不许开始接收请求")
-
         import ai_new.modules.agent_common.http as http_module
-        self.assertTrue(callable(getattr(http_module, "start", None)),
-                        "http 模块必须导出 start(ctx)")
+        from ai_new.modules.agent_common.http.private import _server
+
+        ctx = SimpleNamespace(cfg={"server": {"host": "127.0.0.1", "port": 0}})
+        with patch.object(_server, "_make_handler") as handler, patch.object(_server, "_Server") as create, \
+                patch.object(_server.threading, "Thread") as thread:
+            server = http_module.setup(ctx)
+            create.assert_called_once_with(("127.0.0.1", 0), handler.return_value)
+            self.assertIs(server, create.return_value)
+            self.assertIs(ctx.http, server)
+            server.serve_forever.assert_not_called()
+            thread.assert_not_called()
+            self.assertIs(http_module.start(ctx), server)
+            thread.assert_called_once()
+            self.assertIs(thread.call_args.kwargs["target"], server.serve_forever)
+            self.assertIs(thread.call_args.kwargs["daemon"], True)
+            thread.return_value.start.assert_called_once_with()
 
     def test_no_assembly_labels(self):
         """装配关系不许用模块级标签声明：谁提供 ctx.X 由赋值动作本身说明。"""
@@ -67,15 +88,24 @@ class BootGraphTest(unittest.TestCase):
             init = module_path(name) / "__init__.py"
             tree = ast.parse(init.read_text(encoding="utf-8"), filename=str(init))
             for node in tree.body:
-                if not isinstance(node, ast.Assign):
+                if not isinstance(node, (ast.Assign, ast.AnnAssign)):
                     continue
-                for target in node.targets:
+                for target in node.targets if isinstance(node, ast.Assign) else [node.target]:
                     if isinstance(target, ast.Name) and target.id in labels:
                         hits.append((name, target.id))
         self.assertEqual(hits, [], "装配关系又被写成模块级标签: %s" % hits)
 
+    def test_assembly_restores_the_prior_root_on_setup_failure(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, AI_NEW_DATA="previous"):
+            with patch(__name__ + "._build", side_effect=RuntimeError("setup failed")) as build:
+                with self.assertRaisesRegex(RuntimeError, "setup failed"):
+                    with assembled(Path(tmp)):
+                        self.fail("A failed setup cannot provide a context")
+                build.assert_called_once()
+            self.assertEqual(os.environ["AI_NEW_DATA"], "previous")
+
     def test_every_provided_surface_is_wired(self):
-        plan = _plan()
+        previous = os.environ.get("AI_NEW_DATA")
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             stage(root)
@@ -84,21 +114,22 @@ class BootGraphTest(unittest.TestCase):
                 "tickets": {"stall_check": {"enabled": False}},
                 "api": {"internal_call_mode": "enforce"},
             })
-            os.environ["AI_NEW_DATA"] = str(root)
-            ctx = Context(root)
-            _build(ctx, start_phase=False)
-            try:
+            with assembled(root) as ctx:
+                plan = _plan()
                 for attr, owner in plan["providers"].items():
                     self.assertTrue(hasattr(ctx, attr),
                                     "模块 %s 声明了 ctx.%s，但装配后不存在" % (owner, attr))
                 self.assertTrue(ctx.api.route("llm.chat"), "llm 没有提供纯语义路由")
                 self.assertTrue(ctx.api.route("demand_engine.run"), "编排需求没有入口")
-                declared = set()
-                for path in MODULE_DIR.glob("agent*/*/data/api.yaml"):
-                    routes = yaml.safe_load(path.read_text(encoding="utf-8"))["routes"]
-                    self.assertFalse(declared.intersection(routes), str(path))
-                    declared.update(routes)
-                self.assertEqual(set(ctx.api._routes), declared)
+                for base, pattern in ((MODULE_DIR, "agent*/*/data/api.yaml"), (root, "agent*/*/api.yaml")):
+                    with self.subTest(contracts=str(base)):
+                        declared = []
+                        for path in base.glob(pattern):
+                            routes = yaml.safe_load(path.read_bytes())["routes"]
+                            duplicates = set(declared).intersection(routes)
+                            self.assertFalse(duplicates, f"{path} repeats routes {sorted(duplicates)}")
+                            declared.extend(routes)
+                        self.assertCountEqual(declared, ctx.api._routes.keys(), f"Check route contracts under {base}")
                 tools = {tool["name"]: tool for tool in ctx.tools.list_tools()}
                 declared_tools = {}
                 for path in MODULE_DIR.glob("agent*/*/data/builtins.yaml"):
@@ -138,9 +169,7 @@ class BootGraphTest(unittest.TestCase):
                 actual = engine.bind_internal().run_callable("todo-prompt", payload)
                 self.assertTrue(actual["ok"], actual.get("failed"))
                 self.assertIn(prompts["system"]["base"]["always"], actual["result"]["base"])
-            finally:
-                ctx.http.server_close()
-                os.environ.pop("AI_NEW_DATA", None)
+            self.assertEqual(os.environ.get("AI_NEW_DATA"), previous)
 
 
 if __name__ == "__main__":

@@ -16,14 +16,15 @@ what:
   promise: Preserve the workspace, tickets and project ID. Pause or finish active work first. Restoring does not resume tickets.
 how:
   do:
-  - call: config.get
-    with: {key: {lit: tickets.paths}}
+  - call: tickets.record_path
+    with: {project: {lit: '*'}, id: {lit: '*'}}
     as: tp
   - call: store.walk
     with:
       module: {lit: agent/tickets}
-      root: {get: tp.value.walk_root}
-      pattern: {get: tp.value.walk_pattern}
+      root: {lit: ''}
+      pattern: {get: tp.path}
+      recursive: {lit: false}
     as: rows
   - call: tickets.screen
     with:
@@ -49,7 +50,7 @@ how:
     given:
       input: {}
     calls:
-    - config.get
+    - tickets.record_path
     - store.walk
     - tickets.screen
     - projects.archive

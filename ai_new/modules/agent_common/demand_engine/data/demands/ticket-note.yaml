@@ -16,6 +16,8 @@ what:
     The note limit applies only to ticket history. It does not limit user messages or Todo input.
     Check the owner and open state under the record lock. On success the model sees the ticket,
     project, saved note and history count without implementation paths or effect instructions.
+    Appending to ticket history sends no message to the user. A private checkpoint
+    writes only to its own history and returns the count from that copy.
   inputs: [Ticket ID, note text]
   observable: [Ticket ID, saved note, history count]
   errors: [Reject a closed ticket, an archived project or an invalid note before applying any effects.]

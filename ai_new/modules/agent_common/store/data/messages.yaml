@@ -1,5 +1,11 @@
+invalid_record_path: Use a relative path template without wildcards or traversal.
+invalid_record_name: Check that the record filename matches a template with one {id} field.
+ticket_identity_missing: The ticket record does not match its project and ticket directory. Check the saved record before retrying.
+project_identity_missing: The project ID does not match its record path. Check the saved project before retrying.
+invalid_scope_directory: Check the project and ticket directory templates and their owner fields.
 missing_data: Missing $module/$path. Stage the required module data.
 invalid_data: Check $module/$path for empty or invalid YAML.
+invalid_replace_attempts: File replacement attempts must be a positive integer.
 encode_failed: 'YAML encoding failed: $error'
 missing_workspace: No ticket workspace is available.
 empty_path: Supply a relative file path.

@@ -1,14 +1,9 @@
 """Read one bound ticket's timeline or a practice from its saved archives."""
 
-from hive_policy import policy
-import re
+from copy import deepcopy
 
 from . import _context as window
 from . import _tool_labels, _journal, _contract
-
-
-def _record(ctx, module, path):
-    return window.call(ctx, "store.read", module=module, path=path).get("value") or {}
 
 
 def tool_sources(turn):
@@ -87,18 +82,42 @@ def wires(ctx, turn, sid, issues):
     return result
 
 
+_INPUT_FIELDS = (
+    "practice_id", "input_kind", "page_from", "previous_in_frame", "caller", "task", "window", "retrieval_ms",
+    "file_count", "file_error", "note_matches", "note_omitted", "notes_outside_window", "count_probes",
+    "note_response_indices", "note_questions", "guidance_omitted", "retrieval", "offered", "with_results",
+    "note_error", "decision_mode", "retry_after_repetition", "note_lookup", "memory_lookup", "tool_lookup",
+    "operation_names", "inserted_note", "tool_sources", "matched_documents", "destination", "dependencies", "todo",
+)
+_DETAIL_FIELDS = _INPUT_FIELDS + (
+    "status", "operation", "error", "dispatch", "return_to", "delivery", "usage", "timings_ms", "note_responses",
+    "messages", "reused_contracts", "provider_error", "repeated_suffix", "paged", "action", "transitions",
+    "copied_receipt", "closure_transitions", "observations", "format_changes", "format_repairs",
+)
+
+
+def legacy_preparation(recorded):
+    """Older practices lack the pre-answer row. Strip any explicit searches from the answer."""
+    keys = _INPUT_FIELDS + ("id", "file_listing", "result_sources", "attempt", "input_ref", "input_map",
+                            "model_profile", "command_revisions", "mcp_revisions", "active_checklist",
+                            "started_at", "deferred_tools", "deferred_actions")
+    turn = {k: recorded[k] for k in keys if k in recorded}
+    if turn.get("memory_lookup"):
+        turn["memory_lookup"] = deepcopy(turn["memory_lookup"])
+        turn["memory_lookup"].get("summaries", {}).pop("explicit", None)
+    return dict(turn, status="doing", messages=[], tool_calls=[], timings_ms=dict(tools=0))
+
+
 def _archive(ctx, turn, rec, *, input_only=False, pair=False):
     sid = rec["id"]
-    detail = {k: turn[k] for k in (
-        "practice_id", "input_kind", "page_from", "status", "previous_in_frame", "caller", "task", "operation",
-        "error", "dispatch", "return_to", "delivery", "usage", "window", "timings_ms", "retrieval_ms",
-        "file_count", "file_error", "note_matches", "note_omitted", "notes_outside_window", "count_probes",
-        "note_response_indices", "note_questions", "note_responses",
-        "guidance_omitted", "retrieval", "messages", "offered", "reused_contracts", "with_results",
-        "note_error", "provider_error", "decision_mode", "repeated_suffix", "retry_after_repetition",
-        "note_lookup", "memory_lookup", "tool_lookup", "operation_names", "inserted_note", "tool_sources", "matched_documents", "paged", "action",
-        "transitions", "copied_receipt", "destination", "closure_transitions", "observations", "format_changes", "format_repairs", "dependencies", "todo"
-    ) if k in turn}
+    recorded = turn
+    if input_only:
+        try:
+            state = _journal.prepared(rec["practices"].log, recorded)
+            turn = state["turn"] if state else legacy_preparation(recorded)
+        except (KeyError, TypeError, ValueError, RuntimeError):
+            return dict(practice_id=recorded["practice_id"], issues=["The prepared input is unavailable."])
+    detail = {k: turn[k] for k in (_INPUT_FIELDS if input_only else _DETAIL_FIELDS) if k in turn}
     issues = []
     if turn.get("input_ref"):
         try:
@@ -126,8 +145,8 @@ def _archive(ctx, turn, rec, *, input_only=False, pair=False):
                 detail.setdefault("search", saved)
             except (KeyError, ValueError) as exc:
                 issues.append(str(exc))
-    detail["wire"] = wires(ctx, turn, sid, issues)
-    if not detail.get("wire") and turn.get("status") != "doing":
+    detail["wire"] = wires(ctx, recorded, sid, issues)
+    if not detail.get("wire") and recorded.get("status") != "doing":
         issues.append("No archived provider exchange for this practice.")
     detail["issues"] = issues
     if not input_only:
@@ -152,8 +171,6 @@ def _archive(ctx, turn, rec, *, input_only=False, pair=False):
                     issues.append(str(exc))
         return detail
     if input_only:
-        for key in ("messages", "note_responses", "delivery", "operation", "error", "dispatch", "return_to", "usage"):
-            detail.pop(key, None)
         detail["wire"] = [dict(request=w.get("request")) for w in detail.get("wire", [])]
         if any(w["request"] for w in detail["wire"]):
             detail.pop("input", None)
@@ -161,29 +178,10 @@ def _archive(ctx, turn, rec, *, input_only=False, pair=False):
 
 
 def bound_session(ctx, payload):
-    tid = payload.get("id")
     number = payload.get("number")
-    if not isinstance(tid, str) or not re.fullmatch(rf"[\w-]{{1,{policy.tickets.id_chars}}}", tid):
-        raise ctx.ApiError("Invalid ticket ID.", code="invalid_ticket", status=400)
     if number is not None and (type(number) is not int or number < 1):
         raise ctx.ApiError("Expected a positive practice number.", code="invalid_number", status=400)
-    path = window.call(ctx, "tickets.record_path", id=tid)["path"]
-    ticket = _record(ctx, "agent/tickets", path)
-    sid = ticket.get("pm")
-    if ticket.get("id") != tid or not isinstance(sid, str) or not re.fullmatch(r"[\w-]+", sid):
-        raise ctx.ApiError("Ticket has no bound session.", code="missing_ticket", status=404)
-    path = window.call(ctx, "config.get", key="logs.paths")["value"]["session"].format(id=sid)
-    rec = _record(ctx, "agent/logs", path)
-    if rec.get("id") != sid or rec.get("ticket") != tid or rec.get("project") != ticket.get("project"):
-        raise ctx.ApiError("Ticket session binding mismatch.", code="wrong_owner", status=409)
-    meta = rec.get("meta") or {}
-    if (rec.keys() & {"stack", "sources", "practices"} or type(meta.get("note_responses")) is not bool
-            or rec.get("kind") != "ticket" or meta.get("todo_owner") is not True
-            or not isinstance(meta.get("llm_profile"), str)
-            or (not rec.get("journal") and (meta.get("serial") or rec.get("status") != "queued"))):
-        raise ctx.ApiError("The ticket needs a valid journal header and checkpoint.",
-                           code="invalid_journal", status=409)
-    return ticket, rec
+    return window.call(ctx, "tickets.journal", ticket_id=payload["id"])
 
 
 class Deliveries:
@@ -269,7 +267,8 @@ class Deliveries:
 
 
 def replay(ctx, payload):
-    ticket, rec = bound_session(ctx, payload)
+    bound = bound_session(ctx, payload)
+    ticket, rec = bound["ticket"], bound["value"]
     sid = rec["id"]
     tid, number = payload["id"], payload.get("number")
     meta = rec.get("meta") or {}
@@ -329,8 +328,7 @@ def replay(ctx, payload):
     deliveries = Deliveries(turns)
     messages = [deliveries.message(entry) for entry in rec.get("messages", [])
                 if entry.get("kind") in ("human", "delivery")]
-    inbound = [m for m in messages if m["kind"] != "delivery" and m.get("content")]
-    queue = inbound[meta.get("human_count", 0):]
+    queue = _journal.pending(rec)
     stack = [{k: frame.get(k) for k in ("state", "caller", "destination", "waiting", "events")}
              for frame in rec.get("stack", [])]
     profile = meta["llm_profile"]

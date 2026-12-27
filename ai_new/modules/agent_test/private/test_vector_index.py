@@ -3,6 +3,7 @@ import tempfile
 import unittest
 from ai_new.modules.agent_test.private._prompt_fixture import bind_case
 from unittest.mock import AsyncMock, patch
+from hive_policy import policy
 
 from ai_new.modules.agent.todos.private import _contract, _execute, _graph, _journal, _recall
 from ai_new.modules.agent_common.llm.private import _client
@@ -192,6 +193,13 @@ class VectorIndexTest(unittest.IsolatedAsyncioTestCase):
         page = await _recall.archive_page(self.ctx, {}, args, {}, assignment=raw)
         self.assertEqual(page["text"], 'row "alpha"\nrow beta\n')
         self.assertEqual(page["source"], "current_assignment")
+        first = raw.index("row")
+        self.assertEqual((page["searched_from"], page["offset"], page["match_offset"]), (0, first, first))
+        self.assertIsNone(page["next_offset"])
+        short = await _recall.archive_page(self.ctx, {}, dict(args, limit=3), {}, assignment=raw)
+        self.assertEqual((short["text"], short["next_offset"]), ("row", first + 3))
+        rest = await _recall.archive_page(self.ctx, {}, dict(args, offset=short["next_offset"]), {}, assignment=raw)
+        self.assertEqual(short["text"] + rest["text"], page["text"])
         with self.assertRaisesRegex(_recall.graph.Gap, "No archive practice"):
             await _recall.archive_page(self.ctx, {"practices": []}, dict(args, number=12), {}, assignment=raw)
         encoded = _contract.codec().dumps(page, ensure_ascii=False)
@@ -206,15 +214,17 @@ class VectorIndexTest(unittest.IsolatedAsyncioTestCase):
             dict(number=4, view="output", part="digest", text="same", origin="model_output"),
             dict(number=3, view="input", part="digest", text="same", origin="user_input"),
             dict(number=3, view="output", part="digest", text="same", origin="model_output"),
-            dict(number=2, view="input", part="digest", text="original", origin="user_input"),
-            dict(number=4, view="output", part="digest", text="same", origin="model_output")]
+            dict(number=4, view="output", part="digest", text="same", origin="model_output"),
+            dict(number=2, view="input", part="digest", text="original", origin="user_input")]
 
         async def search(ctx, rec, filters, view, trace):
             trace["ranking"] = rows
 
         with patch.object(_recall, "search_memory", search), patch.object(
-                _recall, "select_recall", AsyncMock(return_value=[1, 2, 3, 4])):
+                _recall, "select_recall", AsyncMock(return_value=[1, 2, 3, 4])) as select:
             hits = await _recall.active_memory(self.ctx, self.memory_sources(rows), turn, "query")
+        self.assertEqual(len(select.await_args.args[3]), 4)
+        self.assertEqual(turn["memory_lookup"]["candidates"][3]["excluded"], "duplicate")
         self.assertEqual([(hit["number"], hit["view"], hit["text"]) for hit in hits],
                          [(4, "output", "same"), (3, "input", "same"),
                           (3, "output", "same"), (2, "input", "original")])
@@ -222,7 +232,6 @@ class VectorIndexTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_memory_selector_can_choose_the_last_user_candidate_without_a_prior_turn_cutoff(self):
         from types import SimpleNamespace
-        from hive_policy import policy
         limit = policy.recall.candidates
         rows = [dict(number=i, view="input", origin="user_input", part="digest", text=f"request {i}")
                 for i in range(limit + 1, 0, -1)]
@@ -298,7 +307,7 @@ class VectorIndexTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.sent.count(query), 1)
         self.assertEqual(set(self.sent), {"doc", query})
 
-    async def test_full_frame_overrules_a_matching_assignment_without_extra_queries(self):
+    async def test_full_frame_rank_without_an_assignment_anchor(self):
         self.vectors["alpha\nbeta"] = self.vectors["beta"]
         trace = dict(automatic=True)
         docs = {key: dict(text=key, origin={}) for key in self.vectors if "\n" not in key}
@@ -525,8 +534,43 @@ class VectorIndexTest(unittest.IsolatedAsyncioTestCase):
                 self.assertNotIn("RECEIPT_BODY", str(match))
         self.assertEqual(self.ctx.api.acall.await_count, 1)
         self.assertEqual(trace["cache"]["indexed"], 0)
-        self.assertIn("context.status ok\nCheck\nAll delivered", self.sent)
+        self.assertIn("context.status ok", self.sent)
+        self.assertFalse(any("All delivered" in text for text in self.sent))
         self.assertFalse(any("Tool receipts:" in text or "RECEIPT_BODY" in text for text in self.sent))
+
+    async def test_journal_rechecks_the_selected_receipt_excerpt_on_each_automatic_lookup(self):
+        from .test_memory_summary import Api, turn
+
+        api = Api()
+        api.reply = ('{"task":"Review","outcome":"Unverified assertion",'
+                     '"excerpts":[{"invocation":"1/0","text":"Exact result"}]}')
+        self.ctx.api.acall = api.acall
+        self.ctx.cfg["todos"].update(summary_profile="pc", recall_selector=dict(enabled=True, profile="pc", think=False))
+        log = self.ctx.storage.journal("agent/logs")
+        body = '{"code":0,"out":"Other text. Exact result"}'
+        prior = turn(1)
+        prior["observations"] = {"1/0": dict(name="exec", ok=True, ref=dict(digest="receipt", chars=len(body)))}
+        log._stage([("practice", 1, prior)])
+        log.revision += 1
+        rec = dict(project="P", ticket="T", id="test", practices=_journal.Practices(log, dict(last=1)))
+        with patch.object(_recall.window, "experience", return_value={"input": {}}), \
+                patch.object(_recall.window, "resolve", return_value=body):
+            for generated in (1, 0):
+                current = dict(practice_id=2)
+                with _recall.query_batch():
+                    hits = await _recall.active_memory(self.ctx, rec, current, "alpha")
+                self.assertEqual(len(hits), 1, current)
+                self.assertEqual(current["memory_lookup"]["summaries"]["generated"], generated)
+                self.assertEqual(hits[0]["summary_excerpts"], [dict(invocation="1/0", text="Exact result")])
+                messages = [{}, dict(content="Current input")]
+                _recall.window.memory_quotes(dict(memories=hits), current, messages, [])
+                visible = messages[1]["content"]
+                self.assertIn('Receipt 1/0 · excerpt selected by pc · "Exact result"', visible)
+                self.assertIn("Exact result", api.selections[-1]["messages"][0]["content"])
+                self.assertNotIn("Unverified assertion", str((self.sent, api.selections, visible)))
+                self.assertNotIn("Other text", str((self.sent, api.selections, visible)))
+        self.assertIn("exec ok exit status 0\nExact result", self.sent)
+        self.assertEqual(len(api.requests), 1)
 
     async def test_misleading_compression_keeps_failure_searchable_in_journal_and_fork(self):
         self.ctx.cfg["todos"]["summary_profile"] = "pc"
@@ -778,12 +822,13 @@ class VectorIndexTest(unittest.IsolatedAsyncioTestCase):
     def test_cross_partition_rank_and_atomic_cursor(self):
         index = self.ctx.storage.vectors("agent/logs", "memory", ["test"], 2)
         with index as db:
-            vectors = {str(n): [0., 1.] for n in range(4096)}
+            size = policy.storage.vector_partition
+            vectors = {str(n): [0., 1.] for n in range(size)}
             vectors["winner"] = [1., 0.]
             db.update(vectors)
             ids = db.known(["winner", "0"])
-            self.assertEqual(db.scores([1., 0.], set(ids.values())), {1: 0., 4097: 1.})
-            self.assertEqual(len(db.scores([1., 0.])), 4097)
+            self.assertEqual(db.scores([1., 0.], set(ids.values())), {1: 0., size + 1: 1.})
+            self.assertEqual(len(db.scores([1., 0.])), size + 1)
             db.update({}, expected=0, revision=1, passages=[("a", 1, "winner", "input", True, [], {})])
             with self.assertRaises(ValueError):
                 db.update({}, expected=0, revision=2, owners=[1])

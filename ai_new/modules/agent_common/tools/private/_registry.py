@@ -36,8 +36,11 @@ class ToolRegistry:
         for name, record, fn in pending:
             self.register(name, fn=fn, module=owner.split("/")[-1], **record)
 
+    def parameter(self, tool, key):
+        return next(p for p in self._tools[tool]["params"] if p["name"] == key)
+
     def variants(self, tool, key):
-        return next(p["variants"] for p in self._tools[tool]["params"] if p["name"] == key)
+        return self.parameter(tool, key)["variants"]
 
     def register(self, name, desc, params, fn, module=None, kinds=None, demand=None, deps=None, builtin=True,
                  result_reader=None, available=None, returns=None, process=False):

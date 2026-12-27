@@ -24,11 +24,17 @@ class ToolSourcesTest(TicketFixture):
         self.invoke("projects-create", name="demo")
         ticket = self.invoke("ticket-create", project="demo", goal="Inspect the evidence")
         self.steps = iter(steps)
-        result = self.ctx.runtime._run_demand("ticket-run", {"id": ticket["pm"]})
-        self.assertEqual(len(self.offered), len(steps), result["result"]["rec"]["meta"].get("recovery"))
+        self.run_ticket(ticket["pm"])
+        self.assertEqual(len(self.offered), len(steps))
+        timeline = self.invoke("ticket-replay", id=ticket["id"])["turns"]
+        self.assertEqual(len(timeline), len(steps))
         turns = []
         for index, definitions in enumerate(self.offered):
             turn = self.invoke("ticket-replay", id=ticket["id"], number=index + 1)["detail"]
+            self.assertEqual(turn["status"], timeline[index]["status"])
+            if turn["status"] == "rejected":
+                self.assertFalse(timeline[index]["executed"])
+                self.assertFalse(turn.get("observations"))
             origins = turn["origins"]["tools"]
             self.assertEqual(set(origins), set(definitions))
             self.assertTrue(all(origins.values()), origins)
@@ -43,6 +49,8 @@ class ToolSourcesTest(TicketFixture):
     def test_generation_records_follow_real_calls_and_explicit_memory(self):
         self.ctx.cfg["todos"].update(summary_profile="pc", summary_think=False)
         calls = []
+        summary_requests = []
+        answer = json.dumps(dict(task="Question", outcome="Recorded"))
 
         async def measured(ctx, payload):
             if not payload.get("local_only"):
@@ -51,10 +59,11 @@ class ToolSourcesTest(TicketFixture):
             grammar = payload["response_format"]["json_schema"]
             if not grammar.get("name"):
                 calls.append("summary")
+                summary_requests.append(payload)
                 if calls.count("summary") == 1:
                     return dict(ok=False, wire=dict(request="{}", response="{}"))
-                return dict(ok=True, wire=dict(request="{}", response="{}"),
-                            content=json.dumps(dict(task="Question", outcome="Recorded")),
+                return dict(ok=True, wire=dict(request="{}", response='{"thinking":"PRIVATE-REASONING"}'),
+                            content=answer,
                             finish="stop", usage=dict(prompt_tokens=1000, completion_tokens=1))
             calls.append(grammar["name"].removesuffix("_selection"))
             return dict(await self.fake_chat(ctx, payload), usage=dict(prompt_tokens=2000, cache_hit_tokens=0))
@@ -63,9 +72,9 @@ class ToolSourcesTest(TicketFixture):
         self.invoke("projects-create", name="demo")
         ticket = self.invoke("ticket-create", project="demo", goal="Original", meta=dict(limits=dict(tokens=100)))
         self.steps = iter(["First", self.call("memory", query="Original"), "Done"])
-        self.ctx.runtime._run_demand("ticket-run", {"id": ticket["pm"]})
+        self.run_ticket(ticket["pm"])
         self.invoke("ticket-message", id=ticket["id"], text="Recall prior work")
-        self.ctx.runtime._run_demand("ticket-run", {"id": ticket["pm"]})
+        self.run_ticket(ticket["pm"])
         replay = self.invoke("ticket-replay", id=ticket["id"])
         turns = replay["turns"]
         self.assertEqual([t["main_status"] for t in turns], ["answered"] * 3, calls)
@@ -82,11 +91,40 @@ class ToolSourcesTest(TicketFixture):
         self.assertNotIn("recall_events", str(self.turn_messages))
         self.assertNotIn("reported_usage", str(self.turn_messages))
         self.assertNotIn("messages", str(events))
+        failed = self.invoke("ticket-replay", id=ticket["id"], number=2)["detail"]
+        audit = failed["memory_lookup"]["summaries"]
+        self.assertEqual(audit["request"], summary_requests[0])
+        self.assertEqual(audit["reason"], "provider_error")
+        self.assertNotIn("response", audit)
+        self.assertNotIn("request", failed["search"]["summaries"])
+        self.assertNotIn("response", failed["search"]["summaries"])
+        recorded, = audit["explicit"]
+        self.assertEqual(recorded["request"], summary_requests[1])
+        self.assertEqual(recorded["invocation"], failed["search"]["invocation"])
+        self.assertEqual(recorded["response"], answer)
+        self.assertNotIn("PRIVATE-REASONING", str(recorded))
+        self.assertNotIn("Compress this practice", str(self.turn_messages))
+        reused = self.invoke("ticket-replay", id=ticket["id"], number=3)["detail"]["memory_lookup"]["summaries"]
+        self.assertEqual(reused["calls"], 0)
+        self.assertNotIn("request", reused)
+        self.assertNotIn("response", reused)
         self.assertEqual(turns, self.invoke("ticket-replay", id=ticket["id"])["turns"])
         self.steps = iter(["Branch"])
         branch = self.invoke("ticket-fork", id=ticket["id"], number=1, exchange=0, rebuild=True)
         self.assertEqual(branch["state"], "returned")
+        answer = json.dumps(dict(task="Private", outcome="Branch only"))
+        self.steps = iter([self.call("memory", query="Original"), "Branch"])
+        branch = self.invoke("ticket-fork", id=ticket["id"], number=2, exchange=0)
+        self.assertEqual(branch["state"], "ready")
+        fresh, = branch["memory_lookup"]["summaries"]["explicit"]
+        self.assertEqual(fresh["response"], answer)
+        self.assertEqual(fresh["request"], summary_requests[-1])
+        self.assertEqual(fresh["invocation"], branch["receipts"][0]["invocation"])
+        self.assertNotIn("Compress this practice", branch["receipts"][0]["text"])
+        finish = self.invoke("ticket-fork", cursor=branch["cursor"], id=ticket["id"], number=2, exchange=0)
+        self.assertEqual(finish["state"], "returned")
         self.assertEqual(turns, self.invoke("ticket-replay", id=ticket["id"])["turns"])
+        self.assertEqual(audit, self.invoke("ticket-replay", id=ticket["id"], number=2)["detail"]["memory_lookup"]["summaries"])
 
     def test_selector_events_exclude_sizing_and_reuse_but_include_failed_batches(self):
         bind_case(self)
@@ -126,7 +164,8 @@ class ToolSourcesTest(TicketFixture):
         self.invoke("projects-create", name="demo")
         ticket = self.invoke("ticket-create", project="demo", goal="Inspect", meta=dict(limits=dict(rounds=1)))
         self.steps = iter([self.call("means", collection="manual", query="todo")])
-        self.ctx.runtime._run_demand("ticket-run", {"id": ticket["pm"]})
+        suspended = self.run_ticket(ticket["pm"], state="working")
+        self.assertEqual(suspended["meta"]["exceeded"], "rounds")
         paused = self.invoke("ticket-replay", id=ticket["id"])
         self.assertEqual(paused["status"], "frozen")
         first, = paused["turns"]
@@ -141,7 +180,8 @@ class ToolSourcesTest(TicketFixture):
 
         self.ctx.api.substitute("llm.chat", failed)
         self.invoke("ticket-unfreeze", id=ticket["id"])
-        self.ctx.runtime._run_demand("ticket-run", {"id": ticket["pm"]})
+        blocked = self.run_ticket(ticket["pm"], state="blocked")
+        self.assertTrue(blocked["meta"]["recovery"])
         restored, error = self.invoke("ticket-replay", id=ticket["id"])["turns"]
         self.assertEqual(restored["executed"], ["means"])
         self.assertEqual(restored["recall_events"], first["recall_events"])
@@ -162,6 +202,7 @@ class ToolSourcesTest(TicketFixture):
         self.assertEqual(sources["ticket_read_doc"],
                          [dict(kind="published_file", operation="publish", number=1, invocation=key)])
         key, = searched["observations"]
+        self.assertTrue(searched["observations"][key]["ok"])
         search = searched["observations"][key]["search"]
         for name, reason in (("context", "search_reader"), ("tool_labels", "search_inspection"),
                              ("archive", "memory_search")):
@@ -179,6 +220,7 @@ class ToolSourcesTest(TicketFixture):
             self.call("ticket_read_doc", action="read", path="../missing.txt"),
             self.call("publish", path="unused", text="Rejected"), json.dumps(dict(reply="End")))
         key, = lookup["observations"]
+        self.assertTrue(lookup["observations"][key]["ok"])
         self.assertIn(dict(kind="lookup", number=1, operation="means.tools", invocation=key,
                            search=lookup["observations"][key]["search"]),
                       failed["origins"]["tools"]["ticket_read_doc"])
@@ -186,6 +228,7 @@ class ToolSourcesTest(TicketFixture):
         self.assertFalse(failed["observations"][key]["ok"])
         self.assertIn(dict(kind="failed_call", number=2, operation="ticket_read_doc.read", invocation=key),
                       rejected["origins"]["tools"]["ticket_read_doc"])
+        self.assertEqual(rejected["status"], "rejected")
         restored = correction["origins"]["tools"]
         self.assertIn(dict(kind="correction", number=3), restored["ticket_read_doc"])
         self.assertIn(dict(kind="requested", number=3), restored["publish"])
@@ -204,6 +247,36 @@ class ToolSourcesTest(TicketFixture):
             self.assertIn(dict(kind="note", index=1), sources[name])
         self.assertEqual(sources["checklist"], [dict(kind="checklist_index", index=1)])
         self.assertNotIn("internal_method", str(sources))
+
+    def test_note_selection_diagnostics_bind_facts_to_candidates_before_display_numbering(self):
+        methods = {
+            "private_a": dict(path=["Compare"], overview="Records to compare.", step="Inspect.", tools=["archive"]),
+            "private_b": dict(path=["Save"], overview="A file to deliver.", step="Save.", tools=["publish"]),
+            "private_c": dict(path=["Inspect"], overview="Unclear routing.", step="Check.", tools=["tool_labels"]),
+        }
+        self.select_candidates = lambda kind, numbers: [3, 1] if kind == "notes" else []
+        with patch.object(_recall.checklists, "snapshot", return_value=(None, methods)):
+            turn, = self.decisions("Done")
+        lookup = turn["note_lookup"]
+        trace = lookup["rerank"]
+        self.assertEqual(trace["selected"], [3, 1])
+        self.assertEqual(json.loads(trace["response"])["selected"], [
+            dict(number=3, source="S1"), dict(number=1, source="S1")])
+        self.assertEqual(trace["cited_sources"]["S1"], dict(origin="Assignment", text="Inspect the evidence",
+                                                           candidates=[3, 1]))
+        prompt = trace["request"]["messages"][0]["content"]
+        self.assertIn("S1 · Assignment · Inspect the evidence", prompt)
+        self.assertEqual(prompt.count(lookup["query"]), 1)
+        rows = [json.loads(line) for line in prompt.splitlines() if line.startswith('{"number":')]
+        self.assertEqual(rows, [dict(number=i, name=row["path"][0], situation=row["overview"])
+                                for i, row in enumerate(methods.values(), 1)])
+        self.assertNotIn("private_", prompt)
+        self.assertNotIn("S1 · Assignment", str((self.turn_messages, lookup["matches"], lookup["query"])))
+        self.assertEqual([(row["candidate_number"], row["index"]) for row in turn["note_matches"]],
+                         [(3, 1), (1, 2)])
+        self.assert_recall_menu(turn, self.offered[0], links={1: ["tool_labels"], 2: ["archive"]})
+        self.assertNotIn(methods["private_b"]["overview"], self.systems[0])
+        self.assertFalse(turn.get("observations"))
 
     def test_replay_never_borrows_an_earlier_explanation_for_an_unattributed_offer(self):
         from ai_new.modules.agent.todos.private import _replay
@@ -293,7 +366,8 @@ class ToolRetrievalTest(unittest.IsolatedAsyncioTestCase):
         for invalid in (True, 0, "opaque"):
             with self.assertRaises(ValueError):
                 review("reviews", review=invalid)
-        self.assertEqual(len(review("reviews", review=2)["history"]), 2)
+        history = review("reviews", review=2)["history"]
+        self.assertEqual([row["assessment"] for row in history], ["Seen", "Update"])
 
     def test_passive_disclosure_is_local_and_does_not_grow_later_prompts(self):
         from ai_new.modules.agent.todos.private import _format, _frames, _schema
@@ -332,6 +406,8 @@ class ToolRetrievalTest(unittest.IsolatedAsyncioTestCase):
             stage, dest = root / "stage", root / "site"
             info = local.bind_checkpoint(stage, dest, binary, spec)
             self.assertEqual(info["commands"], spec["commands"])
+            self.assertEqual(info["sha256"], spec["sha256"])
+            self.assertEqual(Path(info["path"]).name, spec["executable"])
             staged = stage / Path(info["path"]).relative_to(dest)
             self.assertEqual(staged.read_bytes(), b"fixture")
             binary.write_bytes(b"different")
@@ -459,8 +535,14 @@ class ToolRetrievalTest(unittest.IsolatedAsyncioTestCase):
             session = dict(controls=_execute.controls_for(catalog), catalog=catalog, practice_id=1, search_id=1)
             frame = dict(available={})
             with patch.object(_tool_labels, "record_search",
-                              side_effect=lambda ctx, s, t, n, i: dict(method=t["method"], matches=t["ranking"][:3])):
+                              side_effect=lambda ctx, s, t, n, i: dict(method=t["method"], matches=t["ranking"][:3])) as record:
                 result = await _execute.search(self.ctx, frame, session, dict(collection="tools", query=query), "1/0")
+            record.assert_called_once()
+            ranked = [row["candidate"] for row in record.call_args.args[2]["ranking"]]
+            if query in catalog or query in session["controls"]:
+                self.assertEqual(ranked, [query])
+            else:
+                self.assertIn("publish", ranked)
             self.assertEqual(set(frame["available"]), set(session["offered_by_lookup"]))
             self.assertIn("publish", session["controls"])
             if query in session["controls"]:
@@ -477,7 +559,6 @@ class ToolRetrievalTest(unittest.IsolatedAsyncioTestCase):
         result = await search({}, "publish")
         self.assertIn("exact ID · publish", result)
         await search({}, "deliver a file")
-        self.assertTrue(any(text.startswith("publish") for text in self.sent))
 
     async def test_direct_tool_can_win_even_as_the_only_candidate(self):
         runner = dict(name="exec", module="fixture", desc="Read a literal excerpt.", params=[])
@@ -490,9 +571,8 @@ class ToolRetrievalTest(unittest.IsolatedAsyncioTestCase):
         self.ctx.api.acall = select
         for catalog in ({"exec": runner}, {"exec": runner, "other": dict(runner, name="other", desc="Other")}):
             items, trace = await _recall.suggest_tools(self.ctx, catalog, "literal excerpt", dict(practice_id=1))
-            self.assertEqual(items[0], runner)
-            self.assertEqual(trace["selected"][0], "exec")
-            self.assertEqual(sum(item["name"] == "exec" for item in items), 1)
+            self.assertEqual(items, [runner])
+            self.assertEqual(trace["selected"], ["exec"])
 
     def test_deferred_controls_share_label_routes_manual_and_coverage(self):
         controls = _execute.controls_for({"exec": {}})

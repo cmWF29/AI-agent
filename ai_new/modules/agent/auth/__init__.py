@@ -215,10 +215,7 @@ def _route_login(ctx, payload):
                 "message": "登录保护暂不可用，请稍后再试"}
     now = ctx.api.call("clock.now", {}, caller=None)
     nonce = ctx.api.call("codec.nonce", {"length": policy.session.nonce_bytes}, caller=None)
-    try:
-        ttl = int(cfgv.get("ttl") or 0)
-    except (TypeError, ValueError):
-        ttl = 0
+    ttl = _pure.session_lifetime(cfgv.get("ttl"))
     if ttl <= 0:
         ttl = policy.defaults.server.auth.ttl
     rec = _pure.build_session({

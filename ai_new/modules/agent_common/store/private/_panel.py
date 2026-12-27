@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 
-from hive_policy import module_text, policy
+from hive_policy import TicketRecords, data_text, module_text, policy, project_record_path, scope_directory
 
 from contextlib import contextmanager
 import hashlib
@@ -363,6 +363,27 @@ def _route_exists(ctx, payload):
     return {"exists": _p(payload.get("module"), payload.get("path"), ctx.data_root).exists()}
 
 
+def _record_error(ctx, module, relative, value):
+    """Check ownership before exposing a record or applying a mutation under its document lock."""
+    if module == "agent/projects":
+        path = Path(relative).as_posix()
+        project = value.get("id") if isinstance(value, dict) else None
+        # The default project filename pattern also matches the released module catalogs.
+        if f"{module}/{path}" in data_text("agent_common/boot", "profiles.yaml")["release"]["files"]:
+            if isinstance(value, dict) and "id" not in value:
+                return None
+        elif isinstance(project, str) and project and project_record_path(ctx.cfg, project) == path:
+            return None
+        return dict(ok=False, code="project_identity_missing", status=409,
+                    error=module_text("agent_common/store", "project_identity_missing"))
+    elif module == "agent/tickets":
+        identity = TicketRecords(ctx.cfg).identity(Path(relative).as_posix())
+        if not identity or isinstance(value, dict) and (value.get("project"), value.get("id")) == identity:
+            return None
+        return dict(ok=False, code="ticket_identity_missing", status=409,
+                    error=module_text("agent_common/store", "ticket_identity_missing"))
+
+
 def _route_read(ctx, payload):
     _guard(ctx, payload.get("module"), payload.get("path"))
     path = _p(payload.get("module"), payload.get("path"), ctx.data_root)
@@ -379,6 +400,8 @@ def _route_read(ctx, payload):
             return dict(ok=False, exists=True, bad=True, code="invalid_data",
                         error=module_text("agent_common/store", "invalid_data", module=payload["module"], path=payload["path"]))
         return {"value": fallback, "exists": True, "bad": True}
+    if error := _record_error(ctx, payload["module"], payload["path"], out["value"]):
+        return dict(error, value=None, exists=True, bad=True)
     return {"value": out["value"], "exists": True}
 
 
@@ -422,6 +445,8 @@ def _route_cas(ctx, payload):
     path = _p(payload.get("module"), payload.get("path"), ctx.data_root)
     expected_provided = "expected" in payload
     expected = payload.get("expected")
+    if error := _record_error(ctx, payload["module"], payload["path"], payload.get("value")):
+        return error
     with cas_lock(path):
         old_text = _files.read_text(path) if path.exists() else None
         if old_text is None:
@@ -432,6 +457,8 @@ def _route_cas(ctx, payload):
                 return {"ok": False, "code": "decode_error",
                         "conflict": False, "current": None}
             old = dec.get("value")
+            if error := _record_error(ctx, payload["module"], payload["path"], old):
+                return error
         if (expected_provided and old != expected
                 and not (old is None and payload.get("create"))):
             return {"ok": False, "code": "conflict", "conflict": True,
@@ -468,15 +495,12 @@ def _route_write(ctx, payload):
     path = _p(payload.get("module"), payload.get("path"), ctx.data_root)
     fields = [str(x) for x in (payload.get("merge_lists") or []) if x]
     value = payload.get("value")
-    # 记录档的身份字段是整档的最低不变量：局部记录被误写进台账文件后，
-    # 所有下游都会把它当合法记录，最后表现为一张全 null 的空白卡。
-    if path.name == "ticket.yaml" and "tickets" in path.parts:
-        if not isinstance(value, dict) or not value.get("id"):
-            return {"ok": False, "code": "ticket_identity_missing"}
-    if fields:
+    if error := _record_error(ctx, payload["module"], payload["path"], value):
+        return error
+    if fields or payload["module"] == "agent/projects":
         # 锁内读旧档再合并：锁外读会留出“读完到写回”的窗口，合并照样丢数据。
         _files.ensure_dir(path.parent)
-        with _xlock.lock_file(str(path) + ".cas.lock"):
+        with cas_lock(path):
             old_text = _files.read_text(path) if path.exists() else None
             old = None
             if old_text is not None:
@@ -484,7 +508,10 @@ def _route_write(ctx, payload):
                 if not dec.get("ok"):
                     return {"ok": False, "code": "decode_error"}
                 old = dec.get("value")
-            value = _merge_lists(old, value, fields)
+                if error := _record_error(ctx, payload["module"], payload["path"], old):
+                    return error
+            if fields:
+                value = _merge_lists(old, value, fields)
             out = ctx.codec.yaml_encode(value)
             if not out.get("ok"):
                 raise ValueError(module_text("agent_common/store", "encode_failed", error=out.get("error")))
@@ -569,9 +596,13 @@ def _update_document(ctx, payload):
             return {"ok": False, "code": "decode_error"}
         args = dict(payload.get("args") or {})
         args["rec"] = dec.get("value")
+        if old_text is not None and (error := _record_error(ctx, payload["module"], payload["path"], args["rec"])):
+            return error
         result = ctx.api.call(fn, args, caller=None)
         if isinstance(result, dict) and result.get("ok") is False:
             return result
+        if error := _record_error(ctx, payload["module"], payload["path"], result):
+            return error
         out = ctx.codec.yaml_encode(result)
         if not out.get("ok"):
             raise ValueError(module_text("agent_common/store", "encode_failed", error=out.get("error")))
@@ -589,13 +620,15 @@ def _update_document(ctx, payload):
 def _route_remove(ctx, payload):
     _guard(ctx, payload.get("module"), payload.get("path"))
     path = _p(payload.get("module"), payload.get("path"), ctx.data_root)
-    if "expected" in payload:
+    if "expected" in payload or payload["module"] == "agent/projects":
         with cas_lock(path):
             if not path.is_file():
                 return dict(removed=False, conflict=True)
             current = ctx.codec.yaml_decode(_files.read_text(path))
-            if not current.get("ok") or current.get("value") != payload["expected"]:
+            if not current.get("ok") or ("expected" in payload and current.get("value") != payload["expected"]):
                 return dict(removed=False, conflict=True)
+            if error := _record_error(ctx, payload["module"], payload["path"], current.get("value")):
+                return error
             path.unlink()
             return dict(removed=True, conflict=False)
     if path.is_file():
@@ -627,13 +660,14 @@ def _route_walk(ctx, payload):
     if not base.is_dir():
         return {"rows": []}
     rows = []
+    root = _dir_of(payload["module"], ctx.data_root)
     pattern = _guard_pattern(ctx, payload.get("pattern") or "*/**/*")
     walk = base.glob if payload.get("recursive") is False else base.rglob
     for item in sorted(walk(pattern)):
         if not item.is_file():
             continue
         out = ctx.codec.yaml_decode(item.read_text(encoding="utf-8"))
-        if out.get("ok"):
+        if out.get("ok") and not _record_error(ctx, payload["module"], item.relative_to(root), out["value"]):
             rows.append(out["value"])
     return {"rows": rows}
 
@@ -688,7 +722,7 @@ def _route_write_workspace_text(ctx, payload):
     text = str(payload.get("text") or "")
     if not pid or not rel:
         return {"ok": False, "code": "missing_scope"}
-    mp = payload.get("module_path") or ("projects/%s/tickets/%s/%s" % (pid, tid, rel))
+    mp = payload.get("module_path") or scope_directory(ctx.cfg["artifacts"]["paths"], pid, tid or None) + "/" + rel
     mirror = {"module": "agent/artifacts", "path": mp, "text": text}
     # An indexed publication has already committed the module file. A delayed
     # workspace copy must never overwrite a later publication at that path.
@@ -873,7 +907,7 @@ def _route_write_bytes(ctx, payload):
     return {"written": True, "path": str(path), "bytes": len(raw)}
 
 
-def _workspace_snapshot(ws):
+def _workspace_snapshot(ctx, ws):
     """A bounded observation at return time, independent of published revisions."""
     scope = {"checkpoint": "checkpoint", "default": "private", "root": "project"}.get(ws.get("mode"), "unknown")
     report = dict(scope=scope, state="unavailable", files=[])
@@ -885,7 +919,8 @@ def _workspace_snapshot(ws):
         root = Path(ws["root"])
     else:
         base = Path(ws["dirs"]["tickets"]).absolute()
-        if base.name != ticket or base.parent.name != "tickets":
+        private = TicketRecords(ctx.cfg).directory(ws["project"], ticket)
+        if base.name != ticket or base != _p("agent/tickets", private, ctx.data_root).absolute():
             return report
         root = base / "workspace"
     if Path(ws["cwd"]) != root or not root.is_absolute():
@@ -946,9 +981,9 @@ def _route_workspace(ctx, payload):
     """只读：解析项目工作区（含 ticket 子目录）各层绝对目录并做越界校验；不写盘。"""
     space = _branch.active.get()
     workspace = (space.resolve(payload) if space else
-                 _isolate.resolve_workspace(payload, lambda module: _dir_of(module, ctx.data_root)))
+                 _isolate.resolve_workspace(payload, lambda module: _dir_of(module, ctx.data_root), cfg=ctx.cfg))
     if payload.get("snapshot") and workspace.get("ok"):
-        workspace["snapshot"] = _workspace_snapshot(workspace)
+        workspace["snapshot"] = _workspace_snapshot(ctx, workspace)
     return workspace
 
 

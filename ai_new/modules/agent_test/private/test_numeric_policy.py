@@ -3,7 +3,9 @@ import ast
 from html.parser import HTMLParser
 from pathlib import Path
 import re
+from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 from tree_sitter import Language, Parser
 import tree_sitter_javascript
@@ -14,7 +16,7 @@ import hive_policy
 ROOT = Path(__file__).resolve().parents[4]
 DEMANDS = ROOT / "ai_new/modules/agent_common/demand_engine/data/demands"
 JS = Language(tree_sitter_javascript.language())
-SETTING = re.compile(r"maxsize|timeout|delay|retries|retry|attempt|interval|deadline|batch|workers|threshold|"
+SETTING = re.compile(r"maxsize|timeout|delay|retries|retry|attempts?|interval|deadline|batch|workers|threshold|"
                      r"quota|ttl|budget|poll|reserve|page_size|sample|limit|cache_size|top_k|max_|min_|_ms\b|_seconds\b|"
                      r"rounds\b|decisions\b|steps\b|capacity\b|_chars\b|_bytes\b|_size\b", re.I)
 NUM = (int, float)
@@ -39,10 +41,72 @@ def _structural(value, parent, line):
             return True
         if isinstance(parent, ast.BinOp) and value in (2, 3, 4):
             return True
-        if isinstance(parent, ast.Call) and re.search(r"\b(?:round|int|divmod)\(", line):
+        if isinstance(parent, ast.Call) and isinstance(parent.func, ast.Name) and parent.func.id in ("round", "int", "divmod"):
             return True
     if value in (60, 59, 99, 100, 1000, 1024, 1_000_000) and isinstance(parent, ast.BinOp):
         return bool(re.search(r"second|minute|retry_after|time|idle_minutes|_ms|perf_counter|sys.maxsize|elapsed|clock|schema_padding_percent|memory_mb|monotonic|_ms|inference", line))
+    return False
+
+
+def _setting_field(name, zero):
+    # Zero also initializes observed counters. Match complete policy fields
+    # and setting suffixes before treating a zero as a configuration default.
+    if not zero:
+        return bool(SETTING.search(name))
+    return any(match.end() == len(name) or name[match.end():] in ("_count", "_size", "Size", "Count")
+               or match.group().endswith("_") for match in SETTING.finditer(name))
+
+
+def _duration(node):
+    """Identify rounded millisecond differences used in nonnegative timing records."""
+    if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "round" and node.args:
+        node = node.args[0]
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Mult):
+        return any(isinstance(scale, ast.Constant) and scale.value == 1000
+                   and isinstance(delta, ast.BinOp) and isinstance(delta.op, ast.Sub)
+                   for scale, delta in ((node.left, node.right), (node.right, node.left)))
+    return False
+
+
+def _setting_sink(node, parents):
+    """Follow a bound or fallback through numeric conversions to its destination."""
+    zero = node.value == 0
+    timing = False
+
+    def field(expr):
+        if isinstance(expr, ast.Subscript):
+            expr = expr.slice
+        name = expr if isinstance(expr, str) else expr.value if isinstance(expr, ast.Constant) else ast.unparse(expr)
+        if not isinstance(name, str):
+            return False
+        return _setting_field(name.removesuffix("_ms") if timing else name, zero)
+
+    while (parent := parents.get(node)) is not None:
+        if isinstance(parent, ast.Call):
+            if isinstance(parent.func, ast.Attribute) and parent.func.attr in ("get", "setdefault"):
+                if len(parent.args) != 2 or node is not parent.args[1]:
+                    return False
+                if field(parent.args[0]):
+                    return True
+            elif not isinstance(parent.func, ast.Name) or parent.func.id not in ("min", "max", "int", "float"):
+                return False
+            elif parent.func.id in ("int", "float") and node is not parent.args[0]:
+                return False
+            elif zero and parent.func.id == "max" and any(map(_duration, parent.args)):
+                timing = True
+        elif isinstance(parent, ast.keyword):
+            return field(parent.arg or "")
+        elif isinstance(parent, ast.Dict):
+            return any(value is node and key is not None and field(key)
+                       for key, value in zip(parent.keys, parent.values))
+        elif isinstance(parent, (ast.Assign, ast.AnnAssign, ast.NamedExpr)):
+            targets = parent.targets if isinstance(parent, ast.Assign) else [parent.target]
+            return any(map(field, targets))
+        elif isinstance(parent, ast.IfExp) and node is parent.test:
+            return False
+        elif not isinstance(parent, (ast.UnaryOp, ast.IfExp, ast.BoolOp)):
+            return False
+        node = parent
     return False
 
 
@@ -72,6 +136,9 @@ def python_issues(source, path):
             continue
         if isinstance(parent, ast.UnaryOp):
             parent = parents[parent]
+        if isinstance(parent, (ast.Call, ast.BoolOp, ast.IfExp)) and _setting_sink(node, parents):
+            yield node.lineno, line
+            continue
         if isinstance(parent, ast.keyword) and SETTING.search(parent.arg or ""):
             yield node.lineno, line
             continue
@@ -96,9 +163,7 @@ def python_issues(source, path):
                 target = line.partition("(")[-1]
             if isinstance(parent, ast.BoolOp) and isinstance(parent.op, ast.Or):
                 target = ast.unparse(parent.values[0])
-            if isinstance(parent, ast.Call) and isinstance(parent.func, ast.Attribute) and parent.func.attr in ("get", "setdefault"):
-                target = ast.unparse(parent.args[0]) if parent.args and value else ""
-            if not value and target in ("attempt", "ttl", "p.get('ttl')", "cfgv.get('ttl')"):
+            if not value and target == "attempt":
                 continue
             if SETTING.search(target) or re.search(r"\b(?:Timer|sleep)\(\s*1\b", line):
                 yield node.lineno, line
@@ -134,6 +199,28 @@ def python_issues(source, path):
         yield node.lineno, line
 
 
+def _js_setting_sink(node):
+    zero = node.text == b"0"
+    while (parent := node.parent) is not None:
+        if parent.type == "arguments":
+            call = parent.parent
+            if call.type != "call_expression" or call.child_by_field_name("function").text not in (
+                    b"Math.min", b"Math.max", b"Number"):
+                return False
+            node = call
+            continue
+        if parent.type in ("variable_declarator", "assignment_expression", "assignment_pattern", "pair"):
+            return _setting_field(parent.named_children[0].text.decode().rstrip("'\"]"), zero)
+        if parent.type == "ternary_expression" and node != parent.child_by_field_name("condition"):
+            node = parent
+            continue
+        if parent.type == "binary_expression" and parent.child_by_field_name("operator").text in (b"||", b"??"):
+            node = parent
+            continue
+        return False
+    return False
+
+
 def javascript_issues(source):
     root = Parser(JS).parse(source.encode()).root_node
     if root.has_error:
@@ -160,8 +247,7 @@ def javascript_issues(source):
             if not re.search(r"\.value\b|timeout|limit|count", expression, re.I):
                 continue
         elif text in ("0", "1"):
-            if not (text == "1" and SETTING.search(expression.partition("=")[0].partition(":")[0]) and parent.type in
-                    ("variable_declarator", "assignment_expression", "pair", "assignment_pattern")) and not re.search(
+            if not _js_setting_sink(node) and not re.search(
                     r"\.value\s*=|\b\w*(?:delay|interval|timeout|threshold|limit|Size|forkCount)\s*[:=]", expression, re.I) and not (
                     parent.type == "arguments" and parent.parent.text.startswith((b"setTimeout", b"setInterval"))):
                 continue
@@ -224,6 +310,32 @@ def sources():
         yield p
 
 
+class ReaderPolicy(unittest.IsolatedAsyncioTestCase):
+    @classmethod
+    def setUpClass(cls):
+        from ai_new.modules.agent.todos.private import _execute
+        cls.execute = _execute
+
+    async def test_read_limit_uses_the_declared_minimum(self):
+        name = "ticket_read_doc"
+        spec = yaml.safe_load((ROOT / "ai_new/modules/agent/tickets/data/builtins.yaml").read_bytes())[name]
+        limit = next(param for param in spec["params"] if param["name"] == "limit")
+        self.assertEqual(limit["minimum"], 1)
+        session = {"catalog": {name: spec}}
+        frame = {"available": [name]}
+        for minimum, capacity, supplied, expected in ((1, 4, {}, 1), (3, 4, {}, 3),
+                                                      (3, 64, {}, 6), (3, 64, {"limit": 5}, 5)):
+            with self.subTest(minimum=minimum, capacity=capacity, supplied=supplied):
+                limit["minimum"] = minimum
+                args = dict(action="read", path="sample.txt", **supplied)
+                item = dict(name=name, arguments=dict(args))
+                ctx = SimpleNamespace(cfg=dict(llm=dict(context_length=capacity)))
+                with patch.object(self.execute.contract, "run", return_value={"ok": True}) as run:
+                    await self.execute.invoke(ctx, {}, frame, session, item, "1/0")
+                run.assert_awaited_once_with("todo-operation", dict(name=name, args=dict(args, limit=expected), session=session))
+                self.assertEqual(item["arguments"], args)
+
+
 class NumericPolicy(unittest.TestCase):
     def test_executable_policy(self):
         errors = []
@@ -251,6 +363,33 @@ class NumericPolicy(unittest.TestCase):
             for source in lines:
                 with self.subTest(name=name, source=source):
                     self.assertTrue(list(audit(Path(name), source)), source)
+
+    def test_setting_fallbacks_and_bounds(self):
+        for ext, bad, valid in (
+            ("py", ("limit = cfg.get('limit', 0)", "n = opts.setdefault('timeout_seconds', 0)",
+                    "workers = value or 0", "workers = 1 if override else value",
+                    "n = opts.get('replace_attempts', 0)", "workers = max(2, int(count))",
+                    "workers = config if ready else 2", "workers = int(raw or 0)",
+                    "opts = {'workers': count or 0}", "pool = dict(workers=2 if test else value)",
+                    "workers = max(1, len(items))", "pool = dict(max_workers=min(len(items), 1))",
+                    "cfg['limit'] = max(0, value)", "settings.timeout = float(config.get('duration', 0))",
+                    "out = {'retries': min(value, 1)}", "workers: int = int(max(1, len(items)))",
+                    "timeout_ms = max(0, round(1000 * (end-start)))"),
+             ("offset = row.get('index', 0)", "limit = cfg.get('limit', policy.read.limit)",
+              "workers = values[0] if config else values[1]", "workers = int(raw, 2)",
+              "workers = custom if count > 0 else policy.pool.size", "available = count or 0",
+              "workers = max(policy.pool.minimum, sizes[1])", "workers = min(len(rows[0]), slots)",
+              "workers = cfg.get(0, policy.pool.size)", "cursor = max(0, end - size)",
+              "elapsed_ms = max(0, round(1000 * (end-start)))")),
+            ("js", ("const workers = Math.max(1, entries.length)", "config.limit = Math.min(size, 1)",
+                    "const workers = settings.workers ?? 0", "const options = {retries: 0}",
+                    "const workers = custom ? value : 1", "const replace_attempts = override || 0"),
+             ("const workers = Math.max(settings.minimum, sizes[1])", "const offset = Math.max(0, i - size)")),
+        ):
+            for sample in (*bad, *valid):
+                with self.subTest(ext=ext, sample=sample):
+                    issues = list(audit(Path(f"new.{ext}"), sample))
+                    self.assertEqual([line for line, _ in issues], [1] if sample in bad else [], issues)
 
     def test_no_local_copies_in_data_files(self):
         def numeric(data, keys=()):

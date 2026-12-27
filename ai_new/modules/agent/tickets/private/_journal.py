@@ -1,8 +1,10 @@
 """One durable execution journal per ticket. No standalone session or role dispatch."""
 import logging
+import re
 import threading
 
-from hive_policy import module_text
+from hive_policy import (NamedRecords, can_wake, interrupt_allowed, journal_bound as bound, journal_idle as idle, module_text,
+                         pending_messages as pending, policy, resume_requested)
 
 
 def available_profiles(ctx):
@@ -11,9 +13,12 @@ def available_profiles(ctx):
                          if name != "default" and (row or {}).get("model"))]
 
 
+def sessions(ctx):
+    return NamedRecords(ctx.cfg["logs"]["paths"]["session"])
+
+
 def path(ctx, owner):
-    paths = ctx.api.call("config.get", {"key": "logs.paths"}, caller=None)["value"]
-    return paths["session"].format(id=owner)
+    return sessions(ctx).path(owner)
 
 
 def create(ctx, ticket, request):
@@ -52,14 +57,30 @@ def current_header(rec):
 
 
 def read(ctx, payload):
-    sid = payload["id"]
+    """Resolve the owner once, from either a worker ID or a ticket in the console."""
+    sid, tid = payload.get("id"), payload.get("ticket_id")
+    result = {}
+    if tid is not None:
+        if sid is not None or not re.fullmatch(rf"[\w-]{{1,{policy.tickets.id_chars}}}", tid):
+            raise ctx.ApiError("Invalid ticket ID.", code="invalid_ticket", status=400)
+        address = ctx.api.call("tickets.record_path", dict(id=tid), caller=None).get("path")
+        ticket = address and ctx.api.call("store.read", dict(module="agent/tickets", path=address),
+                                          caller=None).get("value")
+        if not isinstance(ticket, dict) or ticket.get("id") != tid or not ticket.get("pm"):
+            raise ctx.ApiError("Ticket has no bound session.", code="missing_ticket", status=404)
+        sid = ticket["pm"]
+        result.update(ticket=ticket, ticket_path=address)
+    if not isinstance(sid, str) or not re.fullmatch(r"[\w-]+", sid):
+        raise ctx.ApiError("Invalid journal owner.", code="journal_missing", status=400)
     rel = path(ctx, sid)
     rec = ctx.api.call("store.read", dict(module="agent/logs", path=rel), caller=None).get("value")
-    if not rec or rec.get("id") != sid or not (rec.get("meta") or {}).get("todo_owner") or not rec.get("ticket"):
+    if not isinstance(rec, dict) or rec.get("id") != sid or not rec.get("ticket") or not rec.get("project"):
         raise ctx.ApiError("Missing ticket journal. Check the owner ID.", code="journal_missing", status=404)
-    if not current_header(rec):
+    if tid is not None and not bound(ticket, rec):
+        raise ctx.ApiError(module_text("agent/tickets", "ownership_changed"), code="wrong_owner", status=409)
+    if not reusable(ctx, rec):
         raise ctx.ApiError(module_text("agent/tickets", "invalid_journal"), code="invalid_journal", status=409)
-    return dict(path=rel, value=rec)
+    return dict(result, path=rel, value=rec)
 
 
 def reusable(ctx, rec):
@@ -67,6 +88,7 @@ def reusable(ctx, rec):
     if not current_header(rec):
         return False
     delivery = None
+    received = 0
     for index, message in enumerate(rec["messages"]):
         if not isinstance(message, dict):
             return False
@@ -76,53 +98,57 @@ def reusable(ctx, rec):
             delivery = index
         elif message.get("kind") != "human" or not isinstance(message.get("content"), str):
             return False
+        elif message["content"]:
+            received += 1
+    consumed = rec["meta"].get("human_count", 0)
+    if type(consumed) is not int or not 0 <= consumed <= received:
+        return False
     if "journal" not in rec:
-        return delivery is None
+        return delivery is None and not consumed
     return ctx.api.call("store.checkpoint_available", dict(module="agent/logs", ref=rec["journal"], owner=rec["id"],
                         ticket=rec["ticket"], project=rec["project"], delivery=delivery), caller=None)["available"]
 
 
-def idle(rec, project):
-    """Match the completed owner and the inbound cursor at the point of append."""
-    meta = rec.get("meta") or {}
-    return (rec.get("project") == project and rec.get("kind") == "ticket" and rec.get("status") == "idle"
-            and meta.get("todo_owner") is True and meta.get("role_state") == "completed"
-            and not any(rec.get(key) for key in ("stack", "in_flight", "pending_tool", "next_input"))
-            and not any(meta.get(key) for key in ("blocked", "recovery", "ticket_closed", "interrupting", "exceeded"))
-            and meta.get("human_count", 0) == sum(1 for message in rec["messages"]
-                                                  if message.get("kind") == "human"
-                                                  and message.get("content")))
+def retry(rec, payload):
+    """Resolve an accepted request using the same identity before dispatch and under the lock."""
+    key = payload.get("request_id")
+    if key is None:
+        return None
+    if not isinstance(key, str) or not key.strip():
+        return dict(ok=False, code="invalid_request_id", status=400,
+                    error="Supply a nonblank request_id or omit it.")
+    ack = payload.get("acknowledge") if payload.get("interrupt") else None
+    for previous in rec["messages"]:
+        if previous.get("kind") != "human" or previous.get("request_id") != key:
+            continue
+        if (previous["content"] == payload["text"]
+                and previous.get("llm_profile") == payload.get("llm_profile")
+                and bool(previous.get("interrupt")) == bool(payload.get("interrupt"))
+                and previous.get("requested_ack") == ack):
+            return rec
+        return dict(ok=False, code="message_conflict", status=409,
+                    error="This request_id already identifies a different instruction in this ticket.")
+    return None
 
 
 def append(ctx, payload):
     rec = payload.get("rec")
-    if not rec or rec.get("id") != payload["owner"] or rec.get("ticket") != payload["ticket"]:
+    if not rec or not bound(dict(pm=payload["owner"], id=payload["ticket"], project=payload["project"]), rec):
         return dict(ok=False, code="journal_changed", error="Reload the ticket before sending.")
     if not current_header(rec):
         return dict(ok=False, code="invalid_journal", status=409,
                     error=module_text("agent/tickets", "invalid_journal"))
+    previous = retry(rec, payload)
+    if previous is not None:
+        return previous
     msg = dict(role="user", kind="human", content=payload["text"], at=payload["now"])
     if payload.get("llm_profile") is not None:
         msg["llm_profile"] = payload["llm_profile"]
     key = payload.get("request_id")
     if key is not None:
-        if not isinstance(key, str) or not key.strip():
-            return dict(ok=False, code="invalid_request_id", status=400,
-                        error="Supply a nonblank request_id or omit it.")
-        ack = payload.get("acknowledge") if payload.get("interrupt") else None
-        for previous in rec.get("messages", []):
-            if previous.get("kind") != "human" or previous.get("request_id") != key:
-                continue
-            if (previous["content"] == msg["content"]
-                    and previous.get("llm_profile") == msg.get("llm_profile")
-                    and bool(previous.get("interrupt")) == bool(payload.get("interrupt"))
-                    and previous.get("requested_ack") == ack):
-                return rec
-            return dict(ok=False, code="message_conflict", status=409,
-                        error="This request_id already identifies a different instruction in this ticket.")
         msg["request_id"] = key
-        if ack is not None:
-            msg["requested_ack"] = ack
+        if payload.get("interrupt") and payload.get("acknowledge") is not None:
+            msg["requested_ack"] = payload["acknowledge"]
     if payload.get("idle_project") is not None and not idle(rec, payload["idle_project"]):
         return dict(ok=False, code="schedule_busy", status=409,
                     error=module_text("agent/tickets", "schedule_busy"))
@@ -133,20 +159,19 @@ def append(ctx, payload):
     if payload.get("interrupt"):
         msg["interrupt"] = True
         rec = dict(rec, meta=dict(rec["meta"], interrupting=True))
-        pending = rec.get("pending_tool")
-        if pending and rec["meta"].get("recovery") and pending == payload.get("acknowledge"):
-            msg["acknowledge"] = pending
+        invocation = rec.get("pending_tool")
+        if invocation and rec["meta"].get("recovery") and invocation == payload.get("acknowledge"):
+            msg["acknowledge"] = invocation
     rec = dict(rec, messages=[*rec.get("messages", []), msg], updated=payload["now"])
-    if rec.get("status") != "running":
+    if rec.get("status") != "running" and can_wake(rec):
         rec["status"] = "queued"
     return rec
 
 
 def recover(ctx, payload):
-    cfg = ctx.cfg["sessions"].get("context", {})
-    if not cfg.get("resume_on_boot", True):
+    if not ctx.cfg["sessions"]["context"]["resume_on_boot"]:
         return dict(effects=[], resumed=[])
-    pattern = ctx.cfg["logs"]["paths"]["session_glob"]
+    pattern = path(ctx, "*")
     active = set(ctx.runtime.active_keys())
     effects, issues = [], []
     for rel in ctx.api.call("store.glob", dict(module="agent/logs", pattern=pattern), caller=None)["items"]:
@@ -169,19 +194,19 @@ def _candidate(ctx, rel, active):
         return
     meta = rec.get("meta") or {}
     sid = rec["id"]
-    if not meta.get("todo_owner") or sid in active or meta.get("blocked") or path(ctx, sid) != rel:
+    if not meta.get("todo_owner") or sid in active or path(ctx, sid) != rel:
         return
-    if rec.get("status") != "queued":
-        if meta.get("recovery") and meta.get("role_state") == "blocked":
-            return
-        if rec.get("status") != "running" and meta.get("role_state") != "working":
-            return
-    bound = ctx.api.call("tickets.record_path", dict(project=rec["project"], id=rec["ticket"]), caller=None)
-    ticket = ctx.api.call("store.read", dict(module="agent/tickets", path=bound["path"]), caller=None).get("value")
-    if not ticket or ticket.get("pm") != sid or ticket.get("status") == "closed" or ticket.get("frozen"):
+    if (rec.get("status") not in ("queued", "running") and meta.get("role_state") != "working"
+            and not resume_requested(rec)):
         return
-    if not current_header(rec):
+    address = ctx.api.call("tickets.record_path", dict(project=rec["project"], id=rec["ticket"]), caller=None)
+    ticket = ctx.api.call("store.read", dict(module="agent/tickets", path=address["path"]), caller=None).get("value")
+    if not ticket or not bound(ticket, rec) or ticket.get("status") == "closed" or ticket.get("frozen"):
+        return
+    if not reusable(ctx, rec):
         raise ValueError(module_text("agent/tickets", "invalid_journal"))
+    if not can_wake(rec):
+        return
     with ctx.storage.claim("agent/logs", sid, inspecting=True) as available:
         if not available:
             return

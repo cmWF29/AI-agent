@@ -6,6 +6,8 @@ import json
 import sqlite3
 import uuid
 
+from hive_policy import module_text
+
 from . import _files, _xlock
 
 
@@ -13,15 +15,46 @@ def encode(value):
     return json.dumps(value, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
 
 
-class Journal:
-    def __init__(self, directory, ref):
-        self.uid = str(uuid.UUID(ref["id"])) if ref else str(uuid.uuid4())
-        self.revision = ref["revision"] if ref else 0
-        self.path = (directory / (self.uid + ".sqlite3")).absolute()
+class JournalCursor:
+    """Both the storage host and its client advance from the same published reference."""
+
+    def __init__(self, ref):
+        if ref is None or ref == {}:
+            self.uid, self.revision = str(uuid.uuid4()), 0
+        else:
+            if (not isinstance(ref, dict) or not isinstance(ref.get("id"), str)
+                    or type(ref.get("revision")) is not int or ref["revision"] < 0):
+                raise ValueError(module_text("agent_common/store", "journal_cursor"))
+            self.uid, self.revision = str(uuid.UUID(ref["id"])), ref["revision"]
         self.digest = None
 
     def reference(self):
         return dict(id=self.uid, revision=self.revision + 1)
+
+    def next_revision(self, head):
+        target = head["journal"]
+        if (type(target.get("revision")) is not int
+                or any(target.get(key) != value for key, value in self.reference().items())):
+            raise ValueError(module_text("agent_common/store", "journal_cursor"))
+        return target["revision"]
+
+    def has_changes(self, after):
+        if type(after) is not int or not 0 <= after <= self.revision:
+            raise ValueError(module_text("agent_common/store", "journal_cursor"))
+        return after < self.revision
+
+    def numbered(self, bucket, first, last, fields):
+        """Read a contiguous interval from its first committed row at this revision."""
+        if (type(first) is not int or type(last) is not int or not 0 <= first <= last
+                or not isinstance(fields, (list, tuple)) or not all(isinstance(k, str) for k in fields)):
+            raise ValueError(module_text("agent_common/store", "journal_cursor"))
+        return self._numbered(bucket, first, last, fields) if self.revision else {}
+
+
+class Journal(JournalCursor):
+    def __init__(self, directory, ref):
+        super().__init__(ref)
+        self.path = (directory / (self.uid + ".sqlite3")).absolute()
 
     @staticmethod
     def _identity(owner, ticket, project, ref):
@@ -86,9 +119,7 @@ class Journal:
             return {name: json.loads(body) for name, body in rows}
 
     def changes(self, bucket, after):
-        if not 0 <= after <= self.revision:
-            raise ValueError("Invalid journal cursor.")
-        if self.revision == after:
+        if not self.has_changes(after):
             return {}
         with closing(self._connect()) as db:
             rows = db.execute("SELECT name,body FROM rows JOIN "
@@ -97,11 +128,26 @@ class Journal:
                               "USING(name,rev) WHERE bucket=?", (bucket, after, self.revision, bucket))
             return {key: json.loads(value) for key, value in rows}
 
+    def _numbered(self, bucket, first, last, fields):
+        with closing(self._connect()) as db:
+            rows = db.execute("SELECT name,body FROM rows JOIN "
+                              "(SELECT name,MAX(rev) AS rev FROM rows INDEXED BY by_revision "
+                              "WHERE bucket=? AND rev>=(SELECT MIN(rev) FROM rows WHERE bucket=? AND name=?) "
+                              "AND rev<=? AND CAST(name AS INTEGER) BETWEEN ? AND ? GROUP BY name) "
+                              "USING(name,rev) WHERE bucket=?",
+                              (bucket, bucket, str(first), self.revision, first, last, bucket))
+            result = {}
+            for name, body in rows:
+                row = json.loads(body)
+                result[name] = {k: row[k] for k in fields if k in row}
+            return result
+
     def expand(self, records, bucket, reference):
         saved = self.read(bucket)
         return [saved[str(item[reference])] if reference in item else item for item in records]
 
     def _stage(self, changes):
+        revision = self.reference()["revision"]
         with closing(self._connect()) as db, db:
             if not self.revision:
                 db.execute("CREATE TABLE IF NOT EXISTS rows(bucket TEXT, name TEXT, rev INTEGER, body TEXT,"
@@ -117,9 +163,10 @@ class Journal:
                     if current == (body,):
                         continue
                 db.execute("INSERT INTO rows VALUES (?,?,?,?)",
-                           (bucket, str(name), self.revision + 1, body))
+                           (bucket, str(name), revision, body))
 
     def publish(self, ctx, path, expected, head, changes):
+        revision = self.next_revision(head)
         text = encode(head)
         with _xlock.lock_file(str(path) + ".cas.lock"):
             raw = path.read_bytes() if path.exists() else None
@@ -135,5 +182,5 @@ class Journal:
             self._stage(chain(changes, [("checkpoint", "head", marker)]))
             _files.write_text_atomic(path, text)
             self.digest = hashlib.sha256(text.encode("utf-8")).digest()
-            self.revision += 1
+            self.revision = revision
         return dict(ok=True)

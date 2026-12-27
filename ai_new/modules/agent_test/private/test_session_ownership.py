@@ -34,7 +34,9 @@ REQUEST = {"id": SID, "path": PATH, "execution": yaml.safe_load((Path(__file__).
 def context(root):
     ctx = SimpleNamespace(demand_engine=Mock(), data_root=Path(root), codec=_codec, clock=SimpleNamespace(iso_value=str))
     ctx.storage = _panel.Storage(ctx)
-    ctx.cfg = dict(sessions={}, logs=dict(paths=dict(session_glob="s/*.yaml")))
+    defaults = Path(__file__).resolve().parents[2] / "agent_common/config/data/config.default.yaml"
+    cfg = yaml.safe_load(defaults.read_text("utf-8"))
+    ctx.cfg = dict(sessions=cfg["sessions"], tickets=cfg["tickets"], logs=dict(paths=dict(session="s/{id}.yaml")))
     _panel._route_cas(ctx, dict(module="agent/tickets", path="ticket.yaml", value=dict(pm=SID,id="12",project="demo")))
     runtime = ctx.runtime = Runtime.__new__(Runtime)
     runtime.ctx, runtime._lock, runtime._runs = ctx, threading.Lock(), {}
@@ -45,10 +47,11 @@ def context(root):
             "store.glob": _panel._route_glob,
             "store.read": _panel._route_read,
             "store.cas": _panel._route_cas,
+            "store.checkpoint_available": _panel._route_checkpoint_available,
+            "tickets.journal": owner.read,
             "tickets.record_path": lambda *_: {"path": "ticket.yaml"},
             "clock.now": lambda *_: {"ts": 10000},
             "clock.since": lambda *_: {"seconds": 9999},
-            "config.get": lambda *_: {"value": {"session_glob": "s/*.yaml", "session": "s/{id}.yaml"}},
         }
         return routes[name](ctx, payload)
 
@@ -196,12 +199,11 @@ class ClusterNodeTest(unittest.TestCase):
 
     def test_run_ticket_acquires_and_releases_cluster_lease(self):
         ctx = context(self.root)
-        start = dict(id=SID, ticket="12", project="demo", kind="ticket", status="running", updated=1,
-                     in_flight={"practice_id": 46}, messages=[],
-                     meta=dict(todo_owner=True, note_responses=False, serial=True, role_state="working"))
+        start = dict(id=SID, ticket="12", project="demo", kind="ticket", status="queued", updated=1, messages=[],
+                     meta=dict(todo_owner=True, note_responses=False, request="work", llm_profile="default"))
         _panel._route_cas(ctx, dict(module="agent/logs", path=PATH, expected=None, create=True, value=start))
         with patch.object(_execute, "ticket", return_value=("test", dict(meta={}))), \
-                patch.object(_execute, "run_serial", AsyncMock(return_value=start)):
+                patch.object(_execute, "run_serial", AsyncMock(return_value=start)) as execute:
             cluster = SimpleNamespace(
                 acquire=Mock(return_value={"ok": True, "token": "token-1"}),
                 release=Mock(return_value={"ok": True, "released": True}))
@@ -214,6 +216,7 @@ class ClusterNodeTest(unittest.TestCase):
             cluster.acquire = Mock(return_value={"ok": False, "code": "node_not_accepting"})
             denied = asyncio.run(_execute.run_ticket(ctx, REQUEST))
             self.assertEqual(denied["skipped"], "node_not_accepting")
+            execute.assert_awaited_once()
             cluster.release.assert_called_once()
 
     def test_offline_node_yields_leases_for_immediate_takeover(self):
@@ -253,6 +256,33 @@ class SessionOwnershipTest(unittest.TestCase):
 
     def apply(self, plan):
         return self.ctx.runtime.apply({"effect": plan["effects"], "echo": plan})
+
+    def test_admission_and_execution_share_the_same_inbox_and_owner(self):
+        from ai_new.modules.agent_test.private._prompt_fixture import bind_case
+        import hive_policy
+
+        bind_case(self)
+        for path in (owner, _journal):
+            self.assertIs(path.bound, hive_policy.journal_bound, "Use the common three-field ownership check.")
+            self.assertIs(path.pending, hive_policy.pending_messages, "Use the common inbound cursor.")
+            self.assertIs(path.interrupt_allowed, hive_policy.interrupt_allowed, "Bind the same acknowledgement.")
+            self.assertIs(path.can_wake, hive_policy.can_wake, "Do not repeat the blocked operation.")
+            self.assertIs(path.idle, hive_policy.journal_idle, "Use the same completed owner and inbox check.")
+            self.assertIs(path.resume_requested, hive_policy.resume_requested, "Match the original failed request.")
+        messages = [dict(kind="human", content="past"), dict(kind="delivery", practice=1),
+                    dict(kind="human", content="queued"), dict(kind="human", content="new", interrupt=True)]
+        rec = dict(self.start, messages=messages, meta=dict(self.start["meta"], human_count=1))
+        self.assertEqual(owner.pending(rec), messages[2:])
+        self.assertEqual(_journal.pending(rec), messages[2:])
+        paths = dict(ticket_path="ticket.yaml")
+        self.assertEqual(_execute.ticket(self.ctx, rec, paths)[1]["project"], rec["project"])
+        for field in ("id", "ticket", "project"):
+            with self.subTest(field=field), self.assertRaises(_execute.graph.Gap):
+                _execute.ticket(self.ctx, dict(rec, **{field: "different"}), paths)
+        changed = dict(pm=SID, project="elsewhere", id=rec["ticket"])
+        self.ctx.api.call("store.cas", dict(module="agent/tickets", path="ticket.yaml",
+                                          expected=dict(changed, project="demo"), value=changed))
+        self.assertEqual(owner.recover(self.ctx, {})["effects"], [])
 
     def test_async_publication_overlaps_preparation_and_preserves_append(self):
         entered, release = threading.Event(), threading.Event()
@@ -467,7 +497,7 @@ class SessionOwnershipTest(unittest.TestCase):
             self.assertEqual(plan["effects"], [])
             self.assertEqual(plan["issues"][0]["path"], PATH)
             self.assertIn("journal checkpoint", plan["issues"][0]["reason"])
-            result = owner.append(self.ctx, dict(owner=SID, ticket="12", rec=malformed, text="change"))
+            result = owner.append(self.ctx, dict(owner=SID, ticket="12", project="demo", rec=malformed, text="change"))
             self.assertEqual(result["code"], "invalid_journal")
             self.assertFalse(owner.reusable(self.ctx, malformed))
             self.save(malformed, self.start)

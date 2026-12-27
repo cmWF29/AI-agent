@@ -15,7 +15,12 @@ what:
   promise: Remove each confirmed session's journal, model summary cache and Memory indexes
     on their storage node. Match leases by exact owner or ticket identity.
     Preserve project files, shared resources and other journals and leases.
-    Apply only the selected removals to the current artifact index under its write lock.
+    Discover session records with the same logs.paths.session template used for
+    creation. Remove only unchanged creation requests naming the selected project
+    and ticket. Preserve requests with missing or ambiguous ownership.
+    Apply only the selected project and ticket pairs to the current artifact index
+    under its write lock. Use the corresponding module's configured ticket directory
+    for each removal. Preserve another project's entry with the same ticket ID.
     Remove all saved reply attachment revisions with the selected ticket.
 how:
   do:

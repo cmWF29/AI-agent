@@ -14,7 +14,7 @@ from . import _content as content
 from . import _dialogue as dialogue
 from . import _summary
 from . import _rerank
-from ._schema import actions, description, synopsis
+from ._schema import actions, description, operation_available, operation_choices, synopsis
 from . import _graph as graph
 from . import _label_tree as checklists
 from . import _tool_labels as labels
@@ -85,10 +85,10 @@ async def query_vector(ctx, scope, query, trace, identify):
 
 
 @contextmanager
-def query_batch(query="", assignment="", *, evidence=()):
+def query_batch(query="", assignment="", *, evidence=(), excerpt=None):
     token = _query_tasks.set({})
     prefix = assignment if assignment.strip() and query.startswith(assignment + "\n") else ""
-    anchor = _assignment.set((query, prefix, evidence))
+    anchor = _assignment.set((query, prefix, evidence, excerpt))
     try:
         with _summary.snapshots(), _rerank.inventory_snapshot():
             yield
@@ -543,14 +543,25 @@ async def select_recall(ctx, kind, query, descriptions, audit):
     if override is not None:
         options = dict(options, think=override)
     anchor = _assignment.get()
-    if anchor and anchor[0] == query:
-        query = _rerank.selector_query(query, anchor[1], anchor[2], trace)
-        if query is None:
-            return None
+    if not anchor or anchor[0] != query:
+        anchor = (query, "", (), None)
+    sources = {} if kind == "notes" else None
+    def compact():
+        sources.clear()
+        return _rerank.selector_query(anchor[0], anchor[1], anchor[2], trace, excerpt=anchor[3], sources=sources,
+                                      blocks=True)
+
+    query = _rerank.selector_query(query, anchor[1], anchor[2], trace, excerpt=anchor[3], sources=sources)
+    if query is None:
+        return None
+    if sources is not None and not sources:
+        trace.update(state="no_sources", reason="no_sources")
+        return []
     check_cancelled()
     run = _run_queries.get()
     cache = run[0].setdefault(("selector", kind), {}) if run is not None else None
-    selected = await _rerank.choose(ctx, kind, query, candidates, options, trace, cache)
+    selected = await _rerank.choose(ctx, kind, query, candidates, options, trace, cache, sources=sources,
+                                    compact=compact if sources and "\n" in anchor[0] else None)
     check_cancelled()
     return selected
 
@@ -558,7 +569,7 @@ async def select_recall(ctx, kind, query, descriptions, audit):
 async def choose_notes(ctx, rows, audit, primary, **events):
     pool = rank_notes(primary, audit["source"], **events)
     audit["shortlist"] = [dict(item, name=" / ".join(rows[item["id"]]["path"])) for item in pool]
-    descriptions = [dict(name=item["name"], description=checklists.situation(rows[item["id"]]["overview"]))
+    descriptions = [dict(name=item["name"], situation=checklists.situation(rows[item["id"]]["overview"]))
                     for item in audit["shortlist"]]
     picks = await select_recall(ctx, "notes", audit["query"], descriptions, audit)
     if picks is None:
@@ -676,7 +687,7 @@ async def candidates(ctx, tools, intent, turn, collection="tools", *, automatic=
     docs = {}
     if collection == "checklists":
         try:
-            if "checklist" not in by_name:
+            if not operation_available("means", collection, by_name):
                 raise ValueError(contract.text("candidates", "unavailable"))
             _, saved = checklists.snapshot(ctx)
             for key, item in saved.items():
@@ -769,8 +780,20 @@ def catalog_summary(ctx, session):
     return summary
 
 
-def controls():
-    return [dict(item, params=tool_parameters(item.get("params", []))) for item in contract.section("controls")]
+def controls(catalog=None):
+    items = [dict(item, params=tool_parameters(item.get("params", []))) for item in contract.section("controls")]
+    if catalog is not None:
+        for item in items:
+            if item["name"] in contract.completion_policy()["qualifiers"]:
+                key, choices = operation_choices(item["name"], item, catalog)
+                selector = next(p for p in item["params"] if p["name"] == key)
+                if selector["enum"] != choices:
+                    selector["enum"] = choices
+                    help_text = contract.section("disclosure")["restricted"][item["name"]]
+                    item["desc"] = help_text["desc"]
+                    for param in item["params"]:
+                        param["desc"] = help_text[param["name"]]
+    return items
 
 
 def option_type(param):
@@ -1117,7 +1140,7 @@ def transcript(ctx, row, include_schemas=False, view="exchange"):
     return "\n".join(lines)
 
 
-def memory_documents(ctx, rec, turns, view, filters, *, summaries=None, snapshot=False):
+def memory_documents(ctx, rec, turns, view, filters, *, summaries=None, snapshot=False, automatic=False):
     """One compressed record per practice. Raw inputs and receipts stay in Archive."""
     docs = {}
     uid = _summary.uid_for(rec)
@@ -1150,7 +1173,9 @@ def memory_documents(ctx, rec, turns, view, filters, *, summaries=None, snapshot
                               summary_profile=records["summary_profile"], summarized_at=records["summarized_at"])
                 if snapshot:
                     origin["tool_record"] = content.tool_record(turn, records["effects"])
-                    origin["summary_outcome"] = records["summary_outcome"]
+                    if automatic:
+                        origin["summary_outcome"] = records["summary_outcome"]
+                        origin["summary_excerpts"] = records["summary_excerpts"]
                     if records["decision"]:
                         origin["recorded_decision"] = records["decision"]
             if snapshot:
@@ -1198,7 +1223,17 @@ async def summary_snapshot(ctx, rec, trace):
         return rows, info
     key = _summary.snapshot_key(_summary.uid_for(rec))
     rows, info = await shared(("summaries", key), snapshot)
-    trace.update(info)
+    # A saved explicit search is readable by the model. Only private round
+    # diagnostics receive the independent generation, even on a shared lookup.
+    if not trace.get("automatic") and "summaries" in info:
+        stats = info["summaries"]
+        trace["summaries"] = {k: v for k, v in stats.items() if k not in ("request", "response")}
+        if "request" in stats and trace.get("issuer"):
+            turn = decision_record(rec, trace["issuer"])
+            audit = turn.setdefault("memory_lookup", {}).setdefault("summaries", {})
+            audit.setdefault("explicit", []).append(dict(stats, invocation=trace["invocation"]))
+    else:
+        trace.update(info)
     return rows
 
 
@@ -1208,7 +1243,8 @@ async def search_memory(ctx, rec, args, view, trace):
     turns = rec.get("practices")
     if not hasattr(turns, "log"):
         summaries = await summary_snapshot(ctx, rec, trace)
-        docs = memory_documents(ctx, rec, turns, view, args, summaries=summaries, snapshot=True)
+        docs = memory_documents(ctx, rec, turns, view, args, summaries=summaries, snapshot=True,
+                                automatic=trace.get("automatic"))
         await ranked(ctx, query, docs, scope, trace)
         for row in trace["ranking"]:
             row["text"] = docs[row["candidate"]]["text"]
@@ -1404,10 +1440,12 @@ def automatic_quote(ctx, rec, passage, source, record, present):
                           invocation=row["invocation"]) if row["archived"] else row["receipt"] for row in rows)
         hit = dict(passage, origin="tool_receipt", matched_origin=passage["origin"], tool_record=originals,
                    text=text, chars=len(text), limit=len(text), observations=[row["invocation"] for row in rows])
-        outcome = hit.pop("summary_outcome", "")
-        if (outcome and len(rows) == sum(1 for _ in content.recorded_receipts(source))
-                and all(row["ok"] is True and row["text"] for row in rows)):
-            hit["summary_outcome"] = outcome
+        hit.pop("summary_outcome", None)
+        public = {row["invocation"]: row["text"] for row in rows if row["ok"] is True and row["text"]}
+        excerpts = [item for item in hit.pop("summary_excerpts", ())
+                    if item["text"] in public.get(item["invocation"], "")]
+        if excerpts:
+            hit["summary_excerpts"] = excerpts
         else:
             for key in ("summary_profile", "summarized_at", "source_origin"):
                 hit.pop(key, None)
@@ -1509,8 +1547,8 @@ async def active_memory(ctx, rec, turn, query, *, parts=()):
             preview = dict(description=content.clip(text, policy.recall.digest_chars),
                            origin=passage["origin"], scope=passage["scope"],
                            observed_at=passage.get("observed_at") or contract.text("recall", "memory_time_unknown"))
-            if passage.get("summary_outcome"):
-                preview["model_summary"] = passage["summary_outcome"]
+            if passage.get("summary_excerpts"):
+                preview["receipt_excerpts"] = passage["summary_excerpts"]
             if passage.get("tool_record") and passage["origin"] != "tool_receipt":
                 preview["tool_record"] = passage["tool_record"]
             descriptions.append(preview)
@@ -1535,12 +1573,14 @@ async def active_memory(ctx, rec, turn, query, *, parts=()):
         return []
 
 
-async def conversation(ctx, rec, args):
+async def conversation(ctx, rec, args, *, session=None):
     page = dialogue.recall(rec, args)
     if not page.get("query", "").strip() or page["start"] >= page["current_turn"]:
         return page
     rows = dialogue.turns(rec)
     trace = dict(collection="practices", session=rec["id"])
+    if session:
+        trace.update(issuer=session["practice_id"], invocation=session["invocation_id"])
     filters = dict(query=page["query"], before=rows[-1]["practice"])
     try:
         await search_memory(ctx, rec, filters, "input", trace)
@@ -1575,12 +1615,13 @@ async def lookup(ctx, rec, args, session, invocation):
     number = session["practice_id"]
     prior_practices(rec, decision_record(rec, number), args)
     args["query"] = query
-    trace = dict(query=query, collection="practices", session=rec["id"],
+    trace = dict(query=query, collection="practices", session=rec["id"], issuer=number, invocation=invocation,
                  filters=dict(view=view, **{k: args[k] for k in ("before", "tool", "exclude_assignment") if k in args}))
     if query.strip():
         await search_memory(ctx, rec, args, view, trace)
     else:
         await browse_memory(ctx, rec, args, view, trace)
+    trace.pop("issuer")
     info = labels.record_search(ctx, session, trace, session.get("search_id", session["practice_id"]), invocation)
     info["filters"] = trace["filters"]
     if trace.get("next_before"):

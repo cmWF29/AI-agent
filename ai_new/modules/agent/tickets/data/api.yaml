@@ -256,7 +256,6 @@ routes:
     in:
       project: str?
       id: str
-      paths: map?
     out:
       path: str
   tickets.screen:
@@ -268,10 +267,13 @@ routes:
       items: TicketView[]
   tickets.journal:
     in:
-      id: str
+      id: str?
+      ticket_id: str?
     out:
       path: str
       value: Journal
+      ticket: Ticket?
+      ticket_path: str?
   tickets.append:
     in:
       rec: Journal
@@ -279,6 +281,7 @@ routes:
       available_profiles: str[]
       owner: str
       ticket: str
+      project: str
       text: str
       llm_profile: str?
       request_id: str?

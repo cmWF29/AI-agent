@@ -13,7 +13,7 @@
 """
 from __future__ import annotations
 
-from hive_policy import module_text, policy
+from hive_policy import TicketRecords, module_text, policy, scope_directory
 
 import os
 import sys
@@ -152,13 +152,19 @@ def capabilities():
     return _cap_nt() if PLATFORM == "nt" else _cap_posix()
 
 
-def _workspace_dirs(dir_of, pid, tid, root=None):
+def _workspace_dirs(dir_of, pid, tid, root=None, *, cfg=None):
     """The project root or each owning module supplies the storage base."""
     dirs = {}
     for kind, module in _OWNERS.items():
-        base = root if root else dir_of(module) / "projects" / pid
-        dirs[kind] = base / kind if root or kind in ("documents", "tickets") else base
-    if tid:
+        if root:
+            dirs[kind] = root / kind
+        elif kind == "tickets":
+            dirs[kind] = dir_of(module) / TicketRecords(cfg).directory(pid, tid)
+        else:
+            owner = module.split("/")[-1]
+            base = dir_of(module) / scope_directory(cfg[owner]["paths"], pid)
+            dirs[kind] = base / kind if kind == "documents" else base
+    if root and tid:
         dirs["tickets"] /= tid
     return dirs
 
@@ -244,7 +250,7 @@ def _sandbox_info(root_real, dirs, tid, cwd):
             "mount": "/workspace", "cwd": target, "binds": binds}
 
 
-def resolve_workspace(payload, dir_of=None):
+def resolve_workspace(payload, dir_of=None, *, cfg=None):
     """解析项目工作区目录（含 ticket 子目录）并做越界校验。
 
     ``dir_of`` 注入模块数据目录推导（同模块私有直调）；缺省用 store 自己的推导。
@@ -288,7 +294,7 @@ def resolve_workspace(payload, dir_of=None):
         out["sandbox"] = _sandbox_info(root_real, dirs, tid, out["cwd"])
         return out
 
-    dirs = _workspace_dirs(dir_of, pid, tid)
+    dirs = _workspace_dirs(dir_of, pid, tid, cfg=cfg)
     out = {"ok": True, "mode": "default", "project": pid, "ticket": tid,
            "root": None, "dirs": {k: str(v) for k, v in dirs.items()},
            "sandbox": {"engine": "path"}, "capability": cap}

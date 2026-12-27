@@ -305,6 +305,18 @@ function panelError(err){
     $("editorError").scrollIntoView({block:"nearest"});
 }
 const limitLabels={rounds:"Model rounds",tools:"Tool operations",tokens:"Input + output tokens",seconds:"Active seconds",cny:"Estimated DeepSeek cost (CNY)"};
+let toolAccessModes=[];
+function accessMode(value){
+    return toolAccessModes.find(mode=>(mode.value??"")===(value??""));
+}
+function accessLabel(value){
+    return accessMode(value)?.label||value||"Unavailable";
+}
+function renderAccess(select,value){
+    select.replaceChildren(...toolAccessModes.map(mode=>new Option(mode.label,mode.value??"")));
+    if(!accessMode(value))select.add(new Option(accessLabel(value),value??""));
+    select.value=value??"";
+}
 async function ticketOptions(){
     const key=project(),old=draftOptions.get(key)||{};
     const body='<p>Describe what you need in the message box. These settings are optional.</p>'+
@@ -315,10 +327,10 @@ async function ticketOptions(){
         '<label class="field">Separate task<textarea name="task" rows="'+hiveSettings.note_rows+'">'+esc(old.task)+'</textarea></label>'+
         '<label><input type="checkbox" name="note_responses" id="noteResponses">Require a response to each visible Note</label>'+
         '<p>Hive checks each response locally. The model can decline or remain undecided. Running a Checklist stays optional.</p>'+
-        '<label class="field">Tool catalog<select name="tool_access"><option value="">All eligible tools</option><option value="read">Read tools and context</option><option value="none">No catalog tools</option></select></label>'+
+        '<label class="field">Tool catalog<select name="tool_access"></select></label>'+
         '<p>Todo controls remain available. This filter provides no filesystem isolation.</p>'+
         '<label class="field">Required before completion<textarea name="before_done" rows="'+hiveSettings.note_rows+'" placeholder="Operation names, one per line">'+esc(old.before_done?.join("\n"))+'</textarea></label>'+
-        '<p>Each selected operation must return successfully before the final reply. This checks execution only.</p>'+
+        '<p>The final reply waits for evidence of each selected operation. These checks cover execution only.</p>'+
         '<label class="field">Add operation<select id="requiredTool"><option value="">Loading suggestions…</option></select></label>'+
         '</details><button type="button" id="resetOptions">Clear options</button>';
     editForm("New ticket options",form(body,"Apply options"),async values=>{
@@ -337,7 +349,7 @@ async function ticketOptions(){
     });
     const fields=$("change").elements,select=$("requiredTool");
     const access=fields.namedItem("tool_access"),required=fields.namedItem("before_done");
-    access.value=old.tool_access||"";
+    renderAccess(access,old.tool_access);
     $("noteResponses").checked=old.note_responses??hiveSettings.note_responses;
     $("resetOptions").onclick=()=>{
         for(const k of Object.keys(limitLabels))fields.namedItem(k).value="";
@@ -351,18 +363,15 @@ async function ticketOptions(){
         select.value="";
     };
     try{
-        const {tools}=await api("library-control",{section:"tools",project:key});
+        const {requirements,access_modes}=await api("library-control",{section:"tools",project:key});
+        if(project()!==key||!select.isConnected)return;
+        toolAccessModes=access_modes;
+        renderAccess(access,access.value);
         access.onchange=()=>{
-            const names=new Set(["memory.query","archive","todo","todo.delegate","means"]);
-            for(const row of tools){
-                if(["memory","ticket_close","done"].includes(row.name))continue;
-                if(!access.value||row.read&&(access.value==="read"||row.scope==="control")){
-                    names.add(row.name);
-                    for(const action of Object.keys(row.params.find(p=>p.name==="action")?.variants||{}))
-                        names.add(row.name+"."+action);
-                }
-            }
-            select.replaceChildren(new Option("Choose an operation…",""),...[...names].sort().map(name=>new Option(name,name)));
+            const names=requirements?.[accessMode(access.value)?.catalog];
+            select.disabled=!Array.isArray(names);
+            select.replaceChildren(new Option(select.disabled?"Unavailable · enter names above":"Choose an operation…",""),
+                ...(select.disabled?[]:names.map(name=>new Option(name,name))));
         };
         access.onchange();
     }catch{
@@ -474,10 +483,10 @@ async function ticketEditor(id){
     const editable=t.status!=="closed"&&!currentProject()?.archived;
     const pausedNow=!!detail.frozen&&(tr?tr.status==="frozen":t.status!=="closed");
     const facts='<dl>'+pairRow("Ticket ID",id)+pairRow("Project",currentProject()?.name)+pairRow("Status",tr?phase(tr):ticketStatus(t))+
-        pairRow("Tool catalog",({read:"Read tools and context",none:"No catalog tools"})[detail.options?.tool_access]||detail.options?.tool_access||"All eligible tools")+
+        pairRow("Tool catalog",accessLabel(detail.options?.tool_access))+
         pairRow("Required operations",detail.options?.before_done?.join(", ")||"None")+
         pairRow("Note responses",detail.options?.note_responses?"Required for visible Notes":"Optional Notes")+
-        (tr?.limits?pairRow("Resource use",resourceSummary(tr)):"")+(pausedNow?pairRow("Paused",dateLabel(detail.frozen.at))+pairRow("Pause reason",detail.frozen.reason==="manual_freeze"?"Manual pause":detail.frozen.reason):"")+
+        (tr?.limits?pairRow("Resource use",resourceSummary(tr)):"")+(pausedNow?pairRow("Paused",dateLabel(detail.frozen.at))+pairRow("Pause reason",pauseReason(detail.frozen.reason)||"Manual pause"):"")+
         pairRow("Created",dateLabel(t.created))+(tr?pairRow("Model",tr.model)+pairRow("Activity",tr.turns.length+" rounds · "+tr.turns.reduce((s,r)=>s+(operationsOf(r).length||0),0)+" calls"):"")+'</dl>';
     const goal=fold(tr?"Original request":"Original goal","",'<div class="prose">'+esc(tr?.input||t.goal||t.title)+'</div>',"goal",true);
     const body=facts+goal+field("title","Title",t.title,hiveSettings.title_chars,true)+
@@ -950,7 +959,12 @@ function todoNode(node,tr,depth){
     const role=node.role==="root"?"Root Todo":node.role==="step"?"Checklist step":node.role==="child"?"Child Todo":node.role==="run"?"Checklist run":"Todo";
     // A root Todo is the user message that opened it; never borrow another root's or the ticket's goal.
     const bound=node.role==="root"?((tr.messages||[]).find(m=>m.kind==="human"&&m.root_round===node.first)?.content||(node.first<=1?tr.input:"")):"";
-    const title=node.goal||bound||(node.role==="root"?"User request":role+" #"+(rounds[0]?.number||node.first));
+    const goal=node.goal||bound||"";
+    const label=node.role==="root"?"Request":node.role==="child"?"Goal":"Label";
+    const title=goal.trim(),preview=automaticTitle(title);
+    const input=goal?'<details class="todoGoal"><summary>'+label+'<span dir="auto">'+
+        esc(preview)+(preview.length<title.length?"…":"")+'</span></summary>'+
+        '<div class="prose" tabindex="0" dir="auto">'+esc(goal).replaceAll("\r","&#13;")+'</div></details>':"";
     const chips=rounds.map(t=>{
         const label=roundActionLabel(t);
         return '<button type="button" class="todoRound '+(roundIssue(t)?"bad ":"")+(state.number===t.number?"selected":"")+'" data-round="'+t.number+'" title="Round #'+t.number+' · '+esc(label)+'">#'+t.number+'<span>'+esc(label)+'</span></button>';
@@ -958,8 +972,8 @@ function todoNode(node,tr,depth){
     const children=node.children.map(child=>todoNode(child,tr,depth+1)).join("");
     const summary=rounds.length?plural(rounds.length,"round")+(last.status?" · "+last.status:""):"";
     return '<article class="todoNode '+(rounds.some(roundIssue)?"bad ":"")+'" data-todo="'+esc(node.id)+'" style="--todo-depth:'+depth+'">'+
-        '<header class="todoHead"><span class="todoRole" data-role="'+esc(node.role||"root")+'">'+esc(chips?role:"Context")+'</span><b title="'+esc(title)+'">'+esc(title)+'</b><small>'+esc(summary)+'</small></header>'+
-        (chips?'<div class="todoRounds">'+chips+'</div>':'')+
+        '<header class="todoHead"><span class="todoRole" data-role="'+esc(node.role||"root")+'">'+esc(chips?role:"Context")+'</span>'+
+        '<div class="todoRounds">'+chips+'</div><small>'+esc(summary)+'</small></header>'+input+
         (children?'<div class="todoChildren">'+children+'</div>':'')+'</article>';
 }
 function drawHistory(move=false){
@@ -988,7 +1002,15 @@ function drawHistory(move=false){
             (tr.turns.length?'<p>No rounds match this filter.</p>':'<p>No Todos recorded yet.</p>');
         if(state.activityHTML!==html||!list.firstChild){
             const top=list.scrollTop;
+            const open=new Map([...list.querySelectorAll(".todoGoal[open]")].map(el=>
+                [el.closest(".todoNode").dataset.todo,el.querySelector(".prose").scrollTop]));
             list.innerHTML=state.activityHTML=html;
+            if(open.size)for(const el of list.querySelectorAll(".todoGoal")){
+                const offset=open.get(el.closest(".todoNode").dataset.todo);
+                if(offset===undefined)continue;
+                el.open=true;
+                el.querySelector(".prose").scrollTop=offset;
+            }
             list.scrollTop=move?0:top;
         }
         return;
@@ -1070,10 +1092,10 @@ function setupMonitor(){
             state.pageEnd=state.pageStart+list.childElementCount;
         }
     };
-    $("activityList").onclick=handle(e=>{
+    $("activityList").onclick=e=>{
         const el=e.target.closest("[data-round]");
-        if(el)return inspect(Number(el.dataset.round));
-    });
+        if(el)return handle(()=>inspect(Number(el.dataset.round)))(e);
+    };
     $("follow").onclick=handle(async()=>{
         setTracking(!state.follow);
         if(state.follow)await inspect(state.timeline.turns.at(-1).number,true);

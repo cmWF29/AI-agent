@@ -16,6 +16,15 @@ SCHEMA = dict(type="object", properties=dict(task=dict(type="string"), outcome=d
               required=["task", "outcome"], additionalProperties=False)
 
 
+def excerpt_schema(sources=()):
+    fields = dict(invocation=dict(type="string"), text=dict(type="string"))
+    if sources:
+        fields["invocation"]["enum"] = list(sources)
+    item = dict(type="object", properties=fields, required=list(fields), additionalProperties=False)
+    properties = dict(SCHEMA["properties"], excerpts=dict(type="array", items=item, uniqueItems=True))
+    return dict(SCHEMA, properties=properties, required=list(properties))
+
+
 def profile(ctx):
     name = (ctx.cfg.get("todos") or {}).get("summary_profile")
     return name.strip() if isinstance(name, str) and name.strip() else None
@@ -68,21 +77,29 @@ def identity(ctx):
             key["thinking"] = local_options(ctx, name).get(
                 "local_think", llm.get("ollama_reasoning_effort", {}).get(config.get("model")))
         key["projection"] = "owned-and-received-observations"
-        key["response"] = "stopped-public-json-with-distinct-fields"
+        key["response"] = "public-json-with-receipt-excerpts"
         key.update(profile=name, model_config=config, templates=contract.section("summary"), schema=SCHEMA,
+                   excerpt_schema=excerpt_schema(),
                    chars=policy.recall.summary_chars,
                    receipt=policy.recall.summary_receipt_chars)
     return fingerprint(key)
 
 
-def material(turn, parts, records, *, ctx=None):
+def material(turn, parts, records, *, ctx=None, sources=None):
     effects = records.get("effects")
     if effects is None:
         effects = list(_window().receipt_facts(ctx, turn)) if ctx is not None else ()
         if effects:
             records = content.digests(turn, parts, policy.recall.digest_chars, effects=effects)
     return content.material(turn, parts, records, policy.recall.summary_material, policy.recall.summary_receipt_chars,
-                            effects)
+                            effects, sources=sources)
+
+
+def projection(ctx, turn, parts, records):
+    sources = {}
+    text = material(turn, parts, records, ctx=ctx, sources=sources)
+    key = fingerprint(dict(practice=turn["practice_id"], status=turn["status"], text=text, sources=sources))
+    return dict(text=text, sources=sources, hash=key)
 
 
 def _read(ctx, uid):
@@ -142,17 +159,66 @@ def describe(task, outcome):
                      for key, label, value in (("task", "purpose", task), ("outcome", "outcome", outcome)) if value)
 
 
-async def request(ctx, profile_name, turn, material_text, stats):
+def bind_excerpts(items, sources):
+    """Map the model's choices to the actual public source, without caching receipt bytes."""
+    if not isinstance(items, list):
+        return None
+    locations = []
+    remaining = policy.recall.summary_chars
+    for item in items:
+        if not isinstance(item, dict) or item.keys() != {"invocation", "text"}:
+            return None
+        invocation, text = item["invocation"], item["text"]
+        if (not isinstance(invocation, str) or invocation not in sources
+                or not contract.public_recall_text(text) or not text.strip()):
+            return None
+        remaining -= len(text)
+        source = sources[invocation]
+        start = source["public"].find(text)
+        if remaining < 0 or start < 0 or text not in source["visible"]:
+            return None
+        entry = dict(invocation=invocation, start=start, length=len(text))
+        if entry in locations:
+            return None
+        locations.append(entry)
+    return locations
+
+
+def read_excerpts(item, sources):
+    """Revalidate cached offsets against the same practice's current, bounded material."""
+    locations = item.get("excerpts", [])
+    if not isinstance(locations, list) or bool(sources) != ("excerpts" in item):
+        return None
+    excerpts = []
+    for entry in locations:
+        if not isinstance(entry, dict) or entry.keys() != {"invocation", "start", "length"}:
+            return None
+        invocation, start, length = entry["invocation"], entry["start"], entry["length"]
+        if (not isinstance(invocation, str) or invocation not in sources
+                or type(start) is not int or type(length) is not int):
+            return None
+        excerpts.append(dict(invocation=invocation, text=sources[invocation]["public"][start:start + length]))
+    if sources and fingerprint(excerpts) != item.get("excerpt_hash"):
+        return None
+    return excerpts if bind_excerpts(excerpts, sources) == locations else None
+
+
+async def request(ctx, profile_name, turn, projected, stats):
+    sources = projected["sources"]
     system = contract.text("summary", "system", chars=policy.recall.summary_chars)
+    if sources:
+        system += "\n" + contract.text("summary", "excerpts", chars=policy.recall.summary_chars)
     user = contract.text("summary", "user", number=str(turn["practice_id"]),
-                         status=turn["status"], material=material_text)
+                         status=turn["status"], material=projected["text"])
+    response_schema = excerpt_schema(sources) if sources else SCHEMA
     payload = dict(llm_profile=profile_name,
                    **local_options(ctx, profile_name),
-                   response_format=dict(type="json_schema", json_schema=dict(schema=SCHEMA)),
+                   response_format=dict(type="json_schema", json_schema=dict(schema=response_schema)),
                    messages=[dict(role="system", content=system), dict(role="user", content=user)])
     _journal.require_owner()
     start = contract.now()
     stats["calls"] += 1
+    stats["request"] = payload
     event = _journal.recall_event("summary")
     try:
         result = await ctx.api.acall("llm.chat", payload, caller=None)
@@ -167,15 +233,24 @@ async def request(ctx, profile_name, turn, material_text, stats):
     if usage:
         stats["reported_usage"].append(usage)
         event["usage"] = usage
-    record = contract.recall_object(result, SCHEMA, stats, "invalid_summary")
+    record = contract.recall_object(result, response_schema, stats, "invalid_summary")
     if record is None:
         return None
     answer = fields(record)
     if answer is None:
         stats["reason"] = "invalid_summary"
         return None
+    row = dict(task=answer[0], outcome=answer[1])
+    if sources:
+        locations = bind_excerpts(record["excerpts"], sources)
+        if locations is None:
+            stats["reason"] = "invalid_excerpts"
+            return None
+        row["excerpts"] = locations
+        row["excerpt_hash"] = fingerprint(record["excerpts"])
+    stats["response"] = result["content"]
     event["state"] = "answered"
-    return answer
+    return row
 
 
 def _save(ctx, uid, old, value, log, attempted):
@@ -232,7 +307,7 @@ def _changes(log, rec, cached):
 def _practice_material(ctx, rec, turn):
     parts = _window().experience(ctx, rec["id"], turn)
     records = content.digests(turn, parts, policy.recall.digest_chars)
-    return material(turn, parts, records, ctx=ctx)
+    return projection(ctx, turn, parts, records)
 
 
 async def ensure(ctx, rec, trace=None):
@@ -268,7 +343,7 @@ async def ensure(ctx, rec, trace=None):
                 rows.pop(number, None)
             continue
         if number in rows:
-            if rows[number].get("hash") == fingerprint(_practice_material(ctx, rec, turn)):
+            if rows[number].get("hash") == _practice_material(ctx, rec, turn)["hash"]:
                 continue
         rows.pop(number, None)
         fresh.append(number)
@@ -283,15 +358,14 @@ async def ensure(ctx, rec, trace=None):
         turn = changes.get(number) or log.read("practice", number)[number]
         stats["practice"] = turn["practice_id"]
         body = _practice_material(ctx, rec, turn)
-        key = fingerprint(body)
+        key = body["hash"]
         result = await request(ctx, name, turn, body, stats)
         if result is None:
             stats["failed"] += 1
             rows[number] = dict(hash=key, error=stats["reason"])
             queue[number] = None
         else:
-            task, outcome = result
-            rows[number] = dict(hash=key, task=task, outcome=outcome,
+            rows[number] = dict(result, hash=key,
                                 profile=name, generated_at=contract.iso(contract.timestamp()))
             if number in pending:
                 rows[number]["refreshed_at_revision"] = revision

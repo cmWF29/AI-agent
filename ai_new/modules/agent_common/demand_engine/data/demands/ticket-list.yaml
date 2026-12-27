@@ -13,7 +13,10 @@ input:
 what:
   claim: List tickets
   promise: >-
-    Return the requested project scope and omit missing records. Keep the selected project,
+    Match tickets.paths.record at its declared depth, including historical lowercase
+    ticket IDs. Omit records whose project or ticket ID disagrees with the path
+    and continue listing independent records. Never discover records inside private workspaces. Return the requested
+    project scope and omit missing records. Keep the selected project,
     searchable ticket list, ticket number and current selection identifiable in the console.
     Keep the current project, full ticket titles, status, account details and workspace
     actions accessible by keyboard and touch. Preserve the expanded title while the list
@@ -62,19 +65,16 @@ what:
     let the user review intervening changes before replacing them.
 how:
   do:
-  - call: config.get
-    with:
-      key:
-        lit: tickets.paths
+  - call: tickets.record_path
+    with: {project: {lit: '*'}, id: {lit: '*'}}
     as: tp
   - call: store.walk
     with:
       module:
         lit: agent/tickets
-      root:
-        get: tp.value.walk_root
-      pattern:
-        get: tp.value.walk_pattern
+      root: {lit: ''}
+      pattern: {get: tp.path}
+      recursive: {lit: false}
     as: rows
   - call: tickets.screen
     with:
@@ -89,7 +89,7 @@ how:
     given:
       input: {}
     calls:
-    - config.get
+    - tickets.record_path
     - store.walk
     - tickets.screen
     payload: {}

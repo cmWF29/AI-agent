@@ -2,6 +2,7 @@
 import ast
 import re
 import copy
+from pathlib import Path
 from types import SimpleNamespace
 import unittest
 from unittest.mock import AsyncMock
@@ -9,6 +10,7 @@ from tree_sitter import Language, Parser
 import tree_sitter_javascript
 
 from _prompt_fixture import DEMANDS, MODULES, bind_case, engine_for, fixture, load
+from _state_gate import FRAMES, state_issues
 from ai_new.modules.agent.todos.private import _content, _context, _contract, _frames, _graph, _inputs, _schema as tool_schema
 from ai_new.modules.agent_common.demand_engine.private import _engine, _schema
 
@@ -76,14 +78,88 @@ class Boundaries(unittest.TestCase):
                     api(flag ? "start" : "stop", {id:"payload"});"""
         self.assertEqual(set(console_calls(source)), {"start", "stop"})
 
-    def test_checks_are_owned(self):
-        directory = MODULES / "agent_test"
-        rows = load(directory / "data/checks.yaml")["checks"]
-        active = [row["module"].split(".")[-1] for row in rows if row["enabled"]]
-        self.assertCountEqual(active, [f.stem for f in (directory / "private").glob("test_*.py")],
-                              "Each test suite must have one enabled acceptance entry.")
-        for row in rows:
-            self.assertFalse(set(row["demands"]) - {f.stem for f in DEMANDS.glob("*.yaml")}, row["id"])
+    def test_state_writes_belong_to_the_reducers(self):
+        root = MODULES.parents[1]
+        graph = fixture()[2]["transitions"]
+        paths = [*root.glob("*.py"), *(root / "scripts").rglob("*.py"),
+                 *(MODULES / "agent").rglob("*.py"), *(MODULES / "agent_common").rglob("*.py")]
+        issues = [issue for path in sorted(paths)
+                  for issue in state_issues(path.relative_to(root), path.read_text(encoding="utf-8"), graph)]
+        self.assertFalse(issues, "\n".join(issues))
+
+    def test_state_write_mutations(self):
+        graph = fixture()[2]["transitions"]
+        new = Path("ai_new/modules/agent/new/private/_frames.py")
+        for source, field in (
+            ("frame['state'] = 'preparing'", "state"),
+            ("alias = frame\nalias.update(state=other)", "state"),
+            ("frame.update([('state', 'returned')])", "state"),
+            ("pairs: tuple = (('state', choose()),)\nframe.update(pairs)", "state"),
+            ("rec['stack'][-1] = dict(frame, state='returned')", "state"),
+            ("rec['stack'][-1] = {**frame, 'state': 'returned'}", "state"),
+            ("frames = rec['stack']\nframes[-1] = dict(other, state=choose())", "state"),
+            ("rec['stack'] = [{**other, 'state': choose()}]", "state"),
+            ("copy = {**frame, 'state': choose()}", "state"),
+            ("rec['stack'][-1] |= {'prepared_by': 'assembled'}", "prepared_by"),
+            ("del frame['waiting']", "waiting"),
+            ("alias = frame['events']\nalias.pop()", "events"),
+            ("frame.get('events')[-1]['target'] = 'returned'", "events"),
+            ("frame['events'].append({})", "events"),
+            ("frame.update({'events': []})", "events"),
+            ("meta.update(successful=[])", "successful"),
+            ("key = 'successful'\nrec['meta'][key].append('todo')", "successful"),
+            ("saved = meta.get('successful')\nsaved.clear()", "successful"),
+            ("saved: list = meta['successful']\nsaved.append('publish')", "successful"),
+            ("turn['transitions'] = []", "transitions"),
+            ("obs.setdefault('counts_for_completion', True)", "counts_for_completion"),
+            ("obs['lookup_errors'] = []", "lookup_errors"),
+        ):
+            with self.subTest(source=source):
+                issues = state_issues(new, source, graph)
+                self.assertTrue(any(f"writes {field}." in issue and new.as_posix() in issue for issue in issues),
+                                (source, issues))
+        self.assertTrue(state_issues(FRAMES, "def bypass(frame): frame['state'] = 'slots'", graph))
+        self.assertTrue(state_issues(new, "def transition(frame): frame['state'] = 'slots'", graph))
+        copied = "temp = rec['stack'][-1].copy()\ntemp['state'] = result\n"
+        self.assertTrue(any("writes state." in issue for issue in state_issues(new, copied, graph)))
+        for source in (
+            copied + "rec['stack'][-1] = temp\n_frames.block(rec)",
+            "rec['stack'][slot] = replacement",
+            "self.rec['stack'][-1:] = [replacement]",
+            "items: list = rec.get('stack') or []\nalias = items\nalias[:] = replacements",
+            "items = rec['stack']\nitems[-1], items[0] = items[0], items[-1]",
+            "del rec['stack'][-1]",
+            "rec['stack'].__setitem__(-1, replacement)",
+            "setter = self.rec['stack'].__setitem__\nsetter(slice(-1, None), replacements)",
+            "list.__setitem__(rec['stack'], -1, replacement)",
+            "operator.setitem(rec['stack'], -1, replacement)",
+            "rec['stack'].active[slot] = replacement",
+            "rec['stack'].pending.update(changes)",
+        ):
+            with self.subTest(source=source):
+                issues = state_issues(new, source, graph)
+                self.assertTrue(any("replaces a stack slot" in issue for issue in issues), (source, issues))
+        read = """
+slots = rec['stack']
+current = slots[-1]
+snapshot = current.copy()
+snapshot['input'] = shorter
+slots.append(frames.child(current))
+slots.pop()
+view = self.rec['stack'][:]
+view[-1] = projection
+queue = unrelated.copy()
+queue[-1] = result
+event = frame['events'][-1]
+result: list = meta['successful']
+observed = result[0]
+snapshot = {**frame}
+view = dict(frame, results=[])
+report = dict(path=frame['path'])
+reply = dict(report, state='returned')
+audit.update([('state', 'failed')])
+"""
+        self.assertEqual(state_issues(new, read, graph), [])
 
     def test_owners(self):
         ledger = load(MODULES / "agent_common/api/data/capability-routes.yaml")
@@ -283,8 +359,9 @@ class Boundaries(unittest.TestCase):
 
     def test_frame_graph_is_closed(self):
         transitions = fixture()[2]["transitions"]
-        reached = {"slots"}
-        pending = ["slots"]
+        initial = _frames.create(dict(input="assignment"))["state"]
+        reached = {initial}
+        pending = [initial]
         while pending:
             source = pending.pop()
             for event, target in transitions.get(source, {}).items():
@@ -292,12 +369,70 @@ class Boundaries(unittest.TestCase):
                 if target not in reached:
                     pending.append(target)
                     reached.add(target)
-        self.assertEqual(reached, set(transitions) | {"closed", "returned"})
+        self.assertEqual(reached - set(transitions), {"closed", "returned"})
+        self.assertFalse(set(transitions) - reached)
 
 
 class Decisions(unittest.TestCase):
     def setUp(self):
         bind_case(self)
+
+    def test_block_records_only_the_current_frames_wait(self):
+        graph = fixture()[2]["transitions"]
+        for source, edges in graph.items():
+            with self.subTest(source=source):
+                parent = _frames.create(dict(input="caller"))
+                frame = _frames.create(dict(input="assignment"))
+                frame.update(state=source, waiting="invocation")
+                _frames.block(dict(stack=[parent, frame]))
+                self.assertEqual(parent["events"], [])
+                self.assertEqual(frame["state"], edges.get("block", source))
+                expected = []
+                if "block" in edges:
+                    expected.append(dict(state=source, event="block", target=edges["block"], invocation="invocation"))
+                self.assertEqual(frame["events"], expected)
+
+    def test_transition_matrix_and_mutated_bindings(self):
+        data, rows, execution = fixture()
+        graph = execution["transitions"]
+        states = graph.keys() | {target for edges in graph.values() for target in edges.values()}
+        events = {event for edges in graph.values() for event in edges}
+
+        def attempt(source, event, expected, policy=execution):
+            frame = _frames.create(dict(input="assignment"))
+            frame["state"] = source
+            before = copy.deepcopy(frame)
+            if expected is None:
+                with self.assertRaises(_graph.Gap):
+                    _frames.transition(frame, event, practice=7)
+                self.assertEqual(frame, before)
+                return
+            self.assertEqual(_frames.transition(frame, event, practice=7), expected)
+            before["state"] = expected
+            before["events"].append(dict(state=source, event=event, target=expected, practice=7))
+            if expected == "preparing":
+                before["prepared_by"] = event
+                self.assertEqual(_inputs.projection(frame, [])["phase"], policy["model_input"]["preparing"][event])
+            self.assertEqual(frame, before)
+
+        for source in sorted(states):
+            for event in sorted(events):
+                expected = graph.get(source, {}).get(event)
+                with self.subTest(source=source, event=event, target=expected):
+                    attempt(source, event, expected)
+                    if expected is None:
+                        continue
+                    changed = copy.deepcopy(execution)
+                    edges = changed["transitions"][source]
+                    del edges[event]
+                    with _contract.bind(data, engine_for(rows), changed, _contract.codec(), SimpleNamespace()):
+                        attempt(source, event, None)
+                        edges[event] = "mutated"
+                        attempt(source, event, "mutated")
+                        if expected == "preparing":
+                            edges[event] = expected
+                            changed["model_input"]["preparing"][event] = "changed_phase"
+                            attempt(source, event, expected, changed)
 
     def test_shipped_notes_describe_possible_situations_after_a_failed_call(self):
         rows = load(MODULES / "agent/todos/data/label-tree.yaml")["checklists"]
@@ -323,6 +458,7 @@ class Decisions(unittest.TestCase):
         policy = _contract.input_policy()
         edges = [(state, event) for state, targets in _contract.transitions().items()
                  for event, dest in targets.items() if dest == "preparing"]
+        self.assertTrue(edges)
         self.assertEqual({event for _, event in edges}, set(policy["preparing"]))
         self.assertEqual(set(policy["scopes"]), {"initial", "followup", "interrupt", "child", "step", "reflection"})
         for scope, origin in policy["scopes"].items():
@@ -436,6 +572,7 @@ class Decisions(unittest.TestCase):
         prompts, _, _ = fixture()
         tools = {**load(MODULES / "agent/todos/data/builtins.yaml"),
                  **{tool["name"]: tool for tool in prompts["controls"]}}
+        self.assertTrue(prompts["argument_help"])
         for key, hint in prompts["argument_help"].items():
             name, param, *parts = key.split(".")
             fields = {p["name"]: p for p in tools[name]["params"]}
@@ -447,6 +584,7 @@ class Decisions(unittest.TestCase):
     def test_handoff_schema_matches_the_nonblank_requirement(self):
         todo = next(t for t in fixture()[0]["controls"] if t["name"] == "todo")
         schema = tool_schema.signatures([todo])[0]["function"]["parameters"]["properties"]["input"]
+        self.assertCountEqual(schema["required"], ["goal", "context", "constraints", "expected_output"])
         for name in schema["required"]:
             pattern = schema["properties"][name]["pattern"]
             self.assertNotRegex("  \n ", pattern)
@@ -457,7 +595,8 @@ class Decisions(unittest.TestCase):
         with self.assertRaises(_graph.Gap) as rejection:
             _frames.schedule([call, call])
         text = str(rejection.exception)
-        self.assertIn("memory", text)
+        self.assertIn(_contract.text("diagnostics", "duplicate", location="call[2]", earlier="call[1]",
+                                     operation="memory"), text)
         self.assertNotIn("share the first reply with receive", text)
         self.assertNotIn("write a script", text)
 
@@ -478,10 +617,12 @@ class Decisions(unittest.TestCase):
         self.assertIn(data["system"]["guidance"]["lookup_only"], parts["guidance"])
         self.assertNotIn(data["system"]["state"]["root"], parts["state"])
         self.assertFalse(any(token in parts["base"] for token in ("$position", "$caller", "$received")))
-        self.assertIn("13", parts["state"])
+        from string import Template
+        child = Template(data["system"]["state"]["child"]).substitute(values)
+        self.assertIn(child, parts["state"])
         returning = _contract.assemble(dict(root=True, receipts=True), dict(values, failed_count=1, receipt_count=2))
         self.assertIn(data["system"]["state"]["root"], returning["state"])
-        self.assertNotIn(data["system"]["state"]["child"], returning["state"])
+        self.assertNotIn(child, returning["state"])
         self.assertIn("New receipts: 1 failed of 2.", returning["guidance"])
 
     def test_missing_text_or_binding_stops_assembly(self):
@@ -512,52 +653,63 @@ class Decisions(unittest.TestCase):
             _frames.transition(frame, "return")
 
     def test_ticket_run_uses_owner_data_or_stops(self):
-        row = load(DEMANDS / "ticket-run.yaml")
-        expected = row["how"]["expect"]
-        given = expected["given"]
-        for missing in (None, "prompts.yaml", "execution.yaml"):
-            calls = []
-            def call(name, args, caller=None):
-                self.assertEqual(caller, "demand_engine")
-                calls.append(name)
-                if name == "store.read":
-                    self.assertEqual(args["module"], "agent/todos")
-                    self.assertTrue(args["required"])
-                    return dict(ok=args["path"] != missing, value=args["path"])
-                if name == "todos.run_ticket":
-                    self.assertEqual((args["prompts"], args["execution"]), ("prompts.yaml", "execution.yaml"))
-                return given["replies"].get(name, {})
-            engine = _engine.Engine(SimpleNamespace(api=SimpleNamespace(call=call)))
-            engine._load = lambda: [_schema.flatten(row)]
-            result = engine.run_callable("ticket-run", given["input"])
-            if missing:
-                self.assertFalse(result["ok"])
-                self.assertNotIn("todos.run_ticket", calls)
-            else:
-                self.assertTrue(result["ok"], result.get("failed"))
-                self.assertEqual(calls, expected["calls"])
+        for name in ("ticket-run", "ticket-fork"):
+            row = load(DEMANDS / (name + ".yaml"))
+            expected = row["how"]["expect"]
+            given = expected["given"]
+            for missing in (None, "prompts.yaml", "execution.yaml"):
+                calls = []
+                def call(name, args, caller=None):
+                    calls.append((name, copy.deepcopy(args), caller))
+                    if name == "store.read":
+                        return dict(ok=args["path"] != missing, value=args["path"])
+                    return given.get("replies", {}).get(name, {})
+                engine = _engine.Engine(SimpleNamespace(api=SimpleNamespace(call=call)))
+                engine._load = lambda: [_schema.flatten(row)]
+                result = engine.run_callable(name, given["input"])
+                files = ["prompts.yaml", "execution.yaml"]
+                if missing:
+                    files = files[:files.index(missing) + 1]
+                self.assertEqual([args for name, args, _ in calls if name == "store.read"],
+                                 [dict(module="agent/todos", path=path, required=True) for path in files])
+                self.assertEqual({caller for _, _, caller in calls}, {"demand_engine"})
+                routes = [name for name, _, _ in calls]
+                if missing:
+                    self.assertFalse(result["ok"])
+                    self.assertEqual(routes, expected["calls"][:expected["calls"].index("store.read") + len(files)])
+                    self.assertEqual(result["failed"]["call"], "store.read")
+                    self.assertEqual(result["failed"]["result"], dict(ok=False, value=missing))
+                else:
+                    self.assertTrue(result["ok"], result.get("failed"))
+                    self.assertEqual(routes, expected["calls"])
+                    dispatched = calls[-1][1]
+                    self.assertEqual([dispatched["prompts"], dispatched["execution"]], files)
 
 
 class Effects(unittest.IsolatedAsyncioTestCase):
-    async def test_failed_operation_never_dispatches_deferred_work(self):
-        self.acall = AsyncMock(return_value=dict(ok=False, deferred=True, error="interrupted", out="partial"))
-        bind_case(self)
-        receipt = await _contract.run("todo-operation", dict(name="ignored", args={}, session={}))
-        self.assertFalse(receipt["ok"])
-        self.assertEqual(receipt["out"], "partial")
-        self.assertEqual(self.acall.await_count, 1)
-
     async def test_deferred_result_returns_to_the_caller(self):
         data, rows, states = fixture()
-        self.acall = AsyncMock(return_value=dict(ok=True, deferred=True, demand="example", input={"x": 1}))
         bind_case(self)
-        nested = AsyncMock(return_value={"ok": True, "result": {"out": "actual"}})
-        engine = engine_for(rows, self)
-        engine.ctx.demand_engine = SimpleNamespace(arun_callable=nested)
-        with _contract.bind(data, engine, states, _contract.codec(), SimpleNamespace()):
-            receipt = await _contract.run("todo-operation", dict(name="example", args={}, session={}))
-        self.assertEqual(receipt, {"out": "actual"})
-        nested.assert_awaited_once_with("example", {"x": 1})
+        for ok in (False, True):
+            with self.subTest(ok=ok):
+                result = dict(ok=ok, deferred=True, demand="example", input={"x": 1})
+                if not ok:
+                    result.update(error="interrupted", out="partial")
+                self.acall = AsyncMock(return_value=result)
+                nested = AsyncMock(return_value={"ok": True, "result": {"out": "actual"}})
+                engine = engine_for(rows, self)
+                engine.ctx.demand_engine = SimpleNamespace(arun_callable=nested)
+                with _contract.bind(data, engine, states, _contract.codec(), SimpleNamespace()):
+                    receipt = await _contract.run("todo-operation", dict(name="example", args={}, session={}))
+                self.acall.assert_awaited_once_with("tools.execute", dict(name="example", args={}, session={}, defer=True),
+                                                    caller="demand_engine")
+                if ok:
+                    nested.assert_awaited_once_with("example", {"x": 1})
+                    self.assertEqual(receipt, {"out": "actual"})
+                else:
+                    nested.assert_not_awaited()
+                    self.assertFalse(receipt["ok"])
+                    self.assertEqual((receipt["error"], receipt["out"]), ("interrupted", "partial"))
 
     async def test_only_the_runtime_call_identifies_a_plan_in_a_tool_result(self):
         from ai_new.modules.agent.todos.private import _recall
@@ -627,5 +779,6 @@ class Effects(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.acall.await_count, 1)
         name, args = self.acall.await_args.args
         self.assertEqual(name, "llm.chat")
-        self.assertEqual(args["messages"], messages)
+        self.assertEqual(args["messages"], [dict(role="user", content="current")])
+        self.assertEqual(messages, [dict(role="user", content="current")])
         self.assertEqual(args["llm_profile"], "pc")

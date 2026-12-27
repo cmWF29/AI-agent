@@ -1,4 +1,5 @@
 """Check the shape and references of every enabled demand. Behavioral checks run separately."""
+from collections import Counter
 import yaml
 import functools
 import importlib.util
@@ -57,15 +58,19 @@ def _collect_ops(node, acc):
 
 
 def claimed():
-    """Inventory coverage is structural. Behavioral checks declare specific demands."""
+    """Keep suite tags distinct from the explicit case links checked by discovery."""
     record = yaml.safe_load(CHECKS.read_text(encoding="utf-8"))
-    out = set()
-    checks = [row for row in record["checks"] if row.get("enabled") and row["kind"] != "static"]
-    for check in checks:
-        out.update(check.get("demands") or [])
+    suites, references = set(), set()
+    for check in record["checks"]:
+        if not check.get("enabled"):
+            continue
+        tags = check.get("demands") or []
+        references.update(tags)
+        if check["kind"] != "static":
+            suites.update(tags)
         for case in check.get("cases") or []:
-            out.update(case.get("demands") or [])
-    return out
+            references.update(case.get("demands") or [])
+    return suites, references
 
 
 class DemandContractTest(unittest.TestCase):
@@ -114,14 +119,18 @@ class DemandContractTest(unittest.TestCase):
             set(_demand_lang.FORBIDDEN_STATEMENTS),
             {"until", "wait", "retry", "parallel", "compensate", "branch"},
         )
-        src = (ROOT / "ai_new/modules/agent_common/demand_engine/private/_lang.py").read_text(
-            encoding="utf-8")
-        # 分发必须经 statement_kind 从常量派生，而不是在解释器里再硬编码一份语句名。
-        self.assertIn("statement_kind(stmt)", src)
-        self.assertIn('kind == "when"', src)
-        self.assertIn('kind == "append"', src)
-        for token in ('if "until" in stmt', 'if "wait" in stmt', 'if "retry" in stmt'):
-            self.assertNotIn(token, src, "引擎仍保留未授权控制流: %s" % token)
+        scope = {}
+        call = {"call": "service.read"}
+        block = [{"when": True, "do": [{"append": "items", "value": "item"}, call]},
+                 {"when": False, "do": [{"call": "service.write"}]}]
+        self.assertEqual(list(_demand_lang._calls(block, scope)), [call])
+        self.assertEqual(scope, {"items": ["item"]})
+        for kind in _demand_lang.FORBIDDEN_STATEMENTS:
+            with self.subTest(kind=kind):
+                step = {kind: True}
+                self.assertIsNone(_demand_lang.statement_kind(step))
+                with self.assertRaisesRegex(ValueError, kind):
+                    list(_demand_lang._calls([step], {}))
 
     def test_demand_expressions_use_only_data_assembly(self):
         """表达式只允许取值/字面量：比较、逻辑、集合、度量、拼装都是业务装配，下沉模块纯函数。"""
@@ -191,34 +200,27 @@ class DemandContractTest(unittest.TestCase):
             walk(rec.get("do"))
         self.assertFalse(problems, problems)
 
-    def test_every_ticket_contract_has_a_behavioral_check(self):
+    def test_suite_tags_cover_callable_demands_and_references_resolve(self):
         active = load_all()
         ids = [rec["id"] for rec in active]
         self.assertEqual(len(set(ids)), len(ids), "A duplicate id shadows another demand")
         required = {rec["id"] for rec in active if rec.get("callable")}
-        self.assertFalse(required - claimed(), f"Missing behavioral checks for {required - claimed()}")
-
-    def test_every_demand_declares_tags(self):
-        """标签是管理手段：每条需求至少一个标签，否则清单里它就无处归类。"""
-        bare = [rec.get("id") for rec in load_all()
-                if not isinstance(rec.get("tags"), list) or not rec.get("tags")]
-        self.assertEqual(bare, [], "这些需求没有标签: %s" % bare)
+        suites, references = claimed()
+        self.assertFalse(required - suites, f"Missing non-static suite tags for {required - suites}")
+        ghosts = references - set(ids)
+        self.assertFalse(ghosts, f"Checks name unknown demands: {sorted(ghosts)}")
 
     def test_tags_are_registered(self):
-        """标签只能从清单取：清单外的标签名会让管理视图出现孤儿分类。"""
         registry = ROOT / "ai_new/modules/agent_common/demand_engine/data/tags.yaml"
-        known = {t.get("id") for t in (yaml.safe_load(registry.read_text(encoding="utf-8"))
-                                       or {}).get("tags", [])}
-        stray = sorted({t for rec in load_all() for t in (rec.get("tags") or [])} - known)
-        self.assertEqual(stray, [], "这些标签没有在 tags.yaml 登记: %s" % stray)
-        dup = [t for t in known if list(known).count(t) > 1]
-        self.assertEqual(len(known), len(set(known)), "tags.yaml 里标签 id 重复: %s" % dup)
-
-    def test_checks_claim_only_existing_demands(self):
-        """反过来：清单不许点名不存在的需求（需求下线后清单必须跟着改）。"""
-        ids = {rec.get("id") for rec in load_all()}
-        ghosts = sorted(claimed() - ids)
-        self.assertEqual(ghosts, [], "验收清单点名了不存在的需求: %s" % ghosts)
+        counts = Counter(t["id"] for t in yaml.safe_load(registry.read_bytes())["tags"])
+        duplicates = [name for name, count in counts.items() if count > 1]
+        self.assertEqual(duplicates, [], "Duplicate IDs in tags.yaml")
+        for record in load_all():
+            with self.subTest(demand=record["id"]):
+                tags = record.get("tags")
+                self.assertIsInstance(tags, list)
+                self.assertTrue(tags, "At least one tag is required")
+                self.assertEqual(set(tags) - counts.keys(), set(), "Unknown tag IDs")
 
 
 if __name__ == "__main__":

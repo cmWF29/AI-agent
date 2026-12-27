@@ -121,6 +121,7 @@ def browser_acceptance():
         case.invoke("artifacts-write", layer="ticket", project="demo", ticket=ticket["id"],
                     path="Notes.txt", content="Start\n" + "x"*16003 + "Needle one\nNeedle two")
         delivery = delivery_fixture(case)
+        long_todos = long_todo_fixture(case)
         scheduled = case.invoke("ticket-create", project="demo", goal="Follow-up fixture")
         case.steps = iter(["Ready for another message"])
         case.assertTrue(case.ctx.runtime._run_demand("ticket-run", {"id": scheduled["pm"]})["ok"])
@@ -130,6 +131,7 @@ def browser_acceptance():
         case.addCleanup(host.shutdown)
         with sync_playwright() as client:
             browser = client.chromium.launch(headless=True)
+            browser_long_todos(browser, case, *long_todos)
             wide = browser.new_page(viewport=dict(width=1920, height=1080))
             wide.set_default_timeout(policy.acceptance.browser_ms)
             wide.goto(f"http://127.0.0.1:{host.server_address[1]}/#project/demo")
@@ -327,7 +329,11 @@ def browser_acceptance():
                     plain: wireChannel({messages:[]}),
                     notes: recallSelections({note_lookup:{shortlist:[{name:"Name",id:"private_id",source:"user",cosine:.5}],
                         rerank:{state:'selected',elapsed_ms:0,selected:[2],requested_capability:'Read tables',
+                        cited_sources:{S1:{origin:'Assignment',text:'Compare <tables>',candidates:[2]}},
+                        unresolved_sources:[1],
                         thinking:'hidden',request:{messages:[{role:'user',content:'Task <input> and candidates'}]}}}}),
+                    priorNotes: recallSelections({note_lookup:{rerank:{state:'selected',selected:[2],
+                        response:JSON.stringify({selected:[2]})}}}),
                     empty: recallSelections({tool_lookup:{rerank:{state:'selected',selected:[],requested_capability:'Edit tables'}}}),
                     failed: recallSelections({memory_lookup:{rerank:{state:'unavailable',reason:'invalid_selection',response:'hidden'}}}),
                     cached: recallSelections({tool_lookup:{rerank:{state:'selected',selected:[1],reused:true}}}),
@@ -351,6 +357,12 @@ def browser_acceptance():
                 check.assertIn("Vector candidates", replay["notes"])
                 check.assertIn("Visible in this request", replay["notes"])
                 check.assertIn("Read tables", replay["notes"])
+                check.assertIn("Cited source S1 · Assignment", replay["notes"])
+                check.assertIn("Candidate 2", replay["notes"])
+                check.assertIn("Compare &lt;tables&gt;", replay["notes"])
+                check.assertIn("Unresolved source references", replay["notes"])
+                check.assertIn("Selected 2", replay["priorNotes"])
+                check.assertNotIn("Cited source", replay["priorNotes"])
                 check.assertIn("Edit tables", replay["empty"])
                 check.assertIn("Empty selection", replay["empty"])
                 check.assertIn("Selection unavailable", replay["failed"])
@@ -1257,6 +1269,81 @@ def browser_navigation(browser, case, ticket):
     page.close()
 
 
+def long_todo_fixture(case):
+    from _prompt_fixture import assignment
+
+    request = "Read <request> & keep line breaks\n" * 90 + "End request"
+    child = "Compare <child> & " + "x" * 3000 + "\nEnd child"
+    ticket = case.invoke("ticket-create", project="demo", title="Long instructions", goal=request)
+    case.steps = iter([dict(here=[dict(name="todo", arguments=dict(input=assignment(child)))]),
+                       "Child reply", "Root reply"])
+    case.assertTrue(case.ctx.runtime._run_demand("ticket-run", {"id": ticket["pm"]})["ok"])
+    return ticket["id"], request, child
+
+
+def browser_long_todos(browser, case, ticket, request, child):
+    """Measure real hit targets before Playwright can scroll them into view."""
+    from playwright.sync_api import expect
+
+    url = f"http://127.0.0.1:{case.ctx.http.server_address[1]}/#{ticket}"
+    for width, height in ((375, 812), (1440, 908)):
+        page = browser.new_page(viewport=dict(width=width, height=height))
+        page.set_default_timeout(policy.acceptance.browser_ms)
+        errors = []
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.goto(url)
+        expect(page.locator(".reply .prose")).to_have_text("Root reply")
+        page.locator('[data-view="activity"]').click()
+        tree = page.locator("#activityList")
+        expect(tree.locator(".todoRound")).to_have_count(3)
+        for number in (1, 2):
+            button = tree.locator(f'.todoRound[data-round="{number}"]')
+            hit = button.evaluate("""el=>{
+                const list=el.closest("#activityList"), bounds=list.getBoundingClientRect();
+                const r=el.getBoundingClientRect(), x=r.left+r.width/2, y=r.top+r.height/2;
+                return {top:r.top, bottom:r.bottom, start:bounds.top, end:bounds.bottom,
+                    scroll:list.scrollTop, overflow:list.scrollWidth-list.clientWidth,
+                    visible:el.contains(document.elementFromPoint(x,y))};
+            }""")
+            case.assertTrue(hit["visible"] and hit["start"] <= hit["top"] < hit["bottom"] <= hit["end"]
+                            and hit["scroll"] == hit["overflow"] == 0,
+                            f"Round #{number} must be clickable without scrolling at {width}px. Got {hit}. "
+                            "Keep long inputs out of the navigation row in todoNode and practice.css. "
+                            "Rerun py -3.13 -B test_start.py --only web-panel --browser")
+        tree.locator('.todoRound[data-round="1"]').click()
+        expect(page.locator("#round")).to_have_value("1")
+        page.keyboard.press("Escape")
+        expect(page.locator("#detail")).to_be_hidden()
+        inputs = tree.locator(".todoGoal")
+        expect(inputs).to_have_count(2)
+        for index, original in enumerate((request, child)):
+            item = inputs.nth(index)
+            text = item.locator(".prose")
+            expect(text).to_be_hidden()
+            case.assertTrue(item.locator("summary").evaluate("""el=>{
+                const range=document.createRange();
+                range.selectNodeContents(el.firstChild);
+                return range.getClientRects().length===1 && el.scrollWidth<=el.clientWidth;
+            }"""), f"Keep the disclosure label and preview on one line at {width}px")
+            item.locator("summary").click()
+            expect(text).to_be_visible()
+            case.assertEqual(text.text_content(), original)
+            case.assertTrue(text.evaluate("""el=>{
+                el.scrollTop=el.scrollHeight;
+                return el.scrollTop>0 && el.scrollWidth<=el.clientWidth;
+            }"""))
+        page.locator("#findRound").fill("#2")
+        expect(tree.locator(".todoRole").first).to_have_text("Context")
+        for item in inputs.all():
+            case.assertGreater(item.locator(".prose").evaluate("el=>el.scrollTop"), 0)
+            item.locator("summary").press("Enter")
+            expect(item.locator(".prose")).to_be_hidden()
+        tree.locator('.todoRound[data-round="2"]').click()
+        expect(page.locator("#round")).to_have_value("2")
+        case.assertFalse(errors, errors)
+        page.close()
+
+
 def browser_activity(page, case, errors):
     """Exercise the same filters, hierarchy and keyboard path on all layouts."""
     from playwright.sync_api import expect
@@ -1361,6 +1448,7 @@ def browser_activity(page, case, errors):
 def browser_selector_comparison(page, case, measured, first, profile):
     """Use the later root decision so the rebuild can select previous practice too."""
     import json
+    from _prompt_fixture import selector_choices
     from playwright.sync_api import expect
 
     page.locator("#round").fill("4")
@@ -1463,7 +1551,11 @@ def browser_selector_comparison(page, case, measured, first, profile):
                 case.assertIn("selected", request["response_format"]["json_schema"]["schema"]["properties"])
                 answer = expand(visible.locator(".selectorAnswer").filter(has_text=source.title()+" public answer"))
                 case.assertEqual(answer, lookup["response"])
-                case.assertEqual(json.loads(answer)["selected"], lookup["selected"])
+                case.assertEqual(json.loads(answer)["selected"], selector_choices(source, lookup["selected"]))
+                case.assertNotIn("S1 · Assignment", str(row["request"]))
+                if source == "notes":
+                    case.assertEqual(lookup["cited_sources"]["S1"]["candidates"], lookup["selected"])
+                    expect(visible).to_contain_text("Cited source S1")
             visible.locator(":scope > summary").click()
     evidence, empty = page.evaluate("""() => {
         const request={local_think:true,reasoning_content:"private-marker",messages:[
@@ -1604,7 +1696,21 @@ def browser_ticket_options(page, case):
     page.locator('#change [name="title"]').fill("Options test")
     page.locator("#advancedTicket summary").click()
     page.locator('#change [name="task"]').fill("Independent task")
+    catalog = case.invoke("library-control", section="tools", project="demo")
+    requirements = catalog["requirements"]
+    access = page.locator('#change [name="tool_access"]')
+    modes = catalog["access_modes"]
+    expect(access.locator("option")).to_have_text([mode["label"] for mode in modes])
+    for mode in [*modes, modes[0]]:
+        level = mode["catalog"]
+        access.select_option(mode["value"] or "")
+        expect(page.locator('#requiredTool option:not([value=""])'),
+               "The menu must render exactly the operations admitted by this project and access level. "
+               "Inspect library-control requirements and the ticket options dialog. "
+               "Rerun py -3.13 -B test_start.py --only web-panel --browser.").to_have_text(requirements[level])
+    page.locator("#requiredTool").select_option("means.manual")
     page.locator('#change [name="tool_access"]').select_option("read")
+    expect(page.locator('#change [name="before_done"]')).to_have_value("means.manual")
     expect(page.locator('#requiredTool option[value="exec"]')).to_have_count(0)
     page.locator('#change [name="before_done"]').fill("not_a_real_operation")
     page.locator('#change [type="submit"]').click()

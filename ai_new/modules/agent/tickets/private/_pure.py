@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import math
 
-from hive_policy import module_text, policy
+from hive_policy import FREEZE_REASON, can_wake, module_text, policy
 
 
 def _glob_one(text, pattern):
@@ -308,11 +308,6 @@ def closefin(p):
     return rec
 
 
-FREEZE_REASON = "manual_freeze"
-# 人工冻结锁：react/_pure.FREEZE_REASON、sessions/_run_pure.FREEZE_REASON 同名同义
-# （模块间禁 import，各持一份字面量，改一处必须同步其余）。
-
-
 def apply_freeze(p):
     """Apply the requested transition to the record just read by store.update."""
     rec = p["rec"]
@@ -333,12 +328,7 @@ def apply_freeze(p):
 
 
 def freezep(p):
-    """冻结：工单打 frozen 位 + 未完成会话打 manual_freeze 锁，全部停自动驱动。
-
-    冻结是「人叫停」：停自动驱动、停续跑、停定时器；只有解冻或人工插话能解锁。
-    已完成（role_state=completed）的会话不打锁——活干完了，冻结不改变终态。
-    纯计算不读盘：返回改好的工单与会话记录，落盘、停线由编排层交 apply。
-    """
+    """Pause unfinished work without replacing an existing lock on an uncertain operation."""
     rec = dict(p.get("rec") or {})
     now = p.get("now") or ""
     reason = (p.get("reason") or "").strip()
@@ -352,7 +342,9 @@ def freezep(p):
     for item in p.get("sessions") or []:
         s = dict(item or {})
         meta = dict(s.get("meta") or {})
-        if str(meta.get("role_state") or "") == "completed" and s.get("status") != "queued":
+        blocked = (meta.get("blocked") or {}).get("reason")
+        if ((meta.get("role_state") == "completed" and s.get("status") != "queued")
+                or (blocked and blocked != FREEZE_REASON and (s.get("pending_tool") or not meta.get("recovery")))):
             sessions.append(s)
             continue
         meta["blocked"] = {"reason": FREEZE_REASON, "error": text}
@@ -363,11 +355,7 @@ def freezep(p):
 
 
 def unfreezep(p):
-    """解冻：清 frozen 位 + 清 manual_freeze 锁并放行，解冻即自动续跑。
-
-    只清 manual_freeze 的锁：机制锁（同签名循环/绑定错位/环境损坏）是运行期
-    防烧闸，不随解冻放开。纯计算不读盘，放行名单交编排层派发续跑。
-    """
+    """Release a manual pause. Preserve other blocks and any outstanding tool identity."""
     rec = dict(p.get("rec") or {})
     now = p.get("now") or ""
     text = (p.get("text") or "").strip() or (p.get("tpl") or {}).get("unfrozen") or ""
@@ -382,9 +370,11 @@ def unfreezep(p):
                 meta["consumed"] = {}
                 meta.pop("role_state", None)
                 s["status"] = "queued"
-            if meta.get("serial") and (meta.get("recovery") or s.get("in_flight")):
+            if meta.get("serial") and not s.get("pending_tool") and (meta.get("recovery") or s.get("in_flight")):
                 meta["resume_request"] = meta.get("practice_seq")
             s["meta"] = meta
+            release.append(s.get("id"))
+        elif was_frozen and s.get("pending_tool") and meta.get("recovery") and can_wake(s):
             release.append(s.get("id"))
         sessions.append(s)
     if was_frozen or release or p.get("released"):
@@ -415,23 +405,6 @@ def files_filter(p):
 def err(p):
     return {"ok": False, "code": p.get("code") or "error",
             "status": p.get("status") or 400, "error": p.get("message") or ""}
-
-
-def record_path(p):
-    """工单记录落盘相对路径：模板由需求层配置表给出，纯函数只填参。
-
-    模板带 `{project}` 时工单落在所属项目目录里；调用方没给项目就退到不带项目
-    前缀的位置——那里迁移后一定是空的，所以读不到别人的单，也不会串档。
-    """
-    paths = p.get("paths") or {}
-    t = paths.get("record") or ""
-    tid = p.get("id") or ""
-    if not t:
-        return {"path": tid}
-    pj = str(p.get("project") or "").strip()
-    if "{project}" in t and not pj:
-        return {"path": t.replace("projects/{project}/", "").format(id=tid)}
-    return {"path": t.format(project=pj, id=tid)}
 
 
 USAGE_KEYS = ("prompt_tokens", "completion_tokens", "total_tokens",

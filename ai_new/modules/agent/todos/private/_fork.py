@@ -1,75 +1,145 @@
 """Step a private copy of the stack at a recorded pre-inference revision."""
 
-from hive_policy import policy
+from hive_policy import policy, project_record_path
 import asyncio
 from collections import Counter
 from copy import deepcopy
 from threading import Lock, Timer
 
-from . import _compare, _context, _contract, _execute, _frames, _journal
+from . import _compare, _completion, _context, _contract, _execute, _frames, _journal
 from . import _graph, _inputs, _label_tree, _recall, _replay, _schema
 
 
+def earlier_ticket(ctx, ticket, prior):
+    """Recover the creation record and only the proven prefix of an older ticket."""
+    history = ticket.get("history")
+    if not isinstance(history, list) or not history or not isinstance(history[0], dict):
+        return None
+    created = history[0]
+    if (created.get("event") != "created" or created.get("to") != ticket["id"]
+            or not created.get("text") or not created.get("at")):
+        return None
+    count = 1
+    # Only a matching receipt can extend the prefix past creation.
+    for turn in prior:
+        for receipt in turn.get("observations", {}).values():
+            if receipt["name"] != "ticket_note" or _contract.outcome(receipt) is not True:
+                continue
+            result = ctx.codec.loads(_context.resolve(ctx, receipt["ref"]))
+            index = result["history_count"]
+            if (result["ticket"] != ticket["id"] or result["project"] != ticket["project"] or type(index) is not int
+                    or not 0 < index <= len(history) or not isinstance(history[index-1], dict)
+                    or history[index-1].get("event") != "note" or history[index-1].get("text") != result["note"]):
+                return None
+            count = max(count, index)
+    return dict(id=ticket["id"], project=ticket["project"], pm=ticket["pm"], status="running",
+                title=created["text"], created=created["at"],
+                updated=history[count-1]["at"], history=history[:count])
+
+
+def checkpoint_ticket(ctx, log, ticket, prior):
+    saved = log.read("ticket")
+    try:
+        if saved:
+            state = saved["state"]
+            if type(state["count"]) is not int or state["count"] < 0:
+                return None
+            row = dict(state["record"], history=[saved[str(i)] for i in range(state["count"])])
+        else:
+            row = earlier_ticket(ctx, ticket, prior)
+        if (not row or row.get("frozen") or row.get("status") == "closed"
+                or any(row[k] != ticket[k] for k in ("id", "project", "pm"))):
+            return None
+        ctx.api.structures.validate("Ticket", row, "checkpoint.ticket")
+    except (KeyError, TypeError, ValueError, OverflowError, OSError, ctx.ApiError):
+        return None
+    return row
+
+
+def legacy_input(ticket, log, rec, recorded):
+    """Use only the old revision's ticket options, assigned goals and committed deliveries."""
+    options = (ticket or {}).get("meta") or {}
+    roots = [t for t in (*rec["practices"], recorded) if t.get("input_kind") == "user"]
+    if not roots or type(options.get("note_responses")) is not bool or any(
+            not isinstance(t.get("todo", {}).get("goal"), str) for t in roots):
+        raise ValueError("The checkpoint lacks the original request or its recorded options.")
+    meta = dict(request=roots[0]["todo"]["goal"], request_number=roots[-1]["practice_id"],
+                practice_seq=recorded["practice_id"], search_seq=last_search(rec),
+                llm_profile=recorded["model_profile"], todo_owner=True, note_responses=options["note_responses"],
+                before_done=options.get("before_done", []), tool_access=options.get("tool_access"))
+    messages = [dict(kind="human", content=t["todo"]["goal"], root_round=t["practice_id"]) for t in roots[1:]]
+    messages.extend(log.read("delivery").values())
+    messages.sort(key=lambda m: m.get("root_round") or m["practice"])
+    rec.update(meta=meta, messages=messages)
+    return _replay.legacy_preparation(recorded)
+
+
 def restore(ctx, payload):
-    _, head = _replay.bound_session(ctx, payload)
+    bound = _replay.bound_session(ctx, payload)
+    ticket, head = bound["ticket"], bound["value"]
     number = payload["number"]
     ref = head.get("journal")
     if not ref:
         raise ValueError("No versioned checkpoint for this ticket.")
     current = ctx.storage.journal("agent/logs", ref)
-    # The worker commits waiting_model immediately before inference.
     responded = current.first_revision("practice", number)
-    recorded = current.read("practice", number).get(str(number))
-    if (not responded or responded <= 1 or not recorded or not recorded.get("input_ref")
-            or not recorded.get("input_map", {}).get("state")):
+    if not responded or responded <= 1:
         raise ValueError("Select a recorded decision with a committed input.")
+
+    def at(revision):
+        return ctx.storage.journal("agent/logs", dict(id=ref["id"], revision=revision))
+
+    # Only the first answer supplies a wire path. Later tool receipts, memory
+    # summaries and child returns must never enter this decision.
+    recorded = at(responded).read("practice", number)[str(number)]
     revision = responded - 1
-    log = ctx.storage.journal("agent/logs", dict(id=ref["id"], revision=revision))
-    sources = log.read("source")
-    if f"input/{number}" not in sources:
-        raise ValueError("Select a recorded decision with a committed input.")
+    log = at(revision)
+    state = _journal.prepared(log, recorded)
+    rec = {k: head[k] for k in ("id", "project", "ticket", "kind")}
+    rec.update(sources=log.read("source"), practices=list(_journal.Practices(log, {})), todos=[])
+    prior = rec["practices"]
+    if [p["practice_id"] for p in prior] != list(range(1, number)):
+        raise ValueError("The checkpoint has no continuous practice prefix.")
+    record = checkpoint_ticket(ctx, log, ticket, prior)
     rows = log.read("frame")
-    active = [int(i) for i, f in rows.items() if f["state"] == "waiting_model"
-              and f.get("events") and f["events"][-1].get("event") == "request"
-              and f["events"][-1].get("practice") == number]
-    if len(active) != 1:
+    if state:
+        checkpoint = state["journal"]
+        depth = checkpoint["depth"]
+        if (checkpoint["revision"] != revision or depth < 1
+                or checkpoint.get("last") != (number - 1 or None)):
+            raise ValueError("The prepared decision belongs to a different checkpoint.")
+        inbox = log.read("inbox")
+        cursor = inbox.pop("cursor")
+        meta = dict(state["meta"], request=inbox.pop("request"))
+        deliveries = log.read("delivery")
+        if inbox.keys() & deliveries.keys() or len(inbox) + len(deliveries) != cursor["count"]:
+            raise ValueError("The checkpoint conversation is incomplete.")
+        messages = {**inbox, **deliveries}
+        rec.update(meta=meta, messages=[messages[str(index)] for index in range(cursor["count"])])
+        turn = state["turn"]
+    else:
+        turn = legacy_input(record, log, rec, recorded)
+        active = [int(i) for i, f in rows.items() if _frames.pending_request(f, number)]
+        if len(active) != 1:
+            raise ValueError("No unique waiting frame for the recorded decision.")
+        depth = active[0] + 1
+    rec["stack"] = [rows[str(i)] for i in range(depth)]
+    if (not _frames.pending_request(rec["stack"][-1], number)
+            or not turn.get("input_ref") or not turn.get("input_map", {}).get("state")
+            or f"input/{number}" not in rec["sources"]):
         raise ValueError("The saved stack does not match this decision. Cannot use the latest stack.")
-    stack = [rows[str(i)] for i in range(active[0]+1)]
-    prior = sorted(log.read("practice").values(), key=lambda row: row["practice_id"])
-    if any(p["practice_id"] >= number for p in prior):
-        raise ValueError("The checkpoint contains a later decision.")
-    root = max([1] + [p["practice_id"] for p in prior + [recorded] if p.get("input_kind") == "user"])
-    meta = {k: deepcopy(head["meta"][k]) for k in ("request", "tool_access", "before_done", "note_responses") if k in head["meta"]}
-    meta.update(practice_seq=number, request_number=root, successful=[], llm_profile="pc", todo_owner=True)
-    rec = {k: head[k] for k in ("id", "project", "ticket", "kind") if k in head}
-    rec.update(stack=stack, sources=sources, practices=prior, messages=[], meta=meta, todos=[])
-    meta["search_seq"] = last_search(rec)
-    for entry in head.get("messages", []):
-        if entry.get("kind") == "human" and 0 < entry.get("root_round", 0) <= root:
-            rec["messages"].append(entry)
-        elif entry.get("kind") == "delivery" and 0 < entry.get("practice", 0) < number:
-            rec["messages"].extend(log.expand([entry], "delivery", "delivery_ref"))
-    for turn in prior:
-        if turn["practice_id"] >= root:
-            if turn.get("dispatch"):
-                _execute.succeeded(rec, "todo")
-            if turn.get("return_to"):
-                _execute.succeeded(rec, "todo.delegate")
-            for r in turn.get("observations", {}).values():
-                _execute.credit_receipt(rec, r)
-    keys = ("id", "todo", "file_error", "file_count", "file_listing", "page_from", "result_sources", "practice_id", "attempt", "caller", "previous_in_frame", "input_kind", "destination",
-            "retrieval", "decision_mode", "input_map", "model_profile", "tool_sources",
-            "note_response_indices", "note_questions",
-            "window", "offered", "note_matches", "inserted_note", "dependencies", "command_revisions", "operation_names",
-            "memory_lookup", "note_lookup", "tool_lookup", "started_at", "deferred_tools", "deferred_actions")
-    turn = {k: recorded[k] for k in keys if k in recorded}
-    turn.update(status="doing", messages=[], tool_calls=[], timings_ms=dict(tools=0))
+    _execute.restore_progress(rec)
+    pending = [] if turn.get("caller") else _execute.remaining(rec)
+    if not payload.get("rebuild") and pending != turn["input_map"]["state"].get("pending_operations", []):
+        raise ValueError("The recorded completion requirements disagree with their receipts. Rebuild this decision.")
     wires = _replay.wires(ctx, recorded, head["id"], [])
-    archived = ctx.codec.loads(_context.resolve(ctx, recorded["input_ref"]))
+    archived = ctx.codec.loads(_context.resolve(ctx, turn["input_ref"]))
     if not isinstance(archived, dict) or not archived.get("messages"):
         raise ValueError("The selected decision has no readable archived input.")
     request = _compare._request(ctx, dict(wire=wires, exchange=payload["exchange"], edits=[], recorded=archived))
-    return revision, rec, turn, request, archived
+    return dict(revision=revision, rec=rec, first=turn, request=request, recorded=archived,
+                ticket_path=bound["ticket_path"], ticket=record,
+                preparation=state["preparation"] if state else None)
 
 
 def last_search(rec):
@@ -77,16 +147,9 @@ def last_search(rec):
                 if key.startswith("search/") and key[7:].isdigit()), default=0)
 
 
-def reset_preparation(rec, turn):
-    """The saved waiting_model frame already contains this decision's automatic grants."""
-    frame = rec["stack"][-1]
-    number = turn["practice_id"]
-    frame["available"] = {k: v for k, v in frame.get("available", {}).items() if v != number}
-    previous = turn.get("previous_in_frame")
-    if previous:
-        frame["schema_order"] = _recall.decision_record(rec, previous).get("offered", [])
-    else:
-        frame.pop("schema_order", None)
+def reset_preparation(rec, turn, saved=None):
+    """Rebuild the same practice without carrying its automatic search or grants."""
+    _journal.restore_preparation(rec, rec["stack"][-1], turn, saved=saved)
     search = turn.get("retrieval", {}).get("search")
     if search is not None:
         rec["sources"].pop(f"search/{search}", None)
@@ -317,7 +380,12 @@ def restored_read(ctx, saved, request, model):
 
 class Branch:
     def __init__(self, ctx, payload):
-        self.revision, self.rec, self.first, self.request, self.recorded = restore(ctx, payload)
+        checkpoint = restore(ctx, payload)
+        self.revision = checkpoint["revision"]
+        self.rec, self.first = checkpoint["rec"], checkpoint["first"]
+        self.request, self.recorded = checkpoint["request"], checkpoint["recorded"]
+        self.preparation = checkpoint["preparation"]
+        self.ticket_path, record = checkpoint["ticket_path"], checkpoint["ticket"]
         self.source = (payload["id"], payload["number"], payload["exchange"])
         self.policy = payload["execution"]
         self.prompts = payload["prompts"]
@@ -351,19 +419,20 @@ class Branch:
             raise ValueError("Rebuild starts at the first model request of this decision.")
         inventory = recorded_files([*self.rec["practices"], self.first])
         project, ticket = self.rec["project"], self.rec["ticket"]
-        self.ticket_path = _execute.call(ctx, "tickets.record_path", id=ticket, project=project)["path"]
-        project_path = _execute.call(ctx, "config.get", key="projects.paths")["value"]["record"].format(id=project)
+        project_path = project_record_path(ctx.cfg, project)
         project_row = _execute.read(ctx, "agent/projects", project_path)
-        if not project_row:
+        if project_row.get("id") != project:
             raise ValueError("The checkpoint project is missing.")
         sources = ((module, path) for module, paths in self.policy["checkpoint_sources"].items() for path in paths)
         self.space = ctx.storage.fork_workspace(ticket, inventory, sources=sources)
         try:
             with self.space.activate():
                 _execute.call(ctx, "store.write", module="agent/projects", path=project_path,
-                              value=dict(project_row, root=""))
-                _execute.call(ctx, "store.write", module="agent/tickets", path=self.ticket_path,
-                              value=dict(id=ticket, project=project, pm=self.rec["id"], status="open", history=[]))
+                              value=dict(project_row, root="", archived=False))
+                if record is None:
+                    self.rec["ticket_unavailable"] = True
+                else:
+                    _execute.call(ctx, "store.write", module="agent/tickets", path=self.ticket_path, value=record)
         except BaseException:
             self.space.close()
             raise
@@ -384,11 +453,12 @@ class Branch:
                               unconfirmed={name: n for (name, ok), n in receipts.items() if ok is None},
                               overview=method["overview"],
                               steps="\n".join("  " * depth + item["step"] for item, depth in _label_tree.steps(method)))
-        self.rec["meta"].update(before_done=[], successful=[])
+        self.rec["meta"]["before_done"] = []
+        _completion.reset(self.rec["meta"])
         frame = _frames.create(dict(input=text, tools=[], authored=spans))
         frame["reflection"] = True
         self.rec["stack"] = [frame]
-        _execute.advance(self.rec, frame, ctx)
+        _execute.next_action(ctx, self.rec)
         self.phase = "reflection"
 
     async def decision(self, ctx, saved=None):
@@ -407,14 +477,10 @@ class Branch:
                 or saved["path"] != frame["path"]):
             raise ValueError("The saved decision does not match this checkpoint and profile.")
         if self.first and self.rebuild:
-            reset_preparation(rec, self.first)
+            reset_preparation(rec, self.first, self.preparation)
             inventory = {k: self.first[k] for k in ("file_count", "file_error", "file_listing") if k in self.first}
             number = self.first["practice_id"]
-            event = frame["events"][-1]
-            if (frame["state"] != "waiting_model" or event["event"] != "request"
-                    or event["practice"] != number or event["state"] != "preparing"):
-                raise ValueError("Checkpoint does not own this pending request.")
-            frame["state"] = frame["events"].pop()["state"]
+            _frames.rewind_request(frame, number)
             rec["meta"]["practice_seq"] = number - 1
             self.first = self.request = None
         if self.first:
@@ -504,28 +570,17 @@ class Branch:
         row.update(operation=turn.get("operation"), page_from=turn.get("page_from"), diagnostic=turn.get("error"),
                    repairs=turn.get("format_repairs", []), returned=bool(turn.get("return_to")),
                    delivered=bool(turn.get("delivery")))
-        while rec["stack"]:
-            frame = rec["stack"][-1]
-            if _execute.advance(rec, frame, ctx):
-                if "checklist_run" in frame and frame["state"] == "preparing":
-                    parent = rec["stack"][-1]
-                    self.record_receipt(ctx, parent, parent["tools"][len(parent["results"])-1], row)
-                continue
-            if frame["state"] == "preparing":
-                return dict(row, state="ready", next_path=frame["path"])
-            if frame["state"] != "slots":
-                raise ValueError("Unexpected fork state " + frame["state"])
-            await self.record_slot(ctx, frame, row)
-        return dict(row, state="returned", output=rec.get("summary", ""))
+        def received(owner, item):
+            self.record_receipt(ctx, owner, item, row)
 
-    async def record_slot(self, ctx, frame, row):
-        rec = self.rec
-        item = frame["tools"][len(frame["results"])]
-        invocation, session = await _execute.dispatch_slot(ctx, rec, frame, self.policy)
-        self.space.publications.clear()
-        await _execute.execute_slot(ctx, rec, frame, session, invocation, self.ticket_path)
-        if frame["state"] != "waiting_tool":
-            self.record_receipt(ctx, frame, item, row)
+        while (action := _execute.next_action(ctx, rec, on_receipt=received)) != "returned":
+            frame = rec["stack"][-1]
+            if action == "preparing":
+                return dict(row, state="ready", next_path=frame["path"])
+            invocation, session = await _execute.dispatch_slot(ctx, rec, frame, self.policy)
+            self.space.publications.clear()
+            await _execute.execute_slot(ctx, rec, frame, session, invocation, self.ticket_path, on_receipt=received)
+        return dict(row, state="returned", output=rec.get("summary", ""))
 
     def record_receipt(self, ctx, frame, item, row):
         receipt = frame["results"][-1]

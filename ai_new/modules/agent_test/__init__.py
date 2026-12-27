@@ -1,5 +1,9 @@
 """Run the independent acceptance manifest without loading live ticket data."""
 import argparse
+from collections import Counter
+import hashlib
+import os
+import subprocess
 from pathlib import Path
 import sys
 import traceback
@@ -7,12 +11,13 @@ import unittest
 
 import yaml
 
-from .private._gate_feedback import GateResult, command, report, run_extra
+from .private._gate_feedback import GateResult, command, repeat_command, report, run_extra, runner_issue
 
 ROOT = Path(__file__).resolve().parents[3]
 HERE = Path(__file__).resolve().parent / "private"
 CHECKS = HERE.parent / "data/checks.yaml"
 DEMANDS = HERE.parents[1] / "agent_common/demand_engine/data/demands"
+EXECUTION = HERE.parents[1] / "agent/todos/data/execution.yaml"
 
 
 def _validate_fields(entry, where, fields, demands):
@@ -41,8 +46,9 @@ def checks():
         _validate_fields(row, key, ("id", "module", "title", "kind", "expect", "on_failure", "forbidden_fix"), demands)
         if key in seen:
             raise ValueError(f"duplicate check {key}")
-        if "browser" in row and not isinstance(row["browser"], bool):
-            raise ValueError(f"{key}.browser requires a boolean")
+        for flag in ("enabled", "browser"):
+            if flag in row and not isinstance(row[flag], bool):
+                raise ValueError(f"{key}.{flag} requires a boolean")
         seen.add(key)
         cases = row.get("cases", [])
         if not isinstance(cases, list):
@@ -52,13 +58,53 @@ def checks():
             where = f"{key}.cases[{i}]"
             if not isinstance(case, dict):
                 raise ValueError(f"{where} requires a case with a test name")
-            extra = case.keys() - optional - {"test", "demands"}
+            extra = case.keys() - optional - {"test", "demands", "observes"}
             if extra:
                 raise ValueError(f"{where} has unknown fields {extra}")
             _validate_fields(case, where, {"test"} | (case.keys() & optional), set(row["demands"]))
             if not all(part.isidentifier() for part in case["test"].split(".")):
                 raise ValueError(f"{where}.test requires a method or qualified test name")
+            if "observes" in case:
+                events = case["observes"]
+                if (not case.get("demands") or not case.get("asserts") or not isinstance(events, list)
+                        or not events or not all(isinstance(event, str) and event.strip() for event in events)
+                        or len(set(events)) != len(events)):
+                    raise ValueError(f"{where}.observes requires distinct events, demands and asserts")
     return [row for row in rows if row.get("enabled", True)]
+
+
+def coverage_issues(rows, modules, demands, transitions):
+    """Validate the enabled manifest before selection, including the discovery check itself."""
+    active = [row for row in rows if row.get("enabled", True)]
+    registered = Counter(row["module"].removeprefix("ai_new.modules.agent_test.private.") for row in active)
+    for module in sorted(set(registered) | modules):
+        if module not in modules or registered[module] != 1:
+            yield (f"{module} has {registered[module]} enabled checks, source present={module in modules}. "
+                   "Bind every test module exactly once.")
+    cases = [case for row in active for case in row.get("cases", [])
+             if case.get("demands") and case.get("asserts", "").strip()]
+    missing = demands - {name for case in cases for name in case["demands"]}
+    if missing:
+        yield f"Missing asserted case links for {sorted(missing)}. Suite tags cannot cover a demand."
+    declared = {f"{source}.{event}" for source, edges in transitions.items() for event in edges}
+    observed = {event for case in cases for event in case.get("observes", [])}
+    if declared != observed:
+        yield (f"Frame event links differ from execution.yaml. Missing {sorted(declared - observed)}, "
+               f"unknown {sorted(observed - declared)}. Bind each event to a case exercising its producer.")
+
+
+def repository_issues(rows):
+    modules = {".".join(path.relative_to(HERE).with_suffix("").parts) for path in HERE.rglob("test_*.py")}
+    demands = {path.stem for path in DEMANDS.glob("*.yaml")}
+    execution = yaml.safe_load(EXECUTION.read_bytes())
+    transitions = execution.get("transitions") if isinstance(execution, dict) else None
+    if not modules or not demands or not isinstance(transitions, dict) or not transitions:
+        raise ValueError("Missing test modules, demands or execution.yaml transitions. Check the source tree.")
+    for state, edges in transitions.items():
+        if (not isinstance(state, str) or not isinstance(edges, dict)
+                or any(not isinstance(v, str) or not v for v in (*edges.keys(), *edges.values()))):
+            raise ValueError(f"{EXECUTION}: invalid transitions for {state!r}. Expected event and destination names.")
+    return list(coverage_issues(rows, modules, demands, transitions))
 
 
 def iter_tests(suite):
@@ -84,6 +130,13 @@ def _inspect_demand(demand, rows):
     if not linked:
         print(f"No enabled check declares demand {demand!r}.")
         return 2
+    from ai_new.modules.agent_common.demand_engine.private import _lang, _schema
+    path = DEMANDS / (demand + ".yaml")
+    spec = _schema.flatten(yaml.safe_load(path.read_bytes()))
+    print("  Source", path)
+    print("  Declared calls", ", ".join(_lang.routes_of(spec["do"])) or "none")
+    if nested := spec.get("effects", {}).get("demands"):
+        print("  Effect demands", ", ".join(nested))
     explicit = False
     for row in linked:
         browser = row.get("browser", False)
@@ -93,6 +146,8 @@ def _inspect_demand(demand, rows):
         for case in cases:
             explicit = True
             print(f"  Case [{row['id']}] {case['test']}")
+            if case.get("observes"):
+                print("    Frame events ", ", ".join(case["observes"]))
             print(f"    Expected  {case.get('asserts', row['expect'])}\n    {command(row, case['test'], browser=browser)}")
     if not explicit:
         print("No explicit case mapping for this demand.")
@@ -140,7 +195,15 @@ def _run(row, selectors):
         report(row, row["module"], "No unittest cases discovered.")
         return None
 
-    result = GateResult()
+    invalid = False
+    for test in iter_tests(suite):
+        if problem := runner_issue(test):
+            report(row, test.id(), problem, bound.get(test.id()), test.id())
+            invalid = True
+    if invalid:
+        return None
+
+    result = GateResult(bound)
     suite.run(result)
     problems = result.problems(required)
     if not problems and not result.testsRun:
@@ -152,6 +215,32 @@ def _run(row, selectors):
         report(row, key, "\n".join(details), bound.get(key), selector)
     result.failed = bool(problems)
     return result
+
+
+def source_snapshot(root):
+    """Observe the worktree, including new source and checked-in release data."""
+    if (root / ".git").exists():
+        env = os.environ.copy()
+        # Restoring os.environ on Windows can discard empty Git config values.
+        for index in range(int(env.get("GIT_CONFIG_COUNT", 0))):
+            env.setdefault(f"GIT_CONFIG_VALUE_{index}", "")
+        files = subprocess.check_output(
+            ["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z"], cwd=root, env=env)
+        paths = (root / os.fsdecode(name) for name in files.split(b"\0") if name)
+    else:
+        # An unpacked tree has no index. Keep private runtime records out of the scan.
+        paths = (path for path in root.rglob("*") if path.suffix in {".py", ".js", ".css", ".html", ".yaml"}
+                 and ("data" not in path.parts or path.parent.name in {"data", "demands"}))
+    snapshot = {}
+    for path in paths:
+        if path.is_symlink():
+            payload = os.fsencode(path.readlink())
+        elif path.is_file():
+            payload = path.read_bytes()
+        else:
+            continue
+        snapshot[path.relative_to(root).as_posix()] = (path.lstat().st_mtime_ns, hashlib.sha256(payload).hexdigest())
+    return snapshot
 
 
 def main(argv=None, *, extra=None):
@@ -172,9 +261,14 @@ def main(argv=None, *, extra=None):
         print("--case requires exactly one --only CHECK.")
         return 2
     try:
+        before = None if args.inspect_demand is not None else source_snapshot(ROOT)
         available = {row["id"]: row for row in checks()}
-    except (ValueError, OSError, yaml.YAMLError) as exc:
+        if issues := repository_issues(available.values()):
+            raise ValueError("\n".join(issues))
+    except (ValueError, OSError, yaml.YAMLError, subprocess.CalledProcessError) as exc:
         print(f"{CHECKS}: {exc}")
+        print("Expected a complete enabled manifest. Inspect the named source and case bindings.")
+        print("Avoid disabling gates or adding unrelated links. Repeat with python -B test_start.py")
         return 2
     if args.inspect_demand is not None:
         return _inspect_demand(args.inspect_demand, available.values())
@@ -212,6 +306,17 @@ def main(argv=None, *, extra=None):
         outcomes[key] = "PASS" if passed else "FAIL"
         if not passed:
             failures.append(key)
+    try:
+        after = source_snapshot(ROOT)
+        changed = sorted(name for name in before.keys() | after.keys() if before.get(name) != after.get(name))
+    except (OSError, subprocess.CalledProcessError) as exc:
+        changed = [str(exc)]
+    if changed:
+        failures.append("source-stability")
+        print("FAIL source changed during acceptance. Expected a single stable revision.")
+        print("Observed", *changed, sep="\n  ")
+        print("Inspect concurrent edits and file access. Avoid combining results from different revisions.")
+        print("Repeat", repeat_command(argv))
     summary = [f"{len(selected)} checks", f"{count} unittest cases", f"{skipped} skipped"]
     summary.extend(f"{key} {status}" for key, status in outcomes.items())
     print(", ".join([*summary, f"failed {failures}"]))

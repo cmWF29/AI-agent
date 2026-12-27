@@ -31,7 +31,8 @@ class ModelText(unittest.TestCase):
         prompts = MODULES / "agent/todos/data/prompts.yaml"
         read = Path.read_bytes
         data = yaml.safe_load(read(prompts))
-        keys = ("selector_context", "selector_evidence", "selector", "selector_direct", "selector_delegated",
+        keys = ("selector_context", "selector_evidence", "selector", "selector_notes", "selector_excerpt", "selector_source",
+                "selector_source_id", "selector_archive", "selector_no_archive", "selector_direct", "selector_delegated",
                 "selector_repeat", "selector_protocol", "selector_rejected", "selector_interrupted",
                 "protocol_query", "rejection_query", "interrupted_query", "rejected_tools")
         for key in keys:
@@ -71,6 +72,53 @@ class ModelText(unittest.TestCase):
             with self.subTest(source=source):
                 graph = SourceGraph([(Path("new/path/plugin.py"), source)], {"x.run"})
                 self.assertTrue(list(graph.check()), source)
+
+    def test_message_field_bindings(self):
+        path = Path("new/handler.py")
+        cases = (
+            "def build():\n    phrase, color = VALUE, 'Other data'\n    return {'content': phrase}",
+            "source = ('Other data', [VALUE, 0])\n_, [phrase, count] = source\ncontent = phrase",
+            "def split(): return 'Other data', VALUE\n_, prompt = split()",
+            "first, *rest, line = ('Other data', 0, VALUE)\ncontent = line",
+            "first, *words = ('Other data', VALUE, 'Other data')\ncontent = words[0]",
+            "record = {}\nrecord['content'], tag = [VALUE, 'Other data']",
+            "msg = dict([('content', VALUE), ('meta', 'Other data')])",
+            "tag = 'prompt'\npair = (tag, VALUE)\nrows = (pair,)\nmsg = dict(rows)",
+            "msg = dict(('description', VALUE) for row in records)",
+            "msg = {}\nmsg.update([['content', VALUE]])",
+            "msg = {}\nmsg.update([('payload', VALUE)])\ncontent = msg['payload']",
+            "for tag, entry in [('Other data', VALUE)]:\n    content = entry",
+            "rows = [('Other data', VALUE)]\nfor tag, entry in rows:\n    content = entry",
+            "rows = [('x', user['input']), *[('y', VALUE)]]\nfor tag, entry in rows:\n    content = entry",
+            "rows = [('x', user['input'])] + [('y', VALUE)]\nfor tag, entry in rows:\n    content = entry",
+            "rows = [('x', user['input']), make_pair(VALUE)]\nfor tag, entry in rows:\n    content = entry",
+            "rows = [('x', user['input'])]\nrows.append(('y', VALUE))\nfor k, v in rows:\n    content = v",
+            "for tag, data in {VALUE: 'Other data'}.items():\n    content = tag",
+            "data = dict(zip([VALUE], ['Other data']))\nfor k, v in data.items():\n    content = k",
+            "data = dict(zip(['Other data'], [VALUE]))\nfor k, v in data.items():\n    content = v",
+            "data = {VALUE: 'Other data'} if ready else records\nfor k, v in data.items():\n    content = k",
+            "data = dict([(VALUE, 'Other data')] + records)\nfor k, v in data.items():\n    content = k",
+            "data = records | {VALUE: 'Other data'}\nfor k, v in data.items():\n    content = k",
+            "names = ['meta', 'content']\ndata = dict(zip(names, ['Other data', VALUE]))",
+            "rows = [('meta', 'Other data'), *[('content', VALUE)]]\ndata = dict(rows)",
+            "data = dict([('payload', VALUE)])\ncontent = data['payload']",
+            "msg = {}\nmsg.setdefault('content', VALUE)",
+            "msg = {}\nkey = 'description'\nmsg.setdefault(key, VALUE)",
+            "data = {}\ndata.setdefault('payload', VALUE)\ncontent = data.get('payload')",
+        )
+        for sample in cases:
+            for value in ("'Review this change'", "'Retry'", "user['input']", "receipt.get('text')",
+                          "module_text('agent/tickets', 'result')"):
+                with self.subTest(sample=sample, value=value):
+                    source = sample.replace("VALUE", value)
+                    issues = list(SourceGraph([(path, source)]).check())
+                    if value.startswith("'"):
+                        line = sample[:sample.index("VALUE")].count("\n") + 1
+                        self.assertEqual(len(issues), 1, issues)
+                        self.assertTrue(issues[0].startswith(f"{path}:{line}: "), issues)
+                        self.assertTrue(issues[0].endswith(value), issues)
+                    else:
+                        self.assertEqual(issues, [])
 
     def test_nested_declaration_discovery(self):
         with TemporaryDirectory() as tmp:

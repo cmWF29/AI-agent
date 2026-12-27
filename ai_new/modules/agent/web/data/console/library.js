@@ -397,7 +397,7 @@ window.openLibrary=async function(){
             const enabled=!!row;
             const mayToggle=pid&&row?.scope!=="control";
             editor().innerHTML='<h3>'+esc(name)+'</h3>'+
-                (enabled?'<p>'+esc(row.description)+'</p><p>'+esc(row.scope)+(row.read?" · Available in read mode":" · Full tool access")+'</p>'+
+                (enabled?'<p>'+esc(row.description)+'</p><p>'+esc([row.scope,...row.available_in].join(" · "))+'</p>'+
                 piece("Parameters","",row.params,"",false)+piece("Receipts","",row.returns||{},"",false)+
                 (row.stale?'<p class="bad">The contract changed. Check these paths before rebinding them.</p>':"")+
                 '<details><summary>Manage recall labels</summary>'+

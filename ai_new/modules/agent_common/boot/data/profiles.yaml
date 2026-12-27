@@ -18,7 +18,7 @@ release:
   - agent_common/config/pc-model.yaml
   seeds:
     agent/logs/vectors/checklists/05b9925a2d8ef08e68ca2386702d7dad2fe93ee654d83b5d796bafcea211d0d2.sqlite3: 6b52415e6fc2b4aabe25198ed37a37c57d2a5845e5ffe4c0a3ce4af04bd92a09
-    agent/logs/vectors/tools/64c31277bc32dd7aed07bb0fe62b8019e061c6380e75d130918cea45a5b23c6b.sqlite3: 3b64933bfe586fbb98d7900b8d5f976901a465532cae8efbff9ff24864ea6d61
+    agent/logs/vectors/tools/64c31277bc32dd7aed07bb0fe62b8019e061c6380e75d130918cea45a5b23c6b.sqlite3: a683050a3ca34a0a0fdc2707cdb1dd171cd6044328d584ae2becb84b83962e44
     agent_common/tools/mcp-catalog.yaml: 36ec07f7dcb1c3be99889c5579cf4a7dd836401391eeec3f7aa2f4f0a8c6a305
     agent_common/tools/project-commands.yaml: ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356
   files:

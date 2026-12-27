@@ -276,14 +276,34 @@ class ReleaseSyncTest(unittest.TestCase):
         for name in dirty:
             group, module, tail = name.split("/", 2)
             put(self.checkout, f"ai_new/modules/{group}/{module}/data/{tail}", "source runtime")
-            put(self.root, name, "destination runtime")
         site = "agent/web/console/practice.js"
-        put(self.root, site, "earlier release")
-        _release.sync_root(self.root, self.checkout)
-        self.assertEqual((self.root / site).read_bytes(), files[site].read_bytes())
-        changed = [name for name in dirty if (self.root / name).read_bytes() != b"destination runtime"]
-        self.assertEqual(changed, [], "Startup overwrote destination runtime data")
-        self.assertEqual(set(json.loads((self.root / _release.STATE).read_bytes())["files"]), set(files))
+        prompts = "agent/todos/prompts.yaml"
+        minimal = self.base / "minimal"
+        partial = {}
+        for name, data in ((site, "release-2"), (prompts, "prompt: new\n"),
+                           ("agent_common/config/config.default.yaml", "x: 1\n")):
+            partial[name] = put(minimal, files[name].relative_to(_release.CHECKOUT), data)
+        runtime = {
+            "agent/tickets/tickets.json": b'{"ticket": 1}\n',
+            "agent/artifacts/projects/p/out.txt": b"user file\n",
+        }
+        for checkout, root, assets, private in (
+            (minimal, self.base / "existing", partial, {"agent_common/config/config.yaml": b"secret: keep\n"}),
+            (self.checkout, self.root, files, dict.fromkeys(dirty, b"destination runtime")),
+        ):
+            with self.subTest(checkout=checkout.name):
+                put(root, site, "earlier release")
+                put(root, prompts, assets[prompts].read_bytes())
+                expected = {**runtime, **private}
+                for name, data in expected.items():
+                    put(root, name, data)
+                counts = _release.sync_root(root, checkout)
+                self.assertGreaterEqual(counts["written"], 1)
+                for name in (site, prompts):
+                    self.assertEqual((root / name).read_bytes(), assets[name].read_bytes(), name)
+                for name, data in expected.items():
+                    self.assertEqual((root / name).read_bytes(), data, name)
+                self.assertEqual(set(json.loads((root / _release.STATE).read_bytes())["files"]), set(assets))
         fresh = self.base / "fresh"
         with patch.object(local, "ROOT", self.checkout), patch.object(subprocess, "check_output", side_effect=AssertionError):
             local.provision(fresh)
@@ -389,29 +409,6 @@ class ReleaseSyncTest(unittest.TestCase):
         with patch.dict(_release.SEEDS, updated):
             _release.sync_root(self.root, self.checkout)
         self.assertEqual((self.root / name).read_bytes(), b"new build")
-
-    def test_sync_updates_release_assets_and_preserves_runtime_state(self):
-        with tempfile.TemporaryDirectory() as work:
-            base = Path(work)
-            checkout = base / "checkout"
-            root = base / "data"
-            put(checkout, "ai_new/modules/agent/web/data/console/practice.js", "release-2")
-            put(checkout, "ai_new/modules/agent/todos/data/prompts.yaml", "prompt: new\n")
-            put(checkout, "ai_new/modules/agent_common/config/data/config.default.yaml", "x: 1\n")
-            put(root, "agent/web/console/practice.js", "release-1")
-            put(root, "agent/todos/prompts.yaml", "prompt: new\n")
-            put(root, "agent_common/config/config.yaml", "secret: keep\n")
-            put(root, "agent/tickets/tickets.json", "{\"ticket\": 1}\n")
-            put(root, "agent/artifacts/projects/p/out.txt", "user file\n")
-
-            counts = _release.sync_root(root, checkout)
-
-            self.assertEqual((root / "agent/web/console/practice.js").read_text("utf-8"), "release-2")
-            self.assertEqual((root / "agent_common/config/config.yaml").read_text("utf-8"), "secret: keep\n")
-            self.assertEqual((root / "agent/tickets/tickets.json").read_text("utf-8"), "{\"ticket\": 1}\n")
-            self.assertEqual((root / "agent/artifacts/projects/p/out.txt").read_text("utf-8"), "user file\n")
-            self.assertGreaterEqual(counts["written"], 1)
-            self.assertTrue(json.loads((root / _release.STATE).read_text("utf-8"))["files"])
 
     def test_mutable_yaml_follows_release_only_when_unmodified_and_preserves_edits(self):
         with tempfile.TemporaryDirectory() as work:

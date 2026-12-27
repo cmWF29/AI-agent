@@ -54,6 +54,10 @@ what:
     require existing Ticket Files from automatic ranking only. Unknown inventory does
     not mean empty. Keep explicit discovery, receipt readers and reverse links intact.
     A missing read states its scope and absence without presuming another source.
+    Require a nonblank source for context.read and context.match in every offered
+    form and on correction. Identify the exact source field returned by context.list.
+    A match uses a saved search source. Report unknown or inapplicable references
+    with the discovery operation. Never infer a source or read a substitute.
     Each Checklist may declare tools by exact name. Include those links in the method
     revision, list, open and save receipts. Preserve omitted links on edit. An explicit
     empty list clears them. Copy included methods' links when composing their steps.
@@ -74,6 +78,8 @@ what:
     from current sources. Ordering and validation fingerprints confer no visibility.
     Append new definitions before volatile ones. Ranking belongs to the matches, not schema order.
     Use request-local index for open and run, and zero-based step_index for read.
+    Require nonblank Checklist IDs and revisions when supplied. Keep browsing,
+    creation and visible-index forms available without those identifiers.
     Archive accepts the current Memory index or a saved Memory search and its index.
     Offer only visible automatic index values. Resolve the source before dispatch, preserving
     original arguments in replay and binding pagination to the resolved practice number.
@@ -82,7 +88,12 @@ what:
     Project ranking reviews must never copy ticket-private Memory records.
     Offering a definition alone is not a receipt. Links never imply success or require a call.
     Use the same direct_tools list for the catalog summary and each model request. Only todo,
-    means and exec are fixed, subject to eligibility. Disclose other eligible controls through
+    means and exec are fixed, subject to eligibility. Bind each control qualifier
+    to the tools required by execution.yaml completion dependencies. Use the
+    resulting enum for tool disclosure, validation, completion options and
+    execution on live and rebuilt requests. The Checklists collection requires
+    access to its tool. An unavailable collection cannot run or grant credit.
+    Disclose other eligible controls through
     ranked matches, linked Notes, current frame bindings and explicit discovery, with
     exact lookup through means even without embeddings. A past suggestion or Note does
     not keep a definition in later requests. Remember only a fingerprint of a stable,

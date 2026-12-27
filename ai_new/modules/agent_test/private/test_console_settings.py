@@ -307,10 +307,19 @@ finally:
         def save(workers):
             barrier.wait(timeout=policy.acceptance.join_seconds)
             payload = dict(revision=revision, changes=[dict(key="runtime.session_workers", value=workers)])
-            return self.ctx.demand_engine.run_callable("settings-control", payload)["ok"]
+            return workers, self.ctx.demand_engine.run_callable("settings-control", payload)
 
         with ThreadPoolExecutor(max_workers=2) as pool:
-            self.assertCountEqual(list(pool.map(save, (9, 10))), [True, False])
+            writes = dict(pool.map(save, (9, 10)))
+        self.assertCountEqual([reply["ok"] for reply in writes.values()], [True, False])
+        winner, = [value for value, reply in writes.items() if reply["ok"]]
+        conflict, = [reply["result"] for reply in writes.values() if not reply["ok"]]
+        self.assertEqual((conflict["status"], conflict["code"]), (409, "settings_conflict"))
+        self.assertEqual(yaml.safe_load(self.file.read_bytes()), {"runtime.session_workers": winner})
+        self.get()
+        self.assertEqual(self.fields["runtime.session_workers"]["next"], winner)
+        self.assertNotEqual(self.view["revision"], revision)
+        self.assertEqual(self.view["revision"], writes[winner]["result"]["revision"])
         node = self.root / "node.yaml"
         node.write_text("runtime: {session_workers: 11}\n", encoding="utf8")
         os.environ["AI_NEW_NODE_CONFIG"] = str(node)

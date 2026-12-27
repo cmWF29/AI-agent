@@ -3,14 +3,17 @@ from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
 from pathlib import Path
 import sys
+import logging
 from tempfile import TemporaryDirectory
 from types import ModuleType
 import unittest
 from unittest.mock import patch
+import warnings
 
 import yaml
 
 from ai_new.modules import agent_test
+from ai_new.modules.agent_test import source_snapshot
 import test_start
 
 
@@ -19,12 +22,192 @@ class GateFeedback(unittest.TestCase):
         self.fixture = ModuleType("_feedback_probe")
         self.manifest = Path(self.enterContext(TemporaryDirectory())) / "checks.yaml"
         self.enterContext(patch.object(agent_test, "CHECKS", self.manifest))
+        self.coverage = self.enterContext(patch.object(agent_test, "repository_issues", return_value=[]))
+        self.snapshot = self.enterContext(patch.object(agent_test, "source_snapshot", return_value={}))
         self.enterContext(patch.dict(sys.modules, {self.fixture.__name__: self.fixture}))
         self.row = dict(id="probe", module=self.fixture.__name__, title="Probe", kind="unit",
                         demands=["ticket-run", "todo-prompt"], expect="Group expectation",
                         on_failure="Group location", forbidden_fix="Group boundary", cases=[])
         self.rows = [self.row]
         self.calls = []
+
+    def test_preflight_cannot_be_disabled_by_removing_its_own_entry(self):
+        self.suite(test_ok=lambda case: self.calls.append(case.id()))
+        self.coverage.side_effect = lambda rows: list(agent_test.coverage_issues(
+            rows, {self.fixture.__name__, "test_discovery"}, {"ticket-run"}, {"slots": {"assembled": "preparing"}}))
+        for args in ((), ("--only", "probe"), ("--inspect-demand", "ticket-run")):
+            with self.subTest(args=args):
+                code, output = self.cli(*args)
+                self.assertEqual(code, 2, output)
+                for fragment in ("test_discovery has 0", "ticket-run", "assembled", "Expected", "Avoid", "test_start.py"):
+                    self.assertIn(fragment, output)
+        self.assertEqual(self.calls, [])
+
+    def test_required_case_needs_an_executed_assertion_and_its_declared_events(self):
+        from ai_new.modules.agent.todos.private import _frames
+        from _prompt_fixture import bind_case
+
+        def probe(case):
+            bind_case(case)
+            frame = _frames.create(dict(input="assignment"))
+            _frames.transition(frame, "assembled")
+            case.assertEqual(frame["state"], "preparing")
+
+        self.suite(test_probe=probe, setUp=lambda case: case.assertTrue(True))
+        link = dict(test="test_probe", demands=["ticket-run"], asserts="Enter preparation.", observes=["slots.assembled"])
+        self.row["cases"] = [link]
+        self.assertEqual(self.cli()[0], 0)
+        apply = _frames.transition
+
+        def change_target(frame, event, **details):
+            target = apply(frame, event, **details)
+            frame["events"][-1]["target"] = "different"
+            return target
+
+        with patch.object(_frames, "transition", change_target):
+            code, text = self.cli()
+        self.assertEqual(code, 1, text)
+        for fragment in ("different", "preparing", "Inspect the frame transition", "Enter preparation."):
+            self.assertIn(fragment, text)
+        link["observes"] = ["preparing.request"]
+        code, text = self.cli("--only", "probe", "--case", "test_probe")
+        self.assertEqual(code, 1, text)
+        for fragment in ("Missing frame events ['preparing.request']", "Observed ['slots.assembled']", "Enter preparation.",
+                         "Group boundary", "test_start.py --only probe --case Probe.test_probe"):
+            self.assertIn(fragment, text)
+        del link["observes"]
+        self.fixture.Probe.test_probe = lambda case: None
+        code, text = self.cli()
+        self.assertEqual(code, 1, text)
+        self.assertIn("No unittest assertion ran", text)
+
+    def test_context_assertions_require_a_successful_exit(self):
+        def unused(case):
+            case.assertRaises(ValueError)
+            case.assertRaisesRegex(ValueError, "number")
+            case.assertLogs()
+            case.assertNoLogs()
+            case.assertWarns(RuntimeWarning)
+
+        def failed(case):
+            try:
+                with case.assertRaises(ValueError):
+                    pass
+            except AssertionError:
+                pass
+
+        def interrupted(case):
+            try:
+                with case.assertLogs():
+                    raise RuntimeError("interrupted")
+            except RuntimeError:
+                pass
+
+        def completed(case):
+            with case.assertRaises(ValueError) as caught:
+                raise ValueError("number")
+            if str(caught.exception) != "number":
+                case.fail("Lost the original context result")
+
+        def logged(case):
+            with case.assertLogs("probe") as records:
+                logging.getLogger("probe").warning("warning")
+            if records.output != ["WARNING:probe:warning"]:
+                case.fail("Lost the recorded log message")
+
+        self.row["cases"] = [dict(test="test_case", asserts="Check the observed failure.")]
+        for method in (unused, failed, interrupted):
+            with self.subTest(method=method.__name__):
+                self.suite(test_case=method)
+                code, text = self.cli()
+                self.assertEqual(code, 1, text)
+                for detail in ("No unittest assertion ran", "Check the observed failure.", "Group boundary",
+                               "test_start.py --only probe --case Probe.test_case"):
+                    self.assertIn(detail, text)
+        for method in (completed, logged, lambda case: case.assertRaises(ValueError, int, "invalid")):
+            with self.subTest(method=method.__name__):
+                self.suite(test_case=method)
+                code, text = self.cli()
+                self.assertEqual(code, 0, text)
+
+    def test_frame_continuity_catches_dynamic_alias_writes_and_allows_request_rewind(self):
+        from ai_new.modules.agent.todos.private import _frames
+        from _prompt_fixture import bind_case
+
+        def choose():
+            return "waiting_model"
+
+        def f(a):
+            a["state"] = choose()
+
+        def probe(case):
+            bind_case(case)
+            # Same path, distinct objects. Both source states accept block.
+            first = _frames.create(dict(input="first"))
+            second = _frames.create(dict(input="second"))
+            _frames.transition(first, "assembled")
+            _frames.take_events(first, {})
+            _frames.transition(second, "assembled")
+            _frames.transition(second, "request", practice=3)
+            _frames.rewind_request(second, 3)
+            _frames.transition(second, "request", practice=3)
+            _frames.block(dict(stack=[second]))
+            if mutation in {"between", "caught"}:
+                f(first)
+            if mutation == "caught":
+                try:
+                    _frames.block(dict(stack=[first]))
+                except AssertionError:
+                    first["state"] = "preparing"
+            _frames.block(dict(stack=[first]))
+            case.assertEqual(first["state"], second["state"])
+            if mutation == "tail":
+                f(second)
+
+        self.suite(test_probe=probe)
+        self.row["cases"] = [dict(test="test_probe", demands=["ticket-run"], asserts="Preserve frame ownership.",
+                                  observes=["slots.assembled", "preparing.request", "waiting_model.block"])]
+        mutation = None
+        code, text = self.cli()
+        self.assertEqual(code, 0, text)
+        for mutation, expected in (("between", "Expected 'preparing' after slots.assembled"),
+                                   ("caught", "Expected 'preparing' after slots.assembled"),
+                                   ("tail", "Expected 'blocked' after waiting_model.block")):
+            with self.subTest(mutation=mutation):
+                code, text = self.cli("--only", "probe")
+                self.assertEqual(code, 1, text)
+                for fragment in (expected, "Observed 'waiting_model'", "Preserve frame ownership.",
+                                 "Group boundary", "test_start.py --only probe --case Probe.test_probe"):
+                    self.assertIn(fragment, text)
+        mutation = None
+        rewind = _frames.rewind_request
+
+        def wrong_rewind(frame, number):
+            rewind(frame, number)
+            f(frame)
+
+        with patch.object(_frames, "rewind_request", wrong_rewind):
+            code, text = self.cli()
+        self.assertEqual(code, 1, text)
+        self.assertIn("Expected rewind of request 3", text)
+
+    def test_changed_source_invalidates_the_final_result(self):
+        directory = self.manifest.parent / "source"
+        directory.mkdir()
+        policy = directory / "rules.yaml"
+        policy.write_text("version: original")
+
+        def change_source(case):
+            policy.write_text("version: changed")
+            (directory / "new.py").write_text("pass")
+
+        self.snapshot.side_effect = lambda root: source_snapshot(directory)
+        self.suite(test_change=change_source)
+        code, text = self.cli("--only", "probe")
+        self.assertEqual(code, 1, text)
+        self.assertIn("failed ['source-stability']", text.splitlines()[-1])
+        for fragment in ("rules.yaml", "new.py", "Expected", "Inspect", "Avoid", "test_start.py --only probe"):
+            self.assertIn(fragment, text)
 
     def suite(self, name="Probe", **methods):
         methods["__module__"] = self.fixture.__name__
@@ -99,6 +282,69 @@ class GateFeedback(unittest.TestCase):
         self.assertEqual(self.calls, [])
         self.assertEqual(self.cli("--only", "probe", "--case", "Probe.test_shared", "--case", "test_distinct")[0], 0)
         self.assertCountEqual(self.calls, ["_feedback_probe.Probe.test_shared", "_feedback_probe.Probe.test_distinct"])
+
+    def test_async_cases_cannot_pass_without_execution(self):
+        async def probe(case):
+            self.calls.append(case.id())
+            case.fail("executed failure")
+
+        def fail_sync(case):
+            case.fail("sync failure")
+
+        self.suite(test_async=probe, test_sync=lambda case: self.calls.append(case.id()), test_fail=fail_sync)
+        for args in ((), ("--only", "probe", "--case", "Probe.test_async")):
+            code, text = self.cli(*args)
+            self.assertEqual(code, 1, text)
+            for phrase in ("will not await", "IsolatedAsyncioTestCase", "Expected", "Inspect", "Avoid",
+                           "--only probe --case _feedback_probe.Probe.test_async"):
+                self.assertIn(phrase, text)
+            self.assertNotIn("was never awaited", text)
+        self.assertEqual(self.calls, [])
+        self.assertEqual(self.cli("--only", "probe", "--case", "Probe.test_sync")[0], 0)
+        code, text = self.cli("--only", "probe", "--case", "Probe.test_fail")
+        self.assertEqual(code, 1, text)
+        self.assertIn("in fail_sync", text)
+        self.fixture.Probe = type("Probe", (unittest.IsolatedAsyncioTestCase,),
+                                  dict(__module__=self.fixture.__name__, test_async=probe))
+        code, text = self.cli()
+        self.assertEqual(code, 1, text)
+        self.assertIn("executed failure", text)
+        self.assertIn("in probe", text)
+        self.assertEqual(self.calls, ["_feedback_probe.Probe.test_sync", "_feedback_probe.Probe.test_async"])
+
+        async def stream(case):
+            yield case.fail("unconsumed stream")
+
+        async def nested(case):
+            return probe(case)
+
+        async def complete(case):
+            self.calls.append(case.id())
+
+        self.calls.clear()
+        for base in (unittest.TestCase, unittest.IsolatedAsyncioTestCase):
+            methods = dict(test_deferred=lambda case: probe(case),
+                           test_lazy=lambda case: (case.fail("unconsumed") for _ in range(1)),
+                           test_expected=unittest.expectedFailure(lambda case: probe(case)),
+                           test_stream=lambda case: stream(case))
+            if base is unittest.IsolatedAsyncioTestCase:
+                methods.update(test_nested=nested, test_complete=complete)
+            self.fixture.Probe = type("Probe", (base,), dict(__module__=self.fixture.__name__, **methods))
+            with self.subTest(runner=base.__name__), warnings.catch_warnings(record=True) as seen:
+                warnings.simplefilter("always", RuntimeWarning)
+                code, text = self.cli("--only", "probe")
+                self.assertEqual(code, 1, text)
+                for name in sorted(methods.keys() - {"test_complete"}):
+                    reason = "returned a generator" if name in ("test_lazy", "test_stream") else "returned an awaitable"
+                    self.assertIn(f"--only probe --case Probe.{name}", text)
+                    case = self.fixture.Probe(name)
+                    result = agent_test.GateResult()
+                    case.run(result)
+                    self.assertFalse(result.passed)
+                    self.assertIn(reason, "\n".join(result.problems(set())[case.id()]))
+                    self.assertNotIn("_callTestMethod", vars(case))
+                self.assertFalse([w for w in seen if "was never awaited" in str(w.message)])
+        self.assertEqual(self.calls, ["_feedback_probe.Probe.test_complete"])
 
     def test_required_skip_never_passes_beside_a_success(self):
         def skip(case):

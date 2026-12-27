@@ -15,7 +15,8 @@ what:
   claim: Pause a ticket
   promise: >-
     Stop only the matching owner and mark its unfinished work as paused. Allow an
-    optional pause reason and show the stored reason in ticket details.
+    optional pause reason and show the stored reason in ticket details. Preserve
+    an existing block on an uncertain invocation across repeated pauses.
     An origin session is the worker asking for its own pause; it finishes its
     current step and is not stopped twice.
 how:

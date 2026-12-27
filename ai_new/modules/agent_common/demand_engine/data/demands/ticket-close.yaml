@@ -19,6 +19,8 @@ what:
     Verify the owner and apply the verdict to the latest ticket under its storage lock.
     Preserve concurrent edits. The first committed verdict is final.
     Finish the closing invocation. Interrupt only waiting work that can no longer return.
+    A private verdict closes only its own branch. Leave the original ticket,
+    schedule and running owner untouched.
 how:
   do:
   - call: tickets.close

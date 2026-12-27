@@ -132,9 +132,10 @@ class RelayTest(unittest.TestCase):
         warmup = pc_model.resident_settings()["warmup"]
         for field in ("model", "options", "keep_alive"):
             self.assertEqual(warmup[field], wire[field])
-        self.assertEqual(wire["options"]["num_ctx"], 16384)
-        self.assertEqual(wire["keep_alive"], -1)
-        self.assertIs(wire["think"], True)
+        effective = ctx.cfg["llm"]["profiles"]["pc"]
+        self.assertEqual(wire["options"]["num_ctx"], effective["context_length"])
+        self.assertEqual(wire["keep_alive"], effective["keep_alive"])
+        self.assertIs(wire["think"], profile["llm"]["profiles"]["pc"]["think"])
         self.assertEqual(wire["tools"], tools)
         self.assertEqual(pc_model.Inference.models, {
             "/api/chat": wire["model"], "/api/embed": profile["todos"]["embedding_model"]})
@@ -219,13 +220,16 @@ class RelayTest(unittest.TestCase):
         from scripts import pc_model
         process = mock.MagicMock()
         process.__enter__.return_value.wait.return_value = 1
-        with mock.patch.object(pc_model.subprocess, "Popen", side_effect=[OSError("offline"), process, process]), \
+        with mock.patch.object(pc_model.subprocess, "Popen", side_effect=[OSError("offline"), process, process]) as start, \
                 mock.patch.object(pc_model, "time") as clock, self.assertLogs(level="WARNING"):
-            clock.monotonic.side_effect = [0, 0, 1, 1, 3, 70]
+            clock.monotonic.side_effect = [0, 0, 1, 1, 3, 3 + pc_model.RELAY["retry_reset"]]
             clock.sleep.side_effect = [None, None, StopIteration()]
             with self.assertRaises(StopIteration):
                 pc_model.reconnect(["test-link"])
-            self.assertEqual(clock.sleep.call_args_list, [mock.call(1), mock.call(2), mock.call(1)])
+            delay = pc_model.RELAY["retry_initial"]
+            self.assertEqual([call.args for call in start.call_args_list], [(["test-link"],)] * 3)
+            self.assertEqual(clock.sleep.call_args_list,
+                             [mock.call(delay), mock.call(min(delay * 2, pc_model.RELAY["retry_max"])), mock.call(delay)])
 
     def test_short_upstream_body_never_claims_successful_completion(self):
         from scripts import pc_model
@@ -351,6 +355,7 @@ class LlmTest(unittest.TestCase):
 
     def test_replay_refuses_model_or_setting_drift_before_inference(self):
         ctx = self.ctx()
+        ctx.routes["net"] = mock.Mock(side_effect=AssertionError("Drifted request reached inference"))
         ctx.cfg["llm"].update(profiles={"pc": dict(base_url="http://localhost:11435/v1", model="recorded")},
                               ollama_reasoning_effort={"recorded": True})
         args = dict(llm_profile="pc", messages=[dict(role="user", content="Hello")],
@@ -359,6 +364,7 @@ class LlmTest(unittest.TestCase):
         for patch in (dict(think=False), dict(model="other"), dict(options={}), dict(messages=[])):
             with self.assertRaisesRegex(ApiError, "differ"):
                 asyncio.run(llm._route_chat(ctx, dict(args, replay_request=dict(body, **patch))))
+        ctx.routes["net"].assert_not_called()
 
     def test_ticket_profiles_keep_credentials_and_windows_separate(self):
         ctx = self.ctx()
@@ -410,6 +416,7 @@ class LlmTest(unittest.TestCase):
 
     def test_local_proxy_counts_compact_tools_and_messages_without_inference(self):
         ctx = self.ctx()
+        ctx.routes["net"] = mock.Mock(side_effect=AssertionError("Proxy sizing contacted the model"))
         ctx.cfg["llm"].update(model="fixture", input_estimator="o200k_base", context_length=16384)
         ctx.oss_encoding = mock.Mock(return_value=None)
         ctx.codec = json
@@ -431,9 +438,11 @@ class LlmTest(unittest.TestCase):
         payload["messages"].append(dict(role="tool", tool_call_id="a1", content=""))
         native = asyncio.run(llm._input_size(ctx, payload))
         self.assertGreater(native["input_tokens"], size["input_tokens"] + 1024)
+        ctx.routes["net"].assert_not_called()
 
     def test_oss_input_measurement_counts_content_without_an_inference_request(self):
         ctx = self.ctx()
+        ctx.routes["net"] = mock.Mock(side_effect=AssertionError("Local sizing contacted the model"))
         ctx.cfg["llm"].update(model="fixture", input_tokenizer="o200k_base", context_length=16384)
         content = "ledger " * 21097
         payload = dict(messages=[dict(role="user", content=content)])
@@ -447,6 +456,7 @@ class LlmTest(unittest.TestCase):
         vocab.encode_ordinary.assert_called_once_with(content)
         self.assertGreater(measured["input_tokens"], measured["capacity"])
         self.assertLess(measured["input_tokens"], bound["input_tokens"])
+        ctx.routes["net"].assert_not_called()
 
     def test_local_native_calls_keep_reasoning_and_never_force_a_decision(self):
         ctx = self.ctx()
@@ -571,14 +581,6 @@ class LlmTest(unittest.TestCase):
         self.assertEqual(stats, dict(think="low", load_ms=0.5, prompt_ms=10, generation_ms=250,
                                      generated_tokens=6, tokens_per_second=24))
 
-    def test_ollama_decision_reads_only_final_content(self):
-        items = [dict(message=dict(thinking='{"done":{"input":"ignore"}}', content=""), done=False),
-                 dict(message=dict(content='{"here":'), done=False),
-                 dict(message=dict(content="[]}"), done=True, done_reason="stop")]
-        result = _client.decode_sse(items)
-        self.assertEqual(result["content"], '{"here":[]}')
-        self.assertIsNone(result["tool_calls"])
-
     def test_gateway_can_forward_public_schema_without_changing_native_or_messages_routes(self):
         ctx = self.ctx()
         base = "https://gateway.example.invalid/v1"
@@ -691,7 +693,17 @@ class LlmTest(unittest.TestCase):
                 self.assertIn(dict(type="null"), field["properties"]["how"]["anyOf"])
 
     def test_ollama_never_erases_native_calls(self):
+        items = [dict(message=dict(thinking='{"done":{"input":"ignore"}}', content=""), done=False),
+                 dict(message=dict(content='{"here":'), done=False),
+                 dict(message=dict(content="[]}"), done=True, done_reason="stop")]
+        result = _client.decode_sse(items)
+        self.assertEqual(result["content"], '{"here":[]}')
+        self.assertIsNone(result["tool_calls"])
         call = dict(function=dict(name="tool.exec", arguments=dict(argv=["echo"])))
+        items[0]["message"]["tool_calls"] = [call]
+        result = _client.decode_sse(items)
+        self.assertEqual(result["content"], '{"here":[]}')
+        self.assertEqual(result["tool_calls"], [call])
         first = dict(message=dict(content="", tool_calls=[call]), done=False)
         last = dict(message=dict(content="{}"), done=True, done_reason="stop")
         result = _client.decode_sse([first, last])
@@ -830,7 +842,6 @@ class LlmTest(unittest.TestCase):
     def test_deepseek_window(self):
         ctx = self.ctx()
         ctx.cfg["llm"].update(base_url=_client.DEEPSEEK, context_length=8192, model="deepseek-v4-pro")
-        ctx.routes["llm.decode_sse"] = lambda p: llm._route_decode_sse(ctx, p)
         events = [
             dict(type="message_start", message=dict(usage=dict(input_tokens=500, cache_read_input_tokens=7300))),
             dict(type="content_block_start", index=0, content_block=dict(type="tool_use", id="a", name="read")),
@@ -874,12 +885,15 @@ class LlmTest(unittest.TestCase):
             ctx.cfg["llm"]["context_length"] = capacity
             result = asyncio.run(llm._route_chat(ctx, dict(messages=[dict(role="user", content="x" * 30000)])))
             self.assertFalse(result["ok"])
-            self.assertIn(result["code"], ("context_length_exceeded", "bad_context_length"))
+            self.assertEqual(result["code"], "context_length_exceeded" if capacity in (8192, 8304)
+                             else "bad_context_length")
         net.assert_not_called()
 
     def test_encode(self):
         ctx = self.ctx()
         self.assertTrue(llm.setup(ctx))
+        self.assertEqual({call.args[0]: call.args[1] for call in ctx.api.register.call_args_list},
+                         {"llm.chat": llm._route_chat, "llm.input_size": llm._input_size})
         out = llm._route_encode(ctx, {"base_url": "http://x", "stream": True,
                                       "messages": [{"role": "user", "content": "a"}],
                                       "tools": [], "temperature": 0.2})
@@ -928,13 +942,12 @@ class LlmTest(unittest.TestCase):
         out = asyncio.run(llm._route_chat(ctx, {"cancel": {"id": "c"}}))
         self.assertEqual(out["code"], "net")
         self.assertIn("wire", out)
+        self.assertEqual(ctx.runtime.model_call.call_args_list, [mock.call("c", 1), mock.call("c", -1)])
         ctx.routes["net"] = lambda p: {"ok": True, "items": [{"a": 1}]}
         ctx.routes["llm.decode_sse"] = lambda p: {"ok": True}
         out = asyncio.run(llm._route_chat(ctx, {}))
         self.assertTrue(out["ok"])
         self.assertIn("wire", out)
-        ctx.routes["llm.decode_sse"] = lambda p: "x"
-        self.assertEqual(asyncio.run(llm._route_chat(ctx, {})), "x")
 
     def test_timeout_from_config_and_payload_wins(self):
         """Caller timeout takes precedence, then llm.timeout, then the default."""
@@ -961,7 +974,6 @@ class LlmTest(unittest.TestCase):
         asyncio.run(llm._route_chat(ctx, {"timeout": ""}))
         self.assertIsNone(seen["timeout"])
         ctx.cfg["llm"]["timeout"] = 5
-        ctx.routes["codec.sse_decode"] = lambda p: {"ok": True, "items": []}
         asyncio.run(llm._route_chat(ctx, {}))
         self.assertEqual(seen["timeout"], 5)
         self.assertEqual(llm._limit(ctx, {"timeout": 3}), 3)
@@ -1030,15 +1042,17 @@ class AuthTest(unittest.TestCase):
         ctx.throttle = {"a": {"failures": 0, "last": 0}}
         self.assertEqual(auth._throttle_mutate(ctx, [], True)["entries"], ctx.throttle)
         out = auth._throttle_mutate(ctx, ["k"], False)
-        self.assertTrue(out["entries"])
+        self.assertEqual(out["entries"]["k"]["failures"], 1)
         ctx.throttle = {"k": {"failures": 5, "last": 10}}
         ctx.cas_seq = [{"ok": False, "conflict": True}, {"ok": True}]
         self.assertNotIn("error", auth._throttle_mutate(ctx, ["k"], False))
+        self.assertEqual(ctx.cas_seq, [])
         ctx.cas_seq = [{"ok": False, "code": "bad"}]
         self.assertEqual(auth._throttle_mutate(ctx, ["k"], False)["error"], "bad")
-        ctx.cas_seq = [{"ok": False, "conflict": True}] * 8
+        ctx.cas_seq = [{"ok": False, "conflict": True}] * auth.policy.session.write_attempts
         self.assertEqual(auth._throttle_mutate(ctx, ["k"], False)["error"],
                          "guard_conflict_exhausted")
+        self.assertEqual(ctx.cas_seq, [])
         ctx.throttle = []
         self.assertEqual(auth._throttle_read(ctx), {})
         self.assertFalse(auth._guard_cfg(ctx)["enabled"] is False)
@@ -1048,13 +1062,11 @@ class AuthTest(unittest.TestCase):
                                              "login_guard": {"enabled": False},
                                              "salt": "s", "username": "u",
                                              "password_hash": "h", "ttl": "x"}})
-        hs = self.handlers(ctx)
         ctx.cfg["server"]["auth"]["login_guard"] = {"enabled": True}
         with mock.patch.object(auth._pure, "throttle_check",
                                return_value={"blocked": True, "retry_after": 1}):
             self.assertEqual(auth._route_login(ctx, {})["code"], "too_many_attempts")
         ctx.cfg["server"]["auth"]["login_guard"] = {"enabled": False}
-        ctx.routes["auth.credentials_ok"] = lambda p: {"ok": False}
         self.assertEqual(auth._route_login(ctx, {})["code"], "bad_credentials")
         ctx.cfg["server"]["auth"]["login_guard"] = {"enabled": True}
         with mock.patch.object(auth, "_throttle_mutate",
@@ -1067,12 +1079,21 @@ class AuthTest(unittest.TestCase):
         checks = mock.patch.object(auth._pure, "credentials_ok", return_value={"ok": True})
         checks.start()
         self.addCleanup(checks.stop)
-        out = auth._route_login(ctx, {})
-        self.assertEqual(out["token"], "tok")
+        for lifetime in (None, "x", 0, -1):
+            with self.subTest(lifetime=lifetime):
+                ctx.cfg["server"]["auth"]["ttl"] = lifetime
+                out = auth._route_login(ctx, {})
+                self.assertEqual(out["token"], "tok")
+                self.assertEqual(out["effects"][0]["path"], "auth/tok.yaml")
+                self.assertEqual(out["effects"][0]["value"]["expires"], 10 + auth.policy.defaults.server.auth.ttl)
+                record = auth._pure.build_session(dict(token="tok", issued=10, ttl=lifetime))
+                self.assertEqual(record["expires"], 9 if lifetime == -1 else 10)
+                self.assertTrue(auth._pure.session_valid(dict(record=record, now=10))["expired"])
         ctx.cfg["server"]["auth"]["ttl"] = 100
-        self.assertEqual(auth._route_login(ctx, {})["token"], "tok")
+        configured = auth._route_login(ctx, {})
+        self.assertEqual(configured["token"], "tok")
+        self.assertEqual(configured["effects"][0]["value"]["expires"], 110)
         ctx.cfg["server"]["auth"]["ttl"] = "x"
-        self.assertEqual(out["effects"][0]["path"], "auth/tok.yaml")
         ctx.cfg["server"]["auth"]["login_guard"] = {"enabled": True}
         with mock.patch.object(auth, "_throttle_mutate", return_value={"error": "e"}):
             self.assertEqual(auth._route_login(ctx, {})["code"],

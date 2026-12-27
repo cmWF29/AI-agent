@@ -26,6 +26,12 @@ what:
     as instructions or a deferred demand. Do not
     automatically retry an uncertain call. The caller decides what follows.
     Run the selected tool once. Only a registered demand binding can request deferred execution.
+    The invoking frame owns one waiting slot. Match the recorded dispatch,
+    arguments and invocation before running it. Publish the observation under
+    its issuing practice. Feed direct results and completed Checklist collections
+    through the same receipt path before advancing the live stack or the fork.
+    Preserve failed lookup fields and unconfirmed effects as evidence.
+    An existing observation prevents a second invocation.
     Identify a runtime effect batch from the executed demand's final runtime.apply call.
     Ordinary tool output retains its own fields even when named effects, applied or failed.
     For a runtime effect batch, report successful, failed, skipped and unconfirmed steps from
@@ -55,7 +61,9 @@ what:
     each operation's invocation, status, body and provenance across nested returns.
     A completed run reports collection, not success of every tool. No implicit summary,
     automatic choice of method, or inference of output quality. Invalid dependencies,
-    unknown IDs and stale revisions must fail before the first step.
+    unknown IDs and stale revisions must fail before the first step. For an unknown
+    direct method ID, report how to list methods and the Note indices offered for
+    that call, if any. Never choose one, translate a title or reuse a previous index.
     A direct handler cannot dispatch another demand through its return fields.
     Name every model-supplied argument in its receipt, including on failure. Preserve long values
     through a readable source. Do not expose fields injected by the runtime. Keep the same call identity
@@ -67,8 +75,14 @@ what:
     In a network-enabled Linux workspace, keep the host DNS resolver usable when
     /etc/resolv.conf links into /run. Bind only its target file read-only, never
     the host runtime directory. Keep private checkpoint execution offline.
+    Report that boundary from the current execution environment independently
+    of any command or exit code. Never infer the cause of a particular failure.
     Offer fetch_url as a single-URL HTTP(S) read using the same process runner, workspace,
-    cancellation and execution exclusions as exec. Pass the literal address once. Disable
+    cancellation and execution exclusions as exec. Bind the registered URL parameter's
+    lexical pattern and help to the decision schema, correction and direct execution.
+    Reject excerpt markers, missing hosts and unencoded whitespace before any effect.
+    Accept mixed-case HTTP(S) schemes. Preserve the path, query and fragment.
+    Pass the literal address once. Disable
     curl configuration and URL expansion. Restrict redirects to HTTP(S). Return the body
     or the observed client error. Do not interpret a response as verifying a claim.
     Expose exec for one program per call. Use the asynchronous exec.run entry point

@@ -2,7 +2,7 @@
 from contextlib import contextmanager
 import re
 
-from hive_policy import module_text, policy
+from hive_policy import module_text, policy, project_record_path
 
 from . import _journal
 
@@ -26,14 +26,16 @@ def _address(tid):
 def _ticket(ctx, tid):
     if not re.fullmatch(rf"[\w.-]{{1,{policy.tickets.id_chars}}}", tid) or tid in (".", ".."):
         return None
-    path = _call(ctx, "tickets.record_path", id=tid)["path"]
+    path = _call(ctx, "tickets.record_path", id=tid).get("path")
+    if not path:
+        return None
     rec = _call(ctx, "store.read", module="agent/tickets", path=path).get("value")
     if rec and rec.get("id") == tid and rec.get("project") and rec.get("pm"):
         return rec
 
 
 def _active(ctx, project):
-    path = ctx.cfg["tickets"]["paths"]["project_record"].format(project=project)
+    path = project_record_path(ctx.cfg, project)
     rec = _call(ctx, "store.read", module="agent/projects", path=path).get("value") or {}
     return rec.get("id") == project and not rec.get("archived")
 

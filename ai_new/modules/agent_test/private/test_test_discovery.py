@@ -14,17 +14,8 @@ for path in (HERE.parents[3], HERE):
     if str(path) not in sys.path:
         sys.path.insert(0, str(path))
 
-from ai_new.modules.agent_test import DEMANDS, checks, iter_tests
-
-
-def _missing_case_links(ids, rows):
-    linked = {
-        demand
-        for row in rows if row.get("enabled", True)
-        for case in row.get("cases", []) if case.get("asserts", "").strip()
-        for demand in case.get("demands", [])
-    }
-    return sorted(ids - linked)
+from ai_new.modules.agent_test import DEMANDS, checks, coverage_issues, iter_tests, repository_issues
+from ai_new.modules.agent_test.private._gate_feedback import runner_issue
 
 
 def _declarations(parent, scope):
@@ -49,6 +40,8 @@ def _discovery_issues(path, source, module):
     suite = unittest.TestLoader().loadTestsFromModule(module)
     for case in iter_tests(suite):
         key = case.id()
+        if problem := runner_issue(case):
+            yield f"{path.name} {problem}"
         discovered.add(key)
         owner, _, name = key.rpartition(".")
         if owner != f"{module.__name__}.{type(case).__qualname__}":
@@ -85,34 +78,44 @@ class TestDiscoveryStructure(unittest.TestCase):
         """Verify the declared links only. Execution and behavioral evidence are separate."""
         ids = {yaml.safe_load(path.read_bytes())["id"] for path in DEMANDS.glob("*.yaml")}
         self.assertTrue(ids, f"No demand YAML files found in {DEMANDS}")
-        missing = _missing_case_links(ids, checks())
-        if missing:
-            repair = ("In agent_test/data/checks.yaml, name the test under an enabled check's cases, "
-                      "list its demands and describe the observable result in asserts. "
-                      "Suite tags alone cannot establish this link.")
-            self.fail(f"Missing case links for {', '.join(missing)}. {repair}")
+        self.assertEqual(ids, {path.stem for path in DEMANDS.glob("*.yaml")})
+        self.assertEqual(repository_issues(checks()), [])
 
     def test_suite_tags_and_unasserted_cases_do_not_count_as_links(self):
         ids = {"suite", "disabled", "unspecified", "blank", "linked"}
         case = dict(test="test_effect", demands=["linked"], asserts="The write returns its receipt.")
         rows = [
-            dict(demands=sorted(ids), expect="Group expectation",
+            dict(module="example", demands=sorted(ids), expect="Group expectation",
                  cases=[case, dict(test="test_other", demands=["unspecified"]),
                         dict(test="test_blank", demands=["blank"], asserts=" ")]),
             dict(enabled=False, demands=["disabled"], cases=[dict(case, demands=["disabled"])]),
         ]
-        self.assertEqual(_missing_case_links(ids, rows), ["blank", "disabled", "suite", "unspecified"])
+        issues = list(coverage_issues(rows, {"example"}, ids, {}))
+        self.assertEqual(len(issues), 1)
+        self.assertIn("['blank', 'disabled', 'suite', 'unspecified']", issues[0])
 
-    def test_every_test_module_has_an_enabled_gate(self):
-        enabled = {row["module"].rsplit(".", 1)[-1] for row in checks()}
-        files = {path.stem for path in HERE.glob("test_*.py")}
-        self.assertEqual(sorted(files - enabled), [], "Register each omitted module in checks.yaml.")
+    def test_disabled_duplicate_and_unbound_event_cannot_cover_the_gate(self):
+        graph = {"preparing": {"request": "waiting_model"}}
+        case = dict(demands=["ticket-run"], asserts="Submit once.", observes=["preparing.request"])
+        row = dict(module="test_graph", cases=[case])
+
+        def issues(*rows):
+            return list(coverage_issues(rows, {"test_graph"}, {"ticket-run"}, graph))
+
+        self.assertEqual(issues(row), [])
+        self.assertIn("2 enabled checks", issues(row, row)[0])
+        self.assertIn("0 enabled checks", issues(dict(row, enabled=False))[0])
+        graph["other"] = {"request": "waiting_model"}
+        self.assertIn("Missing ['other.request']", issues(row)[0])
+        case["observes"].append("retired")
+        self.assertIn("unknown ['retired']", issues(row)[0])
 
     def test_every_test_function_is_discovered_by_unittest(self):
         hidden = []
         for row in checks():
             name = row["module"]
-            path = HERE / (name.rsplit(".", 1)[-1] + ".py")
+            relative = name.removeprefix("ai_new.modules.agent_test.private.")
+            path = HERE.joinpath(*relative.split(".")).with_suffix(".py")
             module = importlib.import_module(name)
             if Path(module.__file__).resolve() != path:
                 hidden.append(f"{path.name} loaded {module.__file__}. Correct the module in checks.yaml.")
@@ -148,6 +151,30 @@ class Other(TestCase):
     def test_value(self): pass
 setattr(Other, "test_generated", lambda self: None)
 """), [])
+
+    def test_async_and_generator_methods_need_a_compatible_runner(self):
+        shared = """
+from unittest import IsolatedAsyncioTestCase
+class Shared:
+    async def test_probe(self): self.fail("must execute")
+class Good(Shared, IsolatedAsyncioTestCase): pass
+"""
+        self.assertEqual(_probe(shared), [])
+        bad = shared + """
+class Bad(Shared, TestCase): pass
+async def generated(self): self.fail("must execute")
+setattr(Bad, "test_generated", generated)
+class Generator(TestCase):
+    def test_sync(self): yield self.fail("not run")
+class AsyncGenerator(IsolatedAsyncioTestCase):
+    async def test_async(self): yield self.fail("not run")
+"""
+        issues = _probe(bad)
+        self.assertEqual(len(issues), 4, issues)
+        for name in ("Bad.test_probe", "Bad.test_generated"):
+            self.assertTrue(any(name in issue and "will not await" in issue for issue in issues), issues)
+        for name in ("Generator.test_sync", "AsyncGenerator.test_async"):
+            self.assertTrue(any(name in issue and "will not iterate" in issue for issue in issues), issues)
 
 
 if __name__ == "__main__":

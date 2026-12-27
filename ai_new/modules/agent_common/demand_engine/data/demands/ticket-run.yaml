@@ -12,26 +12,60 @@ input:
 what:
   claim: Run one bound ticket stack
   promise: >-
-    Resolve the project record with the explicitly bound projects.paths template.
-    Use the same resolver for every project record read, edit and removal.
+    Resolve the ticket from tickets.paths.record. Read project tool exclusions from
+    projects.paths.record using the same resolver as Library edits and checkpoint forks.
+    Reject a displaced project record before exposing tools or a workspace.
     A paused, closed, missing or mismatched journal cannot start a practice.
     Keep the ticket's recorded Note response mode on every decision, including
     follow-ups, child work, corrections and resume. Reject a missing Note response
     mode or inline practices, frames or sources. Read them only from the bound
     checkpoint. A fresh queued ticket has no checkpoint until its first write.
+    Atomically publish the open ticket, its history, the prepared decision, the
+    active stack and the inbox cursor with the waiting_model checkpoint. Preserve
+    new messages by position and update only those assigned or superseded.
+    Keep the prepared input, selection records and prior grants separate from
+    subsequent answers and operations. Restore those grants before retrying
+    an interrupted request. Keep checkpoint metadata out of model input and Memory.
     Read fixed diagnostics and tool receipts from the owning module's messages.yaml.
     Bind the active storage context for the ticket. A fork reads its own copied catalogs
     and fails on a missing definition. Never substitute a live catalog for a missing copy.
     Preserve dynamic output verbatim when inserting it into a diagnostic.
     A confirmed tool result belongs to its issuing round, including its elapsed time and invocation ID.
     One delivery projects the returning frame's own receipt tree in execution order.
+    Read frame transitions and completion events from the bound execution.yaml.
+    Advance internal transitions up to one external action or root return through
+    the same stack runner in live work, recovery and private forks. The live
+    driver owns claims, cancellation, metering, checkpoints and ticket updates.
+    A waiting model request belongs to one preparing event and practice. Rewind
+    only that unconsumed event on a rebuild. Release a blocked request only
+    from its matched wait and after checking for any effect or return.
+    Resolve the same journal and path under the execution claim as at admission.
     Use the same operation identity at dispatch, collection, replay and private fork.
     Resolve a qualified action once at dispatch from the admitted arguments and
     current tool contract. Keep the identity on the dispatch event. Credit only
     its confirmed execution against the owner's required operation, even after
     a pause or a child checkpoint. No extra field on the submitted call is needed.
-    Require a matching dispatch event with an operation before execution and
-    collection. Reject missing or mismatched evidence without crediting the slot.
+    Project accepted batches, explicit child returns and tool observations
+    through one operation ledger. Rebuild the current root from its committed
+    practices on recovery and fork. Discard cached successes when rebuilding.
+    With completion requirements, read only the current root's event fields in
+    one numbered batch. Prefer pending or staged events to committed copies.
+    Skip the read for an empty range, an already cached batch or no requirements.
+    Without requirements keep the completion cache empty in live work and recovery.
+    Keep the underlying events and receipts regardless of requirements.
+    A rejected batch grants nothing. An accepted batch of Todos and a returned
+    delegated Todo are separate events. Match each child return to its earlier
+    accepted batch in this root. Verify caller, parent Todo, slot within the
+    accepted count, destination path and returning invocation. While siblings
+    are pending use the accepted slots. Once collected, require the matching
+    child practice in that slot too. A missing or rejected parent grants no
+    delegation. Checklist steps have their own return path.
+    Credit the enclosing run on collection of the entire ordered sequence
+    of dispatched steps. Preserve failed inner operations separately.
+    Require a matching dispatch edge, invocation, operation and argument binding
+    before execution and collection. Refuse a previously observed invocation
+    before running its effect. Missing, failed, unconfirmed or mismatched evidence
+    cannot release a required operation. Never recover an action from a model claim.
     Keep confirmed publication paths, source forms and retained revisions together.
     A failed or unconfirmed attempt cannot replace the previous confirmed revision.
     Earlier user roots, selected sibling context and file inventory are never evidence
@@ -49,7 +83,15 @@ what:
     Save the pending invocation before effects and publish the result before the next effect.
     After a transport failure with no response, explicit release may retry the outstanding model call.
     Keep the original assignment, its completed receipts and the unexecuted part of the batch.
-    Never replay an unconfirmed tool call automatically.
+    Never replay an unconfirmed tool call automatically. On a blocked journal
+    an ordinary follow-up waits in the inbox. Direct dispatch and restart use
+    the same release and replacement checks. An ineligible wake-up cannot
+    advance the revision, write another note or submit another model request.
+    Use the same idle owner and inbox check as scheduled input. A completed
+    owner with no pending work returns its committed journal unchanged,
+    including its update time, current allowance and lifetime counters.
+    Preserve the existing correction of a truncated, unanswered request when
+    the recorded wait and failure match and the rejection was not repeated.
     Reject a batch that would close the ticket before later operations could run.
     Keep one worker per owner. Signal replacement without waiting for a free worker.
     Cancelling a queued owner must not run its pending work after a worker becomes free.
@@ -95,18 +137,6 @@ how:
       project:
         get: row.value.project
     as: bound
-  - call: config.get
-    with:
-      key:
-        lit: projects.paths
-    as: project_paths
-  - call: projects.record_path
-    with:
-      id:
-        get: row.value.project
-      paths:
-        get: project_paths.value
-    as: project_record
   - call: todos.run_ticket
     with:
       id:
@@ -119,8 +149,6 @@ how:
         get: execution.value
       ticket_path:
         get: bound.path
-      project_path:
-        get: project_record.path
     as: todo_result
   expect:
     given:
@@ -137,7 +165,5 @@ how:
     - store.read
     - store.read
     - tickets.record_path
-    - config.get
-    - projects.record_path
     - todos.run_ticket
     payload: {}

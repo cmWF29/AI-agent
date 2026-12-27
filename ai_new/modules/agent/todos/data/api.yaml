@@ -12,6 +12,8 @@ routes:
       revision: str
       methods: LibraryMethod[]?
       tools: LibraryTool[]?
+      requirements: RequirementOptions?
+      access_modes: ToolAccessMode[]?
       commands: bool?
       disabled: str[]?
       prompts: map?
@@ -67,7 +69,7 @@ routes:
       meta: TicketOptions
       execution: map
       prompts: map
-      items: Tool[]
+      items: Tool[]?
     out:
       required: str[]?
       unavailable: str?
@@ -87,7 +89,6 @@ routes:
       id: str
       path: str
       ticket_path: str
-      project_path: str
       prompts: map
       execution: map
     out:

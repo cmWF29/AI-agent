@@ -22,6 +22,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
 
 from ai_new.modules.agent_common.store.private import _branch, _isolate  # noqa: E402
 from ai_new.modules.agent_common.tools import _exec_cwd  # noqa: E402
+from ai_new.modules.agent_test.private._prompt_fixture import MODULES, load
+
+
+def config():
+    return load(MODULES / "agent_common/config/data/config.default.yaml")
 
 
 class WorkspaceResolveTest(unittest.TestCase):
@@ -49,7 +54,7 @@ class WorkspaceResolveTest(unittest.TestCase):
         return Path(self.tmp) / module
 
     def test_default_storage_keeps_each_ticket_workspace_in_its_own_module(self):
-        first, second = [_isolate.resolve_workspace(dict(project="p", ticket=t), self._dir_of)
+        first, second = [_isolate.resolve_workspace(dict(project="p", ticket=t), self._dir_of, cfg=config())
                          for t in ("A", "B")]
         self.assertEqual(first["mode"], "default")
         self.assertEqual(Path(first["cwd"]), self._dir_of("agent/tickets") / "projects/p/tickets/A/workspace")
@@ -69,7 +74,7 @@ class RouteRegistrationTest(unittest.TestCase):
             def register(self, name, fn, *args, **kwargs):
                 self.routes[name] = fn
 
-        ctx = type("Ctx", (), {"api": _Api()})()
+        ctx = type("Ctx", (), {"api": _Api(), "cfg": config()})()
         store_setup(ctx)
         self.assertIn("store.workspace", ctx.api.routes)
         handler = ctx.api.routes["store.workspace"]
@@ -82,16 +87,13 @@ class RouteRegistrationTest(unittest.TestCase):
         self.assertEqual(out["snapshot"]["state"], "absent")
 
 
-if __name__ == "__main__":
-    unittest.main(verbosity=2)
-
-
 class ExecWorkspaceTest(unittest.TestCase):
     """exec 默认 cwd 与越界拒绝：走真实 store 工作区解析，公共层可进，目录只看自己的。"""
 
     class _Api:
-        def __init__(self, root):
+        def __init__(self, root, data):
             self.root = root
+            self.data = data
 
         def call(self, name, payload, caller=None):
             if name == "projects.workspace":
@@ -100,8 +102,7 @@ class ExecWorkspaceTest(unittest.TestCase):
                     "ticket": payload.get("ticket") or "",
                     "cwd": payload.get("cwd") or "",
                     "root": str(self.root) if self.root else ""},
-                    dir_of=lambda module: Path(tempfile.mkdtemp(prefix="workspace-"))
-                    if not self.root else Path(self.root) / module)
+                    dir_of=lambda module: self.data / module, cfg=config())
             if name == "store.read":
                 return {"value": {
                     "cwd_outside": "工作目录不在本项目允许的工作区: {path}",
@@ -109,55 +110,47 @@ class ExecWorkspaceTest(unittest.TestCase):
             return {}
 
     class _Ctx:
-        def __init__(self, root):
-            self.api = ExecWorkspaceTest._Api(root)
+        def __init__(self, root, data):
+            self.api = ExecWorkspaceTest._Api(root, data)
 
-    def _root(self):
-        return Path(tempfile.mkdtemp(prefix="exec-ws-"))
+    def setUp(self):
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory(prefix="exec-ws-")))
+        self.ctx = self._Ctx(self.root, self.root)
 
     def test_default_cwd_is_repo_root(self):
-        root = self._root()
-        out = _exec_cwd(self._Ctx(root), "",
+        root = self.root
+        out = _exec_cwd(self.ctx, "",
                          {"project": "p1", "ticket": "T-1"})
         self.assertTrue(out["ok"], out)
         self.assertEqual(Path(out["cwd"]), root.resolve())
         self.assertTrue(out["ensure"])
+        shared = root.resolve() / "documents"
+        out = _exec_cwd(self.ctx, str(shared), {"project": "p1", "ticket": "T-1"})
+        self.assertTrue(out["ok"], out)
+        self.assertEqual(Path(out["cwd"]), shared)
 
     def test_other_ticket_and_escape_rejected(self):
-        root = self._root()
-        ctx = self._Ctx(root)
+        root, ctx = self.root, self.ctx
         other = str(root.resolve() / "tickets" / "T-2")
         out = _exec_cwd(ctx, other, {"project": "p1", "ticket": "T-1"})
         self.assertFalse(out["ok"])
         self.assertEqual(out["code"], "cwd_outside")
         out2 = _exec_cwd(ctx, str(root.resolve().parent), {"project": "p1", "ticket": "T-1"})
         self.assertFalse(out2["ok"])
-
-    def test_shared_layer_allowed(self):
-        root = self._root()
-        shared = str(root.resolve() / "documents")
-        out = _exec_cwd(self._Ctx(root), shared,
-                         {"project": "p1", "ticket": "T-1"})
-        self.assertTrue(out["ok"], out)
-        self.assertEqual(Path(out["cwd"]), root.resolve() / "documents")
+        self.assertEqual(out2["code"], "cwd_outside")
 
     def test_unconfigured_ticket_has_its_own_working_directory(self):
-        ctx = self._Ctx(None)
+        ctx = self._Ctx(None, self.root)
         session = {"project": "p1", "ticket": "T-1"}
         out = _exec_cwd(ctx, "", session)
         self.assertTrue(out["ok"])
-        self.assertTrue(Path(out["cwd"]).is_relative_to(Path(out["cwd"]).parents[1] / "T-1"))
+        expected = self.root.resolve() / "agent/tickets/projects/p1/tickets/T-1/workspace"
+        self.assertEqual(Path(out["cwd"]), expected)
         self.assertTrue(out["ensure"])
-        self.assertFalse(_exec_cwd(ctx, "../other", session)["ok"])
+        denied = _exec_cwd(ctx, "../other", session)
+        self.assertFalse(denied["ok"])
+        self.assertEqual(denied["code"], "cwd_outside")
 
 
-class SandboxMountTest(unittest.TestCase):
-    """强档真实起 bwrap：项目根只以 /workspace 出现，宿主路径不可见。"""
-
-    class _Ctx:
-        class _Api:
-            def call(self, name, payload, caller=None):
-                return {"value": 4000}
-
-        api = _Api()
-        runtime = None
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

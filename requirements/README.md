@@ -109,12 +109,16 @@ Automatic Tools, Checklist Notes and Memory use separate shortlists of up to
 in Settings. The [PC profile](../ai_new/modules/agent_common/config/data/pc-model.yaml)
 sets `todos.recall_selector.enabled` and the selector's own `think` flag. Each
 independent local request contains the assignment or excerpt, optional authored
-activity and numbered descriptions. Local selectors also see the current batch's
+activity and numbered descriptions. An excerpt notice gives the original
+assignment length and Archive access. Local selectors also see the current batch's
 receipt statuses and recorded process codes, or the latest rejection and whether
 any calls ran. The authored query stays separate. A failed or repeated receipt or
 a rejected submission gives Notes an additional event query. Each candidate keeps
 its best score across the current queries in a single shortlist. Each selector can
-choose any ordered subset, including none. Unavailable selection supplies no
+choose any ordered subset, including none. Tools and Memory return candidate
+numbers. For each selected Note the selector cites a numbered source from the
+assignment or current practice. An unresolved citation affects only that choice.
+Unavailable selection supplies no
 automatic matches. A correction selects Notes again. Reselected revisions keep
 their visible numbers. New methods cannot take a previous method's number or an
 invalid index from the rejected submission. Explicit lookups,
@@ -122,7 +126,10 @@ fixed entries and links from visible Notes remain independent.
 
 Compare `tool_lookup.rerank`, `note_lookup.rerank` and `memory_lookup.rerank`
 in Diagnostics with the actual request and offered schemas. The selector's
-description of the task stays in Diagnostics. Only a submitted call runs a tool.
+description of the task and each Note's cited source stay in the diagnostic
+record. A citation identifies text. The model judges relevance.
+Check the candidate number against the visible Note index and linked
+tools. Only a submitted call runs a tool.
 
 Keep fixed model text in the owning YAML. Todo uses [prompts.yaml](../ai_new/modules/agent/todos/data/prompts.yaml).
 Other modules use their own `data/messages.yaml` and tool contracts. Pass user data,
@@ -179,10 +186,24 @@ Run `python -B test_start.py --only web-panel --browser` to exercise the console
 2. Follow each call to the owning module's `data/api.yaml`. Keep direct business calls in [internal calls](../ai_new/modules/agent_common/api/data/internal-calls.yaml) and aggregate dependencies in [capability routes](../ai_new/modules/agent_common/api/data/capability-routes.yaml). Only the console allowlist is exposed through HTTP.
 3. Bind behavior to [checks](../ai_new/modules/agent_test/data/checks.yaml). [Architecture checks](../ai_new/modules/agent_test/private/test_minimal_contract.py) trace reachable declarations. [Ticket checks](../ai_new/modules/agent_test/private/test_ticket_path.py) exercise real storage, dispatch boundaries, returns and replay with synthetic inference.
 
+When changing a frame transition, use the same [frame owner](../ai_new/modules/agent/todos/private/_frames.py)
+and [completion projection](../ai_new/modules/agent/todos/private/_completion.py) for execution, recovery
+and checkpoint forks. Add the source state and event to an asserted case's `observes` list
+in checks.yaml. For example, `preparing.request` identifies the request from its issuing state.
+Read the destination from [execution.yaml](../ai_new/modules/agent/todos/data/execution.yaml).
+Exercise the producer and check its downstream result, including a failure or corrupted record.
+The model decides whether a result meets the goal.
+
+Run `python -B test_start.py --only architecture --only test-discovery --only gate-feedback`
+to exercise the transition matrix, source checks and gate mutations. The [write check](../ai_new/modules/agent_test/private/_state_gate.py)
+detects direct field updates and local aliases. Dynamic keys and arbitrary calls still require
+review of the actual inputs and receipts. Have a fresh reviewer inspect all affected paths.
+
 ## Check a regression offline
 
-Use `python -B test_start.py --inspect-demand ID` to read the manifest. It separates
-case mappings from broader suite tags. Neither proves that the behavior was tested.
+Use `python -B test_start.py --inspect-demand ID` to read the demand source, calls,
+effect demands, case mappings and observed event requirements. Suite tags appear
+separately. Inspection does not execute any tests.
 Run `python -B test_start.py --only ID --case NAME` with one check ID and repeat
 `--case` for more tests. Use a unique method name or `Class.method`. Omit `--case`
 to rerun the whole check. For checks marked `browser: true`, the inspection
@@ -198,8 +219,16 @@ expectation, `on_failure` for where to trace a discrepancy and `forbidden_fix`
 for changes that would hide it. Verify the assertion fails when the behavior
 breaks. Leave decisions to the model and verify UI behavior separately.
 
-Run `python -B test_start.py --only test-discovery` to check that every demand
-YAML ID appears in at least one enabled check's `cases` with an explicit
-`demands` link and a nonempty `asserts` statement. A suite tag alone leaves
-the link missing. This check verifies declarations only. Run the linked case
-and inspect its evidence to assess the behavior.
+The runner checks module registration, demand links and all source-state/event
+links before selecting tests. A bound case with `asserts` must execute a unittest
+assertion in its body. For `observes`, the runner checks the actual transition
+record, destination and return value against the active rule. These checks expose
+empty cases and missed events. Review the behavioral assertions and negative
+controls to assess the strength of the evidence.
+
+Run `python -B test_start.py --smoke --browser` on stable sources before release.
+The [CI workflow](../.github/workflows/hive.yml) uses this entry point on pushes
+and pull requests. Install the dependencies in `scripts/requirements.txt`,
+Playwright and Chromium first. In a checkout the runner compares timestamps and
+content digests of tracked and unignored new files before and after the run.
+Changes invalidate the combined result. Repeat the command after edits finish.

@@ -12,6 +12,7 @@ import sys
 import unittest
 from contextlib import redirect_stderr
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(ROOT))
@@ -20,55 +21,81 @@ import agent_start  # noqa: E402
 
 
 class StartupVersionGuardTest(unittest.TestCase):
-    def test_below_minimum_refuses_and_prints_requirement(self):
-        buf = io.StringIO()
-        with redirect_stderr(buf):
-            ok = agent_start._require_python((3, 11, 0))
-        self.assertFalse(ok)
-        self.assertIn("3.13", buf.getvalue())
-        self.assertIn("3.11", buf.getvalue())
-
     def test_minimum_and_above_pass(self):
         for ver in ((3, 13, 0), (3, 13, 16), (3, 14, 0), (4, 0, 0)):
             self.assertTrue(agent_start._require_python(ver), ver)
 
     def test_main_returns_two_when_running_below_minimum(self):
-        original = sys.version_info
-        sys.version_info = (3, 11, 0, "final", 0)  # Simulate an older interpreter.
-        try:
-            with redirect_stderr(io.StringIO()):
-                self.assertEqual(agent_start.main(), 2)
-        finally:
-            sys.version_info = original
+        self.assertEqual(agent_start.MIN_PYTHON, (3, 13))
+        for minor in (11, 12):
+            with self.subTest(minor=minor):
+                with redirect_stderr(io.StringIO()) as direct:
+                    self.assertFalse(agent_start._require_python((3, minor, 0)))
+                with patch.object(sys, "version_info", (3, minor, 0, "final", 0)):
+                    with redirect_stderr(io.StringIO()) as entry:
+                        self.assertEqual(agent_start.main(), 2)
+                for diagnostic in (direct, entry):
+                    self.assertIn("3.13", diagnostic.getvalue())
+                    self.assertIn(f"3.{minor}", diagnostic.getvalue())
 
 
 class RequirementsLockTest(unittest.TestCase):
-    def _pins(self, name):
-        text = (ROOT / "scripts" / name).read_text(encoding="utf-8")
+    # Both repository files use distribution names and optional exact pins.
+    # The lock requires pins even for dependencies absent from the core list.
+    _entry = re.compile(r"([a-z0-9](?:[a-z0-9._-]*[a-z0-9])?)(?:\s*==\s*(\S+))?", re.I | re.ASCII)
+    _version = re.compile(
+        r"(?:\d+!)?\d+(?:\.\d+)*(?:(?:a|b|rc)\d+)?(?:\.post\d+)?(?:\.dev\d+)?"
+        r"(?:\+[a-z0-9]+(?:[._-][a-z0-9]+)*)?", re.I | re.ASCII)
+
+    def _pins(self, name, text, *, locked):
         out = {}
-        for line in text.splitlines():
-            line = line.split("#", 1)[0].strip()
-            m = re.match(r"^([A-Za-z0-9_.\-]+)==([^\s;]+)$", line)
-            if m:
-                out[m.group(1).lower()] = m.group(2)
+        for number, raw in enumerate(text.splitlines(), 1):
+            line = re.split(r"(?:^|\s)#", raw, maxsplit=1)[0].strip()
+            if not line:
+                continue
+            location = f"{name}:{number} {line!r}"
+            match = self._entry.fullmatch(line)
+            self.assertIsNotNone(match, f"{location} expected a distribution name or name==version")
+            package, version = match.groups()
+            key = re.sub(r"[-_.]+", "-", package.lower())
+            self.assertNotIn(key, out, f"{location} duplicate dependency {key}")
+            if locked or version is not None:
+                self.assertTrue(version and self._version.fullmatch(version),
+                                f"{location} needs an exact version")
+            out[key] = version
+        self.assertTrue(out, f"{name} must contain dependencies")
         return out
 
-    def test_lock_pins_every_core_dependency_exactly(self):
-        pins = self._pins("requirements.lock")
-        self.assertTrue(pins, "requirements.lock must contain at least one pin")
-        text = (ROOT / "scripts" / "requirements.txt").read_text(encoding="utf-8")
-        names = [ln.split("#", 1)[0].strip().lower().split("==")[0]
-                 for ln in text.splitlines() if ln.split("#", 1)[0].strip()]
-        self.assertTrue(names)
-        for name in names:
-            self.assertIn(name, pins, "Missing core dependency %s in lockfile" % name)
-            self.assertRegex(pins[name], r"^\d", "%s needs an exact version" % name)
+    def assert_pins(self, core, lock):
+        expected = self._pins("requirements.txt", core, locked=False)
+        pins = self._pins("requirements.lock", lock, locked=True)
+        for name, version in expected.items():
+            self.assertIn(name, pins, f"Missing core dependency {name} in requirements.lock")
+            if version is not None:
+                self.assertEqual(pins[name], version, f"Conflicting pins for {name} in requirements.txt and requirements.lock")
 
-    def test_lock_has_no_range_operators(self):
-        for name in ("requirements.lock", "requirements.txt"):
-            text = (ROOT / "scripts" / name).read_text(encoding="utf-8")
-            body = "\n".join(ln.split("#", 1)[0] for ln in text.splitlines())
-            self.assertNotRegex(body, r"[<>~^]=?", "%s must not use a floating version range" % name)
+    def test_lock_pins_every_core_dependency_exactly(self):
+        scripts = ROOT / "scripts"
+        self.assert_pins((scripts / "requirements.txt").read_text(encoding="utf-8"),
+                         (scripts / "requirements.lock").read_text(encoding="utf-8"))
+
+    def test_rejects_ambiguous_pins_and_conflicting_core_versions(self):
+        self.assert_pins("# Core\nPyYaml\nTree_Sitter == 1.0rc1",
+                         "pyyaml==6.0.4  # exact\ntree.sitter==1.0rc1\nextra==2!1.0.post1+local")
+        for core, lock, reason in (
+                ("yaml", "yaml==6.*", "exact version"),
+                ("yaml", "yaml==*", "exact version"),
+                ("yaml", "yaml==6oops", "exact version"),
+                ("yaml", "yaml>=6", "name==version"),
+                ("yaml~=6", "yaml==6", "name==version"),
+                ("yaml", "yaml==6\nextra", "exact version"),
+                ("yaml", "yaml==6\nYAML==5", "duplicate"),
+                ("tree-sitter", "Tree.Sitter==1\ntree_sitter==1", "duplicate"),
+                ("yaml\nYAML", "yaml==6", "duplicate"),
+                ("yaml==6", "yaml==5", "Conflicting pins"),
+                ("yaml", "other==6", "Missing core dependency")):
+            with self.subTest(core=core, lock=lock), self.assertRaisesRegex(AssertionError, reason):
+                self.assert_pins(core, lock)
 
 
 if __name__ == "__main__":

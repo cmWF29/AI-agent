@@ -1,6 +1,7 @@
 """Check outputs, effect order and failure boundaries."""
 
 import asyncio
+from copy import deepcopy
 import sys
 import unittest
 from pathlib import Path
@@ -22,40 +23,24 @@ class OutputsAssemblyTest(unittest.TestCase):
         ctx.demand_engine = eng
         return ctx, eng
 
-    def test_sync_outputs_and_effects(self):
-        ctx, eng = self._engine(
-            [{"call": "tickets.present", "as": "out2"},
-             {"call": "tickets.close", "as": "fin"}],
-            {"tickets.present": {"ok": True, "id": "S1",
-                               "effects": [{"kind": "write", "module": "agent/logs"}]},
-             "tickets.close": {"ok": True, "history": ["h1"]}})
-        out = eng.run_callable("sr")
-        # The last step remains the top-level result under the existing contract.
-        self.assertEqual(out["result"], {"ok": True, "history": ["h1"]})
-        self.assertEqual(out["outputs"]["out2"]["id"], "S1")
-        self.assertEqual(out["outputs"]["fin"]["history"], ["h1"])
-        self.assertEqual(out["effects"], [{"kind": "write", "module": "agent/logs"}])
-        self.assertEqual(out["calls"], ["tickets.present", "tickets.close"])
-
-    def test_async_outputs_and_effects(self):
-        ctx, eng = self._engine(
-            [{"call": "tickets.present", "as": "out2"}],
-            {"tickets.present": {"ok": True, "id": "S2",
-                               "effects": [{"kind": "write", "module": "agent/tickets"}]}})
-
-        async def go():
-            return await eng.arun_callable("sr")
-
-        out = asyncio.run(go())
-        self.assertEqual(out["outputs"]["out2"]["id"], "S2")
-        self.assertEqual(out["effects"][0]["module"], "agent/tickets")
-
-    def test_no_as_no_effects_keys_absent(self):
-        ctx, eng = self._engine([{"call": "cap.ok"}], {"cap.ok": {"ok": True, "v": 1}})
-        out = eng.run_callable("sr")
-        self.assertEqual(out["result"], {"ok": True, "v": 1})
-        self.assertNotIn("outputs", out)
-        self.assertNotIn("effects", out)
+    def test_sync_and_async_outputs_and_effects(self):
+        present = {"ok": True, "id": "S1", "effects": [{"kind": "write", "module": "agent/logs"}]}
+        close = {"ok": True, "history": ["h1"]}
+        single = {"ok": True, "id": "S2", "effects": [{"kind": "write", "module": "agent/tickets"}]}
+        for asynchronous in (False, True):
+            for steps, routes, result, outputs in (
+                ([{"call": "tickets.present", "as": "out2"}],
+                 {"tickets.present": single}, single, {"out2": single}),
+                ([{"call": "tickets.present", "as": "out2"}, {"call": "tickets.close", "as": "fin"}],
+                 {"tickets.present": present, "tickets.close": close}, close, {"out2": present, "fin": close}),
+            ):
+                with self.subTest(asynchronous=asynchronous, steps=len(steps)):
+                    _, engine = self._engine(steps, deepcopy(routes))
+                    out = asyncio.run(engine.arun_callable("sr")) if asynchronous else engine.run_callable("sr")
+                    self.assertEqual(out["result"], result)
+                    self.assertEqual(out["outputs"], outputs)
+                    self.assertEqual(out.get("effects"), outputs["out2"]["effects"])
+                    self.assertEqual(out["calls"], list(routes))
 
     def test_effects_flatten_in_call_order_and_skip_non_dict(self):
         ctx, eng = self._engine(
@@ -73,3 +58,4 @@ class OutputsAssemblyTest(unittest.TestCase):
             self.assertFalse(response["ok"])
             self.assertEqual(response["calls"], ["cap.guard"])
             self.assertEqual(response["failed"]["code"], "guard_failed")
+        self.assertEqual([route for _, route, _ in ctx.api.calls], ["cap.guard", "cap.guard"])

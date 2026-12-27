@@ -22,6 +22,9 @@ from ai_new.modules.agent_common import plat
 
 from . import _doclock
 
+# Queue admission owns the entire wait budget. A queued OS lock is a single probe.
+_NONBLOCKING = 0
+
 
 def lock_file(path, timeout=None):
     """Open the lock file by path and return a cross-process lock context manager.
@@ -146,7 +149,7 @@ def _probe_free(path, *, queued=False):
         if queued:
             raise
         return False
-    timeout = 0 if queued else policy.storage.claim_wait_seconds
+    timeout = _NONBLOCKING if queued else policy.storage.claim_wait_seconds
     lock = plat.ExclusiveLock(handle, path=path, timeout=timeout)
     try:
         lock.acquire()
@@ -165,7 +168,7 @@ def _probe_free(path, *, queued=False):
 def claim(path, *, inspecting=False, queue=None):
     """Serialize admission with short inspections, never with the lifetime of another worker."""
     path = os.fspath(path)
-    timeout = float(policy.storage.claim_wait_seconds) if queue is None else 0
+    timeout = float(policy.storage.claim_wait_seconds) if queue is None else _NONBLOCKING
     deadline = time.time() + timeout
     available = False
     held = None

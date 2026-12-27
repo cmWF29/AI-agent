@@ -14,6 +14,7 @@ import yaml
 
 
 FUNCTION = (ast.FunctionDef, ast.AsyncFunctionDef)
+SEQUENCE = (ast.List, ast.Tuple)
 TEXT = re.compile(r"(?:^|_)(?:content|prompt|system|instruction|instructions|description|desc|"
                   r"guidance|notice|hint|overview|summary|reply|question|messages|body|title|"
                   r"advice|preface|opening|heading|rubric|explanation|tip|"
@@ -143,6 +144,9 @@ class SourceGraph:
         self.roots = {}
         self.instances = {}
         self.iterables = {}
+        self.active_loops = set()
+        self.unpacked = defaultdict(list)
+        pending_unpack = []
         for path, source in files:
             module = ".".join(path.with_suffix("").parts)
             pkg = module.rpartition(".")[0]
@@ -184,10 +188,10 @@ class SourceGraph:
                 self.corrections.update(literal(sub) for candidate in node.comparators for sub in ast.walk(candidate) if literal(sub))
             if isinstance(node, (ast.Assign, ast.AnnAssign, ast.AugAssign)) and node.value:
                 for target in node.targets if isinstance(node, ast.Assign) else [node.target]:
-                    if isinstance(target, ast.Name):
-                        self.values[owner, target.id].append(node.value)
-                    elif isinstance(target, ast.Subscript) and isinstance(target.value, ast.Name):
-                        self.writes[owner, target.value.id].append((target.slice, node.value))
+                    if isinstance(target, SEQUENCE):
+                        pending_unpack.append((node, target))
+                    else:
+                        self.bind(owner, target, node.value)
             if isinstance(node, (ast.GeneratorExp, ast.ListComp, ast.SetComp, ast.DictComp)):
                 result = node.value if isinstance(node, ast.DictComp) else node.elt
                 for i, clause in enumerate(node.generators):
@@ -218,12 +222,17 @@ class SourceGraph:
                     if node.func.attr in ("append", "extend", "insert"):
                         parent = field(node.func.value)
                         if parent and node.args:
-                            self.values[owner, parent].append(node.args[-1])
+                            added = node.args[-1]
+                            if node.func.attr != "extend":
+                                added = ast.copy_location(ast.List(elts=[added], ctx=ast.Load()), added)
+                            self.values[owner, parent].append(added)
                     if node.func.attr == "update" and isinstance(node.func.value, ast.Name):
                         for arg in node.args:
                             self.writes[owner, node.func.value.id].append((None, arg))
                         for kw in node.keywords:
                             self.writes[owner, node.func.value.id].append((kw.arg, kw.value))
+                    if node.func.attr == "setdefault" and len(node.args) == 2 and isinstance(node.func.value, ast.Name):
+                        self.writes[owner, node.func.value.id].append(tuple(node.args))
                     if node.func.attr == "install":
                         for kw in node.keywords:
                             self.handlers.add(self.resolve(kw.value))
@@ -253,12 +262,162 @@ class SourceGraph:
                 self.handlers.add(fn)
                 pending.append(fn)
 
+        # Resolve helper returns and aliases only after collecting their definitions.
+        for node, target in pending_unpack:
+            for dest, value in self.unpack(target, node.value):
+                self.bind(self.scope[node], dest, value)
+                self.unpacked[node].append((dest, value))
+
+    def bind(self, owner, target, value):
+        if isinstance(target, ast.Name):
+            self.values[owner, target.id].append(value)
+        elif isinstance(target, ast.Subscript) and isinstance(target.value, ast.Name):
+            self.writes[owner, target.value.id].append((target.slice, value))
+
+    def alternatives(self, expr):
+        """Preserve every branch, including those without a known constructor."""
+        pending, seen = [expr], set()
+        while pending:
+            value = pending.pop()
+            if value in seen:
+                continue
+            seen.add(value)
+            if isinstance(value, ast.Name) and (bindings := self.bindings(value)):
+                pending.extend(bindings)
+            elif isinstance(value, ast.Call) and (results := self.returns.get(self.resolve(value.func))):
+                pending.extend(results)
+            elif isinstance(value, ast.IfExp):
+                pending.extend((value.body, value.orelse))
+            elif isinstance(value, ast.BoolOp):
+                pending.extend(value.values)
+            else:
+                yield value
+
+    def rows(self, expr):
+        """Trace each row separately so an opaque row cannot hide a later one."""
+        pending, seen = [expr], set()
+        while pending:
+            for source in self.alternatives(pending.pop()):
+                if source in seen:
+                    continue
+                seen.add(source)
+                if isinstance(source, SEQUENCE):
+                    for row in source.elts:
+                        if isinstance(row, ast.Starred):
+                            pending.append(row.value)
+                        else:
+                            yield row
+                elif isinstance(source, (ast.ListComp, ast.GeneratorExp, ast.SetComp)):
+                    yield source.elt
+                elif isinstance(source, ast.BinOp) and isinstance(source.op, ast.Add):
+                    pending.extend((source.left, source.right))
+                elif isinstance(source, ast.Call) and field(source.func) in ("list", "tuple", "iter"):
+                    pending.extend(source.args)
+                elif isinstance(source, ast.Call) and field(source.func) == "zip":
+                    columns = [list(self.alternatives(arg)) for arg in source.args]
+                    if all(len(col) == 1 and isinstance(col[0], SEQUENCE) and
+                           not any(isinstance(x, ast.Starred) for x in col[0].elts) for col in columns):
+                        for row in zip(*(col[0].elts for col in columns)):
+                            yield ast.copy_location(ast.Tuple(elts=list(row), ctx=ast.Load()), source)
+                    else:
+                        # With unknown lengths only the column, not the index, is known.
+                        yield ast.copy_location(ast.Tuple(elts=source.args, ctx=ast.Load()), source)
+                else:
+                    yield source
+
+    def unpack(self, target, expr):
+        if not isinstance(target, SEQUENCE):
+            yield target, expr
+            return
+        targets = target.elts
+        star = next((i for i, dest in enumerate(targets) if isinstance(dest, ast.Starred)), None)
+        for seq in self.alternatives(expr):
+            if not isinstance(seq, SEQUENCE):
+                for dest in targets:
+                    yield from self.unpack(dest.value if isinstance(dest, ast.Starred) else dest, seq)
+                continue
+            values = seq.elts
+            if star is None and len(values) == len(targets):
+                pairs = zip(targets, values)
+            elif star is not None and len(values) >= len(targets) - 1:
+                end = star + len(values) - len(targets) + 1
+                pairs = [*zip(targets[:star], values[:star]), *zip(targets[star+1:], values[end:])]
+                rest = ast.copy_location(ast.List(elts=values[star:end], ctx=ast.Load()), seq)
+                yield from self.unpack(targets[star].value, rest)
+            else:
+                continue
+            for dest, value in pairs:
+                yield from self.unpack(dest, value)
+
+    def mapping_pairs(self, expr):
+        for row in self.rows(expr):
+            for pair in self.alternatives(row):
+                if isinstance(pair, SEQUENCE) and len(pair.elts) == 2:
+                    yield tuple(pair.elts)
+
     def link_loop(self, loop, expressions):
         names = {n.id for n in ast.walk(loop.target) if isinstance(n, ast.Name)}
         for expr in expressions:
             for part in ast.walk(expr):
                 if isinstance(part, ast.Name) and isinstance(part.ctx, ast.Load) and part.id in names:
-                    self.iterables[part] = loop.iter
+                    self.iterables[part] = loop
+
+    def loop_values(self, loop, name):
+        source, target = loop.iter, loop.target
+        if isinstance(target, SEQUENCE):
+            if (isinstance(source, ast.Call) and isinstance(source.func, ast.Attribute)
+                    and source.func.attr == "items" and len(target.elts) == 2):
+                for i, dest in enumerate(target.elts):
+                    if field(dest) == name:
+                        return list(self.mapping_column(source.func.value, i))
+            return [value for row in self.rows(source) for dest, value in self.unpack(target, row)
+                    if field(dest) == name]
+        return [source]
+
+    def mapping_column(self, expr, column):
+        pending, seen = [expr], set()
+        while pending:
+            obj = pending.pop()
+            if obj in seen:
+                continue
+            seen.add(obj)
+            if isinstance(obj, ast.Name):
+                pending.extend(self.bindings(obj))
+                for key, value in self.writes.get((self.scope[obj], obj.id), ()):
+                    if key is None:
+                        pending.append(value)
+                    elif column:
+                        yield value
+                    elif isinstance(key, ast.expr):
+                        yield key
+            elif isinstance(obj, ast.Dict):
+                for key, value in zip(obj.keys, obj.values):
+                    if key is None:
+                        pending.append(value)
+                    else:
+                        yield value if column else key
+            elif isinstance(obj, ast.DictComp):
+                yield obj.value if column else obj.key
+            elif isinstance(obj, ast.Call) and field(obj.func) == "dict":
+                pending.extend(obj.args)
+                for kw in obj.keywords:
+                    if kw.arg is None:
+                        pending.append(kw.value)
+                    elif column:
+                        yield kw.value
+            elif isinstance(obj, ast.BinOp) and isinstance(obj.op, (ast.BitOr, ast.Add)):
+                pending.extend((obj.left, obj.right))
+            elif isinstance(obj, (ast.IfExp, ast.BoolOp)):
+                pending.extend(self.references(obj))
+            elif isinstance(obj, ast.Call) and (results := self.returns.get(self.resolve(obj.func))):
+                pending.extend(results)
+            else:
+                for row in self.rows(obj):
+                    for pair in self.alternatives(row):
+                        if isinstance(pair, SEQUENCE) and len(pair.elts) == 2:
+                            yield pair.elts[column]
+                        else:
+                            yield pair
 
     def resolve(self, name):
         module = self.roots[name]
@@ -278,7 +437,14 @@ class SourceGraph:
 
     def bindings(self, node):
         if node in self.iterables:
-            return [self.iterables[node]]
+            key = self.iterables[node], node.id
+            if key in self.active_loops:
+                return ()
+            self.active_loops.add(key)
+            try:
+                return self.loop_values(*key)
+            finally:
+                self.active_loops.remove(key)
         owner = self.scope[node]
         while True:
             values = self.values.get((owner, node.id), []) + self.parameters.get((owner, node.id), [])
@@ -313,12 +479,23 @@ class SourceGraph:
                 for tag in self.keys(key):
                     yield tag, expr
         elif isinstance(node, (ast.Assign, ast.AnnAssign, ast.AugAssign)):
-            for target in node.targets if isinstance(node, ast.Assign) else [node.target]:
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            simple = [(target, node.value) for target in targets if not isinstance(target, SEQUENCE)]
+            for target, value in simple + self.unpacked.get(node, []):
                 if isinstance(target, ast.Subscript):
                     for tag in self.keys(target.slice):
-                        yield tag, node.value
+                        yield tag, value
                 else:
-                    yield field(target), node.value
+                    yield field(target), value
+        elif isinstance(node, ast.Call):
+            yield from items(node)
+            if isinstance(node.func, ast.Attribute) and node.func.attr == "setdefault" and len(node.args) == 2:
+                for tag in self.keys(node.args[0]):
+                    yield tag, node.args[1]
+            if field(node.func) in ("dict", "update") and node.args:
+                for key, value in self.mapping_pairs(node.args[0]):
+                    for tag in self.keys(key):
+                        yield tag, value
         else:
             yield from items(node)
 
@@ -335,6 +512,9 @@ class SourceGraph:
                 for index, expr in self.writes.get((self.scope[obj], obj.id), ()):
                     if index is None:
                         pending.append(expr)
+                        for name, value in self.mapping_pairs(expr):
+                            if key.intersection(self.keys(name)):
+                                yield value
                     elif index in key or key.intersection(self.keys(index)):
                         yield expr
             elif isinstance(obj, (ast.Dict, ast.Call)):

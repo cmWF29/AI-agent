@@ -37,8 +37,10 @@ fetch_url:
   - name: url
     type: string
     required: true
-    minLength: 1
-    desc: One complete URL including the scheme and any query string.
+    # Explicit case pairs and code point ranges work in constrained decoding
+    # without inline flags, lookaround or shorthand escapes in character classes.
+    pattern: '^[Hh][Tt][Tt][Pp][Ss]?://[^/?#<>"\x00-\x20\x7f-\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000][^\x00-\x20\x7f-\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]*$'
+    desc: Supply one complete http:// or https:// address with a host. Keep the query string. Encode spaces. An excerpt marker is not a URL.
   returns:
     summary: out is the remote response body, not rendered browser content. code is curl's exit status; err reports connection
       and HTTP failures.

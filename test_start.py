@@ -10,7 +10,6 @@ Smoke mode starts agent_start.py with temporary data and a free port.
   Verify the console and its bootstrap requests before and after a restart.
 """
 
-from hive_policy import policy
 import importlib
 import json
 import os
@@ -35,6 +34,7 @@ def _free_port():
 
 
 def _ready(base):
+    from hive_policy import policy
     import yaml
     request = urllib.request.Request
     with urllib.request.urlopen(base + "/", timeout=policy.acceptance.page_seconds) as response:
@@ -52,6 +52,7 @@ def _ready(base):
 
 
 def _cycle(port, data):
+    from hive_policy import policy
     env = dict(os.environ, AI_NEW_DATA=str(data), AI_NEW_PORT=str(port))
     with tempfile.TemporaryFile() as output:
         proc = subprocess.Popen([sys.executable, "-B", str(ENTRY)], cwd=ROOT, env=env,

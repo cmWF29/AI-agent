@@ -169,21 +169,25 @@ class NetClientTest(unittest.TestCase):
 
     def test_sync_wrappers(self):
         ctx = Ctx()
+        loop = asyncio.new_event_loop()
+        self.addCleanup(loop.close)
+        ctx.api._ensure_loop = mock.Mock(return_value=loop)
 
-        class Fut:
-            def result(self):
-                return "ok"
+        def submit(coro, target):
+            future = loop.create_future()
+            future.set_result(loop.run_until_complete(coro))
+            self.assertIs(target, loop)
+            return future
 
-        loop = object()
-        def consume(coro, *a):
-            coro.close()
-            return Fut()
-
-        with mock.patch.object(n.asyncio, "run_coroutine_threadsafe", side_effect=consume) as run, \
-                mock.patch.object(ctx, "api", Api()):
-            ctx.api._ensure_loop = lambda: loop
-            self.assertEqual(n.request(ctx, "http://h"), "ok")
-            self.assertEqual(n.request_stream(ctx, "http://h"), "ok")
+        payload = dict(headers={"Accept": "application/json"}, body=b"reader", timeout=9, retries=2)
+        stream = dict(headers={"Accept": "text/event-stream"}, body=b"events", timeout=7, retries=1)
+        with mock.patch.object(n.asyncio, "run_coroutine_threadsafe", side_effect=submit) as run, \
+                mock.patch.object(n, "arequest", return_value="plain") as request, \
+                mock.patch.object(n, "arequest_stream", return_value="stream") as events:
+            self.assertEqual(n.request(ctx, "http://h/plain", **payload), "plain")
+            self.assertEqual(n.request_stream(ctx, "http://h/events", **stream), "stream")
+            request.assert_awaited_once_with(ctx, "http://h/plain", method="GET", **payload)
+            events.assert_awaited_once_with(ctx, "http://h/events", method="POST", **stream)
             self.assertEqual(run.call_count, 2)
 
 class NetRoutesTest(unittest.TestCase):

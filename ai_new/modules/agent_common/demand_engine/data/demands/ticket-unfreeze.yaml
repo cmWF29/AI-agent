@@ -11,7 +11,10 @@ input:
   id: str
 what:
   claim: Resume a ticket
-  promise: Release the manual pause and schedule eligible work once.
+  promise: >-
+    Release the manual pause and schedule eligible work once. Preserve an uncertain
+    invocation and its block. Only a queued replacement acknowledging that invocation
+    can release its owner. Never treat a tool wait as a model retry.
 how:
   do:
   - call: tickets.unfreeze

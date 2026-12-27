@@ -197,7 +197,7 @@ controls:
         policy.recall.source_list: {label: "Source list length", description: "Default number of source records on each list page.", unit: "sources"}
         policy.recall.dialogue_page: {label: "Conversation recall page", description: "Default number of matching user turns per page. Each turn includes its replies.", unit: "turns"}
         policy.recall.digest_chars: {label: "Recall digest length", description: "Amount of text retained in a compact digest.", unit: "characters"}
-        policy.recall.summary_chars: {label: "Memory summary field length", description: "Limits each summary field separately, including the task and outcome.", unit: "characters"}
+        policy.recall.summary_chars: {label: "Memory summary field length", description: "Limits the task, the outcome and the combined text of selected receipt excerpts separately.", unit: "characters"}
         policy.recall.summary_material: {label: "Summary source length", description: "Source material available for generating each summary.", unit: "characters"}
         policy.recall.summary_receipt_chars: {label: "Summary receipt length", description: "Text from a tool receipt available to the summarizer.", unit: "characters"}
         policy.recall.summary_attempts: {label: "Summary save attempts", description: "Limits attempts to save an existing summary when concurrent writes conflict. No extra generation is requested.", unit: "attempts"}

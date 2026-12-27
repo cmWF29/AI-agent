@@ -493,15 +493,19 @@ function resourceSummary(tr){
     }
     return [current.length?"This allowance · "+current.join(" · "):"",lifetime.length?"Lifetime · "+lifetime.join(" · "):""].filter(Boolean).join("\n");
 }
+function pauseReason(value){
+    const reason=value?.trim();
+    return reason==="manual_freeze"?"":reason;
+}
 function pausedText(tr){
     if(tr.pausing)return "Pausing. Waiting for the current operation to release the ticket.";
-    const reason=tr.pause_reason?.trim();
+    const reason=pauseReason(tr.pause_reason);
     if(tr.exceeded){
         const key=tr.exceeded;
         return limitLabels[key]?limitLabels[key]+" limit reached ("+usageAmount(tr.consumed?.[key])+" of "+usageAmount(tr.limits?.[key])+").":
             "Automatic pause · "+key+".";
     }
-    return "Paused manually"+(reason&&reason!=="manual_freeze"?" · "+reason:"");
+    return "Paused manually"+(reason?" · "+reason:"");
 }
 function pausePanel(tr){
     const panel=$("pauseNotice"),paused=tr?.status==="frozen";
@@ -767,7 +771,7 @@ function composer(){
     const options=!state.id?draftOptions.get(project()):undefined;
     $("ticketOptions").hidden=!!state.id;
     $("ticketOptions").disabled=sending;
-    const summary=state.id?"":[options?.title,options?.task&&"Separate task",options?.tool_access==="read"?"Read tools":options?.tool_access?"No catalog tools":"",
+    const summary=state.id?"":[options?.title,options?.task&&"Separate task",options?.tool_access&&accessLabel(options.tool_access),
         options?.limits?"Resource limits on":"",options?.before_done?.length?"Required · "+options.before_done.join(", "):"",
         options&&options.note_responses!==undefined&&options.note_responses!==hiveSettings.note_responses?"Custom execution settings":""].filter(Boolean).join(" · ");
     $("draftOptions").textContent=summary;
@@ -1010,11 +1014,22 @@ function methodLinks(d){
     return fold(offered.size+" available tools",[...offered].join(", "),'<section class="methodLinks">'+explanation+'<ul>'+rows.join("")+
         '</ul><small>Availability does not indicate execution.</small></section>',"inventory");
 }
+function citedSources(batch,prefix="",open=true){
+    let body="";
+    if(batch.unresolved_sources?.length)
+        body+=piece(prefix+"Unresolved source references","Candidate numbers",batch.unresolved_sources,"bad",open);
+    for(const [id,row] of Object.entries(batch.cited_sources||{})){
+        const numbers=row.candidates.map(n=>"Candidate "+n).join(", ");
+        body+=piece(prefix+"Cited source "+id+" · "+row.origin,numbers,row.text,"",open);
+    }
+    return body;
+}
 function recallSelection(label,lookup,candidates,shown){
     if(!lookup)return "";
     const trace=lookup.rerank;
     const picks=trace?.state==="selected"?trace.selected:null;
-    const status=picks?(picks.length?"Selected "+picks.join(", "):"Empty selection"):
+    const unresolved=(trace?.batches||[trace]).some(batch=>batch?.unresolved_sources?.length);
+    const status=picks?(picks.length?"Selected "+picks.join(", "):unresolved?"No resolved citations":"Empty selection"):
         trace?.state==="unavailable"?"Selection unavailable":(trace?.state||lookup.state).replaceAll("_"," ");
     const timing=Number.isFinite(trace?.elapsed_ms)?" · "+trace.elapsed_ms+" ms":"";
     let body="";
@@ -1030,6 +1045,13 @@ function recallSelection(label,lookup,candidates,shown){
         if(typeof batch.requested_capability==="string")
             body+=piece(prefix+"Requested capability","Selector description",batch.requested_capability);
         if(batch.selected)body+=piece(prefix+"Selected candidate numbers","Positions in this shortlist",batch.selected);
+        body+=citedSources(batch,prefix);
+        const choices=batch.state==="selected"?json(batch.response)?.selected:null;
+        if(Array.isArray(choices)&&choices.length&&choices.length===batch.selected?.length&&
+            choices.every((item,j)=>item?.number===batch.selected[j]&&typeof item?.basis==="string")){
+            body+=piece(prefix+"Earlier selector statements","No recorded source references",
+                choices.map(item=>"Candidate "+item.number+" · "+item.basis).join("\n"));
+        }
     }
     if(lookup.error&&!trace?.reason)body+=piece("Reason","",lookup.error,"bad");
     body+=piece("Visible in this request","From this selection only",shown.length?shown.join("\n"):"None");
@@ -1664,7 +1686,9 @@ async function start(){
         try{await api("auth-logout",{token:decodeURIComponent(document.cookie.split("; ").find(x=>x.startsWith("hive_token="))?.slice("hive_token=".length)||"")});}
         finally{cookie("");location.replace("/login.html");}
     });
-    const [projects,auth]=await Promise.all([api("projects-list"),api("auth-status"),refreshModels()]);
+    const [projects,auth,access]=await Promise.all([api("projects-list"),api("auth-status"),
+        api("library-control",{section:"access"}).catch(()=>null),refreshModels()]);
+    toolAccessModes=access?.access_modes||[];
     populateProjects(projects.items);
     showAccount(auth);
     await locate(projects);

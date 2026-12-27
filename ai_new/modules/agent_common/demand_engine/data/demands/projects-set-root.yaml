@@ -13,7 +13,9 @@ input:
   root: str
 what:
   claim: Set the workspace root
-  promise: Validate the selected directory before updating the owning project.
+  promise: >-
+    Resolve the workspace and update its root only from a project whose ID
+    matches its configured record path. Validate the selected directory before writing.
 how:
   do:
   - call: projects.set_root

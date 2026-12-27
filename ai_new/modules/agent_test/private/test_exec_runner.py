@@ -79,14 +79,35 @@ class TestExecRunnerTest(PublicApiCase):
         self.assertGreater(result["seconds"], 0)
 
     def test_public_route_contract(self):
+        from ai_new.modules.agent_common.exec.private import _runner
+
         success = self.call("exec.run", {"argv": [sys.executable, "-c", "print('ready')"]})
         self.assertTrue(success["ok"])
         self.assertEqual(success["code"], 0)
         self.assertIn("ready", success["out"])
+        argv = [sys.executable, "-c", "import sys; sys.stdout.write('output'); sys.stderr.write('errors')"]
+        with patch.object(_runner, "DEFAULT_OUT_CHARS", 2):
+            internal = self.call("exec.run", dict(argv=argv))
+            self.assertEqual((internal["out"], internal["err"]), ("ou", "er"))
+            for supplied, streams in (({}, ("output", "errors")), (dict(max_out_chars=0), ("output", "errors")),
+                                      (dict(max_out_chars=3), ("out", "err"))):
+                with self.subTest(supplied=supplied):
+                    result = self.call("tools.execute", dict(name="exec", args=dict(argv=argv, **supplied)))
+                    self.assertTrue(result["ok"], result)
+                    self.assertEqual((result["out"], result["err"]), streams)
         timeout = self.call("exec.run", {"argv": [sys.executable, "-c", "import time; time.sleep(5)"],
                                         "timeout": 0.2})
         self.assertFalse(timeout["ok"])
         self.assertEqual(timeout["killed"], "timeout")
 
     def test_concurrent_public_reads(self):
-        self.assertConcurrentRead('exec.run', {'argv': [sys.executable, '-c', "print('concurrent')"]}, workers=4, rounds=2)
+        program = "import sys; sys.stdout.write(sys.argv[1]); sys.stderr.write('err-' + sys.argv[1])"
+        batches = [[dict(argv=[sys.executable, "-c", program, f"run-{r}-{i}"]) for i in range(4)]
+                   for r in range(2)]
+        results = self.concurrent_reads("exec.run", batches)
+        for request, result in zip(sum(batches, []), results, strict=True):
+            marker = request["argv"][-1]
+            with self.subTest(marker=marker):
+                self.assertIs(result.get("ok"), True, result)
+                self.assertEqual((result["code"], result["out"], result["err"]), (0, marker, "err-" + marker))
+                self.assertNotIn("killed", result)

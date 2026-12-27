@@ -250,6 +250,7 @@ function selectorTrace(row){
             const name=label+(trace.batches?" · Batch "+(index+1):"");
             const status=batch.reused?"Reused":batch.state==="selected"?"":"No validated answer";
             details.push(piece(name+" selector input",status,publicRequest(batch.request),"selectorInput",false));
+            details.push(citedSources(batch,name+" · ",false));
             if(batch.state==="selected"&&typeof batch.response==="string")
                 details.push(piece(name+" public answer",status,batch.response,"selectorAnswer",false));
         }
@@ -263,7 +264,8 @@ function selectorTrace(row){
         const reused=records.filter(e=>e.state==="reused").length;
         const picks=trace?.state==="selected"&&Array.isArray(trace.selected)&&
             trace.selected.every(Number.isSafeInteger)?trace.selected:null;
-        const result=picks?(picks.length?"Positions "+picks.join(", "):"Selected none"):
+        const unresolved=batches.some(batch=>batch?.unresolved_sources?.length);
+        const result=picks?(picks.length?"Positions "+picks.join(", "):unresolved?"No resolved citations":"Selected none"):
             !lookup?"No selection record":lookup.state==="no_history"?"No history":trace?.state==="no_candidates"?"No candidates":
             trace?.reason==="disabled"||lookup.state==="disabled"?"Selection disabled":
             trace?.state==="unavailable"||lookup.state==="failed"?"Selection unavailable":"No selection";

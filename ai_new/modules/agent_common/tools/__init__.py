@@ -1,12 +1,15 @@
 """Register and execute tools with the selected project's bindings and exclusions."""
 from __future__ import annotations
 
-from hive_policy import module_text, policy
+from hive_policy import module_text, policy, project_record_path
 
 import platform
 import re
 
 from .private import _registry, _pure, _commands, _mcp
+
+# exec.run uses zero for full streams. An omitted field requests its internal cap.
+_RETAIN_FULL_STREAM = 0
 
 
 def setup(ctx):
@@ -79,10 +82,12 @@ async def _tool_exec(ctx, args, session=None):
     if cwd.get("ok") is False:
         return cwd
     cap = (args or {}).get("max_out_chars")
-    if cap is not None and (type(cap) is not int or cap < 0):
+    if cap is None:
+        cap = _RETAIN_FULL_STREAM
+    elif type(cap) is not int or cap < _RETAIN_FULL_STREAM:
         return {"ok": False, "code": "bad_request", "error": module_text("agent_common/tools", "invalid_limit")}
     return await ctx.api.acall("exec.run", {
-        "argv": argv, "max_out_chars": cap if cap is not None else 0, "cancel": (session or {}).get("cancel"),
+        "argv": argv, "max_out_chars": cap, "cancel": (session or {}).get("cancel"),
         "cwd": cwd.get("cwd") or "",
         "ensure_cwd": bool(cwd.get("ensure")),
         "sandbox": cwd.get("sandbox") or {"engine": "path"},
@@ -93,9 +98,11 @@ async def _fetch_url(ctx, args, session=None):
     if session and "catalog" in session and "exec" not in session["catalog"]:
         return dict(ok=False, code="no_tool", error=module_text("agent_common/tools", "tool_disabled", name="exec"))
     url = args.get("url")
+    parameter = ctx.tools.parameter("fetch_url", "url")
     if (set(args) != {"url"} or not isinstance(url, str)
-            or not re.fullmatch(r"https?://[^/?#\s\x00-\x1f][^\s\x00-\x1f]*", url, re.IGNORECASE)):
-        return dict(ok=False, code="bad_request", error=module_text("agent_common/tools", "invalid_url"))
+            or not re.fullmatch(parameter["pattern"], url)):
+        return dict(ok=False, code="bad_request",
+                    error=module_text("agent_common/tools", "invalid_url", usage=parameter["desc"]))
     argv = ["curl", "--disable", "--globoff", "--proto", "=http,https",
             "--proto-redir", "=http,https", "--fail", "--silent", "--show-error",
             "--location", "--", url]
@@ -115,7 +122,9 @@ def list_tools(ctx):
 def _exclusions(ctx, project):
     if not project:
         return []
-    row = ctx.api.call("store.read", {"module": "agent/projects", "path": project + ".yaml"}, caller=None)
+    row = ctx.api.call("store.read", dict(module="agent/projects", path=project_record_path(ctx.cfg, project)), caller=None)
+    if row.get("ok") is False:
+        raise ctx.ApiError(row["error"], code=row["code"], status=row["status"])
     disabled = ctx.api.call("projects.override_parts", {"rec": row.get("value")}, caller=None)["tools"]
     if "shell" in disabled or "exec" in disabled:
         return [*disabled, "exec", "project_tool", "fetch_url"]

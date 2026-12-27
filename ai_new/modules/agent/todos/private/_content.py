@@ -202,8 +202,7 @@ def receipt_fact(key, receipt, raw=None):
 
 
 def _summary_excerpt(fact, limit):
-    body = fact["summary_body"] if "summary_body" in fact else compact(fact["text"])
-    return clip(body, limit)
+    return clip(fact.get("summary_body", fact["text"]), limit)
 
 
 def recorded_receipts(turn):
@@ -318,7 +317,7 @@ def _unfooter(text, prefix):
     return text[len(prefix):] if text.startswith(prefix) else text
 
 
-def material(turn, parts, records, limit, receipt_chars, effects=()):
+def material(turn, parts, records, limit, receipt_chars, effects=(), *, sources=None):
     """The current assignment may repeat in a continuation without becoming a new input record."""
     request = _unfooter(records["input"], contract.text("memory_labels", "input"))
     action = records["decision"]
@@ -347,14 +346,30 @@ def material(turn, parts, records, limit, receipt_chars, effects=()):
         lines.extend([contract.text("summary", "request"), request])
     if action:
         lines.extend([contract.text("summary", "decision"), action])
+    # Only originating, available public results can supply verbatim excerpts.
+    # Record the actual spans here. Never rediscover them by parsing the prompt.
+    spans = []
     for index, observation in enumerate(observations):
         if index == 0:
             lines.append(contract.text("summary", "effects"))
         lines.append(observation["receipt"])
         if excerpt := _summary_excerpt(observation, receipt_chars):
+            start = sum(map(len, lines)) + len(lines)
+            body = observation.get("summary_body", observation["text"])
+            end = start + len(excerpt) - int(len(body) > receipt_chars)
+            spans.append((observation, start, end))
             lines.append(excerpt)
         if sum(map(len, lines)) >= limit:
             break
     if results:
         lines.extend([contract.text("summary", "results"), *results])
-    return clip("\n".join(lines), limit)
+    full = "\n".join(lines)
+    text = clip(full, limit)
+    if sources is not None:
+        # Exclude both truncation markers, even when the full budget ends inside a result.
+        boundary = len(text) - int(len(full) > limit)
+        for row, start, end in spans:
+            visible = text[start:min(end, boundary)]
+            if row.get("archived") and row["ok"] is True and visible.strip():
+                sources[row["invocation"]] = dict(visible=visible, public=row["text"])
+    return text

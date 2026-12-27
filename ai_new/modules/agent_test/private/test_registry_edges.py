@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import asyncio
-import inspect
+import threading
 import sys
 import types
 import unittest
@@ -80,6 +80,18 @@ class RegistryTest(unittest.TestCase):
         self.ctx = Ctx()
         self.reg = r.Registry(self.ctx)
 
+    def tearDown(self):
+        if loop := self.reg._loop:
+            async def owner():
+                return threading.current_thread()
+
+            worker = asyncio.run_coroutine_threadsafe(owner(), loop).result()
+            loop.call_soon_threadsafe(loop.stop)
+            worker.join()
+            loop.close()
+        if self.reg._sync_pool:
+            self.reg._sync_pool.shutdown()
+
     def test_cfg_and_loop_and_adapt(self):
         self.assertEqual(self.reg._cfg_int("api_workers", 1), 1)
         self.assertEqual(self.reg._cfg_str("api", "x", "d"), "d")
@@ -98,12 +110,8 @@ class RegistryTest(unittest.TestCase):
 
         fake = Locker()
         fake.reg = self.reg
-        old = self.reg._loop
-        self.reg._loop = None
-        self.reg._loop_lock = fake
-        self.assertEqual(self.reg._ensure_loop(), "raced")
-        self.reg._loop_lock = r.Registry.__dict__["_loop_lock"] if False else self.reg._loop_lock
-        self.reg._loop = old
+        with mock.patch.object(self.reg, "_loop", None), mock.patch.object(self.reg, "_loop_lock", fake):
+            self.assertEqual(self.reg._ensure_loop(), "raced")
         one = self.reg._adapt(lambda p: p)
         two = self.reg._adapt(lambda c, p: p)
         self.assertEqual(one(None, {"a": 1}), {"a": 1})
@@ -137,8 +145,9 @@ class RegistryTest(unittest.TestCase):
         self.ctx.loaded = {"a": module("a", "/x/modules/a/api.py")}
         self.ctx.storage = Storage({"api.py": {}})
         self.assertEqual(self.reg._load_contracts(), {})
-        self.ctx.storage = Storage({"api.py": {"api.yaml": "x"}})
-        self.assertEqual(self.reg._load_contracts(), {})
+        self.ctx.storage = Storage({"api.py": {"api.yaml": "routes: {a.c: {}}"}})
+        with mock.patch.object(self.ctx, "codec", Codec({"routes": {"a.c": {}}})):
+            self.assertEqual(self.reg._load_contracts(), {"a.c": {}})
         self.reg._contracts = None
         self.ctx.loaded = {}
         self.assertEqual(self.reg._load_contracts(), {})
@@ -183,7 +192,8 @@ class RegistryTest(unittest.TestCase):
                                                "calls:\n- caller: a\n  targets: [b.c]"}})
         self.ctx.codec = Codec({"calls": [{"caller": "a", "targets": ["b.c"]}]})
         self.assertEqual(self.reg._internal_calls(), {"a": ("b.c",)})
-        self.assertEqual(self.reg._internal_calls(), {"a": ("b.c",)})
+        with mock.patch.object(self.ctx, "storage", BoomStorage(own=True)):
+            self.assertEqual(self.reg._internal_calls(), {"a": ("b.c",)})
         self.reg._calls = None
         with mock.patch.object(self.ctx, "storage", BoomStorage(own=True)):
             self.assertEqual(self.reg._internal_calls(), {})
@@ -205,9 +215,9 @@ class RegistryTest(unittest.TestCase):
         self.ctx.cfg["api"]["internal_call_mode"] = "warn"
         self.reg._authorize("c.d", "module:a")
         self.assertEqual(self.reg.violations()[-1]["route"], "c.d")
-        self.reg._violations = [{"i": 0}] * 400
+        self.reg._violations = [{"i": 0}] * r.policy.engine.violations
         self.reg._authorize("c.d", "module:a")
-        self.assertEqual(len(self.reg.violations()), 400)
+        self.assertEqual(len(self.reg.violations()), r.policy.engine.violations)
         with self.assertRaises(ApiError):
             self.reg._authorize("a.b", "weird")
 
@@ -237,39 +247,43 @@ class RegistryTest(unittest.TestCase):
 
     def test_async_scoped(self):
         async def ok(c, p):
+            self.assertEqual(self.reg._implicit_caller(), "module:a")
             return p
 
         async def bad(c, p):
+            self.assertEqual(self.reg._implicit_caller(), "module:a")
             raise ValueError("x")
 
-        route = {"owner": "a", "module": "a", "fn": ok}
-        self.assertEqual(asyncio.run(self.reg._ascoped(route, None, {"x": 1})), {"x": 1})
-        route2 = {"owner": "a", "module": "a", "fn": lambda c, p: p}
-        self.assertEqual(asyncio.run(self.reg._ascoped(route2, None, {"x": 1})), {"x": 1})
-        bad_route = {"owner": "a", "module": "a", "fn": bad}
-        with self.assertRaises(ValueError):
-            asyncio.run(self.reg._ascoped(bad_route, None, {}))
+        async def exercise():
+            before = self.reg._implicit_caller()
+            for handler in (ok, lambda c, p: p):
+                result = await self.reg._ascoped({"owner": "a", "fn": handler}, None, {"x": 1})
+                self.assertEqual(result, {"x": 1})
+                self.assertEqual(self.reg._implicit_caller(), before)
+            with self.assertRaisesRegex(ValueError, "x"):
+                await self.reg._ascoped({"owner": "a", "fn": bad}, None, {})
+            self.assertEqual(self.reg._implicit_caller(), before)
+
+        asyncio.run(exercise())
 
     def test_call_paths(self):
         self.reg.register("a.sync", lambda c, p: p, module="a")
-        self.reg.register("a.async", lambda c, p: p, module="a")
-        self.reg._routes["a.async"]["fn"] = self._async_fn
-        self.reg._routes["a.async"]["is_async"] = True
+        self.reg.register("a.async", self._async_fn, module="a")
         self.assertEqual(self.reg.call("a.sync", {"x": 1}, direct=True), {"x": 1})
         self.assertEqual(self.reg.call("a.sync", {"x": 1}), {"x": 1})
-        self.assertEqual(self.reg.call("a.async", {"x": 1}), {"x": 1})
+        self.assertEqual(self.reg.call("a.async", {"x": 2}), {"x": 2})
         self.assertEqual(self.reg.call("a.async", {"x": 1}), {"x": 1})
         with self.assertRaises(ApiError):
             self.reg.call("none", {})
 
     def test_acall(self):
-        self.reg._ensure_loop = lambda: asyncio.get_running_loop()
-        self.reg.register("a.sync", lambda c, p: p, module="a")
+        self.reg.register("a.sync", lambda c, p: (threading.current_thread(), p), module="a")
         self.reg.register("a.async", self._async_fn, module="a")
-        self.assertEqual(asyncio.run(self.reg.acall("a.sync", {"x": 1}, direct=True)),
-                         {"x": 1})
-        self.assertEqual(asyncio.run(self.reg.acall("a.sync", {"x": 1})), {"x": 1})
-        self.assertEqual(asyncio.run(self.reg.acall("a.async", {"x": 1})), {"x": 1})
+        direct, first = asyncio.run(self.reg.acall("a.sync", {"x": 1}, direct=True))
+        worker, second = asyncio.run(self.reg.acall("a.sync", {"x": 2}))
+        self.assertIs(direct, threading.current_thread())
+        self.assertIsNot(worker, direct)
+        self.assertEqual((first, second), ({"x": 1}, {"x": 2}))
         self.assertEqual(asyncio.run(self.reg.acall("a.async", {"x": 1})), {"x": 1})
 
     async def _async_fn(self, c, p):

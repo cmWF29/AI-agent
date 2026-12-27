@@ -2,7 +2,9 @@
 
 from string import Template
 
-from . import _contract, _execute, _journal, _label_tree, _practice, _recall, _replay, _tool_labels
+from hive_policy import project_record_path
+
+from . import _contract, _execute, _frames, _journal, _label_tree, _recall, _replay, _tool_labels
 from ._context import call
 from . import _skill
 
@@ -30,7 +32,7 @@ def project_record(ctx, project):
         return {}
     if not project or call(ctx, "store.id", value=project)["id"] != project:
         raise ValueError("Select a valid project.")
-    rec = call(ctx, "store.read", module="agent/projects", path=project + ".yaml").get("value")
+    rec = call(ctx, "store.read", module="agent/projects", path=project_record_path(ctx.cfg, project)).get("value")
     if not rec or rec.get("id") != project:
         raise ValueError("Project unavailable.")
     return rec
@@ -38,11 +40,10 @@ def project_record(ctx, project):
 
 def catalog(ctx, project, execution):
     items = call(ctx, "tools.pick", project=project)["items"]
-    tools = _practice.eligible(items, None, execution)
-    read = _practice.eligible(items, "read", execution)
-    controls = _execute.controls_for(tools)
-    read.update(_execute.controls_for(read))
-    tools.update(controls)
+    modes = execution["tool_access"]
+    catalogs = {mode["catalog"]: _execute.requirement_catalog(items, mode["value"], execution)
+                for mode in modes}
+    tools, controls = catalogs["all"]
     stored = _tool_labels.read(ctx)
     _, stale = _tool_labels.route_status(ctx, tools.values(), stored)
     rows = []
@@ -51,11 +52,12 @@ def catalog(ctx, project, execution):
         scope = "control" if name in controls else "builtin"
         if binding:
             scope = "shared" if binding["project"] == "*" else "project"
-        rows.append(dict(name=name, read=name in read, scope=scope, description=item.get("desc", ""),
+        rows.append(dict(name=name, read=name in catalogs["read"][0], scope=scope, description=item.get("desc", ""),
+                         available_in=[m["label"] for m in modes if name in catalogs[m["catalog"]][0]],
                          params=item.get("params", []), returns=item.get("returns"),
                          workspace_files=(binding or {}).get("workspace_files"),
                          paths=_tool_labels.routes(_tool_labels.route(item, stored) or {}), stale=name in stale))
-    return tools, stored, rows
+    return tools, stored, rows, catalogs
 
 
 def can_register(ctx, project, tools):
@@ -91,7 +93,7 @@ def update_tool(ctx, project, tools, stored, disabled, change):
         else:
             raise ValueError("Select an available project tool or an existing exclusion.")
         overrides = dict(project.get("overrides") or {}, tools=wanted)
-        commit(ctx, "agent/projects", project["id"] + ".yaml", project, dict(project, overrides=overrides))
+        commit(ctx, "agent/projects", project_record_path(ctx.cfg, project["id"]), project, dict(project, overrides=overrides))
         return
     if name not in tools or action != "labels" or not isinstance(change.get("paths"), list):
         raise ValueError("Select a tool and provide label paths.")
@@ -155,8 +157,9 @@ def methods(ctx, project, tools, visible, change):
 def prompts(ctx, data, execution, change):
     system = data["system"]
     groups = dict(system, summary=data["summary"], skill=data["skill"],
-                  recall={k: data["recall"][k] for k in ("note", "method_link", "note_question", "selector",
-                                                        "selector_context", "selector_evidence", "linked", "unavailable")},
+                  recall={k: data["recall"][k] for k in ("note", "method_link", "note_question", "selector", "selector_notes",
+                                                        "selector_excerpt", "selector_context", "selector_evidence",
+                                                        "linked", "unavailable")},
                   controls={row["name"]: row["desc"] for row in data["controls"]})
     revision = check(ctx, change, data)
     if change is None:
@@ -190,7 +193,7 @@ def prompts(ctx, data, execution, change):
 def memory(ctx, project, ticket, change):
     if not project or not ticket or change is not None:
         raise ValueError("Choose one project and ticket. Journal evidence is read only.")
-    _, rec = _replay.bound_session(ctx, dict(id=ticket))
+    rec = _replay.bound_session(ctx, dict(id=ticket))["value"]
     if rec["project"] != project:
         raise ValueError("Select a ticket from this project.")
     owner = [project, ticket, rec["id"]]
@@ -260,7 +263,10 @@ async def manage(ctx, payload):
                 raise ValueError("Only Memory accepts a ticket.")
             if section == "prompts":
                 return prompts(ctx, data, execution, change)
-            tools, stored, visible = catalog(ctx, project, execution)
+            modes = execution["tool_access"]
+            if section == "access" and change is None:
+                return dict(revision=_tool_labels.revision(ctx, modes), access_modes=modes)
+            tools, stored, visible, catalogs = catalog(ctx, project, execution)
             if section == "methods":
                 if change and change["action"] == "adapt":
                     old, rows = _label_tree.snapshot(ctx)
@@ -276,6 +282,8 @@ async def manage(ctx, payload):
             if change is not None:
                 update_tool(ctx, rec, tools, stored, disabled, change)
                 return dict(revision=revision, result=dict(saved=True))
-            return dict(revision=revision, tools=visible, disabled=disabled, commands=can_register(ctx, rec, tools))
+            requirements = {key: _frames.available_requirements(eligible) for key, (eligible, _) in catalogs.items()}
+            return dict(revision=revision, tools=visible, disabled=disabled, access_modes=modes, requirements=requirements,
+                        commands=can_register(ctx, rec, tools))
     except ValueError as exc:
         return dict(ok=False, code="library", error=str(exc))

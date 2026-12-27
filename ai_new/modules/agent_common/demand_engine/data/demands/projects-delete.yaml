@@ -19,7 +19,9 @@ what:
     including journal-owned summaries and Memory indexes. Preserve the external workspace.
     Hold the same storage claim as ticket creation through confirmation and the last
     removal. Reject a busy project before mutation. Recheck every held remote claim
-    at the storage node before applying a mutation.
+    at the storage node before applying a mutation. Apply one project-scoped
+    artifact index update under the ticket owner claims before removing private
+    directories. Use each module's configured project and ticket directories.
 how:
   do:
   - call: projects.remove
@@ -64,7 +66,6 @@ effects:
     agent/todos:
     - remove
     agent/artifacts:
-    - update
     - remove_dir
     agent/logs:
     - remove_dir

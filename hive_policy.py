@@ -13,6 +13,135 @@ import yaml
 _MODULES = Path(__file__).resolve().parent / "ai_new/modules"
 
 
+def journal_bound(ticket, rec):
+    """Check the ticket, project and execution owner together at each journal boundary."""
+    identity = ticket.get("pm"), ticket.get("id"), ticket.get("project")
+    return all(identity) and identity == (rec.get("id"), rec.get("ticket"), rec.get("project"))
+
+
+def pending_messages(rec):
+    """The owner cursor counts accepted human messages, excluding deliveries."""
+    humans = [m for m in rec["messages"] if m.get("kind") == "human" and m.get("content")]
+    return humans[rec["meta"].get("human_count", 0):]
+
+
+def interrupt_allowed(rec, message):
+    """A live, undispatched slot can stop. An uncertain outcome needs its own acknowledgement."""
+    uncertain = rec.get("pending_tool") if rec["meta"].get("recovery") else None
+    return bool(message.get("interrupt")) and (not uncertain or message.get("acknowledge") == uncertain)
+
+
+FREEZE_REASON = "manual_freeze"
+
+
+def resume_requested(rec):
+    """An explicit retry belongs to one request and cannot release a tool."""
+    meta = rec["meta"]
+    request = meta.get("resume_request")
+    return type(request) is int and request == meta.get("practice_seq") and not rec.get("pending_tool")
+
+
+def journal_idle(rec, project=None):
+    """Match a completed owner with no unfinished operation or pending input."""
+    meta = rec.get("meta") or {}
+    return ((project is None or rec.get("project") == project)
+            and rec.get("kind") == "ticket" and rec.get("status") == "idle"
+            and meta.get("todo_owner") is True and meta.get("role_state") == "completed"
+            and not (rec.get("journal") or {}).get("depth") and not rec.get("stack")
+            and not any(rec.get(key) for key in ("in_flight", "pending_tool", "next_input"))
+            and not any(meta.get(key) for key in ("blocked", "recovery", "ticket_closed", "interrupting", "exceeded"))
+            and not resume_requested(rec) and not pending_messages(rec))
+
+
+def can_wake(rec, *, retried=False):
+    """A queued follow-up cannot release an existing block."""
+    meta = rec["meta"]
+    block = meta.get("blocked") or {}
+    if block.get("reason") == FREEZE_REASON:
+        return False
+    if not block and not meta.get("recovery"):
+        return not journal_idle(rec)
+    return retried or resume_requested(rec) or any(
+        interrupt_allowed(rec, message) for message in pending_messages(rec))
+
+
+def _relative_template(template):
+    if (not isinstance(template, str) or any(c in template for c in "\\:*?[]%\x00")
+            or any(part in ("", ".", "..") for part in template.split("/"))):
+        raise ValueError(module_text("agent_common/store", "invalid_record_path"))
+    return template
+
+
+class NamedRecords:
+    """Bind a filename template for both lookup and exact owner discovery."""
+
+    def __init__(self, template):
+        template = _relative_template(template)
+        if (template.count("{") != 1 or template.count("}") != 1
+                or "{id}" not in template.rsplit("/", 1)[-1]):
+            raise ValueError(module_text("agent_common/store", "invalid_record_name"))
+        self.prefix, self.suffix = template.split("{id}")
+
+    def path(self, identifier):
+        return self.prefix + identifier + self.suffix
+
+    def identity(self, path):
+        owner = path.removeprefix(self.prefix).removesuffix(self.suffix)
+        if "/" in owner or "\\" in owner or self.path(owner) != path:
+            raise ValueError(module_text("agent_common/store", "invalid_record_name"))
+        return owner
+
+
+def project_record_path(cfg, project):
+    return NamedRecords(cfg["projects"]["paths"]["record"]).path(project)
+
+
+def scope_directory(paths, project, ticket=None):
+    """Resolve a module's project or ticket directory without falling back to a wider scope."""
+    key = "project" if ticket is None else "ticket"
+    template = _relative_template(paths[key])
+    if (not project or template.count("{project}") != 1
+            or template.count("{") != template.count("}")
+            or template.count("{") != (1 if ticket is None else 2)
+            or (ticket is not None and (not ticket or template.count("{ticket}") != 1))):
+        raise ValueError(module_text("agent_common/store", "invalid_scope_directory"))
+    return template.format(project=project, ticket=ticket)
+
+
+class TicketRecords:
+    """Derive discovery, ownership and private directories from one ticket record template."""
+
+    def __init__(self, cfg):
+        self.template = _relative_template(cfg["tickets"]["paths"]["record"])
+        parts = self.template.split("/")
+        if (parts.count("{project}") != 1 or parts[-2:-1] != ["{id}"]
+                or self.template.count("{") != 2 or self.template.count("}") != 2
+                or "{project}" not in parts[1:-2]):
+            raise ValueError(module_text("agent/tickets", "invalid_record_path"))
+        self.project_index = parts.index("{project}")
+        self.project_template = "/".join(parts[:self.project_index + 1])
+        self.directory_template = "/".join(parts[:-2])
+
+    def path(self, project, ticket):
+        return self.template.format(project=project, id=ticket)
+
+    def project_dir(self, project):
+        return self.project_template.format(project=project)
+
+    def directory(self, project, ticket):
+        base = self.directory_template.format(project=project)
+        return base + "/" + ticket if ticket else base
+
+    def identity(self, path):
+        parts = path.split("/")
+        if len(parts) != len(self.template.split("/")):
+            return None
+        project, ticket = parts[self.project_index], parts[-2]
+        if project and ticket and self.path(project, ticket) == path:
+            return project, ticket
+        return None
+
+
 class Settings:
     __slots__ = ("_values",)
 

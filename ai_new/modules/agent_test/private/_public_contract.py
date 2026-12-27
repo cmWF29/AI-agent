@@ -1,13 +1,16 @@
 """Offline module integration against a fresh copy of the source definitions."""
+import asyncio
 from concurrent.futures import ThreadPoolExecutor
 import os
 from pathlib import Path
 import tempfile
+import threading
 import unittest
 from unittest.mock import patch
 
 from _fixtures import stage, write_config
 from ai_new.modules.agent_common.boot.private._boot import Context, _build
+from hive_policy import policy
 
 
 class PublicApiCase(unittest.TestCase):
@@ -26,8 +29,35 @@ class PublicApiCase(unittest.TestCase):
     def call(self, route, payload):
         return self.ctx.api.call(route, payload, caller=None)
 
-    def assertConcurrentRead(self, route, payload, workers=4, rounds=4):
-        with ThreadPoolExecutor(max_workers=workers) as pool:
-            futures = [pool.submit(self.call, route, payload) for _ in range(workers * rounds)]
-            for future in futures:
-                self.assertIsInstance(future.result(), (dict, list), route)
+    def concurrent_reads(self, route, batches):
+        """Rendezvous inside the registered handler, then call its original implementation."""
+        entry = self.ctx.api.route(route)
+        original = entry["fn"]
+        workers = len(batches[0])
+        self.assertGreater(workers, 1)
+        timeout = policy.acceptance.join_seconds
+        entered = []
+        if entry["is_async"]:
+            ready = asyncio.Barrier(workers)
+
+            async def overlap(ctx, payload):
+                entered.append(payload)
+                await asyncio.wait_for(ready.wait(), timeout)
+                return await original(ctx, payload)
+        else:
+            ready = threading.Barrier(workers, timeout=timeout)
+
+            def overlap(ctx, payload):
+                entered.append(payload)
+                ready.wait()
+                return original(ctx, payload)
+
+        with patch.dict(entry, fn=overlap), ThreadPoolExecutor(max_workers=workers) as pool:
+            results = []
+            for batch in batches:
+                self.assertEqual(len(batch), workers)
+                entered.clear()
+                futures = [pool.submit(self.call, route, payload.copy()) for payload in batch]
+                results.extend(f.result() for f in futures)
+                self.assertCountEqual(entered, batch, route)
+        return results

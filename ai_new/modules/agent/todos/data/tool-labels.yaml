@@ -19,7 +19,7 @@ tools:
     ticket: null
     author: teacher
   fetch_url:
-    signature: 88e1b20ff08df2d867e11b62c5112935a71fb36f978c839faaec92a48da505fc
+    signature: 4fc85b2149cce7aac447af8537106ae4c4fbe22411fceb27315aabad82f50acc
     labels:
     - fetch_url
     path: []
@@ -32,7 +32,7 @@ tools:
     ticket: null
     author: teacher
   checklist:
-    signature: c1d5ad4dd83383d7bf544a54cd2abd8d25e3a9f658be8f148eff7b17d993011c
+    signature: 92a771c437128d206d6196eee95889b439c014957b5f761f70e1dae17a9da746
     labels:
     - checklist
     path: []
@@ -69,7 +69,7 @@ tools:
         an earlier search
     author: teacher
     ticket: null
-    signature: a3dd75ce75714f18c41d39fcdf48231cbf789d5a6b15a1a0613469527bead7e7
+    signature: 26dc33cc4dd94da33973c444a38073cbeaebbdbefc243deb4480fae42afdbdb2
   project_tool:
     labels: []
     path: []
@@ -127,7 +127,7 @@ tools:
         log
     author: teacher
     ticket: null
-    signature: f04fcd335c6ac2eefbef93a7c68b9f24da4ba16acedb46d33e05ef53e8175f6e
+    signature: 611a04f816d3dd3cfe6e057f333f8c5229233b36afb684177bd84706802354c6
   ticket_read_doc:
     labels: []
     path: []

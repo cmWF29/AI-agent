@@ -11,11 +11,16 @@ input: {}
 what:
   claim: List projects
   promise: >-
-    Read top-level project records only. Never scan nested workspaces as project metadata.
+    Match projects.paths.record exactly. List only records whose ID resolves to
+    their own path. Skip misplaced rows and release catalogs while continuing
+    to list other projects. Never scan nested workspaces as project metadata.
     Reuse the initial project list during navigation. Nodes serve their own version of
     the console assets while keeping project and ticket data on shared storage.
 how:
   do:
+  - call: projects.record_path
+    with: {id: {lit: '*'}}
+    as: records
   - call: store.walk
     with:
       module:
@@ -23,8 +28,7 @@ how:
       recursive: {lit: false}
       root:
         lit: ''
-      pattern:
-        lit: '*.yaml'
+      pattern: {get: records.path}
     as: rows
   - call: projects.screen
     with:
@@ -35,6 +39,7 @@ how:
     given:
       input: {}
     calls:
+    - projects.record_path
     - store.walk
     - projects.screen
     payload: {}

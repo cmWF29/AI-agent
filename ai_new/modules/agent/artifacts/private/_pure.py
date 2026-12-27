@@ -1,6 +1,8 @@
 """Compute scope prefixes, guard artifact paths and format reads without disk access."""
 from __future__ import annotations
 
+from hive_policy import scope_directory
+
 
 def _bad(code, message):
     return {"ok": False, "code": code, "error": message}
@@ -16,14 +18,12 @@ def base(p):
         pid = p.get("project") or ""
         if not pid:
             return _bad("missing_scope", tpl.get("missing_scope_project") or "")
-        t = paths.get("project") or ""
-        return {"ok": True, "base": t.format(project=pid) if t else ""}
+        return {"ok": True, "base": scope_directory(paths, pid)}
     if layer == "ticket":
         tid = p.get("ticket") or ""
         if not tid:
             return _bad("missing_scope", tpl.get("missing_scope_ticket") or "")
-        t = paths.get("ticket") or ""
-        return {"ok": True, "base": t.format(project=p.get("project") or "_", ticket=tid) if t else ""}
+        return {"ok": True, "base": scope_directory(paths, p.get("project"), tid)}
     t = tpl.get("bad_layer") or ""
     return _bad("bad_layer", t.format(layer=layer) if t else "")
 
@@ -127,21 +127,20 @@ def index_upsert(p):
 
 
 def index_purge(p):
-    """剔除归属前缀或归属字段下的条目；删项目/工单目录后清清单用。"""
-    prefix = p.get("prefix") or ""
-    prefixes = [prefix] + list(p.get("prefixes") or [])
-    projects = {str(x).lower() for x in (p.get("projects") or []) if x}
-    tickets = {str(x).lower() for x in (p.get("tickets") or []) if x}
+    """Match a complete owner pair or an exact directory when an old entry lacks ownership."""
+    project = p["project"].casefold()
+    tickets = {tid.casefold() for tid in p["tickets"]}
     keep = []
     for row in p.get("entries") or []:
         if not isinstance(row, dict):
             continue
         rel = row.get("path") or ""
-        if any(pre and (rel == pre or rel.startswith(pre.rstrip("/") + "/")) for pre in prefixes):
+        pid = str(row.get("project") or "").casefold()
+        tid = str(row.get("ticket") or "").casefold()
+        if row.get("layer") == "public" or (pid and pid != project):
+            keep.append(row)
+        elif pid == project and (p["project_purge"] or tid in tickets):
             continue
-        if str(row.get("project") or "").lower() in projects:
-            continue
-        if str(row.get("ticket") or "").lower() in tickets:
-            continue
-        keep.append(row)
+        elif not any(rel == pre or rel.startswith(pre + "/") for pre in p["prefixes"]):
+            keep.append(row)
     return {"entries": keep}

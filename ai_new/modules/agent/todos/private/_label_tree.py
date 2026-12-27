@@ -319,10 +319,12 @@ def operate(ctx, args, session=None):
         if action == "list":
             return dict(ok=True, checklists={k: dict(path=v["path"], overview=v["overview"], tools=v.get("tools", [])) for k, v in rows.items()},
                         revisions={k: revision(ctx, v) for k, v in rows.items()})
-        if action == "run":
-            key = args.get("checklist_id")
+        key = args.get("checklist_id")
+        if action == "run" or (action == "open" and "path" not in args and "checklist_id" in args):
             if not isinstance(key, str) or key not in rows:
-                raise ValueError(contract.text("library", "run_unknown"))
+                offered = contract.method_indices(bound.get("checklist_indices", ()))
+                raise ValueError(contract.text("library", "run_unknown", indices=offered))
+        if action == "run":
             row = rows[key]
             version = revision(ctx, row)
             if args.get("revision", version) != version:
@@ -330,7 +332,6 @@ def operate(ctx, args, session=None):
             return dict(ok=True, checklist_id=key, revision=version, path=row["path"],
                         steps=[part for part, _ in steps(row)])
         if action == "open":
-            key = args.get("checklist_id")
             if "path" not in args and isinstance(key, str) and key in rows:
                 path = rows[key]["path"]
             return open_branch(ctx, rows, path, key, args.get("revision"))

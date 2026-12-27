@@ -175,6 +175,11 @@ def memory_header(index, hit):
         record = hit.get("tool_record") or contract.text("recall", "memory_unavailable")
         if hit["origin"] == "tool_receipt":
             record = "\n".join(contract.text("recall", "memory_line", line=line) for line in record.splitlines())
+            for item in hit.get("summary_excerpts", ()):
+                excerpt = contract.text("recall", "memory_result_excerpt", invocation=item["invocation"],
+                                        profile=hit["summary_profile"],
+                                        text=contract.codec().dumps(item["text"], ensure_ascii=False))
+                record += "\n" + contract.text("recall", "memory_line", line=excerpt)
         header += "\n" + record
     if hit.get("excerpt"):
         header += "\n" + contract.text("recall", "memory_excerpt", index=index, view=hit["view"])

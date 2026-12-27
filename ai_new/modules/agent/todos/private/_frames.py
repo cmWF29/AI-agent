@@ -6,6 +6,7 @@ from . import _context as window
 from . import _contract as contract, _schema
 from . import _graph as graph
 from . import _format as formatting
+from ._summary import fingerprint
 from . import _tool_labels as tool_labels
 
 
@@ -22,6 +23,30 @@ def transition(frame, event, **details):
     return target
 
 
+def take_events(frame, turn):
+    turn["transitions"], frame["events"] = frame["events"], []
+
+
+def recorded(event, source, name, target, **details):
+    """Use the declared edge for a persisted wait as well as for the live transition."""
+    return (isinstance(event, dict) and event.get("state") == source and event.get("event") == name
+            and event.get("target") == target == contract.transitions().get(source, {}).get(name)
+            and all(event.get(key) == value for key, value in details.items()))
+
+
+def pending_request(frame, number):
+    events = frame.get("events")
+    return bool(frame.get("state") == "waiting_model" and events and not frame.get("waiting")
+                and recorded(events[-1], "preparing", "request", frame["state"], practice=number))
+
+
+def rewind_request(frame, number):
+    """Undo only the owned, unconsumed request before rebuilding that decision."""
+    if not pending_request(frame, number):
+        raise graph.Gap(contract.text("interpret", "mismatch"))
+    frame["state"] = frame["events"].pop()["state"]
+
+
 def block(rec):
     if rec.get("stack"):
         frame = rec["stack"][-1]
@@ -31,12 +56,12 @@ def block(rec):
 
 def operation(item, spec):
     name, args = item["name"], item["arguments"]
-    if name == "memory":
-        return "memory.query"
-    if name == "means":
-        return "means." + str(args.get("collection", ""))
-    action = args.get("action")
-    if isinstance(action, str) and action in _schema.actions(spec):
+    aliases = contract.completion_policy()["receipt_names"]
+    if name in aliases:
+        return aliases[name]
+    key, choices = _schema.operation_choices(name, spec)
+    action = args.get(key)
+    if isinstance(action, str) and action in choices:
         return name + "." + action
     return name
 
@@ -50,21 +75,51 @@ def slot_identity(frame, index):
     return path, str(tool_owner(frame)) + ("/tool" if "local_groups" in frame else "") + path
 
 
+def _tool_event(name):
+    return name if contract.transitions()["slots"].get(name) == "waiting_tool" else "tool"
+
+
+def _slot_binding(name, invocation, operation, call_fingerprint):
+    return fingerprint([name, invocation, operation, call_fingerprint])
+
+
+def tool_dispatch(event, name, invocation, operation, call_fingerprint):
+    return (recorded(event, "slots", _tool_event(name), "waiting_tool", invocation=invocation, operation=operation)
+            and bool(call_fingerprint)
+            and event.get("binding") == _slot_binding(name, invocation, operation, call_fingerprint))
+
+
 def dispatch(frame, catalog=None):
     index = len(frame["results"])
-    if frame["state"] != "slots" or index >= len(frame["tools"]):
+    if frame["state"] != "slots" or frame.get("waiting") or index >= len(frame["tools"]):
         raise graph.Gap(contract.text("dispatch", "occupied"))
     item = frame["tools"][index]
     name = item["name"]
     path, invocation = slot_identity(frame, index)
-    event = name if name in ("memory", "archive", "means", "exec", "checklist") else "tool"
-    transition(frame, event, invocation=invocation, operation=operation(item, (catalog or {}).get(name) or {}))
+    identity = operation(item, (catalog or {}).get(name) or {})
+    transition(frame, _tool_event(name), invocation=invocation, operation=identity,
+               binding=_slot_binding(name, invocation, identity, fingerprint(item)))
     frame["waiting"] = invocation
     return item, path, invocation
 
 
-def qualified_actions(spec):
-    return [spec["name"] + "." + action for action in _schema.actions(spec)]
+def qualified_actions(spec, catalog=None):
+    name = spec["name"]
+    _, actions = _schema.operation_choices(name, spec, catalog)
+    return [name + "." + action for action in actions]
+
+
+def available_requirements(catalog):
+    policy = contract.completion_policy()
+    available = set()
+    for name, spec in catalog.items():
+        if name not in policy["terminal"]:
+            available.add(policy["receipt_names"].get(name, name))
+            if spec:
+                available.update(qualified_actions(spec, catalog))
+    if policy["accepted_batch"] in available:
+        available.update(policy["returned_roles"].values())
+    return sorted(available)
 
 
 def requirements(bindings, catalog=None):
@@ -73,11 +128,7 @@ def requirements(bindings, catalog=None):
         raise ValueError(contract.text("requirements", "list"))
     required = list(dict.fromkeys(n.strip() for n in names))
     if catalog is not None:
-        available = set(catalog).difference({"memory", "ticket_close", "done"})
-        for name in tuple(available):
-            if catalog[name]:
-                available.update(qualified_actions(catalog[name]))
-        available.update(("memory.query", "archive", "todo", "todo.delegate", "means"))
+        available = available_requirements(catalog)
         unknown = [n for n in required if n not in available]
         if unknown:
             raise ValueError(contract.text("requirements", "unavailable", names=", ".join(unknown)))
@@ -205,30 +256,35 @@ def dispatched_operation(frame, invocation):
     issued = events[-1] if events else None
     if not isinstance(issued, dict):
         issued = {}
-    expected = issued.get("invocation")
+    index = len(frame["results"])
+    _, expected = slot_identity(frame, index)
     operation = issued.get("operation")
-    if not expected or not isinstance(operation, str) or not operation.strip():
+    if not isinstance(operation, str) or not operation.strip():
         raise graph.Gap(contract.text("receive", "unbound", invocation=invocation))
-    if expected != invocation:
+    if (expected != invocation or frame.get("waiting") != invocation or frame.get("state") != "waiting_tool"
+            or index >= len(frame["tools"])):
+        raise graph.Gap(contract.text("receive", "unexpected", invocation=invocation, expected=expected))
+    item = frame["tools"][index]
+    if not tool_dispatch(issued, item["name"], invocation, operation, fingerprint(item)):
         raise graph.Gap(contract.text("receive", "unexpected", invocation=invocation, expected=expected))
     return operation
 
 
 def receive(ctx, frame, invocation, name, value, number, ok=True, *, closed=False, sources=None, outcome_unknown=False):
     index = len(frame["results"])
-    _, expected = slot_identity(frame, index)
-    if (invocation != expected or frame.get("waiting") != expected or number != tool_owner(frame)
-            or index >= len(frame["tools"]) or frame["tools"][index]["name"] != name):
-        raise graph.Gap(contract.text("receive", "unexpected", invocation=invocation, expected=expected))
     operation = dispatched_operation(frame, invocation)
+    if number != tool_owner(frame) or frame["tools"][index]["name"] != name:
+        raise graph.Gap(contract.text("receive", "unexpected", invocation=invocation, expected=frame["waiting"]))
     ref = window.archive(ctx, value)
+    dispatch_event = frame["events"][-1]
     transition(frame, "closed" if closed else "result" if ok else "error", invocation=invocation, practice=number)
     frame.pop("waiting")
-    receipt = dict(name=name, operation=operation, number=number, ok=ok, ref=ref,
+    item = frame["tools"][index]
+    receipt = dict(name=name, operation=operation, number=number, ok=ok, ref=ref, dispatch=dispatch_event,
+                   call_fingerprint=fingerprint(item),
                    invocation=invocation, result=index+1)
     if outcome_unknown:
         receipt["outcome_unknown"] = True
-    item = frame["tools"][index]
     if "local_groups" in frame:
         receipt["after_children"] = len(frame["returns"])
     receipt["header"] = result_header(index, item, receipt, ctx=ctx, sources=sources)
@@ -332,10 +388,20 @@ def receipt_notice(frame, turn):
     return "\n".join(lines)
 
 
+def child_identity(caller, parent_path, slot):
+    path = f"{parent_path}/{slot}"
+    return path, f"{caller}{path}"
+
+
+def return_invocation(number, path):
+    return f"{number}{path}/done"
+
+
 def child(frame):
     index = len(frame["returns"])
-    path = frame["path"] + "/" + str(index)
-    invocation = str(frame["owner"]) + path
+    if frame.get("waiting") or index >= len(frame["batch"]):
+        raise graph.Gap(contract.text("dispatch", "occupied"))
+    path, invocation = child_identity(frame["owner"], frame["path"], index)
     transition(frame, "dispatch", invocation=invocation, slot=index)
     frame["waiting"] = invocation
     args = frame["batch"][index]
@@ -444,8 +510,14 @@ def copy_receipt(ctx, frame, source):
 
 def collect(ctx, parent, destination, number, ref, child_frame=None, *, authored_chars=None):
     index = len(parent["returns"])
-    expected = f"{parent['owner']}{parent['path']}/{index}"
-    if index >= len(parent["batch"]) or destination != expected or parent.get("waiting") != expected:
+    path, expected = child_identity(parent["owner"], parent["path"], index)
+    events = parent.get("events")
+    if (index >= len(parent["batch"]) or destination != expected or parent.get("waiting") != expected
+            or parent["state"] != "waiting_child" or not events
+            or not recorded(events[-1], "children", "dispatch", "waiting_child", invocation=expected, slot=index)
+            or (child_frame is not None and (child_frame.get("destination") != destination
+                or child_frame.get("caller") != parent["owner"]
+                or child_frame.get("path") != path))):
         raise graph.Gap(contract.text("collect", "unexpected", destination=destination, expected=expected))
     assignment = window.archive(ctx, parent["batch"][index]["input"])
     transition(parent, "child_result", invocation=destination, practice=number)

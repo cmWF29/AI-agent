@@ -1,3 +1,4 @@
+invalid_record_path: tickets.paths.record requires a project directory and a private {id}/filename.
 invalid_limits: Use positive limits and whole numbers for rounds, tool calls and tokens. Leave unused fields blank.
 invalid_pattern: Use a relative glob without a drive or leading slash.
 close_accepted: Accepted

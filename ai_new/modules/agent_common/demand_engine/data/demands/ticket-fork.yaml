@@ -34,8 +34,24 @@ what:
     Check the complete added Note block against the submitted system text, whether carried
     in a system message or a top-level system field. A mention elsewhere does not count.
     Do not mark a correctly decoded decision as repaired.
-    Start at the waiting_model revision of the selected PC decision. Reuse the submitted request and
-    prior stack, including the result slots and page source visible at that decision. Never import later results. Insert optional additions in their own sections.
+    Start at the waiting_model revision of the selected PC decision. Read the prepared turn,
+    grants before preparation, recorded settings, inbox cursor, deliveries, sources and active
+    frames at that same revision. Use the first answer only to locate its provider exchange.
+    Reject a missing referenced preparation, inconsistent revision, incomplete practice prefix,
+    invalid request event or incomplete inbox before model or tool dispatch. Preserve the result
+    slots and page source visible at that decision. Never import later results or consult newer
+    message contents. Insert optional additions in their own sections.
+    Restore the bound ticket's recorded fields and history at that same revision.
+    Keep the project writable as it was during the active decision. Later edits,
+    notes, freezes, verdicts and project archival stay outside the branch.
+    For older checkpoints without a preparation reference require the recorded user goals and
+    ticket options. Use only the first recorded input fields and deliveries from the prefix.
+    Exact replay requires the same remaining operations as the recorded request.
+    When a ticket snapshot is missing, only the creation event and earlier confirmed note
+    receipts can establish history. Timestamps alone cannot establish a boundary.
+    If required evidence is missing, report the unavailable write to its caller
+    without blocking other operations. Never synthesize a title or write through
+    to the original ticket. Each branch owns its notes, counts and verdict.
     By default preserve the recorded first input. On request, reassemble that decision with
     the current prompts, tools and retrieved Notes from the same frame. Keep its practice number,
     assignment and recorded ticket inventory. Never read a newer inventory to reconstruct it.
@@ -46,6 +62,11 @@ what:
     Label the rebuilt first decision and keep the selected model. Rebuild Tools,
     Notes and Memory through the same independent selection path as live decisions.
     Export the three lookup records with the actual request and selected positions.
+    Keep explicit summary diagnostics local to the branch that issued the search.
+    An exact replay starts before the recorded answer's tool calls.
+    Keep each validated Note citation with its literal source and candidate
+    number. Report unresolved references separately. Preserve the ordered numbers in
+    rerank.selected separately from the visible Note indices.
     A selector thinking comparison requires an unedited rebuild. Set selector_think
     once on each branch. Omission keeps the configured recall_selector.think value.
     Apply the override only to independent PC selection requests for Tools, Notes
@@ -81,7 +102,8 @@ what:
     Keep the input intact on the first recorded decision. Refuse incompatible recordings
     without dispatch. Mark the profile in the trace and bind it across continuations.
     Support a single control branch without running two additional experiments.
-    On rebuild only, undo the original preparation's tool grants and
+    On rebuild only, restore the grants, schema order, action disclosures and command
+    registrations from immediately before preparation. Remove the
     automatic search entry for this decision. Preserve earlier grants, searches and receipts
     in storage. Rebuild inputs with the live current-batch rule, including corrections.
     A plain replay keeps the recorded request unchanged.
@@ -101,6 +123,9 @@ what:
     receipt and return rules as a live ticket. Resume search numbering from the recorded sources.
     Preserve whether the receipt counted toward completion. A partial vector or catalog
     failure cannot satisfy a required action merely because its envelope reported ok.
+    Reconstruct pending requirements from this root's checkpoint prefix only.
+    A Checklist step return cannot replace a requested delegation. Clear
+    prerequisites for a private reflection only. Restore them on the repeat.
     Snapshot the current Checklist library at branch start. Allow list, open, read, run, save,
     move and remove against that private version. Apply the same validation, revision
     checks and recall as the live tool. Never write back to the shared library or indexes.

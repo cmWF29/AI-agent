@@ -1,4 +1,4 @@
-"""Test rename retries, atomic write cleanup, appends, read retries, packaging and the modules root in store."""
+"""Exercise replacement and retry semantics independently of the test host."""
 import os
 import sys
 import tempfile
@@ -13,41 +13,55 @@ from ai_new.modules.agent_common.store.private import _files as f
 
 class ReplaceFileTest(unittest.TestCase):
     def setUp(self):
-        self.dir = tempfile.mkdtemp()
+        directory = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.src = directory / "source"
+        self.dst = directory / "destination"
+        self.src.write_bytes(b"new")
+        self.dst.write_bytes(b"old")
 
-    def p(self, name):
-        return os.path.join(self.dir, name)
-
-    def test_zero_attempts_returns_none(self):
-        src = self.p("a")
-        Path(src).write_text("x")
-        self.assertIsNone(f.replace_file(src, self.p("b"), attempts=0))
-        self.assertTrue(Path(src).is_file())
+    def test_invalid_attempts_rejected_before_replacement(self):
+        with mock.patch.object(f.os, "replace", wraps=os.replace) as replace:
+            for value in (0, -1, True, 1.5):
+                with self.subTest(attempts=value):
+                    with self.assertRaisesRegex(ValueError, "attempts"):
+                        f.replace_file(self.src, self.dst, attempts=value)
+                    replace.assert_not_called()
+                    self.assertEqual(self.src.read_bytes(), b"new")
+                    self.assertEqual(self.dst.read_bytes(), b"old")
 
     def test_permission_error_reraises_on_non_windows(self):
-        with mock.patch.object(f.os, "replace", mock.Mock(side_effect=PermissionError("busy"))):
-            with self.assertRaises(PermissionError):
-                f.replace_file(self.p("a"), self.p("b"))
+        with mock.patch.object(f, "PLATFORM", "posix"), \
+                mock.patch.object(f.os, "replace", side_effect=PermissionError("busy")) as replace, \
+                mock.patch.object(f.time, "sleep") as sleep:
+            with self.assertRaisesRegex(PermissionError, "busy"):
+                f.replace_file(self.src, self.dst, attempts=3)
+            replace.assert_called_once_with(self.src, self.dst)
+            sleep.assert_not_called()
 
     def test_windows_retries_then_succeeds(self):
-        calls = []
+        actual = os.replace
 
         def replace(src, dst):
-            calls.append(1)
-            if len(calls) < 3:
+            if calls.call_count < 3:
                 raise PermissionError("busy")
+            return actual(src, dst)
 
         with mock.patch.object(f, "PLATFORM", "nt"), \
-                mock.patch.object(f.os, "replace", side_effect=replace), \
+                mock.patch.object(f.os, "replace", side_effect=replace) as calls, \
                 mock.patch.object(f.time, "sleep", mock.Mock()) as sleep:
-            self.assertIsNone(f.replace_file(self.p("a"), self.p("b"), attempts=5))
-        self.assertEqual(len(calls), 3)
-        self.assertEqual([c.args[0] for c in sleep.call_args_list], [0.002, 0.004])
-
-
-class AtomicWriteTest(unittest.TestCase):
-    def setUp(self):
-        self.dir = tempfile.mkdtemp()
+            with self.assertRaisesRegex(PermissionError, "busy"):
+                f.replace_file(self.src, self.dst, attempts=2)
+            self.assertEqual(calls.call_count, 2)
+            policy = f.policy.storage
+            sleep.assert_called_once_with(policy.retry_initial)
+            calls.reset_mock()
+            sleep.reset_mock()
+            self.assertIsNone(f.replace_file(self.src, self.dst, attempts=5))
+        self.assertEqual(calls.call_count, 3)
+        self.assertFalse(self.src.exists())
+        self.assertEqual(self.dst.read_bytes(), b"new")
+        self.assertEqual([c.args[0] for c in sleep.call_args_list], [
+            policy.retry_initial, min(policy.retry_initial * policy.retry_multiplier, policy.retry_ceiling)])
 
 
 if __name__ == "__main__":

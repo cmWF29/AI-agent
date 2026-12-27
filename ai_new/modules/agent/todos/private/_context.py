@@ -126,15 +126,19 @@ def digests_from(ctx, uid, turn, parts, *, summaries=None):
     if (not isinstance(item, dict) or item.get("error") or not item.get("generated_at")
             or item.get("profile") != _summary.profile(ctx)):
         return records
-    if item.get("hash") != _summary.fingerprint(_summary.material(turn, parts, records, ctx=ctx)):
+    projected = _summary.projection(ctx, turn, parts, records)
+    if item.get("hash") != projected["hash"]:
         return records
     values = _summary.fields(item)
-    if not values:
+    excerpts = _summary.read_excerpts(item, projected["sources"])
+    if not values or excerpts is None:
         return records
     task, outcome = values
-    confirmed = all(row["ok"] is True for row in effects)
-    return dict(records, summary=_summary.describe(task, outcome), summarized=True, summary_outcome=outcome,
-                summary_retrieval=content.join(values) if confirmed else "",
+    tools = turn.get("observations") or turn.get("tool_calls") or any(
+        calls for _, calls in content.submitted_decisions(turn))
+    retrieval = content.join(row["text"] for row in excerpts) if tools else content.join(values)
+    return dict(records, summary=_summary.describe(task, outcome), summarized=True,
+                summary_outcome="" if tools else outcome, summary_excerpts=excerpts, summary_retrieval=retrieval,
                 summary_profile=item["profile"], summarized_at=item["generated_at"])
 
 
@@ -148,6 +152,7 @@ def recalled_passage(ctx, trace, row, record=None):
             source["tool_record"] = row["tool_record"]
             if trace.get("automatic"):
                 source["summary_outcome"] = row.get("summary_outcome", "")
+                source["summary_excerpts"] = row.get("summary_excerpts", [])
             if not trace.get("automatic") and row.get("recorded_decision"):
                 source["recorded_decision"] = row["recorded_decision"]
         return dict(text=row["text"], **(source if "origin" in source else passage_source({}, row)))
@@ -178,6 +183,7 @@ def recalled_passage(ctx, trace, row, record=None):
             source["tool_record"] = content.tool_record(turn, records["effects"])
             if trace.get("automatic"):
                 source["summary_outcome"] = records["summary_outcome"]
+                source["summary_excerpts"] = records["summary_excerpts"]
             if not trace.get("automatic") and records["decision"]:
                 source["recorded_decision"] = records["decision"]
         else:
@@ -290,7 +296,7 @@ def slice_text(text, args):
 
 async def source_text(ctx, session, key):
     index = session["sources"]
-    if isinstance(key, str) and key in index:
+    if isinstance(key, str) and key.strip() and key in index:
         return resolve(ctx, index[key])
     raise ValueError(contract.text("source_text", "unknown"))
 
@@ -759,12 +765,7 @@ def ordered_quotes(matches):
 def _quoted_body(index, hit):
     quote = contract.template("recall", "memory_line")
     lines = [_inputs.memory_header(index, hit)]
-    if hit["origin"] == "tool_receipt":
-        if hit.get("summary_outcome"):
-            lines.append(contract.text("recall", "memory_summary", profile=hit["summary_profile"],
-                                       source=hit["origin"]))
-            lines.append(quote.substitute(line=hit["summary_outcome"]))
-    else:
+    if hit["origin"] != "tool_receipt":
         lines.extend(quote.substitute(line=line) for line in hit["text"].splitlines() or [""])
     return "\n".join(lines)
 
@@ -796,13 +797,13 @@ def memory_quotes(focus, turn, messages, mapped):
 
 
 async def _memory_levels(ctx, session, matches):
-    """Keep recorded outcomes intact when dropping optional model summaries."""
+    """Keep recorded outcomes intact when dropping optional receipt excerpts."""
     compact, upgrades = [], []
     indices = {id(hit): index for index, hit in enumerate(ordered_quotes(matches), 1)}
     for i, hit in enumerate(matches):
         item = hit
-        if hit.get("summary_outcome"):
-            item = {k: v for k, v in hit.items() if k not in ("summary_outcome", "summary_profile",
+        if hit.get("summary_excerpts"):
+            item = {k: v for k, v in hit.items() if k not in ("summary_excerpts", "summary_profile",
                                                                "summarized_at", "source_origin")}
             upgrades.append((i, hit))
         elif hit["origin"] != "tool_receipt" and hit.get("view") and len(hit["text"]) > policy.recall.digest_chars:
@@ -870,8 +871,11 @@ async def fit(ctx, session, focus, turn, system, tools, note=None, *, render=Non
             used, capacity = size["input_tokens"], size["capacity"]
         else:
             used = tool_cost + estimate(encode(ctx, messages))
-        reserve = contract.output_reserve(capacity) if capacity else 0
-        fits = not capacity or (used < capacity and capacity - used >= reserve)
+        if capacity:
+            reserve = contract.output_reserve(capacity)
+            fits = used < capacity and capacity - used >= reserve
+        else:
+            fits = True
         if not fits and level is None and focus.get("memories"):
             # Establish the fitting task, returning batch and Notes before spending space on quotations.
             held, focus["memories"] = focus["memories"], []

@@ -38,9 +38,18 @@ structures:
     description: str?
     argv: str[]?
     workspace_files: bool?
+  RequirementOptions:
+    all: str[]
+    read: str[]
+    none: str[]
+  ToolAccessMode:
+    catalog: str
+    value: str?
+    label: str
   LibraryTool:
     name: str
     read: bool
+    available_in: str[]
     scope: str
     description: str
     params: map[]
@@ -573,6 +582,7 @@ structures:
     invocation_id: str?
     search_id: int?
     offered: str[]?
+    checklist_indices: int[]?
     offered_by_lookup: str[]?
     disclosed_actions: ToolAction[]?
     search_source: value?
@@ -797,6 +807,7 @@ structures:
     id: str
     since: number
   PromptFacts:
+    offline_commands: bool?
     disclosed: bool?
     no_history: bool?
     followup: bool?
@@ -820,6 +831,7 @@ structures:
     root: bool?
     reflection: bool?
     required: bool?
+    requirement_results: bool?
     receipts: bool?
     no_calls: bool?
     lookup_only: bool?
@@ -856,7 +868,8 @@ structures:
     caller: int?
     received: int?
     position: int?
-    required: str?
+    required_forms: str?
+    requirement_results: str?
     note_error: str?
     suggestions: str?
     lookup_status: str?
@@ -914,6 +927,10 @@ structures:
     disclosed_action: ToolAction?
     disclosed_actions: ToolAction[]?
     counts_for_completion: bool?
+    lookup_errors: str[]?
+    dispatch: Transition?
+    call_fingerprint: str?
+    step_invocations: str[]?
     step_returns: TodoReturn[]?
     detail: str?
     command_ref: ProjectCommandRef?
@@ -959,6 +976,7 @@ structures:
     state: str
     event: str
     target: str
+    binding: str?
     invocation: str?
     practice: int?
     count: int?

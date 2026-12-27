@@ -98,13 +98,19 @@ class Transport(unittest.TestCase):
             conn.getresponse.return_value.status = 503
             conn.getresponse.return_value.read.return_value = b'{"ok":false,"error":"down"}'
             with patch.object(client, "_connection", return_value=conn):
-                for route, count in (("store.read", changed.nodes.remote_attempts),
-                                     ("store.write", 1), ("cluster.store.publish", 1)):
-                    conn.request.reset_mock()
-                    with self.assertRaises(_remote.RpcError) as raised:
-                        client.call(route, {})
-                    self.assertEqual(raised.exception.outcome_unknown, route != "store.read")
-                    self.assertEqual(conn.request.call_count, count)
+                for failure in (None, http.client.RemoteDisconnected()):
+                    conn.getresponse.side_effect = failure
+                    for route, payload, count, unknown in (
+                        ("store.read", {}, changed.nodes.remote_attempts, False),
+                        ("store.id", {"timeout": 3}, 1, False),
+                        ("store.write", {}, 1, True), ("cluster.store.publish", {}, 1, True),
+                    ):
+                        with self.subTest(route=route, failure=failure):
+                            conn.request.reset_mock()
+                            with self.assertRaises(_remote.RpcError) as raised:
+                                client.call(route, payload)
+                            self.assertEqual(raised.exception.outcome_unknown, unknown)
+                            self.assertEqual(conn.request.call_count, count)
         with self.assertRaisesRegex(ValueError, "renewal interval"):
             adjusted_policy(self.directory, renew_min_seconds=policy.nodes.renew_max_seconds + 1)
 

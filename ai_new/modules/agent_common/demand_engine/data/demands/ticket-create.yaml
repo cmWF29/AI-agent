@@ -36,7 +36,8 @@ what:
     disconnected waiters. During event loop shutdown, release a late local or remote
     grant without running any step. Keep ownership through any already running
     storage write and dispatch. Never replay an ambiguous operation or an executed step.
-    A replay requires the original ticket and its matching owner journal.
+    Record the project and ticket together on every creation request. A replay
+    requires the original ticket and its matching owner journal.
     Report incomplete creation when either record is missing or mismatched.
     Never start another run on that evidence.
     Validate model availability only for new requests. Reuse the original binding
@@ -54,7 +55,17 @@ what:
     manual title without truncation. Offer the normal catalog, the read subset
     and no catalog tools. Keep Todo controls separate from catalog access. Allow
     completion prerequisites by operation name and validate them before dispatch.
-    For an eligible tool with action variants, also offer its declared actions.
+    Get the choices for the active project and access level from library-control.
+    The browser displays the returned order, preserves manual names on access
+    changes and never reconstructs availability from descriptions or parameter lists.
+    Use the execution.yaml tool_access choices and read_tools list, including context.
+    Reject unknown access values even without a required operation. An omitted value
+    selects the default catalog. Never silently change an explicit choice.
+    Recheck each operation at submission using the same projection. Include
+    action variants and the declared qualifiers from the bound execution policy.
+    Limit qualifiers to the effective control parameters after applying the
+    operation dependencies to this project's permitted tools. Reject an
+    unavailable collection even if the owner enters the qualified name manually.
     When the owner explicitly requires a qualified action such as checklist.run,
     credit only its successful return. A lookup, preview or another action on the
     same tool cannot stand in for it. Leave ordinary tickets unconstrained.
@@ -72,12 +83,14 @@ what:
   - Reject invalid requests before writing the ticket.
 how:
   do:
-  - when: {get: input.meta.before_done}
+  - when: {get: input.meta}
     do:
-    - call: tools.pick
-      with:
-        project: {get: input.project}
-      as: catalog
+    - when: {get: input.meta.before_done}
+      do:
+      - call: tools.pick
+        with:
+          project: {get: input.project}
+        as: catalog
     - call: store.read
       with: {module: agent/todos, path: prompts.yaml, required: true}
       as: prompts

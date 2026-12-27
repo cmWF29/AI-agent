@@ -18,11 +18,16 @@ input:
 what:
   claim: Append an input to a ticket
   promise: >-
-    Append under the ticket journal lock before scheduling its owner. A caller may retry with the same
+    Check the published checkpoint and ticket binding before append. Under the ticket journal
+    lock confirm the owner, ticket and project again before appending and scheduling.
+    A caller may retry with the same
     request_id, text, interrupt flag and acknowledgement after a lost reply. Preserve the original position
     even after consumption or restart. Reject key reuse with different input. Identical text with a new
-    key is a separate instruction. A wake-up may be repeated without repeating the instruction.
+    key is a separate instruction. Retry the wake-up while the input remains
+    unconsumed. An exact retry after consumption by an idle owner succeeds
+    without writing the journal or dispatching another run.
     Acknowledgement belongs only to the specified uncertain invocation.
+    Preserve other inputs in order without releasing the blocked execution.
     Bind an explicitly selected model profile to this message under the same journal lock.
     Apply it when its root begins, including after a restart or interruption. Preserve the
     active task and its descendants while another message waits. Omission keeps the current

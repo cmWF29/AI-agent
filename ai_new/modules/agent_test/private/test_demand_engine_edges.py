@@ -154,20 +154,28 @@ class RunTest(unittest.TestCase):
         self.eng.reload()
 
     def test_callable_shapes(self):
-        self.assertEqual(self.eng.run_callable("a")["result"], {"ok": True, "v": 1})
-        self.assertEqual(self.eng.run_callable("g")["result"], [1, 2])
-        self.assertTrue(self.eng.run_callable("g")["ok"])
+        plain = self.eng.run_callable("a")
+        self.assertEqual(plain["result"], {"ok": True, "v": 1})
+        self.assertNotIn("outputs", plain)
+        self.assertNotIn("effects", plain)
+        listing = self.eng.run_callable("g")
+        self.assertEqual(listing["result"], [1, 2])
+        self.assertTrue(listing["ok"])
         self.assertEqual(self.eng.run_callable("b")["code"], "empty")
         self.assertEqual(self.eng.run_callable("d")["code"], "disabled")
         self.assertEqual(self.eng.run_callable("h")["result"]["result"], {"ok": True, "v": 1})
 
     def test_callable_not_callable_and_missing(self):
-        with self.assertRaises(ApiError) as caught:
-            self.eng.run_callable("c")
-        self.assertEqual(caught.exception.code, "not_callable")
-        with self.assertRaises(ApiError) as caught:
-            self.eng.run_callable("zzz")
-        self.assertEqual(caught.exception.code, "no_demand")
+        for name, code, status in (("c", "not_callable", 400), ("zzz", "no_demand", 404)):
+            for asynchronous in (False, True):
+                with self.subTest(name=name, asynchronous=asynchronous):
+                    with self.assertRaises(ApiError) as caught:
+                        if asynchronous:
+                            asyncio.run(self.eng.arun_callable(name))
+                        else:
+                            self.eng.run_callable(name)
+                    self.assertEqual((caught.exception.code, caught.exception.status), (code, status))
+                    self.assertFalse(self.ctx.api.calls)
 
     def test_callable_bad_step_reports_failure(self):
         got = self.eng.run_callable("e")
@@ -184,10 +192,21 @@ class RunTest(unittest.TestCase):
         self.assertEqual(got["calls"], ["cap.ok"])
         self.assertTrue(got["failed"]["error"].startswith("ValueError"))
 
-    def test_run_callable_exception_closure(self):
-        with self.assertRaises(ApiError) as caught:
-            self.eng.run_callable("c")
-        self.assertEqual(caught.exception.code, "not_callable")
+    def test_typed_api_errors_reach_both_callers_without_losing_status(self):
+        typed = ApiError("Binding mismatch", code="different_owner", status=409)
+        ordinary = ValueError("System fault")
+        ordinary.code, ordinary.status = typed.code, typed.status
+        for exc in (typed, ordinary):
+            self.ctx.api.routes["cap.bad"] = exc
+            for got in (self.eng.run_callable("e"), asyncio.run(self.eng.arun_callable("e"))):
+                self.assertFalse(got["ok"])
+                self.assertEqual(got["calls"], ["cap.bad"])
+                self.assertEqual(got["failed"]["result"], got["result"])
+                if exc is typed:
+                    self.assertEqual(got["result"], dict(ok=False, code=typed.code, status=409, error=str(typed)))
+                else:
+                    self.assertEqual(got["result"]["code"], "call_error")
+                    self.assertNotIn("status", got["result"])
 
     def test_async_callable_and_dispatch(self):
         async def go():
@@ -195,14 +214,6 @@ class RunTest(unittest.TestCase):
             self.assertEqual((await self.eng.arun_callable("b"))["code"], "empty")
             self.assertEqual((await self.eng.arun_callable("d"))["code"], "disabled")
             self.assertEqual((await self.eng.arun_callable("e"))["failed"]["code"], "bad_thing")
-            await self.eng.arun_callable("h")
-        self.ctx.api.routes["store.claim"] = {"claimed": True}
-        asyncio.run(go())
-
-    def test_async_not_callable_missing(self):
-        async def go():
-            with self.assertRaises(ApiError):
-                await self.eng.arun_callable("c")
-            with self.assertRaises(ApiError):
-                await self.eng.arun_callable("zzz")
+            nested = await self.eng.arun_callable("h")
+            self.assertEqual(nested["result"]["result"], {"ok": True, "v": 1})
         asyncio.run(go())

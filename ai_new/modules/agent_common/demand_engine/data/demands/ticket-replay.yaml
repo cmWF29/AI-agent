@@ -36,7 +36,12 @@ what:
     In full practice details, bind original execution records to their invocation IDs
     separately from model-visible tool results. Exclude those diagnostics from paired
     model exchanges and following inputs.
-    Reject unsupported headers. Use each receipt's recorded search number.
+    Resolve the same ticket, project, owner and published revision as execution and recovery.
+    Reject unsupported headers and missing or mismatched checkpoint anchors.
+    For a following input read its pre-answer preparation and wire request only.
+    Do not include the following answer, execution records, observations or explicit searches.
+    Report a missing referenced preparation instead of substituting the completed practice.
+    Use each receipt's recorded search number.
     Keep open and closed histories and attachment references readable after a profile is
     removed. Return its recorded name with no current model or capacity.
     Distinguish child Todos and Checklist steps across batches by their issuing round
@@ -58,6 +63,10 @@ what:
     file links. Keep the current ticket inventory separate. Combine activity and action
     receipts in one disclosure. Keep empty execution logs, round counts and diagnostics
     inside details. Apply the same filters in the tree, timeline and dependencies.
+    Keep the first round of each Todo ahead of its input, reachable regardless of
+    input length on phone and desktop. Offer a compact preview and an independent
+    disclosure for each recorded root request, child goal and Checklist label.
+    Preserve the original text, line breaks and reading position across a refresh.
     Identify ancestors shown only for context. Preserve the active view and filters on
     reload, history navigation and direct links. A newer selection or history entry
     supersedes a pending navigation. Late responses must preserve the selected view,
@@ -82,9 +91,16 @@ what:
     this view or put usage diagnostics into model input.
     Round details show document vector hits and insertions for Tools, Checklist and Memory
     separately from Memory summary calls, reuse, inference time and reported token usage.
+    Include each summary's independent llm.chat request and accepted public response
+    in the issuing round's private diagnostics. Identify summaries from explicit
+    searches by invocation. Keep these details out of the saved search. On rejection retain the
+    request, failure category and reported usage only. Never copy reasoning channels.
     In Diagnostics, show separate Tools, Notes and Memory selections with elapsed time, the
     actual independent request text, the selector's public description of the
-    requested capability and the candidate numbers it chose. Distinguish a
+    requested capability and the candidate numbers it chose. For a Note selection
+    show cited sources with their type, literal text and candidate numbers.
+    Report unresolved references separately. Keep older selections without
+    source references readable. Distinguish a
     selection from an empty choice and unavailable selection with its recorded
     cause. Candidate numbers refer only to this ranking request.
     Never display hidden reasoning or the candidate and reservation storage keys.

@@ -18,7 +18,7 @@ class ViewIsoTest(unittest.TestCase):
             "children": [], "roles": [],
         }
         out = _pure.view({"rec": rec, "iso": _clock.iso_value})
-        self.assertEqual(out["created"], _clock.iso_value(1700000000))
+        self.assertEqual(out["created"], "2023-11-15T06:13:20+08:00")
         self.assertEqual(out["updated"], _clock.iso_value(1700000100))
         self.assertEqual(out["closed"], _clock.iso_value(1700000200))
         self.assertEqual(out["history"][0]["at"], _clock.iso_value(1700000300))
@@ -27,13 +27,12 @@ class ViewIsoTest(unittest.TestCase):
         self.assertEqual(rec["history"][0]["at"], 1700000300)
         self.assertEqual(rec["updated"], 1700000100)
 
-    def test_view_empty_and_bool_closed_safe(self):
         out = _pure.view({"rec": {}, "iso": _clock.iso_value})
         self.assertIsNone(out["created"])
         self.assertIsNone(out["updated"])
         self.assertIsNone(out["closed"])
         out2 = _pure.view({"rec": {"closed": False}, "iso": _clock.iso_value})
-        self.assertFalse(out2["closed"])
+        self.assertIs(out2["closed"], False)
 
     def test_screen_shapes_each_row_and_skips_orphan(self):
         rows = [
@@ -49,7 +48,9 @@ class ViewIsoTest(unittest.TestCase):
 
 class NoteLongTextTest(unittest.TestCase):
     def test_non_string_still_bad_input(self):
-        out = _pure.validate_text({"text": 123, "tpl": {"bad_text_type": "类型错"}})
+        out = _pure.validate_text({"text": 123, "tpl": {"bad_text_type": "Type mismatch"}})
+        self.assertFalse(out["ok"])
+        self.assertEqual(out["error"], "Type mismatch")
         self.assertEqual(out["code"], "bad_input")
         self.assertEqual(out["status"], 400)
 

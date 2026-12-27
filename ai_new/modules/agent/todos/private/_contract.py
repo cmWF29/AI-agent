@@ -15,9 +15,10 @@ def bind(data, engine, execution, codec, clock):
         raise ValueError("Missing agent/todos/prompts.yaml. Stage the matching module data before resuming.")
     if not isinstance(execution, dict) or not execution.get("transitions"):
         raise ValueError("Missing transitions in agent/todos/execution.yaml. Stage the matching module data.")
-    token = _active.set((data, engine.bind_internal(), execution, codec, clock))
+    storage = getattr(getattr(engine, "ctx", None), "storage", None)
+    token = _active.set((data, engine.bind_internal(), execution, codec, clock, storage))
     try:
-        with bind_messages(getattr(getattr(engine, "ctx", None), "storage", None)):
+        with bind_messages(storage):
             yield
     finally:
         _active.reset(token)
@@ -40,6 +41,11 @@ def template_variables(spec):
 
 def text(group, key, /, **values):
     return template(group, key).substitute(values)
+
+
+def method_indices(indices):
+    values = ", ".join(text("repair", "method_index", value=i) for i in indices)
+    return text("repair", "method_indices", values=values) if values else ""
 
 
 def outcome(receipt):
@@ -162,6 +168,12 @@ def codec():
     return _active.get()[3]
 
 
+def offline_commands():
+    """Resolve the same active workspace as exec.run, after branch activation."""
+    storage = _active.get()[5]
+    return bool(storage and storage.checkpoint_root())
+
+
 def recall_object(result, schema, trace, invalid):
     """Decode a complete summary or selection before applying its field constraints."""
     if not isinstance(result, dict) or type(result.get("ok")) is not bool:
@@ -218,6 +230,11 @@ def direct_tools(catalog):
 
 def transitions():
     return _active.get()[2]["transitions"]
+
+
+def completion_policy():
+    active = _active.get(None)
+    return (active[2] if active is not None else data_text("agent/todos", "execution.yaml"))["completion"]
 
 
 def input_policy():

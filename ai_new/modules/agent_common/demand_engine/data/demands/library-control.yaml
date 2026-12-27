@@ -56,10 +56,17 @@ what:
     operator edit. Repeating an unchanged install is a no-op. Refresh the
     Checklist vector index after installation without altering model weights.
     Preserve project exclusions, hide fixed command arguments and never execute a command.
+    For the Tools view project the exact operation names accepted before completion
+    under each access level from this project's selected catalog and Todo controls.
+    Return the configured access values and display labels in the Tools view
+    and the read-only access section. An omitted value uses the default catalog.
+    Use the same active policy as ticket admission and dispatch, including declared
+    action variants and qualified choices. A tool exclusion affects its own project.
     Only allow command registration, replacement and removal with server authentication
     enabled and both exec and project_tool available. Use the same revision and name
     checks as project_tool. An imported method cannot define or change a command.
-    Expose the shared recall selector prompt and its optional activity section in Library.
+    Expose the Tools and Memory selector prompt, the Note selector prompt and
+    their shared excerpt, activity and practice record templates in Library.
     Preserve each template variable and its count on edits. Reject malformed templates,
     stale revisions and writes from archived projects. Use saved templates on the next
     selection without changing vector queries or the main Todo prompt.

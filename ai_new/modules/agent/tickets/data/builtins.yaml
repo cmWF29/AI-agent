@@ -75,8 +75,8 @@ ticket_read_doc:
 ticket_note:
   returns:
     summary: note and history_count describe the appended history entry.
-  desc: Append one note to this open ticket's history. Deliverables stay unchanged. Record each conclusion once. Check ok,
-    ticket, note and history_count in the receipt; on failure, verify this ticket's state before retrying.
+  desc: Append one note to this open ticket's history only. This sends no message to the user and leaves deliverables
+    unchanged. Check ok, ticket, note and history_count in the receipt. On failure, verify the ticket state before retrying.
   params:
   - name: text
     type: string

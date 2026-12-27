@@ -26,7 +26,10 @@ PLATFORM = "nt" if os.name == "nt" else "posix"
 
 def replace_file(src, dst, attempts=policy.storage.replace_attempts):
 
-    """原子改名；Windows 上杀软/读句柄短暂占用目标时退避重试，不把并发放大成写失败。"""
+    """Replace atomically, retrying busy destinations only on Windows."""
+
+    if type(attempts) is not int or attempts <= 0:
+        raise ValueError(module_text("agent_common/store", "invalid_replace_attempts"))
 
     delay = policy.storage.retry_initial
 

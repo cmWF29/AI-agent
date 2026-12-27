@@ -9,6 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
 from ai_new.modules.agent.artifacts import (_cfg, _cfg_paths, _msg_tpl,
                                           _route_purge, _route_resolve, _route_save, setup)
 from ai_new.modules.agent.artifacts.private import _pure
+from ai_new.modules.agent_common.codec.private import _codec
 from ai_new.modules.agent_common.scope.private import _pure as scope_pure
 
 from ai_new.modules.agent_test.private._prompt_fixture import MODULES, load
@@ -61,7 +62,7 @@ class FakeApi:
             value = p.get("value")
             return {"id": value or ""}
         if name == "codec.hex_from_base64":
-            return {"hex": "41424344"}
+            return _codec.hex_from_base64(p["text"])
         if name == "clock.now":
             return {"iso": "2026-01-01T00:00:00Z"}
         if name == "projects.workspace":
@@ -89,6 +90,9 @@ class SetupTest(unittest.TestCase):
         import yaml
 
         ctx, api = make_ctx()
+        self.assertEqual(_cfg_paths(ctx)["public"], "pub")
+        self.assertEqual(_msg_tpl(ctx), TPL)
+        self.assertEqual(_cfg(ctx, "taxonomy")["doc_kinds"], ["artifact", "docs"])
         self.assertTrue(setup(ctx))
         for name in ("artifacts.base", "artifacts.rel",
                      "artifacts.viewed", "artifacts.screen",
@@ -109,43 +113,32 @@ class SetupTest(unittest.TestCase):
                     for key in keys:
                         self.assertEqual(calls[call][key], {"get": f"input.{key}"})
 
-    def test_cfg_helpers(self):
-        ctx, api = make_ctx()
-        self.assertEqual(_cfg_paths(ctx)["public"], "pub")
-        self.assertEqual(_msg_tpl(ctx), TPL)
-        self.assertEqual(_cfg(ctx, "taxonomy")["doc_kinds"], ["artifact", "docs"])
-
 
 class ResolveTest(unittest.TestCase):
-    def test_explicit_project(self):
-        ctx, api = make_ctx()
-        got = _route_resolve(ctx, {"layer": "ticket", "project": "p1", "ticket": "t1"})
-        self.assertEqual(got, {"layer": "ticket", "project": "p1", "ticket": "t1"})
-
-    def test_project_layer_ignores_ticket_record(self):
-        ctx, api = make_ctx(ticket_rec={"project": "wrong"})
-        got = _route_resolve(ctx, {"layer": "project", "project": "p2"})
-        self.assertEqual(got["project"], "p2")
-        self.assertEqual(got["ticket"], "")
-
-    def test_ticket_record_supplies_project(self):
-        ctx, api = make_ctx(ticket_rec={"project": "p3"})
-        got = _route_resolve(ctx, {"ticket": "t3"})
-        self.assertEqual(got["layer"], "ticket")
-        self.assertEqual(got["project"], "p3")
+    def test_layer_and_project_resolution(self):
+        for request, record, expected in (
+            (dict(layer="ticket", project="p1", ticket="t1"), None,
+             dict(layer="ticket", project="p1", ticket="t1")),
+            (dict(layer="project", project="p2"), {"project": "wrong"},
+             dict(layer="project", project="p2", ticket="")),
+            (dict(layer="project", project="p2", ticket="ignored"), {"project": "wrong"},
+             dict(layer="project", project="p2", ticket="")),
+            (dict(ticket="t3"), {"project": "p3"}, dict(layer="ticket", project="p3", ticket="t3")),
+        ):
+            with self.subTest(request=request):
+                ctx, _ = make_ctx(ticket_rec=record)
+                self.assertEqual(_route_resolve(ctx, request), expected)
 
     def test_missing_project_returns_404(self):
-        ctx, api = make_ctx(ticket_rec={})
-        got = _route_resolve(ctx, {"ticket": "t4"})
-        self.assertEqual(got["code"], "missing_project")
-        self.assertEqual(got["status"], 404)
-        self.assertEqual(got["error"], TPL["missing_project"].format(ticket="t4"))
-
-    def test_missing_project_without_template(self):
-        ctx, api = make_ctx(ticket_rec=None)
-        api.cfg["artifacts.paths"] = {"public": "pub"}
-        ctx.api.call = _no_tpl(api.call)
-        self.assertIn("t5", _route_resolve(ctx, {"ticket": "t5"})["error"])
+        for ticket, record in (("t4", {}), ("t5", None)):
+            with self.subTest(ticket=ticket):
+                ctx, api = make_ctx(ticket_rec=record)
+                if record is None:
+                    api.cfg["artifacts.paths"] = {"public": "pub"}
+                    ctx.api.call = _no_tpl(api.call)
+                self.assertEqual(_route_resolve(ctx, {"ticket": ticket}), {
+                    "ok": False, "code": "missing_project", "status": 404,
+                    "error": TPL["missing_project"].format(ticket=ticket)})
 
 
 def _no_tpl(orig):
@@ -157,64 +150,69 @@ def _no_tpl(orig):
 
 
 class PurgeTest(unittest.TestCase):
+    def assert_purge(self, ctx, request, args, kept):
+        from copy import deepcopy
+        before = deepcopy(ctx.api.index)
+        plan = _route_purge(ctx, request)
+        self.assertEqual(ctx.api.index, before)
+        expected = dict(kind="update", module="agent/artifacts", path="products/index.yaml",
+                        fn="artifacts.index_change", create=True, return_value=False, args=args)
+        self.assertEqual(plan, dict(effects=[expected]))
+        effect, = plan["effects"]
+        updated = ctx.api.call(effect["fn"], dict(effect["args"], rec=dict(entries=ctx.api.index)))
+        self.assertEqual(updated, dict(entries=[before[i] for i in kept]))
+        self.assertEqual(ctx.api.index, before)
+
     def test_purge_project_and_ticket_entries(self):
         ctx, api = make_ctx(index=[
-            {"path": "projects/p/item/a.md", "project": "p", "ticket": ""},
-            {"path": "projects/p/tickets/t1/item/b.md", "project": "p", "ticket": "t1"},
+            {"path": "projects/p/item/a.md"},
+            {"path": "projects/p/tickets/t1/item/b.md"},
             {"path": "legacy/p/old.md", "project": "p", "ticket": ""},
             {"path": "public/keep.md", "project": "", "ticket": ""},
             {"path": "tickets/t9/keep.md", "project": "other", "ticket": "t9"},
+            {"path": "projects/p/items/keep.md"},
         ])
-        got = _route_purge(ctx, {"project": "p", "tickets": ["t1"]})
-        entries = _pure.index_change(dict(got["effects"][0]["args"], rec=dict(entries=api.index)))["entries"]
-        self.assertEqual([e["path"] for e in entries],
-                         ["public/keep.md", "tickets/t9/keep.md"])
+        request = dict(project="p", project_purge=True, tickets=["t1"])
+        args = dict(request, prefixes=["projects/p/item", "projects/p/tickets/t1/item"])
+        self.assert_purge(ctx, request, args, [3, 4, 5])
 
-    def test_purge_empty_project_paths_and_ticket_fallback(self):
+    def test_ticket_purge_requires_matching_project_or_private_prefix(self):
         ctx, api = make_ctx(index=[
-            {"path": "legacy/t1/a.md", "project": "x", "ticket": "t1"},
+            {"path": "legacy/t1/a.md", "project": "p", "ticket": "T1"},
+            {"path": "projects/p/tickets/t1/item/name"},
+            {"path": "legacy/t1/b.md", "project": "other", "ticket": "t1"},
+            {"path": "legacy/t1/c.md", "ticket": "t1"},
+            {"path": "projects/p/item/keep.md", "project": "p"},
+            {"path": "projects/p/tickets/t10/item/keep.md", "project": "p", "ticket": "t10"},
         ])
-        import ai_new.modules.agent.artifacts as art
-        old = art._cfg_paths
-        art._cfg_paths = lambda ctx: {}
-        try:
-            got = _route_purge(ctx, {"project": "P", "tickets": ["T1", ""]})
-        finally:
-            art._cfg_paths = old
-        entries = _pure.index_change(dict(got["effects"][0]["args"], rec=dict(entries=api.index)))["entries"]
-        self.assertEqual(entries, [], "工单归属字段也要清")
+        request = dict(project="p", project_purge=False, tickets=["t1"])
+        self.assert_purge(ctx, request, dict(request, prefixes=["projects/p/tickets/t1/item"]), [2, 3, 4, 5])
 
-    def test_project_purge_without_project_path(self):
-        ctx, api = make_ctx(index=[{"path": "legacy/x", "ticket": "t9"}])
-        import ai_new.modules.agent.artifacts as art
-        old = art._cfg_paths
-        art._cfg_paths = lambda ctx: {"project": "", "ticket": ""}
-        try:
-            got = _route_purge(ctx, {"project": "", "tickets": []})
-        finally:
-            art._cfg_paths = old
-        self.assertTrue(got["effects"])
+    def test_purge_rejects_missing_scope_before_an_index_effect(self):
+        for scope, template in (("project", ""), ("ticket", "projects/{project}"), ("ticket", "files/{ticket}")):
+            ctx, _ = make_ctx()
+            ctx.api.cfg["artifacts.paths"][scope] = template
+            with self.subTest(scope=scope, template=template), self.assertRaises(ValueError):
+                _route_purge(ctx, dict(project="p", tickets=["t1"], project_purge=True))
 
 
 class SaveTest(unittest.TestCase):
     def test_base_failure_passthrough(self):
-        """base 解析失败必须原样返回，不能拿空 base 继续算相对路径。"""
         ctx, api = make_ctx()
         from unittest import mock
         with mock.patch.object(_pure, "base",
                                return_value={"ok": False, "code": "base_fail"}):
             got = _route_save(ctx, {"path": "a.md", "layer": "public"})
-        self.assertEqual(got["code"], "base_fail")
+        self.assertEqual(got, {"ok": False, "code": "base_fail"})
 
-    def test_bad_doc_kind_rejected(self):
-        ctx, api = make_ctx()
-        got = _route_save(ctx, {"path": "a.md", "doc_kind": "bogus"})
-        self.assertEqual(got["code"], "bad_doc_kind")
-
-    def test_bad_source_rejected(self):
-        ctx, api = make_ctx()
-        got = _route_save(ctx, {"path": "a.md", "source": "robot"})
-        self.assertEqual(got["code"], "bad_source")
+    def test_invalid_metadata_has_no_write_effects(self):
+        ctx, _ = make_ctx()
+        for field, value, error in (("doc_kind", "bogus", "bad_doc_kind"), ("source", "robot", "bad_source")):
+            for scope in ({}, {"layer": "public"}):
+                with self.subTest(field=field, scope=scope):
+                    got = _route_save(ctx, {"path": "a.md", field: value, **scope})
+                    self.assertEqual(got["code"], error)
+                    self.assertNotIn("effects", got)
 
     def test_save_root_workspace_mirror(self):
         ctx, api = make_ctx(ticket_rec={"project": "p9"})
@@ -234,7 +232,10 @@ class SaveTest(unittest.TestCase):
         self.assertEqual((got["doc_kind"], got["source"]), ("docs", "system"))
         entry = got["effects"][0]["args"]["entry"]
         self.assertEqual((entry["doc_kind"], entry["source"]), ("docs", "system"))
-        self.assertIn("write_workspace_text", [e["kind"] for e in got["effects"]])
+        self.assertEqual(got["workspace_path"], "tickets/t1/docs/a.md")
+        self.assertEqual(got["effects"][1:], [dict(kind="write_workspace_text", module="agent/artifacts",
+                                                   project="p9", ticket="t1", path="docs/a.md",
+                                                   module_path="projects/p9/tickets/t1/item/docs/a.md", text="文")])
 
     def test_ticket_layer_text_with_index_merge(self):
         ctx, api = make_ctx(ticket_rec={"project": "p9"}, index=[{"path": "old.md"}])
@@ -249,15 +250,8 @@ class SaveTest(unittest.TestCase):
         effect = got["effects"][0]
         self.assertEqual((effect["module_path"], effect["text"]), (got["path"], "\u6587"))
         entries = _pure.index_change(dict(effect["args"], rec=dict(entries=api.index)))["entries"]
-        self.assertEqual(len(entries), 2)
-
-    def test_ticket_without_record_rejects_project(self):
-        # 工单档案查不到项目时不能静默落到 projects/_：那会把交付件写进不存在的项目。
-        ctx, api = make_ctx(ticket_rec={})
-        got = _route_save(ctx, {"path": "a.md", "layer": "ticket", "ticket": "t1"})
-        self.assertEqual(got["code"], "ticket_project_unresolved")
-        self.assertIn("t1", got["error"])
-        self.assertNotIn("effects", got)
+        self.assertEqual(entries, [{"path": "old.md"}, effect["args"]["entry"]])
+        self.assertEqual(entries[1]["path"], "projects/p9/tickets/t1/item/docs/a.md")
 
     def test_base64_content(self):
         ctx, api = make_ctx()
@@ -268,33 +262,40 @@ class SaveTest(unittest.TestCase):
             return original(name, payload, caller)
 
         api.call = no_workspace
-        got = _route_save(ctx, {"path": "a.bin", "content": "QUJDRA==",
-                                "encoding": "base64", "layer": "public"})
-        self.assertEqual(got["size"], 4)
-        self.assertEqual(got["effects"][0]["kind"], "update")
-        self.assertEqual(got["effects"][0]["hex"], "41424344")
+        for text, expected in (("QUJDRA==", b"ABCD"), ("AP8=", b"\x00\xff")):
+            with self.subTest(text=text):
+                got = _route_save(ctx, dict(path="a.bin", content=text, encoding="base64", layer="public"))
+                self.assertEqual(got["size"], len(expected))
+                effect, = got["effects"]
+                self.assertEqual((effect["kind"], effect["module_path"]), ("update", "pub/a.bin"))
+                self.assertEqual(bytes.fromhex(effect["hex"]), expected)
 
-    def test_project_layer_missing_scope(self):
-        ctx, api = make_ctx()
-        got = _route_save(ctx, {"path": "a.md", "layer": "project", "project": ""})
-        self.assertEqual(got["code"], "project_identity_missing")
-        self.assertEqual(got["error"], TPL["project_identity_missing"])
+    def test_missing_write_owner_has_no_effects(self):
+        for request, record, error in (
+            (dict(layer="project", project=""), None, "project_identity_missing"),
+            (dict(layer="ticket", ticket=""), {"project": "p"}, "ticket_identity_missing"),
+            (dict(layer="ticket", ticket="t1"), {}, "ticket_project_unresolved"),
+            (dict(layer="ticket", ticket="t1", project="claimed"), {}, "ticket_project_unresolved"),
+        ):
+            with self.subTest(request=request, error=error):
+                ctx, _ = make_ctx(ticket_rec=record)
+                got = _route_save(ctx, dict(request, path="a.md"))
+                self.assertIs(got["ok"], False)
+                self.assertEqual(got["code"], error)
+                self.assertEqual(got["error"], TPL[error].format(ticket=request.get("ticket")))
+                if error == "ticket_project_unresolved":
+                    self.assertIn(request["ticket"], got["error"])
+                self.assertNotIn("effects", got)
 
-    def test_ticket_layer_missing_ticket(self):
-        ctx, api = make_ctx(ticket_rec={"project": "p"})
-        got = _route_save(ctx, {"path": "a.md", "layer": "ticket", "ticket": ""})
-        self.assertEqual(got["code"], "ticket_identity_missing")
-        self.assertEqual(got["error"], TPL["ticket_identity_missing"])
-
-    def test_path_escape_rejected(self):
-        ctx, api = make_ctx()
-        got = _route_save(ctx, {"path": "../x", "layer": "public"})
-        self.assertEqual(got["code"], "path_escape")
-        self.assertEqual(got["status"], 403)
-
-    def test_empty_path_rejected(self):
-        ctx, api = make_ctx()
-        self.assertEqual(_route_save(ctx, {"path": "", "layer": "public"})["code"], "bad_path")
+    def test_invalid_paths_do_not_write(self):
+        ctx, _ = make_ctx()
+        for path, code in (("../x", "path_escape"), ("", "bad_path")):
+            with self.subTest(path=path):
+                got = _route_save(ctx, {"path": path, "layer": "public"})
+                self.assertEqual(got["code"], code)
+                if code == "path_escape":
+                    self.assertEqual(got["status"], 403)
+                self.assertNotIn("effects", got)
 
     def test_default_index_path_without_config(self):
         ctx, api = make_ctx()

@@ -120,7 +120,10 @@ def _record(rows, scope, demand, stmt, value):
     return ok
 
 
-def _exception(exc):
+def _exception(ctx, exc):
+    api_error = getattr(ctx, "ApiError", None)
+    if isinstance(api_error, type) and isinstance(exc, api_error):
+        return dict(ok=False, code=exc.code, status=exc.status, error=str(exc))
     return dict(ok=False, code="call_error", error=module_text("agent_common/demand_engine", "call_error", kind=type(exc).__name__, error=exc))
 
 
@@ -136,7 +139,7 @@ def run(stmts, scope, api, ctx, demand_id="", results=None, contract=None):
                 else:
                     result = api.call(route, payload, caller=scope.get("caller"))
         except Exception as exc:
-            result = _exception(exc)
+            result = _exception(ctx, exc)
         if not _record(rows, scope, demand_id, stmt, result):
             break
     return rows
@@ -154,7 +157,7 @@ async def arun(stmts, scope, api, ctx, demand_id="", results=None, contract=None
                 else:
                     result = await api.acall(route, payload, caller=scope.get("caller"))
         except Exception as exc:
-            result = _exception(exc)
+            result = _exception(ctx, exc)
         if not _record(rows, scope, demand_id, stmt, result):
             break
     return rows

@@ -59,13 +59,18 @@ def credentials_ok(p):
     return {"ok": True, "username": username}
 
 
-def build_session(p):
-    """造会话记录形状：expires = issued + ttl；ttl 缺失/非法按 0 处理，不抛异常。"""
-    issued = float(p.get("issued") or 0)
+def session_lifetime(value):
+    """A missing or malformed lifetime grants no validity to a stored session."""
     try:
-        ttl = int(p.get("ttl") or 0)
+        return int(value)
     except (TypeError, ValueError):
-        ttl = 0
+        return 0
+
+
+def build_session(p):
+    """Derive expiry from issue time and the supplied lifetime."""
+    issued = float(p.get("issued") or 0)
+    ttl = session_lifetime(p.get("ttl"))
     return {"token": p.get("token") or "", "username": p.get("username") or "",
             "issued": issued, "expires": issued + ttl, "ttl": ttl}
 

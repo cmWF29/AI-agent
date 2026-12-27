@@ -5,7 +5,8 @@ routes:
       rec: map?
       entry: map?
       prefixes: str[]?
-      projects: str[]?
+      project: str?
+      project_purge: bool?
       tickets: str[]?
     out:
       entries: map[]
@@ -21,8 +22,9 @@ routes:
       base: str
   artifacts.purge:
     in:
-      project: str?
-      tickets: str[]?
+      project: str
+      project_purge: bool
+      tickets: str[]
     out:
       effects: Effect[]
   artifacts.rel:

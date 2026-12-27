@@ -37,6 +37,22 @@ def actions(spec):
                  if p["name"] == "action" and "variants" in p), {})
 
 
+def operation_available(name, action, catalog):
+    required = contract.completion_policy()["dependencies"].get(f"{name}.{action}", ())
+    return all(tool in catalog for tool in required)
+
+
+def operation_choices(name, spec, catalog=None):
+    """Resolve a qualified operation from the same declared parameter at admission and dispatch."""
+    key = contract.completion_policy()["qualifiers"].get(name)
+    if key:
+        choices = next((p["enum"] for p in spec.get("params", ()) if p["name"] == key), ())
+        if catalog is not None:
+            choices = [choice for choice in choices if operation_available(name, choice, catalog)]
+        return key, choices
+    return "action", actions(spec)
+
+
 def disclose(spec, requested=()):
     name = spec["name"]
     entry = contract.input_policy().get("entry_actions", {}).get(name)
@@ -66,22 +82,22 @@ def disclose(spec, requested=()):
 
 
 def checklist_choices(spec, bindings):
-    if not bindings:
+    if not bindings or not {"open", "run"}.intersection(actions(spec)):
         return spec
     dynamic = deepcopy(spec)
     params = dynamic["params"]
     selector = next(p for p in params if p["name"] == "action")
     variants = selector.pop("variants")
     selector["enum"] = list(variants)
-    params.append(dict(name="index", type="integer", enum=[b["index"] for b in bindings],
-                       desc=contract.text("recall", "index_description")))
-    forms = [dict(fields, enum={"action": [action]}) for action, fields in variants.items()]
-    for action in ("open", "run"):
-        if action not in variants:
-            continue
-        fields = ["index" if k == "checklist_id" else k
-                  for k in variants[action].get("required", [])] or ["index"]
-        forms.append(dict(required=fields, enum={"action": [action]}))
+    position = next(i for i, p in enumerate(params) if p["name"] == "checklist_id")
+    params.insert(position, dict(name="index", type="integer", enum=[b["index"] for b in bindings],
+                                 desc=contract.text("recall", "index_description")))
+    forms = []
+    for action, fields in variants.items():
+        if action in ("open", "run"):
+            required = ["index" if k == "checklist_id" else k for k in fields.get("required", [])]
+            forms.append(dict(required=required or ["index"], enum={"action": [action]}))
+        forms.append(dict(fields, enum={"action": [action]}))
     dynamic["forms"] = forms
     return dynamic
 
@@ -167,13 +183,58 @@ def usage(form):
     return ", ".join(fields)
 
 
-def synopsis(spec, action=None):
+def _forms(spec, action=None, *, exact=False):
     args = arguments(spec)
     forms = args.get("anyOf", [args])
     if action is not None:
-        matching = [f for f in forms if action in keywords(f["properties"].get("action")).get("enum", [])]
-        forms = matching or forms
-    return [spec["name"] + "(" + usage(form) + ")" for form in forms]
+        key, _ = operation_choices(spec["name"], spec)
+        matching = [f for f in forms if action in keywords(f["properties"].get(key)).get("enum", [])]
+        if exact:
+            for form in matching:
+                form["properties"][key]["enum"] = [action]
+        forms = matching if exact else matching or forms
+    return forms
+
+
+def synopsis(spec, action=None, *, exact=False):
+    return [spec["name"] + "(" + usage(form) + ")" for form in _forms(spec, action, exact=exact)]
+
+
+def _present(name, forms):
+    """Separate known IDs from indexed calls without restricting explicit lookup."""
+    primary, direct = [], []
+    indexed = [f["properties"]["action"]["enum"] for f in forms
+               if name == "checklist" and "index" in f["required"]]
+    for form in forms:
+        fields = form["properties"]
+        alternate = indexed and "checklist_id" in fields and fields["action"]["enum"] in indexed
+        (direct if alternate else primary).append(name + "(" + usage(form) + ")")
+    other = contract.text("requirements", "by_id", forms=" | ".join(direct)) if direct else ""
+    return " | ".join(primary), other
+
+
+def required_forms(pending, offered):
+    """Use the fitted call variants, including only indices visible in this decision."""
+    guides = contract.section("requirements")["guides"]
+    policy = contract.completion_policy()
+    aliases = (*policy["receipt_names"].values(), *policy["returned_roles"].values())
+    lines = []
+    for operation in pending:
+        name, _, action = operation.partition(".")
+        spec = offered.get(name)
+        forms = _forms(spec, action or None, exact=operation not in aliases) if spec else []
+        if not forms:
+            lines.append(contract.text("requirements", "missing", operation=operation))
+            continue
+        primary, direct = _present(name, forms)
+        lines.append(contract.text("requirements", "binding", operation=operation, forms=primary))
+        if direct:
+            lines.append(direct)
+        if operation in guides:
+            lines.append(guides[operation])
+        if operation == policy["collection"] and (browse := synopsis(spec, "list", exact=True)):
+            lines.append(contract.text("requirements", "discovery", forms=" | ".join(browse)))
+    return "\n".join(lines)
 
 
 def _shape(prop):
@@ -199,10 +260,12 @@ def decision_forms(schema, help_fields):
         fn = tool["function"]
         params = fn["parameters"]
         forms = params.get("anyOf", [params])
-        signatures = " | ".join(fn["name"] + "(" + usage(form) + ")" for form in forms)
+        signatures, direct = _present(fn["name"], forms)
         typed = [key + ":" + _shape(prop) for key, prop in params["properties"].items()
                  if keywords(prop).get("type") != "string" and not keywords(prop).get("enum")]
         lines.append(" ".join(part for part in (signatures, ", ".join(typed), fn.get("description")) if part))
+        if direct:
+            lines.append(direct)
         for path in help_fields.get(fn["name"], ()):
             field = params
             for key in path.split("."):

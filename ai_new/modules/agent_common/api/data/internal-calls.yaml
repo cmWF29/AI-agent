@@ -11,8 +11,7 @@ calls:
 - caller: projects
   targets:
   - tickets.delete
-  - artifacts.purge
-  reason: Project deletion removes its selected tickets and asks each index owner for cleanup effects.
+  reason: Project deletion delegates its confirmed tickets and their artifact index update to the ticket owner.
 - caller: tickets
   targets:
   - projects.missing
@@ -20,6 +19,6 @@ calls:
   reason: Return a missing project or remove index entries for the confirmed tickets.
 - caller: todos
   targets:
-  - tickets.record_path
+  - tickets.journal
   - projects.workspace
-  reason: Resolve the owning ticket for replay and capture its private workspace at delivery time.
+  reason: Read the same bound journal for work, replay and branching. Capture the private workspace at delivery.

@@ -11,6 +11,12 @@ what:
   promise: The console selects declared demands. A ticket owns one journal. Todo controls serial execution
     and return. Models choose actions. The runtime validates structure and reports actual outcomes.
     The API registry adapts pure payload handlers once. Bind only the declared inputs.
+    Return a raised API error with its code, numeric status and message on both
+    synchronous and asynchronous demand paths. Unexpected exceptions use call_error.
+    Local and remote journals use the same identifier, revision and change cursor
+    checks. Only a successful publication advances to the proposed next revision.
+    A numbered journal read returns the selected fields from the latest visible
+    row per number in the given inclusive range, in one storage request.
     Page access and pure project operations do not read or inject path configuration.
     Require a registered platform caller or an explicit HTTP route. Missing
     permission tables grant no access. Node credentials authorize storage RPC
@@ -19,15 +25,29 @@ what:
     Read numeric operating policy from this demand and the owning checkpoint demand.
     The bootstrap reads the selected data root once per process. Reject missing or
     invalid values. Profile and node deployment overrides remain explicit. Project
-    only public console fields into HTML. Keep protocol codes, unit conversions,
+    only public console fields into HTML. Include zero fallbacks and small upper
+    and lower bounds on settings in source checks. Read the minimum permitted
+    page length for an implicit ticket read from its parameter contract.
+    Check both fallback branches, boolean defaults and nested bounds before
+    allowing structural arithmetic. Keep protocol codes, unit conversions,
     indexes and test examples separate from configurable behavior. Verify changes
     with numeric-policy, including previously unconfigured defaults and model switches.
+    Require a positive integer attempt count before replacing a file. Only
+    Windows retries a busy destination. Propagate the final permission error.
     Use recall.candidates for each automatic Tools, Checklist Notes and Memory
     shortlist on local and relay routes. Keep the selector profile, enabled and
     think in pc-model.yaml. Require the complete selector on managed routes,
     including when explicitly disabled. Reject unknown managed Todo settings.
     Without a PC route, report unavailable automatic selection. Never route
     selection to a remote provider.
+  protocol_values: >-
+    A queued claim probes the OS lock without waiting. Its timeout is zero
+    even if unqueued claims allow a wait. In an exec tool request, omitting
+    max_out_chars or supplying zero requests both full streams. Pass zero
+    explicitly to exec.run because its own omitted field uses command.output_chars.
+    A missing or malformed stored lifetime grants zero seconds of validity.
+    Login uses the configured default for a missing, malformed or nonpositive
+    lifetime. Never reserve tokens when the context capacity is unknown.
   deployment_check: >-
     Run agent_start.py --check-artifacts under the storage service account with
     the service environment. Inspect the selected data root and node configuration
@@ -47,7 +67,8 @@ what:
     Authenticate the storage endpoint before sending a token. Trust the system CA
     and hostname, or an explicitly configured SHA-256 pin for the leaf certificate.
     Only loopback development endpoints may use HTTP. Retry only declared reads up
-    to nodes.remote_attempts. A missing write response has an unknown outcome.
+    to nodes.remote_attempts. Send each write and each timed identity lookup
+    once. A missing write response has an unknown outcome.
     Do not replay the write. Validate the stored state before another operation.
     Transport vector rows in the index's little-endian float32 representation
     encoded as Base64. Preserve row identifiers and reject malformed vector payloads.

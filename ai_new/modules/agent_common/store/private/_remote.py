@@ -29,6 +29,7 @@ import uuid
 from hive_policy import module_text, policy
 
 from . import _branch, _vectors, _xlock
+from ._journal import JournalCursor
 
 _LOG = logging.getLogger(__name__)
 _LOCAL = threading.local()
@@ -144,7 +145,8 @@ class Client:
     def call(self, route, payload):
         lookup = route == "store.id" and payload.get("timeout") is not None
         read = route in _READS or lookup
-        attempts = policy.nodes.remote_attempts if read and not lookup else 1
+        # Only ordinary reads may schedule another request after the initial send.
+        retries = iter(range(1, policy.nodes.remote_attempts)) if read and not lookup else iter(())
         claims = [c for c in _CURRENT_CLAIMS.get() if c.storage.client is self]
         if claims and not route.startswith("cluster.store.claim."):
             for claim in claims:
@@ -158,7 +160,7 @@ class Client:
         admission = payload if lookup else None
         if route == "cluster.store.claim.acquire":
             admission = payload.get("queue")
-        for attempt in range(attempts):
+        while True:
             conn = self._connection()
             try:
                 if admission:
@@ -177,7 +179,7 @@ class Client:
                 raise RpcError("Storage TLS verification failed: %s" % exc) from exc
             except (OSError, http.client.HTTPException) as exc:
                 self._drop()
-                if attempt + 1 < attempts:
+                if next(retries, None) is not None:
                     continue
                 detail = "read failed" if read else "write outcome unknown; no automatic retry"
                 raise RpcError("Store RPC %s %s: %s" % (route, detail, exc), outcome_unknown=not read,
@@ -189,27 +191,21 @@ class Client:
                 if response.status == 413 and value.get("code") == "payload_too_large":
                     self._drop()
                     raise RpcError(f"Store RPC {route} rejected: {message}")
-                if attempt + 1 < attempts and response.status >= 500:
+                if response.status >= 500 and next(retries, None) is not None:
                     self._drop()
                     continue
                 detail = "" if read else " Write outcome unknown. No automatic retry."
                 raise RpcError(str(message)[:policy.nodes.remote_error_chars] + detail, outcome_unknown=not read,
                                reason=value.get("code") or http.client.responses.get(response.status))
             return value["result"]
-        raise RpcError("Store RPC failed")
 
 
-class RemoteJournal:
+class RemoteJournal(JournalCursor):
     def __init__(self, storage, module, ref):
+        super().__init__(ref)
         self.storage = storage
         self.module = module
-        self.uid = str(uuid.UUID(ref["id"])) if ref else str(uuid.uuid4())
-        self.revision = int(ref["revision"]) if ref else 0
-        self.digest = None
         self.path = None
-
-    def reference(self):
-        return dict(id=self.uid, revision=self.revision + 1)
 
     def _call(self, op, **args):
         return self.storage.rpc("cluster.store.journal." + op, {
@@ -226,11 +222,12 @@ class RemoteJournal:
         return self._call("read", bucket=bucket, key=key)
 
     def changes(self, bucket, after):
-        if not self.revision:
-            if after == 0:
-                return {}
-            raise ValueError(module_text("agent_common/store", "journal_cursor"))
+        if not self.has_changes(after):
+            return {}
         return self._call("changes", bucket=bucket, after=after)
+
+    def _numbered(self, bucket, first, last, fields):
+        return self._call("read", bucket=bucket, first=first, last=last, fields=list(fields))
 
     def expand(self, records, bucket, reference):
         if not self.revision:
@@ -473,12 +470,13 @@ class RemoteStorage:
             if isinstance(journal, RemoteJournal):
                 raise ValueError(module_text("agent_common/store", "live_journal"))
             return self.local.publish(module, path, journal, expected, head, changes)
+        revision = journal.next_revision(head)
         row = self.rpc("cluster.store.publish", {
             "module": module, "path": path, "uid": journal.uid,
             "revision": journal.revision, "expected": expected, "head": head,
             "changes": [list(item) for item in changes]})
         if row.get("ok"):
-            journal.revision += 1
+            journal.revision = revision
         return row
 
     def fork_workspace(self, ticket, inventory=None, *, sources=()):
@@ -538,7 +536,7 @@ def proxy_route(name, storage, ctx, payload):
 def _journal(ctx, module, uid, revision):
     from ._journal import Journal
     from ._panel import _dir_of
-    return Journal(_dir_of(module, ctx.data_root) / "journals", {"id": uid, "revision": int(revision or 0)})
+    return Journal(_dir_of(module, ctx.data_root) / "journals", {"id": uid, "revision": revision})
 
 
 def _vector(ctx, payload):
@@ -581,10 +579,12 @@ def _serve(ctx, route, payload):
         return log.first_revision(payload["bucket"], payload["key"])
     if route == "cluster.store.journal.read":
         log = _journal(ctx, payload["module"], payload["uid"], payload["revision"])
+        if "first" in payload:
+            return log.numbered(payload["bucket"], payload["first"], payload["last"], payload["fields"])
         return log.read(payload["bucket"], payload.get("key"))
     if route == "cluster.store.journal.changes":
         log = _journal(ctx, payload["module"], payload["uid"], payload["revision"])
-        return log.changes(payload["bucket"], int(payload["after"]))
+        return log.changes(payload["bucket"], payload["after"])
     if route == "cluster.store.journal.expand":
         log = _journal(ctx, payload["module"], payload["uid"], payload["revision"])
         return log.expand(payload["records"], payload["bucket"], payload["reference"])

@@ -13,7 +13,9 @@ input:
   name: str
 what:
   claim: Change a project display name
-  promise: Keep the project ID and ticket references stable.
+  promise: >-
+    Keep the project ID and ticket references stable. Reject a mismatched
+    record before changing the display name or writing any fields.
 how:
   do:
   - call: projects.rename

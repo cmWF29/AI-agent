@@ -1,7 +1,7 @@
 """Build artifact paths by scope and format reads. The artifacts-* demands handle disk I/O."""
 from __future__ import annotations
 
-from hive_policy import module_text
+from hive_policy import module_text, scope_directory
 
 from .private import _pure
 
@@ -51,6 +51,16 @@ def _scope_raw(ctx, raw, kind):
     return ctx.api.call("scope.clean", {"raw": raw, "kind": kind}, caller=None).get("value") or ""
 
 
+def _ticket_record(ctx, tid):
+    path = ctx.api.call("tickets.record_path", {"id": tid}, caller=None).get("path")
+    if not path:
+        return {}
+    result = ctx.api.call("store.read", dict(module="agent/tickets", path=path), caller=None)
+    if result.get("ok") is False:
+        raise ctx.ApiError(result["error"], code=result["code"], status=result["status"])
+    return result.get("value") or {}
+
+
 def _route_resolve(ctx, payload):
     """交付件归属解析：工单层以工单档案的项目为准；项目层用显式 project。"""
     layer = payload.get("layer") or "ticket"
@@ -59,10 +69,7 @@ def _route_resolve(ctx, payload):
     pid_id = _scope(ctx, payload.get("project"), "project").get("id") or "" \
         if payload.get("project") else ""
     if layer == "ticket" and not pid_id:
-        tp = ctx.api.call("tickets.record_path", {"id": tid_raw}, caller=None)
-        row = ctx.api.call("store.read", {
-            "module": "agent/tickets", "path": tp.get("path") or ""}, caller=None)
-        rec = row.get("value") or {}
+        rec = _ticket_record(ctx, tid_raw)
         if rec.get("project"):
             pid_id = _scope(ctx, rec.get("project"), "project").get("id") or ""
     if layer == "ticket" and not pid_id:
@@ -80,24 +87,13 @@ def _index_effect(paths, args, **file):
 
 
 def _route_purge(ctx, payload):
-    """删项目/工单时清交付件索引：目录删掉后，清单条目也必须随归属一起消失。"""
+    """Use the same canonical scope and paths as the confirmed directory removal."""
     paths = _cfg_paths(ctx)
-    pid = _scope(ctx, payload.get("project"), "project").get("id") or ""
-    tickets = []
-    for tid in payload.get("tickets") or []:
-        nid = _scope(ctx, tid, "ticket").get("id") or ""
-        if nid:
-            tickets.append(nid)
-    prefixes = []
-    pp = paths.get("project") or ""
-    if pid and pp:
-        prefixes.append(pp.format(project=pid))
-    tp = paths.get("ticket") or ""
-    for tid in tickets:
-        if tp:
-            prefixes.append(tp.format(project=pid, ticket=tid))
-    args = dict(prefixes=prefixes, projects=[pid] if pid else [], tickets=tickets)
-    return {"effects": [_index_effect(paths, args)]}
+    pid = payload["project"]
+    prefixes = [scope_directory(paths, pid, tid) for tid in payload["tickets"]]
+    if payload["project_purge"]:
+        prefixes.insert(0, scope_directory(paths, pid))
+    return {"effects": [_index_effect(paths, dict(payload, prefixes=prefixes))]}
 
 
 def _route_save(ctx, payload):
@@ -122,11 +118,7 @@ def _route_save(ctx, payload):
                 "error": tpl["ticket_identity_missing"]}
     if layer == "ticket":
         # 归属项目以工单记录为准，不采信模型传入的 project：漏填/错填时不能错位到 projects/item。
-        tp = ctx.api.call("tickets.record_path", {"id": tid_raw or ""}, caller=None)
-        row = ctx.api.call("store.read", {
-            "module": "agent/tickets",
-            "path": tp.get("path") or ""}, caller=None)
-        rec = row.get("value")
+        rec = _ticket_record(ctx, tid_raw)
         if not rec or not rec.get("project"):
             return {"ok": False, "code": "ticket_project_unresolved",
                     "error": tpl["ticket_project_unresolved"].format(ticket=tid_raw)}

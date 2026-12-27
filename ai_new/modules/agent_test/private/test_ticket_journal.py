@@ -43,7 +43,7 @@ class TicketJournalTest(unittest.TestCase):
             _context.candidate(None, dict(number=4, view="input"), dict(collection="practices"))
         for initial, diagnostic in ((dict(kind="receipt"), "next_input.kind.*user.*receipt"),
                                     (dict(kind="user"), "next_input.text.*string")):
-            rec = dict(meta={}, next_input=initial)
+            rec = dict(meta={}, next_input=dict(initial))
             with self.assertRaisesRegex(_graph.Gap, diagnostic):
                 _execute.start(rec)
             self.assertEqual(rec["next_input"], initial)
@@ -51,7 +51,7 @@ class TicketJournalTest(unittest.TestCase):
     def test_self_close_never_stops_or_purges_the_caller(self):
         from ai_new.modules.agent import tickets
         from ai_new.modules.agent.tickets.private import _pure
-        ctx = Mock()
+        ctx = Mock(cfg=load(MODULES / "agent_common/config/data/config.default.yaml"))
         ticket = dict(id="T", project="P", pm="S", status="running", history=[])
         owner = dict(id="S", project="P", ticket="T", meta=dict(todo_owner=True))
 
@@ -68,12 +68,11 @@ class TicketJournalTest(unittest.TestCase):
                 ticket.update(_pure.record_event(dict(payload["args"], rec=ticket)))
                 return dict(ok=True, written=True, value=ticket)
             if route in ("logs.purge", "store.remove", "store.remove_dir"):
-                self.fail("Owner logs must survive")
+                return dict(ok=True)
             return getattr(_pure, route.split(".")[1])(payload)
 
         ctx.api.call.side_effect = call
         with patch.object(tickets, "_ticket_path", return_value="ticket.yaml"), \
-                patch.object(tickets, "_cfg_paths", return_value={}), patch.object(tickets, "_cfg_logs", return_value=dict(session="sessions/{id}.yaml")), \
                 patch.object(tickets, "_project_state", return_value={}), \
                 patch.object(tickets, "_msg_tpl", return_value={}):
             out = _route_close(ctx, dict(id="T", session="S", verdict="accepted"))
@@ -81,6 +80,8 @@ class TicketJournalTest(unittest.TestCase):
         self.assertEqual(ticket["verdict"], "accepted")
         self.assertEqual([entry["event"] for entry in ticket["history"]], ["closed"])
         ctx.runtime.stop.assert_not_called()
+        self.assertFalse({"logs.purge", "store.remove", "store.remove_dir"} &
+                         {call.args[0] for call in ctx.api.call.call_args_list})
 
 
 class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
@@ -172,8 +173,13 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
             patch.object(_execute, "invoke", side_effect=self.results),
         ):
             result = await _execute.run_serial(self.ctx, dict(path="session", ticket_path="ticket"), self.rec, {})
+        self.assertIs(result["ok"], True)
         self.rec = result["rec"]
-        if not blocked:
+        self.assertEqual((self.rec["status"], self.rec["meta"]["role_state"]),
+                         ("idle", "blocked" if blocked else "completed"), self.rec["meta"].get("recovery"))
+        if blocked:
+            self.assertTrue(self.rec["meta"]["recovery"])
+        else:
             self.assertNotIn("recovery", self.rec["meta"])
             self.assertEqual(self.rec["stack"], [])
         self.assertIsNone(next(self.answers, None))
@@ -236,14 +242,20 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
                 patch.object(_execute, "invoke", side_effect=run),
             ):
                 self.ctx.runtime.cancelled = lambda *_: bool(executed)
-                await _execute.run_serial(self.ctx, payload, self.rec, {})
+                paused = await _execute.run_serial(self.ctx, payload, self.rec, {})
                 saved = store.api.call("store.read", owner)["value"]
+                self.assertTrue(paused["ok"])
+                self.assertEqual(saved, paused["rec"])
+                self.assertEqual(executed, [["one"]])
                 restored = _journal.Session(self.ctx, saved)
                 self.assertEqual(len(restored["stack"]), 1)
                 self.assertEqual(restored["stack"][0]["local_owner"], 1)
                 self.assertEqual(len(restored["stack"][0]["results"]), 1)
                 self.ctx.runtime.cancelled = lambda *_: False
                 result = await _execute.run_serial(self.ctx, payload, saved, {})
+                self.assertTrue(result["ok"])
+                self.assertEqual(result["rec"]["meta"]["role_state"], "completed")
+                self.assertEqual(result["rec"]["summary"], "complete")
                 self.assertNotIn("recovery", result["rec"]["meta"])
                 self.assertEqual(result["rec"]["journal"]["depth"], 0)
         self.assertEqual(executed, [["one"], ["two"]])
@@ -252,23 +264,15 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.prompts[-1].count("second observation"), 1)
         self.assertIn("original goal", self.prompts[-1])
 
-    async def test_here_overflow_preserves_the_recent_receipt_and_archive(self):
-        call = dict(name="exec", arguments={})
-        self.results = ["x" * 40000, "latest receipt"]
-        await self.simulate(dict(here=[call]), dict(here=[call]), self.done("finished"))
-        self.assertIn("latest receipt", self.prompts[-1])
-        self.assertIn("original goal", self.prompts[-1])
-        self.assertIn("archive", self.prompts[-2].lower())
-        self.assertNotIn("receipt 1/0", self.prompts[-1])
-        self.assertEqual(self.rec["practices"][-1]["result_sources"], ["result/2/1"])
-        self.assertEqual(self.rec["sources"]["result/1/0"]["chars"], 40000)
-
     async def test_large_list_does_not_reappear_when_a_later_batch_is_small(self):
-        original = "catalog entry " * 2500
+        original = ("catalog entry " * 2500).ljust(40000, "x")
         self.results = [original] + [f"new observation {i}" for i in range(8)]
-        calls = [self.direct(("exec", dict(argv=[str(i)]))) for i in range(9)]
+        calls = [self.direct(("exec", {} if i < 2 else dict(argv=[str(i)]))) for i in range(9)]
         await self.simulate(*calls, self.done("finished"))
+        self.assertIn("archive", self.prompts[1].lower())
+        self.assertEqual(self.rec["sources"]["result/1/0"]["chars"], len(original))
         for index, prompt in enumerate(self.prompts[2:], 2):
+            self.assertIn("original goal", prompt)
             self.assertNotIn("catalog entry", prompt)
             self.assertNotIn("receipt 1/0", prompt)
             self.assertIn(f"new observation {index-2}", prompt)
@@ -414,25 +418,21 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(json.loads(wire["response"]), native_reply(json.dumps(dict(reply="final"))))
             from ai_new.modules.agent.todos.private import _replay
             ticket = dict(id="T", pm="offline", project="P")
-            with (patch.object(_replay, "_record", side_effect=[ticket, dict(saved)]),
-                  patch.object(_replay.window, "call", side_effect=lambda ctx, route, **kw: {"value": {"session": "sessions/{id}.yaml"}} if route == "config.get" else {"path": "test"}),
+            with (patch.object(_replay, "bound_session", return_value=dict(ticket=ticket, value=dict(saved))),
+                  patch.object(_replay.window, "call", return_value={}),
                   patch.object(_replay.window, "resolve", return_value="{}")):
                 detail = _replay.replay(store, dict(id="T", number=9, pair=True))["detail"]
                 self.assertEqual(detail["delivery"]["output"], "final")
-            self.assertIn("private finding", self.prompts[4])
-            self.assertIn("second observation", self.prompts[6])
+            self.assertEqual(saved["summary"], "final")
             self.rec = _journal.Session(store, saved)
             with patch.object(_journal.Practices, "__iter__", side_effect=AssertionError("full scan")):
                 page = await self.page(3, result=1)
                 self.assertEqual(page["text"], self.results[0])
 
-    async def test_nested_return_reaches_its_caller_once_per_batch(self):
-        self.results = ["first observation", "second observation"]
-        await self.simulate(self.todo("child goal"), self.direct(("exec", {})), self.todo("nested goal"),
-                            self.done("private finding"), self.todo("next question"), self.direct(("exec", {})),
-                            self.done("second finding"), self.done("child report"), self.done("final"))
         root, before_child, child, nested, resumed, before_other, other, last, final = self.prompts
         self.assertNotIn(root, child)
+        self.assertIn("child goal", before_child)
+        self.assertIn("next question", before_other)
         self.assertNotIn("child goal", nested)
         self.assertIn("private finding", resumed)
         self.assertIn("second observation", other)
@@ -443,7 +443,6 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(last.count("second finding"), 1)
         self.assertIn("child report", final)
         self.assertNotIn("private finding", final)
-        self.assertEqual(self.rec["summary"], "final")
 
     async def test_fifo_and_numbered_recall(self):
         self.results = ["early" * 2400, "recent"]
@@ -455,6 +454,9 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
         while offset is not None:
             page = await self.page(3, result=1, offset=offset, limit=500)
             content += page["text"]
+            if page["next_offset"] is not None:
+                self.assertGreater(page["next_offset"], offset)
+                self.assertLessEqual(page["next_offset"], len(self.results[0]))
             offset = page["next_offset"]
         self.assertEqual(content, self.results[0])
         self.assertEqual((await self.page(4, view="input"))["previous_in_frame"], 1)
@@ -556,6 +558,7 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
             return "returned once"
         self.results = shrink
         await self.simulate(self.todo("read"), self.direct(("exec", {})), blocked=True)
+        self.assertEqual(len(self.prompts), 2)
         self.assertIn("window", self.rec["meta"]["recovery"])
         ref = self.rec["sources"]["result/2/0/0"]
         self.assertEqual(_execute.window.resolve(self.ctx, ref), "returned once")

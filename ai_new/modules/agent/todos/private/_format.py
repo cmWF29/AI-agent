@@ -217,6 +217,9 @@ def _validate_slot(slot, spec, path):
                 or (exc.rule == "minLength" and exc.definition["minLength"] == 1)):
             reason = contract.text("validate_slot", "nonblank", field=location)
             raise ValueError(_field_feedback(reason, slot["name"], field, [location], spec)) from exc
+        if exc.rule == "pattern" and exc.definition.get("description"):
+            reason = contract.text("validate_slot", "pattern", field=location)
+            raise ValueError(_field_feedback(reason, slot["name"], field, [location], spec)) from exc
         form = _schema.usage(args) or contract.text("decision_text", "empty")
         message = exc.message.removeprefix(exc.name).lstrip()
         reason = contract.text("validate_slot", "form", field=location, message=message, form=form)
@@ -533,8 +536,7 @@ def parse_native(calls, tools, turn):
                               single_labels=contract.section("single_label_fields").get(name, ()))
             if run and not {"index", "checklist_id"}.intersection(args):
                 indices = spec["properties"].get("index", {}).get("enum", [])
-                values = ", ".join(contract.text("repair", "method_index", value=i) for i in indices)
-                allowed = contract.text("repair", "method_indices", values=values) if indices else ""
+                allowed = contract.method_indices(indices)
                 raise ValueError(contract.text("repair", "missing_method", path=field, indices=allowed))
             item = dict(name=name, arguments=args)
             _validate_slot(item, spec, path)

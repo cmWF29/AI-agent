@@ -50,6 +50,17 @@ def bind_case(case):
     case.enterContext(_contract.bind(data, engine_for(rows, case), execution, _codec, _clock))
 
 
+def selector_numbers(properties):
+    item = properties["selected"]["items"]
+    return item["properties"]["number"]["enum"] if item["type"] == "object" else item["enum"]
+
+
+def selector_choices(kind, positions):
+    if kind == "notes":
+        return [dict(number=n, source="S1") for n in positions]
+    return positions
+
+
 class SessionRecord(dict):
     log = SimpleNamespace(uid="00000000-0000-0000-0000-000000000001")
 

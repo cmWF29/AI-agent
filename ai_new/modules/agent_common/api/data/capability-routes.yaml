@@ -3,7 +3,7 @@ comment: Internal calls made by aggregate capabilities, in addition to demand st
 capabilities:
   todos.library:
     calls: [tools.pick, tools.manage_command, store.id, store.read, store.read_text, store.cas, codec.digest,
-            codec.json_encode, codec.json_decode, config.get, tickets.record_path, net.request, llm.input_size, llm.chat]
+            codec.json_encode, codec.json_decode, config.get, tickets.journal, net.request, llm.input_size, llm.chat]
   tools.manage_command:
     calls: [store.read, store.cas, projects.override_parts, codec.digest, codec.json_encode]
   todos.fork:
@@ -21,7 +21,7 @@ capabilities:
     - net.request
     - store.read
     - store.read_text
-    - tickets.record_path
+    - tickets.journal
   todos.compare:
     calls:
     - llm.chat
@@ -32,12 +32,13 @@ capabilities:
     - config.get
     - store.read
     - store.read_text
-    - tickets.record_path
+    - tickets.journal
   store.ticket_output:
     calls:
     - projects.workspace
   todos.run_ticket:
     calls:
+    - tickets.journal
     - projects.workspace
     - clock.now
     - codec.digest
@@ -112,6 +113,7 @@ capabilities:
     calls:
     - store.id
     - store.read
+    - store.walk
     - projects.missing
     - store.workspace
     - clock.now
@@ -123,15 +125,15 @@ capabilities:
     - store.workspace
   projects.remove:
     calls:
-    - config.get
     - store.id
     - store.read
     - store.glob
     - store.cas
     - store.remove
     - store.remove_dir
-    - artifacts.purge
     - tickets.delete
+  artifacts.purge:
+    calls: [config.get]
   auth.login:
     calls:
     - config.get
@@ -140,12 +142,14 @@ capabilities:
     - codec.nonce
     - store.write
   tickets.screen:
-    calls: [config.get, store.read_heads]
+    calls: [store.read_heads]
   tickets.models:
     calls: [net.request, codec.json_decode, clock.now]
   tickets.create:
     calls:
     - store.read
+    - store.glob
+    - store.exists
     - store.cas
     - store.checkpoint_available
     - projects.missing
@@ -156,18 +160,16 @@ capabilities:
   tickets.close:
     calls:
     - clock.now
-    - config.get
     - store.glob
     - store.read
     - store.update
     - tickets.record_event
     - store.remove
   tickets.note_write:
-    calls: [clock.now, config.get, store.read, store.glob, store.update, tickets.record_event]
+    calls: [clock.now, store.read, store.glob, store.update, tickets.record_event]
   tickets.freeze:
     calls:
     - clock.now
-    - config.get
     - store.glob
     - store.read
     - store.update
@@ -175,7 +177,6 @@ capabilities:
   tickets.unfreeze:
     calls:
     - clock.now
-    - config.get
     - store.glob
     - store.read
     - store.update
@@ -199,6 +200,8 @@ capabilities:
     - store.read
   tickets.edit:
     calls:
+    - clock.now
+    - store.read
     - tickets.edit_record
     - store.update
   tickets.delete:
@@ -230,8 +233,13 @@ capabilities:
     - store.write_workspace_text
   tickets.send:
     calls:
+    - store.glob
+    - store.read
+    - store.checkpoint_available
     - store.update
     - tickets.append
+  tickets.journal:
+    calls: [tickets.record_path, store.read, store.checkpoint_available]
   tickets.schedule:
     calls: [clock.now, codec.nonce, store.id, store.read, store.cas, tickets.record_path]
   tickets.due:
@@ -239,6 +247,8 @@ capabilities:
             store.remove, tickets.record_path, demand_engine.run]
   tickets.recover:
     calls:
+    - tickets.record_path
+    - store.checkpoint_available
     - clock.sleep
     - store.glob
     - store.read

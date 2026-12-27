@@ -12,8 +12,7 @@ unexpected_deferred: The tool returned an undeclared demand. No nested demand ra
 missing_exit: exec did not receive an integer exit status from its process handler. Treat the outcome as unconfirmed and inspect
   the workspace before retrying.
 argv_required: Supply a nonempty argv array starting with the executable. No command ran.
-invalid_url: Supply one URL starting with http:// or https:// and containing a host. Encode spaces in the URL. No request
-  was sent.
+invalid_url: $usage No request was sent.
 argv_must_be_list: Supply argv as an array of strings such as ["git","status"]. A single command string is invalid. No command
   ran.
 cwd_outside: 'Working directory outside the allowed workspace: $path. No command ran.'

@@ -837,11 +837,17 @@ with _xlock.claim(sys.argv[1]) as granted:
             if route == "store.write" and payload["module"] == "agent/tickets":
                 attempts.append(self.ctx.demand_engine.run_callable("projects-delete", purge))
 
+        def during_dispatch(_request):
+            attempts.append(IsolatedContext().run(self.ctx.demand_engine.run_callable, "projects-delete", purge))
+            return dict(ok=True)
+
         self.intercept = before_ticket_write
+        self.peer.runtime.dispatch.side_effect = during_dispatch
         response = self.remote("ticket-create", project="demo", goal="New")
         self.assertTrue(response["ok"], response)
         ticket = response["result"]
-        self.assertEqual([x["result"].get("code") for x in attempts], ["scope_busy"])
+        self.peer.runtime.dispatch.assert_called_once()
+        self.assertEqual([x["result"].get("code") for x in attempts], ["scope_busy", "scope_busy"])
         self.assertFalse(self.ctx.demand_engine.run_callable("projects-delete", purge)["ok"])
         self.assertEqual(self.invoke("ticket-get", id=ticket["id"])["pm"], ticket["pm"])
         purge["owners"] = {ticket["id"]: ticket["pm"]}
@@ -861,12 +867,23 @@ with _xlock.claim(sys.argv[1]) as granted:
 
     def test_project_alias_cannot_change_a_claimed_record(self):
         self.invoke("projects-create", name="demo-id")
+        record = dict(module="agent/projects", path="demo-id.yaml")
+        original = self.ctx.api.call("store.read", record)["value"]
+        self.assertEqual(original["name"], "demo-id")
+        rename = dict(id="demo--id", name="Attempts alias")
         with self.ctx.storage.claim("agent/projects", "demo-id") as active:
             self.assertTrue(active)
-            response = self.remote("projects-rename", id="demo--id", name="Attempts alias")
+            response = self.remote("projects-rename", **rename)
+            self.assertFalse(response["ok"], response)
             self.assertEqual(response["result"].get("code"), "scope_busy", response)
+            self.assertEqual(self.ctx.api.call("store.read", record)["value"], original)
             unaffected = self.remote("ticket-create", project="demo")
             self.assertTrue(unaffected["ok"], unaffected)
+        self.assertEqual(self.ctx.api.call("store.read", record)["value"], original)
+        response = self.remote("projects-rename", **rename)
+        self.assertTrue(response["ok"], response)
+        saved = self.ctx.api.call("store.read", record)["value"]
+        self.assertEqual((saved["id"], saved["name"]), ("demo-id", rename["name"]))
 
     def test_revoked_project_claim_fences_delete_inside_journal_claim(self):
         ticket = self.invoke("ticket-create", project="demo")
@@ -1113,3 +1130,6 @@ with _xlock.claim(sys.argv[1]) as granted:
         self.assertTrue(deleted["ok"], deleted)
         self.assertEqual(sorted(row["name"] for row in entries()), ["keep.txt", "out.txt"])
         self.assertEqual({row["ticket"] for row in entries()}, {second["id"].lower()})
+        for path, expected in (("keep.txt", b"keep"), ("out.txt", b"unrelated")):
+            kept = self.invoke("ticket-download", id=second["id"], path=path)
+            self.assertEqual(bytes.fromhex(kept["hex"]), expected)
