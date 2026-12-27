@@ -3749,6 +3749,29 @@ class TicketPathTest(TicketFixture):
         self.assertIn("New confirmed publish calls: 1", self.systems[2])
         self.assertEqual([r["path"] for r in self.invoke("ticket-files", id=ticket["id"])["items"]], ["result.txt"])
 
+    def test_exec_lookup_keeps_the_submitted_name_separate_from_the_workspace(self):
+        self.invoke("projects-create", name="demo")
+        ticket = self.invoke("ticket-create", project="demo", goal="Inspect execution")
+        root = self.private_workspace(ticket["id"])
+        submitted = "missing tool ./input.txt"
+        request = dict(name="exec", arguments=dict(argv=[submitted, "other argument"]))
+        self.steps = iter([dict(here=[request]), "Returned"])
+        with patch("asyncio.create_subprocess_exec") as launch:
+            run = self.ctx.runtime._run_demand("ticket-run", dict(id=ticket["pm"]))
+        self.assertTrue(run["ok"], run)
+        launch.assert_not_called()
+        detail = self.invoke("ticket-replay", id=ticket["id"], number=1, pair=True)["detail"]
+        receipt = detail["observations"]["1/0"]
+        self.assertFalse(receipt["ok"])
+        result = json.loads(receipt["output"])
+        self.assertEqual(result["code"], "command_not_found")
+        self.assertEqual(result["cwd"], str(root))
+        self.assertEqual(result["executable"], submitted)
+        self.assertNotIn(str(root), result["error"])
+        message, = (row["content"] for row in self.turn_messages[1] if row["role"] == "tool")
+        for detail in (submitted, "argv[0]", "one argument", "shell", "started"):
+            self.assertIn(detail, message)
+
     def test_exec_forwards_interpreters_and_options_without_command_filters(self):
         import asyncio
         observed = []

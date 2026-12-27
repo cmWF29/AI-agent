@@ -72,7 +72,11 @@ what:
     pipes or chaining. A caller may explicitly run an interpreter and supply its script as an
     argument. Preserve that choice for direct and saved commands. Never filter executable
     names or interpreter flags based on presumed intent. State the distinction in the argument
-    description. Default to the project workspace or the ticket workspace if no project root
+    description. On lookup failure, identify the submitted executable verbatim and the
+    working directory separately. Spaces inside a name never change argument boundaries.
+    Report that lookup failed before launch. An actual wrapper exit keeps its status
+    and streams without a guess about whether the requested program started.
+    Default to the project workspace or the ticket workspace if no project root
     is configured. Reject missing explicit directories before launch. Report the actual working directory
     and distinguish timeout from process failure. Never reroute rejected calls or grant
     exec to a read-only session. Preserve prior project exclusions when renaming the runner.

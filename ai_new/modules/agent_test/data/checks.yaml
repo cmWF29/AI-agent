@@ -1089,6 +1089,11 @@ checks:
     asserts: The real heartbeat keeps the original owner past its first deadline. Expiry stops the worker with a lease diagnostic distinct from a failed ownership check.
     on_failure: Check the heartbeat thread, current token, controlled clock and lease deadline before and after renewal.
     forbidden_fix: Do not increase the lease lifetime, disable ownership checks or start a recovery scheduler.
+  - test: test_exec_lookup_keeps_the_submitted_name_separate_from_the_workspace
+    demands: [ticket-run, ticket-replay, todo-operation]
+    asserts: The next model request reports the exact submitted executable separately from cwd and explains argument boundaries after lookup fails.
+    on_failure: Compare argv before lookup with the replayed executable, visible directory and actual next tool message.
+    forbidden_fix: Never split the submitted name, guess a shell command or retry a failed lookup.
   - test: test_publication_and_attachment_lookup_keep_their_actual_scopes
     demands: [todo-publish, ticket-file, ticket-files, artifacts-read, ticket-run, ticket-replay]
     asserts: Literal publication addresses Ticket Files. Only a path-only copy consults the workspace. Errors, pages and empty lookups retain the submitted coordinate and scope in the next request.
@@ -1149,6 +1154,12 @@ checks:
   - test: test_setup_and_route_run
     demands: [todo-operation]
     asserts: Register the asynchronous process entry point and return its actual stdout.
+  - test: test_relative_executable_with_spaces_and_distinct_arguments
+    demands: [todo-operation]
+    asserts: A real relative executable path containing spaces resolves under the supplied working directory without changing argv.
+  - test: test_started_wrapper_retains_status_and_submitted_program
+    demands: [todo-operation]
+    asserts: A started wrapper reports its real exit status and error with the submitted program and visible directory.
   - test: test_workspace_creation_failure_reports_only_the_mount
     demands: [todo-operation, todo-tools]
     asserts: A failed workspace setup returns the visible working directory and operating system reason without launching a process.

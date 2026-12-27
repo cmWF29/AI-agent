@@ -185,12 +185,21 @@ def _child_environment():
 
 async def run(ctx, payload):
     sandbox = (payload or {}).get("sandbox") or {}
-    if sandbox.get("engine") != "checkpoint":
-        return await _run_process(ctx, payload)
-    try:
-        return await _checkpoint(ctx, payload, sandbox)
-    except (OSError, ValueError, RuntimeError) as exc:
-        return dict(ok=False, code="private_execution_failed", error=str(exc))
+    if sandbox.get("engine") == "checkpoint":
+        try:
+            result = await _checkpoint(ctx, payload, sandbox)
+        except (OSError, ValueError, RuntimeError) as exc:
+            result = dict(ok=False, code="private_execution_failed", error=str(exc))
+    else:
+        result = await _run_process(ctx, payload)
+    if not result.get("ok") and (payload or {}).get("argv"):
+        result["executable"] = payload["argv"][0]
+    return result
+
+
+def _not_found(cwd):
+    return dict(ok=False, code="command_not_found", cwd=str(cwd),
+                error=module_text("agent_common/exec", "command_not_found"))
 
 
 async def _checkpoint(ctx, payload, sandbox):
@@ -214,7 +223,7 @@ async def _checkpoint(ctx, payload, sandbox):
     if name.lower() in ("python3", "python3.exe") and (not program or "windowsapps" in program.lower()):
         program = shutil.which("python") or sys.executable
     if not program or not Path(program).is_file():
-        return dict(ok=False, code="command_not_found", error=module_text("agent_common/exec", "command_not_found", name=name))
+        return _not_found(cwd)
     if os.path.dirname(name) and not Path(program).is_relative_to(root):
         installed = {sys.executable, shutil.which(Path(program).name)}
         if Path(program) not in {Path(p) for p in installed if p}:
@@ -228,6 +237,10 @@ async def _checkpoint(ctx, payload, sandbox):
         result = await _run_process(ctx, dict(payload, argv=command, cwd=str(root.parent),
                                               sandbox=dict(engine="winjob")))
         result["cwd"] = str(cwd)
+        # The outer process is the private launcher. Its host alias is not the chosen program.
+        result.pop("hint", None)
+        if result.get("code") in ("command_not_found", "spawn_failed"):
+            result["error"] = module_text("agent_common/exec", "prepare_failed")
         if result.get("code") == 0xC0000135:
             result["error"] = (module_text("agent_common/exec", "loader_missing"))
         elif result.get("code") == 0xC0000142:
@@ -259,8 +272,7 @@ async def _run_process(ctx, payload):
             argv[0] = os.path.join(os.path.abspath(cwd), argv[0])
         candidate = shutil.which(argv[0])
         if candidate is None:
-            return {"ok": False, "code": "command_not_found", "cwd": visible,
-                    "error": module_text("agent_common/exec", "command_not_found", name=argv[0])}
+            return _not_found(visible)
         if os.name == "nt":
             candidate = os.path.abspath(candidate)
             argv[0] = candidate

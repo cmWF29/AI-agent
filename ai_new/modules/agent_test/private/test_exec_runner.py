@@ -18,14 +18,21 @@ class TestExecRunnerTest(PublicApiCase):
         self.addCleanup(work.close)
         args = dict(argv=["HiveCmd.exe", "/d", "/c", "echo sample>sample.txt"])
         with work.activate(), patch.dict(self.ctx.cfg["exec"], windows_checkpoint_runtime=runtime):
+            missing = "missing tool ./input.txt"
+            lookup = self.call("exec.run", dict(argv=[missing, "other argument"]))
+            self.assertEqual((lookup["code"], lookup["executable"], lookup["cwd"]),
+                             ("command_not_found", missing, str(work.root)))
+            self.assertIn("No process started", lookup["error"])
             result = self.call("exec.run", args)
             self.assertTrue(result["ok"], result)
+            self.assertNotIn("executable", result)
             self.assertEqual((work.root / "sample.txt").read_text().strip(), "sample")
             self.assertFalse((work.root / "hivecmd.exe").exists())
             runtime.update(sha256="0" * 64, commands=["cmd"])
             invalid = dict(argv=["cmd", "/d", "/c", "echo invalid>unexpected.txt"])
             denied = self.call("exec.run", invalid)
             self.assertFalse(denied["ok"])
+            self.assertEqual(denied["executable"], invalid["argv"][0])
             self.assertFalse((work.root / "unexpected.txt").exists())
 
     def test_handler_declares_process_status_and_keeps_diagnostics(self):

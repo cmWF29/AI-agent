@@ -15,7 +15,9 @@ bind_unavailable: 'Bind source unavailable: $error'
 bind_root: Bind source outside the project root.
 fork_cwd: The working directory must be inside this fork.
 missing_executable: No executable command supplied.
-command_not_found: 'Command not found: $name'
+command_not_found: >-
+  Executable not found. No process started. argv[0] is one executable name or path,
+  including any spaces. Each later element is one argument. No shell parsing.
 fork_program: Use a program from PATH or inside this workspace.
 prepare_failed: Could not prepare the private executable.
 loader_missing: Windows could not load a required library in the private workspace (0xC0000135). The program did

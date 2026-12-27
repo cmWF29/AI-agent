@@ -504,6 +504,7 @@ structures:
     killed: str?
     job_limits: map?
     path_lookup: str?
+    executable: str?
     hint: str?
     argv: str[]?
   ToolSession:

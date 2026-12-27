@@ -109,6 +109,38 @@ class BwrapEdgeTest(unittest.TestCase):
 
 
 class RouteTest(unittest.TestCase):
+    def test_relative_executable_with_spaces_and_distinct_arguments(self):
+        import os
+        import shutil
+        import tempfile
+        with tempfile.TemporaryDirectory() as folder:
+            target = Path(folder) / "tools here" / "print value.exe"
+            target.parent.mkdir()
+            windows = os.name == "nt"
+            program = Path(os.environ["SystemRoot"]) / "System32/cmd.exe" if windows else Path("/bin/echo")
+            shutil.copy2(program, target)
+            argv = ["tools here/print value.exe", *(["/d", "/c", "echo"] if windows else []), "one", "value"]
+            with mock.patch.object(asyncio, "create_subprocess_exec", wraps=asyncio.create_subprocess_exec) as launch:
+                result = asyncio.run(_route_run(Ctx(), dict(argv=argv, cwd=folder)))
+            self.assertTrue(result["ok"], result)
+            self.assertEqual(Path(launch.call_args.args[0]), target)
+            self.assertEqual(launch.call_args.args[1:], tuple(argv[1:]))
+            self.assertEqual(result["out"].strip(), "one value")
+            self.assertNotIn("executable", result)
+            self.assertEqual(argv[0], "tools here/print value.exe")
+
+    def test_started_wrapper_retains_status_and_submitted_program(self):
+        sandbox = dict(engine="bwrap", cwd="/workspace", private=True)
+        argv = ["missing tool ./input.txt", "one value"]
+        proc = Proc(code=127, err=[b"not found"])
+        with mock.patch.object(r.os, "name", "posix"), mock.patch.object(r, "_bwrap_command", return_value=(["bwrap"], None)), \
+                mock.patch.object(asyncio, "create_subprocess_exec", return_value=proc) as launch:
+            result = asyncio.run(_route_run(Ctx(), dict(argv=argv, cwd=".", sandbox=sandbox)))
+        self.assertEqual(launch.call_args.args, ("bwrap", *argv))
+        self.assertEqual((result["code"], result["err"], result["executable"]), (127, "not found", argv[0]))
+        self.assertEqual(result["cwd"], "/workspace")
+        self.assertNotIn("No process started", str(result))
+
     def test_workspace_creation_failure_reports_only_the_mount(self):
         sandbox = dict(engine="bwrap", cwd="/workspace")
         with mock.patch.object(r.os, "name", "posix"), mock.patch.object(r, "Path") as path, \
