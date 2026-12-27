@@ -23,6 +23,19 @@ QUERY_TIMINGS = ("query_ms", "index_ms", "embedding_ms", "inventory_ms")
 _query_tasks = ContextVar("hive_query_tasks", default=None)
 _assignment = ContextVar("hive_assignment", default=None)
 _run_queries = ContextVar("hive_run_queries", default=None)
+_selector_think = ContextVar("hive_selector_think", default=None)
+
+
+@contextmanager
+def branch_queries(selector_think):
+    """A private checkpoint owns its selector setting and cannot borrow a live lease."""
+    lease = _run_queries.set(None)
+    option = _selector_think.set(selector_think)
+    try:
+        yield
+    finally:
+        _selector_think.reset(option)
+        _run_queries.reset(lease)
 
 
 @contextmanager
@@ -479,6 +492,9 @@ async def select_recall(ctx, kind, query, descriptions, audit):
     if not options or not options["enabled"]:
         trace["reason"] = "not_configured" if not options else "disabled"
         return None
+    override = _selector_think.get()
+    if override is not None:
+        options = dict(options, think=override)
     anchor = _assignment.get()
     if anchor and anchor[0] == query:
         assignment = anchor[1]
@@ -802,6 +818,8 @@ def result_guidance(spec, operation, value):
     notes = (spec or {}).get("returns", {})
     if not notes or not isinstance(value, dict):
         return ""
+    if operation == "publish":
+        return notes.get("copy" if value.get("source") == "workspace" else "literal", "")
     if operation == "archive":
         if value.get("matched") is False:
             return ""
@@ -864,6 +882,14 @@ def execution_counts(value):
 
 def public_result(item, value, *, publish_failed=False):
     """Keep the submitted coordinate and operation outcome, never the internal write plan."""
+    if item["name"] == "ticket_read_doc":
+        body = value["result"] if isinstance(value.get("result"), dict) else value
+        if value.get("ok") is not False:
+            return body
+        result = {key: body[key] for key in ("code", "error", "status") if key in body}
+        result.update(ok=False, scope="ticket")
+        result.update({k: v for k, v in item["arguments"].items() if k in ("path", "pattern")})
+        return result
     applied = isinstance(value, contract.Applied)
     if not publish_failed and not applied:
         return value
@@ -871,6 +897,8 @@ def public_result(item, value, *, publish_failed=False):
     result = {key: value[key] for key in fields if key in value}
     if publish_failed:
         result.update(ok=False, path=item["arguments"]["path"])
+        if applied or value.get("scope"):
+            result["scope"] = "ticket" if applied else value["scope"]
         result["error"] = value.get("error") or contract.text("invoke", "publish_failure")
         if not applied and value.get("workspace"):
             result["workspace"] = value["workspace"]
@@ -956,9 +984,6 @@ def observation(ctx, item, value, ok):
             and isinstance(value, dict) and isinstance(value.get("definition"), dict)):
         return encode(ctx, dict(name=value["name"], changed=value["changed"],
                                 revision=value["definition"]["revision"]))
-    if (ok and isinstance(value, dict) and value.get("ok") is True
-            and value.get("demand") == "artifacts-read" and isinstance(value.get("result"), dict)):
-        return encode(ctx, value["result"])
     if (ok and item["name"] == "checklist" and item["arguments"].get("action") in ("open", "run")
             and isinstance(value, dict) and isinstance(value.get("text"), str)):
         return value["text"]

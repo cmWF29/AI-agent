@@ -246,7 +246,8 @@ what:
     Never create arbitrary caller-supplied subdirectories.
     Resolve the default working directory before execution. Describe the working directory
     as . for a private checkpoint, and expose the live process-visible path with exec.
-    Publish uses this same base. Keep machine paths outside the ranking corpus.
+    Path-only publish reads from this same base. Direct content uses a Ticket Files
+    destination only. Keep machine paths outside the ranking corpus.
     Propagate each process binding to its receipt. Offer the management tool with the
     saved command and keep it reachable after its receipt even when the next ranking
     changes. Respect project exclusions in both the call list and failure guidance.

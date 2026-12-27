@@ -3,7 +3,7 @@ exec:
   returns:
     summary: code is the process exit status. out and err are stdout and stderr. stdout is captured, not saved to a file.
     truncated: Process output was cut before archiving. dropped_chars counts removed characters per stream.
-    host: The command did not start. Check the executable path, or omit cwd to use the project workspace.
+    host: Check the executable path or omit cwd to use the default workspace.
     interrupted: The process was interrupted. Partial effects are possible; inspect the workspace before retrying.
   desc: Run one program directly in the workspace; shell operators are not parsed. Installed clients may access the web if
     the host permits. Returns exit status, stdout and stderr.

@@ -13,10 +13,8 @@ invalid_url: Supply one URL starting with http:// or https:// and containing a h
   was sent.
 argv_must_be_list: Supply argv as an array of strings such as ["git","status"]. A single command string is invalid. No command
   ran.
-cwd_outside: 'Working directory outside the allowed project or ticket scope: $path. No command ran. Omit cwd to use the default
-  working directory shown by exec.'
-workspace_unavailable: 'Project workspace unavailable. Execution outside the isolated directory was refused: $error. No command
-  ran.'
+cwd_outside: 'Working directory outside the allowed workspace: $path. No command ran.'
+workspace_unavailable: 'Workspace unavailable. No command ran. $error'
 read_commands: Cannot read project tool definitions.
 record_failed: Could not record the command outcome.
 missing_description: Supply a nonblank description of the tool and its inputs. No command saved.

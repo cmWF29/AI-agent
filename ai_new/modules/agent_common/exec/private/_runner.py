@@ -276,7 +276,8 @@ async def _run_process(ctx, payload):
         try:
             Path(cwd).mkdir(parents=True, exist_ok=True)
         except OSError as exc:
-            return {"ok": False, "code": "cwd_unavailable", "error": str(exc)}
+            return dict(ok=False, code="cwd_unavailable", cwd=visible,
+                        error=module_text("agent_common/exec", "cwd_setup", reason=exc.strerror or type(exc).__name__))
 
     prefix, sandbox_error = _bwrap_command(payload, cwd)
     if sandbox_error:

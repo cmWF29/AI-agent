@@ -758,6 +758,11 @@ body:has(#detail:not([hidden])) #open{display:none}
 #forkResults .decisionNotes p{margin:4px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
 #forkResults .decisionNotes .absent{color:var(--gold)}
 #forkResults .decisionAction{margin:12px;font-size:13px}
+#compare .selectorTrace{gap:0 12px;padding-block:0;font-variant-numeric:tabular-nums}
+#compare .selectorTrace :is(dt,dd){padding-block:8px;border-bottom:1px solid var(--line);max-height:none}
+#compare .selectorTrace dt{color:var(--ink);font-weight:600}
+#compare .selectorTrace small{display:block;font-weight:400}
+#compare .selectorTrace .selected{color:var(--green)}
 @media(max-width:{{panel_px}}px){
  #forkResults.paired{grid-template-columns:minmax(0,1fr);gap:0}
 }

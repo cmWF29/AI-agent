@@ -333,6 +333,7 @@ class Branch:
         self.model = self.request.get("replay_request", {}).get("model") or _context.model_config(ctx, self.request).get("model")
         self.layout = payload.get("layout") or ""
         self.rebuild = bool(payload.get("rebuild"))
+        self.selector_think = payload.get("selector_think")
         self.note_responses = payload.get("note_responses")
         if self.note_responses and not self.rebuild:
             raise ValueError("Note responses require a checkpoint rebuild.")
@@ -461,7 +462,9 @@ class Branch:
         row = dict(number=turn["practice_id"], depth=len(rec["stack"])-1, path=frame["path"],
                    request=inputs, text=result.get("content") or "", calls=deepcopy(result.get("tool_calls") or []),
                    receipts=[], finish=result.get("finish") or "", usage=result.get("usage"),
-                   inference=wire.get("inference"))
+                   inference=wire.get("inference"), tool_sources=_replay.tool_sources(turn))
+        if self.selector_think is not None:
+            row["selector_think"] = self.selector_think
         if turn.get("started_at") is not None:
             row["prepared_at"] = turn["started_at"]
         if saved is not None:
@@ -481,9 +484,9 @@ class Branch:
         if candidates:
             visible = _context.visible_notes(turn)
             row["notes"] = [dict(id=m["id"], revision=m["revision"], source=m["source"],
-                                 **{k: m[k] for k in ("tools", "unavailable_tools", "via_tools") if k in m},
+                                 **{k: m[k] for k in ("tools", "unavailable_tools", "via_tools", "candidate_number") if k in m},
                                  **(dict(index=m["index"], overview=_label_tree.situation(m["overview"]))
-                                    if self.note_responses is not None and m in visible else {}),
+                                    if (self.note_responses is not None or self.selector_think is not None) and m in visible else {}),
                                  shown=m in visible)
                             for m in candidates]
         if self.layout:
@@ -578,6 +581,13 @@ class Forks:
                 with self.lock:
                     cursor = payload.get("cursor")
                     saved = payload.get("restore_open")
+                    edits = ("prompt", "note", "layout", "learn", "note_responses", "restore_open")
+                    if payload.get("selector_think") is not None and (
+                            payload.get("rebuild") is not True or payload.get("discard")
+                            or any(payload.get(k) is not None for k in edits)):
+                        raise ValueError("Selector thinking requires an unedited checkpoint rebuild.")
+                    if saved is not None and saved.get("selector_think") is not None:
+                        raise ValueError("A selector experiment cannot supply a saved Checklist read.")
                     if saved is not None and cursor:
                         raise ValueError("A saved step starts a branch. Do not combine it with a cursor.")
                     if cursor:
@@ -587,7 +597,7 @@ class Forks:
                             raise ValueError("Expired, mismatched or already used fork. Start at the checkpoint again.")
                         if payload.get("target_profile") and claimed[1].profile != payload["target_profile"]:
                             raise ValueError("A continuation must keep the starting model profile.")
-                        if payload.get("note_responses") is not None or any(payload.get(k) for k in ("prompt", "note", "layout", "rebuild", "learn")):
+                        if any(payload.get(k) is not None for k in (*edits, "rebuild", "selector_think")):
                             raise ValueError("Edits belong to the starting checkpoint only.")
                         _, branch, timer = self.waiting.pop(cursor)
                         timer.cancel()
@@ -595,8 +605,11 @@ class Forks:
                     return dict(state="discarded")
                 if not cursor:
                     branch = await self.new_branch(ctx, payload)
+            events = []
             with _contract.bind(branch.prompts, ctx.demand_engine, branch.policy, ctx.codec, ctx.clock), \
-                    _journal.private_archive(branch.texts, archive_id=branch.archive_id, vectors=branch.vectors):
+                    _recall.branch_queries(branch.selector_think), \
+                    _journal.private_archive(branch.texts, archive_id=branch.archive_id, vectors=branch.vectors,
+                                             recall_events=events):
                 with branch.space.activate():
                     try:
                         row = await branch.decision(ctx, saved)
@@ -609,7 +622,8 @@ class Forks:
                             or not all(r["ok"] for r in row["receipts"])):
                         raise ValueError("The actual Checklist read or Note revisions differ from the trace.")
                 branch.step += 1
-                row.update(step=branch.step, revision=branch.revision, target_profile=branch.profile)
+                row.update(step=branch.step, revision=branch.revision, target_profile=branch.profile,
+                           recall_events=events)
                 if branch.phase:
                     row["phase"] = branch.phase
                 if row["state"] == "returned" and branch.phase in ("practice", "reflection"):

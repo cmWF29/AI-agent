@@ -731,23 +731,25 @@ def _route_ticket_output(ctx, payload):
     if payload.get("text") is not None:
         import base64
         rel = payload["path"]
-        issue = _workspace_path_error(rel, rel.split("/"), payload["ticket"])
+        issue = _publication_path_error(rel, rel.split("/"), payload["ticket"], workspace=False)
         if issue:
-            return dict(ok=False, code=issue[0], path=rel, error=issue[1])
+            return dict(ok=False, scope="ticket", code=issue[0], path=rel, error=issue[1])
         return dict(content=base64.b64encode(payload["text"].encode("utf-8")).decode("ascii"))
     ws = ctx.api.call("projects.workspace", dict(id=payload["project"], ticket=payload["ticket"]), caller=None)
     if not ws.get("ok") or not payload["ticket"]:
-        return dict(ok=False, code="workspace_unavailable", path=payload["path"], error=module_text("agent_common/store", "missing_workspace"))
+        return dict(ok=False, scope="workspace", code="workspace_unavailable", path=payload["path"],
+                    error=module_text("agent_common/store", "missing_workspace"))
     sandbox = ws.get("sandbox") or {}
     visible = sandbox.get("cwd") or ws["cwd"]
     return _workspace_bytes(Path(ws["cwd"]), payload["ticket"], payload["path"], visible)
 
 
-def _workspace_path_error(rel, parts, ticket):
+def _publication_path_error(rel, parts, ticket, *, workspace):
     if not rel:
         return "empty_path", module_text("agent_common/store", "empty_path")
     if rel.startswith(("/", "\\")) or rel[1:2] == ":":
-        return "absolute_path", module_text("agent_common/store", "absolute_path")
+        return "absolute_path", (module_text("agent_common/store", "absolute_path") if workspace
+                                 else module_text("agent_common/store", "ticket_absolute_path"))
     if "\\" in rel:
         return "separator", module_text("agent_common/store", "path_separator")
     if ".." in parts:
@@ -768,10 +770,10 @@ def _workspace_bytes(root, ticket, rel, visible=None):
     import stat
 
     def failure(code, error):
-        return dict(ok=False, code=code, path=rel, workspace=str(visible or root), error=error)
+        return dict(ok=False, scope="workspace", code=code, path=rel, workspace=str(visible or root), error=error)
 
     parts = rel.split("/")
-    issue = _workspace_path_error(rel, parts, ticket)
+    issue = _publication_path_error(rel, parts, ticket, workspace=True)
     if issue:
         return failure(*issue)
     target = root.joinpath(*parts)
@@ -831,7 +833,7 @@ def _route_read_page(ctx, payload):
     except ValueError as exc:
         raise ctx.ApiError(str(exc), code="invalid_page", status=400) from exc
     except OSError as exc:
-        raise ctx.ApiError(str(exc), code="file_read", status=409) from exc
+        raise ctx.ApiError(exc.strerror or str(exc), code="file_read", status=409) from exc
 
 
 def _route_read_bytes(ctx, payload):

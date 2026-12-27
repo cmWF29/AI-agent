@@ -796,7 +796,7 @@ checks:
     Note, without importing the selector conversation or changing the ticket provider.
     Confirm on-demand tool discovery, distinct calls with shared visible result bodies,
     complete archives and actionable error details for both the caller and its child.
-    Trace a rejected publication to the next input with its original path, workspace and reason.
+    Trace a rejected publication to the next input with its original path, source, scope and reason.
     Follow command outcomes across tickets and verify revision isolation, replay safety,
     concurrent updates, repair instructions and unchanged retrieval text.
     Verify the installed tool forms, active label signatures and saved argument sources.
@@ -819,6 +819,16 @@ checks:
     asserts: Preserve provider failures in each lookup diagnostic. Send fixed guidance to the main decision without leaking provider text through the search record.
     on_failure: Compare the failed embedding responses, ticket diagnostics, archived search and actual model messages.
     forbidden_fix: Do not hide lookup failures or insert arbitrary provider responses in a model request.
+  - test: test_selector_thinking_forks_keep_wire_requests_and_usage_isolated
+    demands: [ticket-fork, todo-infer, todo-prompt, ticket-run]
+    asserts: Overlap rebuilt branches and a live ticket. Trace all three independent selection requests, usage and visible choices while preserving main and summary settings.
+    on_failure: Compare submitted think values, branch events, returned schemas and the unmodified source. Rerun py -3.13 -B test_start.py --only ticket-path --case test_selector_thinking_forks_keep_wire_requests_and_usage_isolated.
+    forbidden_fix: Never mutate shared settings, cache a selection across branches or include private reasoning.
+  - test: test_selector_thinking_is_one_rebuild_variable_and_survives_continuation
+    demands: [ticket-fork, todo-prompt, todo-infer]
+    asserts: Refuse mixed experiments before dispatch, preserve each cursor through invalid attempts and keep the override through correction and child return. Never enable a disabled selector.
+    on_failure: Inspect the branch binding, original options and each submitted request. Rerun py -3.13 -B test_start.py --only ticket-path --case test_selector_thinking_is_one_rebuild_variable_and_survives_continuation.
+    forbidden_fix: Never treat an explicit false value as omission or accept experimental receipts as controls.
   - test: test_three_shortlists_reach_only_the_selected_schemas_notes_and_memories
     demands: [todo-prompt, todo-tools, ticket-run, ticket-replay]
     asserts: Track all three shortlists through an ordered choice, a valid empty result, an invalid position and a missing success flag to the actual decision input.
@@ -1069,10 +1079,25 @@ checks:
     asserts: Published copies retain the original bytes at each relative path after source changes. A second ticket sees no files.
     on_failure: Check the configured root, both source paths, downloaded bytes and the second ticket's inventory.
     forbidden_fix: Do not flatten nested names or serve downloads from the live workspace.
+  - test: test_artifact_pages_follow_the_resolved_owner
+    demands: [artifacts-read, artifacts-write]
+    asserts: A shared file and an absent path both report the same resolved public or project scope.
+    on_failure: Compare the requested layer, resolver output and viewed page before and after the write.
+    forbidden_fix: Never label an absent project or public file as a missing ticket attachment.
+  - test: test_ticket_heartbeat_renews_before_expiry_and_cannot_revive_a_lost_lease
+    demands: [ticket-run]
+    asserts: The real heartbeat keeps the original owner past its first deadline. Expiry stops the worker with a lease diagnostic distinct from a failed ownership check.
+    on_failure: Check the heartbeat thread, current token, controlled clock and lease deadline before and after renewal.
+    forbidden_fix: Do not increase the lease lifetime, disable ownership checks or start a recovery scheduler.
+  - test: test_publication_and_attachment_lookup_keep_their_actual_scopes
+    demands: [todo-publish, ticket-file, ticket-files, artifacts-read, ticket-run, ticket-replay]
+    asserts: Literal publication addresses Ticket Files. Only a path-only copy consults the workspace. Errors, pages and empty lookups retain the submitted coordinate and scope in the next request.
+    on_failure: Compare the arguments, public receipt, next tool message and bytes for the same name in both roots.
+    forbidden_fix: Never strip a root to make a lookup succeed, substitute a workspace file for a missing download or infer delivery from a successful lookup.
   - test: test_publish_index_denial_keeps_the_plan_private_and_the_failure_visible_once
     demands: [todo-publish, todo-operation, artifacts-write, ticket-run, ticket-replay, todo-prompt]
-    asserts: An index permission error returns the submitted path, operating system code and one cause. Preserve the original execution record separately. No plan reaches the caller, correction, Memory, summary or Archive.
-    on_failure: Trace the update through runtime.apply, the invocation ID, the original execution record, the stored public receipt and the next request.
+    asserts: An index permission error returns the submitted path, operating system code and one cause. Keep the exact exec workspace disclosure in requests and replay. No internal artifact path or plan reaches the caller, correction, Memory, summary or Archive.
+    on_failure: Compare the visible working directory with the private artifact destination from the execution record. Check the public receipt and next request with both path separators.
     forbidden_fix: Never turn the failed update into partial success, hide the error or forward the internal plan.
   - test: test_disconnected_publication_is_unconfirmed_even_when_the_write_committed
     demands: [todo-publish, todo-operation, ticket-run, ticket-replay, ticket-download, todo-prompt]
@@ -1081,7 +1106,7 @@ checks:
     forbidden_fix: Do not retry the write, infer a failed write from the lost reply or grant a successful publication.
   - test: test_absolute_publish_failure_and_exact_lookup_reach_next_decisions
     demands: [todo-publish, todo-tools, ticket-files]
-    asserts: An absolute path failure returns its path, directory and reason. Exact lookup shows the publish forms and the inventory stays empty.
+    asserts: A path-only copy with an absolute name returns its path, workspace directory and reason. Exact lookup shows the publish forms and the inventory stays empty.
     on_failure: Compare the failure receipt with the submitted path, visible directory, tool schema and manual.
     forbidden_fix: Do not rewrite the rejected path or claim publication from a lookup.
   - test: test_selected_tool_returns_the_written_deliverable
@@ -1116,6 +1141,7 @@ checks:
   enabled: true
   demands:
   - todo-operation
+  - todo-tools
   expect: Keep empty operands, report the mounted cwd, honor cancellation and retain partial output on failure.
   on_failure: Trace argv and mounts through _route_run and compare the pipe error with the process receipt.
   forbidden_fix: Do not drop empty arguments, reveal host paths or treat a failed read as success.
@@ -1123,6 +1149,11 @@ checks:
   - test: test_setup_and_route_run
     demands: [todo-operation]
     asserts: Register the asynchronous process entry point and return its actual stdout.
+  - test: test_workspace_creation_failure_reports_only_the_mount
+    demands: [todo-operation, todo-tools]
+    asserts: A failed workspace setup returns the visible working directory and operating system reason without launching a process.
+    on_failure: Check the selected mount and the error returned when directory creation fails.
+    forbidden_fix: Do not retry outside the workspace or expose the backing path in the diagnostic.
   - test: test_checkpoint_scope_overrides_supplied_host_sandbox
     demands: [todo-operation]
     asserts: Route checkpoint execution to its private workspace even if the payload supplies a host sandbox.
@@ -1184,9 +1215,15 @@ checks:
     during saves. Check history cancellation and retry in both directions and the unload warning.
     Open Token usage at both widths and check calls, failures, reuse and reported token
     coverage for each source, including partial reports, zero and missing measurements.
+    Run the PC selector thinking comparison after editing a Note and enabling Note
+    responses. Check the two exact initial submissions and cursor-only continuations
+    against their downloaded traces. Verify each round's Tools, Notes and Memory
+    positions, counts, time, tokens and actual requests, including absent calls
+    and reuse. Separate offers from receipts and reject restoration of these traces.
   on_failure: >-
     Compare each recorded request and response with the draft, route and visible state in the
-    assembled console. Rerun py -3.13 -B test_start.py --only web-panel --browser.
+    assembled console. Review checkpoint branch construction and recall events for
+    selector mismatches. Rerun py -3.13 -B test_start.py --only web-panel --browser.
   forbidden_fix: Do not infer a publication from reply prose, hide page errors or count registration as browser acceptance.
 - id: store-files-edges
   module: test_store_files_edges

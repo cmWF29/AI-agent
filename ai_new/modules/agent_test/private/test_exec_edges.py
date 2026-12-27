@@ -109,6 +109,18 @@ class BwrapEdgeTest(unittest.TestCase):
 
 
 class RouteTest(unittest.TestCase):
+    def test_workspace_creation_failure_reports_only_the_mount(self):
+        sandbox = dict(engine="bwrap", cwd="/workspace")
+        with mock.patch.object(r.os, "name", "posix"), mock.patch.object(r, "Path") as path, \
+                mock.patch.object(asyncio, "create_subprocess_exec") as launch:
+            path.return_value.mkdir.side_effect = PermissionError(13, "Permission denied", "/backing")
+            result = asyncio.run(_route_run(Ctx(), dict(argv=["example"], cwd="/backing",
+                                                        ensure_cwd=True, sandbox=sandbox)))
+        launch.assert_not_called()
+        self.assertEqual((result["ok"], result["code"], result["cwd"]), (False, "cwd_unavailable", "/workspace"))
+        self.assertIn("Permission denied", result["error"])
+        self.assertNotIn("/backing", str(result))
+
     def test_mounted_process_reports_the_visible_directory_even_when_missing(self):
         sandbox = dict(engine="bwrap", cwd="/workspace")
         with mock.patch.object(r.os, "name", "posix"), mock.patch.object(r, "_bwrap_command", return_value=(["bwrap"], None)), \

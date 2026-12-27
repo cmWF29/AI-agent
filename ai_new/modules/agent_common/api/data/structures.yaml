@@ -386,6 +386,9 @@ structures:
     sha256: str
     content: str
   ForkStep:
+    selector_think: bool?
+    recall_events: RecallEvent[]?
+    tool_sources: map?
     tool_lookup: map?
     note_lookup: map?
     note_responses_enabled: bool?
@@ -582,6 +585,7 @@ structures:
     host: str?
   OutputFile:
     content: str
+    scope: str?
     workspace: str?
     path: str?
   Error:

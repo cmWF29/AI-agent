@@ -11,6 +11,15 @@ def _record(ctx, module, path):
     return window.call(ctx, "store.read", module=module, path=path).get("value") or {}
 
 
+def tool_sources(turn):
+    sources = turn.get("tool_sources")
+    tools = {}
+    for name in turn.get("offered", ()):
+        reasons = sources.get(name) if isinstance(sources, dict) else None
+        tools[name] = reasons if isinstance(reasons, list) and all(isinstance(r, dict) for r in reasons) else []
+    return tools
+
+
 def _origins(rec, detail, turn):
     mapping = turn.get("input_map")
     if not mapping:
@@ -50,14 +59,9 @@ def _origins(rec, detail, turn):
         dispatch = item.get("dispatch") or {}
         origins.append(dict(**ref, operation=item.get("operation"),
                             returned=dispatch.get("returned"), error=bool(item.get("error"))))
-    sources = turn.get("tool_sources")
-    tools = {}
-    for name in turn.get("offered", ()):
-        reasons = sources.get(name) if isinstance(sources, dict) else None
-        tools[name] = reasons if isinstance(reasons, list) and all(isinstance(r, dict) for r in reasons) else []
     note_at = number if turn.get("note_matches") else None
     return dict(parts=mapping.get("parts"), system_ends=mapping.get("system_ends"),
-                system_order=mapping.get("system_order"), system_split=mapping.get("system_split"), messages=origins, tools=tools,
+                system_order=mapping.get("system_order"), system_split=mapping.get("system_split"), messages=origins, tools=tool_sources(turn),
                 modules=mapping.get("modules", {}), state=mapping.get("state"), first=first, entry=entry.get("entry_origin"),
                 caller=entry.get("caller"), task=entry.get("task"), evidence_start=entry.get("evidence_start"),
                 shortened=mapping.get("short_input"), checklist_read=mapping.get("checklist_read"),

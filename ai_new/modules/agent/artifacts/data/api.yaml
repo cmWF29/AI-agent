@@ -71,6 +71,7 @@ routes:
       items: FileInfo[]
   artifacts.viewed:
     in:
+      scope: str
       matched: bool?
       next_match_offset: int?
       encoding: str
@@ -93,5 +94,5 @@ routes:
       total: int
       has_more: bool
       next_offset: int
-      scope: str?
+      scope: str
       hint: str?

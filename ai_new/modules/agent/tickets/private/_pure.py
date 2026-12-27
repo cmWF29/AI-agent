@@ -397,15 +397,18 @@ def files_filter(p):
     ticket = p.get("ticket") or ""
     items = (p.get("items") or []) if ticket else []
     pattern = p.get("pattern") or "**/*"
+    if pattern.startswith(("/", "\\")) or (pattern[:1].isalpha() and pattern[1:2] == ":"):
+        return dict(_bad("invalid_pattern", 400, module_text("agent/tickets", "invalid_pattern")),
+                    scope="ticket", pattern=pattern)
     if ((p.get("offset") or 0) < 0 or (p.get("limit") is not None and p["limit"] <= 0)):
-        return _bad("invalid_page", 400, module_text("agent/tickets", "invalid_page"))
+        return dict(_bad("invalid_page", 400, module_text("agent/tickets", "invalid_page")), scope="ticket")
     items = list(items)
     if pattern != "**/*":
         items = [it for it in items if _glob(it["path"], pattern)]
     items.sort(key=lambda item: item["path"])
     start = max(0, p.get("offset") or 0)
     end = start + (p.get("limit") or len(items))
-    return dict(ticket=ticket, items=items[start:end], offset=start, total=len(items),
+    return dict(scope="ticket", ticket=ticket, items=items[start:end], offset=start, total=len(items),
                 has_more=end < len(items), next_offset=end if end < len(items) else None)
 
 

@@ -21,7 +21,10 @@ what:
     Optional literal UTF-8 search starts at a character offset. Distinguish missing files, no match
     and a matching page. Keep file offsets and next match position separate. Reject binary search.
     Resolve the owning ticket and read its requested file. Expose literal search, next match,
-    next page, position and back navigation in the text preview. Treat matches as plain text.
+    next page, position and back navigation in the text preview. Keep the requested
+    path and ticket scope visible on a page, an absent file or a rejected lookup.
+    A successful lookup can report exists=false. It says nothing about the workspace.
+    Treat matches as plain text.
     A late response must not overwrite a newer search. Download always returns the original file.
     Keep the preview ahead of optional search and hide unused navigation. Distinguish
     a saved reply attachment from the current file when opening a historical path.

@@ -749,6 +749,7 @@ async def invoke(ctx, rec, frame, session, item, invocation):
     if name == "means":
         return await search(ctx, frame, session, args, invocation)
     if name == "publish" and name in session["controls"]:
+        source = "lines" if "lines" in args else "text" if "text" in args else "workspace"
         if "lines" in args:
             args["text"] = "\n".join(args.pop("lines"))
         saved = await contract.run("todo-publish", dict(project=rec["project"], ticket=rec["ticket"], **args))
@@ -758,11 +759,14 @@ async def invoke(ctx, rec, frame, session, item, invocation):
                       and result.get("written") is True and not result.get("skipped")), None)
         if not saved.get("path") or saved.get("ok") is not True or not write:
             session["execution_record"] = saved
-            return recall.public_result(item, saved, publish_failed=True)
+            failure = recall.public_result(item, saved, publish_failed=True)
+            failure["source"] = source
+            return failure
         if write.get("revision"):
             session.setdefault("attachments", {})[invocation] = dict(
                 path=args["path"], revision=write["revision"], size=saved["size"])
-        result = dict(ok=True, file=args["path"], size=saved["size"], location=contract.text("decision_text", "location"))
+        result = dict(ok=True, source=source, file=args["path"], size=saved["size"],
+                      location=contract.text("decision_text", "location"))
         if "text" in args:
             result.update(line_breaks=args["text"].count("\n"), literal_backslash_n=args["text"].count("\\n"))
         return result
@@ -783,7 +787,12 @@ async def invoke(ctx, rec, frame, session, item, invocation):
         capacity = window.model_config(ctx, session).get("context_length")
         if capacity:
             args["limit"] = max(1, (capacity - contract.output_reserve(capacity)) // policy.context.reader_divisor)
-    return await contract.run("todo-operation", dict(name=name, args=args, session=session))
+    value = await contract.run("todo-operation", dict(name=name, args=args, session=session))
+    if name == "ticket_read_doc" and isinstance(value, dict):
+        if value.get("ok") is False:
+            session["execution_record"] = value
+        return recall.public_result(item, value)
+    return value
 
 
 def repeated_tail(text):

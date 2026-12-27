@@ -173,10 +173,10 @@ def _route_save(ctx, payload):
     out["source"] = source
     retain = layer == "ticket" and payload.get("retain") is True
     effects = [_index_effect(paths, dict(entry=entry), module_path=rel_path, retain=retain, **body)]
-    ws = ctx.api.call("projects.workspace", {
+    ws = {} if "hex" in body else ctx.api.call("projects.workspace", {
         "id": pid.get("id") or "", "ticket": tid.get("id") or ""}, caller=None)
-    if ws.get("ok") and ws.get("mode") == "root" and payload.get("encoding") != "base64":
-        relative = str(payload.get("path") or "").replace("\\", "/").lstrip("/")
+    if ws.get("ok") and ws.get("mode") == "root":
+        relative = payload["path"]
         if layer == "project":
             out["workspace_path"] = "artifacts/" + relative
         elif layer == "ticket":

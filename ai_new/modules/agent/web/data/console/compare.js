@@ -100,7 +100,7 @@ function comparePrompts(id,detail,exchange){
     };
     target.onchange=()=>{
         warning();
-        if(target.value!=="pc"){
+        if(target.value!=="pc"&&$("forkStudy").value!=="selector"){
             $("forkStudy").value="control";$("forkStudy").onchange();
         }
     };
@@ -226,7 +226,79 @@ function decisionNotes(row){
         '<p>No visible Notes recorded.</p>')+'</div>';
 }
 
-function forkTrace(row,paired=false){
+function selectorTrace(row){
+    const events=Array.isArray(row.recall_events)?row.recall_events:null;
+    function publicRequest(request){
+        const publicFields=({reasoning_content,reasoning_details,...fields})=>{
+            for(const key of ["thinking","reasoning"])if(typeof fields[key]==="string")delete fields[key];
+            return fields;
+        };
+        const copy=publicFields(request);
+        if(Array.isArray(copy.messages))copy.messages=copy.messages.map(message=>{
+            const fields=publicFields(message);
+            if(Array.isArray(fields.content))fields.content=fields.content.filter(
+                part=>!["thinking","redacted_thinking","reasoning"].includes(part.type));
+            return fields;
+        });
+        return copy;
+    }
+    const details=row.request?[piece("Model input","",publicRequest(row.request),"forkInput",false)]:[];
+    function selection(source,label,lookup){
+        const trace=lookup?.rerank, batches=trace?.batches||[trace];
+        for(const [index,batch] of batches.entries()){
+            if(!batch?.request)continue;
+            const name=label+(trace.batches?" · Batch "+(index+1):"");
+            const status=batch.reused?"Reused":batch.state==="selected"?"":"No validated answer";
+            details.push(piece(name+" selector input",status,publicRequest(batch.request),"selectorInput",false));
+            if(batch.state==="selected"&&typeof batch.response==="string")
+                details.push(piece(name+" public answer",status,batch.response,"selectorAnswer",false));
+        }
+        const candidates=trace?.shortlisted??lookup?.shortlist?.length??
+            lookup?.candidates?.filter(c=>Number.isInteger(c.position)).length;
+        const count=Number.isSafeInteger(candidates)?plural(candidates,"candidate"):
+            lookup?.state==="no_history"?"0 candidates":"Count unavailable";
+        const records=events?.filter(e=>e.source===source)||[];
+        const calls=records.filter(e=>e.state==="answered"||e.state==="failed");
+        const failed=calls.filter(e=>e.state==="failed").length;
+        const reused=records.filter(e=>e.state==="reused").length;
+        const picks=trace?.state==="selected"&&Array.isArray(trace.selected)&&
+            trace.selected.every(Number.isSafeInteger)?trace.selected:null;
+        const result=picks?(picks.length?"Positions "+picks.join(", "):"Selected none"):
+            !lookup?"No selection record":lookup.state==="no_history"?"No history":trace?.state==="no_candidates"?"No candidates":
+            trace?.reason==="disabled"||lookup.state==="disabled"?"Selection disabled":
+            trace?.state==="unavailable"||lookup.state==="failed"?"Selection unavailable":"No selection";
+        const activity=[];
+        if(calls.length){
+            activity.push(plural(calls.length,"request"));
+            const modes=new Set(batches.filter(b=>b?.request&&!b.reused).map(b=>b.request.local_think));
+            if(modes.has(false))activity.push("thinking off");
+            if(modes.has(true))activity.push("thinking on");
+            if(failed)activity.push(failed+" failed");
+        }else activity.push(events?"No request sent":"Requests not recorded");
+        if(reused)activity.push(reused+" reused");
+        if(Number.isFinite(trace?.elapsed_ms))activity.push(trace.elapsed_ms+" ms");
+        const usage=usageStats(calls);
+        const tokens=(n,reports)=>numberLabel(n)+(reports&&reports<calls.length?" ("+reports+"/"+calls.length+")":"");
+        const totals=calls.map(e=>e.usage?.total_tokens).filter(Number.isSafeInteger);
+        const measured=usage.inputs||usage.outputs?tokens(usage.input,usage.inputs)+' in / '+tokens(usage.output,usage.outputs)+' out':
+            totals.length?tokens(totals.reduce((a,b)=>a+b),totals.length)+' total':'unreported';
+        return '<dt>'+label+'<small>'+count+'</small></dt><dd data-source="'+source+'"><b'+(picks?' class="selected"':'')+'>'+esc(result)+
+            '</b><small>'+esc(activity.join(" · "))+'</small>'+(calls.length?'<small>Tokens · '+measured+'</small>':'')+'</dd>';
+    }
+    const offered=row.tool_sources&&Object.keys(row.tool_sources), memory=row.memory_lookup?.shown;
+    const notes=row.notes?.filter(n=>n.shown);
+    const visible=[offered?plural(offered.length,"tool")+" offered":"Offers not recorded",
+        notes?plural(notes.length,"Note")+" shown":"", memory?"Memory shown "+memory.length:""].filter(Boolean);
+    const candidate=n=>Number.isSafeInteger(n)?" (candidate "+n+")":"";
+    const menu=[offered?.join(", "),notes?.map(n=>"Note "+n.index+candidate(n.candidate_number)+" · "+n.overview).join("\n"),
+        memory?.map(m=>"Memory "+m.index+candidate(m.position)+" · Round "+m.number).join("\n")].filter(Boolean).join("\n");
+    return '<dl class="selectorTrace" aria-label="Local PC selection">'+selection("tools","Tools",row.tool_lookup)+
+        selection("notes","Notes",row.note_lookup)+selection("memory","Memory",row.memory_lookup)+
+        '</dl>'+fold("Visible input",visible.join(" · "),'<p class="decisionAction">Check receipts for execution.</p>'+
+            '<div class="value">'+esc(menu)+'</div>'+details.join(""));
+}
+
+function forkTrace(row,paired=false,selector=false){
     const names=row.calls.map(c=>(c.function||c).name).join(" → ");
     const status=[row.rebuilt?"Rebuilt input":"",row.layout==="unchanged"?"Original layout":row.layout,row.layout_reason,row.note_omitted?"Note omitted":"",
         row.restored?"Restored read · no new inference":"",row.returned?"Child returned":"",row.delivered?"Private reply":"",
@@ -236,10 +308,10 @@ function forkTrace(row,paired=false){
         if(r.repeat_of)status.push("Same content as "+r.repeat_of);
         if(r.cursor)status.push("Next "+r.cursor.field+" "+r.cursor.value);
     }
-    let html=piece("Model input","",row.request,"",false);
-    if(row.memory_lookup)html+=piece("Memory · before this decision",row.memory_lookup.state,row.memory_lookup,"",false);
+    let html=selector?selectorTrace(row):piece("Model input","",row.request,"",false);
+    if(!selector&&row.memory_lookup)html+=piece("Memory · before this decision",row.memory_lookup.state,row.memory_lookup,"",false);
     if(paired||row.note_responses_enabled){
-        html+=decisionNotes(row);
+        if(!selector||row.note_responses_enabled)html+=decisionNotes(row);
         const body=json(row.text),requested=Array.isArray(body?.calls)?body.calls.filter(c=>typeof c?.name==="string"):[];
         const decision=names||requested.map(c=>c.name).join(" → ")||(row.operation==="text"?"Reply":row.operation);
         html+='<p class="decisionAction"><b>Decision</b> '+esc(decision||"No decision recorded")+
@@ -283,18 +355,20 @@ function checkpointFork(dialog,session,origin){
     }
     single.onclick=()=>mode(false);fork.onclick=()=>mode(true);mode(false);
     const study=$("forkStudy"),responses=$("forkResponses");
-    for(const option of study.options)option.disabled=origin.exchange!==0&&["rebuild","learn"].includes(option.value);
+    for(const option of study.options)option.disabled=origin.exchange!==0&&["rebuild","learn","selector"].includes(option.value);
     responses.checked=false;
     study.value="text";
     function studyOptions(){
-        const rebuilt=study.value==="rebuild";
+        const rebuilt=study.value==="rebuild",selector=study.value==="selector";
         if(!rebuilt)responses.checked=false;
         $("forkResponsesOption").hidden=!rebuilt;
         $("forkResponsesInfo").hidden=!responses.checked;
         $("forkEdits").hidden=responses.checked;
-        $("forkText").hidden=["control","layout","learn"].includes(study.value);
+        $("forkText").hidden=selector||["control","layout","learn"].includes(study.value);
+        $("forkSelector").hidden=!selector;
+        $("forkControl").hidden=selector;
         $("forkLearning").hidden=study.value!=="learn";
-        start.textContent=responses.checked?"Run two branches":study.value==="control"?"Run one branch":study.value==="learn"?"Run learning experiment":"Run three branches";
+        start.textContent=selector||responses.checked?"Run two branches":study.value==="control"?"Run one branch":study.value==="learn"?"Run learning experiment":"Run three branches";
         $("forkLayout").hidden=study.value!=="layout";
         $("forkSource").textContent=study.value==="rebuild"?
             "Rebuild from the same checkpoint with current prompts, tools and Notes, including the first decision.":
@@ -326,7 +400,8 @@ function checkpointFork(dialog,session,origin){
         const edits=b.rows.flatMap(r=>r.receipts).filter(x=>x.ok&&x.name==="checklist"&&["save","move","remove"].includes(x.arguments.action)).length;
         const unchanged=b.edit.prompt===""||b.edit.note==="";
         header.textContent=b.name+" · "+b.edit.target_profile+(last?.phase?" · "+(last.next_phase||last.phase):unchanged?" (no edit)":"")+" · "+(b.error?"Interrupted":label[last?.state]||"Waiting")+
-            (last?" · "+b.rows.length+" decisions · revision "+last.revision+" · Private publishes "+published+" · Private Checklist writes "+edits:"");
+            (last?" · "+plural(b.rows.length,"decision")+" · revision "+last.revision+
+                (published||edits||b.edit.selector_think==null?" · Private publishes "+published+" · Private Checklist writes "+edits:""):"");
     }
     async function run(fresh){
         if(busy||(!automatic.checked&&(!count.reportValidity()||!Number.isSafeInteger(count.valueAsNumber))))return;
@@ -336,9 +411,11 @@ function checkpointFork(dialog,session,origin){
                 [{name:"Task first",edit:{layout:"task_first"}},{name:"Native",edit:{layout:"native"}}]:
                 [{name:"Prompt",edit:{prompt:prompt.value}},{name:"Note",edit:{note:note.value}}];
             const source=study.value==="rebuild"?{rebuild:true}:{};
-            const paired=source.rebuild&&responses.checked;
-            results.classList.toggle("paired",!!paired);
-            branches=paired?[{name:"Control",edit:{rebuild:true,note_responses:false},rows:[]},
+            const paired=source.rebuild&&responses.checked,selector=study.value==="selector";
+            results.classList.toggle("paired",selector||!!paired);
+            branches=selector?[false,true].map(think=>({name:"PC selector thinking "+(think?"on":"off"),
+                edit:{rebuild:true,selector_think:think},rows:[]})):
+                paired?[{name:"Control",edit:{rebuild:true,note_responses:false},rows:[]},
                              {name:"Note responses",edit:{rebuild:true,note_responses:true},rows:[]}]:
                 study.value==="learn"?[{name:"Private",edit:{rebuild:true,learn:true},rows:[]}]:
                 [{name:"Control",edit:{}},...tests].map(b=>({...b,edit:{...source,...b.edit},rows:[]}));
@@ -361,7 +438,8 @@ function checkpointFork(dialog,session,origin){
                         b.cursor=cursor;
                         if(!current()){discard();return;}
                         b.rows.push(row);
-                        dest.insertAdjacentHTML("beforeend",forkTrace(row,results.classList.contains("paired")));
+                        dest.insertAdjacentHTML("beforeend",forkTrace(row,results.classList.contains("paired"),
+                            typeof b.edit.selector_think==="boolean"));
                         for(const file of row.files||[]){
                             const download=document.createElement("button");
                             download.textContent="Download · "+file.path+" · "+file.size+" bytes";
@@ -403,7 +481,8 @@ function checkpointFork(dialog,session,origin){
             if(!["id","number","exchange"].every(k=>trace.origin[k]===origin[k]))throw Error("Select this checkpoint's trace.");
             choices=trace.branches.filter(({edit,rows})=>{
                 const row=rows?.[0],receipt=row?.receipts?.[0],call=row?.calls?.[0];
-                return edit?.rebuild&&!edit.note_responses&&!edit.prompt&&!edit.note&&!edit.layout&&!edit.learn&&
+                return edit?.rebuild&&edit.selector_think==null&&row?.selector_think==null&&
+                    !edit.note_responses&&!edit.prompt&&!edit.note&&!edit.layout&&!edit.learn&&
                     rows?.length===1&&row?.state==="ready"&&row.rebuilt&&!row.note_responses_enabled&&
                     !row.text&&row.finish==="tool_calls"&&!row.phase&&!row.layout&&!row.diagnostic&&
                     row.calls?.length===1&&call?.type==="function"&&call.function?.name==="checklist"&&

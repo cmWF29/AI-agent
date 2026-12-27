@@ -30,15 +30,15 @@ def base(p):
 
 def rel(p):
     base_dir = p.get("base") or ""
-    path = str(p.get("path") or "").replace("\\", "/").lstrip("/")
+    path = p.get("path") or ""
     tpl = p.get("tpl") or {}
-    if p.get("revision") is not None and (path != p.get("path") or any(
-            not part or part.startswith(".") for part in path.split("/"))):
-        return _bad("bad_path", tpl.get("bad_path") or "")
-    if not path or "\x00" in path:
-        return _bad("bad_path", tpl.get("bad_path") or "")
-    if ".." in path.split("/"):
+    parts = path.split("/")
+    if ".." in parts:
         return {"ok": False, "code": "path_escape", "error": tpl.get("path_escape") or "", "status": 403}
+    if ("\x00" in path or "\\" in path or (path[:1].isalpha() and path[1:2] == ":")
+            or any(part in ("", ".") for part in parts)
+            or p.get("revision") is not None and hidden(path)):
+        return dict(_bad("bad_path", tpl.get("bad_path") or ""), status=400)
     return {"ok": True, "path": ("%s/%s" % (base_dir, path)) if base_dir else path}
 
 
@@ -49,10 +49,7 @@ def written(p):
 def viewed(p):
     end = p["offset"] + len(p["text"])
     more = end < p["total"] and p.get("matched") is not False
-    result = dict(p, truncated=more, has_more=more, next_offset=end if more else 0)
-    if not p["exists"]:
-        result.update(scope="ticket")
-    return result
+    return dict(p, truncated=more, has_more=more, next_offset=end if more else 0)
 
 
 def hidden(rel):

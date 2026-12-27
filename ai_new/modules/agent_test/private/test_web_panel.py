@@ -572,6 +572,7 @@ def browser_acceptance():
                 case.assertIn("Read failed", rendered[1])
                 case.assertFalse(case.ctx.forks.waiting)
                 page.keyboard.press("Escape")
+                browser_selector_comparison(page, case, measured, first, "alternate" if width == 1152 else "pc")
                 if width == 1152:
                     attempts = []
 
@@ -1075,6 +1076,143 @@ def browser_activity(page, case, errors):
     page.locator("#findRound").fill("")
 
 
+def browser_selector_comparison(page, case, measured, first, profile):
+    """Use the later root decision so the rebuild can select previous practice too."""
+    import json
+    from playwright.sync_api import expect
+
+    page.locator("#round").fill("4")
+    page.locator("#round").press("Enter")
+    page.locator("#trace [data-compare]").first.click()
+    page.locator("#forkMode").click()
+    study = page.locator("#forkStudy")
+    study.select_option("rebuild")
+    page.locator("#forkPrompt").fill("Stale prompt")
+    page.locator("#forkNote").fill("Stale Note")
+    page.locator("#forkResponses").check()
+    study.select_option("selector")
+    page.locator("#compareProfile").select_option(profile)
+    expect(page.locator("#forkSelector")).to_contain_text("Main model and summary settings stay unchanged")
+    expect(page.locator("#forkSelector")).to_contain_text("Candidates can change")
+    expect(page.locator("#forkText")).to_be_hidden()
+    expect(page.locator("#forkResponses")).not_to_be_checked()
+    expect(page.locator("#forkNew")).to_have_text("Run two branches")
+    page.locator("#forkAuto").uncheck()
+    page.locator("#forkCount").fill("1")
+    submissions = []
+
+    def record(request):
+        if request.method == "POST" and request.url.endswith("/rpc/demand_engine/run"):
+            body = request.post_data_json
+            if body["id"] == "ticket-fork":
+                submissions.append(body["input"])
+
+    original = dict(case.ctx.cfg["todos"]["recall_selector"])
+    page.on("request", record)
+    case.steps = iter([first, first, "Control reply", "Experiment reply"])
+    case.ctx.api.substitute("llm.chat", measured)
+    try:
+        page.locator("#forkNew").click()
+        expect(page.locator("#forkMore")).to_be_visible(timeout=policy.acceptance.fork_wait_ms)
+        study.select_option("control")
+        page.locator("#compareProfile").select_option("pc" if profile != "pc" else "alternate")
+        expect(page.locator("#forkSelector")).to_be_hidden()
+        page.locator("#forkMore").click()
+        expect(page.locator("#forkStatus")).to_contain_text("Branches stopped", timeout=policy.acceptance.fork_wait_ms)
+    finally:
+        page.remove_listener("request", record)
+        case.ctx.api.substitute("llm.chat", case.fake_chat)
+    with page.expect_download() as saved:
+        page.locator("#forkExport").click()
+    trace = json.loads(saved.value.path().read_text("utf8"))
+    origin = dict(id=trace["origin"]["id"], number=4, exchange=0)
+    edits = [dict(rebuild=True, selector_think=think, target_profile=profile) for think in (False, True)]
+    case.assertEqual(submissions[:2], [dict(origin, **edit) for edit in edits],
+                     "Check checkpoint branch construction. Rerun py -3.13 -B test_start.py --only web-panel --browser.")
+    case.assertEqual([branch["edit"] for branch in trace["branches"]], edits)
+    case.assertEqual(len(submissions), 4)
+    cursors = [post["cursor"] for post in submissions[2:]]
+    case.assertEqual(len(set(cursors)), 2)
+    case.assertEqual(submissions[2:], [dict(origin, cursor=c, target_profile=profile) for c in cursors])
+    pair = page.locator("#forkResults.paired > section")
+    expect(pair).to_have_count(2)
+    for index, branch in enumerate(trace["branches"]):
+        panel = pair.nth(index)
+        thinking = "thinking on" if index else "thinking off"
+        expect(panel.locator("h2")).to_contain_text("PC selector " + thinking)
+        expect(panel).to_contain_text("1 receipt")
+        case.assertEqual(len(branch["rows"]), 2)
+        for step, row in enumerate(branch["rows"]):
+            case.assertIs(row["selector_think"], bool(index))
+            decision = panel.locator(":scope > details").nth(step)
+            visible = decision.locator(".selectorTrace + details")
+            expect(visible).to_contain_text(f'{len(row["tool_sources"])} tools offered')
+            expect(visible).to_contain_text(f'{sum(n["shown"] for n in row["notes"])} Notes shown')
+            expect(visible).to_contain_text(f'Memory shown {len(row["memory_lookup"]["shown"])}')
+            expect(visible).to_contain_text("Check receipts for execution")
+            expect(visible).not_to_contain_text("undefined")
+            expect(visible).not_to_have_attribute("open", "")
+            visible.locator(":scope > summary").click()
+            expect(visible.locator("details[open]")).to_have_count(0)
+
+            def expand(item):
+                item.locator("summary").click()
+                expect(item.locator(".value")).to_be_visible()
+                text = item.locator(".value").text_content()
+                item.locator("summary").click()
+                return text
+
+            case.assertEqual(json.loads(expand(visible.locator(".forkInput"))), row["request"])
+            records = decision.locator(".selectorTrace")
+            expect(records).to_be_visible()
+            case.assertTrue(records.evaluate("d=>d.scrollWidth<=d.clientWidth"))
+            for source, key in (("tools", "tool_lookup"), ("notes", "note_lookup"), ("memory", "memory_lookup")):
+                lookup = row[key]["rerank"]
+                result = records.locator(f'[data-source="{source}"]')
+                case.assertEqual(result.evaluate("d=>d.previousElementSibling.querySelector('small').textContent"),
+                                 f'{lookup["shortlisted"]} candidates')
+                positions = ", ".join(map(str, lookup["selected"]))
+                expect(result.locator("b")).to_have_text("Positions " + positions)
+                expect(result).to_contain_text(f'1 request · {thinking} · {lookup["elapsed_ms"]} ms')
+                expect(result).to_contain_text("100 in / 0 out")
+                request = json.loads(expand(visible.locator(".selectorInput").filter(has_text=source.title()+" selector input")))
+                case.assertEqual(request, lookup["request"])
+                case.assertIs(request["local_think"], bool(index))
+                case.assertIn("selected", request["response_format"]["json_schema"]["schema"]["properties"])
+                answer = expand(visible.locator(".selectorAnswer").filter(has_text=source.title()+" public answer"))
+                case.assertEqual(answer, lookup["response"])
+                case.assertEqual(json.loads(answer)["selected"], lookup["selected"])
+            visible.locator(":scope > summary").click()
+    evidence, empty = page.evaluate("""() => {
+        const request={local_think:true,reasoning_content:"private-marker",messages:[
+            {role:"assistant",thinking:"private-marker",content:[{type:"thinking",text:"private-marker"}]}]};
+        const row={number:1,request,calls:[],receipts:[],tool_sources:{example:[]},
+            tool_lookup:{rerank:{state:"selected",selected:[],shortlisted:3,request,reused:true}},
+            note_lookup:{rerank:{state:"unavailable",shortlisted:2,request,response:"private-marker"}},
+            memory_lookup:{shown:[],candidates:[{id:"private-marker",position:1},{position:2},{}],
+                rerank:{state:"selected",selected:[2,1],elapsed_ms:0,batches:[{request},{request},{request,reused:true}]}},
+            recall_events:[{source:"tools",state:"reused"},{source:"notes",state:"failed",usage:{total_tokens:7}},
+                {source:"memory",state:"answered",usage:{prompt_tokens:15}},{source:"memory",state:"answered"},
+                {source:"memory",state:"reused"},{source:"summary",state:"answered",usage:{prompt_tokens:999}}]};
+        return [forkTrace(row,true,true),selectorTrace({...row,recall_events:[],memory_lookup:{state:"no_history"},
+            note_lookup:{rerank:{state:"no_candidates",shortlisted:0}},tool_lookup:{state:"disabled"}})];
+    }""")
+    for label in ("Selected none", "No request sent · 1 reused", "Selection unavailable", "1 failed",
+                  "7 total", "2 candidates", "Positions 2, 1", "2 requests · thinking on · 1 reused · 0 ms",
+                  "15 (1/2) in / — out", "1 tool offered", "0 receipts", "No validated answer",
+                  "Memory · Batch 3 selector input", "Reused"):
+        case.assertIn(label, evidence)
+    for label in ("private-marker", "999"):
+        case.assertNotIn(label, evidence)
+    case.assertEqual(empty.count("No request sent"), 3)
+    for label in ("Selection disabled", "0 candidates", "No candidates", "No history"):
+        case.assertIn(label, empty)
+    case.assertFalse(case.ctx.forks.waiting)
+    case.assertEqual(case.ctx.cfg["todos"]["recall_selector"], original)
+    case.assertTrue(page.locator("#compare").evaluate("d=>d.scrollWidth<=d.clientWidth"))
+    page.keyboard.press("Escape")
+
+
 def browser_retry(page, case):
     """Lose committed replies, edit the draft and retry two distinct pending inputs."""
     import json
@@ -1311,6 +1449,15 @@ def browser_ticket_options(page, case):
     page.locator("#trace [data-compare]").first.click()
     page.locator("#forkMode").click()
     page.locator("#forkPanel > details > summary").click()
+    control = trace["branches"][0]
+    excluded = dict(trace, branches=[
+        dict(control, edit=dict(control["edit"], selector_think=False)),
+        dict(control, rows=[dict(control["rows"][0], selector_think=True)])])
+    page.locator("#forkImport").set_input_files(dict(
+        name="selector.json", mimeType="application/json", buffer=json.dumps(excluded).encode()))
+    expect(page.locator("#forkStatus")).to_contain_text("No paused first native Checklist read")
+    expect(page.locator("#forkSaved option")).to_have_count(0)
+    expect(page.locator("#forkRestore")).to_be_disabled()
     page.locator("#forkImport").set_input_files(saved.value.path())
     expect(page.locator("#forkSaved option")).to_have_count(1)
     count = len(case.requests)

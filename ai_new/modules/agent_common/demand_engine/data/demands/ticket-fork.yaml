@@ -13,6 +13,7 @@ input:
   restore_open: map?
   layout: str?
   rebuild: bool?
+  selector_think: bool?
   note_responses: bool?
   learn: bool?
   prompt: str?
@@ -25,7 +26,7 @@ settings:
   idle_minutes: 30
   cursor_bytes: 24
 what:
-  claim: Explore a different prompt or Note without changing the original ticket.
+  claim: Compare private decisions from one checkpoint without changing the original ticket.
   promise: >-
     Identify prompt and Note variations by source and update the recorded boundaries
     after insertion. Validate current request mappings after layout changes. Preserve
@@ -45,6 +46,21 @@ what:
     Label the rebuilt first decision and keep the selected model. Rebuild Tools,
     Notes and Memory through the same independent selection path as live decisions.
     Export the three lookup records with the actual request and selected positions.
+    A selector thinking comparison requires an unedited rebuild. Set selector_think
+    once on each branch. Omission keeps the configured recall_selector.think value.
+    Apply the override only to independent PC selection requests for Tools, Notes
+    and Memory, including split batches, later decisions, children and corrections.
+    Keep disabled selectors disabled. Preserve the main profile, summary settings,
+    ticket contract and other branches. Never reuse selections across branches.
+    Reject combinations with prompt, note, layout, learn, note_responses or a saved
+    Checklist read. Never import a read from a selector experiment. Continue from
+    the same checkpoint with only its cursor and optional unchanged target_profile.
+    Reject edits before consuming the cursor.
+    Export the explicit override on each step, actual local_think in each selector
+    request, measured usage and elapsed time, failures, reuse, displayed Note and
+    Memory positions and the reasons for each offered tool. Count only calls made
+    during the step. A recorded selection on exact replay adds no new call.
+    Keep private reasoning and unvalidated selector responses out of the export.
     Preserve the original ticket's response contract on replay and continuation.
     Only an explicit rebuild may override note_responses for a private comparison.
     Preserve the chosen mode on continuations, including child decisions and retries.
@@ -151,6 +167,7 @@ how:
       restore_open: {get: input.restore_open}
       layout: {get: input.layout}
       rebuild: {get: input.rebuild}
+      selector_think: {get: input.selector_think}
       note_responses: {get: input.note_responses}
       learn: {get: input.learn}
       prompt: {get: input.prompt}

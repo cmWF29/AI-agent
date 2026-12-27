@@ -105,6 +105,19 @@ what:
     results associated with the issuing call even in a user-role envelope. Read typed
     response blocks and their streamed deltas in order. Show the observed effect and
     next round before diagnostics. Keep a missing result distinct from a failed call.
+    In Checkpoint experiments, offer a separate comparison of local PC selector
+    thinking off and on. Rebuild the same initial exchange twice with the same
+    target profile. Override only selector_think. Leave the main model, summaries,
+    Note response contract and global settings unchanged. Preserve the branch
+    settings on continuation. Exclude these branches from Checklist restoration.
+    In each decision show eligible counts, selected positions, timing and reported
+    token usage separately for Tools, Notes and Memory. Distinguish a fresh request,
+    reuse, failure, an empty choice and no recorded request. Compare positions
+    only within the current shortlist. Candidates can change with practice.
+    Separate final offers from actual receipts. Let the operator expand the main
+    input and each selector batch's request, response constraints and validated
+    public answer. Keep private reasoning and internal identifiers out of the
+    comparison. Start these details collapsed.
     Offer a Note response comparison only when rebuilding a checkpoint. Leave it
     unchecked on entry. Compare the unedited control with one branch requiring
     a public response to every visible Note in the same decision as calls or a

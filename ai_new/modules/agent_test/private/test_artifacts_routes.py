@@ -261,6 +261,13 @@ class SaveTest(unittest.TestCase):
 
     def test_base64_content(self):
         ctx, api = make_ctx()
+        original = api.call
+
+        def no_workspace(name, payload=None, caller=None):
+            self.assertNotEqual(name, "projects.workspace")
+            return original(name, payload, caller)
+
+        api.call = no_workspace
         got = _route_save(ctx, {"path": "a.bin", "content": "QUJDRA==",
                                 "encoding": "base64", "layer": "public"})
         self.assertEqual(got["size"], 4)

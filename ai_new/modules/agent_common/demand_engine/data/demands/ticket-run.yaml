@@ -31,6 +31,9 @@ what:
     Cancelling a queued owner must not run its pending work after a worker becomes free.
     Bind the worker and its ordered journal writes to the acquired execution lease.
     Check the lease before invoking tools, submitting inference and writing a checkpoint.
+    Renew the same lease across rounds through the node heartbeat. A failed ownership
+    check and a confirmed lease loss must both stop the worker with distinct diagnostics.
+    Exercise long offline runs with the normal heartbeat and no background recovery poll.
     Account for work across messages on the same ticket. Before the next request or tool,
     pause on any exhausted owner limit. Preserve undispatched slots in issue order.
     Finish an operation already in progress, collect its receipt and allow a final

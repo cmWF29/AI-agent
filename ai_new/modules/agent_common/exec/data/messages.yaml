@@ -23,7 +23,8 @@ loader_missing: Windows could not load a required library in the private workspa
 loader_init: Windows could not initialize a dependency in the private workspace (0xC0000142). No host retry was
   made.
 windows_isolation: bwrap requires Linux. Use winjob for Windows isolation.
-cwd_unavailable: Working directory does not exist or is not a directory. Nothing ran.
+cwd_unavailable: The requested workspace directory is missing or is not a directory. Nothing ran.
+cwd_setup: 'Could not prepare the workspace directory. No command ran. $reason'
 cancelled_before_launch: Cancelled before launch. No process ran.
 probe_failed: Windows Job Object probe failed.
 launch_failed: Could not start the process in the Windows Job Object.

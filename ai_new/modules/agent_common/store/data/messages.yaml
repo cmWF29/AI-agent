@@ -5,8 +5,8 @@ missing_workspace: No ticket workspace is available.
 empty_path: Supply a relative file path.
 invalid_pair: Supply a distinct file path and exactly one text or hex body for an indexed write.
 invalid_attachment: This saved attachment is unavailable for the specified ticket and path. No other file was returned.
-absolute_path: Rooted and drive paths are not accepted. Use a path relative to workspace, without a drive or leading
-  slash.
+absolute_path: Use a workspace path relative to the default exec directory, without a drive or leading slash.
+ticket_absolute_path: Use a path relative to Ticket Files, without a drive or leading slash.
 path_separator: Use forward slashes between path components.
 traversal: Parent directory components (..) are not allowed.
 component: Use a file path without empty or current-directory (.) components.
@@ -17,7 +17,7 @@ link_directory: A directory in the file path is a link or junction.
 is_directory: The source is a directory. Select a regular file.
 not_file: Only regular workspace files can be published. Links are excluded.
 file_changed: The workspace file changed while opening it.
-file_not_found: No file exists at this path relative to workspace.
+file_not_found: The file was not found in the default exec directory of this workspace.
 not_directory: A parent component is not a directory.
 permission_denied: The source could not be opened for reading with the current permissions.
 read_error: Cannot read the selected workspace file.

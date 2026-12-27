@@ -144,6 +144,8 @@ routes:
       offset: int?
       limit: int?
     out:
+      scope: str
+      pattern: str?
       items: map[]
       ticket: str
       offset: int

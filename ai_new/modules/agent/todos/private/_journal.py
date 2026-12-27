@@ -28,7 +28,8 @@ def record_recall(turn):
 def recall_event(source, state="failed"):
     """A raised or invalid response leaves the dispatch marked as failed."""
     event = dict(source=source, state=state)
-    events = _recall_events.get()
+    # A private step can finish a slot issued by an earlier decision.
+    events = getattr(_current.get(), "recall_events", _recall_events.get())
     if events is not None:
         events.append(event)
     return event
@@ -44,7 +45,7 @@ def reported_usage(result):
 
 
 @contextmanager
-def private_archive(texts, *, archive_id=None, vectors=None):
+def private_archive(texts, *, archive_id=None, vectors=None, recall_events=None):
     class Buffer:
         def submit(self, write, ctx, path, value):
             if not isinstance(value, str):
@@ -55,6 +56,8 @@ def private_archive(texts, *, archive_id=None, vectors=None):
     writer.private = True
     writer.texts = texts
     writer.vectors = vectors if vectors is not None else {}
+    if recall_events is not None:
+        writer.recall_events = recall_events
     reset = _current.set(writer)
     try:
         yield
@@ -84,10 +87,11 @@ def require_owner():
     try:
         if hasattr(claim, "check"):
             claim.check()
-        if lease and hasattr(cluster, "owns") and not cluster.owns(owner, lease["token"]):
-            raise WriteError(contract.text("journal_errors", "lease"))
+        lost = lease and hasattr(cluster, "owns") and not cluster.owns(owner, lease["token"])
     except Exception as exc:
         raise WriteError(contract.text("journal_errors", "owner")) from exc
+    if lost:
+        raise WriteError(contract.text("journal_errors", "lease"))
 
 
 def archive(write, ctx, path, value):

@@ -566,9 +566,10 @@ publication:
   - required:
     - text
   returns:
-    summary: Stored in Ticket Files. line_breaks counts LF characters; literal_backslash_n counts literal two-character \n
-      sequences.
-    failure: No download was confirmed. Only the path-only form reads a source file from the default exec directory.
+    summary: A confirmed publication reports its source, relative file name and byte size.
+    literal: This call did not write to the workspace. line_breaks counts LF characters. literal_backslash_n counts literal \n sequences.
+    copy: The workspace source and the Ticket Files copy share the same relative path.
+    failure: No publication was confirmed.
     write_failure: Ticket Files did not confirm the write. Check the destination in Ticket Files before retrying.
   params:
   - name: path
@@ -1075,7 +1076,7 @@ journal_errors:
   inline: "Ticket history needs a journal checkpoint. Inline practices, frames and sources are unsupported."
   summary: "Could not save this journal's summary revision."
   lease: "Execution lease lost. Recover from the last confirmed checkpoint."
-  owner: "Ticket ownership lost. No new action may start."
+  owner: "Could not verify ticket ownership. No new action may start."
   pending: "The previous action is still awaiting publication."
   missing: "Missing saved practice ${number}."
   increment: "Practice numbers must increase. Got ${number} after ${previous}."

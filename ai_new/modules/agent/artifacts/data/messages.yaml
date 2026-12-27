@@ -3,7 +3,7 @@ missing_project: Cannot resolve the project for ticket {ticket}. Supply a record
   layer. No artifact operation ran.
 missing_scope_ticket: Supply a ticket ID for the ticket layer. No artifact operation ran.
 bad_layer: 'Unknown artifact layer: {layer}. No artifact operation ran.'
-bad_path: The artifact path is invalid. No artifact operation ran.
+bad_path: Use the exact relative file path with forward slashes and no drive or leading slash.
 path_escape: Path outside the allowed directory. No artifact operation ran.
 bad_doc_kind: 'Unknown document type: {kind}. No artifact operation ran.'
 bad_source: 'Unknown source: {source}. No artifact operation ran.'

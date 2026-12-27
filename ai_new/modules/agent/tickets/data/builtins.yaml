@@ -17,14 +17,15 @@ ticket_close:
 ticket_read_doc:
   returns:
     cursor: offset
-    summary: list returns relative paths and byte sizes. read returns the selected text and encoding.
-    list: items contains paths in Ticket Files matching this listing; total is the number of matches.
+    summary: list returns relative paths and byte sizes. A successful read lookup reports exists=false if the file is absent.
+    list: total counts matching paths in Ticket Files. No contents were read.
+    failure: The lookup covers Ticket Files only.
     unmatched: No literal occurrence from this offset to the end of this file.
     matched: offset identifies the match. Keep keyword and use next_match_offset for another occurrence, or omit keyword and
       use next_offset to continue reading.
     read: text contains the requested page. For binary content, concatenate base64 pages before decoding. Offsets count characters.
       Reuse path for the same file.
-    missing: No file exists at this path in Ticket Files. No content was read.
+    missing: Lookup succeeded. No file exists at this path in Ticket Files. Use action=list to see available paths.
     more: Repeat the same action with offset=next_offset. For read, keep the path; for list, keep the pattern. Pass a listed
       path to action=read to open it.
     truncated: Only part of the Ticket File was returned.

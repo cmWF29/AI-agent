@@ -26,6 +26,11 @@ what:
     Never disclose the backing host path of a mount, a link destination or another ticket's
     directory. Never rewrite the path, create a directory or search for another file.
     Explain that a workspace write and a confirmed copy in Ticket Files are separate outcomes.
+    Keep the submitted source form (text, lines or workspace) in the receipt. Confirm
+    a Ticket Files destination only after its write. For direct content, validate
+    the destination without consulting the workspace. Path-only copies use one
+    relative name for both the workspace source and the Ticket Files destination.
+    Identify which scope rejected a path or failed to supply a file.
     An explicit publish makes the file downloadable independently of Done. Each explicit child delivery also returns to its caller. Publishing never finishes a Todo.
     Preserve successful ticket publications for reply attachments before returning
     a receipt. Confirm a publication only from the successful write for the requested file.
