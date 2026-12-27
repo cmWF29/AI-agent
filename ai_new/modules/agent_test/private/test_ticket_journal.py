@@ -11,6 +11,7 @@ from unittest.mock import Mock, patch
 from ai_new.modules.agent.todos.private import _execute
 from ai_new.modules.agent.todos.private import _schema
 from ai_new.modules.agent.tickets import _route_close
+from ai_new.modules.agent_common.api.private._errors import ApiError
 
 
 class TicketJournalTest(unittest.TestCase):
@@ -90,7 +91,7 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
         self.schema_tokens = 0
         self.exact = True
         self.ctx = SimpleNamespace(cfg={"llm": dict(base_url="http://localhost:11434/v1", context_length=16384)},
-                                   api=self, runtime=SimpleNamespace(cancelled=lambda *_: False))
+                                   api=self, ApiError=ApiError, runtime=SimpleNamespace(cancelled=lambda *_: False))
         self.rec = dict(id="offline", ticket="T", project="P", kind="ticket",
                         meta=dict(todo_owner=True, request="original goal", llm_profile="default", note_responses=False),
                         messages=[])
@@ -116,7 +117,30 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
             return dict(value=6000)
         if route == "clock.now":
             return dict(ts=10)
+        if route == "projects.workspace":
+            self.assertEqual(p, dict(id=self.rec["project"], ticket=self.rec["ticket"], snapshot=True))
+            return dict(ok=True, snapshot=dict(scope="private", state="absent", files=[]))
         self.fail(route)
+
+    def test_delivery_distinguishes_unavailable_workspace_from_contract_failure(self):
+        from ai_new.modules.agent.todos.private import _frames
+        frame = _frames.create(dict(input="Deliver", tools=[]))
+        def deliver():
+            return _execute.delivery_record(self.ctx, self.rec, frame, 1, "1/done", "Reply")
+
+        self.assertEqual(deliver()["workspace"], dict(scope="private", state="absent", files=[]))
+        normal = self.call
+        def unavailable(route, payload, caller=None):
+            if route == "projects.workspace":
+                raise OSError("Disk unavailable")
+            return normal(route, payload, caller)
+
+        with patch.object(self, "call", side_effect=unavailable), self.assertLogs(_execute.__name__, "ERROR"):
+            result = deliver()
+        self.assertEqual(result["content"], "Reply")
+        self.assertEqual(result["workspace"], dict(scope="unknown", state="unavailable", files=[]))
+        with self.assertRaises(AssertionError):
+            _execute.delivery_record(self.ctx, dict(self.rec, project="different"), frame, 1, "1/done", "Reply")
 
     async def acall(self, route, p, caller=None):
         if route == "llm.input_size":

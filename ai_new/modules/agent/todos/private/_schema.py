@@ -260,20 +260,24 @@ def note_response_schema(indices, note_questions=None):
 
 def correction(tools, note_indices=(), *, note_questions=None, allow_reply=True):
     canonical = []
-    choices = []
     for tool in tools:
         fn = deepcopy(tool["function"])
         fn["parameters"] = expand(deepcopy(fn.get("parameters", {})))
         canonical.append(dict(type="function", function=fn))
-        choices.append(_call_form(fn))
+    schema = decision_grammar(canonical, note_indices, note_questions, allow_reply)
+    schema["x-hive-tools"] = canonical
+    return dict(type="json_schema", json_schema=dict(name="decision", strict=True, schema=schema))
+
+
+def decision_grammar(canonical, note_indices, note_questions, allow_reply):
+    choices = [_call_form(tool["function"]) for tool in canonical]
     calls = dict(type="array", minItems=1,
                  items=dict(anyOf=choices) if len(choices) > 1 else choices[0])
     prefix = dict(note_responses=note_response_schema(note_indices, note_questions)) if note_indices else {}
     schema = dict(anyOf=[_record(**prefix, calls=calls)])
     if allow_reply:
         schema["anyOf"].append(_record(**prefix, reply=dict(type="string", minLength=1)))
-    schema["x-hive-tools"] = canonical
-    return dict(type="json_schema", json_schema=dict(name="decision", strict=True, schema=schema))
+    return schema
 
 
 def correction_tools(schema):
@@ -288,6 +292,12 @@ def correction_tools(schema):
     choices = items.get("anyOf") or [items]
     return [dict(function=dict(name=c["properties"]["name"]["enum"][0],
                                parameters=c["properties"]["arguments"])) for c in choices]
+
+
+def request_tools(request):
+    if "response_format" in request:
+        return correction_tools(request["response_format"]["json_schema"]["schema"])
+    return request["tools"]
 
 
 def expand(params):

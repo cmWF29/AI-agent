@@ -55,7 +55,7 @@ def replayed_input(turn, part):
         return True
     if kind not in ("result", "evidence") or part.get("ok") is False:
         return False
-    if part["name"] in ("memory", "session_recall", "archive"):
+    if part["name"] in ("memory", "memory.query", "session_recall", "archive"):
         return True
     return part["name"] == "context" and (
         part.get("operation") in ("context.match", "context.read")
@@ -104,25 +104,16 @@ def clip(text, limit):
     return text[:max(0, limit - 1)].rstrip() + "…"
 
 
-def call_text(item):
-    """A submitted call as name(key=value, ...) without protocol envelopes."""
-    if not isinstance(item, dict):
+def process_result(code):
+    """Translate only the runner's explicit launch and exit codes."""
+    if type(code) is int:
+        return contract.text("memory_labels", "process_exit", code=code)
+    if not isinstance(code, str) or not code:
         return ""
-    function = item.get("function") if isinstance(item.get("function"), dict) else item
-    name = function.get("name") or ""
-    arguments = function.get("arguments")
-    if isinstance(arguments, str):
-        try:
-            arguments = contract.codec().loads(arguments)
-        except (ValueError, RecursionError):
-            pass
-    if isinstance(arguments, dict):
-        text = ", ".join(f"{key}={compact(values(value))}" for key, value in arguments.items())
-    elif arguments is None:
-        text = ""
-    else:
-        text = compact(values(arguments))
-    return f"{name}({text})" if text else f"{name}()"
+    if code in ("command_not_found", "spawn_failed", "cwd_unavailable", "cwd_outside", "workspace_unavailable",
+                "no_argv", "sandbox_unavailable", "cancelled"):
+        return contract.text("memory_labels", "process_unstarted", code=code)
+    return contract.text("memory_labels", "code", code=code)
 
 
 def digest_source(part):
@@ -159,47 +150,90 @@ def submitted_decisions(turn):
         yield text, message.get("tool_calls") or ()
 
 
-def receipt_state(key, receipt):
+def receipt_fact(key, receipt, raw=None):
+    """Status comes from the receipt. Public fields may explain it, never override it."""
     name = receipt.get("operation") or receipt.get("name") or contract.text("memory_labels", "unnamed_tool")
     ok = contract.outcome(receipt)
     state = "success" if ok is True else "failure" if ok is False else "unknown"
-    return contract.text("memory_labels", "receipt", name=name, invocation=receipt.get("invocation") or key,
-                         status=contract.text("memory_labels", state))
+    status = contract.text("memory_labels", state)
+    invocation = receipt.get("invocation") or key
+    label = contract.text("memory_labels", "receipt", name=name, invocation=invocation, status=status)
+    data = {}
+    if raw:
+        try:
+            value = contract.codec().loads(raw)
+        except (ValueError, RecursionError):
+            value = None
+        if isinstance(value, dict):
+            data = value
+    details = []
+    code = receipt.get("process_code", data.get("code"))
+    process = receipt.get("process") or name == "exec"
+    if process:
+        if reason := process_result(code):
+            details.append(reason)
+    elif type(code) in (str, int):
+        details.append(contract.text("memory_labels", "code", code=code))
+    if type(data.get("errno")) is int:
+        details.append(contract.text("memory_labels", "errno", value=data["errno"]))
+    if published := contract.publish_path(receipt):
+        details.append(contract.text("memory_labels", "file",
+                                     value=contract.codec().dumps(published, ensure_ascii=False)))
+    public = data.get("out") if process and data else raw
+    return dict(invocation=invocation, receipt=" · ".join([label, *details]), ok=ok,
+                retrieval=" ".join([name, status, *details]), text=public if ok is True and isinstance(public, str) else "")
 
 
-def receipt_states(turn):
+def recorded_receipts(turn):
+    """The issuing practice owns each invocation once, including historical reads."""
+    seen = set()
     observations = turn.get("observations") or {}
     if not isinstance(observations, dict):
         return
     for key, receipt in observations.items():
-        if isinstance(receipt, dict):
-            yield receipt_state(key, receipt)
+        if isinstance(receipt, dict) and receipt.get("number", turn.get("practice_id")) == turn.get("practice_id"):
+            identity = receipt.get("invocation") or key
+            if identity not in seen:
+                seen.add(identity)
+                yield identity, receipt
+
+
+def receipt_rows(turn, effects=()):
+    facts = {row["invocation"]: row for row in effects}
+    for identity, receipt in recorded_receipts(turn):
+        yield facts.get(identity) or receipt_fact(identity, receipt)
+
+
+def receipt_states(turn, effects=()):
+    for row in receipt_rows(turn, effects):
+        yield row["receipt"]
 
 
 def own_receipts(turn):
     """Keep originating observations separate from incoming evidence and historical reads."""
-    for key, receipt in (turn.get("observations") or {}).items():
-        if not isinstance(receipt, dict) or receipt.get("number", turn.get("practice_id")) != turn.get("practice_id"):
-            continue
+    for key, receipt in recorded_receipts(turn):
         name = receipt.get("name") or receipt.get("operation")
-        if name and not replayed_input(turn, dict(receipt, kind="result", name=name)):
+        if name and (contract.outcome(receipt) is not True or
+                     not replayed_input(turn, dict(receipt, kind="result", name=name))):
             yield key, receipt
 
 
-def tool_record(turn):
+def call_names(items):
+    for item in items:
+        if isinstance(item, dict):
+            function = item.get("function") or item
+            if isinstance(function, dict) and function.get("name"):
+                yield str(function["name"])
+
+
+def tool_record(turn, effects=()):
     """Project only the originating turn. Never derive a receipt from a submitted call."""
     if not any(key in turn for key in ("observations", "tool_calls", "messages")):
         return contract.text("recall", "memory_unavailable")
     calls = turn.get("tool_calls") or [item for _, items in submitted_decisions(turn) for item in items]
-    names = []
-    for call in calls:
-        if isinstance(call, dict):
-            function = call.get("function") or call
-            if isinstance(function, dict) and function.get("name"):
-                names.append(str(function["name"]))
     empty = contract.text("recall", "memory_none")
-    return contract.text("recall", "memory_tools", submitted=", ".join(names) or empty,
-                         receipts=", ".join(receipt_states(turn)) or empty)
+    return contract.text("recall", "memory_tools", submitted=", ".join(call_names(calls)) or empty,
+                         receipts=", ".join(receipt_states(turn, effects)) or empty)
 
 
 def mapped_inputs(turn, parts):
@@ -228,31 +262,33 @@ def authored_inputs(turn, parts):
                 yield part, value
 
 
-def digests(turn, parts, limit):
+def digests(turn, parts, limit, *, effects=()):
     """One compressed record per practice: authored input, model decision and receipt status."""
-    result = dict(input="", output="", decision="", source={}, calls_only=False, summarized=False)
+    result = dict(input="", output="", decision="", source={}, calls_only=False, summarized=False, retrieval={})
     chunks, source = [], {}
     for part, value in authored_inputs(turn, parts):
         chunks.append(compact(value))
         source = source or digest_source(part)
     if chunks:
         result["input"] = clip(contract.text("memory_labels", "input") + " / ".join(chunks), limit)
+        result["retrieval"]["input"] = clip(join(chunks), limit)
         result["source"] = source
     if turn.get("status") in ("done", "waiting"):
-        pieces, helped = [], False
+        pieces, replies = [], []
         for text, calls in submitted_decisions(turn):
             if isinstance(text, str) and text.strip():
                 pieces.append(compact(text))
-                helped = True
-            pieces.extend(compact(call_text(item)) for item in calls)
-        pieces = [piece for piece in pieces if piece]
-        result["calls_only"] = bool(pieces) and not helped
-        receipts = list(receipt_states(turn))
+                replies.append(pieces[-1])
+            pieces.extend(call_names(calls))
+        result["calls_only"] = bool(pieces) and not replies
+        receipts = list(receipt_states(turn, effects))
         ledger = clip(contract.text("memory_labels", "receipts") + ", ".join(receipts), limit) if receipts else ""
         room = limit - len(ledger) - 1 if ledger else limit
         if pieces and room > 0:
             result["decision"] = clip(contract.text("memory_labels", "decision") + " / ".join(pieces), room)
         result["output"] = join((result["decision"], ledger))
+        words = [row["retrieval"] for row in effects] or pieces
+        result["retrieval"]["output"] = clip(join(words), limit)
     return result
 
 
@@ -263,7 +299,9 @@ def _unfooter(text, prefix):
 def material(turn, parts, records, limit, receipt_chars, effects=()):
     """The current assignment may repeat in a continuation without becoming a new input record."""
     request = _unfooter(records["input"], contract.text("memory_labels", "input"))
-    action = records["output"]
+    action = records["decision"]
+    observations = list(receipt_rows(turn, effects))
+    seen = {row["invocation"] for row in observations}
     results = []
     for _, text, spans in mapped_inputs(turn, parts):
         for part, _, raw in sections(text, spans):
@@ -273,20 +311,25 @@ def material(turn, parts, records, limit, receipt_chars, effects=()):
                 continue
             if replayed_input(turn, part):
                 continue
-            value = compact(raw)
-            if not value:
+            if not raw:
                 continue
-            results.append(contract.text("summary", "result", name=part["name"],
-                                         invocation=part.get("invocation", ""), value=clip(value, receipt_chars)))
+            if part.get("invocation"):
+                if part["invocation"] in seen:
+                    continue
+                seen.add(part["invocation"])
+            fact = receipt_fact("", part, raw if len(raw) <= limit else None)
+            results.append(join((fact["receipt"], clip(compact(fact["text"]), receipt_chars))))
     lines = []
     if request:
         lines.extend([contract.text("summary", "request"), request])
     if action:
         lines.extend([contract.text("summary", "decision"), action])
-    for index, observation in enumerate(effects):
+    for index, observation in enumerate(observations):
         if index == 0:
             lines.append(contract.text("summary", "effects"))
-        lines.extend([observation["receipt"], clip(compact(observation["text"]), receipt_chars)])
+        lines.append(observation["receipt"])
+        if observation["text"]:
+            lines.append(clip(compact(observation["text"]), receipt_chars))
         if sum(map(len, lines)) >= limit:
             break
     if results:

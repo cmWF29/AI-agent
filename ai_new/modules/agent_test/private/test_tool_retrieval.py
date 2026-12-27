@@ -360,6 +360,24 @@ class ToolRetrievalTest(unittest.IsolatedAsyncioTestCase):
                 local.provision(Path(temp) / "failed", Path(temp) / "absent")
             self.assertFalse((Path(temp) / "failed").exists())
 
+    def test_release_rebuild_starts_empty_and_indexes_optional_renderer_without_a_binding(self):
+        import os
+        from ai_new.modules.agent_common.boot.private import _release
+
+        image = load(MODULES / "agent_common/demand_engine/data/demands/ticket-models.yaml")["installation"]["image"]
+        for collection in ("tools", "checklists"):
+            with self.subTest(collection=collection), patch.dict(os.environ, AI_NEW_DATA="", AI_NEW_NODE_CONFIG=""), \
+                    patch.object(_release, "update_seed") as publish:
+                self.sent.clear()
+                local.refresh_seed(collection)
+                publish.assert_called_once()
+                checkout, relative, payload = publish.call_args.args
+                self.assertEqual(checkout, local.ROOT)
+                self.assertEqual(Path(relative).parent.as_posix(), f"agent/logs/vectors/{collection}")
+                self.assertTrue(payload.startswith(b"SQLite format 3"))
+                self.assertEqual(any(image["description"].strip() in text for text in self.sent), collection == "tools")
+                self.assertFalse(any("service.yaml" in text for text in self.sent))
+
     def test_shipped_vectors_cover_current_catalog_and_checklist_cues(self):
         from contextlib import closing
         from hashlib import sha256
@@ -396,12 +414,17 @@ class ToolRetrievalTest(unittest.IsolatedAsyncioTestCase):
         catalog = _tool_labels.eligible(dict(catalog=catalog, controls=_execute.controls_for(catalog)))
         routes, stale = _tool_labels.route_status(self.ctx, catalog.values(), load(data / "tool-labels.yaml"))
         self.assertFalse(stale, "Reconcile changed tool declarations with their label routes before release.")
-        documents = {}
+        documents, centroids = {}, set()
         for name, spec in catalog.items():
             doc = _recall.tool_document(self.ctx, spec, routes.get(name, {}))
             documents[name] = doc["text"]
+            members = set()
             for index, path in enumerate(doc["origin"]["paths"]):
-                documents[f"{name}/label/{index}"] = _recall.content.join(path)
+                label = _recall.content.join(path)
+                documents[f"{name}/label/{index}"] = label
+                members.add(sha256(label.encode()).hexdigest())
+            if len(members) > 1:
+                centroids.add("centroid:" + sha256(json.dumps(sorted(members)).encode()).hexdigest())
         cues = {}
         for key, item in load(data / "label-tree.yaml")["checklists"].items():
             cues[key] = _recall.checklist_document(item)
@@ -414,9 +437,11 @@ class ToolRetrievalTest(unittest.IsolatedAsyncioTestCase):
             expected = {sha256(v.encode()).hexdigest() for v in rows.values()}
             missing = [k for k, v in rows.items() if sha256(v.encode()).hexdigest() not in known]
             self.assertFalse(missing, f"Embed changed {scope} documents before release: {missing}")
-            if scope == "checklists":
-                extra = sorted(known - expected)
-                self.assertFalse(extra, f"Shipped {scope} seed has stale documents: {extra}")
+            if scope == "tools":
+                expected.update(centroids)
+            self.assertEqual(known, expected,
+                             f"Refresh only the release {scope} index using python -B scripts/local.py --refresh-seed {scope}. "
+                             f"Unexpected vectors: {sorted(known - expected)}. Missing vectors: {sorted(expected - known)}")
         summary = _contract.section("deferred_tools")["publish"]
         for source in ("text", "lines", "workspace file"):
             self.assertIn(source, summary)

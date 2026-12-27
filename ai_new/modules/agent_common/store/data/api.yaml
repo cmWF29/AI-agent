@@ -129,11 +129,13 @@ routes:
       rows: FileInfo[]|FileText[]
   store.workspace:
     in:
+      snapshot: bool?
       project: str
       ticket: str?
       root: str?
       cwd: str?
     out:
+      snapshot: WorkspaceSnapshot?
       ok: bool
       mode: str
       ticket: str?

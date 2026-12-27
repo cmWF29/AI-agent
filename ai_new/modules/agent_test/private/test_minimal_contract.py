@@ -299,6 +299,26 @@ class Decisions(unittest.TestCase):
     def setUp(self):
         bind_case(self)
 
+    def test_shipped_notes_describe_possible_situations_after_a_failed_call(self):
+        rows = load(MODULES / "agent/todos/data/label-tree.yaml")["checklists"]
+        examples = {
+            "practice.empty": ("Inspect command output", "Blank or placeholder output from a command."),
+            "practice.exit": ("Process diagnostics", "A nonzero process exit code or output on stderr."),
+            "practice.repeated_receipt": ("Compare repeated tool results",
+                                          "Repeated results with identical content from the same tool."),
+        }
+        for key, (title, situation) in examples.items():
+            row = rows[key]
+            match = dict(id=key, revision="fixture", path=row["path"], overview=row["overview"],
+                         source="failure", method="reranked")
+            for responses in (False, True):
+                with self.subTest(method=key, public_responses=responses):
+                    note = _context.compact_notes([match], note_responses=responses)
+                    self.assertIn(title, note, f"Check the shipped label in label-tree.yaml for {key}.")
+                    self.assertIn(situation, note, f"Check the shipped overview in label-tree.yaml for {key}.")
+                    self.assertNotIn(row["step"], note)
+                    self.assertNotIn("A successful command", note)
+
     def test_every_prepare_event_has_a_request_projection(self):
         policy = _contract.input_policy()
         edges = [(state, event) for state, targets in _contract.transitions().items()

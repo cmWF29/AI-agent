@@ -298,6 +298,9 @@ function selectorTrace(row){
             '<div class="value">'+esc(menu)+'</div>'+details.join(""));
 }
 
+function branchFiles(rows){
+    return rows.reduce((total,row)=>total+(row.files?.length||0),0);
+}
 function forkTrace(row,paired=false,selector=false){
     const names=row.calls.map(c=>(c.function||c).name).join(" → ");
     const status=[row.rebuilt?"Rebuilt input":"",row.layout==="unchanged"?"Original layout":row.layout,row.layout_reason,row.note_omitted?"Note omitted":"",
@@ -328,7 +331,10 @@ function forkTrace(row,paired=false,selector=false){
         html+=fold(r.invocation+" · "+r.name,r.outcome_unknown?"Unconfirmed":r.ok?"OK":"Error",
             piece("Arguments","",r.arguments)+piece("Receipt","",r.header+"\n"+r.text));
     }
-    if(row.output!=null)html+=piece("Root output","Private",row.output);
+    if(row.delivery){
+        html+=piece("Private reply","Branch only",row.delivery.content)+
+            '<div>'+evidenceSummary(row.delivery)+'</div>'+replyActions(row.delivery,"Includes activity before the checkpoint in this request.",true);
+    }else if(row.output!=null)html+=piece("Root output","Private",row.output);
     if(paired||row.note_responses_enabled){
         html+=fold("Decision details",row.finish||"",sampleOutput({...row,calls:[],diagnostic:null,text:"",note_responses:null})+
             (row.text?piece("Original model output","",row.text):""));
@@ -396,12 +402,11 @@ function checkpointFork(dialog,session,origin){
     function paint(b){
         const label={ready:busy?"Ready":"Paused",returned:"Root returned",blocked:"Blocked"};
         const last=b.rows.at(-1),header=results.children[branches.indexOf(b)].firstElementChild;
-        const published=b.rows.reduce((count,r)=>count+r.receipts.filter(x=>x.ok&&x.name==="publish").length,0);
-        const edits=b.rows.flatMap(r=>r.receipts).filter(x=>x.ok&&x.name==="checklist"&&["save","move","remove"].includes(x.arguments.action)).length;
+        const published=branchFiles(b.rows);
         const unchanged=b.edit.prompt===""||b.edit.note==="";
         header.textContent=b.name+" · "+b.edit.target_profile+(last?.phase?" · "+(last.next_phase||last.phase):unchanged?" (no edit)":"")+" · "+(b.error?"Interrupted":label[last?.state]||"Waiting")+
             (last?" · "+plural(b.rows.length,"decision")+" · revision "+last.revision+
-                (published||edits||b.edit.selector_think==null?" · Private publishes "+published+" · Private Checklist writes "+edits:""):"");
+                (published||b.edit.selector_think==null?" · "+plural(published,"private download"):""):"");
     }
     async function run(fresh){
         if(busy||(!automatic.checked&&(!count.reportValidity()||!Number.isSafeInteger(count.valueAsNumber))))return;
@@ -452,6 +457,7 @@ function checkpointFork(dialog,session,origin){
                                 setTimeout(()=>URL.revokeObjectURL(a.href),hiveSettings.compare_release_ms);
                             };
                             dest.append(download);
+                            dest.insertAdjacentHTML("beforeend",'<div>'+fileChecksum(file)+'</div>');
                         }
                     }catch(error){
                         if(!current())return;

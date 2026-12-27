@@ -6,6 +6,7 @@ from contextvars import ContextVar
 
 from hive_policy import policy
 from . import _contract as contract
+from . import _content
 from . import _journal
 
 
@@ -30,6 +31,39 @@ def remember_inventory(url, rows):
 def validate(template, values):
     if contract.template_variables(template) != sorted(values):
         raise ValueError("Invalid selector template")
+
+
+def event_text(row):
+    if "number" in row:
+        if row["kind"] == "interrupted":
+            return contract.text("recall", "selector_interrupted", number=row["number"])
+        return contract.text("recall", "selector_protocol" if row["kind"] == "protocol" else "selector_rejected", number=row["number"])
+    label = _content.receipt_fact(row["invocation"], row)["receipt"]
+    if row.get("repeat_of"):
+        label += contract.text("recall", "selector_repeat", invocation=row["repeat_of"])
+    return contract.text("recall", "selector_delegated" if row["delegated"] else "selector_direct", receipt=label)
+
+
+def selector_query(query, assignment, evidence, trace):
+    """Bind the current practice to the local selection only, before measuring or caching."""
+    try:
+        if assignment:
+            key = "recall.selector_context"
+            activity = query.removeprefix(assignment + "\n")
+            template = contract.template("recall", "selector_context")
+            values = dict(assignment=assignment, activity=activity)
+            validate(template, values)
+            query = template.substitute(values)
+        if evidence:
+            key = "recall.selector_evidence"
+            records = contract.template("recall", "selector_evidence")
+            fields = dict(query=query, events="\n".join(event_text(row) for row in evidence))
+            validate(records, fields)
+            query = records.substitute(fields)
+    except (KeyError, TypeError, ValueError) as exc:
+        trace.update(template=key, reason="missing_template" if isinstance(exc, KeyError) else "invalid_template")
+        return None
+    return query
 
 
 def request(profile, kind, query, candidates):

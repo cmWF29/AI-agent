@@ -44,6 +44,10 @@ header h1{flex:1}
 .ticket{width:100%;display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;text-align:left;gap:4px;padding:9px 11px;font-size:14px}
 .ticket span{flex-basis:100%;min-width:0;padding-right:20px;line-height:1.46;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .ticketRow:has(.revealTitle[aria-expanded=true]) .ticket span{display:block}
+.excerpt,.fullTitle{font-style:normal}
+.fullTitle,.ticketRow:has(.revealTitle[aria-expanded=true]) .excerpt{display:none}
+.ticketRow:has(.revealTitle[aria-expanded=true]) .fullTitle{display:inline}
+.excerpt mark{background:#fdf0ba;color:#443517;border-radius:3px}
 .ticket.on{background:#e8eaed;font-weight:600}
 .ticket.on small{color:#52565c}
 .revealTitle{position:absolute;top:3px;right:1px;padding:7px;color:var(--sub);min-height:30px}
@@ -162,6 +166,10 @@ button,summary,.ticket{min-height:41px}#submit,#latest{min-height:35px}
 .topbar header{flex:1;min-width:0;padding-inline:12px;gap:6px}
 .trailName{display:flex;align-items:center;gap:6px;max-width:100%}
 #ticketNo{font-size:12px;color:var(--sub);white-space:nowrap;font-variant-numeric:tabular-nums}
+#title button{font:inherit;color:inherit;max-width:100%;text-align:left;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0}
+#ticketNo,#title button{min-height:22px;padding:0;border-radius:4px}
+#ticketNo{flex:none}
+#ticketNo:hover,#title button:hover{text-decoration:underline;text-underline-offset:3px;background:transparent}
 .trailName:has(#crumb:not([hidden])) #ticketNo:not(:empty):before{content:"/";margin-right:6px;color:#92969c}
 .heading{flex:1;min-width:0;display:flex;flex-direction:column;align-items:start}
 .heading h1{width:100%;line-height:23px;font-size:16px;font-weight:600}#crumb{font-size:12px;color:var(--sub);max-width:100%;min-height:0;padding:0;display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;line-height:18px;border-radius:3px}
@@ -272,7 +280,7 @@ main,#side,aside{min-height:0}
 #welcome i{width:52px;height:52px;border-radius:15px}
 #welcome svg{width:34px;height:34px;stroke-width:1.6}
 #welcome h1{margin:14px auto 4px;font-weight:600;font-size:clamp(24px,3vw,31px)}
-#startHint{color:var(--sub);margin-bottom:12px;overflow-wrap:anywhere}
+.fileScope{font-size:13px;line-height:1.5;color:var(--sub);margin:8px 0}
 #recent{margin:22px auto 0;max-width:535px}
 #recent button{width:100%;text-align:left;justify-content:start;gap:14px;padding-inline:14px}
 #recent span{flex:1;min-width:0;display:grid;gap:3px}
@@ -500,7 +508,7 @@ body:has(#detail:not([hidden])) #open{display:none}
 #recent{margin-top:0}
 }
 @media(max-height:{{short_px}}px){
-#recent,#welcome i,#startHint{display:none}
+#recent,#welcome i{display:none}
 #conversation{padding-block:6px}
 #welcome h1{font-size:21px;margin:0}
 .empty #bottom{flex-basis:60%}
@@ -612,9 +620,17 @@ body:has(#detail:not([hidden])) #open{display:none}
 .receiptList ol{max-height:34dvh;overflow:auto;scrollbar-width:thin;margin:7px 0 0;padding-inline-start:3em;font-variant-numeric:tabular-nums}
 .receiptList li>div{display:flex;justify-content:space-between;gap:9px;padding:4px 8px;color:var(--ink)}
 .receiptList li span:last-child{color:var(--sub)}
-.receiptList li[data-ok=false] span:last-child{color:var(--red);font-weight:600}
-.receiptList li[data-ok=unknown] span:last-child{color:var(--gold);font-weight:600}
-.receiptList:has(input:checked) li:not([data-ok=false]){display:none}
+.receiptList li[data-state=failed] span:last-child,.receiptList li[data-state=rejected] span:last-child,.reply .issueCount{color:var(--red);font-weight:600;margin:0}
+.receiptList li[data-state=unconfirmed] span:last-child,.actionLog .uncertain{color:var(--gold);font-weight:600}
+.receiptList:has(input:checked) li:is([data-state=succeeded],[data-state=unconfirmed]){display:none}
+.receiptList li>div{align-items:center;flex-wrap:wrap}
+.receiptList button,.selectionJump{font-size:13px;padding:6px 9px;min-height:36px;background:var(--wash);color:var(--ink);text-decoration:underline;text-underline-offset:3px}
+.workspaceSnapshot{padding-bottom:8px;overflow-wrap:anywhere}
+.workspaceSnapshot summary,.workspaceSnapshot li{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.workspaceSnapshot ul{margin:0;padding:0;max-height:30dvh;overflow:auto}
+.workspaceSnapshot li{padding:6px 0;color:var(--ink)}
+.fileChecksum code{user-select:all;white-space:normal;word-break:break-all}
+.fileChecksum{min-width:0}
 #advancedTicket[open]{display:grid;gap:12px}
 .replyTools{display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin:10px 0 0;color:var(--sub);font-size:13px}
 .replyExports{display:flex;align-items:center;margin-inline-start:-6px}
@@ -622,8 +638,8 @@ body:has(#detail:not([hidden])) #open{display:none}
 .replyTools .attachmentCount{padding-inline:8px;border-left:1px solid var(--line)}
 .reply .actionLog:not([open]){margin-left:auto}
 @media(max-width:{{phone_px}}px){
-    .replyTools .actionLog .viewVerb{display:none}
-    .replyTools .actionLog>summary{text-transform:capitalize}
+    .reply .actionLog:not([open]){flex-basis:100%;margin:0}
+    .replyTools .actionLog>summary{text-align:left}
 }
 .replyExports button svg{width:16px;height:16px}
 @media(max-width:{{mobile_px}}px){

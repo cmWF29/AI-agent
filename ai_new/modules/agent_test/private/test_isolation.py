@@ -12,19 +12,38 @@ from __future__ import annotations
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
+from types import SimpleNamespace
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
 
 
 
-from ai_new.modules.agent_common.store.private import _isolate  # noqa: E402
+from ai_new.modules.agent_common.store.private import _branch, _isolate  # noqa: E402
 from ai_new.modules.agent_common.tools import _exec_cwd  # noqa: E402
 
 
 class WorkspaceResolveTest(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.mkdtemp(prefix="isolation-")
+        self.tmp = self.enterContext(tempfile.TemporaryDirectory(prefix="isolation-"))
+
+    def test_checkpoint_virtual_working_directory_matches_live_mount(self):
+        branch = _branch.Workspace("A")
+        self.addCleanup(branch.close)
+        with patch.object(_branch, "os", SimpleNamespace(name="posix")):
+            for cwd, relative in (("/workspace", "."), ("/workspace/folder", "folder"),
+                                  ("folder", "folder"), ("/workspace/../outside", None)):
+                request = dict(project="demo", ticket="A", cwd=cwd)
+                live = _isolate.resolve_workspace(dict(request, root=self.tmp))
+                fork = branch.resolve(request)
+                self.assertEqual((live["cwd_allowed"], fork["cwd_allowed"]),
+                                 (relative is not None, relative is not None))
+                if relative is not None:
+                    self.assertEqual(Path(live["cwd"]), Path(self.tmp).resolve() / relative)
+                    self.assertEqual(Path(fork["cwd"]), branch.root / relative)
+                    self.assertEqual(fork["sandbox"]["cwd"], (Path("/workspace") / relative).as_posix())
+        self.assertFalse((branch.root / "folder").exists())
 
     def _dir_of(self, module):
         return Path(self.tmp) / module
@@ -54,9 +73,13 @@ class RouteRegistrationTest(unittest.TestCase):
         store_setup(ctx)
         self.assertIn("store.workspace", ctx.api.routes)
         handler = ctx.api.routes["store.workspace"]
-        out = handler(None, {"project": "p3", "ticket": "T-9"})
+        directory = self.enterContext(tempfile.TemporaryDirectory())
+        ctx.data_root = Path(directory)
+        out = handler(ctx, {"project": "p3", "ticket": "T-9", "snapshot": True})
         self.assertTrue(out["ok"])
         self.assertEqual(out["mode"], "default")
+        self.assertTrue(Path(out["cwd"]).is_relative_to(ctx.data_root))
+        self.assertEqual(out["snapshot"]["state"], "absent")
 
 
 if __name__ == "__main__":

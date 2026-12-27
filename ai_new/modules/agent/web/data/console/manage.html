@@ -26,7 +26,7 @@
 </nav>
 <main>
 <div class="topbar">
-<header><button id="open" aria-label="Open sidebar" aria-controls="side" data-icon="side"></button><button id="up" data-icon="back" aria-label="Back to project"></button><div class="heading"><div class="trailName"><button id="crumb"></button><span id="ticketNo"></span></div><h1 id="title">New ticket</h1></div><span id="status"></span><button id="pause" hidden></button><button hidden id="info" data-icon="more" title="Ticket details" aria-label="Ticket details"></button></header>
+<header><button id="open" aria-label="Open sidebar" aria-controls="side" data-icon="side"></button><button id="up" data-icon="back" aria-label="Back to project"></button><div class="heading"><div class="trailName"><button id="crumb"></button><button type="button" id="ticketNo" hidden></button></div><h1 id="title">New ticket</h1></div><span id="status"></span><button id="pause" hidden></button><button hidden id="info" data-icon="more" title="Ticket details" aria-label="Ticket details"></button></header>
 <div id="views" hidden>
 <div role="group" aria-label="Ticket views">
 <button data-view="chat"><i data-icon="chat"></i>Conversation</button>
@@ -53,6 +53,7 @@
 </section>
 <section id="files" hidden aria-label="Ticket files">
 <div class="fileShelf"><div class="line"><h2>Ticket files</h2><span id="fileRange" role="status"></span></div>
+<p class="fileScope">Published attachments only. Open a reply’s activity to check its workspace snapshot when recorded.</p>
 <details id="fileFilters"><summary>Filter files and adjust page size</summary>
 <form id="fileListFilter">
 <label>Path pattern<input type="search" name="pattern" placeholder="All files · e.g. **/*.txt"></label>
@@ -63,7 +64,7 @@
 <div id="fileRows"></div>
 <div class="line" id="fileListPages"><button id="fileListPrev">Previous</button><button id="fileListNext">Next</button></div>
 </div></section><div id="scroll"><div id="conversation">
-<section id="welcome"><h1>What should we work on?</h1><p id="startHint"></p></section>
+<section id="welcome"><h1>What should we work on?</h1></section>
 <div id="messages"></div>
 <section id="pauseNotice" class="pauseNotice" aria-label="Pause details" hidden>
 <strong id="pauseReason" role="status"></strong><p id="renewal"></p>

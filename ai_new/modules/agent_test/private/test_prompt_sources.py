@@ -27,17 +27,20 @@ class ModelText(unittest.TestCase):
         issues = sorted(set(bindings(self.graph, MODULES)))
         self.assertFalse(issues, "\n".join(issues))
 
-    def test_selector_variables_are_checked_at_both_substitutions(self):
+    def test_selector_variables_are_checked_at_each_substitution(self):
         prompts = MODULES / "agent/todos/data/prompts.yaml"
         read = Path.read_bytes
         data = yaml.safe_load(read(prompts))
-        for key in ("selector_context", "selector"):
+        keys = ("selector_context", "selector_evidence", "selector", "selector_direct", "selector_delegated",
+                "selector_repeat", "selector_protocol", "selector_rejected", "selector_interrupted",
+                "protocol_query", "rejection_query", "interrupted_query", "rejected_tools")
+        for key in keys:
             data["recall"][key] += " $typo"
         changed = yaml.safe_dump(data).encode()
         with patch.object(Path, "read_bytes", lambda path: changed if path == prompts else read(path)):
             issues = "\n".join(bindings(self.graph, MODULES))
-        self.assertIn("recall.selector_context", issues)
-        self.assertIn("recall.selector ", issues)
+        for key in keys:
+            self.assertIn("recall." + key + " ", issues)
 
     def test_new_paths(self):
         cases = (

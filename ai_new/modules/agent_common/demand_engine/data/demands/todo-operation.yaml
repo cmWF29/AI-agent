@@ -14,7 +14,11 @@ what:
     The current contract supplies the fixed wording of result and error messages.
     A receipt keeps the actual operation values separate from its YAML instructions.
   promise: >-
+    Use one API failure boundary when reading evidence and recording actions.
+    Preserve a returned error message, otherwise its code, otherwise the route.
     For an offered MCP tool recheck its project, endpoint and contract at execution.
+    Attribute the description to its provider. Separate optional workflow advice
+    from argument requirements in the provider's schema.
     Send only its original name and validated arguments via Streamable HTTP.
     Preserve remote content and structuredContent separately. Return isError as
     failure with the original call ID and content in the next request, including

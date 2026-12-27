@@ -21,4 +21,5 @@ calls:
 - caller: todos
   targets:
   - tickets.record_path
-  reason: Resolve the owning ticket for the replay journal.
+  - projects.workspace
+  reason: Resolve the owning ticket for replay and capture its private workspace at delivery time.

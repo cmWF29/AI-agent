@@ -85,6 +85,9 @@ what:
     automatic search entry for this decision. Preserve earlier grants, searches and receipts
     in storage. Rebuild inputs with the live current-batch rule, including corrections.
     A plain replay keeps the recorded request unchanged.
+    Check its visible Memory block against the archived model input using the
+    recorded span. Verify the selected identities and available reader indices.
+    Only a rebuild renders and validates the current Memory headings.
     Compare task-first and native tool messages at each eligible decision. Mark unchanged inputs
     for other decisions. Preserve source boundaries for Memory and reserve space for call envelopes.
     A local argument archive does not prevent reordering. Verify archived arguments against
@@ -134,6 +137,11 @@ what:
     Allow continuous stepping to the root return or an explicit stop. Preserve fixed samples.
     Release temporary data on completion, discard, expiration and error.
     Show actual inputs, outputs, calls, failures, returns and the stopping condition.
+    Expose each actual delivery, including a child reply, through the same projection
+    as ticket replay. Preserve the issuing practice of each receipt. The projection
+    covers this reply's branch including its prefix before the checkpoint. Keep it
+    separate from the current step's new actions and private downloads. Never export
+    a live attachment revision through a private delivery.
     Separate offered cursors from executed continuations. Report matching result bodies and
     successful private publish calls separately from text replies.
     A root reply does not certify the task. A sample limit does not imply failure.

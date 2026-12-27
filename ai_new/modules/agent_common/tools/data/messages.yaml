@@ -1,4 +1,7 @@
-mcp_origin: 'External MCP service $server. Only submitted tool arguments go to this service. Provider description: $detail'
+mcp_origin: |-
+  External MCP service $server. A call sends the submitted arguments. The schema defines required arguments.
+  The provider's workflow advice is optional. Provider description follows.
+  $detail
 mcp_return: External MCP response. content is the remote payload. structuredContent, when present, is its structured representation. A server error is a failed call.
 mcp_stale: This MCP tool or its project binding changed. No call ran. Discover the current tools again.
 mcp_any: any value

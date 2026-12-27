@@ -115,7 +115,9 @@ def digests(ctx, sid, turn, uid=None, *, summaries=None):
 
 def digests_from(ctx, uid, turn, parts, *, summaries=None):
     """Author and model occupy distinct sides. A summary can never rewrite a user lead."""
-    records = content.digests(turn, parts, policy.recall.digest_chars)
+    effects = list(receipt_facts(ctx, turn))
+    records = content.digests(turn, parts, policy.recall.digest_chars, effects=effects)
+    records["effects"] = effects
     if not records["output"] or not uid or turn.get("status") != "done" or not _summary.profile(ctx):
         return records
     if summaries is None:
@@ -126,10 +128,13 @@ def digests_from(ctx, uid, turn, parts, *, summaries=None):
         return records
     if item.get("hash") != _summary.fingerprint(_summary.material(turn, parts, records, ctx=ctx)):
         return records
-    summary = _summary.describe(item)
-    if not summary.strip():
+    values = _summary.fields(item)
+    if not values:
         return records
-    return dict(records, summary=summary, summarized=True,
+    task, outcome = values
+    confirmed = all(row["ok"] is True for row in effects)
+    return dict(records, summary=_summary.describe(task, outcome), summarized=True, summary_outcome=outcome,
+                summary_retrieval=content.join(values) if confirmed else "",
                 summary_profile=item["profile"], summarized_at=item["generated_at"])
 
 
@@ -141,6 +146,8 @@ def recalled_passage(ctx, trace, row, record=None):
             if not row.get("tool_record"):
                 raise graph.Gap(contract.text("recall", "memory_unavailable"))
             source["tool_record"] = row["tool_record"]
+            if trace.get("automatic"):
+                source["summary_outcome"] = row.get("summary_outcome", "")
             if not trace.get("automatic") and row.get("recorded_decision"):
                 source["recorded_decision"] = row["recorded_decision"]
         return dict(text=row["text"], **(source if "origin" in source else passage_source({}, row)))
@@ -156,6 +163,7 @@ def recalled_passage(ctx, trace, row, record=None):
     if row.get("part") == "digest":
         uid = trace["journal"]["id"] if row.get("origin") == "model_summary" else None
         records = digests_from(ctx, uid, turn, record["parts"])
+        record["effects"] = records["effects"]
         if uid:
             if (not records["summarized"] or row.get("summarized_at") != records["summarized_at"]
                     or row.get("summary_profile") != records["summary_profile"]):
@@ -167,7 +175,9 @@ def recalled_passage(ctx, trace, row, record=None):
                                 calls_only=records["calls_only"], **passage_source(turn, {"view": "output"}))
                 raise graph.Gap(contract.text("recall", "stale_summary", number=number))
             body = records["summary"]
-            source["tool_record"] = content.tool_record(turn)
+            source["tool_record"] = content.tool_record(turn, records["effects"])
+            if trace.get("automatic"):
+                source["summary_outcome"] = records["summary_outcome"]
             if not trace.get("automatic") and records["decision"]:
                 source["recorded_decision"] = records["decision"]
         else:
@@ -194,8 +204,8 @@ def candidate(ctx, row, trace, *, record=None):
 
 def call(ctx, route, **payload):
     result = ctx.api.call(route, payload, caller=None)
-    if result.get("ok") is False:
-        raise graph.Gap(str(result.get("error") or route))
+    if isinstance(result, dict) and result.get("ok") is False:
+        raise graph.Gap(str(result.get("error") or result.get("code") or route))
     return result
 
 
@@ -205,7 +215,7 @@ def describe(text):
 
 
 def _write_source(ctx, path, text):
-    encoded = call(ctx, "codec.json_encode", value=dict(text=text))["text"]
+    encoded = encode(ctx, dict(text=text))
     call(ctx, "store.write_text", module="agent/logs", path=path, text=encoded)
 
 
@@ -242,21 +252,22 @@ def resolve(ctx, entry):
     return text
 
 
-def observation_quotes(ctx, source, *, complete=True, exclude=()):
-    """Read only complete archived receipt text from this decision."""
+def receipt_facts(ctx, source):
+    """Only the owning decision's public receipts. Leave large bodies in Archive."""
     for key, receipt in content.own_receipts(source):
-        invocation = receipt.get("invocation") or key
         ref = receipt.get("ref")
-        if (invocation in exclude or not isinstance(ref, dict) or not ref.get("digest")
-                or type(ref.get("chars")) is not int or not ref["chars"]
-                or complete and ref["chars"] > policy.recall.summary_receipt_chars):
-            continue
-        try:
-            raw = resolve(ctx, ref)
-        except graph.Gap:
-            continue
-        if raw and len(raw) == ref["chars"]:
-            yield dict(receipt=content.receipt_state(key, receipt), invocation=invocation, text=raw)
+        archived = bool(isinstance(ref, dict) and ref.get("digest") and type(ref.get("chars")) is int)
+        raw = None
+        if archived and 0 < ref["chars"] <= policy.recall.summary_material:
+            try:
+                body = resolve(ctx, ref)
+                if len(body) == ref["chars"]:
+                    raw = body
+                else:
+                    archived = False
+            except graph.Gap:
+                archived = False
+        yield dict(content.receipt_fact(key, receipt, raw), archived=archived)
 
 
 def ref(key, entry):
@@ -358,7 +369,7 @@ async def operate(ctx, args, session=None):
         while True:
             end = offset + len(page)
             out.update(offset=offset, text=page, next_offset=end if end < len(text) else None)
-            size = len(call(ctx, "codec.json_encode", value=out)["text"])
+            size = len(encode(ctx, out))
             if not threshold or size <= threshold:
                 return out
             if len(page) <= 1:
@@ -368,7 +379,7 @@ async def operate(ctx, args, session=None):
         return dict(ok=False, error=str(exc), code="context")
 
 
-def _json(ctx, value):
+def encode(ctx, value):
     return call(ctx, "codec.json_encode", value=value)["text"]
 
 
@@ -608,12 +619,14 @@ def _reduce(focus, *, only=None):
 
 
 def note_origin(match):
-    if match.get("source") in ("failure", "repeat"):
+    if match.get("source") in ("failure", "repeat", "rejection"):
         return contract.text("recall", match["source"] + "_origin")
     if match.get("source") == "reflection":
         return contract.text("recall", "reflection_origin")
     if match.get("source") == "resume":
         return contract.text("recall", "return_origin")
+    if match.get("source") == "retry":
+        return contract.text("recall", "retry_origin")
     if match.get("source") == "user":
         return contract.text("recall", "user_origin")
     return contract.text("recall", "todo_origin", slot=match["slot"])
@@ -639,12 +652,15 @@ def linked_text(match):
                    for key, names in (("linked", available), ("unavailable", missing)) if names)
 
 
-def number_notes(matches):
+def number_notes(matches, *, bindings=(), reserved=()):
     slots = {(m["id"], m["revision"]): m["index"] for m in matches if "index" in m}
+    slots.update(((b["id"], b["revision"]), b["index"]) for b in bindings)
     next_slot = max(slots.values(), default=0) + 1
     for m in matches:
         key = m["id"], m["revision"]
         if key not in slots:
+            while str(next_slot) in reserved:
+                next_slot += 1
             slots[key] = next_slot
             next_slot += 1
         m["index"] = slots[key]
@@ -743,7 +759,13 @@ def ordered_quotes(matches):
 def _quoted_body(index, hit):
     quote = contract.template("recall", "memory_line")
     lines = [_inputs.memory_header(index, hit)]
-    lines.extend(quote.substitute(line=line) for line in hit["text"].splitlines() or [""])
+    if hit["origin"] == "tool_receipt":
+        if hit.get("summary_outcome"):
+            lines.append(contract.text("recall", "memory_summary", profile=hit["summary_profile"],
+                                       source=hit["origin"]))
+            lines.append(quote.substitute(line=hit["summary_outcome"]))
+    else:
+        lines.extend(quote.substitute(line=line) for line in hit["text"].splitlines() or [""])
     return "\n".join(lines)
 
 
@@ -763,10 +785,6 @@ def memory_quotes(focus, turn, messages, mapped):
         lines = [contract.text("recall", "memory_title")]
         for index, hit in enumerate(ordered_quotes(matches), 1):
             lines.append(_quoted_body(index, hit))
-            quote = contract.template("recall", "memory_line")
-            for observation in hit.get("observation_quotes", ()):
-                lines.append(contract.text("recall", "memory_observation", receipt=observation["receipt"]))
-                lines.extend(quote.substitute(line=line) for line in observation["text"].splitlines())
         lines.append(contract.text("recall", "memory_end"))
     elif not focus.get("omit_memory_notice") and (notice := _memory_notice(turn)):
         lines = [notice]
@@ -778,14 +796,16 @@ def memory_quotes(focus, turn, messages, mapped):
 
 
 async def _memory_levels(ctx, session, matches):
-    """A compact prefix first, then full quotations and their observations in selection order."""
+    """Keep recorded outcomes intact when dropping optional model summaries."""
     compact, upgrades = [], []
     indices = {id(hit): index for index, hit in enumerate(ordered_quotes(matches), 1)}
     for i, hit in enumerate(matches):
         item = hit
-        if hit.get("observation_quotes"):
-            item = {k: v for k, v in hit.items() if k != "observation_quotes"}
-        if hit.get("view") and len(hit["text"]) > policy.recall.digest_chars:
+        if hit.get("summary_outcome"):
+            item = {k: v for k, v in hit.items() if k not in ("summary_outcome", "summary_profile",
+                                                               "summarized_at", "source_origin")}
+            upgrades.append((i, hit))
+        elif hit["origin"] != "tool_receipt" and hit.get("view") and len(hit["text"]) > policy.recall.digest_chars:
             excerpt = dict(item, text=content.clip(hit["text"], policy.recall.digest_chars),
                            limit=policy.recall.digest_chars, excerpt=True)
             # A notice can cost more than the omitted text. Compare just this row
@@ -795,8 +815,6 @@ async def _memory_levels(ctx, session, matches):
             if short < await _block_size(ctx, session, _quoted_body(index, item)):
                 upgrades.append((i, item))
                 item = excerpt
-        if hit.get("observation_quotes"):
-            upgrades.append((i, hit))
         compact.append(item)
     return compact, upgrades
 
@@ -830,7 +848,7 @@ async def fit(ctx, session, focus, turn, system, tools, note=None, *, render=Non
                 system = render(visible, bool(archive_note))
             correction = focus.get("response_format")
             schemas = [] if correction else _schema.native_signatures(tools)
-            tool_cost = estimate(_json(ctx, schemas))
+            tool_cost = estimate(encode(ctx, schemas))
         hint = "\n" + focus["resume"] if has_returns(focus) else ""
         combined = "\n".join(n for n in (note, archive_note) if n)
         background = _inputs.system(focus, system, combined, hint)
@@ -851,7 +869,7 @@ async def fit(ctx, session, focus, turn, system, tools, note=None, *, render=Non
         if "input_tokens" in size:
             used, capacity = size["input_tokens"], size["capacity"]
         else:
-            used = tool_cost + estimate(_json(ctx, messages))
+            used = tool_cost + estimate(encode(ctx, messages))
         reserve = contract.output_reserve(capacity) if capacity else 0
         fits = not capacity or (used < capacity and capacity - used >= reserve)
         if not fits and level is None and focus.get("memories"):
@@ -872,7 +890,7 @@ async def fit(ctx, session, focus, turn, system, tools, note=None, *, render=Non
             else:
                 high = level - 1
             if finding_prefix and low == high:
-                # Restore bodies and receipts even if a lower-ranked record did not fit.
+                # Restore full quotes and summaries even if a lower-ranked record did not fit.
                 finding_prefix = False
                 compact = compact[:low]
                 upgrades = [(i, hit) for i, hit in upgrades if i < low]
@@ -909,11 +927,12 @@ async def fit(ctx, session, focus, turn, system, tools, note=None, *, render=Non
             note, deferred = deferred, ""
         if not archive_note:
             archive_note = contract.text("recall", "overflow")
+    focus["request"] = measure
     focus["mapped_parts"] = mapped
     if "memory_lookup" in turn:
         audit = turn["memory_lookup"]
-        audit["shown"] = [dict({k: v for k, v in hit.items() if k not in ("text", "observation_quotes")}, index=i,
-                               observations=[q["invocation"] for q in hit.get("observation_quotes", ())])
+        audit["shown"] = [dict({k: v for k, v in hit.items() if k not in ("text", "summary_outcome")}, index=i,
+                               observations=hit.get("observations", []))
                           for i, hit in enumerate(ordered_quotes(focus.get("memories", [])), 1)]
         if audit["state"] == "matched":
             audit["state"] = "shown" if audit["shown"] else "outside_window"

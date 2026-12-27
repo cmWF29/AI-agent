@@ -19,8 +19,7 @@ def _cfg_paths(ctx):
 
 
 def _record(paths, pid):
-    t = (paths or {}).get("record") or ""
-    return t.format(id=pid) if t else pid
+    return _pure.record_path(dict(paths=paths, id=pid))["path"]
 
 
 def _project_root(ctx, pid, root):
@@ -39,9 +38,9 @@ def _project_root(ctx, pid, root):
 
 def setup(ctx):
     """装配入口：注册纯函数；组合逻辑在 demand_engine/data/demands/projects-*.json。"""
-    ctx.api.register("projects.missing", _as_handler(_pure.missing), module="projects")
-    ctx.api.register("projects.record_path", _as_handler(_pure.record_path), module="projects")
-    ctx.api.register("projects.override_parts", _as_handler(_pure.override_parts), module="projects")
+    ctx.api.register("projects.missing", _pure.missing, module="projects")
+    ctx.api.register("projects.record_path", _pure.record_path, module="projects")
+    ctx.api.register("projects.override_parts", _pure.override_parts, module="projects")
     ctx.api.register("projects.screen", _timed(_pure.screen, nested=("items",)), module="projects")
     ctx.api.register("projects.create", _route_create, "Prepare a new project record", module="projects")
     ctx.api.register("projects.create_record", _pure.create_record, module="projects", internal=True)
@@ -102,7 +101,7 @@ def _route_set_root(ctx, payload):
                     raise ctx.ApiError(module_text("agent/projects", "active_workspace"), code="busy", status=409)
     root = _project_root(ctx, pid.get("id"), payload.get("root"))
     now = ctx.api.call("clock.now", {}, caller=None)
-    rec = _as_handler(_pure.rooted)(ctx, {
+    rec = _pure.rooted({
         "rec": row.get("value"), "root": root,
         "now": now.get("ts")})
     view = _timed(_pure.view)(ctx, {"rec": rec})
@@ -123,6 +122,7 @@ def _route_workspace(ctx, payload):
     rec = row.get("value") or {}
     ws = ctx.api.call("store.workspace", {
         "project": pid.get("id"), "ticket": payload.get("ticket") or "",
+        "snapshot": payload.get("snapshot") is True,
         "cwd": payload.get("cwd") or "",
         "root": rec.get("root") or ""}, caller=None)
     ws = dict(ws or {})
@@ -258,7 +258,7 @@ def _route_remove(ctx, payload):
     effects += _purge_indexes(ctx, pid.get("id"), ticket_ids)
     effects.append({"kind": "remove", "module": "agent/projects",
                     "path": _record(paths, pid.get("id"))})
-    out = _as_handler(_pure.deleted)(ctx, {"id": pid.get("id")})
+    out = _pure.deleted({"id": pid.get("id")})
     out["effects"] = effects
     return out
 
@@ -308,9 +308,9 @@ def _route_rename(ctx, payload):
         ex = ctx.api.call("store.exists", {"module": "agent/projects",
             "path": _record(paths, target)}, caller=None)
         if ex.get("exists"):
-            return _as_handler(_pure.conflict)(ctx, {"id": target, "tpl": _msg_tpl(ctx).get("conflict")})
+            return _pure.conflict({"id": target, "tpl": _msg_tpl(ctx).get("conflict")})
     now = ctx.api.call("clock.now", {}, caller=None)
-    rec = _as_handler(_pure.renamed)(ctx, {
+    rec = _pure.renamed({
         "rec": row.get("value"), "id": pid, "name": name,
         "now": now.get("ts")})
     view = _timed(_pure.view)(ctx, {"rec": rec})
@@ -348,14 +348,4 @@ def _timed(fn, nested=()):
         for key in nested:
             out[key] = [_shape_row(ctx, row) for row in out[key]]
         return out
-    return handler
-
-
-def _as_handler(fn):
-    """装配适配：纯函数只收 payload，路由协议仍是 fn(ctx, payload)；paths 缺省注入。"""
-    def handler(ctx, payload):
-        payload = dict(payload or {})
-        if "paths" not in payload:
-            payload["paths"] = _cfg_paths(ctx)
-        return fn(payload)
     return handler

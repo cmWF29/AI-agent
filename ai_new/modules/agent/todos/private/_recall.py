@@ -7,6 +7,7 @@ import math
 import re
 
 from . import _context as window
+from ._context import encode
 from . import _contract as contract
 from . import _journal
 from . import _content as content
@@ -84,10 +85,10 @@ async def query_vector(ctx, scope, query, trace, identify):
 
 
 @contextmanager
-def query_batch(query="", assignment=""):
+def query_batch(query="", assignment="", *, evidence=()):
     token = _query_tasks.set({})
     prefix = assignment if assignment.strip() and query.startswith(assignment + "\n") else ""
-    anchor = _assignment.set((query, prefix) if prefix else None)
+    anchor = _assignment.set((query, prefix, evidence))
     try:
         with _summary.snapshots(), _rerank.inventory_snapshot():
             yield
@@ -121,10 +122,6 @@ def settings(ctx):
     if not match or not 1 <= int(match[1]) <= 65535:
         raise graph.Gap(contract.text("vector_messages", "local"))
     return endpoint, model
-
-
-def encode(ctx, obj):
-    return window.call(ctx, "codec.json_encode", value=obj)["text"]
 
 
 async def embed(ctx, texts):
@@ -230,7 +227,7 @@ async def query_embedding(ctx, query, scope, trace):
             trace["inventory_ms"] = round((contract.now() - start) * 1000)
 
     anchor = _assignment.get()
-    if anchor and anchor[0] == query:
+    if anchor and anchor[0] == query and anchor[1]:
         (target, digest), (task, other) = await asyncio.gather(
             query_vector(ctx, scope, query, trace, identify),
             query_vector(ctx, scope, anchor[1], {}, identify))
@@ -469,15 +466,65 @@ async def suggest_tools(ctx, catalog, text, turn):
         return [], None
 
 
-def rank_notes(primary, source, failure, repeat=None):
+def rank_notes(primary, source, **events):
     best = {}
-    for origin, scores in ((source, primary), ("failure", failure), ("repeat", repeat)):
+    for origin, scores in ((source, primary), *events.items()):
         for key, score in (scores or {}).items():
             if key not in best or score > best[key][0]:
                 best[key] = score, origin
     ordered = sorted(best, key=lambda k: (-best[k][0], k))
     return [dict(id=k, source=best[k][1], cosine=round(best[k][0], policy.recall.score_decimals))
             for k in ordered[:policy.recall.candidates]]
+
+
+def rejection_event(diagnostic, tools=()):
+    if diagnostic.get("truncated") or "provider_input" in diagnostic:
+        kind = "interrupted"
+    elif diagnostic.get("schema_retry"):
+        kind = "protocol"
+    else:
+        kind = "rejected"
+    return dict(number=diagnostic["number"], kind=kind, tools=list(dict.fromkeys(tools)))
+
+
+def rejection_query(event):
+    if event["kind"] == "interrupted":
+        text = contract.text("recall", "interrupted_query")
+    else:
+        text = contract.text("recall", "protocol_query" if event["kind"] == "protocol" else "rejection_query")
+    if event["tools"]:
+        text += contract.text("recall", "rejected_tools", names=", ".join(event["tools"]))
+    return text
+
+
+def selector_evidence(frame, receipts, text, parts):
+    """Keep the current input order, including evidence supplied to a Checklist step."""
+    if diagnostic := frame.get("diagnostic"):
+        return [rejection_event(diagnostic)]
+    by_id = {r["invocation"]: r for r in receipts}
+    if frame.get("step_method"):
+        by_id.update((r["invocation"], r) for reply in frame.get("received", ()) for r in reply.get("evidence", ()))
+    if not by_id:
+        return []
+    rows = []
+    offset = 0
+    for part in parts:
+        start, offset = offset, offset + part["length"]
+        if part["kind"] not in ("result", "evidence") or "invocation" not in part:
+            continue
+        item = by_id[part["invocation"]]
+        row = {key: item[key] for key in ("name", "operation", "invocation", "ok", "outcome_unknown",
+                                          "process", "process_code", "repeat_of") if key in item}
+        if item.get("process") and "process_code" not in row:
+            # Read only the explicit code from the original process receipt.
+            try:
+                value = contract.codec().loads(text[start + part["prefix"]:offset])
+            except (ValueError, RecursionError):
+                value = None
+            if isinstance(value, dict) and type(value.get("code")) in (str, int):
+                row["process_code"] = value["code"]
+        rows.append(dict(row, delegated=part["kind"] == "evidence"))
+    return rows
 
 
 async def select_recall(ctx, kind, query, descriptions, audit):
@@ -497,16 +544,8 @@ async def select_recall(ctx, kind, query, descriptions, audit):
         options = dict(options, think=override)
     anchor = _assignment.get()
     if anchor and anchor[0] == query:
-        assignment = anchor[1]
-        activity = query.removeprefix(assignment + "\n")
-        try:
-            template = contract.template("recall", "selector_context")
-            values = dict(assignment=assignment, activity=activity)
-            _rerank.validate(template, values)
-            query = template.substitute(values)
-        except (KeyError, TypeError, ValueError) as exc:
-            trace.update(template="recall.selector_context",
-                         reason="missing_template" if isinstance(exc, KeyError) else "invalid_template")
+        query = _rerank.selector_query(query, anchor[1], anchor[2], trace)
+        if query is None:
             return None
     check_cancelled()
     run = _run_queries.get()
@@ -516,8 +555,8 @@ async def select_recall(ctx, kind, query, descriptions, audit):
     return selected
 
 
-async def choose_notes(ctx, rows, audit, primary, failure, repeat):
-    pool = rank_notes(primary, audit["source"], failure, repeat)
+async def choose_notes(ctx, rows, audit, primary, **events):
+    pool = rank_notes(primary, audit["source"], **events)
     audit["shortlist"] = [dict(item, name=" / ".join(rows[item["id"]]["path"])) for item in pool]
     descriptions = [dict(name=item["name"], description=checklists.situation(rows[item["id"]]["overview"]))
                     for item in audit["shortlist"]]
@@ -527,11 +566,12 @@ async def choose_notes(ctx, rows, audit, primary, failure, repeat):
     return [dict(pool[n - 1], method="reranked", candidate_number=n) for n in picks]
 
 
-async def select_note(ctx, catalog, rows, todo, audit, source="todo", *, query=None, failed_tools=(), repeated_tools=()):
+async def select_note(ctx, catalog, rows, todo, audit, source="todo", *, query=None, failed_tools=(), repeated_tools=(),
+                      rejection=None):
     if query is None:
         query = content.todo(todo)
     audit.update(source=source, query=query)
-    if not query.strip() and not failed_tools and not repeated_tools:
+    if not query.strip() and not failed_tools and not repeated_tools and not rejection:
         return []
     if settings(ctx):
         documents = {k: checklist_document(row) for k, row in rows.items()}
@@ -547,8 +587,10 @@ async def select_note(ctx, catalog, rows, todo, audit, source="todo", *, query=N
             if names:
                 event = contract.text("recall", key + "_query", names=", ".join(names))
                 events[key] = audit[key] = dict(query=event)
+        if rejection:
+            events["rejection"] = audit["rejection"] = dict(rejection, query=rejection_query(rejection))
         if not events:
-            return await choose_notes(ctx, rows, audit, await score(query, audit), {}, {})
+            return await choose_notes(ctx, rows, audit, await score(query, audit))
         extra = [score(row["query"], row) for row in events.values()]
         primary, *others = await asyncio.gather(score(query, audit), *extra, return_exceptions=True)
         if isinstance(primary, BaseException):
@@ -561,7 +603,7 @@ async def select_note(ctx, catalog, rows, todo, audit, source="todo", *, query=N
                 events[key]["error"] = str(result) or type(result).__name__
             else:
                 ranks[key] = result
-        return await choose_notes(ctx, rows, audit, primary, ranks.get("failure", {}), ranks.get("repeat", {}))
+        return await choose_notes(ctx, rows, audit, primary, **ranks)
 
     audit["state"] = "disabled"
     return []
@@ -577,7 +619,8 @@ def automatic_exclusions(turn, prior, kind):
     return excluded
 
 
-async def label_note(ctx, catalog, args, turn, source="todo", *, query=None, failed_tools=(), repeated_tools=(), returned_tools=(), prior=True):
+async def label_note(ctx, catalog, args, turn, source="todo", *, query=None, failed_tools=(), repeated_tools=(),
+                     returned_tools=(), rejection=None, prior=True):
     audit = turn["note_lookup"] = dict(state="unavailable")
     if "checklist" not in catalog:
         return None
@@ -601,8 +644,8 @@ async def label_note(ctx, catalog, args, turn, source="todo", *, query=None, fai
         if excluded:
             audit["excluded_candidates"] = sorted(excluded)
         selected = await select_note(ctx, catalog, rows, args, audit, source, query=query,
-                                     failed_tools=failed_tools, repeated_tools=repeated_tools) if rows else []
-        errors = [audit[k]["error"] for k in ("failure", "repeat") if audit.get(k, {}).get("error")]
+                                     failed_tools=failed_tools, repeated_tools=repeated_tools, rejection=rejection) if rows else []
+        errors = [audit[k]["error"] for k in ("failure", "repeat", "rejection") if audit.get(k, {}).get("error")]
         if errors:
             turn["note_error"] = " ".join(errors)
             audit["state"] = "partial"
@@ -999,9 +1042,9 @@ def observation(ctx, item, value, ok):
     return value if isinstance(value, str) else encode(ctx, value)
 
 
-def record(ctx, turn, messages, schemas, correction=None):
-    request = dict(messages=messages, response_format=correction) if correction else dict(messages=messages, tools=schemas)
-    turn["input_ref"] = window.archive(ctx, encode(ctx, request))
+def record(ctx, turn, request):
+    decision = {k: request[k] for k in ("messages", "tools", "response_format") if k in request}
+    turn["input_ref"] = window.archive(ctx, encode(ctx, decision))
 
 
 def entries(rec, *, include_waiting=False, number=None):
@@ -1102,7 +1145,8 @@ def memory_documents(ctx, rec, turns, view, filters, *, summaries=None, snapshot
                 origin.update(origin="model_summary", source_origin=records["source"].get("origin", "model_output"),
                               summary_profile=records["summary_profile"], summarized_at=records["summarized_at"])
                 if snapshot:
-                    origin["tool_record"] = content.tool_record(turn)
+                    origin["tool_record"] = content.tool_record(turn, records["effects"])
+                    origin["summary_outcome"] = records["summary_outcome"]
                     if records["decision"]:
                         origin["recorded_decision"] = records["decision"]
             if snapshot:
@@ -1111,9 +1155,10 @@ def memory_documents(ctx, rec, turns, view, filters, *, summaries=None, snapshot
                     and origin["origin"] in ("user_input", "todo_assignment", "input")):
                 continue
             key = f"practice/{number}/{side}/digest/0"
-            docs[key] = dict(text=text, origin=origin)
+            retrieval = records["retrieval"][side]
             if summarized:
-                docs[key]["retrieval"] = content.join((records["output"], text))
+                retrieval = content.join((retrieval, records["summary_retrieval"]))
+            docs[key] = dict(text=text, origin=origin, retrieval=retrieval)
     return docs
 
 
@@ -1328,7 +1373,7 @@ def memory_scope(source):
     return contract.text("recall", "memory_root" if source.get("input_kind") else "memory_unknown")
 
 
-def automatic_quote(ctx, rec, passage, source, record):
+def automatic_quote(ctx, rec, passage, source, record, present):
     """Resolve a ranked key against the same journal or private fork."""
     if passage.get("part") != "digest" or not source.get("input_ref"):
         return None
@@ -1342,14 +1387,39 @@ def automatic_quote(ctx, rec, passage, source, record):
         text = content.join(value for _, value in spans)
         return dict(passage, text=text, chars=len(text), limit=len(text),
                     excerpt=any(part.get("excerpt") for part, _ in spans))
-    decisions = []
-    for reply, calls in content.submitted_decisions(source):
-        if isinstance(reply, str) and reply.strip():
-            decisions.append(reply)
-        decisions.extend(content.call_text(call) for call in calls)
-    text = content.join(decisions)
+    effects = record.get("effects") if record.get("turn") is source else None
+    if effects is None:
+        effects = list(window.receipt_facts(ctx, source))
+    if effects:
+        rows = [row for row in effects if row["invocation"] not in present]
+        if not rows:
+            return None
+        text = content.join(row["receipt"] for row in rows)
+        originals = content.join(
+            contract.text("recall", "memory_result", receipt=row["receipt"], number=passage["number"],
+                          invocation=row["invocation"]) if row["archived"] else row["receipt"] for row in rows)
+        hit = dict(passage, origin="tool_receipt", matched_origin=passage["origin"], tool_record=originals,
+                   text=text, chars=len(text), limit=len(text), observations=[row["invocation"] for row in rows])
+        outcome = hit.pop("summary_outcome", "")
+        if (outcome and len(rows) == len(source["observations"])
+                and all(row["ok"] is True and row["text"] for row in rows)):
+            hit["summary_outcome"] = outcome
+        else:
+            for key in ("summary_profile", "summarized_at", "source_origin"):
+                hit.pop(key, None)
+        return hit
+    # A native call can carry commentary. A successful read of old material
+    # does not make that commentary a new standalone assistant reply.
+    if source.get("observations"):
+        return None
+    text = content.join(reply for reply, _ in content.submitted_decisions(source) if isinstance(reply, str))
     if not text:
         return None
+    if len(text) > policy.recall.digest_chars and passage.get("summary_outcome"):
+        text = passage.pop("summary_outcome")
+        return dict(passage, text=text, chars=len(text), limit=len(text), source_origin="model_output")
+    passage = {k: v for k, v in passage.items() if k not in ("summary_outcome", "summary_profile",
+                                                             "summarized_at", "source_origin")}
     return dict(passage, origin="model_output", matched_origin=passage["origin"],
                 text=text, chars=len(text), limit=len(text), tool_record=content.tool_record(source))
 
@@ -1399,16 +1469,19 @@ async def active_memory(ctx, rec, turn, query, *, parts=()):
                 source = source or decision_record(rec, hit["number"])
                 if hit.get("origin") == "model_summary" and digest["origin"] == "model_output":
                     row.update(origin=digest["origin"], stale_summary=True)
-                if digest.get("calls_only", hit.get("calls_only")) and not any(content.own_receipts(source)):
+                if digest.get("calls_only", hit.get("calls_only")) and not source.get("observations"):
                     row["excluded"] = "submission_only"
                     audit["omitted_submissions"] = audit.get("omitted_submissions", 0) + 1
                     continue
-                passage = automatic_quote(ctx, rec, digest, source, record)
+                passage = automatic_quote(ctx, rec, digest, source, record, present)
             except (graph.Gap, KeyError) as exc:
                 row.update(excluded="unavailable", error=str(exc))
                 continue
             if not passage:
-                row["excluded"] = "missing_source"
+                if hit["view"] == "output" and source.get("observations"):
+                    row["excluded"] = "returned_receipt" if any(content.own_receipts(source)) else "history_read"
+                else:
+                    row["excluded"] = "missing_source"
                 continue
             text = passage.get("text", "")
             identity = hit.get("candidate") or (
@@ -1432,12 +1505,12 @@ async def active_memory(ctx, rec, turn, query, *, parts=()):
             preview = dict(description=content.clip(text, policy.recall.digest_chars),
                            origin=passage["origin"], scope=passage["scope"],
                            observed_at=passage.get("observed_at") or contract.text("recall", "memory_time_unknown"))
-            if digest["origin"] == "model_summary":
-                preview["model_summary"] = digest["text"]
-            if passage.get("tool_record"):
+            if passage.get("summary_outcome"):
+                preview["model_summary"] = passage["summary_outcome"]
+            if passage.get("tool_record") and passage["origin"] != "tool_receipt":
                 preview["tool_record"] = passage["tool_record"]
             descriptions.append(preview)
-            candidates.append((passage, source))
+            candidates.append(passage)
             if len(candidates) >= policy.recall.candidates:
                 break
         if not candidates:
@@ -1448,13 +1521,7 @@ async def active_memory(ctx, rec, turn, query, *, parts=()):
         if not selected:
             audit.update(state="selection_unavailable" if selected is None else "none_selected", selected=0)
             return []
-        matches, attached = [], set()
-        for position in selected:
-            passage, source = candidates[position - 1]
-            if passage["view"] == "output" and source.get("observations") and passage["number"] not in attached:
-                passage["observation_quotes"] = list(window.observation_quotes(ctx, source, exclude=present))
-                attached.add(passage["number"])
-            matches.append(passage)
+        matches = [candidates[position - 1] for position in selected]
         audit.update(state="matched", selected=len(matches))
         return matches
     except _journal.WriteError:
@@ -1645,10 +1712,16 @@ def archive_source(ctx, rec, args):
         turn = entries(rec, include_waiting=True, number=key).get(key)
         if not turn:
             raise graph.Gap(contract.text("read_archive", "no_exchange", item_key=key))
+        receipt = (turn.get("observations") or {}).get(part) if view == "output" else None
+        if (isinstance(receipt, dict) and receipt.get("number", key) == key
+                and receipt.get("invocation", part) == part and receipt.get("ref")):
+            return dict(number=key, view=view, part=part, source_practice_status=turn["status"],
+                        origin="tool_receipt", invocation=part,
+                        receipt_status=contract.receipt_status(receipt)), window.resolve(ctx, receipt["ref"])
         parts = window.experience(ctx, rec["id"], turn)
         fields = parts[view]
         if part == "digest":
-            records = content.digests(turn, parts, policy.recall.digest_chars)
+            records = window.digests_from(ctx, None, turn, parts)
             value = records[view]
             if not value:
                 raise graph.Gap(contract.text("read_archive", "unknown_part", view=view, number=key,
@@ -1656,7 +1729,7 @@ def archive_source(ctx, rec, args):
             origin = dict(number=key, view=view, source_practice_status=turn.get("status"), part=part,
                           **archive_scope(rec, turn, view))
             if view == "output":
-                origin.update(origin="model_output", tool_record=content.tool_record(turn))
+                origin.update(origin="model_output", tool_record=content.tool_record(turn, records["effects"]))
             return origin, value
         if part not in fields:
             raise graph.Gap(contract.text("read_archive", "unknown_part", view=view, number=key,

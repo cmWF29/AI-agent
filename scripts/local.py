@@ -91,12 +91,17 @@ def refresh_seed(collection):
     """Build release data through the console's Library operation, without live user data."""
     from ai_new.modules.agent_common.boot.private._boot import Context, _build
     from ai_new.modules.agent_common.boot.private import _release
+    from ai_new.modules.agent_common.tools.private import _commands
 
     if os.environ.get("AI_NEW_DATA"):
         raise ValueError("Run the release build outside a live data root.")
     with tempfile.TemporaryDirectory() as work:
         root = Path(work) / "release"
         provision(root)
+        # Library sync adds missing vectors. Start without the staged copy of the
+        # previous release so renamed and retired documents leave no stale rows.
+        seed, = (path for path in _release.SEEDS if path.startswith(f"agent/logs/vectors/{collection}/"))
+        (root / seed).unlink()
         common = root / "agent_common"
         build = yaml.safe_load((common / "demand_engine/demands/ticket-models.yaml").read_bytes())
         config = common / "config/config.yaml"
@@ -106,6 +111,13 @@ def refresh_seed(collection):
             ctx = Context(ROOT)
             _build(ctx, start_phase=False)
             try:
+                if collection == "tools":
+                    # Index the optional public contract in this offline registry only.
+                    # No handler, executable binding or renderer files are installed.
+                    image = build["installation"]["image"]
+                    runner = next(tool for tool in ctx.tools.list_tools() if tool["name"] == "exec")
+                    ctx.tools.register(image["name"], image["description"], _commands.parameters(runner), fn=None)
+
                 def indexes(**kwargs):
                     result = ctx.demand_engine.run_callable("library-control", dict(section="indexes", **kwargs))
                     if not result["ok"]:

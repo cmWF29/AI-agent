@@ -82,7 +82,9 @@ window.openLibrary=async function(){
         latestRead=request;
         const current=()=>dialog.open&&latestRead===request;
         dirty=false;
-        message("Working…");
+        message("Loading "+sections[section]+"…");
+        content.classList.remove("editing","selected");
+        content.dataset.section=section;
         for(const el of dialog.querySelectorAll("[data-tab]"))el.setAttribute("aria-pressed",String(el.dataset.tab===section));
         content.replaceChildren();
         content.classList.toggle("single",section==="indexes");
@@ -119,25 +121,41 @@ window.openLibrary=async function(){
         content.innerHTML='<div class="lib-browse">'+actions+'<input type="search" placeholder="Find in '+esc(sections[section])+
             '" aria-label="Search library"><div class="lib-list"></div></div><div class="lib-editor"></div>';
         const search=get('[type="search"]'), results=get(".lib-list");
+        let current;
         function display(){
             const q=search.value.toLowerCase().trim();
             results.innerHTML=rows.map((row,i)=>[row.title,row.detail,row.haystack].join(" ").toLowerCase().includes(q)?
-                '<button data-position="'+i+'"><span>'+esc(row.title)+'</span><small>'+esc(row.detail)+'</small></button>':"").join("")||
+                '<button data-position="'+i+'" aria-current="'+(i===current)+'"><span>'+esc(row.title)+'</span><small>'+esc(row.detail)+'</small></button>':"").join("")||
                 '<p>'+esc(q?"No matches.":empty)+'</p>';
         }
         function show(i){
+            current=i;
+            content.classList.remove("editing");
             dirty=false;
             message();
             for(const el of results.querySelectorAll("button"))el.setAttribute("aria-current",String(+el.dataset.position===i));
             editor().scrollTop=0;
             editor().innerHTML="";
-            draw(rows[i],i);
+            if(rows[i])draw(rows[i],i);
+            else editor().textContent=empty;
         }
+        content.onclick=e=>{
+            if(!e.target.closest('[data-op="back"]')||!discard())return;
+            const editing=content.classList.contains("editing");
+            if(!editing)content.classList.remove("selected");
+            show(current);
+            if(editing&&content.classList.contains("selected"))get('[data-op="edit"]')?.focus();
+            else (get('[aria-current=true]')||search).focus();
+        };
         display();
         search.oninput=display;
         results.onclick=e=>{
             const el=e.target.closest("button");
-            if(el&&discard())show(+el.dataset.position);
+            if(el&&discard()){
+                content.classList.add("selected");
+                show(+el.dataset.position);
+                if(!results.clientHeight)get('[data-op="back"]')?.focus();
+            }
         };
         if(rows.length)show(0);
         else editor().textContent=empty;
@@ -146,16 +164,72 @@ window.openLibrary=async function(){
     const edit=()=>{dirty=true;};
     const sourceFields={source:"Source",version:"Version",adaptation:"Adaptation",license_url:"License URL",license:"License"};
     const stepFields=["id","step","parent","receive"];
-    function step(row){
-        return '<fieldset><div class="lib-fields">'+input("id","Step ID",row.id)+input("parent","Parent ID",row.parent)+
-            input("receive","Receive IDs",JSON.stringify(row.receive||[]))+'</div>'+input("instruction","Instruction",row.step,true)+
-            btn("earlier","Move up")+btn("later","Move down")+btn("drop","Delete step","bad")+'</fieldset>';
+    function orderedSteps(tree){
+        const children=new Map(),seen=new Set([""]),ordered=[];
+        for(const row of tree){
+            if(!row.id||seen.has(row.id))throw Error("Check the imported step identifiers. Each must be unique.");
+            seen.add(row.id);
+            const key=row.parent??"";
+            if(!children.has(key))children.set(key,[]);
+            children.get(key).push(row);
+        }
+        const stack=[...(children.get("")||[])].reverse();
+        const positions=new Map([["",1]]);
+        while(stack.length){
+            const row=stack.pop();
+            const missing=(row.receive||[]).find(ref=>!positions.has(ref));
+            if(missing!==undefined)throw Error("An input requires an earlier result. Change the input selection first.");
+            positions.set(row.id,positions.size+1);
+            ordered.push(row);
+            stack.push(...(children.get(row.id)||[]).slice().reverse());
+        }
+        if(ordered.length!==tree.length)throw Error("Each step needs a reachable parent. Move its children first.");
+        return {ordered,positions};
+    }
+    function step(row,i,tree){
+        const parent=row.parent??"",previous=[{id:""},...tree.slice(0,i)];
+        const options=previous.map(({id},at)=>'<option value="'+esc(id)+'" '+(parent===id?'selected':'')+'>Step '+(at+1)+'</option>').join("");
+        const receive=row.receive||[];
+        const prior=[...receive,...previous.map(r=>r.id).filter(id=>!receive.includes(id))];
+        const siblings=tree.filter(r=>(r.parent??"")===parent);
+        return '<fieldset data-id="'+esc(row.id)+'"><legend>Step '+(i+1+1)+'</legend>'+input("instruction","Instruction",row.step,true)+
+            '<label>Parent step<select name="parent">'+options+'</select></label><b>Include results from</b><div class="lib-links">'+
+            prior.map(id=>'<label><input name="receive" type="checkbox" value="'+esc(id)+'" '+(receive.includes(id)?"checked":"")+
+                '>Step '+(previous.findIndex(r=>r.id===id)+1)+'</label>').join("")+'</div>'+
+            (siblings[0]===row?"":btn("earlier","Move up"))+(siblings.at(-1)===row?"":btn("later","Move down"))+
+            btn("drop","Delete step","bad")+'</fieldset>';
+    }
+    function readSteps(){
+        return Array.from(editor().querySelectorAll("fieldset"),el=>({
+            id:el.dataset.id,parent:val("parent",el),step:val("instruction",el),
+            receive:Array.from(el.querySelectorAll('[name="receive"]:checked'),box=>box.value)
+        }));
+    }
+    function previewMethod({row,title},i){
+        const {ordered,positions}=orderedSteps(row.tree||[]);
+        const provenance=Object.entries(row.provenance||{}).filter(([,value])=>value);
+        const links=row.tools||[];
+        editor().oninput=null;
+        editor().innerHTML='<div class="lib-toolbar">'+btn("back","Back to Skills","lib-return")+btn("edit","Edit Checklist","quiet")+'</div>'+
+            '<h3>'+esc(title)+'</h3><p class="lib-scope">Shared across projects · '+plural(ordered.length+1,"step")+'</p>'+
+            '<h4>When it applies</h4><div class="lib-record">'+esc(row.overview)+'</div>'+
+            '<h4>Linked tools in this project</h4><div class="lib-tools">'+(links.map(name=>'<span>'+esc(name)+
+                (data.tools.some(t=>t.name===name)?"":" · unavailable")+'</span>').join("")||"None linked")+'</div>'+
+            '<h4>Checklist</h4><ol class="lib-plan"><li>'+esc(row.step)+'</li>'+ordered.map(r=>'<li>'+esc(r.step)+
+                '<small>Parent · Step '+positions.get(r.parent??"")+(r.receive?.length?' · Uses '+r.receive.map(id=>"step "+positions.get(id)).join(", "):"")+
+                '</small></li>').join("")+'</ol>'+
+            (provenance.length?'<details><summary>Source and license</summary>'+provenance.map(([field,value])=>
+                '<p><b>'+esc(sourceFields[field]||field)+'</b> '+esc(value)+'</p>').join("")+'</details>':"");
+        bind("edit",()=>method(row,i));
     }
     function method(row={},i,preview){
         const existing=i!==undefined, source=row.provenance||{}, links=row.tools||[];
         const eligible=data.tools.map(t=>t.name);
         const names=[...new Set([...links,...eligible])];
-        editor().innerHTML='<h3>'+(existing?"Edit Checklist":"Install a Skill")+'</h3>'+
+        let active=orderedSteps(row.tree||[]).ordered;
+        content.classList.add("editing");
+        editor().scrollTop=0;
+        editor().innerHTML=btn("back",existing?"Back to Checklist":"Back to Skills")+'<h3>'+(existing?"Edit Checklist":"Install a Skill")+'</h3>'+
             (preview?'<details open><summary>Prerequisites · unverified</summary><ul>'+
                 preview.prerequisites.map(s=>'<li>'+esc(s)+'</li>').join("")+'</ul>'+
                 '<p>No commands ran. Check dependencies in a project ticket before relying on this method.</p></details>'+
@@ -163,32 +237,60 @@ window.openLibrary=async function(){
                 btn("revise","Review source"):"")+
             '<p>The path and situation help Hive recall an optional Note. Running the Checklist is a separate decision.</p>'+
             input("path","Path · separate levels with spaced slashes",(row.path||[]).join(" / "))+
-            input("overview","When it applies · one line",row.overview)+input("root","First step",row.step,true)+
-            '<div class="lib-links"><b>Linked tools</b>'+names.map(name=>'<label><input type="checkbox" value="'+esc(name)+'" '+
-                (links.includes(name)?"checked":"")+'>'+esc(name)+(eligible.includes(name)?"":" (unavailable)")+'</label>').join("")+'</div>'+
-            '<h3>Next steps</h3><p>Leave Parent ID blank for a child of the first step. Receive IDs is a JSON list of earlier steps. Use [""] for the first result.</p>'+
-            '<div class="lib-steps">'+(row.tree||[]).map(step).join("")+'</div>'+btn("add","Add step")+
+            input("overview","When it applies · one line",row.overview)+input("root","Step 1",row.step,true)+
+            '<details><summary>Linked tools · '+links.length+'</summary><div class="lib-links tool-links">'+names.map(name=>'<label><input type="checkbox" value="'+esc(name)+'" '+
+                (links.includes(name)?"checked":"")+'>'+esc(name)+(eligible.includes(name)?"":" (unavailable)")+'</label>').join("")+'</div></details>'+
+            '<h3>Next steps</h3><p>Each step runs before its children. Choose which earlier results to include.</p>'+
+            '<div class="lib-steps">'+active.map(step).join("")+'</div>'+btn("add","Add step")+
             '<details '+(existing&&!source.source?"":"open")+'><summary>Source and license</summary>'+
             Object.entries(sourceFields).map(([key,label])=>input(key,label,source[key],key==="license")).join("")+'</details>'+
             '<div class="lib-actions">'+(existing?btn("remove","Remove","bad")+btn("export","Export JSON"):"")+
             btn("save",existing?"Save Checklist":"Install Checklist","primary")+'</div>';
         editor().oninput=edit;
         if(preview)bind("revise",()=>{if(discard())sourceEditor(preview.markdown,source.source);});
-        bind("add",()=>{
-            get(".lib-steps").insertAdjacentHTML("beforeend",step({}));
-            get("fieldset:last-child input").focus();
-            edit();
-        });
-        get(".lib-steps").onclick=e=>{
-            const el=e.target.closest("fieldset");
-            if(!el)return;
-            switch(e.target.dataset.op){
-                case "drop": el.remove();break;
-                case "earlier": el.previousElementSibling?.before(el);break;
-                case "later": el.nextElementSibling?.after(el);break;
-                default:return;
+        const steps=get(".lib-steps");
+        function update(tree,id){
+            try{
+                active=orderedSteps(tree).ordered;
+                message();
+                edit();
+            }catch(error){
+                message(error.message,true);
+                return false;
             }
-            edit();
+            steps.innerHTML=active.map(step).join("");
+            const row=[...steps.children].find(el=>el.dataset.id===id);
+            (row?.querySelector("textarea")||get('[data-op="add"]')).focus({preventScroll:true});
+            (row||get('[data-op="add"]')).scrollIntoView({block:"nearest"});
+            return true;
+        }
+        bind("add",()=>{
+            const tree=readSteps();
+            let next=tree.length+1;
+            while(tree.some(item=>item.id==="step-"+next))next++;
+            const id="step-"+next;
+            update([...tree,{id,step:"",parent:""}],id);
+        });
+        steps.onchange=e=>{
+            if(e.target.name!=="parent")return;
+            const id=e.target.closest("fieldset").dataset.id;
+            if(!update(readSteps(),id))e.target.value=active.find(item=>item.id===id).parent||"";
+        };
+        steps.onclick=e=>{
+            const op=e.target.dataset.op;
+            if(!op)return;
+            const id=e.target.closest("fieldset").dataset.id;
+            const tree=readSteps(),current=tree.find(item=>item.id===id);
+            if(op==="drop")return update(tree.filter(item=>item!==current),id);
+            const siblings=tree.filter(item=>item.parent===current.parent);
+            const other=siblings[siblings.indexOf(current)+(op==="earlier"?-1:1)];
+            if(!other)return;
+            const a=tree.indexOf(current),b=tree.indexOf(other);
+            [tree[a],tree[b]]=[tree[b],tree[a]];
+            update(tree,id);
+        };
+        get(".tool-links").onchange=e=>{
+            e.currentTarget.previousElementSibling.textContent="Linked tools · "+e.currentTarget.querySelectorAll(":checked").length;
         };
         if(existing){
             bind("remove",()=>save({action:"remove",position:i+1},"Remove this shared Checklist from every project? Export it first if you need a copy."));
@@ -199,13 +301,9 @@ window.openLibrary=async function(){
             });
         }
         bind("save",()=>{
-            let tree;
-            try{
-                tree=Array.from(dialog.querySelectorAll("fieldset"),el=>({id:val("id",el),parent:val("parent",el),
-                    step:val("instruction",el),receive:JSON.parse(val("receive",el)||"[]")}));
-            }catch{message('Use a JSON list for Receive IDs, such as ["voice"].',true);return;}
+            const tree=readSteps();
             const method={path:parts(val("path")),overview:val("overview"),step:val("root"),tree,
-                tools:Array.from(dialog.querySelectorAll(".lib-links :checked"),el=>el.value),
+                tools:Array.from(dialog.querySelectorAll(".tool-links :checked"),el=>el.value),
                 provenance:Object.fromEntries(Object.keys(sourceFields).map(k=>[k,val(k)]).filter(([,v])=>v))};
             save({action:existing?"edit":"install",position:existing?i+1:undefined,method},
                 "Share this method across all projects? Review every instruction and tool link. Remove secrets and private ticket data. No step runs during installation.");
@@ -215,7 +313,8 @@ window.openLibrary=async function(){
         get("[aria-current=true]")?.removeAttribute("aria-current");
         message();
         dirty=!!markdown;
-        editor().innerHTML='<h3>Adapt a Skill</h3><p>Review the source before sending it to the local model. Remove private data. Only the proposed method is shared if you install it.</p>'+
+        content.classList.add("editing");
+        editor().innerHTML=btn("back","Back to Skills")+'<h3>Adapt a Skill</h3><p>Review the source before sending it to the local model. Remove private data. Only the proposed method is shared if you install it.</p>'+
             input("origin","Source path or URL",origin)+input("markdown","SKILL.md",markdown,true)+
             btn("adapt","Preview with local model","primary");
         editor().scrollTop=0;
@@ -236,7 +335,7 @@ window.openLibrary=async function(){
         const actions='<div>'+btn("source","Paste SKILL.md")+btn("import","Import file")+btn("create","New Checklist")+
             '<input hidden type="file" accept=".md,text/markdown,.json,application/json"></div>';
         browser(data.methods.map(row=>({row,title:row.path.join(" / "),detail:row.overview,haystack:JSON.stringify(row)})),
-            ({row},i)=>method(row,i),actions,"Start a Checklist or import a reviewed method JSON file.");
+            previewMethod,actions,"Start a Checklist or import a reviewed method JSON file.");
         const start=row=>{
             get("[aria-current=true]")?.removeAttribute("aria-current");
             method(row);
@@ -291,8 +390,8 @@ window.openLibrary=async function(){
         });
     }
     function tools(){
-        const rows=data.tools.map(row=>({title:row.name,detail:row.scope+(row.stale?" · stale labels":""),row,
-            haystack:row.description+" "+paths(row.paths)}));
+        const rows=data.tools.map(row=>({title:row.name,detail:row.description||row.scope,row,
+            haystack:row.scope+" "+paths(row.paths)}));
         for(const name of data.disabled)rows.push({title:name,detail:"Excluded in project"});
         browser(rows,({title:name,row})=>{
             const enabled=!!row;
@@ -301,8 +400,9 @@ window.openLibrary=async function(){
                 (enabled?'<p>'+esc(row.description)+'</p><p>'+esc(row.scope)+(row.read?" · Available in read mode":" · Full tool access")+'</p>'+
                 piece("Parameters","",row.params,"",false)+piece("Receipts","",row.returns||{},"",false)+
                 (row.stale?'<p class="bad">The contract changed. Check these paths before rebinding them.</p>':"")+
-                input("labels","Recall labels · one path per line, levels separated by spaced slashes",paths(row.paths),true)+
-                btn("labels","Save labels","primary"):"<p>Excluded from this project.</p>")+
+                '<details><summary>Manage recall labels</summary>'+
+                input("labels","One path per line, levels separated by spaced slashes",paths(row.paths),true)+
+                btn("labels","Save labels","primary")+'</details>':"<p>Excluded from this project.</p>")+
                 (mayToggle?btn("toggle",enabled?"Exclude in project":"Enable in project",enabled?"bad":"primary"):"");
             editor().oninput=edit;
             if(enabled)bind("labels",()=>save({action:"labels",name,paths:list(val("labels")).map(parts)},
@@ -320,12 +420,14 @@ window.openLibrary=async function(){
         if(data.commands)bind("new-command",()=>{if(discard()){dirty=false;command();}});
     }
     function prompts(){
+        const readable=value=>value.replaceAll("_"," ").replaceAll("-"," ").replace(/^./,c=>c.toUpperCase());
         const rows=Object.entries(data.prompts).flatMap(([group,items])=>Object.entries(items).map(([name,text])=>
-            ({title:group+" / "+name,group,name,text,detail:text})));
+            ({title:readable(group)+" / "+readable(name),group,name,text,detail:text,haystack:group+" "+name})));
         rows.push({title:"Execution contract",detail:"Read only"});
         browser(rows,({title,group,name,text})=>{
             editor().innerHTML='<h3>'+esc(title)+'</h3>'+(group?
-                '<p>Keep each $variable and its count. Use two dollar signs for a literal dollar sign.</p>'+
+                '<p>Shared across all projects. Keep each $variable and its count. Use two dollar signs for a literal dollar sign.</p>'+
+                '<details><summary>Template key</summary><code>'+esc(group+" / "+name)+'</code></details>'+
                 input("fragment","Active template",text,true)+btn("template","Save template","primary"):
                 piece("Execution policy","",data.execution,"",true));
             editor().oninput=edit;
@@ -364,9 +466,21 @@ window.openLibrary=async function(){
             '<option value="'+esc(t.id)+'" '+(t.id===ticket?"selected":"")+'>'+esc(t.id+" · "+t.title)+'</option>').join("");
         const selector='<label>Ticket<select name="bound"><option value="">Select a ticket</option>'+options+'</select></label>';
         browser(data.records.map(r=>({title:"Practice "+r.number+" · "+r.view,detail:r.text,r})),({title,r})=>{
-            editor().innerHTML='<h3>'+esc(title)+'</h3><p>'+esc([r.origin,r.operation,r.status,r.summary_profile,r.summarized_at].filter(Boolean).join(" · "))+'</p>'+
-                '<div class="lib-record">'+esc(r.text)+'</div><p>Current digest reconstructed from this ticket’s Archive and matching saved summaries. Check Diagnostics for actual recall in a round.</p>'+
-                inventory();
+            const link=n=>'<button type="button" data-practice="'+n+'">Round '+n+'</button>';
+            editor().innerHTML='<h3>'+esc(title)+'</h3>'+
+                '<h4>Current memory</h4><div class="lib-record">'+esc(r.text)+'</div>'+
+                '<h4>Source</h4>'+link(r.number)+
+                '<h4>Shown to the model</h4><div class="lib-appearances">'+(r.shown_in?.length?r.shown_in.map(link).join(" "):"No confirmed appearances.")+'</div>'+
+                '<p>These requests included this record and received a response. Open a round to see the exact wording used at the time.</p>'+
+                '<details><summary>Storage and summary details</summary><p>'+esc([r.origin,r.operation,r.status,r.summary_profile,r.summarized_at].filter(Boolean).join(" · "))+
+                '</p>'+inventory()+'</details>';
+            for(const button of editor().querySelectorAll("[data-practice]"))button.onclick=handle(async()=>{
+                const number=Number(button.dataset.practice);
+                dialog.close();
+                closeMobileDrawer();
+                if(state.id!==ticket||state.page)await openTicket(ticket);
+                if(state.id===ticket)await inspect(number);
+            });
         },selector,ticket?"No completed Memory records.":"Select a ticket in this project to view its Memory.");
         get('[name="bound"]').onchange=()=>{
             ticket=val("bound")||undefined;

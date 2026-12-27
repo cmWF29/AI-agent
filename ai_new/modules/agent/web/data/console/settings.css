@@ -5,6 +5,9 @@
 .ss-head{border-bottom:1px solid var(--line)}
 .ss-actions{border-top:1px solid var(--line)}
 .ss-head h1,#ssStatus{flex:1}
+.ss-source{font-size:12px;overflow-wrap:anywhere}
+.ss-source summary{cursor:pointer;color:var(--sub);padding:5px 0}
+.ss-source summary:hover{color:var(--ink)}
 #ssStatus{font-size:13px;overflow-wrap:anywhere}
 .ss-layout{display:grid;grid-template-columns:minmax(180px,23%) minmax(0,1fr);min-height:0}
 .ss-menu,#ssBody{overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}

@@ -8,6 +8,7 @@ capabilities:
     calls: [store.read, store.cas, projects.override_parts, codec.digest, codec.json_encode]
   todos.fork:
     calls:
+    - projects.workspace
     - exec.run
     - clock.now
     - codec.digest
@@ -37,6 +38,7 @@ capabilities:
     - projects.workspace
   todos.run_ticket:
     calls:
+    - projects.workspace
     - clock.now
     - codec.digest
     - codec.json_decode

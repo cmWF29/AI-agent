@@ -98,10 +98,12 @@ routes:
       effects: Effect[]
   projects.workspace:
     in:
+      snapshot: bool?
       id: str
       ticket: str?
       cwd: str?
     out:
+      snapshot: WorkspaceSnapshot?
       ok: bool
       mode: str
       ticket: str?

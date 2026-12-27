@@ -12,6 +12,9 @@ input:
 what:
   claim: Each decision sees the current frame, available operations and applicable guidance.
   promise: >-
+    Size, check, archive and submit the same fitted decision. Require agreement
+    between the displayed signatures, the call variants and the current return
+    policy, including decisions without Note responses.
     Expose each pending owner-selected operation with its actual parameters on the
     root Todo. Until the required receipts arrive, omit terminal actions and the
     JSON reply branch. Preserve all intermediate choices and Note fields. Restore
@@ -23,8 +26,8 @@ what:
     Label the first decision with the assignment source, even when a child receives
     sibling replies. Quote that same standing assignment on returns and corrections.
     System state describes what opened this Todo. Keep display labels in the input.
-    Render Memory as attributed quotations, including multiline text and rejected
-    submissions. Close that section before the current assignment. Keep original offsets,
+    Render Memory as attributed past inputs, claims and recorded outcomes.
+    Close that section before the current assignment. Keep original offsets,
     candidate order and literal source content in Archive. Never treat a retrieved
     request as a fresh invocation. Record the final system boundaries, message spans,
     tool definitions or correction schema, and the call-to-receipt bindings after fitting.
@@ -171,10 +174,14 @@ what:
     A model may explicitly put observed information into a new assignment or call.
     For new failed receipts, also search Checklist overviews by the failure event and distinct
     tool names. For a newly observed duplicate receipt search by the repeat event and tool names.
+    On correction, run a separate Checklist search for the latest rejection. Distinguish
+    a protocol error, another rejected submission and an incomplete or unreadable response
+    from an operation failure. Include only distinct tool names explicitly present in
+    structured calls and known to that request. An event without a name still qualifies.
     Identical content alone does not imply failure or forbid a retry. Exclude receipt text, errors,
     arguments and digests from event queries. Rank methods by their strongest
     cosine over the current queries. Bound the selection pool by recall.candidates.
-    Use the current batch for event queries.
+    Use only the current batch or latest rejection for event queries.
     Show the winning source. Run the searches together, sharing cold index work. A secondary
     search failure must not discard primary matches. Do not pin a method or schedule a retry.
     Keep revisions and full label paths in replay. Pair each visible situation with its
@@ -226,9 +233,8 @@ what:
     Keep file contents out of the snapshot.
     Keep usage, manual links and receipt explanations outside the searchable evidence.
     A process exit status describes a launched process, not a rejected tool signature.
-    A return is a new decision with new material. A format retry does not start another Note search.
-    Retain the methods actually shown with the rejected decision so their identifiers
-    remain available for correction. Never invent a missing method ID.
+    A return and a correction each open a new decision. Search and select automatic Notes
+    again on correction. A previous display cannot supply a missing or unselected method.
     Match missing or blank argument paths to guidance in prompts.yaml. Keep the field
     name and the original rejection. Explain how to state that a Todo has no additional
     constraints and how to open a whole Checklist when a step index is missing.
@@ -263,7 +269,11 @@ what:
     summary model compresses the task and outcome only. Every recorded decision and
     receipt status keeps its deterministic digest regardless of the model response.
     Append a valid compression to that output's retrieval text under the same key.
-    Keep the original decision, arguments and statuses searchable. A compression
+    For failed or unconfirmed tool outcomes keep the model's interpretation in
+    explicit reads only. Show the recorded statuses alongside it in the Library.
+    Embed authored words, recorded operations, statuses, result facts and available
+    summary fields. Exclude headings, invocation IDs, pointers, submitted arguments
+    and raw receipts. Preserve the full submission in Archive. A compression
     cannot create or remove a candidate or change whether it contains only calls.
     In explicit results label model_summary, its author profile, practice number
     and original speaker separately. Show the recorded decision independently.
@@ -272,7 +282,9 @@ what:
     original decision and recorded statuses from that practice alone. Skip it
     if the original source cannot be verified.
     Keep Archive digest reads deterministic and the original request, reply and
-    observed effects independently readable in Archive.
+    observed effects independently readable in Archive. An output part named by an
+    invocation reads that practice's exact archived result. Keep this distinct from
+    a result slot on a later practice's input.
     Pair each model_summary with a separate record from that same practice in the same
     journal or fork. Show submitted tool names and recorded invocation, operation and
     success, failure or unknown status. Distinguish missing receipts from unavailable
@@ -288,9 +300,21 @@ what:
     evidence into summary material for detached receipts and separate tool messages.
     Give the summarizer separate, attributed sections for the results of this practice's
     own calls and the earlier receipts it received. Resolve its own results by recorded
+    invocation. Show a status once beside its body, including outcomes without text.
+    Keep identical text from separate invocations. Do not duplicate the combined
+    digest in the model decision section. Verify receipt bodies by their
     invocation and Archive reference. Preserve status, apply the configured per-receipt
-    excerpt limit and prioritize these results over incoming context. Never feed successful
+    excerpt limit and prioritize these results over incoming context. A receipt larger
+    than the entire summary material budget stays in Archive. Keep its recorded
+    status and any process code without rereading the body. Never feed successful
     history reads back as fresh outcomes. An absent receipt body cannot be supplied by a claim.
+    A successful history-only read stays available to explicit inspection with
+    its original status, even if the native assistant included text. In automatic
+    Memory offer neither the read nor its accompanying text, including summaries.
+    Keep the original authored assignment eligible independently. Mixed batches
+    expose only fresh receipts. Retain failed and unconfirmed attempts. Represent
+    a confirmed published path as a reversible JSON string, preserving whitespace,
+    punctuation and Unicode across selector input, Memory and the receipt ledger.
     Read the first user message from its recorded parts and later messages from their
     role maps. Skip unmapped sources and assignments without authored ranges. Exclude recalled
     quotations and keep received evidence out of the authored input digest. Scope reuse to the
@@ -330,9 +354,9 @@ what:
     built under a different response contract.
     Without a profile, while pending, after a schema change, or on a blank, malformed,
     unavailable or oversized response, search the deterministic digest alone. It contains
-    the authored input and the model decision (reply text and submitted calls) followed by
-    one receipt-status line per observation. For accepted schema decisions, project the
-    validated calls in submission order or the reply value. Preserve literal native prose.
+    the authored input, reply text, submitted names and receipt outcomes. For accepted
+    schema decisions, project the validated names in submission order or the reply
+    value. Preserve literal native prose. Never reconstruct an argument list from text.
     Use that projection for summaries and indexing. Invalidate prior summary and
     vector caches even without a journal change.
     Omit system text, tool schemas, receipt bodies,
@@ -384,19 +408,21 @@ what:
     Record candidate positions, selection and final display indices separately.
     Apply this path on checkpoint rebuilds. Keep explicit retrieval independent.
     Quote the authored input from its mapped spans, preserving whitespace.
-    Only a selected output may carry its recorded decision, submitted names,
-    observation statuses and complete small tool observations. Attach each
-    observation once to that output. Never move it to an input when both sides
-    are selected, reordered for display or shortened or dropped to fit the window.
-    Label observations separately from the speaker and bind them by invocation,
-    operation and recorded status. Use up to recall.summary_receipt_chars per receipt. Resolve
-    only the recorded reference from this ticket. Skip a receipt already present
-    in the current batch, recalled history and unavailable or oversized bodies.
-    Keep these quotations outside the ranking, summary and status ledger. Drop
-    them before shortening their associated decision under window pressure.
-    Keep model summaries as search keys and explicit lookup results only.
-    Never present a generated outcome as an automatic observation. Do not assess
-    whether a reply is true. Keep the quoted source and ledger together on eviction.
+    For automatic tool records show the originating receipt outcomes with their
+    invocation IDs and direct Archive references. Distinguish process launch failure,
+    exit status, other failure codes and unconfirmed effects by recorded fields alone.
+    Omit command arguments, raw results, errors and accompanying model claims. Keep
+    incoming evidence, successful history reads and receipts already present in this
+    batch out of the record. Only a selected output may carry its own outcomes.
+    Show a confirmed publication's status, recorded file name and Archive link
+    once. Keep the submitted content and complete receipt separately readable.
+    For successful results with available public evidence, an optional compressed
+    outcome is a separate attributed model claim. Omit that claim for failed,
+    unconfirmed, missing or partly excluded evidence. For replies longer than
+    recall.digest_chars show an available outcome summary with its profile in
+    place of the full reply. Preserve each receipt status
+    independently of compression. Never infer task completion or judge relevance
+    from these fields. Keep plain replies distinct as model claims.
     Display only selected records. When the window is full, shorten
     expanded quotes to marked excerpts with Archive indices before dropping records
     from the end of the selection. Do not change stored digests or rankings.
@@ -406,7 +432,7 @@ what:
     Keep the longest fitting compact prefix. Compare the rendered excerpt, including its
     Archive notice, with the full quote using local input sizing. Keep the original
     if shortening saves no space. Even when only part of the selection fits, expand
-    that prefix in selection order, restoring each full quote before its observations.
+    that prefix in selection order, restoring full quotations or optional summaries.
     Rebind the displayed indices and sources after the last measurement. Never
     rerun retrieval or request a model decision for fitting.
     Skip exact matches to complete visible sections. A substring of a different value
@@ -441,6 +467,11 @@ what:
     If the retrieval query includes activity after the assignment, use the recorded
     assignment boundary to place that activity under its own heading. Preserve
     submitted tool names and argument values, delegated work and selected sibling or child replies.
+    Give the local selectors the current batch's ordered receipt identities and statuses,
+    including any recorded process code and repeated content. Distinguish direct calls from
+    returned evidence. On correction give only the latest rejection event with its issuing
+    practice and the absence of execution. Keep these labels outside the authored vector query.
+    Never send receipt bodies, provider diagnostics or rejected argument text as selector context.
     Render each value once. Keep the original vector query and candidate order.
     Send no system message, history, scores, steps, example, tools
     or intended answer. A closed JSON Schema requires requested_capability, a short
@@ -471,11 +502,13 @@ what:
     Compare expectation with observation and ask what decision would transfer to a different
     task. Separate the experience of doing the work from the product of that work.
     Show the applicable situation in the Note. Keep the procedure in
-    the library. Number visible methods from one. Give each distinct ID and revision a
+    the library. Start numbering at one. Give each distinct ID and revision a
     single index across origins. Derive Note text, native and correction schema enums and
     execution bindings from the same visible snapshot. Retain the original indexed call
-    in dialogue. Resolve it only against its issuing decision. Retry without reranking. Reject
-    out-of-range, ambiguous or stale choices before running any step. Never embed the
+    in dialogue. Resolve it only against its issuing decision. Across successive corrections
+    preserve a reselected revision's number and reserve earlier visible numbers and rejected
+    indices against reassignment. Reject out-of-range, ambiguous or stale choices before
+    running any step. Never embed the
     full library. Keep direct ID access for method lookup and management. Distinguish open
     for inspection from run for execution. A step receives the shared assignment, its
     own instruction and explicitly requested earlier outputs. The caller's Checklist

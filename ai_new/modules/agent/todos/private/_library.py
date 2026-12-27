@@ -156,7 +156,7 @@ def prompts(ctx, data, execution, change):
     system = data["system"]
     groups = dict(system, summary=data["summary"], skill=data["skill"],
                   recall={k: data["recall"][k] for k in ("note", "method_link", "note_question", "selector",
-                                                        "selector_context", "linked", "unavailable")},
+                                                        "selector_context", "selector_evidence", "linked", "unavailable")},
                   controls={row["name"]: row["desc"] for row in data["controls"]})
     revision = check(ctx, change, data)
     if change is None:
@@ -197,13 +197,26 @@ def memory(ctx, project, ticket, change):
     if ref := rec.get("journal"):
         log = ctx.storage.journal("agent/logs", ref)
         rec["practices"] = _journal.Practices(log, ref)
-    docs = _recall.memory_documents(ctx, rec, rec.get("practices", []), "exchange", {})
+    shown = {}
+
+    def practices():
+        for turn in rec.get("practices", []):
+            if turn.get("main_status") == "answered":
+                for hit in turn.get("memory_lookup", {}).get("shown", ()):
+                    shown.setdefault((hit["number"], hit["view"]), set()).add(turn["practice_id"])
+            yield turn
+
+    docs = _recall.memory_documents(ctx, rec, practices(), "exchange", {}, snapshot=True)
     records = []
     for row in docs.values():
         origin = row["origin"]
         fields = ("number", "view", "status", "origin", "operation", "summarized_at", "summary_profile")
         details = {k: origin[k] for k in fields if k in origin}
-        records.append(dict(details, text=row["text"]))
+        text = row["text"]
+        if origin.get("tool_record"):
+            text = origin["tool_record"] + "\n" + text
+        rounds = shown.get((origin["number"], origin["view"]), ())
+        records.append(dict(details, text=text, shown_in=sorted(rounds)))
     indexes = ctx.storage.vector_inventory("agent/logs", ["memory"], owner)
     return dict(revision=check(ctx, None, owner), records=records, indexes=indexes)
 

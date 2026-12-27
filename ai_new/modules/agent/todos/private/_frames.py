@@ -3,7 +3,7 @@
 from hive_policy import policy
 
 from . import _context as window
-from . import _contract as contract
+from . import _contract as contract, _schema
 from . import _graph as graph
 from . import _format as formatting
 from . import _tool_labels as tool_labels
@@ -29,14 +29,15 @@ def block(rec):
             transition(frame, "block", invocation=frame.get("waiting"))
 
 
-def operation(item):
+def operation(item, spec):
     name, args = item["name"], item["arguments"]
     if name == "memory":
         return "memory.query"
     if name == "means":
         return "means." + str(args.get("collection", ""))
-    if name in ("checklist", "context", "ticket_read_doc"):
-        return name + "." + str(args.get("action", ""))
+    action = args.get("action")
+    if isinstance(action, str) and action in _schema.actions(spec):
+        return name + "." + action
     return name
 
 
@@ -44,23 +45,26 @@ def tool_owner(frame):
     return frame["local_owner"] if "local_owner" in frame else frame["caller"]
 
 
-def dispatch(frame):
+def slot_identity(frame, index):
+    path = frame["path"] + "/" + str(index)
+    return path, str(tool_owner(frame)) + ("/tool" if "local_groups" in frame else "") + path
+
+
+def dispatch(frame, catalog=None):
     index = len(frame["results"])
     if frame["state"] != "slots" or index >= len(frame["tools"]):
         raise graph.Gap(contract.text("dispatch", "occupied"))
     item = frame["tools"][index]
     name = item["name"]
-    path = frame["path"] + "/" + str(index)
-    invocation = str(tool_owner(frame)) + ("/tool" if "local_groups" in frame else "") + path
+    path, invocation = slot_identity(frame, index)
     event = name if name in ("memory", "archive", "means", "exec", "checklist") else "tool"
-    transition(frame, event, invocation=invocation, operation=operation(item))
+    transition(frame, event, invocation=invocation, operation=operation(item, (catalog or {}).get(name) or {}))
     frame["waiting"] = invocation
     return item, path, invocation
 
 
 def qualified_actions(spec):
-    return [spec["name"] + "." + action for p in spec.get("params", ()) if p["name"] == "action"
-            for action in p.get("variants", {})]
+    return [spec["name"] + "." + action for action in _schema.actions(spec)]
 
 
 def requirements(bindings, catalog=None):
@@ -196,17 +200,32 @@ def checklist_output(ctx, frame):
     return "\n".join(parts)
 
 
+def dispatched_operation(frame, invocation):
+    events = frame.get("events")
+    issued = events[-1] if events else None
+    if not isinstance(issued, dict):
+        issued = {}
+    expected = issued.get("invocation")
+    operation = issued.get("operation")
+    if not expected or not isinstance(operation, str) or not operation.strip():
+        raise graph.Gap(contract.text("receive", "unbound", invocation=invocation))
+    if expected != invocation:
+        raise graph.Gap(contract.text("receive", "unexpected", invocation=invocation, expected=expected))
+    return operation
+
+
 def receive(ctx, frame, invocation, name, value, number, ok=True, *, closed=False, sources=None, outcome_unknown=False):
     index = len(frame["results"])
-    prefix = "/tool" if "local_groups" in frame else ""
-    expected = f"{tool_owner(frame)}{prefix}{frame['path']}/{index}"
+    _, expected = slot_identity(frame, index)
     if (invocation != expected or frame.get("waiting") != expected or number != tool_owner(frame)
             or index >= len(frame["tools"]) or frame["tools"][index]["name"] != name):
         raise graph.Gap(contract.text("receive", "unexpected", invocation=invocation, expected=expected))
+    operation = dispatched_operation(frame, invocation)
     ref = window.archive(ctx, value)
     transition(frame, "closed" if closed else "result" if ok else "error", invocation=invocation, practice=number)
     frame.pop("waiting")
-    receipt = dict(name=name, number=number, ok=ok, ref=ref, invocation=invocation, result=index+1)
+    receipt = dict(name=name, operation=operation, number=number, ok=ok, ref=ref,
+                   invocation=invocation, result=index+1)
     if outcome_unknown:
         receipt["outcome_unknown"] = True
     item = frame["tools"][index]

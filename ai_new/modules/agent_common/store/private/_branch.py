@@ -8,6 +8,7 @@ from pathlib import Path
 import tempfile
 
 from hive_policy import bind_messages, module_text
+from . import _isolate
 
 active = ContextVar("checkpoint_storage", default=None)
 
@@ -37,7 +38,7 @@ class Workspace:
     def resolve(self, payload):
         if (payload.get("ticket") or "").casefold() != self.ticket.casefold():
             raise ValueError(module_text("agent_common/store", "workspace_ticket"))
-        cwd = (self.root / (payload.get("cwd") or ".")).resolve()
+        cwd = _isolate.workspace_cwd(self.root, payload.get("cwd"), virtual=os.name != "nt")
         visible = str(cwd) if os.name == "nt" else (
             (Path("/workspace") / cwd.relative_to(self.root)).as_posix() if cwd.is_relative_to(self.root) else "")
         return dict(ok=True, mode="checkpoint", ticket=self.ticket, dirs={}, capability={},

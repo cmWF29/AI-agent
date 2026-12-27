@@ -430,7 +430,8 @@ class VectorIndexTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("visible note", original_input.values())
         self.assertIn('[{"name":"callable"}]', original_input.values())
         self.assertEqual({row["text"] for row in docs.values()},
-                         {"Input: a pointer only", "Decision: {invalid model output / todo(raw arguments)"})
+                         {"Input: a pointer only", "Decision: {invalid model output / todo"})
+        self.assertNotIn("raw arguments", str(docs))
         self.assertEqual({row["origin"]["part"] for row in docs.values()}, {"digest"})
 
     def test_retrieval_uses_content_and_preserves_offsets(self):
@@ -519,16 +520,15 @@ class VectorIndexTest(unittest.IsolatedAsyncioTestCase):
                 self.assertNotIn("tool_record", row)
                 match = _recall.window.candidate(self.ctx, row, trace)
                 self.assertIn("All delivered", match["text"])
-                self.assertEqual(match["recorded_decision"], "Decision: context(action=status)")
+                self.assertEqual(match["recorded_decision"], "Decision: context")
                 self.assertEqual(match["tool_record"], "Submitted: context · Tool receipts: context.status 1/0 ok")
                 self.assertNotIn("RECEIPT_BODY", str(match))
         self.assertEqual(self.ctx.api.acall.await_count, 1)
         self.assertEqual(trace["cache"]["indexed"], 0)
-        self.assertTrue(any("context(action=status)" in text and "context.status 1/0 ok" in text
-                            and "All delivered" in text for text in self.sent))
+        self.assertIn("context.status ok\nCheck\nAll delivered", self.sent)
         self.assertFalse(any("Tool receipts:" in text or "RECEIPT_BODY" in text for text in self.sent))
 
-    async def test_misleading_compression_keeps_the_submitted_keyword_searchable_once_in_journal_and_fork(self):
+    async def test_misleading_compression_keeps_failure_searchable_in_journal_and_fork(self):
         self.ctx.cfg["todos"]["summary_profile"] = "pc"
         self.ctx.api.acall = AsyncMock(return_value=dict(
             ok=True, finish="stop", content='{"task":"Other task","outcome":"Claimed success"}'))
@@ -536,25 +536,31 @@ class VectorIndexTest(unittest.IsolatedAsyncioTestCase):
         turns = [dict(practice_id=1, status="done", input_ref=True, messages=[dict(role="assistant", content="Reply")]),
                  dict(practice_id=2, status="done", input_ref=True, decision_mode="json_schema",
                       tool="exec", tool_calls=[dict(function=dict(name="exec", arguments=dict(command="probe-93")))],
-                      observations={"2/0": dict(operation="exec", invocation="2/0", ok=False)})]
+                      observations={"2/0": dict(operation="exec", invocation="2/0", ok=False,
+                                               process_code="command_not_found")})]
         log._stage([("practice", t["practice_id"], t) for t in turns])
         log.revision += 1
         rec = dict(project="P", ticket="T", id="test", practices=_journal.Practices(log, {}))
 
         async def embed(ctx, texts):
-            return [self.vectors["beta" if "probe-93" in text else "alpha"] for text in texts]
+            for text in texts:
+                for mechanical in ("probe-93", "Decision:", "Submitted:", "Receipts:", "Task:", "Outcome:", "2/0"):
+                    self.assertNotIn(mechanical, text)
+                if "command_not_found" in text:
+                    self.assertNotIn("Claimed success", text)
+            return [self.vectors["beta" if "command_not_found" in text else "alpha"] for text in texts]
 
         async def check(current):
             trace = dict(collection="practices", session=current["id"])
-            await _recall.search_memory(self.ctx, current, dict(query="probe-93"), "output", trace)
+            await _recall.search_memory(self.ctx, current, dict(query="command_not_found"), "output", trace)
             self.assertNotIn("vector_error", trace)
             self.assertEqual([row["number"] for row in trace["ranking"]], [2, 1],
-                             "The submitted keyword must remain in the one output vector for its practice")
+                             "The recorded failure must remain in the one output vector for its practice")
             hit = _recall.window.candidate(self.ctx, trace["ranking"][0], trace)
             self.assertEqual(hit["origin"], "model_summary")
             self.assertIn("Claimed success", hit["text"])
-            self.assertEqual(hit["recorded_decision"], "Decision: exec(command=probe-93)")
-            self.assertEqual(hit["tool_record"], "Submitted: exec · Tool receipts: exec 2/0 failed")
+            self.assertEqual(hit["recorded_decision"], "Decision: exec")
+            self.assertIn("exec 2/0 failed · No process started (command_not_found)", hit["tool_record"])
 
         with patch.object(_recall.window, "experience", return_value={"input": {}}), patch.object(_recall, "embed", embed):
             await check(rec)
@@ -601,18 +607,19 @@ class VectorIndexTest(unittest.IsolatedAsyncioTestCase):
                     self.assertTrue(candidate["stale_summary"])
                     self.assertEqual(candidate["origin"], "model_output")
                     hit, = hits
-                    self.assertEqual((hit["origin"], hit["matched_origin"]), ("model_output", "model_output"))
+                    self.assertEqual((hit["origin"], hit["matched_origin"]), ("tool_receipt", "model_output"))
                     self.assertNotIn("summary_profile", hit)
                     self.assertNotIn("summarized_at", hit)
-                    self.assertEqual(hit["text"], "exec(command=ls)")
+                    self.assertEqual(hit["text"], "exec 1/0 failed")
                     self.assertIn("exec 1/0 failed", hit["tool_record"])
                     prompt = api.selections[-1]["messages"][0]["content"]
-                    self.assertIn("exec(command=ls)", prompt)
+                    self.assertNotIn("exec(command=ls)", prompt)
                     self.assertIn("exec 1/0 failed", prompt)
                     self.assertNotIn('"model_summary"', prompt)
                     messages = [{}, dict(content="Current input")]
                     _recall.window.memory_quotes(dict(memories=hits), current, messages, [])
-                    self.assertIn("exec(command=ls)", messages[1]["content"])
+                    self.assertIn("exec 1/0 failed", messages[1]["content"])
+                    self.assertNotIn("exec(command=ls)", messages[1]["content"])
                     self.assertNotIn("Claimed success", str(messages) + prompt)
             experience.side_effect = _graph.Gap("Unavailable original")
             api.selections.clear()
@@ -651,7 +658,7 @@ class VectorIndexTest(unittest.IsolatedAsyncioTestCase):
             first, trace = await search()
             self.assertIn("Outcome: first", first[0])
             self.assertEqual(trace["summaries"]["pending"], 0)
-            self.assertIn("Decision: old\nTask: NEW\nOutcome: first", self.sent)
+            self.assertIn("old\nNEW\nfirst", self.sent)
             self.assertEqual(trace["ranking"][0]["origin"], "model_summary")
             self.ctx.cfg["pc_route"] = "relay"
             self.ctx.cfg["todos"]["embedding_url"] = "http://localhost:12345/api/embed"
@@ -707,21 +714,20 @@ class VectorIndexTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(await search(), complete)
             self.assertEqual(self.ctx.api.acall.await_count, 5)
             self.assertEqual(len({str(call.args[2]) for call in indexes.call_args_list}), 1)
-            self.assertEqual(self.sent.count("Decision: Original 1"), 1)
+            self.assertEqual(self.sent.count("Original 1"), 1)
             self.assertEqual(log.revision, 1)
 
-    def test_memory_keeps_decision_values_without_protocol_envelopes(self):
+    def test_memory_keeps_submission_names_and_leaves_arguments_in_archive(self):
         content = _recall.content
-        self.assertEqual(content.call_text(dict(function=dict(name="archive", arguments=dict(number=27)))),
-                         "archive(number=27)")
-        self.assertEqual(content.call_text(dict(function=dict(name="todo", arguments="  raw arguments "))),
-                         "todo(raw arguments)")
+        self.assertEqual(list(content.call_names([dict(function=dict(name="archive", arguments=dict(number=27))),
+                                                  dict(function=dict(name="todo", arguments="  raw arguments "))])),
+                         ["archive", "todo"])
         turn = dict(practice_id=3, status="waiting", messages=[dict(role="assistant", content="",
                     tool_calls=[dict(function=dict(name="todo", arguments=dict(input=dict(
                         goal="Read it", context="ctx", constraints="none", expected_output="reply"))))])])
         text = content.digests(turn, {"input": {}, "output": {}}, 480)["output"]
-        self.assertTrue(text.startswith("Decision: todo("))
-        self.assertIn("Read it", text)
+        self.assertEqual(text, "Decision: todo")
+        self.assertNotIn("Read it", text)
         self.assertNotIn("tool_calls", text)
 
     def test_tool_receipts_never_become_memory_records(self):

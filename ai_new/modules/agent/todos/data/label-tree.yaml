@@ -46,6 +46,7 @@ checklists:
       labels and retrieval paths?
     overview: "Organizing a growing library of questions."
   P.practice-handoff:
+    tools: [todo]
     path: [practice, handoff]
     overview: "An assignment for a Todo that lacks the caller's context."
     step: "Which context would I need if this were my first contact with the task? Delegate a task to another Todo. Can the recipient identify the goal, relevant evidence, missing facts and expected output from the assignment alone?"
@@ -64,7 +65,7 @@ checklists:
     tree: []
     step: For {X}, what choices do I have now? Did my last choice reveal more possibilities
       or did something actually happen? What would tell me?
-    overview: "A tool returned a result but the available next operations are unclear."
+    overview: "Unclear options after a tool result."
   P.practice-return:
     path: [practice, return]
     overview: "Multiple Todo replies or tool results for one assignment."
@@ -134,7 +135,7 @@ checklists:
     - wait
     tree: []
     step: "For {X}, what am I waiting for? Who or what can supply it? Is the result already available? What could I do while waiting? Still waiting for a reply or a missing result? Check what has already arrived and who can provide the rest."
-    overview: "A reply or expected result has not arrived."
+    overview: "A pending reply or delayed result."
     updated_by: teacher
   lesson.transport:
     path:
@@ -169,7 +170,7 @@ checklists:
     tree: []
     step: For {X}, where did I leave the result? From the next person's position,
       how could they reach the same version?
-    overview: "A recipient may not have access to the delivered file."
+    overview: "Uncertain recipient access to a file."
   c6bba07508b008f8:
     path:
     - Delivery
@@ -197,7 +198,7 @@ checklists:
     tree: []
     step: For {X}, what tells me what the work should be about? Have I confused a
       surrounding detail with the subject itself?
-    overview: "The topic of a request may differ from its surrounding context."
+    overview: "Possible differences between the topic of a request and its surrounding context."
   lesson.result:
     tools: [context]
     path:
@@ -205,7 +206,7 @@ checklists:
     - result
     tree: []
     step: "For {X}, what did the last step make available? Where can I find it? Can I use it in the next step? What did this operation observe or change? If it only returned a description or a reference, which direct observation could answer the question?"
-    overview: "A tool returned unfamiliar or ambiguous output."
+    overview: "Unfamiliar or ambiguous tool output."
     updated_by: teacher
   lesson.arguments:
     tools: [means]
@@ -214,7 +215,7 @@ checklists:
     - arguments
     tree: []
     step: "For {X}, which details belong together and which must stay distinct? How could I compare what I supplied with what was received? Which earlier call worked on this exact target? Reusing its path, units and identifiers while changing one disputed value makes the comparison informative."
-    overview: "A call requires precise values or related parameters."
+    overview: "Tool calls with exact values or interdependent parameters."
     updated_by: teacher
   lesson.handoff_values:
     path:
@@ -230,7 +231,7 @@ checklists:
     - deliverable
     tree: []
     step: "For {X}, what did I actually observe and what did I only expect? Can someone use the result as delivered? How would I distinguish a description of the work from the outcome of doing it? A text description of a chart and a chart the recipient can open meet different needs. Which did the request specify? How could I check what is accessible?"
-    overview: "A requested product may exist only as a description."
+    overview: "Uncertainty about whether a requested product exists beyond its description."
   lesson.order:
     path:
     - practice
@@ -239,7 +240,7 @@ checklists:
     step: For {X}, which events happened in which order? Was the change already in
       place when I checked? What would show which version the observation applies
       to?
-    overview: "A change and its apparent effects have an uncertain timeline."
+    overview: "An uncertain timeline for a change and its apparent effects."
   3867963f7510f5c8:
     path:
     - Delivery
@@ -255,7 +256,7 @@ checklists:
     tree: []
     step: For {X}, has someone already done this? How can I share the original result?
       What could happen if I repeat the action?
-    overview: "Someone needs a result from earlier work."
+    overview: "Requests for a result from earlier work."
   lesson.series:
     path:
     - practice
@@ -271,7 +272,7 @@ checklists:
     step: For {X}, what exactly am I claiming and under which assumptions? How could
       I check that the steps establish that claim? What did the check itself assume
       or leave open?
-    overview: "A proof or derivation is under review."
+    overview: "Review of a proof or derivation."
   lesson.troubleshoot:
     tools: [exec, means]
     path:
@@ -279,7 +280,7 @@ checklists:
     - troubleshoot
     tree: []
     step: "For {X}, which part of the original observation supports my account of what I tried? What differs if I compare the two verbatim? What would help me check that difference in practice? Could I consult an original source, a manual, an online search, etc.? What do I observe when I try again? Diagnose a command error. Does the original error message support what I think went wrong?"
-    overview: "A command failed with an unexpected message."
+    overview: "Unexpected messages during a command failure."
     updated_by: teacher
   lesson.identity:
     path:
@@ -289,7 +290,7 @@ checklists:
     step: For {X}, what does this name identify here? Which things might be mistaken
       for one another? Where could I check the exact name, owner, location, etc. before
       using it?
-    overview: "A name could identify more than one object."
+    overview: "A name with multiple possible referents."
   lesson.preserve:
     path:
     - practice
@@ -314,21 +315,21 @@ checklists:
     tree: []
     step: For {X}, what changed in practice? If I leave out my explanation, what difference
       can someone observe under the same conditions? What remains unresolved?
-    overview: "The observable effect of a change is uncertain."
+    overview: "Uncertainty about the observable effect of a change."
   lesson.scope:
     path:
     - practice
     - scope
     tree: []
     step: "For {X}, when something seems to be missing, what does that observation rule out? Which part of what I was given have I actually used? How could I check a different possibility without losing what already worked? Interpret a negative search result. What did the query and filters actually cover? Check the search scope before concluding that something is absent."
-    overview: "A search found nothing or omitted an expected item."
+    overview: "Empty search results or missing expected items."
   lesson.original:
     path:
     - practice
     - original
     tree: []
     step: "For {X}, what came from the original material? What did I supply or infer? Before passing it along, can I compare my version with the original and give the recipient access to the same evidence? Distinguish a direct observation from a summary or inference, then check it against the original evidence."
-    overview: "A claim's original evidence or source is unclear."
+    overview: "Uncertain evidence or provenance for a claim."
     updated_by: teacher
   lesson.use:
     path:
@@ -338,7 +339,7 @@ checklists:
     step: For {X}, what role does each thing play? Could I be treating two things
       as interchangeable? From my actual starting point, what will I reach? How can
       I check this against a working example and try it?
-    overview: "Similar items may serve different purposes."
+    overview: "Similar items with potentially different uses."
   lesson.trial:
     path:
     - practice
@@ -347,7 +348,7 @@ checklists:
     step: For {X}, what actually brought the attempt to an end? Which observations
       might be incidental? What would I learn by changing one condition and keeping
       the rest of the trial comparable?
-    overview: "The outcome of an attempted action is unclear."
+    overview: "An attempted action with an uncertain outcome."
   lesson.retrieval:
     path:
     - practice
@@ -356,7 +357,7 @@ checklists:
     step: For {X}, where will someone look for this later? Can they find it from a
       fresh starting point? What does the destination itself confirm, and what have
       I only written down?
-    overview: "A saved item needs to be discoverable in a fresh session."
+    overview: "Discoverability of a saved item in a fresh session."
   749f1cfa2b0f6738:
     path:
     - VLM_verification
@@ -365,7 +366,7 @@ checklists:
     step: Which visual details are actually visible in this image? What accuracy does
       this task require? Check the available method against a reference and distinguish
       what it identified from guesses.
-    overview: "A visual description or image extraction may be inaccurate."
+    overview: "Possible errors in a visual description or image extraction."
   lesson.confirmation:
     path:
     - practice
@@ -373,7 +374,7 @@ checklists:
     tree: []
     step: For {X}, who supplied the reference I am relying on? Did I propose it, or
       did it come back after something happened? What can I find with it now?
-    overview: "The origin of a confirmation is unclear."
+    overview: "A confirmation of uncertain origin."
   lesson.simplify:
     path:
     - practice
@@ -382,7 +383,7 @@ checklists:
     step: For {X}, which part of the last attempt failed? Did I change that part?
       What could I leave out and still make progress? How would I know whether that
       helped?
-    overview: "The same error recurs across attempts."
+    overview: "Recurring errors across attempts."
   label.thinking:
     path:
     - Thinking
@@ -395,13 +396,13 @@ checklists:
     - Reflection
     step: Revisit {X} in light of what happened.
     tree: []
-    overview: "A result changes a prior understanding of the problem."
+    overview: "New results that challenge a previous understanding of the problem."
   label.questioning:
     path:
     - Questioning
     step: Examine a premise of {X} that matters to the outcome.
     tree: []
-    overview: "A decision depends on an uncertain assumption."
+    overview: "Decisions based on uncertain assumptions."
   bc10bdda78acb0fb:
     path:
     - Delivery
@@ -409,7 +410,7 @@ checklists:
       establishes whether the requested outcome was achieved?
     ticket: T-20261216-0089
     tree: []
-    overview: "A proposed method may differ from the outcome requested."
+    overview: "Possible differences between a proposed method and the requested outcome."
   b2b1ae9c880e459e:
     path:
     - Relay
@@ -418,7 +419,7 @@ checklists:
       if earlier exchanges leave the current window?
     ticket: T-20261216-0096
     tree: []
-    overview: "A task continues with an implicit subject."
+    overview: "A follow-up task with an implicit subject."
   5cca925ca180591e:
     path:
     - Relay
@@ -429,7 +430,7 @@ checklists:
       revealing whether the outcomes diverge.
     ticket: T-20261216-0103
     tree: []
-    overview: "A prediction depends on a variable condition."
+    overview: "Predictions that depend on variable conditions."
   dd85955b598a5aad:
     path:
     - Relay
@@ -439,7 +440,7 @@ checklists:
       that requires changing the premise.
     ticket: T-20261216-0106
     tree: []
-    overview: "A general claim may have exceptions."
+    overview: "Possible exceptions to a general claim."
   8993a15a6f0feba6:
     path:
     - Thinking
@@ -459,7 +460,7 @@ checklists:
       parent: ''
       step: 'Step 3: Test how well competing readings distinguish themselves by considering
         counterexamples.'
-    overview: "A claim admits competing interpretations."
+    overview: "Competing interpretations of a claim."
   1b13204744336af6:
     path:
     - Recovery
@@ -477,7 +478,7 @@ checklists:
         from failed operations.
     ticket: T-20261216-0118
     updated_by: T-20261216-0121
-    overview: "A rejected request may have had side effects."
+    overview: "Possible side effects of a rejected request."
   f3b513c2b4f10989:
     tools: [publish, ticket_read_doc]
     path:
@@ -487,7 +488,7 @@ checklists:
     tree: []
     ticket: T-20261216-0155
     updated_by: T-20261216-0155
-    overview: "Delivery depends on what a receipt establishes."
+    overview: "Delivery claims based on a receipt."
   d402827125505faf:
     path:
     - Comparisons
@@ -496,12 +497,12 @@ checklists:
       costs and benefits to determine the best choice
     tree: []
     ticket: T-20261216-0251
-    overview: "A rule change affects a comparison of alternatives."
+    overview: "Comparisons of alternatives under changing rules."
   thinking.reasoning:
     path:
     - Thinking
     - Reasoning
-    overview: "A conclusion depends on contested premises."
+    overview: "Conclusions based on contested premises."
     step: What claim am I examining?
     tree:
     - id: terms
@@ -536,7 +537,7 @@ checklists:
       step: At the end of {X}, reconcile the log against the document and mark any
         decisions still unresolved.
     ticket: T-20261217-0002
-    overview: "A long document requires comprehensive review."
+    overview: "Comprehensive review of a long document."
   practice.clarify:
     path:
     - Practice
@@ -558,7 +559,7 @@ checklists:
     path:
     - Practice
     - Plan and divide work
-    overview: "A larger task involves multiple deliverables or responsibilities."
+    overview: "A large task with multiple deliverables or responsibilities."
     step: "What result should each part contribute to the final request? Which parts can be handled independently? What must exist at the end? Which parts can proceed independently, and which need a result first? What would let me combine them?"
     tree:
     - id: step2
@@ -573,7 +574,7 @@ checklists:
     path:
     - Practice
     - Acceptance criteria
-    overview: "The criteria for accepting a deliverable are unclear."
+    overview: "Unclear criteria for accepting a deliverable."
     step: "What should the recipient be able to do with the result? Which conditions would distinguish success from a plausible but unusable output? Define acceptance criteria. Decide which tests show a deliverable is usable, complete and meets the request. Check each criterion and report gaps."
     tree:
     - id: step2
@@ -605,7 +606,7 @@ checklists:
     path:
     - Reading
     - Long sources
-    overview: "A large attachment, technical manual or reference document needs a summary."
+    overview: "Summarizing a large attachment, technical manual or reference document."
     step: "What is the reader trying to learn or do? Which distinctions, exceptions and examples must survive condensation? A page is a sample. For a book, a workspace script can scan every heading and return an index of ranges. Separate Todos can then report findings with section references. What remains unseen?"
     tree:
     - id: step2
@@ -779,7 +780,7 @@ checklists:
   practice.reuse:
     tools: [project_tool, exec, tool_labels, checklist]
     path: [Tools, Reuse, Registration]
-    overview: "A working capability may be useful in future tasks."
+    overview: "Possible reuse of a working capability in future tasks."
     step: "What remains available after this ticket ends? Which receipt confirms that change? Which change is wanted? A Checklist records a method. project_tool registers a command. tool_labels maintains its search paths. Can another caller find and use what was saved?"
     tree:
     - id: definition
@@ -789,7 +790,7 @@ checklists:
     - id: discovery
       step: What is already indexed? If labels are needed, what would someone unfamiliar with the name search for? Does a fresh search find the intended tool?
   practice.project_command:
-    tools: [project_tool, exec]
+    tools: [project_tool, exec, tool_labels]
     path: [Tools, Reuse]
     overview: "Reuse of a script or command across tasks."
     step: "Would reuse justify saving this operation? Which inputs vary or belong only to this task? Can the proposed command run here? Would a different input still work? Compare the executable and fixed arguments with what varies. A registered tool is called by its Hive name."
@@ -813,7 +814,7 @@ checklists:
   practice.route:
     tools: [tool_labels, means]
     path: [Tools, Retrieval, Labels]
-    overview: "Tool suggestions are missing or repeatedly unhelpful."
+    overview: "Missing or repeatedly unhelpful tool suggestions."
     step: "What would distinguish an unsuitable label from a usable tool invoked under the wrong conditions? What matched the query? Compare the route with the actual definition and receipts. Does the problem concern discovery, the command, its inputs or this environment?"
     tree:
     - id: inspect
@@ -1097,22 +1098,23 @@ checklists:
     path:
     - Delegation
     - Giving another AI enough background to work without seeing this conversation
-    overview: "A separate Todo needs a self-contained assignment."
+    overview: "A self-contained assignment for a separate Todo."
     step: "What must a new worker know to act independently? Which original constraints, exact identifiers and expected return should travel with the task? Could the recipient act using this input alone? Include the goal, relevant references, observations and desired return. Keep my assumptions distinct from their constraints."
     tree: []
   handoff.parts:
     path:
     - Delivery
-    - Several children each sending a separate reply to the user
-    overview: "Several children each sending a separate reply to the user."
+    - Separate replies from children
+    overview: "Delivery of separate replies from several children to the user."
     step: Who needs each part? Child Done with deliver=true sends that return to both the caller and user. Which parts
       should stay internal?
     tree: []
   handoff.inputs:
+    tools: [todo]
     path:
     - Dependencies
-    - A later Todo needs results from earlier siblings in a serial plan
-    overview: "A later Todo needs results from earlier siblings in a serial plan."
+    - Sibling dependencies
+    overview: "A serial plan with dependencies on earlier sibling Todo results."
     step: "Which earlier outputs are needed? Use receive with the positions of earlier todo calls for those outputs. What can proceed independently? If one worker locates a file and another reads it, how will the second receive the exact path? Which values must remain unchanged?"
     tree: []
   handoff.depth:
@@ -1167,16 +1169,16 @@ checklists:
     tools: [exec]
     path:
     - Tools
-    - A process launched but returned a nonzero exit code or stderr
-    overview: "A process returned a nonzero exit code or stderr."
-    step: Which step failed? Read its diagnostic and check the command help, input and environment before changing assumptions.
+    - Process diagnostics
+    overview: "A nonzero process exit code or output on stderr."
+    step: Did the process start? What do its exit status and diagnostic each establish? Which input, environment or command option could explain the result?
     tree: []
   practice.paths:
     tools: [exec]
     path:
     - Files
     - File paths and workspace roots
-    overview: "A path failed or the working directory is unclear."
+    overview: "Path errors or an uncertain working directory."
     step: "Where is this operation running? Which paths are relative to the workspace or an attachment? How can I inspect their actual names? A guessed absolute root can turn a working relative path into a different target. Which exact spelling worked here? Has the working directory changed?"
     tree: []
   practice.preserve:
@@ -1190,8 +1192,8 @@ checklists:
     tools: [context, means]
     path:
     - Search
-    - The first few similar matches omit the information needed
-    overview: "The first few matches omit the information needed."
+    - Search coverage
+    overview: "Missing information among the first few search matches."
     step: "Which search was performed and which candidates remain? Would another page, a different query or the original source settle it? A related question can outrank its answer. Could another phrase, speaker, time range or a direct read of a known record recover the missing detail?"
     tree: []
   practice.recall_scope:
@@ -1206,22 +1208,22 @@ checklists:
     tools: [todo]
     path:
     - Tools
-    - Later command arguments depend on a previous tool result
-    overview: "Command arguments depend on a previous tool result."
+    - Command dependencies
+    overview: "Command arguments that depend on a previous tool result."
     step: "Which values are unknown until the earlier call finishes? What should I inspect before deciding the next operation? If the second call needs a path that the first will return, when will I actually know it? Which parts can I do independently in the meantime?"
     tree: []
   practice.empty:
     tools: [exec]
     path:
     - Verification
-    - A successful command has produced blank or placeholder output
-    overview: "An operation produced blank or placeholder output."
+    - Inspect command output
+    overview: "Blank or placeholder output from a command."
     step: "Does the observed content answer the request? Is an empty result expected, or is the input, filter or field mapping uncertain? Zero rows might be the answer, or a filter might have missed every record. What small positive example would distinguish the two?"
     tree: []
 
   practice.repeated_receipt:
     path: [Practice, Compare repeated tool results]
-    overview: "The same tool returned identical content again."
+    overview: "Repeated results with identical content from the same tool."
     step: "Which part of the last result is new, if any? What question was I trying to answer? Was repetition intentional? A change in page size can still return the same range. What stayed fixed? Could another observation distinguish the possibilities?"
     tree:
     - id: purpose
@@ -1233,7 +1235,7 @@ checklists:
   practice.probe:
     tools: [exec]
     path: [Tools, Test a capability]
-    overview: "Support for a file format or operation is uncertain."
+    overview: "Uncertain support for a file format or operation."
     step: "Which capability does this task actually need? Is a general interpreter or an installed library already available? What small reversible experiment could distinguish missing support from an unfamiliar interface? What observation would change my conclusion?"
     tree:
     - id: method
@@ -1245,7 +1247,7 @@ checklists:
   practice.transform:
     tools: [ticket_read_doc, publish]
     path: [Files, Transform a source into deliverables]
-    overview: "An attachment is the source for multiple deliverables."
+    overview: "Multiple deliverables based on one attachment."
     step: "What information should stay common to all outputs, and what must change for each audience or format? One option is to extract a section map once and reuse it for several outputs. A script can read the full source, write the files and report their paths. Which parts still need judgment?"
     tree:
     - id: map
@@ -1262,8 +1264,8 @@ checklists:
     - Illustration
     - velvet-noir
     overview: Requests for velvet-noir illustrations, portraits or posters.
-    step: 'Art direction 1 of 4. Return only a written palette and scene brief for the next designer. The
-      image will be rendered in step 4. Use a single interrupted gesture to suggest a private story. Keep
+    step: 'Art direction 1 of 4. Return only a written palette and scene brief for the next designer.
+      Leave any rendering to step 4. Use a single interrupted gesture to suggest a private story. Keep
       the subject unmistakably adult, self-possessed and clothed. Preserve the requested subject, setting
       and medium.
 
@@ -1421,7 +1423,7 @@ checklists:
       parent: ''
       step: |-
         Prepare the complete Checklist arguments from the source method for the next step. The method can be written in any language. Return the proposed arguments as text.
-        Example for a different task: {"action":"save","path":["Text","Word counts"],"overview":"A word frequency report is requested.","step":"Read and tokenize the supplied text.","tree":[{"id":"count","step":"Count occurrences of each token and return the frequency table.","receive":[""]}],"tools":["exec"]}.
+        Example for a different task: {"action":"save","path":["Text","Word counts"],"overview":"Requests for word frequency reports.","step":"Read and tokenize the supplied text.","tree":[{"id":"count","step":"Count occurrences of each token and return the frequency table.","receive":[""]}],"tools":["exec"]}.
         Use the actual Skill's situation, procedure, step dependencies and available tools.
       receive:
       - ''
@@ -2153,8 +2155,7 @@ checklists:
     - Practice
     - Discovery
     - Check the scope of a search
-    overview: An empty tool catalog, missing registration or failed lookup leaves the existence or location of
-      a resource uncertain.
+    overview: Uncertainty about a resource's existence or location after an empty tool catalog, missing registration or failed lookup.
     step: What object was requested, and which collection was actually searched? Report the query, inspected scope
       and exact result. A registry of saved commands, a library of methods, a workspace and an interpreter can
       contain different things.

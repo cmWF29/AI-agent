@@ -12,7 +12,10 @@ input:
   peer: str?
 what:
   claim: Start a console session
-  promise: Check credentials before saving a session. The server supplies the peer address.
+  promise: >-
+    Check credentials before saving a session. The server supplies the peer address.
+    Login, verification and logout resolve the same configured session path.
+    Never use the token itself as a path when configuration is absent.
 how:
   do:
   - call: auth.login

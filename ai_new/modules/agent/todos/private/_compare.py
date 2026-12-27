@@ -1,7 +1,7 @@
 """Re-sample one immutable model request without entering the ticket execution loop."""
 from copy import deepcopy
 
-from . import _context, _contract, _format, _frames, _graph, _schema
+from . import _context, _contract, _format, _frames, _graph
 
 
 def _field(body, edit, request=None):
@@ -90,7 +90,7 @@ def target(ctx, payload, request):
     if not config.get("model") or not config.get("base_url"):
         raise ValueError("The selected model profile is not configured.")
     # Retain the messages and native contracts, not the source provider's sampling options.
-    request.pop("replay_request")
+    request.pop("replay_request", None)
     request.pop("output_tokens", None)
     request.pop("temperature", None)
     request["llm_profile"] = profile
@@ -106,17 +106,7 @@ def _preview(result, request, pending_operations=()):
         return dict(display, verdict="Incomplete", diagnostic=result.get("error") or finish)
     turn = {}
     try:
-        tools = request.get("tools")
-        if not tools:
-            turn["decision_mode"] = "json_schema"
-            schema = request["response_format"]["json_schema"]["schema"]
-            tools = _schema.correction_tools(schema)
-            for variant in schema.get("anyOf", ()):
-                responses = variant.get("properties", {}).get("note_responses")
-                if responses:
-                    turn["note_response_indices"] = list(responses["required"])
-                    break
-        operations, reply = _format.decision(result, tools, turn)
+        operations, reply = _format.decision(result, request, turn)
         if "note_responses" in turn:
             display["note_responses"] = turn["note_responses"]
         if not operations:

@@ -70,16 +70,7 @@ def _cfg_paths(ctx):
     return row.get("value") or {}
 
 
-def _as_handler(fn):
-    def handler(ctx, payload):
-        payload = dict(payload or {})
-        if "paths" not in payload:
-            payload["paths"] = _cfg_paths(ctx)
-        return fn(payload)
-    return handler
-
-
 def setup(ctx):
     ctx.web = WebPanel(ctx)
-    ctx.api.register("web.gate", _as_handler(_pure.gate), module="web")
+    ctx.api.register("web.gate", _pure.gate, module="web")
     return True

@@ -39,9 +39,9 @@ def _msg_tpl(ctx):
     return row.get("value") or {}
 
 
-def _cfg_paths(ctx):
+def _session_path(ctx, payload):
     row = ctx.api.call("config.get", {"key": "auth.paths"}, caller=None)
-    return row.get("value") or {}
+    return _pure.session_path(dict(paths=row.get("value") or {}, token=payload.get("token")))
 
 
 _THROTTLE_PATH = "login-throttle.json"
@@ -106,15 +106,6 @@ def _guard_check(ctx, payload):
     return out
 
 
-def _as_handler(fn):
-    def handler(ctx, payload):
-        payload = dict(payload or {})
-        if "paths" not in payload:
-            payload["paths"] = _cfg_paths(ctx)
-        return fn(payload)
-    return handler
-
-
 def setup(ctx):
     def _verify(payload):
         cfg = ctx.cfg.get("server") or {}
@@ -135,7 +126,7 @@ def setup(ctx):
         if not _pure.valid_token({"token": token}).get("ok"):
             return {"allow": False, "mode": "session", "reason": "unauthorized"}
 
-        sess = _pure.session_path({"paths": _cfg_paths(ctx), "token": token})
+        sess = _session_path(ctx, dict(token=token))
         path = sess.get("path") or ""
         if not path:
             return {"allow": False, "mode": "session", "reason": "unauthorized"}
@@ -165,7 +156,7 @@ def setup(ctx):
                 "default_password": bool(warn.get("default")),
                 "warning": "默认口令，必须改密后才能对外" if warn.get("default") else ""}
 
-    ctx.api.register("auth.session_path", _as_handler(_pure.session_path), module="auth")
+    ctx.api.register("auth.session_path", _session_path, module="auth")
     ctx.api.register("auth.login", _route_login, "登录闭环：配置→摘要比对→发会话→落盘→会话视图",
                      module="auth")
     ctx.api.register("auth.verify", lambda c, p: _verify(p), module="auth")
@@ -203,7 +194,7 @@ def _route_login(ctx, payload):
     dg = ctx.api.call("codec.digest", {
         "text": str(cfgv.get("salt") or "") + ":" + str(payload.get("password") or ""),
         "algorithm": "sha256"}, caller=None)
-    ok = _as_handler(_pure.credentials_ok)(ctx, {
+    ok = _pure.credentials_ok({
         "username": payload.get("username"),
         "expect_username": cfgv.get("username"),
         "digest": dg.get("hex"),
@@ -230,13 +221,15 @@ def _route_login(ctx, payload):
         ttl = 0
     if ttl <= 0:
         ttl = policy.defaults.server.auth.ttl
-    rec = _as_handler(_pure.build_session)(ctx, {
+    rec = _pure.build_session({
         "token": nonce.get("token"), "username": payload.get("username"),
         "issued": now.get("ts"), "ttl": ttl})
-    view = _as_handler(_pure.session_view)(ctx, {
+    view = _pure.session_view({
         "record": rec, "expires_iso": ctx.clock.iso(rec.get("expires"))})
-    pt = _cfg_paths(ctx).get("session") or ""
-    tok = rec.get("token") or ""
+    path = _session_path(ctx, rec)["path"]
+    if not path:
+        return dict(ok=False, code="session_path_missing", status=503,
+                    message=_msg_tpl(ctx)["session_path_missing"])
     view["effects"] = [{"kind": "write", "module": "agent/auth",
-                        "path": pt.format(token=tok) if pt else tok, "value": rec}]
+                        "path": path, "value": rec}]
     return view

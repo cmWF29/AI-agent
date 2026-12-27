@@ -13,6 +13,26 @@ what:
   promise: >-
     Resolve the session through its ticket and never rerun a model or tool during playback.
     Read committed practices and source references exclusively from the ticket's journal.
+    Provide a delivery's branch evidence directly beside its original reply. Count
+    confirmed successful, failed and unconfirmed operations by distinct invocation.
+    Count rejected submissions once per issuing practice, even if they contained
+    multiple calls. A submission rejected before execution adds no tool outcome.
+    Preserve issuing rounds and operation order within each round. Include returned
+    children and Checklist steps exactly once. Exclude sibling inputs, interrupted
+    roots, earlier messages, Memory excerpts and user claims. An empty record has
+    zero counts. Omit the evidence if its source or branch boundaries are missing.
+    Do not infer task success or modify the reply. Derive evidence using the
+    delivery record and compact timeline without loading historical model inputs.
+    Associate rejection events with their original turns and use each receipt's
+    collection position to preserve order across late parent operations. For a
+    historical receipt without a recorded collection position, retain its recorded
+    order among operations and use its issuing round for rejection placement.
+    Show only workspace observations saved with this reply. A complete inventory
+    covers visible single-link regular files only. It excludes links and special
+    entries and implies neither content verification nor a complete set of digests.
+    A partial inventory hit an entry or I/O boundary. An absent private workspace
+    differs from a shared or inaccessible workspace, marked unavailable. A missing
+    snapshot is never reconstructed from current files.
     In full practice details, bind original execution records to their invocation IDs
     separately from model-visible tool results. Exclude those diagnostics from paired
     model exchanges and following inputs.
@@ -84,6 +104,16 @@ what:
     operation, search number, candidate position, visible Note index or action.
     Show every recorded reason in this request, including concurrent selection and links.
     Distinguish receipt readers from retained offers and link the issuing rounds.
+    Keep the original reply and show its execution evidence before expanding anything.
+    On a conversation redraw preserve each reply, activity, snapshot and per-file
+    checksum disclosure independently, including for identical paths in other replies.
+    Support separate affordances for downloading the reply and attached files. Where
+    a recorded attachment carries its publication source, identify a workspace copy
+    or direct content. Never infer a workspace file from attachment presence.
+    Link recorded events to the execution in their original round. Distinguish a
+    rejection reason from the rejected submission and offer a separate entry point
+    for the independent selection requests. Label round actions in user terms in
+    both the conversation and the Todo tree. Preserve the exact model payload.
     Render missing, malformed or empty source records as Source not recorded.
     Preserve the recorded request and response even when diagnostics are unavailable.
     Never fill a missing reason by scanning earlier offers. Keep historical matches
@@ -131,7 +161,8 @@ what:
     separately from reply text and from the current ticket inventory. Never derive publication from prose.
     Preserve the files list. For saved reply attachments, return the last successful
     publication per path in that delivery's evidence, including child returns.
-    Each attachment has a path, byte size and opaque revision. Only a revision
+    Each attachment has a path, byte size and opaque revision. Show its recorded
+    publication source (workspace, text or lines) when known. Only a revision
     recorded on that delivery provides a download link.
     Leave this count absent when the delivery has no file evidence.
     Preview published PNG, JPEG and WebP files from their original ticket bytes in the file

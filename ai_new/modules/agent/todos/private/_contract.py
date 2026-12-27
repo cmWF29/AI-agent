@@ -46,6 +46,13 @@ def outcome(receipt):
     return None if receipt.get("outcome_unknown") else receipt.get("ok")
 
 
+def publish_path(receipt):
+    """Only a confirmed publish effect can associate a path with this delivery."""
+    if receipt.get("name") == "publish" and outcome(receipt) is True:
+        return receipt.get("file")
+    return None
+
+
 def status_fields(receipt):
     return {key: receipt[key] for key in ("ok", "outcome_unknown") if key in receipt}
 

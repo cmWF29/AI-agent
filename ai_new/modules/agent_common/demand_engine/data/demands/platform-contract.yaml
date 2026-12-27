@@ -10,6 +10,8 @@ what:
   claim: Run the direct ticket system
   promise: The console selects declared demands. A ticket owns one journal. Todo controls serial execution
     and return. Models choose actions. The runtime validates structure and reports actual outcomes.
+    The API registry adapts pure payload handlers once. Bind only the declared inputs.
+    Page access and pure project operations do not read or inject path configuration.
     Require a registered platform caller or an explicit HTTP route. Missing
     permission tables grant no access. Node credentials authorize storage RPC
     only. An open console requires a loopback listener and no configured token.
@@ -86,6 +88,7 @@ settings:
     follow_margin_px: 75
     history_group: 30
     title_preview_chars: 150
+    search_context_chars: 10
     quick_refresh_ms: 6000
     file_page_chars: 16000
     file_page_items: 50
@@ -205,6 +208,8 @@ settings:
     relay_chunk: 65536
     renderer_error_chars: 350
   storage:
+    workspace_snapshot_entries: 128
+    workspace_snapshot_digest_bytes: 1048576
     journal_workers: 1
     claim_wait_seconds: 0
     lock_seconds: 30.0

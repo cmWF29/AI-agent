@@ -275,7 +275,7 @@ checklist:
     items:
       type: string
       pattern: ^[A-Za-z0-9_-]{1,{command.name_chars}}$
-    desc: Exact names. This Note offers eligible tools. Their new receipts surface this Note. Links never run calls. Omit
+    desc: Exact names. A visible Note offers eligible tools. Their new receipts make the Note eligible for selection. Links never run calls. Omit
       to retain, [] to clear. Includes inherit links.
   - name: tree
     type: list

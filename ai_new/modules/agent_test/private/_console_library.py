@@ -5,6 +5,7 @@ def browser_library(page, case, record=None):
     import json
     import re
     from playwright.sync_api import expect
+    from hive_policy import policy
 
     # Hold a real request until the next action has taken effect in the dialog.
     held = []
@@ -68,11 +69,18 @@ def browser_library(page, case, record=None):
     target = ("methods", "install")
     launch.click()
     expect(root.locator(".lib-list button").first).to_be_visible()
+    root.locator(".lib-list button").first.click()
+    expect(root.locator(".lib-plan")).to_be_visible()
+    if page.viewport_size["width"] <= policy.console.mobile_px:
+        expect(root.locator(".lib-browse")).to_be_hidden()
+        root.locator('[data-op="back"]').click()
+        expect(root.locator(".lib-browse")).to_be_visible()
     from unittest.mock import patch
     markdown = "# Review\nRead the draft. Check the conclusion. <script>fail()</script>"
     root.locator("input[type=file]").set_input_files(dict(
         name="SKILL.md", mimeType="text/markdown", buffer=markdown.encode()))
     expect(root.locator('[name="markdown"]')).to_have_value(markdown)
+    expect(root.locator(".lib-browse")).to_be_hidden()
     async def measure(ctx, payload):
         return dict(ok=True, exact=False, capacity=8192, input_tokens=100)
 
@@ -117,8 +125,24 @@ def browser_library(page, case, record=None):
     expect(root.locator(".lib-status")).to_contain_text("Saved.")
     root.locator('[type="search"]').fill(row["path"][-1])
     root.locator(".lib-list button").filter(has_text=row["overview"]).first.click()
+    expect(root.locator(".lib-plan li")).to_have_count(2)
+    expect(root.locator(".lib-plan li").last).to_contain_text("Uses step 1")
+    expect(root.locator('[name="root"]')).to_have_count(0)
+    root.locator('[data-op="edit"]').click()
     expect(root.locator('[name="license"]')).to_have_value(row["provenance"]["license"])
-    expect(root.locator('fieldset [name="receive"]').first).to_have_value('[""]')
+    expect(root.locator('fieldset [name="receive"]').first).to_be_checked()
+    expect(root.locator('fieldset [name="receive"]').first).to_have_attribute("type", "checkbox")
+    root.locator('[data-op="add"]').click()
+    root.locator('[name="instruction"]').last.fill("Read the review.")
+    root.locator('[name="parent"]').last.select_option(label="Step 2")
+    root.locator('[name="receive"]').last.check()
+    root.locator('[data-op="drop"]').first.click()
+    expect(root.locator(".lib-status")).to_contain_text("Move its children first")
+    root.locator('[name="parent"]').last.select_option(label="Step 1")
+    root.locator('[data-op="drop"]').first.click()
+    expect(root.locator(".lib-status")).to_contain_text("earlier result")
+    expect(root.locator('fieldset')).to_have_count(2)
+    root.locator('[data-op="drop"]').last.click()
     case.assertTrue(root.evaluate("""el=>[el,...el.querySelectorAll('.lib-list,.lib-editor')].every(
         item=>item.scrollWidth<=item.clientWidth)"""))
     page.once("dialog", lambda dialog: dialog.accept())
@@ -141,6 +165,7 @@ def browser_library(page, case, record=None):
     if not launch.is_visible():
         page.locator("#open").click()
     launch.click()
+    root.locator('[data-op="create"]').click()
     root.locator('[name="root"]').fill("Discard on Forward")
     page.once("dialog", lambda dialog: dialog.dismiss())
     page.go_forward()

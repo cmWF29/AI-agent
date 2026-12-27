@@ -670,7 +670,7 @@ class LlmTest(unittest.TestCase):
             result = asyncio.run(llm._route_chat(ctx, dict(llm_profile=profile, response_format=fmt,
                                                           messages=messages)))
             turn = dict(decision_mode="json_schema", note_response_indices=[2, 5], note_questions=questions)
-            self.assertEqual(_format.decision(result, tools, turn), ([], "Done."))
+            self.assertEqual(_format.decision(result, dict(response_format=fmt), turn), ([], "Done."))
             self.assertEqual(turn["note_responses"], responses)
         pc, remote = sent
         self.assertEqual(pc["messages"][0]["content"], prompt)
@@ -1021,7 +1021,7 @@ class AuthTest(unittest.TestCase):
                          "auth/t.yaml")
         self.assertEqual(hs4["auth.session_path"](
             ctx, {"token": "t", "paths": {"session": "x/{token}.yaml"}})["path"],
-            "x/t.yaml")
+            "auth/t.yaml")
         ctx.routes["store.read"] = lambda p: {"exists": False, "value": None}
         self.assertEqual(hs4["auth.verify"](ctx, {"token": "ok"})["reason"], "unauthorized")
 

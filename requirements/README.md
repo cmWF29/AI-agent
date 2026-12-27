@@ -109,8 +109,15 @@ Automatic Tools, Checklist Notes and Memory use separate shortlists of up to
 in Settings. The [PC profile](../ai_new/modules/agent_common/config/data/pc-model.yaml)
 sets `todos.recall_selector.enabled` and the selector's own `think` flag. Each
 independent local request contains the assignment or excerpt, optional authored
-activity and numbered descriptions. It can select any of these in order, including
-none. Unavailable selection supplies no automatic matches. Explicit lookups,
+activity and numbered descriptions. Local selectors also see the current batch's
+receipt statuses and recorded process codes, or the latest rejection and whether
+any calls ran. The authored query stays separate. A failed or repeated receipt or
+a rejected submission gives Notes an additional event query. Each candidate keeps
+its best score across the current queries in a single shortlist. Each selector can
+choose any ordered subset, including none. Unavailable selection supplies no
+automatic matches. A correction selects Notes again. Reselected revisions keep
+their visible numbers. New methods cannot take a previous method's number or an
+invalid index from the rejected submission. Explicit lookups,
 fixed entries and links from visible Notes remain independent.
 
 Compare `tool_lookup.rerank`, `note_lookup.rerank` and `memory_lookup.rerank`
@@ -145,7 +152,26 @@ Verify the actual request and returned evidence when extending an input path.
 | Select and execute a tool | [Catalog](../ai_new/modules/agent_common/demand_engine/data/demands/todo-tools.yaml) and [operation](../ai_new/modules/agent_common/demand_engine/data/demands/todo-operation.yaml) | [exec and project tools](../ai_new/modules/agent_common/tools/data/builtins.yaml), [ticket](../ai_new/modules/agent/tickets/data/builtins.yaml), [Todo](../ai_new/modules/agent/todos/data/builtins.yaml) |
 | Deliver files and inspect recorded turns | [todo-publish](../ai_new/modules/agent_common/demand_engine/data/demands/todo-publish.yaml) and [ticket-replay](../ai_new/modules/agent_common/demand_engine/data/demands/ticket-replay.yaml) | [Artifacts](../ai_new/modules/agent/artifacts) and [replay](../ai_new/modules/agent/todos/private/_replay.py) |
 
-One ticket owns one journal. Its stored `pm` field is the journal ID. A child receives its assigned input and selected receipts. A new user message starts with its own input. Recall offers evidence and options. The recorded selection determines execution. The `agent/logs` namespace holds data only.
+## Follow a reply back to the request
+
+One ticket owns one journal. Its stored `pm` is the journal ID. The model decides
+relevance, work, delegation and completion. Hive preserves evidence even when a
+reply contradicts it. Follow a disputed file claim through these boundaries.
+
+| Boundary | State change and record to check |
+| --- | --- |
+| Admit | Create persists the request before dispatch. A follow-up queues a new root. An interrupt replaces outstanding work at a safe boundary. A pending operation with an uncertain outcome needs explicit acknowledgement. |
+| Run | One owner advances a stack under a claim. Pause and allowance exhaustion preserve the checkpoint. Resume continues from that checkpoint. Close ends execution. Lost ownership cannot commit new work. |
+| Prepare | `slots → preparing → waiting_model`. The current assignment and fresh batch or rejection drive the request. Trace each shortlist, independent selection, visible Note, Memory excerpt and tool schema in the recorded request. An offer proves no invocation. |
+| Decide | A rejected batch returns to `preparing` with its diagnostic. It executes no prefix. A valid decision enters `slots`, `children` or `returning`. A blocked decision follows its explicit recovery transition. |
+| Act | `slots → waiting_tool → slots`. Persist the invocation before its effect. Bind its success, failure or unconfirmed outcome to that invocation. The close operation ends in `closed`. An interrupted write with no confirmation is never automatically repeated. |
+| Delegate | `children → waiting_child → children`. Each child gets its assignment and selected earlier sibling returns. Local calls run between delegates in submitted order. Checklist runs collect each step through the same stack. Collection resumes the caller. |
+| Return | `returning → returned`. A child returns to its caller and may also deliver to the user. A root delivers directly. Each delivery retains the reply, ordered receipt identities and confirmed file revisions. The compact journal timeline supplies the branch boundaries and rejected submissions. |
+| Inspect | [Replay](../ai_new/modules/agent/todos/private/_replay.py) projects a reply's own receipts, including returned descendants. A rejection counts once per submission. Issuing rounds can precede collection. A missing record is unknown. A newly observed private workspace file shows presence only. Check a published attachment by downloading its retained revision. |
+| Fork | [Checkpoint](../ai_new/modules/agent_common/demand_engine/data/demands/ticket-fork.yaml) restores the recorded stack and practice prefix. It uses the same interpretation, slot execution, collection and delivery projection. Private files and optional learning stay in the branch. Inspect the recorded inventory and publication bytes before discarding its results. |
+
+For a targeted check run `python -B test_start.py --only ticket-path --case test_response_evidence_scopes_rejections_children_and_late_parent_calls --case test_workspace_snapshot_is_scoped_bounded_and_never_reconstructed --case test_fork_exec_private_files_and_recovery`.
+Run `python -B test_start.py --only web-panel --browser` to exercise the console.
 
 ## Change a requirement
 

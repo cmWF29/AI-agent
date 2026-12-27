@@ -186,6 +186,85 @@ def bound_session(ctx, payload):
     return ticket, rec
 
 
+class Deliveries:
+    """Project recorded messages in one serial stack. Never rescan today's workspace."""
+    def __init__(self, turns):
+        self.spans = {}
+        self.rejections = []
+        last = None
+        for turn in turns:
+            number = turn["practice_id"]
+            if last is None or number != last + 1 or turn.get("input_kind") in ("user", "reflection"):
+                active = {}
+            last = number
+            previous = turn.get("previous_in_frame")
+            if previous:
+                span = active.get(previous)
+            elif turn.get("input_kind") in ("user", "child", "reflection"):
+                span = number, turn.get("caller"), len(self.rejections)
+            else:
+                span = None
+            if span:
+                if turn.get("status") == "rejected":
+                    self.rejections.append(number)
+                if turn.get("delivered") or turn.get("delivery"):
+                    self.spans[number] = (*span, len(self.rejections))
+                else:
+                    active[number] = span
+
+    def evidence(self, entry):
+        number = entry.get("practice")
+        operations = entry.get("operations")
+        if number not in self.spans or not isinstance(operations, list):
+            return None
+        start, caller, first, end = self.spans[number]
+        events = []
+        seen = set()
+        for operation in operations:
+            invocation = operation.get("id")
+            if not invocation or not operation.get("name"):
+                return None
+            if invocation in seen:
+                continue
+            seen.add(invocation)
+            owner, sep, _ = invocation.partition("/")
+            if not sep or not owner.isdecimal():
+                return None
+            practice = int(owner)
+            # A child can be assigned a tool before its first model decision.
+            if practice != caller and not start <= practice <= number:
+                return None
+            # The call may have been issued before several children, but its
+            # receipt was collected only after they returned. Older records have
+            # only the issuing round and the relative order of tool receipts.
+            collected = operation.get("collected_after") or practice
+            while first < end and self.rejections[first] < collected:
+                events.append(dict(practice=self.rejections[first], state="rejected"))
+                first += 1
+            status = _contract.outcome(operation)
+            state = "unconfirmed" if status is None else "succeeded" if status else "failed"
+            events.append(dict(practice=practice, state=state, invocation=invocation, name=operation["name"]))
+        events.extend(dict(practice=n, state="rejected") for n in self.rejections[first:end])
+        record = dict(events=events, succeeded=0, failed=0, unconfirmed=0, rejected=0)
+        for event in events:
+            record[event["state"]] += 1
+        if "workspace" in entry:
+            record["workspace"] = entry["workspace"]
+        return record
+
+    def message(self, entry, *, private=False):
+        message = {k: entry[k] for k in ("kind", "content", "files", "practice", "invocation",
+                                         "interrupt", "root_round", "superseded") if k in entry}
+        if entry["kind"] == "delivery":
+            if not private and entry.get("attachments"):
+                message["attachments"] = entry["attachments"]
+            if evidence := self.evidence(entry):
+                message["evidence"] = evidence
+                if isinstance(entry.get("files"), list):
+                    message["published_count"] = len(set(entry["files"]))
+        return message
+
+
 def replay(ctx, payload):
     ticket, rec = bound_session(ctx, payload)
     sid = rec["id"]
@@ -244,19 +323,9 @@ def replay(ctx, payload):
                              slots=t.get("slots"), collected=t.get("collected"),
                              delivered=t.get("delivered"), caller=caller, operation=t.get("operation"),
                              returned=t.get("returned")))
-    messages = []
-    for entry in rec.get("messages", []):
-        if entry.get("kind") not in ("human", "delivery"):
-            continue
-        message = {k: entry[k] for k in ("kind", "content", "files", "practice", "invocation",
-                                         "interrupt", "root_round", "superseded") if k in entry}
-        if entry["kind"] == "delivery" and entry.get("attachments"):
-            message["attachments"] = entry["attachments"]
-        if entry["kind"] == "delivery" and isinstance(entry.get("operations"), list):
-            message["actions"] = [dict(name=r["name"], **_contract.status_fields(r)) for r in entry["operations"]]
-        if entry["kind"] == "delivery" and entry.get("operations") and isinstance(entry.get("files"), list):
-            message["published_count"] = len(set(entry["files"]))
-        messages.append(message)
+    deliveries = Deliveries(turns)
+    messages = [deliveries.message(entry) for entry in rec.get("messages", [])
+                if entry.get("kind") in ("human", "delivery")]
     inbound = [m for m in messages if m["kind"] != "delivery" and m.get("content")]
     queue = inbound[meta.get("human_count", 0):]
     stack = [{k: frame.get(k) for k in ("state", "caller", "destination", "waiting", "events")}

@@ -16,23 +16,13 @@ from . import _frames as frames
 from . import _format as formatting
 from . import _practice as practice
 from . import _context as window
+from ._context import call, encode
 from . import _recall as recall
 from . import _tool_labels as labels
 
 
-def call(ctx, name, **args):
-    result = ctx.api.call(name, args, caller=None)
-    if isinstance(result, dict) and result.get("ok") is False:
-        raise graph.Gap(str(result.get("error") or result.get("code") or name))
-    return result
-
-
 def read(ctx, module, path):
     return call(ctx, "store.read", module=module, path=path).get("value") or {}
-
-
-def encode(ctx, value):
-    return call(ctx, "codec.json_encode", value=value)["text"]
 
 
 def ticket(ctx, rec, paths):
@@ -142,17 +132,23 @@ def practice_by_id(rec, number):
 
 async def initial_notes(ctx, rec, turn, frame, catalog, query, failed_tools, repeated_tools, returned_tools):
     kind = turn["input_kind"]
-    if kind == "retry":
-        if "checklist" not in catalog:
-            return []
-        return deepcopy(frame.get("diagnostic", {}).get("shown_methods", []))
     source = "todo" if kind == "child" else kind
+    rejection_event = None
+    if kind == "retry":
+        diagnostic = frame["diagnostic"]
+        prior = recall.decision_record(rec, diagnostic["number"])
+        calls, _ = formatting.rejected_submission(prior)
+        known = {*prior.get("offered", ()), *prior.get("deferred_tools", ())}
+        names = [fn["name"] for fn in calls if isinstance(fn.get("name"), str) and fn["name"] in known]
+        rejection_event = recall.rejection_event(diagnostic, names)
     matches = await recall.label_note(ctx, catalog, frame, turn, source=source, query=query,
-                                      prior=bool(rec.get("practices")),
+                                      prior=bool(rec.get("practices")), rejection=rejection_event,
                                       failed_tools=failed_tools, repeated_tools=repeated_tools, returned_tools=returned_tools)
     if kind == "child":
         slot = len(rec["stack"][-2]["returns"]) + 1
         return [dict(match, slot=slot) for match in matches or ()]
+    if kind == "retry" and matches:
+        window.number_notes(matches, **correction_slots(rec, frame["diagnostic"]["number"]))
     return matches
 
 
@@ -232,7 +228,7 @@ def bind_readers(frame, receipts, catalog, *, detached=False):
             grant("tool_labels", "command_labels", receipt)
         tool = catalog.get(receipt["name"], {})
         grant(tool.get("managed_by"), "manager", receipt)
-        if receipt.get("file"):
+        if contract.publish_path(receipt):
             grant("ticket_read_doc", "published_file", receipt)
         else:
             grant(tool.get("result_reader"), "result_reader", receipt)
@@ -422,7 +418,8 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
             tool_source(sources, "archive", "memory_search", receipt)
     excluded = recall.automatic_exclusions(turn, bool(rec.get("practices")), "tools")
     deferred = {name: spec for name, spec in eligible.items() if name not in names and name not in excluded}
-    with recall.query_batch(query, task):
+    evidence = recall.selector_evidence(current, receipts, text, parts)
+    with recall.query_batch(query, task, evidence=evidence):
         matches, (suggestions, trace), memories = await asyncio.gather(
             initial_notes(ctx, rec, turn, current, catalog, query, failed_tools, repeated_tools, tuple(returned)),
             recall.suggest_tools(ctx, deferred, query, turn),
@@ -437,6 +434,7 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
         name: {k: row[k] for k in recall.QUERY_TIMINGS if k in row}
         for name, row in (("tools", trace), ("memory", turn.get("memory_lookup")), ("checklists", turn.get("note_lookup")),
                           ("failed_calls", turn.get("note_lookup", {}).get("failure")),
+                          ("rejected_submission", turn.get("note_lookup", {}).get("rejection")),
                           ("repeated_calls", turn.get("note_lookup", {}).get("repeat"))) if row}
     for name, part in (("tools_selector", (turn.get("tool_lookup") or {}).get("rerank")),
                        ("notes_selector", (turn.get("note_lookup") or {}).get("rerank")),
@@ -477,7 +475,7 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
     if receipts:
         uncertain = [r["invocation"] for r in receipts if r.get("outcome_unknown")]
         fresh = [r["invocation"] for r in failed]
-        publish_count = sum(r["ok"] and bool(r.get("file")) for r in receipts)
+        publish_count = sum(bool(contract.publish_path(r)) for r in receipts)
         facts.update(publication=bool(publish_count), failure=bool(fresh), unconfirmed=bool(uncertain))
         values.update(receipt_count=len(receipts), failed_count=len(failed), unconfirmed_ids=", ".join(uncertain),
                       publish_count=publish_count, failed_ids=", ".join(fresh))
@@ -598,8 +596,8 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
             turn["retry_after_repetition"] = diagnostic["repeated_suffix"]
         elif diagnostic.get("truncated") or contract.text("diagnostics", "length") in diagnostic.get("text", ""):
             focus["retry_output"] = diagnostic.get("output_tokens", 0)
-    messages = await window.fit(ctx, session, focus, turn, "", top, note, render=render,
-                                note_responses=note_responses)
+    await window.fit(ctx, session, focus, turn, "", top, note, render=render,
+                     note_responses=note_responses)
     # The last render alone determines which Note and Memory bindings survived fitting.
     for name in direct:
         tool_source(sources, name, "direct")
@@ -639,18 +637,16 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
     turn["command_revisions"] = {op["name"]: op["binding"]["revision"] for op in top
                                  if op.get("module") == "project_command"}
     turn["mcp_revisions"] = {op["name"]: op["mcp"]["revision"] for op in top if op.get("mcp")}
-    correction = focus.get("response_format")
-    signatures = _schema.signatures(top) if correction else _schema.native_signatures(top)
-    state.update(channel="json_schema" if correction else "native",
+    request = dict(focus["request"])
+    if turn["window"].get("output_tokens"):
+        request["output_tokens"] = turn["window"]["output_tokens"]
+    state.update(channel="json_schema" if "response_format" in request else "native",
                  prompt_override=bool(prompt), note_override=bool(extra_note and extra_note in turn.get("inserted_note", "")))
     turn["input_map"] = dict(first=number, parts=focus["mapped_parts"], short_input=bool(focus.get("short_input")),
                              **focus.get("message_map", {}), **focus["system_map"], state=state)
-    _inputs.check_request(turn, messages, signatures, correction)
+    _inputs.check_request(turn, request)
     frame["schema_order"] = list(origin)
-    request = dict(messages=messages, tools=signatures)
-    if correction:
-        request["response_format"] = correction
-    recall.record(ctx, turn, messages, signatures, correction)
+    recall.record(ctx, turn, request)
     rec["sources"][f"input/{number}"] = window.archive(ctx, text)
     frames.transition(frame, "request", practice=number)
     return request
@@ -663,7 +659,7 @@ def succeeded(rec, operation):
 
 
 def credit_receipt(rec, receipt):
-    if receipt["ok"] and receipt.get("counts_for_completion", True):
+    if contract.outcome(receipt) is True and receipt.get("counts_for_completion", True):
         name = receipt["name"]
         succeeded(rec, "memory.query" if name == "memory" else name)
         if receipt.get("operation") in rec["meta"].get("before_done", ()):
@@ -764,7 +760,7 @@ async def invoke(ctx, rec, frame, session, item, invocation):
             return failure
         if write.get("revision"):
             session.setdefault("attachments", {})[invocation] = dict(
-                path=args["path"], revision=write["revision"], size=saved["size"])
+                path=args["path"], revision=write["revision"], size=saved["size"], source=source)
         result = dict(ok=True, source=source, file=args["path"], size=saved["size"],
                       location=contract.text("decision_text", "location"))
         if "text" in args:
@@ -812,6 +808,20 @@ def repeated_tail(text):
     return found
 
 
+def correction_slots(rec, number):
+    """Only the rejected requests' fitted menus can bind their visible positions."""
+    bindings, reserved = [], set()
+    while number:
+        prior = recall.decision_record(rec, number)
+        bindings.extend(prior.get("input_map", {}).get("state", {}).get("checklist_choices", ()))
+        reserved.update(formatting.rejected_note_indices(prior))
+        previous = prior.get("previous_in_frame")
+        if prior.get("input_kind") != "retry" or not previous or previous >= number:
+            break
+        number = previous
+    return dict(bindings=bindings, reserved=reserved)
+
+
 def rejection(turn, reason):
     number = turn["practice_id"]
     tokens = (turn.get("usage") or {}).get("completion_tokens") or 0
@@ -825,9 +835,6 @@ def rejection(turn, reason):
             reason += contract.text("rejection", "truncated", copies=copies, size=size)
     diagnostic = dict(number=number, text=contract.text("decision_text", "practice", number=number, reason=reason), output_tokens=tokens,
                       truncated=truncated)
-    methods = window.visible_notes(turn)
-    if methods:
-        diagnostic["shown_methods"] = methods
     requested = dict.fromkeys(turn.get("requested_tools", ()))
     for item in turn.get("tool_calls") or ():
         fn = item.get("function") if isinstance(item, dict) else None
@@ -907,7 +914,7 @@ def native_validation(ctx, frame, turn, tools, calls, session):
     return [*tools, *_schema.native_signatures(reused.values())]
 
 
-def interpret(ctx, rec, turn, result, tools, session=None):
+def interpret(ctx, rec, turn, result, request, session=None):
     number = turn["practice_id"]
     frame = rec["stack"][-1]
     if (frame.get("state") != "waiting_model" or rec.get("in_flight", {}).get("practice_id") != number
@@ -946,14 +953,17 @@ def interpret(ctx, rec, turn, result, tools, session=None):
             raise graph.Gap(result["interruption"])
         if result.get("finish") == "length":
             raise graph.Gap(contract.text("diagnostics", "length"))
-        validation = native_validation(ctx, frame, turn, tools, calls, session)
+        validation = request
+        if "tools" in request:
+            validation = dict(request, tools=native_validation(ctx, frame, turn, request["tools"], calls, session))
         items, text = formatting.decision(result, validation, turn)
         calls = turn["tool_calls"]
         if items:
             for item in items:
                 bind_checklist(item, turn)
             items = [recall.bind_memory(ctx, turn, item, session) for item in items]
-            items = frames.bind_page(items, turn, frame, tools)
+            if turn.get("page_from"):
+                items = frames.bind_page(items, turn, frame, _schema.request_tools(request))
             if len(calls) == len(items):
                 for index, item in enumerate(items):
                     if item["name"] not in ("todo", "done"):
@@ -1010,6 +1020,27 @@ def interpret(ctx, rec, turn, result, tools, session=None):
     frame["previous"] = number
 
 
+def delivery_record(ctx, rec, frame, number, invocation, output):
+    evidence = frames.evidence(frame)
+    published = {path: r.get("attachment") for r in evidence if (path := contract.publish_path(r))}
+    attachments = [item for item in published.values() if item]
+    message = dict(role="assistant", kind="delivery", at=call(ctx, "clock.now")["ts"],
+                   content=output, practice=number, invocation=invocation, files=list(published),
+                   operations=[dict(id=r["invocation"], name=r.get("operation", r["name"]),
+                                    collected_after=r.get("collected_after"),
+                                    **contract.status_fields(r)) for r in evidence])
+    if attachments:
+        message["attachments"] = attachments
+    workspace = {}
+    try:
+        workspace = ctx.api.call("projects.workspace", dict(id=rec["project"], ticket=rec["ticket"],
+                                                            snapshot=True), caller=None) or {}
+    except (OSError, ctx.ApiError):
+        logging.getLogger(__name__).exception("Workspace snapshot unavailable for %s", rec.get("ticket"))
+    message["workspace"] = workspace.get("snapshot") or dict(scope="unknown", state="unavailable", files=[])
+    return message
+
+
 def finish(ctx, rec, frame, turn, args):
     number = turn["practice_id"]
     invocation = f"{number}{frame['path']}/done"
@@ -1023,17 +1054,7 @@ def finish(ctx, rec, frame, turn, args):
         succeeded(rec, "todo.delegate")
     if deliver:
         turn["delivery"] = dict(operation="done", via=turn["operation"], invocation=invocation)
-        evidence = frames.evidence(frame)
-        published = {r["file"]: r.get("attachment") for r in evidence if r.get("file")}
-        attachments = [item for item in published.values() if item]
-        rec["messages"].append(dict(role="assistant", kind="delivery", at=call(ctx, "clock.now")["ts"],
-                                    content=output, practice=number, invocation=invocation,
-                                    files=list(published),
-                                    operations=[dict(id=r["invocation"], name=r.get("operation", r["name"]),
-                                                     **contract.status_fields(r))
-                                                for r in evidence]))
-        if attachments:
-            rec["messages"][-1]["attachments"] = attachments
+        rec["messages"].append(delivery_record(ctx, rec, frame, number, invocation, output))
         if len(rec["stack"]) == 1:
             rec["summary"] = output
     frames.transition(frame, "return", practice=number, invocation=invocation, deliver=deliver)
@@ -1178,6 +1199,8 @@ def new_turn(rec, frame):
     kind = "child" if frame["path"] else "user"
     if frame.get("previous"):
         kind = "retry" if "diagnostic" in frame else "resume"
+    elif frame.get("reflection"):
+        kind = "reflection"
     if not frame.get("todo_id"):
         frame["todo_id"] = f"todo-{number}"
         frame["todo_role"] = "root"
@@ -1199,13 +1222,15 @@ def new_turn(rec, frame):
     return turn
 
 
-def dispatch_slot(rec, frame):
-    _, _, invocation = frames.dispatch(frame)
+async def dispatch_slot(ctx, rec, frame, policy):
+    """Resolve the operation once, including a delayed slot restored after its child."""
+    session = await environment(ctx, rec, policy, frames.tool_owner(frame))
+    _, _, invocation = frames.dispatch(frame, {**session["catalog"], **session["controls"]})
     rec["pending_tool"] = invocation
-    return invocation
+    return invocation, session
 
 
-async def execute_slot(ctx, rec, frame, policy, invocation, ticket_path, started=None):
+async def execute_slot(ctx, rec, frame, session, invocation, ticket_path, started=None):
     began = contract.now()
     if (frame["state"] != "waiting_tool" or frame.get("waiting") != invocation
             or rec.get("pending_tool") != invocation):
@@ -1214,7 +1239,7 @@ async def execute_slot(ctx, rec, frame, policy, invocation, ticket_path, started
     item = frame["tools"][len(frame["results"])]
     name = item["name"]
     owner = practice_by_id(rec, number)
-    session = await environment(ctx, rec, policy, number)
+    operation = frames.dispatched_operation(frame, invocation)
     if dialogue.indexed(owner.get("memory_lookup", {}).get("shown", ())):
         with_index(session["controls"])
     if started is not None:
@@ -1237,14 +1262,14 @@ async def execute_slot(ctx, rec, frame, policy, invocation, ticket_path, started
             frames.check_completion(remaining(rec))
         with journal.record_recall(owner):
             value = await invoke(ctx, rec, frame, session, bind_checklist(item, owner), invocation)
-        if frames.operation(item) == "checklist.run" and value.get("ok"):
+        if operation == "checklist.run" and value.get("ok"):
             batch = frames.checklist_batch(frame, item, value, session, began)
             rec["stack"].append(batch)
             rec.pop("pending_tool")
             return None
     except Exception as exc:
         error = str(exc) or type(exc).__name__
-        if frames.operation(item) == "checklist.run":
+        if operation == "checklist.run":
             error = contract.text("checklist_run", "invalid", reason=error)
         value = dict(ok=False, error=error)
     closed = receive_slot(ctx, rec, frame, session, invocation, value, began, ticket_path)
@@ -1278,16 +1303,13 @@ def receive_slot(ctx, rec, frame, session, invocation, value, began, ticket_path
                    outcome_unknown=raw is not None and value.get("outcome_unknown") is True,
                    sources=rec["sources"] if "context" in session["catalog"] else None)
     receipt = frame["results"][-1]
-    receipt["operation"] = frames.operation(item)
-    action = item["arguments"].get("action")
-    if action and spec and name + "." + str(action) in frames.qualified_actions(spec):
-        receipt["operation"] = name + "." + str(action)
+    receipt["collected_after"] = rec["meta"]["practice_seq"]
     if "submission_index" in item:
         receipt["submission_index"] = item["submission_index"]
     frames.receipt_state(ctx, frame, spec, value)
     if receipt.get("cursor") and name in session["catalog"]:
         frame["available"].setdefault(name, number)
-    if ok and name == "publish" and name in session["controls"]:
+    if contract.outcome(receipt) is True and name == "publish" and name in session["controls"]:
         receipt["file"] = value["file"]
         if attachment := session.get("attachments", {}).pop(invocation, None):
             receipt["attachment"] = attachment
@@ -1304,6 +1326,8 @@ def receive_slot(ctx, rec, frame, session, invocation, value, began, ticket_path
             receipt["command_ref"] = dict(name=name, revision=revision)
     if current.get("process"):
         receipt["process"] = True
+        if isinstance(value, dict) and type(value.get("code")) in (str, int):
+            receipt["process_code"] = value["code"]
         if isinstance(value, dict) and value.get("dropped_chars"):
             receipt["dropped_chars"] = value["dropped_chars"]
     detail = (recall.result_guidance(spec, receipt["operation"], value) if ok
@@ -1489,14 +1513,14 @@ async def _drive(ctx, payload, before, policy, writer):
                                                             reason=contract.text("drive", "limit", resource=reached)))
                     return dict(ok=True, rec=stored)
             if state == "slots":
-                invocation = dispatch_slot(rec, frame)
+                invocation, session = await dispatch_slot(ctx, rec, frame, policy)
                 before = await writer.save(checkpoint, ctx, path, before, rec)
                 ticket(ctx, rec, payload)
                 if redirect(rec):
                     before = await writer.save(checkpoint, ctx, path, before, rec)
                     continue
                 frame = rec["stack"][-1]
-                closed = await execute_slot(ctx, rec, frame, policy, invocation, payload["ticket_path"], started)
+                closed = await execute_slot(ctx, rec, frame, session, invocation, payload["ticket_path"], started)
                 account(meta, "tools")
                 completed_action = True
                 if closed:
@@ -1522,13 +1546,7 @@ async def _drive(ctx, payload, before, policy, writer):
                     redirect(rec)
                     before = await writer.save(checkpoint, ctx, path, before, rec)
                     continue
-                request["llm_profile"] = meta["llm_profile"]
-                if turn.get("window", {}).get("output_tokens"):
-                    request["output_tokens"] = turn["window"]["output_tokens"]
                 request["cancel"] = dict(id=rec["id"], since=started)
-                validation_tools = request["tools"]
-                if "response_format" in request:
-                    del request["tools"]
                 submitted = contract.now()
                 times["prepare"] = round(1000 * (submitted - begin)) - times["recall"]
                 journal.require_owner()
@@ -1540,7 +1558,7 @@ async def _drive(ctx, payload, before, policy, writer):
                 finally:
                     times["model"] = round(1000 * (contract.now() - submitted))
                 meter_response(ctx, meta, result.get("usage"))
-                interpret(ctx, rec, turn, result, validation_tools, session)
+                interpret(ctx, rec, turn, result, request, session)
                 rec["practices"].append(rec.pop("in_flight"))
                 completed_action = True
             else:

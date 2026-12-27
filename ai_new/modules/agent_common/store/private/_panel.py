@@ -2,13 +2,14 @@
 from __future__ import annotations
 
 
-from hive_policy import module_text
+from hive_policy import module_text, policy
 
 from contextlib import contextmanager
 import hashlib
 import uuid
 
 import os
+import stat
 
 from pathlib import Path
 
@@ -765,9 +766,18 @@ def _publication_path_error(rel, parts, ticket, *, workspace):
         return "other_ticket", module_text("agent_common/store", "ticket_scope")
 
 
+def _regular_file(path, info):
+    return stat.S_ISREG(info.st_mode) and info.st_nlink == 1 and path.resolve(strict=True) == path
+
+
+def _same_file(source, info):
+    opened = os.fstat(source.fileno())
+    return (os.path.samestat(info, opened) and opened.st_nlink == 1
+            and opened.st_size == info.st_size and opened.st_mtime_ns == info.st_mtime_ns)
+
+
 def _workspace_bytes(root, ticket, rel, visible=None):
     import base64
-    import stat
 
     def failure(code, error):
         return dict(ok=False, scope="workspace", code=code, path=rel, workspace=str(visible or root), error=error)
@@ -783,13 +793,14 @@ def _workspace_bytes(root, ticket, rel, visible=None):
         checked = target.stat(follow_symlinks=False)
         if stat.S_ISDIR(checked.st_mode):
             return failure("directory", module_text("agent_common/store", "is_directory"))
-        if not stat.S_ISREG(checked.st_mode) or checked.st_nlink != 1 or target.resolve(strict=True) != target:
+        if not _regular_file(target, checked):
             return failure("unsafe_file", module_text("agent_common/store", "not_file"))
         with target.open("rb") as source:
-            opened = os.fstat(source.fileno())
-            if not os.path.samestat(checked, opened) or opened.st_nlink != 1:
+            if not _same_file(source, checked):
                 return failure("source_changed", module_text("agent_common/store", "file_changed"))
             content = source.read()
+            if not _same_file(source, checked):
+                return failure("source_changed", module_text("agent_common/store", "file_changed"))
     except FileNotFoundError:
         return failure("missing_file", module_text("agent_common/store", "file_not_found"))
     except NotADirectoryError:
@@ -862,10 +873,83 @@ def _route_write_bytes(ctx, payload):
     return {"written": True, "path": str(path), "bytes": len(raw)}
 
 
+def _workspace_snapshot(ws):
+    """A bounded observation at return time, independent of published revisions."""
+    scope = {"checkpoint": "checkpoint", "default": "private", "root": "project"}.get(ws.get("mode"), "unknown")
+    report = dict(scope=scope, state="unavailable", files=[])
+    ticket = ws.get("ticket")
+    if (scope not in ("private", "checkpoint") or not ticket or not ws.get("cwd_allowed")
+            or not ws.get("cwd") or Path(ticket).name != ticket):
+        return report
+    if scope == "checkpoint":
+        root = Path(ws["root"])
+    else:
+        base = Path(ws["dirs"]["tickets"]).absolute()
+        if base.name != ticket or base.parent.name != "tickets":
+            return report
+        root = base / "workspace"
+    if Path(ws["cwd"]) != root or not root.is_absolute():
+        return report
+    try:
+        if root.is_symlink() or root.is_junction() or root.resolve() != root:
+            return report
+        if not root.exists():
+            return dict(report, state="absent")
+        if not root.is_dir():
+            return report
+    except OSError:
+        return report
+    remaining = policy.storage.workspace_snapshot_entries
+    budget = policy.storage.workspace_snapshot_digest_bytes
+    report["state"] = "complete"
+    stack = [root]
+    while stack:
+        folder = stack.pop()
+        try:
+            if folder.resolve(strict=True) != folder or folder.is_junction():
+                report["state"] = "partial"
+                continue
+            with os.scandir(folder) as entries:
+                for entry in entries:
+                    if not remaining:
+                        return dict(report, state="partial")
+                    remaining -= 1
+                    path = Path(entry.path)
+                    if not os.fsencode(entry.name).decode(errors="replace") == entry.name:
+                        report["state"] = "partial"
+                        continue
+                    if entry.is_symlink() or path.is_junction():
+                        continue
+                    # Windows DirEntry omits the link count needed for identity checks.
+                    info = path.stat(follow_symlinks=False)
+                    if stat.S_ISDIR(info.st_mode):
+                        stack.append(path)
+                    elif _regular_file(path, info):
+                        row = dict(path=path.relative_to(root).as_posix(), size=info.st_size)
+                        report["files"].append(row)
+                        if info.st_size <= budget:
+                            budget -= info.st_size
+                            with path.open("rb") as source:
+                                if _same_file(source, info):
+                                    data = source.read(info.st_size)
+                                    if len(data) == info.st_size and _same_file(source, info):
+                                        row["sha256"] = hashlib.sha256(data).hexdigest()
+                                        continue
+                            report["state"] = "partial"
+        except OSError:
+            report["state"] = "partial"
+    report["files"].sort(key=lambda row: row["path"])
+    return report
+
+
 def _route_workspace(ctx, payload):
     """只读：解析项目工作区（含 ticket 子目录）各层绝对目录并做越界校验；不写盘。"""
     space = _branch.active.get()
-    return space.resolve(payload) if space else _isolate.resolve_workspace(payload)
+    workspace = (space.resolve(payload) if space else
+                 _isolate.resolve_workspace(payload, lambda module: _dir_of(module, ctx.data_root)))
+    if payload.get("snapshot") and workspace.get("ok"):
+        workspace["snapshot"] = _workspace_snapshot(workspace)
+    return workspace
 
 
 ROUTES = {

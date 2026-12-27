@@ -21,8 +21,9 @@ what:
     the model selector, measured usage, queue and interrupt actions on narrow screens.
     Show the conversation first. Expand recorded actions inline, with access to individual
     rounds, file previews, published downloads and the original Markdown of a reply.
-    Keep live progress near the composer while work is active. Move past issues to activity
-    when work ends. Offer pause in ticket details when idle and in the header during
+    Keep live progress near the composer while work is active. After a reply, keep
+    historical issues in its execution summary and detailed activity. Offer pause in
+    ticket details when idle and in the header during
     active work. Keep the node list, activity, inspector and return controls reachable
     on a phone without horizontal page scrolling. Switching views must preserve unsent text.
     Resolve the displayed state from closure, pause, issues, queue and live journal phase
@@ -34,6 +35,13 @@ what:
     requested state fields and validate each ticket, owner and project before presenting them.
     Never transfer conversation bodies to build a listing.
     Support bulk pause and permanent close with individual results and a shared verdict and summary.
+    Highlight the original matching passage in sidebar and project ticket lists even when
+    case conversion changes its length. Keep whole characters, including emoji, and up to
+    console.search_context_chars characters of surrounding text on either side.
+    With no search, compare adjacent visible titles after status filtering. Preserve
+    differing text after a shared prefix. Keep full titles accessible. Offer a direct path to title editing
+    and a copyable ticket number. Keep permanent project identifiers in project details
+    and confirmations.
     Keep status text and the ticket number visible beside a multiline title. Expose full
     titles on touch and keyboard focus. Show the pause reason and renewed allowance next
     to Resume. Keep lifetime usage in a separate disclosure. Ready means ready for another

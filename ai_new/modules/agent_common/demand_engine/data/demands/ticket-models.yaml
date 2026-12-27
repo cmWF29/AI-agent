@@ -28,6 +28,9 @@ what:
     Never provision over a populated data directory.
     Refresh release vectors through the Library index operation with repository
     inputs only. Bind no public listener, start no worker and read no ticket.
+    Build the selected collection from an empty temporary index so removed text
+    leaves no vectors in the seed. Include the optional renderer's search text
+    and command parameters without installing the renderer or an executable binding.
     Replace only the selected seed and only if its embedding identity matches.
     For a fresh Windows installation, detect the pinned standalone checkpoint runtime
     on PATH or accept its explicit file. Verify its digest before staging it outside

@@ -56,8 +56,8 @@ def fingerprint(value):
 def identity(ctx):
     """One opaque configuration key for the summary file and the vector index."""
     name = profile(ctx)
-    key = dict(format="authored-input-and-decision-with-optional-compression", digest_chars=policy.recall.digest_chars,
-               memory_labels=contract.section("memory_labels"))
+    key = dict(format="authored-input-and-literal-receipt-paths", digest_chars=policy.recall.digest_chars,
+               material=policy.recall.summary_material, memory_labels=contract.section("memory_labels"))
     if name:
         llm = ctx.cfg.get("llm") or {}
         config = llm if name == "default" else llm.get("profiles", {}).get(name, {})
@@ -69,13 +69,17 @@ def identity(ctx):
         key["projection"] = "owned-and-received-observations"
         key["response"] = "stopped-public-json-with-distinct-fields"
         key.update(profile=name, model_config=config, templates=contract.section("summary"), schema=SCHEMA,
-                   chars=policy.recall.summary_chars, material=policy.recall.summary_material,
+                   chars=policy.recall.summary_chars,
                    receipt=policy.recall.summary_receipt_chars)
     return fingerprint(key)
 
 
 def material(turn, parts, records, *, ctx=None):
-    effects = _window().observation_quotes(ctx, turn, complete=False) if ctx is not None else ()
+    effects = records.get("effects")
+    if effects is None:
+        effects = list(_window().receipt_facts(ctx, turn)) if ctx is not None else ()
+        if effects:
+            records = content.digests(turn, parts, policy.recall.digest_chars, effects=effects)
     return content.material(turn, parts, records, policy.recall.summary_material, policy.recall.summary_receipt_chars,
                             effects)
 
@@ -118,7 +122,7 @@ def uid_for(rec):
     return getattr(getattr(rec.get("practices"), "log", None), "uid", None)
 
 
-def _fields(record):
+def fields(record):
     """Check both decoded fields before normalizing whitespace."""
     task, outcome = record.get("task"), record.get("outcome")
     for value in (task, outcome):
@@ -132,11 +136,7 @@ def _fields(record):
     return task, outcome
 
 
-def describe(item):
-    fields = _fields(item)
-    if not fields:
-        return ""
-    task, outcome = fields
+def describe(task, outcome):
     return "\n".join(contract.text("summary", label, **{key: value})
                      for key, label, value in (("task", "purpose", task), ("outcome", "outcome", outcome)) if value)
 
@@ -169,7 +169,7 @@ async def request(ctx, profile_name, turn, material_text, stats):
     record = contract.recall_object(result, SCHEMA, stats, "invalid_summary")
     if record is None:
         return None
-    answer = _fields(record)
+    answer = fields(record)
     if answer is None:
         stats["reason"] = "invalid_summary"
         return None

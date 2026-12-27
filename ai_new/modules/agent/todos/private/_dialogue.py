@@ -38,7 +38,8 @@ def material(rec, row):
         if item.get("files"):
             reply["files"] = item["files"]
         if "operations" in item:
-            reply["operations"] = item["operations"]
+            reply["operations"] = [{key: op[key] for key in ("id", "name", "ok", "outcome_unknown") if key in op}
+                                   for op in item["operations"]]
         replies.append(reply)
     return dict(row, replies=replies)
 

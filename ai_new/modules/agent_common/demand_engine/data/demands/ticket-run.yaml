@@ -12,6 +12,8 @@ input:
 what:
   claim: Run one bound ticket stack
   promise: >-
+    Resolve the project record with the explicitly bound projects.paths template.
+    Use the same resolver for every project record read, edit and removal.
     A paused, closed, missing or mismatched journal cannot start a practice.
     Keep the ticket's recorded Note response mode on every decision, including
     follow-ups, child work, corrections and resume. Reject a missing Note response
@@ -22,6 +24,28 @@ what:
     and fails on a missing definition. Never substitute a live catalog for a missing copy.
     Preserve dynamic output verbatim when inserting it into a diagnostic.
     A confirmed tool result belongs to its issuing round, including its elapsed time and invocation ID.
+    One delivery projects the returning frame's own receipt tree in execution order.
+    Use the same operation identity at dispatch, collection, replay and private fork.
+    Resolve a qualified action once at dispatch from the admitted arguments and
+    current tool contract. Keep the identity on the dispatch event. Credit only
+    its confirmed execution against the owner's required operation, even after
+    a pause or a child checkpoint. No extra field on the submitted call is needed.
+    Require a matching dispatch event with an operation before execution and
+    collection. Reject missing or mismatched evidence without crediting the slot.
+    Keep confirmed publication paths, source forms and retained revisions together.
+    A failed or unconfirmed attempt cannot replace the previous confirmed revision.
+    Earlier user roots, selected sibling context and file inventory are never evidence
+    for a new delivery. A root return and a requested child delivery follow the same rule.
+    At delivery time record a bounded read-only snapshot of regular files under the
+    private ticket or checkpoint workspace. Include relative paths, byte sizes and
+    small-file SHA-256 values within the shared digest budget. Never follow links,
+    inspect shared project roots or create missing directories. Record incomplete,
+    absent or unavailable evidence honestly. Snapshots do not prove authorship or
+    publication, cannot block a reply and are excluded from model input and Memory.
+    A workspace I/O or service failure leaves a visible unavailable snapshot.
+    A violated programming assertion is never a successful snapshot check.
+    Record the collection round separately from each operation's issuing round,
+    including a refused command whose registered revision has changed.
     Save the pending invocation before effects and publish the result before the next effect.
     After a transport failure with no response, explicit release may retry the outstanding model call.
     Keep the original assignment, its completed receipts and the unexecuted part of the batch.

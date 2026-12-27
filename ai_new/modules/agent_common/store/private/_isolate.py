@@ -163,6 +163,14 @@ def _workspace_dirs(dir_of, pid, tid, root=None):
     return dirs
 
 
+def workspace_cwd(root, raw, *, virtual=False):
+    """Resolve the execution namespace without making any directories."""
+    raw = str(raw or ".")
+    if virtual and (raw == "/workspace" or raw.startswith("/workspace/")):
+        raw = raw[len("/workspace"):].lstrip("/")
+    return (root / raw).resolve()
+
+
 def _cwd_info(raw, root_real, dirs, tid):
     """解析显式 cwd 并给出边界事实；策略由调用方（tools）决定，这里只算不判。
 
@@ -170,20 +178,12 @@ def _cwd_info(raw, root_real, dirs, tid):
     对 ``tid`` 会话，允许范围是本 ticket 目录 + 项目公共层；无 ticket 时允许项目根内。
     """
     raw = str(raw or "")
-    base = root_real
     if not raw:
         # ticket sessions also default cwd to repo root: developer sees source first, enters ticket dir as needed.
         return {"cwd": str(root_real), "cwd_default": True, "cwd_allowed": True,
                 "cwd_ticket": False, "cwd_shared": False,
                 "cwd_other_ticket": False}
-    # 执行层看到的是虚拟根 /workspace；模型显式传 cwd 时通常也写 /workspace。
-    # 这里先把虚拟根折回宿主项目根，否则 /workspace 会被当成项目外路径拒绝。
-    if raw == "/workspace" or raw.startswith("/workspace/"):
-        raw = str(root_real / raw[len("/workspace/"):]) if raw != "/workspace" else str(root_real)
-    p = Path(raw)
-    if not p.is_absolute():
-        p = base / p
-    cand = _real(p)
+    cand = workspace_cwd(root_real, raw, virtual=True)
     shared = [_real(dirs[k]) for k in ("documents", "logs", "artifacts")]
     ticket_dir = _real(dirs["tickets"]) if tid else None
     tickets_base = root_real / "tickets"
@@ -296,7 +296,6 @@ def resolve_workspace(payload, dir_of=None):
         folder = dirs["tickets"].absolute() / "workspace"
         if folder.resolve() != folder:
             return dict(ok=False, code="escape", error=module_text("agent_common/store", "workspace_link"))
-        requested = Path(payload.get("cwd") or ".")
-        cwd = (folder / requested).resolve()
+        cwd = workspace_cwd(folder, payload.get("cwd"))
         out.update(cwd=str(cwd), cwd_allowed=_is_within(folder, cwd))
     return out

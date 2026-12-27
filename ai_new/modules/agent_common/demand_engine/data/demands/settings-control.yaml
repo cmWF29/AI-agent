@@ -36,6 +36,9 @@ what:
     users jump to it before saving. Describe limits in terms of their actual consumers.
     Distinguish the active source from the staged value,
     the scope of the shared data root and the process affected by a console restart.
+    Prioritize the selected model and request destination. Show active and next-start
+    values side by side on desktop and with explicit labels on a phone. Keep source
+    files and internal keys in an optional disclosure, including for search results.
   errors: [Reject stale revisions, unavailable references, incompatible routes and invalid values before writing.]
 how:
   do:
@@ -254,6 +257,8 @@ controls:
       advanced: true
       fields:
         policy.storage.journal_workers: {label: "Journal writers", description: "Number of workers used for journal persistence.", unit: "workers"}
+        policy.storage.workspace_snapshot_entries: {label: "Workspace entries per reply", description: "Stop inspecting private workspace entries at this count. Larger inventories are labeled partial.", unit: "entries"}
+        policy.storage.workspace_snapshot_digest_bytes: {label: "Workspace checksum budget", description: "Total bytes available to checksum regular files for one reply. Larger files can still be listed by path and size.", unit: "bytes"}
         policy.storage.lock_seconds: {label: "File lock timeout", description: "Maximum wait to acquire a storage lock.", unit: "seconds"}
         policy.storage.lock_poll: {label: "File lock polling interval", description: "Initial delay between attempts to acquire a storage lock.", unit: "seconds"}
         policy.storage.archive_cache: {label: "File layout cache", description: "Number of file layouts retained for preview paging and text search.", unit: "entries"}
@@ -471,6 +476,8 @@ controls:
       command.probe_processes: workers
       command.probe_wait: timeout
       storage.journal_workers: workers
+      storage.workspace_snapshot_entries: count
+      storage.workspace_snapshot_digest_bytes: size
       storage.lock_seconds: fraction
       storage.lock_poll: fraction
       storage.archive_cache: count

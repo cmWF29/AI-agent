@@ -48,6 +48,16 @@ structures:
     paths: list
     stale: bool
     workspace_files: bool?
+  LibraryMemory:
+    number: int
+    view: str
+    status: str
+    origin: str
+    operation: str?
+    summarized_at: str?
+    summary_profile: str?
+    text: str
+    shown_in: int[]
   LibraryIndex:
     collection: str
     dimensions: int
@@ -92,6 +102,7 @@ structures:
     created: str?
     root: str?
   Workspace:
+    snapshot: WorkspaceSnapshot?
     ok: bool
     mode: str
     ticket: str?
@@ -286,14 +297,31 @@ structures:
     state: str
     model: str?
     elapsed_ms: int?
-  DeliveryAction:
-    name: str
-    ok: bool
-    outcome_unknown: bool?
+  DeliveryEvent:
+    practice: int
+    state: str
+    name: str?
+    invocation: str?
+  DeliveryEvidence:
+    succeeded: int
+    failed: int
+    unconfirmed: int
+    rejected: int
+    events: DeliveryEvent[]
+    workspace: WorkspaceSnapshot?
+  WorkspaceSnapshot:
+    scope: str
+    state: str
+    files: WorkspaceFile[]
+  WorkspaceFile:
+    path: str
+    size: int
+    sha256: str?
   Attachment:
     path: str
     revision: str
     size: int
+    source: str?
   ConversationMessage:
     kind: str
     content: str?
@@ -305,7 +333,7 @@ structures:
     root_round: int?
     superseded: bool?
     published_count: int?
-    actions: DeliveryAction[]?
+    evidence: DeliveryEvidence?
   Timeline:
     limits: WorkLimits?
     consumed: WorkLimits?
@@ -386,6 +414,7 @@ structures:
     sha256: str
     content: str
   ForkStep:
+    delivery: ConversationMessage?
     selector_think: bool?
     recall_events: RecallEvent[]?
     tool_sources: map?
@@ -859,6 +888,7 @@ structures:
     invocation: str
     number: int?
   ToolResult:
+    collected_after: int?
     outcome_unknown: bool?
     attachment: Attachment?
     submission_index: int?
@@ -870,6 +900,7 @@ structures:
     command_ref: ProjectCommandRef?
     workspace_files: bool?
     process: bool?
+    process_code: str|int?
     page_reader: bool?
     continued_from: str?
     cursor: PageCursor?

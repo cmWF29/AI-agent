@@ -1,1 +1,2 @@
 login_failed: Invalid username or password.
+session_path_missing: The session path is unavailable. Check auth.paths.session.

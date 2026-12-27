@@ -100,8 +100,9 @@ window.openSettings=async function(){
         const context=search.value.trim()?'<small class="ss-context">'+esc(f.group+' / '+f.section)+'</small>':"";
         return '<div class="ss-row'+(changed?' ss-pending':'')+(patch?' ss-edited':'')+'"><div>'+context+
             '<strong>'+esc(f.label)+'</strong><div id="ss-help-'+esc(f.key)+'"><small>'+esc(f.description)+'</small><small class="ss-range">'+
-            esc(fieldHint(f))+'</small></div></div><div><b>'+esc(display(f.current,f))+'</b><small>'+esc(f.origin)+
-            '</small></div><div><div class="ss-control">'+editor(f)+'</div><small>'+esc(f.source)+'</small>'+
+            esc(fieldHint(f))+'</small></div><details class="ss-source"><summary>Configuration source</summary><small>'+esc(f.key)+
+            '</small><small>Running now · '+esc(f.origin)+'</small><small>Next startup · '+esc(f.source)+'</small></details></div>'+
+            '<div><b>'+esc(display(f.current,f))+'</b></div><div><div class="ss-control">'+editor(f)+'</div>'+
             '<small class="ss-state">'+(patch?.reset?'Reset on save':patch?'Edited':changed?'Pending restart':'')+'</small>'+
             '<small class="ss-error" id="ss-error-'+esc(f.key)+'">'+esc(errors.get(f.key)?.reason)+'</small></div></div>';
     }
@@ -133,7 +134,10 @@ window.openSettings=async function(){
         $("ssSections").innerHTML=groups.map(g=>'<button aria-pressed="'+(!query&&g===section)+'" data-section="'+esc(g)+'">'+esc(g)+'</button>').join("");
         selector.innerHTML=(query?'<option disabled selected>Search results</option>':"")+
             groups.map(g=>'<option '+(!query&&g===section?"selected":"")+'>'+esc(g)+'</option>').join("");
-        const help=descriptions[section]||"Choose New profile to use a different model at an existing service. Save changes and restart this node.";
+        const profileValue=key=>rows.find(f=>f.key==="profile."+name+"."+key)?.current;
+        const route=[profileValue("model"),profileValue("provider")].filter(Boolean).join(" · ");
+        const help=descriptions[section]||(route?"Current service · "+route+". ":"")+
+            "Choose a profile when sending a message. Saved profile settings apply after restart.";
         const manage=!query&&name?`
             <details class="ss-new"><summary>Connect a company gateway</summary>
             <p>Register a Chat Completions service under llm.profiles in the host’s private config.yaml. Supply the API base URL, model and credentials there. Restart the node, then select the profile when creating a ticket.</p>

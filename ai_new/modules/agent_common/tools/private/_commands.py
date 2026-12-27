@@ -128,6 +128,13 @@ def change(ctx, project, args, reserved):
         old = result["current"]
 
 
+def parameters(runner):
+    """The saved prefix is fixed. Only extra arguments and process options are public."""
+    return [dict(name="argv", type="list", items=dict(type="string"),
+                 desc=module_text("agent_common/tools", "extra_arguments")),
+            *(p for p in runner["params"] if p["name"] != "argv")]
+
+
 def expose(ctx, project, catalog, reserved):
     runner = next((t for t in catalog if t["name"] == "exec"), None)
     if not project or runner is None:
@@ -141,6 +148,4 @@ def expose(ctx, project, catalog, reserved):
                             **({"returns": runner["returns"]} if runner.get("returns") else {}),
                             desc=spec["desc"],
                             binding=command(spec), **({"route": spec["route"]} if "route" in spec else {}),
-                            params=[dict(name="argv", type="list", items=dict(type="string"),
-                                         desc=module_text("agent_common/tools", "extra_arguments")),
-                                    *(p for p in runner["params"] if p["name"] != "argv")]))
+                            params=parameters(runner)))

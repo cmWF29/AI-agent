@@ -11,7 +11,9 @@ input:
   token: str
 what:
   claim: End a console session
-  promise: Remove the current session file without changing other logins.
+  promise: >-
+    Remove the current session file without changing other logins. Resolve its
+    path from the same template as login. The caller supplies only the token.
 how:
   do:
   - call: auth.session_path

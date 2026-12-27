@@ -57,7 +57,7 @@ def restore(ctx, payload):
                 _execute.succeeded(rec, "todo.delegate")
             for r in turn.get("observations", {}).values():
                 _execute.credit_receipt(rec, r)
-    keys = ("id", "file_error", "file_count", "file_listing", "page_from", "result_sources", "practice_id", "attempt", "caller", "previous_in_frame", "input_kind", "destination",
+    keys = ("id", "todo", "file_error", "file_count", "file_listing", "page_from", "result_sources", "practice_id", "attempt", "caller", "previous_in_frame", "input_kind", "destination",
             "retrieval", "decision_mode", "input_map", "model_profile", "tool_sources",
             "note_response_indices", "note_questions",
             "window", "offered", "note_matches", "inserted_note", "dependencies", "command_revisions", "operation_names",
@@ -69,7 +69,7 @@ def restore(ctx, payload):
     if not isinstance(archived, dict) or not archived.get("messages"):
         raise ValueError("The selected decision has no readable archived input.")
     request = _compare._request(ctx, dict(wire=wires, exchange=payload["exchange"], edits=[], recorded=archived))
-    return revision, rec, turn, request
+    return revision, rec, turn, request, archived
 
 
 def last_search(rec):
@@ -317,7 +317,7 @@ def restored_read(ctx, saved, request, model):
 
 class Branch:
     def __init__(self, ctx, payload):
-        self.revision, self.rec, self.first, self.request = restore(ctx, payload)
+        self.revision, self.rec, self.first, self.request, self.recorded = restore(ctx, payload)
         self.source = (payload["id"], payload["number"], payload["exchange"])
         self.policy = payload["execution"]
         self.prompts = payload["prompts"]
@@ -421,11 +421,8 @@ class Branch:
             turn, request = self.first, self.request
             session = await _execute.environment(ctx, rec, self.policy, turn["practice_id"])
             self.first = self.request = None
-            tools = request.get("tools") or _schema.correction_tools(request["response_format"]["json_schema"]["schema"])
         else:
             turn = _execute.new_turn(rec, frame)
-            if frame.get("reflection") and not frame.get("previous"):
-                turn["input_kind"] = "reflection"
             turn["timings_ms"] = dict(tools=0)
             session = await _execute.environment(ctx, rec, self.policy, turn["practice_id"])
             if _context.model_config(ctx, session).get("model") != self.model:
@@ -434,19 +431,14 @@ class Branch:
                                              note_responses=bool(self.note_responses),
                                              extra_note=self.note, recorded_inventory=inventory,
                                              replay_time=saved["prepared_at"] if saved is not None else None)
-            tools = request["tools"]
-            if "response_format" in request:
-                del request["tools"]
-            request["llm_profile"] = self.profile
-            if turn.get("window", {}).get("output_tokens"):
-                request["output_tokens"] = turn["window"]["output_tokens"]
         reason = await receipt_layout(ctx, request, turn, frame, self.layout) if self.layout else None
         applied = bool(self.layout) and not reason
         mapping = turn.get("input_map", {})
         if applied or (self.step == 0 and not self.rebuild):
-            _inputs.check_request(turn, request["messages"], request.get("tools"), request.get("response_format"))
+            _inputs.check_request(turn, request, recorded=self.recorded if not self.rebuild else None)
+        self.recorded = None
         if self.step == 0 or applied:
-            _recall.record(ctx, turn, request["messages"], request.get("tools"), request.get("response_format"))
+            _recall.record(ctx, turn, request)
         rec["meta"]["practice_seq"] = turn["practice_id"]
         rec["in_flight"] = turn
         if saved is not None:
@@ -499,7 +491,7 @@ class Branch:
             if not any(isinstance(text, str) and variant in text for text in systems):
                 row["note_omitted"] = True
         try:
-            _execute.interpret(ctx, rec, turn, {k: v for k, v in result.items() if k != "wire"}, tools, session)
+            _execute.interpret(ctx, rec, turn, {k: v for k, v in result.items() if k != "wire"}, request, session)
             if self.note_responses and "note_responses" in turn:
                 row["note_responses"] = deepcopy(turn["note_responses"])
             if turn.get("reused_contracts"):
@@ -507,6 +499,8 @@ class Branch:
         except _graph.Gap as exc:
             return dict(row, state="blocked", diagnostic=str(exc))
         rec["practices"].append(rec.pop("in_flight"))
+        if turn.get("delivery"):
+            row["delivery"] = _replay.Deliveries(rec["practices"]).message(rec["messages"][-1], private=True)
         row.update(operation=turn.get("operation"), page_from=turn.get("page_from"), diagnostic=turn.get("error"),
                    repairs=turn.get("format_repairs", []), returned=bool(turn.get("return_to")),
                    delivered=bool(turn.get("delivery")))
@@ -527,18 +521,18 @@ class Branch:
     async def record_slot(self, ctx, frame, row):
         rec = self.rec
         item = frame["tools"][len(frame["results"])]
-        invocation = _execute.dispatch_slot(rec, frame)
+        invocation, session = await _execute.dispatch_slot(ctx, rec, frame, self.policy)
         self.space.publications.clear()
-        await _execute.execute_slot(ctx, rec, frame, self.policy, invocation, self.ticket_path)
+        await _execute.execute_slot(ctx, rec, frame, session, invocation, self.ticket_path)
         if frame["state"] != "waiting_tool":
             self.record_receipt(ctx, frame, item, row)
 
     def record_receipt(self, ctx, frame, item, row):
         receipt = frame["results"][-1]
         invocation = receipt["invocation"]
-        if receipt.get("file"):
+        if published := _contract.publish_path(receipt):
             attachment, = self.space.publications
-            row.setdefault("files", []).append(dict(attachment, path=receipt["file"]))
+            row.setdefault("files", []).append(dict(attachment, path=published))
         facts = {k: receipt[k] for k in ("continued_from", "repeat_of", "cursor") if k in receipt}
         row["receipts"].append(dict(name=item["name"], invocation=invocation, arguments=item["arguments"],
                                     **_contract.status_fields(receipt),

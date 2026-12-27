@@ -16,6 +16,11 @@ input:
 what:
   claim: Forward the prepared messages, model profile and current decision contract once.
   promise: >-
+    Keep the fitted decision request as the single source of truth for the
+    submitted messages, available tool signatures and allowed reply forms.
+    Send either native tools or a structured decision schema. Apply that same
+    schema after lossless formatting in live execution, replay and comparison.
+    A correction must never reintroduce a terminal branch absent from the request.
     A Todo return is a new decision with the current assignment and its latest receipts.
     For DeepSeek Messages, present detached receipts through the mapped input path.
     Keep each invocation's argument preview, long argument reader and result guidance
@@ -123,6 +128,9 @@ what:
     Decoding an unchanged schema-compliant calls or reply object is ordinary parsing.
     Record only actual structural repairs and channel fallbacks in repair diagnostics,
     including in previews and checkpoint branches.
+    Preserve rejected Checklist positions through the same container and wrapper
+    decoding as dispatch, including single-quoted arguments in either channel.
+    A new method must never inherit an index attempted on a rejected decision.
     Journal a native fallback. Reject concurrent nonblank content on that retry.
     A provider stop does not declare a reply. In JSON mode require an explicit reply
     or valid calls even if the provider did not enforce its grammar. Reject other text

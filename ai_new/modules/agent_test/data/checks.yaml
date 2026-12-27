@@ -76,6 +76,11 @@ checks:
   - test: test_every_prepare_event_has_a_request_projection
     demands: [todo-prompt]
     asserts: Every frame event reaching preparation has a declared model input phase.
+  - test: test_shipped_notes_describe_possible_situations_after_a_failed_call
+    demands: [todo-prompt]
+    asserts: A failed call can surface an optional method without an assertion of a successful command, repeated content or process launch.
+    on_failure: Inspect the shipped label and overview in label-tree.yaml and the Note rendered with and without public responses.
+    forbidden_fix: Keep the actual receipt and caller decision intact. Never filter a Note by keywords at runtime.
   - test: test_input_coverage_and_pairing_are_structural
     demands: [todo-prompt, todo-infer]
     asserts: Reject unowned text and orphaned calls. Preserve negative tool results.
@@ -163,6 +168,16 @@ checks:
   on_failure: Compare the decision, frame parts, search query, selected Notes and actual model input.
   forbidden_fix: Do not manufacture an argument or infer completion from prose.
   cases:
+  - test: test_fitted_grammar_is_enforced_without_rebuilding_after_the_response
+    demands: [todo-prompt, todo-infer]
+    asserts: Both replay and live decoding use the final fitted request. A calls-only contract rejects a reply even without Notes. Both a JSON call and an equivalent native submission remain possible.
+    on_failure: Inspect the measured request and the schema passed into post-format validation in both paths.
+    forbidden_fix: Never compile a more permissive default schema during decoding or turn a claim into a successful operation.
+  - test: test_archival_and_execution_errors_preserve_code_only_failures
+    demands: [todo-operation]
+    asserts: Storage reads preserve the returned error, code or route in order.
+    on_failure: Trace the failed call through the common API error boundary.
+    forbidden_fix: Never discard a present error code or treat a failed read as empty evidence.
   - test: test_effect_results_distinguish_confirmed_failed_skipped_and_unconfirmed_steps
     demands: [todo-operation]
     asserts: A stopped batch exposes only confirmed and failed attempts plus its untouched tail. Missing confirmations and explicit skips remain distinct.
@@ -198,9 +213,9 @@ checks:
     asserts: After replacing an oversized return, fit the selected Memory prefix again. Bind the displayed practice order, output observations and Archive indices together on both routes. Dropping the output removes its observations even if the input fits.
     on_failure: Compare the final measured messages, output reserve, shown ranks and Archive forms after window reduction.
     forbidden_fix: Do not increase the context window, change the ranking or evict a fitting receipt to admit a quote.
-  - test: test_memory_fits_the_rendered_excerpt_and_restores_body_before_observations
+  - test: test_memory_fits_the_rendered_excerpt_and_keeps_status_before_summary
     demands: [todo-prompt]
-    asserts: Keep an original that fits when its marked excerpt costs more. Expand the retained prefix in rank order with each body ahead of its observations.
+    asserts: Keep an original that fits when its marked excerpt costs more. Preserve receipt outcomes before restoring optional model summaries.
     on_failure: Compare the locally measured quote, excerpt notice, observations and final mapped input against the reserved budget.
     forbidden_fix: Do not remove the excerpt notice, detach receipt status or change the ranking or the configured digest size.
   - test: test_selector_distinguishes_assignment_from_activity_without_changing_search
@@ -208,6 +223,31 @@ checks:
     asserts: Show the assignment once before optional activity and numbered situations. Preserve the literal search query and candidate order.
     on_failure: Compare the original assignment span, query, bound templates and measured selector request.
     forbidden_fix: Never infer a boundary from words in the input or rank a method by its subject.
+  - test: test_current_receipts_reach_only_local_selectors_in_input_order
+    demands: [todo-prompt, todo-tools, todo-operation]
+    asserts: Distinguish launch failure, process exit, unknown effect, repeated content and delegated evidence in each local selector's measured request.
+    on_failure: Compare the current input spans with the corresponding invocation, outcome and bound selector templates.
+    forbidden_fix: Never infer execution from submitted calls or forward entire receipts into selector context.
+  - test: test_rejection_search_competes_with_assignment_and_respects_selection
+    demands: [todo-prompt, todo-infer]
+    asserts: A separate rejection query competes for the same Note positions. Keep the assignment hits on event search failure and respect empty or unavailable selection.
+    on_failure: Compare the authored query, independent event text, maximum cosine, winning source, selected numbers and rendered situations.
+    forbidden_fix: Never guarantee a rejection match or treat an unexecuted submission as a failed operation.
+  - test: test_format_retry_searches_again_and_honors_empty_selection
+    demands: [todo-prompt, todo-infer]
+    asserts: Correction selects Notes on the standing assignment and respects an empty choice.
+    on_failure: Trace the retry event, current frame and selection result before assembling Notes.
+    forbidden_fix: Never carry over the prior display as an automatic selection.
+  - test: test_retry_never_reassigns_a_repaired_checklist_position
+    demands: [todo-prompt, todo-infer]
+    asserts: A rejected Checklist index stays unavailable to unrelated methods after reselection in either channel, including quoted or wrapped open and run arguments.
+    on_failure: Compare literal argument decoding at dispatch and correction, the previous binding and the retried index menu.
+    forbidden_fix: Never salvage the same request by binding a different method or disable supported argument repairs.
+  - test: test_retry_positions_keep_revisions_distinct_and_reserve_raw_references
+    demands: [todo-prompt, todo-infer]
+    asserts: Preserve positions by revision and reserve explicit rejected Checklist references without interpreting prose.
+    on_failure: Inspect the rejected request's fitted bindings, structured calls and Note response keys.
+    forbidden_fix: Never infer a method or a position from a diagnostic message.
   - test: test_receipt_failure_and_repeat_are_selectable_without_forcing_notes
     demands: [todo-prompt, todo-tools]
     asserts: Include linked and event candidates in selection. Honor the selected order or an empty choice. Failed selection contributes no matches.
@@ -241,6 +281,11 @@ checks:
   on_failure: Locate the first mismatched frame and the persisted receipt.
   forbidden_fix: Never replay a completed write to hide lost state.
   cases:
+  - test: test_delivery_distinguishes_unavailable_workspace_from_contract_failure
+    demands: [ticket-run]
+    asserts: Complete the reply on a failed workspace read with an unavailable snapshot. Surface malformed requests to the test gate.
+    on_failure: Compare the requested project, ticket and snapshot flag against the owning frame. Inspect the failure class.
+    forbidden_fix: Never catch a programming assertion as a workspace outage or fabricate an empty snapshot on an error.
   - test: test_inline_history_and_missing_archive_sources_cannot_stand_in_for_a_checkpoint
     demands: [ticket-run]
     asserts: Reject inline history, unbound ranking entries and absent archived inputs before rendering or recovering a session.
@@ -306,6 +351,16 @@ checks:
     asserts: Reject missing or ambiguous review numbers without mutating the stored rows. Preserve valid indices including gaps.
     on_failure: Compare the original project review rows with the index map and exception before any write.
     forbidden_fix: Never infer identity from row order or silently number existing records.
+  - test: test_release_rebuild_starts_empty_and_indexes_optional_renderer_without_a_binding
+    demands: [ticket-models]
+    asserts: Build one fresh temporary collection at a time. Embed the optional renderer's public contract only for Tools.
+    on_failure: Check scripts/local.py staging and the Library index call against the installation contract in ticket-models.yaml.
+    forbidden_fix: Do not clear installed site indexes, import live projects or require a renderer to build search text.
+  - test: test_shipped_vectors_cover_current_catalog_and_checklist_cues
+    demands: [ticket-models, todo-tools, todo-prompt]
+    asserts: Packaged digests match the current tool contracts, labels, centroids and Checklist titles and situations exactly.
+    on_failure: Compare missing or stale documents and tool signatures, then refresh the affected release seed with scripts/local.py.
+    forbidden_fix: Keep option-specific contracts in the test catalog. Never ship obsolete documents or bypass the seed check.
 - id: memory-summary
   title: Summarize practices with the configured model and cache per ticket
   module: ai_new.modules.agent_test.private.test_memory_summary
@@ -318,6 +373,16 @@ checks:
   on_failure: Compare submitted calls and observations to the displayed record. Inspect the summary request, cached material hash, embedding text and fallback digest.
   forbidden_fix: Never let a model response remove a source record or certify that an action succeeded.
   cases:
+  - test: test_history_read_with_native_text_is_only_available_to_explicit_inspection
+    demands: [todo-prompt]
+    asserts: Successful historical reads and accompanying claims stay out of automatic recall. Explicit inspection still finds each receipt and body. An adjacent failed read remains visible.
+    on_failure: Compare the selector request and delivered quotes against each originating invocation and its archived body.
+    forbidden_fix: Never drop failure receipts or delete source records to suppress repeated history.
+  - test: test_confirmed_publish_paths_have_reversible_distinct_receipt_labels
+    demands: [todo-prompt]
+    asserts: Each confirmed file name round-trips through both receipt and retrieval text with exact whitespace and punctuation.
+    on_failure: Inspect the path bound at publication and the serialization of the receipt label.
+    forbidden_fix: Never trim, collapse or otherwise normalize the recorded path.
   - test: test_private_archive_requires_an_owner_and_isolates_identical_bodies
     demands: [todo-prompt]
     asserts: Reject unowned sources on read and write. Equal bodies in different private journals must have distinct source paths.
@@ -328,7 +393,7 @@ checks:
   - test: test_blank_unavailable_and_oversized_responses_preserve_every_call_and_status
     demands: [todo-prompt]
     asserts: All ten action-only practices and eighteen observed successes remain searchable on every failed or pending compression.
-    on_failure: Check the submitted arguments, per-invocation status and output key for each practice.
+    on_failure: Compare per-invocation status and the output key with the original arguments available in Archive.
     forbidden_fix: Never suppress an output on an empty summary or use a model claim to reconstruct an observation.
   - test: test_only_complete_public_json_can_replace_a_pending_summary
     demands: [todo-prompt]
@@ -340,6 +405,11 @@ checks:
     asserts: Either decoded field over the configured length invalidates the entire summary. Keep the original record searchable and accept both fields exactly at the limit.
     on_failure: Compare the provider fields, retry queue, saved row and retrieval text before and after recovery.
     forbidden_fix: Do not truncate an oversized field or keep its counterpart.
+  - test: test_summary_shows_one_status_per_invocation_and_keeps_equal_bodies
+    demands: [todo-prompt]
+    asserts: Give the summarizer one status per invocation. Keep identical bodies from separate invocations and failed results without a body.
+    on_failure: Compare the summary request with invocation identities, the separate decision and the recorded ledger.
+    forbidden_fix: Never compare body text to decide identity or remove the status of an empty result.
   - test: test_summary_owns_its_results_and_distinguishes_incoming_receipts_after_restart
     demands: [todo-prompt]
     asserts: Include recorded outcomes of this decision separately from earlier context. Refresh material after the configured labels change.
@@ -374,9 +444,28 @@ checks:
     on_failure: Compare the winning revision with the practice changes since that revision and the pending queue after the save.
   - test: test_only_the_selected_output_carries_its_own_observation
     demands: [todo-prompt]
-    asserts: Load small observations only for selected decisions. User and caller inputs carry no decision ledger or receipt, including when selected before the output.
+    asserts: Show recorded outcomes and Archive pointers only for selected outputs. User and caller inputs carry no decision ledger or receipt, including when selected before the output.
     on_failure: Compare the ordered selector response with the bound views, original receipt reads and rendered quotation order.
     forbidden_fix: Do not add the other side automatically or attach a receipt to a different speaker.
+  - test: test_failed_launches_have_exact_receipt_addresses_without_commands_or_claims
+    demands: [todo-prompt, todo-infer]
+    asserts: Each failed launch keeps its own no-process outcome and readable Archive address. Commands, raw errors and unverified explanations stay out of automatic Memory.
+    on_failure: Follow each invocation from its original receipt through the digest, vector text, selector, final Memory and direct Archive read.
+    forbidden_fix: Never classify paths from command text, treat a model explanation as evidence or remove a failed practice.
+  - test: test_failed_incoming_receipt_carries_only_recorded_facts_into_summary
+    demands: [todo-prompt]
+    asserts: Preserve the launch code of an incoming direct or delegated receipt without copying the command or raw error into the next summary.
+    on_failure: Compare the received source span with the summary material and the originating practice.
+  - test: test_success_summary_and_mixed_batch_keep_distinct_evidence
+    demands: [todo-prompt]
+    asserts: Show a compressed successful result as an attributed claim. Preserve every result status in a mixed batch and omit the interpretation.
+    on_failure: Compare the original public output, summary, selected description and visible tool outcomes.
+  - test: test_large_body_stays_in_archive_and_process_status_remains_available
+    demands: [todo-prompt]
+    asserts: Retain exit status and source identity without loading an oversized original, copying an unknown result or indexing a historical read.
+  - test: test_long_reply_uses_attributed_outcome_and_preserves_the_source
+    demands: [todo-prompt]
+    asserts: Use the available summary for a long reply and identify its model origin. Keep the original intact.
   - test: test_memory_skips_returning_sources_and_attaches_evidence_after_selection
     demands: [todo-prompt]
     asserts: Exclude returning decisions before selection. Preserve the operation and status on each selected output while omitting observations already present in the current batch.
@@ -414,10 +503,10 @@ checks:
     asserts: Update recovered summaries in the original vector index after an independent listing at the same revision. Preserve every pending decision.
     on_failure: Compare the journal cursor, summary refresh revision and passage owners before and after recovery.
     forbidden_fix: Do not allocate a new vector index per pending practice or replace a missing summary with an empty output.
-  - test: test_misleading_compression_keeps_the_submitted_keyword_searchable_once_in_journal_and_fork
+  - test: test_misleading_compression_keeps_failure_searchable_in_journal_and_fork
     demands: [todo-prompt]
-    asserts: An exact submitted argument still contributes to the vector when absent from the compression. Show one match with the recorded failure separate from the claim.
-    on_failure: Inspect both journal and fork embedding text and the recorded decision and tool record returned to the caller.
+    asserts: Index recorded failure facts without the submitted arguments or headings. Show one match with the recorded failure separate from the claim.
+    on_failure: Inspect both journal and fork embedding text and the recorded outcome returned to the caller.
     forbidden_fix: Never add duplicate candidates for the same output or infer success from compressed text.
   - test: test_stale_compression_keeps_the_verified_decision_in_automatic_selection_only
     demands: [todo-prompt]
@@ -504,9 +593,21 @@ checks:
   enabled: true
   demands:
   - projects-set-root
+  - ticket-run
+  - ticket-fork
   expect: Exec accepts the owning workspace and shared documents, and rejects another ticket or an escape.
   on_failure: Compare the project root, ticket ID and requested cwd with the path returned by _exec_cwd.
   forbidden_fix: Do not admit another ticket's directory or reject shared documents to simplify the path check.
+  cases:
+  - test: test_checkpoint_virtual_working_directory_matches_live_mount
+    demands: [projects-set-root, ticket-fork]
+    asserts: Virtual and relative working directories resolve inside each independent mount. A parent traversal is outside both and lookup creates no directory.
+    on_failure: Compare the requested cwd, host path and visible mount in the live and checkpoint workspaces.
+    forbidden_fix: Never run a private fork in the live project root or create a path to make a lookup succeed.
+  - test: test_workspace_route_registered_and_callable
+    demands: [ticket-run]
+    asserts: The active storage root determines the private ticket path. Inspecting an absent directory returns an absent observation.
+    on_failure: Compare the bound storage root and workspace mode with the actual directory selected for this ticket.
 - id: engine-edges
   title: Interpreter boundaries
   module: test_demand_engine_edges
@@ -746,6 +847,7 @@ checks:
   kind: unit
   enabled: true
   demands:
+  - platform-contract
   - artifacts-list
   - artifacts-read
   - artifacts-write
@@ -804,11 +906,71 @@ checks:
   on_failure: Follow the ticket and practice IDs from the first failed demand through the journal, submitted call, receipt and next request.
   forbidden_fix: Do not fabricate a receipt, replay a write or force the model to choose an operation.
   cases:
+  - test: test_collection_rejects_unbound_dispatch_before_credit
+    demands: [ticket-run, ticket-fork, todo-operation]
+    asserts: A missing, misattributed or unnamed dispatch event cannot complete a pending call.
+    on_failure: Check the waiting slot and dispatch event identifiers before appending the receipt.
+    forbidden_fix: Never substitute a neighboring event or guess the operation.
+  - test: test_paused_parent_dispatch_uses_the_same_action_in_checkpoint_and_live_return
+    demands: [ticket-create, ticket-run, ticket-replay, ticket-unfreeze, ticket-fork, todo-operation]
+    asserts: A pending tool call without annotations gets the same qualified operation on live resume and after a child checkpoint. Each parent can return after one successful operation.
+    on_failure: Trace the dispatch event through receipt collection and the remaining action list in the live and private journals.
+    forbidden_fix: Never credit the base name as an arbitrary action or replay the write to obtain credit.
+  - test: test_response_evidence_scopes_rejections_children_and_late_parent_calls
+    demands: [ticket-create, ticket-message, ticket-run, ticket-replay, ticket-files, todo-publish]
+    asserts: A rejected batch counts once and writes nothing. The later parent publication appears after that child rejection. Contradictory replies, a failed copy and a fresh follow-up change no other reply's evidence.
+    on_failure: Trace the issuing call, collection round, returned child receipts and actual published paths through the journal to each message in order.
+    forbidden_fix: Never count a rejected prefix as executed, reinterpret a claim or attach prior files to a later reply.
+  - test: test_checklist_ids_resolve_and_commands_cannot_be_substituted
+    demands: [ticket-run, todo-operation]
+    asserts: Resolve registered methods. Refuse a changed command before execution and record its issuing and collection rounds.
+    on_failure: Compare the submitted revision and the running catalog with the frame owner and current practice sequence.
+    forbidden_fix: Never run the replacement or invent a missing collection round.
+  - test: test_workspace_snapshot_is_scoped_bounded_and_never_reconstructed
+    demands: [ticket-run, ticket-replay, projects-set-root, platform-contract]
+    asserts: Inventory only private regular files at delivery time. A missing folder stays absent. Skip linked files and shared roots, preserve original sizes and hashes and label an exhausted scan partial.
+    on_failure: Compare the owning project and ticket with the resolved private root and the configured scan and checksum budgets. Inspect the recorded workspace before replay.
+    forbidden_fix: Never scan a shared project, create a missing directory, rescan during replay or count a local file as published.
+  - test: test_historical_evidence_never_invents_a_missing_scope_or_file_snapshot
+    demands: [ticket-message, ticket-replay]
+    asserts: Only a complete recorded branch supports counts. Historical deliveries without a snapshot show none. Interrupted and superseded practice do not belong to a replacement message.
+    on_failure: Compare the stored message and operation IDs with the compact timeline and previous-in-frame links.
+    forbidden_fix: Do not interpret missing evidence as no calls and do not use text matching to assign ownership.
+  - test: test_fork_exec_private_files_and_recovery
+    demands: [ticket-run, ticket-fork, ticket-replay, ticket-files, todo-publish]
+    asserts: Private published bytes survive a later overwrite. The returned reply separately records the newer workspace digest. The independent fork and live ticket receive neither file.
+    on_failure: Compare the fork receipt, retained bytes, returned workspace snapshot and original ticket journal after both cursors finish.
+    forbidden_fix: Never leak a live attachment revision into a branch or reconstruct a workspace after disposing it.
+  - test: test_checklist_selected_step_returns_evidence_once
+    demands: [ticket-run, ticket-replay, todo-operation]
+    asserts: Each step receipt reaches its selected sibling and caller once. The enclosing run is collected last and cannot mask a failed inner operation.
+    on_failure: Compare selected step inputs, the final tool response and the recorded event order on the delivery.
+    forbidden_fix: Never duplicate selected sibling evidence or treat a returned Checklist as proof that every step succeeded.
+  - test: test_ticket_file_names_are_literal_relative_paths
+    demands: [ticket-run, ticket-replay, ticket-file, ticket-files, ticket-download, todo-publish]
+    asserts: Preserve literal path, source, invocation and issuing round through nested publication and download. Check bytes separately from the private workspace inventory.
+    on_failure: Compare each submitted path and revision with stored bytes, the child's return and the caller's attachment list.
+    forbidden_fix: Never strip relative paths or derive publication status from a matching workspace name.
   - test: test_selector_templates_from_library_reach_only_the_local_selection
     demands: [library-control, todo-prompt, ticket-run, ticket-replay]
     asserts: Validate variable counts and write access before saving. Use the edited activity template only when new activity reaches the selector.
     on_failure: Compare the Library revision, recorded vector query, selector messages and actual main request.
     forbidden_fix: Never edit data directly or add selector instructions to the main request.
+  - test: test_receipt_and_rejection_reach_fresh_selectors_on_return_and_rebuild
+    demands: [ticket-run, ticket-replay, ticket-fork, todo-prompt, todo-operation, todo-infer]
+    asserts: Tool and Note selectors see the two failed launches on return and only the current rejection on correction. Rebuilt checkpoints follow the same rule.
+    on_failure: Compare process receipts, authored queries, local requests and the visible menu. Rerun py -3.13 -B test_start.py --only ticket-path --case test_receipt_and_rejection_reach_fresh_selectors_on_return_and_rebuild.
+    forbidden_fix: Never use the vector rank, a failed call or the previous menu to decide whether a Note applies.
+  - test: test_consecutive_rejections_cannot_retarget_checklist_indices
+    demands: [ticket-run, ticket-replay, todo-prompt, todo-tools, todo-infer]
+    asserts: Fresh ordered choices across consecutive corrections preserve visible positions. Earlier unavailable indices cannot silently open a different method.
+    on_failure: Compare the selector responses, displayed Note numbers, schema enums, exact submitted calls and returned method revision.
+    forbidden_fix: Never execute a rejected batch or assign its position to a different method.
+  - test: test_rejected_corrections_search_only_the_latest_event_on_rebuild
+    demands: [ticket-run, ticket-replay, ticket-fork, todo-prompt, todo-infer]
+    asserts: Each correction and its rebuilt checkpoint search Notes by the latest rejection class and exact known tool names, even when no name is available.
+    on_failure: Compare the prior submitted fields, rejection event, vector queries and selector requests. Rerun py -3.13 -B test_start.py --only ticket-path --case test_rejected_corrections_search_only_the_latest_event_on_rebuild.
+    forbidden_fix: Never index raw arguments or errors, reuse an earlier event or change Tool and Memory queries.
   - test: test_command_registration_is_callable_without_an_embedding_match
     demands: [ticket-run, ticket-replay, todo-tools]
     asserts: Registration and subsequent command receipts grant the matching revision and identify the precise invocation and round.
@@ -867,7 +1029,7 @@ checks:
     asserts: The HTTP console rejects node tokens, foreign origins and attempts to run the internal poll.
   - test: test_recorded_result_returns_once_and_survives_memory_fallback_and_rebuild
     demands: [ticket-run, ticket-replay, ticket-fork, todo-prompt]
-    asserts: The returning observation appears once. Without summaries, an earlier recorded operation still resolves through a visible Memory index on live and rebuilt requests.
+    asserts: The fresh observation appears once. The Memory index addresses the earlier exchange, input and output. The receipt link reads the earlier original on live and rebuilt requests.
     on_failure: Compare invocation IDs, the actual request and the archive result on both sides of the checkpoint.
   - test: test_failed_tools_offer_their_forms_until_a_new_decision_is_accepted
     demands: [ticket-run, todo-tools, todo-operation]
@@ -995,24 +1157,34 @@ checks:
     on_failure: Compare the reported practice with its frame owner, input kind, active label template and archived observation. Compare exact replay with a rebuilt request.
     forbidden_fix: Do not infer the owner from receipt presence, hard-code a heading or attribute a child operation to its caller.
   - test: test_publish_receipt_follows_only_the_selected_output_on_followup_and_rebuild
-    demands: [ticket-message, ticket-run, ticket-replay, ticket-fork, todo-prompt, todo-infer]
-    asserts: Selecting an earlier user input alone leaves the publication receipt in Archive. Selecting its decision includes that observation exactly once after the call, independently of selection order.
-    on_failure: Compare the originating receipt, current batch, follow-up messages, selected positions, Archive read and rebuilt quotations.
-    forbidden_fix: Do not remove the original receipt, change the selection or attribute tool output to a user.
+    demands: [ticket-message, ticket-run, ticket-replay, ticket-fork, todo-prompt, todo-infer, todo-publish]
+    asserts: Return the complete fresh publication receipt once. Only a selected historical output shows its status, file name and direct Archive link once in either selection order. Verify the original receipt and submitted text through separate Archive reads.
+    on_failure: Compare the original submission and receipt, selected positions, displayed Memory indices, both Archive reads and unchanged live replay after rebuilding.
+    forbidden_fix: Never replay the historical call or raw receipt in automatic Memory, drop a fresh receipt, change the selection or attribute a tool result to the user.
   - test: test_rejected_memory_never_reaches_system_correction_or_rebuilt_followup
     demands: [ticket-message, ticket-run, ticket-replay, ticket-fork, todo-prompt, todo-infer]
     asserts: Keep unselected prior user messages and replies out of all main request roles on follow-up, correction and rebuild, while explicit conversation reads still return both speakers.
     on_failure: Inspect automatic Memory candidates, selector numbers, actual messages, indexed parameter and the explicit session_recall receipt.
     forbidden_fix: Never put previous user text in system guidance, keep a stale index or silently substitute a vector match.
+  - test: test_recorded_memory_uses_archived_spans_while_rebuild_uses_current_template
+    demands: [ticket-fork, todo-prompt]
+    asserts: Replaying a checked Memory span preserves earlier wording, while rebuilding uses new headings. Reject same-length changes before model submission.
+    on_failure: Compare the recorded user-message span against the archived input and the request about to be replayed.
+    forbidden_fix: Never match historical headings against today's template or suppress the original input integrity check.
   - test: test_automatic_memory_is_past_only_and_quoted_records_do_not_reenter_the_index
     demands: [ticket-message, ticket-run, ticket-replay, ticket-fork, todo-prompt]
     asserts: Show both selected records as attributed Memory quotations with their independent source times. Keep earlier user text out of system messages and the current assignment across rebuilds.
     on_failure: Compare the controlled clock with both selected records, elapsed seconds, recorded spans and rebuilt request.
     forbidden_fix: Do not equate the clocks, discard a source by string equality or turn recalled words into new user input.
+  - test: test_bound_route_inputs_do_not_fetch_unrelated_path_configuration
+    demands: [ticket-run, auth-logout]
+    asserts: Page access and pure project operations consume only their declared inputs. Only the configured provider binds a session path.
+    on_failure: Compare the registered input structures, nested config.get calls and the supplied project template.
+    forbidden_fix: Never add silent path injection or allow session template overrides in the request.
   - test: test_login_and_logout
     demands: [auth-status, auth-login, auth-logout]
-    asserts: Enabled authentication issues a session for the configured owner and removes it on logout.
-    on_failure: Check the enabled flag, returned username and logout result for the issued session.
+    asserts: Read the session path once for a successful login. Verification and logout use that same path under both default and changed templates. A missing template produces no write.
+    on_failure: Check the declared session path template, config reads and logout result for the issued session.
     forbidden_fix: Do not disable authentication or print credentials.
   - test: test_cluster_node_console_contract
     demands: [nodes-list, nodes-control]
@@ -1213,7 +1385,10 @@ checks:
   expect: >-
     Without --browser verify only registration. Run py -3.13 -B test_start.py --only web-panel --browser
     to verify persistent field errors and staging, retries of multiple unconfirmed drafts across
-    edits and reloads, Markdown code layout and copying, per-reply tool history and errors,
+    edits and reloads, Markdown code layout and copying, per-reply tool results and rejections
+    before expanding the history, read-only Skill previews and visual dependencies,
+    independently restored snapshots and checksums, usable same-ticket and cross-ticket
+    links from Library Memory, filtered title disambiguation and Unicode search highlights,
     separate reply and attachment downloads, filters and single-match Enter, late inventory responses,
     full keyboard cycles inside the inspector, fractional limits, pause allowances in each view
     and restoration of file views on both screen sizes. Trace a newly offered file reader
@@ -1232,7 +1407,9 @@ checks:
     positions, counts, time, tokens and actual requests, including absent calls
     and reuse. Separate offers from receipts and reject restoration of these traces.
   on_failure: >-
-    Compare each recorded request and response with the draft, route and visible state in the
+    Compare delivery evidence with visible reply counts and round links. Compare the saved
+    Checklist with the displayed execution order and selected results. Compare each recorded
+    request and response with the draft, route and visible state in the
     assembled console. Review checkpoint branch construction and recall events for
     selector mismatches. Rerun py -3.13 -B test_start.py --only web-panel --browser.
   forbidden_fix: Do not infer a publication from reply prose, hide page errors or count registration as browser acceptance.

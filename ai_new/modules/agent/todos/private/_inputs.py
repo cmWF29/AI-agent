@@ -157,6 +157,8 @@ def memory_header(index, hit):
     if summary:
         source = contract.text("recall", "memory_summary", profile=hit.get("summary_profile") or unknown,
                                source=hit.get("source_origin") or unknown)
+    elif source == "tool_receipt":
+        source = contract.text("recall", "memory_receipt")
     elif has_ledger(hit):
         source = contract.text("recall", "memory_decision")
     else:
@@ -168,29 +170,41 @@ def memory_header(index, hit):
         time = contract.text("recall", "memory_elapsed", at=time, seconds=hit["elapsed_seconds"])
     header = contract.text("recall", "memory_row", index=index, number=hit["number"], time=time,
                            scope=hit.get("scope", contract.text("recall", "memory_unknown")),
-                           origin=source, chars=hit.get("chars", len(hit.get("text", ""))), status=status)
+                           origin=source, status=status)
     if has_ledger(hit):
-        header += "\n" + (hit.get("tool_record") or contract.text("recall", "memory_unavailable"))
+        record = hit.get("tool_record") or contract.text("recall", "memory_unavailable")
+        if hit["origin"] == "tool_receipt":
+            record = "\n".join(contract.text("recall", "memory_line", line=line) for line in record.splitlines())
+        header += "\n" + record
     if hit.get("excerpt"):
         header += "\n" + contract.text("recall", "memory_excerpt", index=index, view=hit["view"])
     return header
 
 
-def check_memory_records(shown, messages, mapping):
+def check_memory_records(shown, messages, mapping, *, recorded=None):
     if not shown:
         return
     first = mapping["parts"][0]
-    if first["kind"] != "memory_quote":
+    if first["kind"] != "memory_quote" or first["length"] <= 0:
         raise ValueError(contract.text("input_errors", "memory_section"))
     user = next(message["content"] for message in messages if message["role"] == "user")
     quote = user[:first["length"]]
+    if recorded is not None:
+        # The verified archive predates the current templates. Check the original
+        # span byte-for-byte, including labels, bodies, order and recorded receipts.
+        original = next((m["content"] for m in recorded["messages"] if m["role"] == "user"), "")
+        if (len(quote) != first["length"] or quote != original[:first["length"]]
+                or any(has_ledger(hit) and not hit.get("tool_record") for hit in shown)):
+            raise ValueError(contract.text("input_errors", "memory_snapshot"))
+        return
     offset = 0
     for hit in shown:
         header = "\n" + memory_header(hit["index"], hit) + "\n"
         start = quote.find(header, offset)
         if start < 0 or (has_ledger(hit) and not hit.get("tool_record")):
             raise ValueError(contract.text("input_errors", "memory_summary"))
-        offset = start + len(header)
+        # A receipt-only record ends at its header. The next header shares that newline.
+        offset = start + len(header) - 1
 
 
 def check_memory_selection(audit, definitions):
@@ -210,10 +224,14 @@ def check_memory_selection(audit, definitions):
         raise ValueError(contract.text("input_errors", "memory_selection"))
 
 
-def check_request(turn, messages, signatures, correction):
+def check_request(turn, request, *, recorded=None):
     mapping = turn["input_map"]
+    messages = request["messages"]
+    correction = request.get("response_format")
+    if bool(correction) == ("tools" in request):
+        raise ValueError(contract.text("input_errors", "grammar"))
     channel = "json_schema" if correction else "native"
-    definitions = _schema.correction_tools(correction["json_schema"]["schema"]) if correction else signatures
+    definitions = _schema.request_tools(request)
     names = [tool["function"]["name"] for tool in definitions]
     choices = mapping["state"].get("checklist_choices", [])
     indices = [b["index"] for b in choices]
@@ -223,10 +241,18 @@ def check_request(turn, messages, signatures, correction):
         raise ValueError(contract.text("input_errors", "checklist"))
     if "note_response_indices" in turn:
         _check_note_contract(turn, messages, correction, indices)
+    if correction:
+        grammar = correction["json_schema"]["schema"]
+        if "x-hive-tools" in grammar:
+            expected = _schema.decision_grammar(definitions, turn.get("note_response_indices", ()),
+                                                turn.get("note_questions"), not mapping["state"].get("pending_operations"))
+            expected["x-hive-tools"] = definitions
+            if grammar != expected:
+                raise ValueError(contract.text("input_errors", "grammar"))
     audit = turn.get("memory_lookup", {})
     shown = audit.get("shown", [])
     check_memory_selection(audit, definitions)
-    check_memory_records(shown, messages, mapping)
+    check_memory_records(shown, messages, mapping, recorded=recorded)
     if any("index" in hit for hit in shown):
         slots = [hit.get("index") for hit in shown]
         archive = next((t["function"]["parameters"] for t in definitions

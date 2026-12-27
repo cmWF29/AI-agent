@@ -66,7 +66,7 @@ class AssetTest(unittest.TestCase):
 
 
 class SetupTest(unittest.TestCase):
-    def test_setup_wraps_handlers_with_paths(self):
+    def test_gate_accepts_only_the_page_payload(self):
         tmp = tempfile.mkdtemp()
         ctx, api = make_ctx(tmp, {}, {"web.paths": {"console": "console/{rel}"}})
         captured = {}
@@ -79,6 +79,8 @@ class SetupTest(unittest.TestCase):
         self.assertTrue(_panel.setup(ctx))
         self.assertTrue(hasattr(ctx, "web"))
         self.assertEqual(set(captured), {"web.gate"})
+        self.assertEqual(captured["web.gate"]({"path": "manage.html"}),
+                         {"public": False, "to": "login.html"})
 
     def test_package_setup_delegates(self):
         import ai_new.modules.agent.web as web_pkg
@@ -178,12 +180,15 @@ def browser_acceptance():
                 case.assertTrue(reply.value.suggested_filename.endswith(".md"))
                 expect(page.locator("#messages details.activity")).to_have_count(1)
                 expect(page.locator("#messages details.activity > small").first).to_be_hidden()
-                expect(page.locator(".reply .actionLog summary")).to_have_text("View activity")
+                expect(page.locator(".reply .actionLog > summary"),
+                       "The reply must expose the recorded tool outcomes without a click. Inspect the replay "
+                       "evidence and rerun py -3.13 -B test_start.py --only web-panel --browser.").to_contain_text(
+                           re.compile("tool error|successful call"))
                 expect(page.locator(".reply .actionLog ol")).to_be_hidden()
-                page.locator(".reply .actionLog summary").click()
+                page.locator(".reply .actionLog > summary").click()
                 expect(page.locator(".reply .actionLog ol")).to_be_visible()
                 expect(page.locator(".receiptList")).to_contain_text("for this request")
-                page.locator(".reply .actionLog summary").click()
+                page.locator(".reply .actionLog > summary").click()
                 expect(page.locator("#meter")).to_be_hidden()
                 expect(page.locator("#pause")).to_be_hidden()
                 page.locator("#info").click()
@@ -474,6 +479,14 @@ def browser_acceptance():
                 expect(page.locator("#forkStatus")).to_contain_text("Branches stopped", timeout=policy.acceptance.fork_wait_ms)
                 downloads = page.locator("#forkResults button").filter(has_text="example.bin")
                 expect(downloads).to_have_count(3)
+                expect(page.locator("#forkResults section > div > .fileChecksum")).to_have_count(3)
+                expect(page.locator("#forkResults section > h2").first).to_contain_text("1 private download")
+                case.assertEqual(page.evaluate("""()=>branchFiles([
+                    {receipts:[{name:"publish",ok:true}]},
+                    {receipts:[{name:"publish",ok:true,outcome_unknown:true}]},
+                    {delivery:{files:["earlier.txt"]}},
+                    {files:[{path:"ready.txt"}]}])"""), 1,
+                    "Count only the supplied branch downloads, never successful-looking receipts or earlier paths.")
                 with page.expect_download() as saved:
                     downloads.first.click()
                 case.assertEqual(saved.value.path().read_bytes(), b"\x00private\xff")
@@ -611,8 +624,174 @@ def browser_acceptance():
             browser_navigation(browser, case, delivery[0])
             browser_schedule(browser, case, scheduled["id"])
             browser.close()
+        browser_receipt_boundary()
     finally:
         case.doCleanups()
+
+
+def browser_receipt_boundary():
+    """A claim, a published attachment, an unconfirmed call and a workspace are independent facts."""
+    import threading
+    from playwright.sync_api import expect, sync_playwright
+    from test_ticket_path import TicketPathTest
+
+    case = TicketPathTest("test_interleaved_native_calls_return_in_issue_order")
+    try:
+        case.setUp()
+        case.ctx.cfg["llm"].update(schema_first=False, schema_retry=True)
+        case.ctx.cfg["llm"]["profiles"]["pc"].update(model="fixture", context_length=16384)
+        case.invoke("projects-create", name="demo")
+        prefix = "Create these files in the project workspace with the marker "
+        for title in (prefix+"MICA-26Y2", "İstanbul-Hive"):
+            adjacent = case.invoke("ticket-create", project="demo", goal=title, title=title)
+            case.steps = iter(["Ready"])
+            run = case.ctx.runtime._run_demand("ticket-run", {"id": adjacent["pm"]})
+            case.assertTrue(run["ok"], run.get("error") or run.get("result"))
+        case.invoke("ticket-close", id=adjacent["id"], verdict="accepted")
+        marker = "MICA-26Y3"
+        t = case.invoke("ticket-create", project="demo", goal=prefix+marker, title=prefix+marker)
+        batch = [dict(name="exec", arguments=dict(argv=[key])) for key in ("MISSING_ONE", "MISSING_TWO")]
+        invalid = dict(name="exec", arguments=dict(argv="INVALID-ARGUMENT"))
+        case.steps = iter([dict(here=batch), dict(here=[invalid]), "Created the file."])
+
+        async def runner(ctx, payload):
+            return dict(ok=False, code="command_not_found", error="Cannot launch "+payload["argv"][0])
+
+        case.ctx.api.substitute("exec.run", runner)
+        run = case.ctx.runtime._run_demand("ticket-run", {"id": t["pm"]})
+        case.assertTrue(run["ok"], run.get("error") or run.get("result"))
+        memory = case.invoke("ticket-create", project="demo", goal="Source for a later request")
+        case.select_candidates = lambda kind, numbers: numbers[-1:] if kind == "memory" else []
+        case.steps = iter(["Earlier answer", "New answer"])
+        for followup in (False, True):
+            if followup:
+                case.invoke("ticket-message", id=memory["id"], text="A follow-up request")
+            run = case.ctx.runtime._run_demand("ticket-run", {"id": memory["pm"]})
+            case.assertTrue(run["ok"], run.get("error") or run.get("result"))
+        host = case.ctx.http
+        threading.Thread(target=host.serve_forever, daemon=True).start()
+        case.addCleanup(host.shutdown)
+        with sync_playwright() as client:
+            browser = client.chromium.launch(headless=True)
+            for width in (375, 1440):
+                page = browser.new_page(viewport=dict(width=width, height=812))
+                page.set_default_timeout(policy.acceptance.browser_ms)
+                page.goto(f"http://127.0.0.1:{host.server_address[1]}/#project/demo")
+                page.locator("#scopeFilter").select_option(label="Ready")
+                excerpts = page.locator("#results .excerpt")
+                expect(excerpts, "Compare only visible neighbours in showRows after filtering. "
+                       "Rerun py -3.13 -B test_start.py --only web-panel --browser.").to_have_count(2)
+                expect(excerpts.first).to_contain_text(marker)
+                expect(excerpts.last).to_contain_text("MICA-26Y2")
+                page.locator("#scopeFilter").select_option(label="All activity")
+                page.locator("#lookup").fill("hive")
+                expect(page.locator("#results mark"), "Case folding must not shift offsets into the original title. "
+                       "Check highlightedExcerpt and rerun the web-panel browser gate.").to_have_text("Hive")
+                case.assertTrue(page.evaluate("""()=>{
+                    const padding="a".repeat(hiveSettings.search_context_chars-1);
+                    const text="a🧩"+padding+"HiVe"+padding+"👩‍💻z";
+                    const excerpt=document.createElement("div");
+                    excerpt.innerHTML=ticketLabel({title:text},"hive",[],0);
+                    return excerpt.querySelector(".excerpt").textContent==="…🧩"+padding+"HiVe"+padding+"👩‍💻…";
+                }"""), "Search context must preserve whole emoji at both ends of an excerpt.")
+                page.locator("#lookup").fill(marker.lower())
+                expect(page.locator("#results mark")).to_have_text(marker)
+                page.locator("#results [data-open]").click()
+                expect(page.locator("#status")).to_have_text("Ready to chat")
+                expect(page.locator(".reply .prose")).to_have_text("Created the file.")
+                expect(page.locator(".reply .fileActions")).to_have_count(0)
+                case.assertTrue(page.locator(".topbar header").evaluate("""el=>{
+                    const box=el.getBoundingClientRect(), heading=el.querySelector('.heading').getBoundingClientRect();
+                    return heading.top>=box.top&&heading.bottom<=box.bottom;
+                }"""), "Keep ticket title and copy target inside the header on touch screens.")
+                summary = page.locator(".reply .actionLog > summary")
+                expect(summary, "Keep failed calls and rejected submissions visible before expanding a reply. "
+                       "Check ticket-replay evidence and evidenceSummary in practice.js. "
+                       "Rerun py -3.13 -B test_start.py --only web-panel --browser.").to_have_text(
+                           "2 tool errors · 1 rejected submission")
+                expect(summary).to_be_visible()
+                summary.click()
+                expect(page.locator(".workspaceSnapshot")).to_have_count(1)
+                expect(page.locator(".receiptList li[data-state=failed]")).to_have_count(2)
+                page.locator(".receiptList li[data-state=failed] button").last.click()
+                expect(page.locator("#trace")).to_contain_text("Cannot launch MISSING_TWO")
+                page.locator("#close").click()
+                page.locator(".receiptList li[data-state=rejected] button").click()
+                expect(page.locator("#trace")).to_contain_text("Rejection reason")
+                page.locator("#next").click()
+                expect(page.locator("#trace")).to_contain_text("Rejection reason")
+                expect(page.locator("#trace")).to_contain_text("Rejected submission")
+                page.locator("#trace [data-selections]").click()
+                expect(page.locator(".selectionTrace")).to_have_attribute("open", "")
+                expect(page.locator(".selectionTrace > summary")).to_be_in_viewport()
+                page.locator("#close").click()
+                if page.locator("#open").is_visible():
+                    page.locator("#open").click()
+                page.locator("#filter").fill(marker)
+                expect(page.locator("#tickets mark")).to_have_text(marker)
+                page.locator("#filter").fill("hive")
+                expect(page.locator("#tickets mark")).to_have_text("Hive")
+                page.locator("#open-library").click()
+                page.locator('#catalog [data-tab="memory"]').click()
+                page.locator('#catalog [name="bound"]').select_option(value=memory["id"])
+                expect(page.locator("#catalog .lib-list")).to_contain_text("Earlier answer")
+                loaded = page.locator("#catalog .lib-appearances button")
+                for entry in page.locator("#catalog .lib-list button").all():
+                    entry.click()
+                    if loaded.count():
+                        break
+                expect(loaded).to_have_text("Round 2")
+                expect(page.locator("#catalog .lib-index").first).to_be_hidden()
+                loaded.click()
+                expect(page.locator("#ticketNo")).to_have_text("#"+memory["id"].removeprefix("T-"))
+                expect(page.locator("#trace")).to_contain_text("1 recalled")
+                expect(page.locator("#trace")).to_contain_text("A follow-up request")
+                expect(page.locator("#veil")).to_be_hidden()
+                page.locator("#close").click()
+                if page.locator("#open").is_visible():
+                    page.locator("#open").click()
+                page.locator("#open-library").click()
+                page.locator('#catalog [data-tab="memory"]').click()
+                page.locator("#catalog [data-practice]").first.click()
+                expect(page.locator("#detail")).to_be_visible()
+                expect(page.locator("#veil"), "Same-ticket Memory jumps must close the mobile drawer. "
+                       "Inspect closeMobileDrawer and rerun py -3.13 -B test_start.py --only web-panel --browser."
+                       ).to_be_hidden()
+                page.locator("#close").click()
+                expect(page.locator("#detail")).to_be_hidden()
+                browser_reply_disclosures(page, case)
+                page.close()
+            browser.close()
+    finally:
+        case.doCleanups()
+
+
+def browser_reply_disclosures(page, case):
+    """Repaint two replies with the same files and one long partial response."""
+    observed = page.evaluate("""()=>{
+        const original=state.timeline, tr=structuredClone(original);
+        const replies=tr.messages.filter(m=>m.kind==="delivery");
+        tr.turns.find(t=>t.number===replies[1].practice).caller=1;
+        replies[1].content="Text ".repeat(hiveSettings.reply_fold_chars);
+        for(const m of replies){
+            m.evidence.workspace={scope:"private",state:"complete",files:["a","b"].map(path=>({path,size:1,sha256:path}))};
+        }
+        paint(tr);
+        const open=selector=>document.querySelector(selector).open=true;
+        open(".reply .actionLog");
+        open(".reply .workspaceSnapshot");
+        open(".reply .fileChecksum");
+        tr.queued=1;
+        tr.messages.push({kind:"human",content:"Follow up"});
+        paint(tr);
+        const flags=selector=>Array.from(document.querySelectorAll("#messages "+selector),el=>el.open);
+        const result=[flags(".actionLog"),flags(".workspaceSnapshot"),flags(".fileChecksum"),flags(".long")];
+        paint(original);
+        return result;
+    }""")
+    case.assertEqual(observed, [[True, False], [True, False], [True, False, False, False], [False]],
+                     "An open checksum must not expand other files, snapshots or long replies after a redraw. "
+                     "Check disclosureKey and rerun py -3.13 -B test_start.py --only web-panel --browser.")
 
 
 def browser_schedule(browser, case, ticket):
@@ -831,14 +1010,17 @@ def browser_delivery(browser, case, ticket, paused):
             .every(selector=>[...document.querySelectorAll(selector)].every(el=>el.scrollWidth<=el.clientWidth))"""),
             f"Conversation must fit at {width}px. Keep wide code blocks independently scrollable.")
         case.assertEqual(inline.evaluate("el=>getComputedStyle(el).display"), "inline")
-    expect(page.locator(".receiptList strong")).to_have_text(["2 tool calls", "2 tool calls"])
-    page.locator(".reply .actionLog summary").last.click()
+    expect(page.locator(".reply .actionLog > summary")).to_have_text(["2 successful calls", "2 successful calls"])
+    page.locator(".reply .actionLog > summary").last.click()
     expect(page.locator(".receiptList p").last).to_contain_text("Rounds #4–6 for this request")
-    page.locator(".reply .actionLog summary").last.click()
+    page.locator(".reply .actionLog > summary").last.click()
     filtered = page.evaluate("""()=> {
         const panel=document.createElement('div');
-        panel.innerHTML=replyActions({practice:4,actions:[{name:"first",ok:true},{name:"second",ok:false},
-            {name:"third",ok:true},{name:"fourth",ok:false},{name:"fifth",ok:false,outcome_unknown:true}]},1,false);
+        const reply={practice:4,evidence:{succeeded:1,failed:2,rejected:1,unconfirmed:1,events:[
+            {practice:1,name:"first",state:"succeeded"},{practice:1,name:"second",state:"failed"},
+            {practice:2,state:"rejected"},{practice:3,name:"fourth",state:"failed"},
+            {practice:4,name:"fifth",state:"unconfirmed"}]}};
+        panel.innerHTML='<strong>'+evidenceSummary(reply)+'</strong>'+replyActions(reply,"This request");
         document.body.append(panel);
         panel.querySelector('input').click();
         const result=[panel.querySelector("strong").textContent,panel.querySelector("li:last-child span:last-child").textContent,
@@ -847,8 +1029,10 @@ def browser_delivery(browser, case, ticket, paused):
         panel.remove();
         return result;
     }""")
-    case.assertEqual(filtered, ["5 tool calls · 2 tool errors · 1 unconfirmed result", "Unconfirmed", [2, "second"], [4, "fourth"]])
+    case.assertEqual(filtered, ["2 tool errors · 1 rejected submission · 1 unconfirmed result · 1 successful call",
+                                "Unconfirmed", [2, "second"], [3, "Submission"], [4, "fourth"]])
     expect(page.locator(".reply .file").first).to_contain_text("11 bytes")
+    expect(page.locator(".reply .file").first).to_contain_text("Published directly")
     page.locator(".reply .file").first.click()
     expect(page.locator("#contents")).to_have_text("Older bytes")
     expect(page.locator("#filePaging")).to_be_hidden()

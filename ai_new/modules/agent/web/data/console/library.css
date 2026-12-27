@@ -28,7 +28,22 @@
 #catalog .lib-links label{display:flex;padding:0}
 #catalog input[type=checkbox]{accent-color:var(--green)}
 #catalog fieldset{border:0;border-left:2px solid var(--green);margin:15px 0 0;padding:0 0 0 14px;min-width:0}
-#catalog .lib-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+#catalog .lib-toolbar,#catalog .lib-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#catalog .lib-toolbar{justify-content:flex-end}
+#catalog .lib-return{display:none;margin-right:auto}
+#catalog h4{margin:20px 0 6px;font-size:14px;font-weight:600}
+#catalog .lib-scope,#catalog .lib-plan small{color:var(--sub)}
+#catalog .lib-plan{padding-left:24px}
+#catalog .lib-plan li{line-height:1.6;padding:8px 0;white-space:pre-wrap}
+#catalog .lib-plan small{display:block;margin-top:4px}
+#catalog .lib-tools span,#catalog [data-practice]{background:var(--wash);padding:6px 9px;border-radius:8px;font-size:13px}
+#catalog [data-practice]{min-height:38px;color:var(--green);text-decoration:underline;text-underline-offset:3px}
+#catalog .lib-links label{min-height:32px;align-items:center;cursor:pointer}
+#catalog summary{cursor:pointer;padding:10px 0}
+#catalog .lib-content.editing{grid-template-columns:minmax(0,1fr)}
+#catalog .lib-content.editing .lib-browse{display:none}
+#catalog .editing .lib-editor{width:min(100%,780px);margin-inline:auto}
+#catalog legend{font-weight:600}
 #catalog .lib-actions{justify-content:end;padding:14px 0 6px;border-top:1px solid var(--line);margin-top:15px}
 #catalog .lib-actions .bad{margin-right:auto}
 #catalog .lib-record{white-space:pre-wrap;line-height:1.6}
@@ -44,7 +59,12 @@
     #catalog .lib-list small{-webkit-line-clamp:1}
     #catalog button{font-size:13px;padding-inline:8px}
     #catalog .lib-tabs{padding:4px}
-    #catalog .lib-fields{grid-template-columns:repeat(2,minmax(0,1fr))}
-    #catalog .lib-fields label:last-child{grid-column:1/-1}
+    #catalog .lib-return{display:inline-flex}
+    #catalog .lib-content[data-section=methods]{grid-template-rows:minmax(0,1fr)}
+    #catalog [data-section=methods] .lib-browse{max-height:none}
+    #catalog [data-section=methods].selected .lib-browse,
+    #catalog [data-section=methods]:not(.selected):not(.editing) .lib-editor{display:none}
+    #catalog .lib-tabs{flex-wrap:nowrap;overflow-x:auto;flex:none}
+    #catalog .lib-tabs button{flex-shrink:0}
     #catalog input:not([type=checkbox]),#catalog select,#catalog textarea{font-size:16px}
 }

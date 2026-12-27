@@ -191,7 +191,7 @@ function messageRows(d,list,system,split=-1,tools=""){
                     proposal:"Proposed Todo "+(part.slot+1),
                     proposed_done:"Proposed Done · pending review",
                     rejected_output:"Rejected submission · not executed",
-                    diagnostic:"Rejected response",
+                    diagnostic:part.submitted?"Rejected submission":"Rejection reason",
                     return_guide:"Hive · return guidance",
                     response_format:"Hive response format",
                     pointer:"Archived input",
@@ -382,20 +382,73 @@ function sidebar(open){
     syncLayers();
     if(open)$("tickets").querySelector(".ticket.on")?.scrollIntoView({block:"nearest"});
 }
+function closeMobileDrawer(){
+    if(mobile.matches&&document.body.classList.contains("nav-open"))sidebar(false);
+}
+function searchFields(t){
+    return [["Title",t.title||t.name],["ID",t.id],["Request",t.goal],["Summary",t.summary],["Note",t.workspace_note],["Path",t.root]];
+}
+function matchingField(t,q){
+    return q&&searchFields(t).find(([,s])=>typeof s==="string"&&s.toLowerCase().includes(q));
+}
+const titleSegments=new Intl.Segmenter(undefined,{granularity:"grapheme"});
+function highlightedExcerpt(text,query,context){
+    const start=text.toLowerCase().indexOf(query),limit=start+query.length;
+    let cursor=0,before=[],match="",after=[],leading=false,trailing=false;
+    for(const {segment} of titleSegments.segment(text)){
+        // Search offsets belong to the folded string. Display only whole original graphemes.
+        const end=cursor+segment.toLowerCase().length;
+        if(end<=start){
+            before.push(segment);
+            if(before.length>context){before.shift();leading=true;}
+        }else if(cursor<limit)match+=segment;
+        else if(after.length<context)after.push(segment);
+        else{trailing=true;break;}
+        cursor=end;
+    }
+    return (leading?"…":"")+esc(before.join(""))+"<mark>"+esc(match)+"</mark>"+esc(after.join(""))+(trailing?"…":"");
+}
+function ticketLabel(t,q,peers,index){
+    const title=t.title||t.name||t.id,context=hiveSettings.search_context_chars;
+    const hit=matchingField(t,q);
+    let compact;
+    if(hit){
+        const [name,text]=hit;
+        compact=(name==="Title"?"":name+" · ")+highlightedExcerpt(text,q,context);
+    }else{
+        const chars=Array.from(titleSegments.segment(title),part=>part.segment);
+        let prefix=0;
+        for(const peer of [peers[index-1],peers[index+1]]){
+            if(!peer?.title||peer.title===title)continue;
+            let at=0;
+            for(const {segment} of titleSegments.segment(peer.title)){
+                if(chars[at]!==segment)break;
+                at++;
+            }
+            prefix=Math.max(prefix,at);
+        }
+        if(prefix>context+context){
+            const start=chars.slice(0,context).join("").replace(/\s+\S*$/u,"");
+            const tail=chars.slice(prefix-context,prefix).join(""),suffix=(tail.includes(" ")?tail.slice(tail.indexOf(" ")+1):tail)+chars.slice(prefix).join("");
+            compact=esc(start)+" … "+esc(suffix);
+        }
+    }
+    return compact?'<i class="excerpt">'+compact+'</i><i class="fullTitle">'+esc(title)+'</i>':esc(title);
+}
 function paintTickets(){
     const selected=$("tickets").querySelector(".ticket.on")?.dataset.id;
     const expanded=new Set([...$("tickets").querySelectorAll('.revealTitle[aria-expanded="true"]')].map(el=>el.previousElementSibling.dataset.id));
     const q=$("filter").value.trim().toLowerCase();
-    const matched=state.tickets.filter(t=>[t.title,t.id,t.goal,t.summary].join(" ").toLowerCase().includes(q));
+    const matched=state.tickets.filter(t=>!q||matchingField(t,q));
     $("count").textContent=q?matched.length+" of "+state.tickets.length+" tickets":
         state.tickets.filter(t=>phase(t)!=="Closed").length+" open · "+state.tickets.length+" total";
     $("manage").disabled=!state.tickets.length||!!currentProject()?.archived;
-    const html=matched.map(t=>{
+    const html=matched.map((t,index)=>{
         const active=t.id===state.id;
         const status=active&&state.timeline?phase(state.timeline):ticketStatus(t);
         const number="#"+esc(t.id.replace(/^T-/,"")),open=expanded.has(t.id);
         return '<div class="ticketRow"><button class="ticket '+(active?"on":"")+'" data-id="'+esc(t.id)+'" aria-current="'+(active?"page":"false")+'" title="'+esc(t.id+" · "+status+" · "+t.title)+'">'+
-           '<span>'+esc(t.title||t.id)+'</span><small data-phase="'+esc(status)+'">'+esc(status)+'</small><small class="short">'+number+'</small></button>'+
+           '<span>'+ticketLabel(t,q,matched,index)+'</span><small data-phase="'+esc(status)+'">'+esc(status)+'</small><small class="short">'+number+'</small></button>'+
            '<button class="revealTitle" aria-label="'+(open?"Collapse":"Show full title of")+' '+number+'" aria-expanded="'+open+'">'+icon("chevron")+'</button></div>';
     }).join("")||"<p>"+(q?"No matching tickets":"No tickets yet")+"</p>";
     if(state.sidebarHTML!==html){
@@ -470,16 +523,28 @@ function pausePanel(tr){
     $("usageDetails").hidden=!totals;
     $("pauseTotals").textContent=totals;
 }
+function roundActionLabel(t){
+    if(t.status==="rejected")return "Submission rejected";
+    if(t.status==="failed")return "Round failed";
+    if(t.status==="interrupted")return "Interrupted";
+    if(t.delivered)return "Reply sent";
+    if(t.collected)return "Returned to #"+t.caller;
+    if(t.slots)return "Planned "+plural(t.slots,"Todo");
+    if(t.status==="doing")return "Waiting for model";
+    if(t.failures?.length)return "Tool error";
+    if(t.unconfirmed?.length)return "Unconfirmed result";
+    if(t.operation==="todo.here"||t.operation==="batch")return "Tool calls";
+    return t.operation||t.kind||"Round";
+}
 function step(t){
-    const tools=operationsOf(t).join(", ");
-    const action=t.status==="rejected"?"Rejected output":t.status==="failed"?"Failed":t.status==="interrupted"?"Interrupted":t.delivered?"Reply sent":t.collected?"Returned to #"+t.caller:t.slots?"Planned "+plural(t.slots,"Todo"):t.operation==="todo.here"?"Tools in this Todo":t.status==="doing"?"Waiting for model":t.operation||t.kind;
+    const tools=operationsOf(t).join(", "),action=roundActionLabel(t);
     const bad=roundIssue(t);
     const branch=t.depth?"↳":"";
     const timings=t.timings_ms;
     const elapsed=timings?.model!=null?" · "+(Object.values(timings).reduce((s,n)=>s+n,0)/1000).toFixed(2)+"s":"";
     const meta=(t.caller?"From #"+t.caller:"Root")+elapsed;
-    const extra=(t.failures?.length?" · Tool error":t.status==="waiting"?" · Waiting":"")+
-        (t.unconfirmed?.length?" · Unconfirmed result":"");
+    const extra=(t.failures?.length&&action!=="Tool error"?" · Tool error":t.status==="waiting"?" · Waiting":"")+
+        (t.unconfirmed?.length&&action!=="Unconfirmed result"?" · Unconfirmed result":"");
     const role=t.todo?.role&&t.todo.role!=="root"?" · "+t.todo.role:"";
     return '<button class="step '+(bad?"bad ":"")+(state.number===t.number?"selected":"")+'" style="--depth:'+(t.depth||0)+'" data-round="'+t.number+'">'+
         '<span class="num">#'+t.number+'</span><span class="path">'+branch+'</span><b>'+esc(action+(tools&&tools!==action&&!(tools==="done"&&(t.collected||t.delivered))?" · "+tools:""))+
@@ -511,10 +576,12 @@ function replyAttachments(message){
     return (message?.attachments||[]).filter(file=>file.revision);
 }
 const byteSize=new Intl.NumberFormat("en",{style:"unit",unit:"byte",unitDisplay:"long"});
-function fileActions({path,revision,size},reply){
+function fileActions({path,revision,size,source},reply){
     const name=esc(path);
     const attrs=' data-path="'+name+'"'+(reply!=null?' data-file-reply="'+reply+'"':"");
     const meta=Number.isFinite(size)?[byteSize.format(size)]:[];
+    if(source==="workspace")meta.push("Published from workspace");
+    if(source==="text"||source==="lines")meta.push("Published directly");
     return '<div class="fileActions"><button class="file"'+attrs+' aria-label="Preview '+name+'"><i>'+icon("file")+'</i><span class="fileName">'+name+
         '<small>'+esc([...meta,"Preview"].join(" · "))+'</small></span></button>'+
         '<button class="saveFile"'+attrs+' data-download title="Download '+name+'" aria-label="Download '+name+'">'+icon("download")+'Download</button></div>';
@@ -537,22 +604,46 @@ function saveBytes(name,bytes){
     link.remove();
     setTimeout(()=>URL.revokeObjectURL(link.href),hiveSettings.download_release_ms);
 }
-function replyActions(message,rootRound,partial){
-    const log=message.actions;
-    if(!Array.isArray(log))return "<small>Tool history unavailable for this reply.</small>";
-    if(!log.length)return "<small>No tool calls recorded for this reply.</small>";
-    const failed=log.filter(action=>action.ok===false&&!action.outcome_unknown).length;
-    const unconfirmed=log.filter(action=>action.outcome_unknown).length;
-    const scope=partial?"Subtask reply at round #"+message.practice:
-        (rootRound===message.practice?"Round #"+rootRound:"Rounds #"+rootRound+"–"+message.practice)+" for this request";
-    const summary=plural(log.length,"tool call")+(failed?" · "+plural(failed,"tool error"):"")+
-        (unconfirmed?" · "+plural(unconfirmed,"unconfirmed result"):"");
-    const filter=failed?'<label><input type="checkbox"> Show errors only</label>':"";
-    return '<section class="receiptList"><strong>'+summary+'</strong><p>'+esc(scope)+
-        '. Includes calls from completed subtasks.'+(partial?' The parent can report these calls again.':'')+'</p>'+
-        filter+'<ol aria-label="Recorded tool calls" tabindex="0">'+log.map((action,index)=>
-            '<li value="'+(index+1)+'" data-ok="'+(action.outcome_unknown?"unknown":!!action.ok)+'"><div><span>'+esc(action.name)+'</span><span>'+
-            (action.outcome_unknown?'Unconfirmed':action.ok?'Returned':'Error')+'</span></div></li>').join("")+'</ol></section>';
+function evidenceSummary({evidence}){
+    if(!evidence)return "Execution history unavailable";
+    if(!evidence.events.length)return "No tool calls recorded";
+    return [
+        evidence.failed&&'<span class="issueCount">'+plural(evidence.failed,"tool error")+'</span>',
+        evidence.rejected&&'<span class="issueCount">'+plural(evidence.rejected,"rejected submission")+'</span>',
+        evidence.unconfirmed&&'<span class="uncertain">'+plural(evidence.unconfirmed,"unconfirmed result")+'</span>',
+        evidence.succeeded&&plural(evidence.succeeded,"successful call")
+    ].filter(Boolean).join(" · ");
+}
+function fileChecksum(file){
+    return file.sha256?'<details class="fileChecksum" data-file="'+esc(file.path)+'"><summary>SHA-256</summary><code>'+esc(file.sha256)+'</code></details>':"";
+}
+function disclosureKey(el){
+    return JSON.stringify([el.closest(".reply")?.dataset.message,el.dataset.first,el.className,el.dataset.file]);
+}
+function workspaceSnapshot({workspace},privateRun){
+    if(!workspace)return "";
+    const scope={checkpoint:"Checkpoint workspace",private:"Ticket workspace",project:"Project workspace",unknown:"Workspace"}[workspace.scope];
+    const state={absent:"Absent",complete:plural(workspace.files.length,"file"),partial:"Partial listing",unavailable:"Unavailable"}[workspace.state];
+    return fold(scope+" at reply",state,'<p>Files visible at this point may predate the request. '+
+        (privateRun?"Branch files stay private.":"Only published attachments appear in Ticket Files.")+'</p>'+
+        '<ul>'+workspace.files.map(f=>'<li>'+esc(f.path)+' · '+esc(byteSize.format(f.size))+
+            fileChecksum(f)+'</li>').join("")+'</ul>',"workspaceSnapshot");
+}
+function replyActions(message,scope,privateRun=false){
+    const log=message.evidence;
+    if(!log)return "";
+    const files=workspaceSnapshot(log,privateRun);
+    if(!log.events.length)return files;
+    const labels={succeeded:"Succeeded",failed:"Tool error",unconfirmed:"Unconfirmed",rejected:"Rejected"};
+    const filter=log.failed||log.rejected?'<label><input type="checkbox"> Only errors and rejections</label>':"";
+    return '<section class="receiptList"><p>'+esc(scope)+'</p>'+filter+
+        '<ol aria-label="Recorded activity" tabindex="0">'+log.events.map((event,index)=>{
+            const {name,state,practice}=event;
+            const label="Round "+practice;
+            const link=privateRun?label:'<button data-round="'+practice+'" data-execution="'+esc(event.invocation||"")+'">'+label+'</button>';
+            return '<li value="'+(index+1)+'" data-state="'+esc(state)+'"><div>'+link+'<span>'+esc(name||"Submission")+'</span><span>'+
+                esc(labels[state])+'</span></div></li>';
+        }).join("")+'</ol></section>'+files;
 }
 function thread(tr){
     const inbound=[{content:tr.input||tr.goal},...tr.messages.filter(m=>m.kind!=="delivery")];
@@ -583,8 +674,10 @@ function thread(tr){
         const running=live&&runningTool(tr);
         const status=running?(tools.length?actions+" recorded · ":"")+"Running "+esc(running):actions;
         const note=(stops?" · "+stops+" interrupted":"")+" · "+status+(errors?' · <span class="issueCount">'+plural(errors,"round")+' with errors</span>':"");
-        const title=message?'<span><span class="viewVerb">View </span>activity</span>':live?'<span class="dot"></span>Working':"Activity";
-        const receipts=message?replyActions(message,rootRound,last?.caller):"";
+        const title=message?'<span>'+evidenceSummary(message)+'</span>':live?'<span class="dot"></span>Working':"Activity";
+        const scope=last?.caller?"Subtask at round #"+message?.practice+" · Calls may also appear in the parent reply.":
+            (rootRound===message?.practice?"Round #"+rootRound:"Rounds #"+rootRound+"–"+message?.practice)+" for this request, including subtasks.";
+        const receipts=message?replyActions(message,scope):"";
         const heading=message?"Round history · "+label:label+note;
         const details=batch.length?'<small>'+heading+'</small><div class="replyRounds">'+batch.map(step).join("")+'</div>':"";
         html+='<details class="activity'+(message?' actionLog':'')+'" data-first="'+(message?'reply-'+message.index:batch[0].number)+'"><summary>'+
@@ -607,7 +700,7 @@ function thread(tr){
             const attachments=replyAttachments(m);
             const count='<span class="attachmentCount">'+plural(attachments.length,"attachment")+'</span>';
             const files=attachments.length?'<div class="attachments">'+count+attachments.map(f=>fileActions(f,m.index)).join("")+'</div>':"";
-            html+='<article class="reply" aria-label="Hive reply">'+(t.caller?'<small>Partial reply</small>':"")+
+            html+='<article class="reply" aria-label="Hive reply" data-message="'+m.index+'">'+(t.caller?'<small>Partial reply</small>':"")+
                 (t.caller&&(text.length>hiveSettings.reply_fold_chars||text.split("\n").length>hiveSettings.value_fold_lines)?fold("View full reply",text.length.toLocaleString()+" characters",content,"long"):content)+
                 files+'<div class="replyTools"><div class="replyExports"><button data-copy="'+m.index+'" aria-label="Copy reply from round '+t.number+'" title="Copy reply">'+icon("copy")+'</button>'+
                 '<button class="saveReply" data-reply="'+m.index+'" aria-label="Download reply .md from round '+t.number+'" title="Download reply as Markdown">'+icon("download")+
@@ -742,10 +835,20 @@ function paint(tr){
     state.timeline=tr;
     document.body.classList.toggle("empty",!state.id&&!state.page);
     $("welcome").hidden=!!state.id;
-    $("title").textContent=tr?.title||(state.id?"Loading…":"New ticket");
+    if(tr){
+        if(!$("title").firstElementChild)$("title").innerHTML='<button type="button"></button>';
+        const button=$("title").firstElementChild;
+        button.textContent=tr.title;
+        button.title=tr.status==="closed"||currentProject()?.archived?"Ticket details":"Edit ticket title";
+        button.onclick=handle(async()=>{
+            await ticketEditor(state.id);
+            $("editor").querySelector("[name=title]")?.focus();
+        });
+    }else $("title").textContent=state.id?"Loading…":"New ticket";
     $("title").title=tr?.title||"";
     document.title=$("title").textContent+" · Hive";
-    $("status").textContent=tr?phase(tr):(state.id?"Loading…":"");
+    $("status").textContent=tr?(phase(tr)==="Ready"?"Ready to chat":phase(tr)):(state.id?"Loading…":"");
+    $("status").title=tr&&phase(tr)==="Ready"?"Ready for another message. See the reply for execution and attachments.":"";
     $("pause").hidden=!tr||currentProject()?.archived||!["running","open","frozen"].includes(tr.status)||phase(tr)==="Ready";
     $("pause").textContent=state.pausingAction==="resume"?"Resuming…":(tr?.pausing||state.pausingAction==="pause")?"Pausing…":tr?.status==="frozen"?"Resume":"Pause";
     $("pause").disabled=!!tr?.pausing||!!state.pausing;
@@ -755,17 +858,17 @@ function paint(tr){
     paintMeter(tr);
     monitor(tr);
     const stamp=tr?JSON.stringify([tr.turns.length,tr.turns.at(-1),tr.messages.length,tr.queued,tr.interrupting,tr.messages.at(-1)?.content?.length,
-        tr.messages.map(m=>[m.files,m.attachments]),phase(tr),runningTool(tr),tr.exceeded,tr.pause_reason,tr.consumed,tr.pausing]):"";
+        tr.messages.map(m=>[m.files,m.attachments,m.evidence]),phase(tr),runningTool(tr),tr.exceeded,tr.pause_reason,tr.consumed,tr.pausing]):"";
     const html=stamp===state.threadStamp?drawn:tr?thread(tr):"";
     state.threadStamp=stamp;
     if(html!==drawn){
-        const open=new Set([...$("messages").querySelectorAll("details[open]")].map(el=>el.dataset.first||el.closest(".reply")?.querySelector("button")?.dataset.round+"-reply"));
+        const open=new Set([...$("messages").querySelectorAll("details[open]")].map(disclosureKey));
         const errorsOnly=new Set([...$("messages").querySelectorAll(".receiptList input:checked")].map(el=>el.closest("details").dataset.first));
         const follow=($("latest").hidden||!drawn)&&!open.size;
         const scroll=$("scroll").scrollTop;
         $("messages").innerHTML=drawn=html;
         for(const el of $("messages").querySelectorAll(".receiptList input"))el.checked=errorsOnly.has(el.closest("details").dataset.first);
-        for(const el of $("messages").querySelectorAll("details"))el.open=open.has(el.dataset.first||el.closest(".reply")?.querySelector("button")?.dataset.round+"-reply");
+        for(const el of $("messages").querySelectorAll("details"))el.open=open.has(disclosureKey(el));
         $("scroll").scrollTop=follow?$("scroll").scrollHeight:scroll;
         position();
     }
@@ -799,7 +902,7 @@ async function refresh(){
     await loadFiles();
 }
 async function openTicket(id="",route){
-    if(mobile.matches)sidebar(false);
+    closeMobileDrawer();
     rememberDraft();
     state.version++;
     state.page="";
@@ -946,6 +1049,7 @@ function recallSelections(d){
 }
 function roundView(d,t){
     const wires=d.wire?.length?d.wire:[{}];
+    const selections=recallSelections(d);
     let diagnostics="";
     let html='<div class="trail">'+jump(t.caller,"Caller")+jump(t.previous,"Previous in Todo")+'<small>'+esc(t.kind+" · "+t.status)+'</small></div>';
     const usage=usageStats([t]);
@@ -970,6 +1074,7 @@ function roundView(d,t){
         const body=json(wire.request);
         const tag=wires.length>1?" · "+(i+1)+" of "+wires.length:"";
         html+='<h2 data-anchor="input">'+icon("down")+'Model input'+tag+'</h2><div class="modelHeader">';
+        if(!i&&selections)html+='<button class="selectionJump" data-selections>Recall selections</button>';
         if(body?.model)html+='<div class="reading">'+esc(body.model)+' · '+esc(wireChannel(body))+'</div>';
         if(body?.options && body?.messages && (body.tools || body.format)){
             html+='<button class="compareOpen" data-compare="'+i+'">Compare prompts'+icon("forward")+'</button>';
@@ -1006,7 +1111,7 @@ function roundView(d,t){
     if(d.dispatch?.slots)html+=piece("Todo dispatch","",d.dispatch,"",false);
     if(d.delivery)html+=piece("Delivered to user","",d.delivery.output,"",false);
     if(d.return_to)html+=jump(d.return_to.caller,"Returned to caller");
-    if(d.error||d.provider_error)html+=piece("Error","",d.error||d.provider_error,"bad");
+    if(d.error||d.provider_error)html+=piece(t.status==="rejected"?"Rejection reason":"Error","",d.error||d.provider_error,"bad");
     if(d.issues?.length)html+=piece("Archive notice","",d.issues);
     if(d.transitions?.length)diagnostics+=piece("State transitions","",d.transitions,"",false);
     if(d.timings_ms)diagnostics+=piece("Round timing (ms)","Model includes transport. Prepare excludes recall. Tool durations belong to the round that issued the calls.",d.timings_ms,"",false);
@@ -1020,7 +1125,7 @@ function roundView(d,t){
     }
     if(Object.keys(vectors).length)diagnostics+=piece("Vector cache","Hits count reused document vectors. Indexed counts new document vectors.",vectors,"",false);
     if(d.memory_lookup?.summaries)diagnostics+=piece("Memory summaries","Compression for retrieval. Cached counts reused summaries.",d.memory_lookup.summaries,"",false);
-    diagnostics+=recallSelections(d);
+    if(selections)html+=fold("Recall selections","Candidates, selections and visible input",selections,"selectionTrace");
     if(d.usage)diagnostics+=piece("Token usage","",d.usage,"",false);
     if(d.window)diagnostics+=piece("Context window","Before generation",d.window,"",false);
     const turns=state.timeline.turns;
@@ -1040,6 +1145,21 @@ function navigation(){
     $("next").disabled=i===turns.length-1;
     for(const el of document.querySelectorAll(".step.selected,.todoRound.selected"))el.classList.remove("selected");
     for(const el of document.querySelectorAll('.step[data-round="'+state.number+'"],.todoRound[data-round="'+state.number+'"]'))el.classList.add("selected");
+}
+function showRoundSection(name,invocation=""){
+    const trace=$("trace");
+    let target;
+    if(name==="selections"){
+        target=trace.querySelector(".selectionTrace");
+        if(target)target.open=true;
+    }else{
+        const ref=invocation&&[...trace.querySelectorAll("details>code")].find(el=>el.textContent===invocation);
+        if(ref){
+            target=ref.parentElement;
+            target.open=true;
+        }else target=trace.querySelector('[data-anchor="'+name+'"]');
+    }
+    target?.scrollIntoView({block:"start"});
 }
 let detailKey=0;
 let inspectorOrigin;
@@ -1173,7 +1293,7 @@ function selection(){
 let removal;
 async function manage(){
     await tickets();
-    $("scope").textContent=project()+" · "+plural(state.tickets.length,"ticket");
+    $("scope").textContent=currentProject()?.name+" · "+plural(state.tickets.length,"ticket");
     $("selection").innerHTML=state.tickets.map(t=>'<label><input type="checkbox" value="'+esc(t.id)+'"><span>'+
         esc(t.title)+'<small>'+esc(t.id)+" · "+esc(ticketStatus(t))+'</small></span></label>').join("");
     selection();
@@ -1465,8 +1585,13 @@ async function start(){
             if(message)saveBytes(state.id+"-round-"+(message.practice??index+1)+".md",message.content??"");
             return;
         }
+        if(e.target.closest("[data-selections]"))return showRoundSection("selections");
         const el=e.target.closest("button[data-round]");
-        if(el)return handle(()=>inspect(Number(el.dataset.round)))(e);
+        if(el)return handle(async()=>{
+            const number=Number(el.dataset.round);
+            await inspect(number);
+            if(state.number===number&&el.hasAttribute("data-execution"))showRoundSection("effects",el.dataset.execution);
+        })(e);
     }
     $("messages").onclick=$("trace").onclick=$("contents").onclick=go;
     const relative=delta=>()=>{

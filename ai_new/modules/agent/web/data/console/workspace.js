@@ -142,7 +142,9 @@ function updateShell(){
     $("crumb").hidden=home;
     $("crumb").textContent=over?"Projects":p?.name||"Projects";
     $("ticketNo").textContent=state.id?"#"+state.id.replace(/^T-/,""):"";
-    $("ticketNo").title=state.id;
+    $("ticketNo").hidden=!state.id;
+    $("ticketNo").title="Copy ticket ID";
+    $("ticketNo").setAttribute("aria-label","Copy ticket ID "+state.id);
     $("overview").disabled=!p;
     $("project").title=p?.name||"Select a project";
     $("projects").classList.toggle("on",home);
@@ -178,11 +180,11 @@ async function showPage(page,initialCatalog,route){
     const rows=home?projects:state.tickets;
     const total=home?listed.items.length:rows.filter(t=>ticketStatus(t)!=="Closed").length;
     $("collection").innerHTML='<section class="library"><div class="libtop"><div><h2>'+esc(home?"Your projects":p.name)+'</h2><p>'+
-        esc(home?plural(projects.length,"project")+" · "+plural(total,"ticket"):p.id+" · "+(p.archived?"Archived":total+" open")+" · "+rows.length+" total")+'</p></div><div class="actions">'+
+        esc(home?plural(projects.length,"project")+" · "+plural(total,"ticket"):(p.archived?"Archived":total+" open")+" · "+rows.length+" total")+'</p></div><div class="actions">'+
         (home?action("create","New project","plus","primary"):action("settings","Settings","settings","quiet")+(p.archived?"":action("new","New ticket","new","primary")))+'</div></div>'+
         (home?"":'<div class="root">'+icon("folder")+'<span>'+esc(p.root||"Default Hive workspace")+'</span></div>')+
         '<div class="filters"><label class="lookup">'+icon("search")+'<input type="search" id="lookup" aria-label="Filter list" placeholder="'+
-        (home?"Search projects or paths":"Search title, goal, note or ID")+'"></label><select id="scopeFilter" aria-label="Filter status">'+
+        (home?"Search projects or paths":"Search tickets in this project")+'"></label><select id="scopeFilter" aria-label="Filter status">'+
         (home?["All projects","Active","Archived"]:["All activity","Working","Ready","Needs attention","Open","Paused","Queued","Starting","Interrupting…","Pausing…","Closed"]).map(x=>'<option>'+x+'</option>').join("")+'</select>'+
         '</div>'+
         '<div id="results"></div>'+(home?'<details id="storage"><summary>Model activity &amp; history</summary><div id="counts"></div></details>':'')+'</section>';
@@ -234,15 +236,15 @@ async function showPage(page,initialCatalog,route){
 function showRows(){
     const home=state.page==="projects",key=$("lookup").value.trim().toLowerCase(),filter=$("scopeFilter");
     const data=home?projects:state.tickets;
-    const rows=data.flatMap(item=>{
-        const tag=home?(item.archived?"Archived":"Active"):ticketStatus(item);
-        if(filter.selectedIndex&&filter.value!==tag)return [];
-        if(![item.id,item.name,item.title,item.root,item.goal,item.workspace_note].join(" ").toLowerCase().includes(key))return [];
+    const status=item=>home?(item.archived?"Archived":"Active"):ticketStatus(item);
+    const visible=data.filter(item=>(!filter.selectedIndex||filter.value===status(item))&&(!key||matchingField(item,key)));
+    const rows=visible.map((item,index)=>{
+        const tag=status(item);
         const group=home?state.all.filter(t=>t.project===item.id):[];
         const active=group.filter(busyTicket).length;
-        const meta=home?(item.name===item.id?"":item.id+" · ")+plural(group.length,"ticket")+(active?" · "+active+" running":""):item.id+(item.rounds?" · "+plural(item.rounds,"round"):"");
-        return ['<div class="entry"><button data-open="'+esc(item.id)+'">'+icon(home?"folder":"file")+'<span><b>'+esc(home?item.name:item.title)+'</b><small>'+esc(meta)+'</small></span>'+(home?"":'<small class="when">'+esc(dateLabel(item.updated||item.created))+'</small>')+statusTag(tag)+'</button>'+
-            '<button class="dots" aria-label="'+(home?"Project settings ":"Ticket details ")+esc(item.id)+'" data-settings="'+esc(item.id)+'">'+icon("more")+'</button></div>'];
+        const meta=home?plural(group.length,"ticket")+(active?" · "+active+" running":""):item.id+(item.rounds?" · "+plural(item.rounds,"round"):"");
+        return '<div class="entry"><button data-open="'+esc(item.id)+'" title="'+esc(home?item.name:item.title)+'">'+icon(home?"folder":"file")+'<span><b>'+ticketLabel(item,key,visible,index)+'</b><small>'+esc(meta)+'</small></span>'+(home?"":'<small class="when">'+esc(dateLabel(item.updated||item.created))+'</small>')+statusTag(tag)+'</button>'+
+            '<button class="dots" aria-label="'+(home?"Project settings ":"Ticket details ")+esc(item.id)+'" data-settings="'+esc(item.id)+'">'+icon("more")+'</button></div>';
     });
     const filtered=data.length;
     const content=rows.join("")||'<div class="blank">'+icon(home?"folder":"file")+'<h3>'+(filtered?"No matches":home?"Create your first project":"No tickets yet")+'</h3><p>'+
@@ -260,7 +262,7 @@ async function refreshList(){
     const p=currentProject();
     const total=state.tickets.filter(t=>ticketStatus(t)!=="Closed").length;
     const description=document.querySelector(".libtop p");
-    if(description)description.textContent=over?p.id+" · "+(p.archived?"Archived":total+" open")+" · "+state.tickets.length+" total":plural(projects.length,"project")+" · "+plural(state.all.length,"ticket");
+    if(description)description.textContent=over?(p.archived?"Archived":total+" open")+" · "+state.tickets.length+" total":plural(projects.length,"project")+" · "+plural(state.all.length,"ticket");
     paintTickets();
     showRows();
 }
@@ -542,6 +544,15 @@ function setupWorkspace(){
     setupMonitor();
     setupFileList();
     $("info").onclick=handle(()=>ticketEditor(state.id));
+    $("ticketNo").onclick=handle(async()=>{
+        try{
+            await navigator.clipboard.writeText(state.id);
+            flash("Ticket ID copied");
+        }catch{
+            window.getSelection().selectAllChildren($("ticketNo"));
+            flash("Clipboard access unavailable. Copy the selected number.");
+        }
+    });
     $("crumb").onclick=$("up").onclick=handle(()=>{
         const dest=state.page==="project"?"projects":"project";
         const target=dest==="projects"?"#projects":"#project/"+encodeURIComponent(project());
@@ -741,7 +752,6 @@ function monitor(tr){
     $("files").hidden=!show||view!=="files";
     $("scroll").hidden=$("bottom").hidden=!!state.page||view!=="chat";
     $("attention").hidden=!show||tr.status==="frozen"||!issueReason(tr)||view==="files";
-    $("startHint").textContent=currentProject()?.name||project();
     if(!show){recentTicket();return;}
     for(const button of $("views").querySelectorAll("[data-view]"))
         button.setAttribute("aria-pressed",String(button.dataset.view===view));
@@ -942,7 +952,7 @@ function todoNode(node,tr,depth){
     const bound=node.role==="root"?((tr.messages||[]).find(m=>m.kind==="human"&&m.root_round===node.first)?.content||(node.first<=1?tr.input:"")):"";
     const title=node.goal||bound||(node.role==="root"?"User request":role+" #"+(rounds[0]?.number||node.first));
     const chips=rounds.map(t=>{
-        const label=(t.operation||t.kind||"round")+(t.unconfirmed?.length?" · Unconfirmed":"");
+        const label=roundActionLabel(t);
         return '<button type="button" class="todoRound '+(roundIssue(t)?"bad ":"")+(state.number===t.number?"selected":"")+'" data-round="'+t.number+'" title="Round #'+t.number+' · '+esc(label)+'">#'+t.number+'<span>'+esc(label)+'</span></button>';
     }).join("");
     const children=node.children.map(child=>todoNode(child,tr,depth+1)).join("");
@@ -1089,7 +1099,7 @@ function setupMonitor(){
     });
     $("roundBar").onclick=e=>{
         const target=e.target.closest("[data-section]")?.dataset.section;
-        if(target)$("trace").querySelector('[data-anchor="'+target+'"]')?.scrollIntoView({block:"start"});
+        if(target)showRoundSection(target);
     };
     $("roundMode").onclick=()=>{
         const developer=$("roundMode").getAttribute("aria-pressed")!=="true";
