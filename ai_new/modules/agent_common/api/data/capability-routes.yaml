@@ -8,6 +8,8 @@ capabilities:
     calls: [store.read, store.cas, projects.override_parts, codec.digest, codec.json_encode]
   todos.fork:
     calls:
+    - llm.ollama_grammar
+    - store.checkpoint_available
     - projects.workspace
     - exec.run
     - clock.now
@@ -24,6 +26,7 @@ capabilities:
     - tickets.journal
   todos.compare:
     calls:
+    - llm.ollama_grammar
     - llm.chat
   todos.replay:
     calls:

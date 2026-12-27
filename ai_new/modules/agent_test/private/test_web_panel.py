@@ -456,7 +456,7 @@ def browser_acceptance():
                 expect(page.locator("#forkAuto")).to_be_checked(checked=policy.fork.until_return)
                 expect(page.locator("#forkCount")).to_have_value(str(policy.fork.sample_decisions))
                 profile.select_option("pc")
-                page.locator("#forkStudy").select_option("rebuild" if width == 1152 else "text")
+                page.locator("#forkStudy").select_option("rebuild" if width == 1152 else "control")
                 if width == 1152:
                     expect(page.locator("#forkSource")).to_contain_text("including the first decision")
                 expect(page.locator("#forkAuto")).to_be_checked(checked=policy.fork.until_return)
@@ -464,8 +464,12 @@ def browser_acceptance():
                 expect(page.locator("#forkLifetime")).to_have_text(str(policy.fork.idle_minutes))
                 page.locator("#forkAuto").uncheck()
                 page.locator("#forkCount").fill("1")
+                page.locator("#forkEdits > summary").click()
+                expect(page.locator("#forkNew")).to_have_text("Run one branch")
                 page.locator("#forkPrompt").fill("Additional rule")
+                expect(page.locator("#forkNew")).to_have_text("Run two branches")
                 page.locator("#forkNote").fill("Additional note")
+                expect(page.locator("#forkNew")).to_have_text("Run three branches")
                 page.locator("#forkNew").click()
                 expect(page.locator("#forkMore")).to_be_visible()
                 expect(page.locator("#forkResults section")).to_have_count(3)
@@ -478,12 +482,9 @@ def browser_acceptance():
                 expect(page.locator("#forkResults section > details")).to_have_count(6)
                 expect(page.locator("#forkExport")).to_be_visible()
                 case.assertFalse(case.ctx.forks.waiting)
-                def seed(project, revision, directory):
-                    (directory / "example.bin").write_bytes(b"\x00private\xff")
-                    return {}
-                case.ctx.forks.fixture = seed
                 discover = dict(here=[dict(name="means", arguments=dict(collection="tools", query="publish"))])
-                publish = dict(here=[dict(name="publish", arguments=dict(path="example.bin"))])
+                content = "Private\nπ"
+                publish = dict(here=[dict(name="publish", arguments=dict(path="example.bin", text=content))])
                 case.steps = iter([discover] * 3 + [publish] * 3 + ["First", "Second", "Third"])
                 page.locator("#forkAuto").check()
                 expect(page.locator("#forkCount")).to_be_disabled()
@@ -501,23 +502,18 @@ def browser_acceptance():
                     "Count only the supplied branch downloads, never successful-looking receipts or earlier paths.")
                 with page.expect_download() as saved:
                     downloads.first.click()
-                case.assertEqual(saved.value.path().read_bytes(), b"\x00private\xff")
+                case.assertEqual(saved.value.path().read_bytes(), content.encode("utf8"))
                 case.assertEqual(saved.value.suggested_filename, "example.bin")
                 case.assertFalse(case.ctx.forks.waiting)
                 case.assertEqual([f["path"] for f in case.invoke("ticket-files", id=ticket["id"])["items"]], ["Notes.txt"])
-                case.ctx.forks.fixture = None
-                page.locator("#forkStudy").select_option("rebuild")
-                toggle = page.locator("#forkResponses")
-                expect(toggle).to_be_visible()
-                expect(toggle).not_to_be_checked()
-                toggle.check()
+                page.locator("#forkStudy").select_option("responses")
+                expect(page.locator("#forkResponsesInfo")).to_be_visible()
                 expect(page.locator("#forkEdits")).to_be_hidden()
                 expect(page.locator("#forkNew")).to_have_text("Run two branches")
-                page.locator("#forkStudy").select_option("text")
-                expect(toggle).to_be_hidden()
-                expect(toggle).not_to_be_checked()
                 page.locator("#forkStudy").select_option("rebuild")
-                toggle.check()
+                expect(page.locator("#forkResponsesInfo")).to_be_hidden()
+                expect(page.locator("#forkNew")).to_have_text("Run one branch")
+                page.locator("#forkStudy").select_option("responses")
 
                 def paired_steps():
                     yield "Unedited control"
@@ -548,7 +544,7 @@ def browser_acceptance():
                     page.locator("#forkExport").click()
                 trace = json.loads(paired.value.path().read_text("utf8"))
                 case.assertEqual([branch["edit"] for branch in trace["branches"]],
-                                 [dict(rebuild=True, target_profile="pc", note_responses=mode) for mode in (False, True)])
+                                 [dict(rebuild=True, note_responses=mode) for mode in (False, True)])
                 shown = [[(n["index"], n["overview"]) for n in branch["rows"][0]["notes"] if n["shown"]]
                          for branch in trace["branches"]]
                 case.assertTrue(shown[0])
@@ -635,10 +631,198 @@ def browser_acceptance():
                 page.close()
             browser_navigation(browser, case, delivery[0])
             browser_schedule(browser, case, scheduled["id"])
+            for width in (375, 1152):
+                page = browser.new_page(viewport=dict(width=width, height=812))
+                page.set_default_timeout(policy.acceptance.browser_ms)
+                browser_checkpoint(page, case)
+                page.close()
             browser.close()
+        browser_benchmark(case)
         browser_receipt_boundary()
     finally:
         case.doCleanups()
+
+
+def browser_benchmark(case):
+    """Interrupt a concurrent offline batch after acknowledgement and resume it through the public command."""
+    import asyncio
+    import hashlib
+    import json
+    import os
+    import secrets
+    import threading
+    from unittest.mock import patch
+    import test_start
+    from ai_new.modules.agent_test.private import _benchmark
+
+    questions = ["What is the first item?\nA\nB", "What is the last item?\nβ\nα"]
+    cases = [dict(prompt=text, sha256=hashlib.sha256(text.encode()).hexdigest(), answers=["Expected only"])
+             for text in questions]
+    barrier = threading.Barrier(len(cases), timeout=policy.defaults.runtime.future_timeout)
+    seen = []
+
+    async def measured(ctx, payload):
+        if not payload.get("local_only"):
+            body = next(m["content"] for m in payload["messages"] if m["role"] == "user")
+            original, = [q for q in questions if body.endswith(q)]
+            seen.append(original)
+            await asyncio.to_thread(barrier.wait)
+        return await case.fake_chat(ctx, payload)
+
+    def answers():
+        for _ in cases:
+            question, = [q for q in questions if case.requests[-1].endswith(q)]
+            yield "**Answer**\n" + question
+
+    runtime = case.ctx.runtime
+    case.steps = answers()
+    case.ctx.api.substitute("llm.chat", measured)
+    try:
+        with tempfile.TemporaryDirectory() as directory, patch.object(
+                runtime, "dispatch", type(runtime).dispatch.__get__(runtime)):
+            source = Path(directory, "cases.json")
+            saved = Path(directory, "results.json")
+            source.write_text(json.dumps(cases), encoding="utf8")
+            args = ["--benchmark", str(source), "--base-url", f"http://127.0.0.1:{case.ctx.http.server_address[1]}",
+                    "--project", "demo", "--profile", "pc", "--results", str(saved)]
+            with patch.object(_benchmark, "collect", side_effect=ValueError("Browser interrupted")):
+                case.assertEqual(test_start.main(args), 1)
+            run = json.loads(saved.read_text(encoding="utf8"))
+            ids = [row["ticket_id"] for row in run["cases"]]
+            case.assertEqual(len(set(ids)), len(questions))
+            for row in run["cases"]:
+                case.assertEqual(row["status"], "submitted")
+                case.assertEqual(row["receipt"], _benchmark.receipt(run, row))
+            username, password, salt = (secrets.token_hex() for _ in range(3))
+            password_hash = hashlib.sha256(f"{salt}:{password}".encode()).hexdigest()
+            with patch.dict(case.ctx.cfg["server"]["auth"], enabled=True, username=username, salt=salt,
+                            password_hash=password_hash), patch.dict(
+                    os.environ, HIVE_BENCHMARK_USER=username, HIVE_BENCHMARK_PASSWORD=password):
+                case.assertEqual(test_start.main(args), 0)
+            case.assertNotIn(password, saved.read_text(encoding="utf8"))
+            observed = json.loads(saved.read_text(encoding="utf8"))["cases"]
+            for ticket, input_case, row in zip(ids, cases, observed, strict=True):
+                case.assertEqual(row["ticket_id"], ticket)
+                case.assertEqual(row["status"], "returned")
+                case.assertEqual(row["reply"], "**Answer**\n" + input_case["prompt"])
+                case.assertEqual(row["answers"], input_case["answers"])
+            case.assertEqual(test_start.main(args), 0)
+            case.assertCountEqual(seen, questions)
+    finally:
+        case.ctx.api.substitute("llm.chat", case.fake_chat)
+
+
+def browser_checkpoint(page, case):
+    """Submit a ticket, fork the recorded decision, then compare an explicit change."""
+    from unittest.mock import patch
+    import json
+    from playwright.sync_api import expect
+
+    runtime = case.ctx.runtime
+    errors, requests = [], []
+
+    def record(request):
+        if request.method == "POST" and request.url.endswith("/rpc/demand_engine/run"):
+            body = request.post_data_json
+            if body["id"] in ("ticket-create", "ticket-fork", "ticket-compare", "ticket-message"):
+                requests.append((body["id"], body["input"]))
+
+    def trace():
+        with page.expect_download() as saved:
+            page.locator("#forkExport").click()
+        result = json.loads(saved.value.path().read_text("utf8"))
+        case.assertEqual(result["origin"], origin)
+        case.assertTrue(all(branch["rows"][-1]["state"] == "returned" for branch in result["branches"]))
+        return result["branches"]
+
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.on("request", record)
+    page.goto(f"http://127.0.0.1:{case.ctx.http.server_address[1]}/#project/demo")
+    expect(page.locator("#scopeFilter")).to_be_visible()
+    if not page.locator("#new").is_visible():
+        page.locator("#open").click()
+    page.locator("#new").click()
+    goal = "Describe the available memory reader."
+    page.locator("#message").fill(goal)
+    lookup = dict(name="means", arguments=dict(collection="manual", query="memory"))
+    case.steps = iter([dict(here=[lookup]), "Original reply"])
+    # Enable the ordinary scheduler for this ticket in the isolated offline fixture.
+    with patch.object(runtime, "dispatch", type(runtime).dispatch.__get__(runtime)):
+        page.locator("#submit").click()
+        expect(page.locator(".reply .prose")).to_have_text("Original reply", timeout=policy.acceptance.fork_wait_ms)
+    (action, submitted), = requests
+    case.assertEqual((action, submitted["goal"], submitted["title"]), ("ticket-create", goal, goal))
+    origin = dict(id=page.url.split("#")[-1], number=1, exchange=0)
+    original = case.invoke("ticket-replay", id=origin["id"], number=1, pair=True)["detail"]
+    recorded = json.loads(original["wire"][0]["request"])
+    page.locator('[data-view="activity"]').click()
+    page.locator('#activityList [data-round="1"]').first.click()
+    expect(page.locator("#trace .forkNotice")).to_contain_text("Provider charges may apply")
+    expect(page.locator("#trace .forkNotice")).to_contain_text("separate workspace")
+    case.assertTrue(page.locator("#trace").evaluate("el=>el.scrollWidth<=el.clientWidth"))
+    requests.clear()
+    case.steps = iter([dict(here=[lookup]), "Private reply"])
+    page.locator("#trace [data-fork]").click()
+    expect(page.locator("#forkStudy")).to_have_value("control")
+    expect(page.locator("#compareProfile")).to_have_value("pc")
+    expect(page.locator("#forkAuto")).to_be_checked(checked=policy.fork.until_return)
+    if not policy.fork.until_return and policy.fork.sample_decisions == 1:
+        page.locator("#forkMore").click()
+    panels = page.locator("#forkResults > section")
+    expect(panels.locator("h2")).to_contain_text("Root returned", timeout=policy.acceptance.fork_wait_ms)
+    expect(panels.locator(".value").get_by_text("Private reply", exact=True).first).to_be_visible()
+    case.assertEqual([name for name, _ in requests], ["ticket-fork", "ticket-fork"])
+    case.assertEqual(requests[0][1], origin)
+    case.assertEqual(requests[1][1], dict(origin, cursor=requests[1][1]["cursor"]))
+    branch, = trace()
+    initial, final = branch["rows"]
+    case.assertEqual(initial["request"], recorded)
+    case.assertEqual(initial["receipts"][0]["arguments"], lookup["arguments"])
+    case.assertTrue(initial["receipts"][0]["ok"])
+    case.assertIn(initial["receipts"][0]["text"], case.requests[-1])
+    case.assertEqual(final["delivery"]["content"], "Private reply")
+    case.assertTrue(page.locator("#compare").evaluate("el=>el.scrollWidth<=el.clientWidth"))
+
+    study = page.locator("#forkStudy")
+    study.select_option("rebuild")
+    page.locator("#compareProfile").select_option("alternate")
+    expect(study).to_have_value("rebuild")
+    page.locator("#compareProfile").select_option("pc")
+    page.locator("#forkEdits > summary").click()
+    page.locator("#forkNote").fill("  \n")
+    expect(page.locator("#forkNew")).to_have_text("Run one branch")
+    requests.clear()
+    case.steps = iter(["Rebuilt reply"])
+    page.locator("#forkNew").click()
+    rebuilt, = trace()
+    case.assertEqual(requests, [("ticket-fork", dict(origin, rebuild=True))])
+    case.assertTrue(rebuilt["rows"][0]["rebuilt"])
+    case.assertEqual(rebuilt["rows"][0]["revision"], initial["revision"])
+
+    study.select_option("control")
+    page.locator("#forkEdits > summary").click()
+    change = "Write a concise answer."
+    page.locator("#forkPrompt").fill(change)
+    expect(page.locator("#forkNew")).to_have_text("Run two branches")
+    requests.clear()
+    case.steps = iter(["Control answer", "Variant answer"])
+    page.locator("#forkNew").click()
+    control, variant = trace()
+    case.assertEqual(requests, [("ticket-fork", origin), ("ticket-fork", dict(origin, prompt=change))])
+    case.assertEqual(control["rows"][0]["request"], recorded)
+    changed = variant["rows"][0]
+    case.assertEqual(changed["revision"], initial["revision"])
+    case.assertEqual(changed["request"]["messages"][1:], recorded["messages"][1:])
+    case.assertEqual(changed["request"]["messages"][0]["content"].count(change), 1)
+    case.assertEqual(changed["delivery"]["content"], "Variant answer")
+    case.assertFalse(case.ctx.forks.waiting)
+    page.keyboard.press("Escape")
+    page.locator("#close").click()
+    page.locator('[data-view="chat"]').click()
+    page.reload()
+    expect(page.locator(".reply .prose")).to_have_text("Original reply")
+    case.assertEqual(case.invoke("ticket-replay", id=origin["id"], number=1, pair=True)["detail"], original)
+    case.assertFalse(errors, errors)
 
 
 def browser_receipt_boundary():
@@ -1457,15 +1641,16 @@ def browser_selector_comparison(page, case, measured, first, profile):
     page.locator("#forkMode").click()
     study = page.locator("#forkStudy")
     study.select_option("rebuild")
+    page.locator("#forkEdits > summary").click()
     page.locator("#forkPrompt").fill("Stale prompt")
     page.locator("#forkNote").fill("Stale Note")
-    page.locator("#forkResponses").check()
+    study.select_option("responses")
     study.select_option("selector")
     page.locator("#compareProfile").select_option(profile)
     expect(page.locator("#forkSelector")).to_contain_text("Main model and summary settings stay unchanged")
     expect(page.locator("#forkSelector")).to_contain_text("Candidates can change")
     expect(page.locator("#forkText")).to_be_hidden()
-    expect(page.locator("#forkResponses")).not_to_be_checked()
+    expect(page.locator("#forkResponsesInfo")).to_be_hidden()
     expect(page.locator("#forkNew")).to_have_text("Run two branches")
     page.locator("#forkAuto").uncheck()
     page.locator("#forkCount").fill("1")
@@ -1496,14 +1681,15 @@ def browser_selector_comparison(page, case, measured, first, profile):
         page.locator("#forkExport").click()
     trace = json.loads(saved.value.path().read_text("utf8"))
     origin = dict(id=trace["origin"]["id"], number=4, exchange=0)
-    edits = [dict(rebuild=True, selector_think=think, target_profile=profile) for think in (False, True)]
+    target = {} if profile == "pc" else dict(target_profile=profile)
+    edits = [dict(rebuild=True, selector_think=think, **target) for think in (False, True)]
     case.assertEqual(submissions[:2], [dict(origin, **edit) for edit in edits],
                      "Check checkpoint branch construction. Rerun py -3.13 -B test_start.py --only web-panel --browser.")
     case.assertEqual([branch["edit"] for branch in trace["branches"]], edits)
     case.assertEqual(len(submissions), 4)
     cursors = [post["cursor"] for post in submissions[2:]]
     case.assertEqual(len(set(cursors)), 2)
-    case.assertEqual(submissions[2:], [dict(origin, cursor=c, target_profile=profile) for c in cursors])
+    case.assertEqual(submissions[2:], [dict(origin, cursor=c, **target) for c in cursors])
     pair = page.locator("#forkResults.paired > section")
     expect(pair).to_have_count(2)
     for index, branch in enumerate(trace["branches"]):
@@ -1814,15 +2000,14 @@ def browser_ticket_options(page, case):
     expect(page.locator("#forkResults")).to_contain_text("Forked")
     expect(page.locator("#forkResults")).to_contain_text("alternate")
     page.locator("#compareProfile").select_option("pc")
-    page.locator("#forkStudy").select_option("rebuild")
-    page.locator("#forkResponses").check()
+    page.locator("#forkStudy").select_option("responses")
     page.locator("#forkAuto").uncheck()
     page.locator("#forkCount").fill("1")
 
     def paired():
         yield dict(here=[dict(name="checklist", arguments=dict(action="open", index=1))])
         yield next(replies())
-        yield "Restored control"
+        yield "Continued control"
 
     case.steps = paired()
     page.locator("#forkNew").click()
@@ -1833,34 +2018,14 @@ def browser_ticket_options(page, case):
     case.assertFalse(trace["branches"][0]["edit"]["note_responses"])
     case.assertFalse(trace["branches"][0]["rows"][0]["note_responses_enabled"])
     case.assertTrue(trace["branches"][1]["rows"][0]["note_responses_enabled"])
-    page.keyboard.press("Escape")
-    page.locator("#trace [data-compare]").first.click()
-    page.locator("#forkMode").click()
-    page.locator("#forkPanel > details > summary").click()
-    control = trace["branches"][0]
-    excluded = dict(trace, branches=[
-        dict(control, edit=dict(control["edit"], selector_think=False)),
-        dict(control, rows=[dict(control["rows"][0], selector_think=True)])])
-    page.locator("#forkImport").set_input_files(dict(
-        name="selector.json", mimeType="application/json", buffer=json.dumps(excluded).encode()))
-    expect(page.locator("#forkStatus")).to_contain_text("No paused first native Checklist read")
-    expect(page.locator("#forkSaved option")).to_have_count(0)
-    expect(page.locator("#forkRestore")).to_be_disabled()
-    page.locator("#forkImport").set_input_files(saved.value.path())
-    expect(page.locator("#forkSaved option")).to_have_count(1)
-    count = len(case.requests)
-    with page.expect_request(lambda r: r.method == "POST" and "restore_open" in (r.post_data or "")) as restoration:
-        page.locator("#forkRestore").click()
-    case.assertIs(json.loads(restoration.value.post_data)["input"]["note_responses"], False)
-    expect(page.locator("#forkStatus")).to_contain_text("Checklist read verified")
-    case.assertEqual(count, len(case.requests))
+    case.assertEqual(trace["branches"][0]["rows"][0]["receipts"][0]["arguments"]["action"], "open")
     page.locator("#forkMore").click()
-    expect(page.locator("#forkResults")).to_contain_text("Restored control")
+    expect(page.locator("#forkResults")).to_contain_text("Continued control")
     with page.expect_download() as exported:
         page.locator("#forkExport").click()
     branch = json.loads(exported.value.path().read_text("utf8"))["branches"][0]
     case.assertFalse(branch["edit"]["note_responses"])
-    case.assertTrue(branch["rows"][0]["restored"])
+    case.assertEqual(branch["rows"][:1], trace["branches"][0]["rows"])
     case.assertTrue(all(row["note_responses_enabled"] is False for row in branch["rows"]))
     case.assertEqual(branch["rows"][-1]["state"], "returned")
     case.assertTrue(case.invoke("ticket-get", id=ticket["id"])["options"]["note_responses"])

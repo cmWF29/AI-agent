@@ -1,6 +1,8 @@
 """Run acceptance checks with python test_start.py [--only CHECK [--case NAME]] [--smoke] [--browser].
 
 Use --inspect-demand ID alone to read the declared checks without running them.
+Use --benchmark CASES.json --base-url URL --project ID --profile PROFILE --results RUN.json
+separately to submit a live batch through the console or resume a saved batch.
 
 This script drives verification. The other entry point, agent_start.py,
 starts the application.

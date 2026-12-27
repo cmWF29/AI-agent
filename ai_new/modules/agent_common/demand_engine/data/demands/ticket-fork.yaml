@@ -10,7 +10,6 @@ input:
   exchange: int
   target_profile: str?
   cursor: str?
-  restore_open: map?
   layout: str?
   rebuild: bool?
   selector_think: bool?
@@ -44,14 +43,15 @@ what:
     Restore the bound ticket's recorded fields and history at that same revision.
     Keep the project writable as it was during the active decision. Later edits,
     notes, freezes, verdicts and project archival stay outside the branch.
-    For older checkpoints without a preparation reference require the recorded user goals and
-    ticket options. Use only the first recorded input fields and deliveries from the prefix.
+    Require the selected checkpoint's commit marker, exact decision row and
+    bound inbox and ticket revisions. Reject a stale snapshot even if complete.
+    Validate every active caller, slot, waiting event and destination before
+    dispatch. Check the human cursor against assigned and superseded inputs.
+    Compare the recorded PC grammar with the public projection of the archived
+    schema before replay, rebuilding or changing the model profile.
+    Reject an unsupported record before creating a workspace or dispatching a request.
     Exact replay requires the same remaining operations as the recorded request.
-    When a ticket snapshot is missing, only the creation event and earlier confirmed note
-    receipts can establish history. Timestamps alone cannot establish a boundary.
-    If required evidence is missing, report the unavailable write to its caller
-    without blocking other operations. Never synthesize a title or write through
-    to the original ticket. Each branch owns its notes, counts and verdict.
+    Each branch owns its notes, counts and verdict.
     By default preserve the recorded first input. On request, reassemble that decision with
     the current prompts, tools and retrieved Notes from the same frame. Keep its practice number,
     assignment and recorded ticket inventory. Never read a newer inventory to reconstruct it.
@@ -73,8 +73,7 @@ what:
     and Memory, including split batches, later decisions, children and corrections.
     Keep disabled selectors disabled. Preserve the main profile, summary settings,
     ticket contract and other branches. Never reuse selections across branches.
-    Reject combinations with prompt, note, layout, learn, note_responses or a saved
-    Checklist read. Never import a read from a selector experiment. Continue from
+    Reject combinations with prompt, note, layout, learn or note_responses. Continue from
     the same checkpoint with only its cursor and optional unchanged target_profile.
     Reject edits before consuming the cursor.
     Export the explicit override on each step, actual local_think in each selector
@@ -92,10 +91,6 @@ what:
     separately, preserving undecided choices and null for no description. Record the required
     indices and responses separately from execution receipts. A response establishes
     no relevance, adoption or execution.
-    Do not import a Checklist read into or from a response experiment.
-    When importing the unedited control's first native Checklist open, preserve
-    the control's explicit disabled response mode across restoration and continuation,
-    including when the source ticket requires public responses.
     Default to the recorded PC profile. Allow explicit selection of another configured
     profile for the whole branch, including recorded schema decisions. Disclose the
     data shared and possible charges. Re-encode native messages and tools for its provider.
@@ -118,8 +113,8 @@ what:
     Bind the same prompt and execution snapshot as ticket-run for the branch lifetime.
     Render Checklist lookup failures from that binding, including the missing path segment
     and available parent. Never reopen a prompt file in the private working directory.
-    Keep the recorded first request for exact replay. Route every newly assembled request
-    through todo-infer, including retries. Use the same root requirements, recall, validation,
+    Keep the recorded first request for exact replay. Submit each decision through todo-infer, including
+    exact requests, rebuilt inputs and retries. Use the same root requirements, recall, validation,
     receipt and return rules as a live ticket. Resume search numbering from the recorded sources.
     Preserve whether the receipt counted toward completion. A partial vector or catalog
     failure cannot satisfy a required action merely because its envelope reported ok.
@@ -143,7 +138,9 @@ what:
     Finally rebuild the same checkpoint with only this branch's Checklist library.
     Carry no new Memory, files, replies or instructions into the repeat. Show all three
     phases, their original output and matched method revisions. A blocked phase stops the experiment.
-    Run one decision per step. Keep branch state separate from the original ticket.
+    Step the same ticket-run action loop through one decision and its receipts.
+    Pause before the next preparation, or stop on a blocked or returned root.
+    Never advance a queued live follow-up in this private comparison. Keep branch state separate from the original ticket.
     Give each branch a separate writable directory seeded only with detached inputs.
     Run exec in an isolated process with no access to the live workspace. On isolation
     failure return an error without retrying on the host. On Windows an operator may
@@ -174,13 +171,8 @@ what:
     across model changes. Sampling requires an explicit choice. Distinguish a pause
     from root return. Consume each cursor once and use idle_minutes for both the
     expiration timer and the displayed lifetime.
-    After cursor loss, accept a saved first decision from an unedited rebuild that only
-    opened a Checklist. Reconstruct the private frame using the recorded preparation time.
-    Keep temporary host directory names out of the request so that recreating the
-    workspace preserves the original request. Reject any changed input on restoration.
-    Match the checkpoint, profile, visible input, Note revisions and actual read receipt.
-    Never execute uploaded commands or inject saved receipts as tool results. Mark the
-    restored step, charge no new inference for it and continue normally on request.
+    A trace is evidence only. To continue, present the active branch cursor.
+    A discarded or expired branch cannot resume from an imported response.
   errors: [Reject incompatible recordings or continuations without restarting the original ticket.]
 how:
   do:
@@ -197,7 +189,6 @@ how:
       exchange: {get: input.exchange}
       target_profile: {get: input.target_profile}
       cursor: {get: input.cursor}
-      restore_open: {get: input.restore_open}
       layout: {get: input.layout}
       rebuild: {get: input.rebuild}
       selector_think: {get: input.selector_think}

@@ -127,34 +127,28 @@
 <div id="recordedOutput"></div>
 <div class="line" id="compareModes"><button id="singleMode" aria-pressed="true">Single decision</button><button id="forkMode" aria-pressed="false">Fork checkpoint</button></div>
 <section id="forkPanel" hidden>
-<p>Branches use the same tools as tickets. Files, project commands, labels, call history and Checklist edits stay in the branch. Save the trace to keep a record.</p>
-<label>Experiment <select id="forkStudy"><option value="control">Recorded input · one branch</option><option value="text">Recorded prompt and Note</option><option value="rebuild">Current prompts and recall</option><option value="selector">PC selector thinking · off / on</option><option value="layout">Tool receipt layout</option><option value="learn">Practice, reflect and repeat</option></select></label>
+<p>Each branch runs in its own workspace. Files, commands, call history and Checklist edits stay private. The original ticket is unchanged.</p>
+<label>Run <select id="forkStudy"><option value="control">Recorded input</option><option value="rebuild">Current prompts and recall</option><option value="responses">Compare responses to Notes</option><option value="selector">PC selector thinking · off / on</option><option value="layout">Tool receipt layout</option><option value="learn">Practice, reflect and repeat</option></select></label>
 <p id="forkSelector" hidden>Rebuild twice with local PC selector thinking off and on. Main model and summary settings stay unchanged. Candidates can change as each branch runs. Positions refer only to that round’s shortlist.</p>
 <p id="forkLearning" hidden>Run the task, apply the reflection Checklist, then repeat from the same checkpoint. Only private Checklist changes carry over. No new files, messages or Memory carry over.</p>
-<div id="forkText"><p id="forkSource">Start with the recorded input. Later rounds use current retrieval and tools.</p>
-<label id="forkResponsesOption" hidden><input type="checkbox" id="forkResponses" aria-describedby="forkResponsesInfo"> Compare responses to Notes</label>
 <p id="forkResponsesInfo" hidden>Both branches rebuild the same checkpoint without edits. The second asks whether each visible Note applies, whether the model would use the Checklist and how. Choices can be undecided. Receipts show which tools ran.</p>
-<div id="forkEdits"><p>Each addition applies to its own branch at every decision.</p>
+<div id="forkText"><p id="forkSource"></p>
+<details id="forkEdits"><summary>Compare prompt or Note changes</summary>
+<p>Each filled field adds one branch to compare with the unedited input. The change applies at every decision.</p>
 <div class="comparison">
 <label>Prompt only · add to response rules<textarea id="forkPrompt" spellcheck="false" dir="auto"></textarea></label>
 <label>Note only · add after retrieved Notes<textarea id="forkNote" spellcheck="false" dir="auto"></textarea></label>
 </div>
-</div>
+</details>
 </div>
 <p id="forkLayout" hidden>Compare the original input, task before receipts, and native tool messages. Applies at each decision containing a task and complete local receipts. Other inputs stay unchanged.</p>
 <div class="line compareRun">
 <label>Decisions per branch <input id="forkCount" type="number" min="1" required></label>
 <label><input type="checkbox" id="forkAuto"> Run until each branch returns</label>
-<button id="forkNew" class="primary">Run three branches</button><button id="forkMore" hidden>Continue</button>
+<button id="forkNew" class="primary"></button><button id="forkMore" hidden>Continue</button>
 <button id="forkStop" hidden>Stop after decision</button><button id="forkExport" hidden>Save trace</button>
 </div>
-<small><span id="forkControl">Control uses no edits. </span>Each branch runs commands in a separate workspace. Only checkpoint inputs and private publications are available. Unbound tools report errors. Download branch files before closing. No changes go to the original ticket. Paused branches expire after <span id="forkLifetime"></span> idle minutes.</small>
-<details><summary>Restore a paused Checklist read</summary>
-<p>Choose a trace from this checkpoint and profile. Only an unedited rebuild paused after one native Checklist open without required Note responses can be restored. Hive repeats the read privately. Continue starts the next model request.</p>
-<label>Saved trace <input type="file" id="forkImport" accept=".json,application/json"></label>
-<label>Branch <select id="forkSaved"></select></label>
-<button id="forkRestore" disabled>Restore without model call</button>
-</details>
+<small>Save the trace and download files before closing. Closing or starting a new run discards paused branches. Paused branches expire after <span id="forkLifetime"></span> idle minutes.</small>
 <p id="forkStatus" role="status"></p><div id="forkResults"></div>
 </section>
 <section id="singlePanel">

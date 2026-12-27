@@ -19,6 +19,96 @@ def journal_bound(ticket, rec):
     return all(identity) and identity == (rec.get("id"), rec.get("ticket"), rec.get("project"))
 
 
+class InvalidCheckpoint(ValueError):
+    """A published record cannot supply the state required to continue."""
+
+
+def checkpoint_error(key, revision):
+    messages = {
+        "checkpoint_mismatch": lambda: module_text("agent_common/store", "checkpoint_mismatch", revision=revision),
+        "inputs_missing": lambda: module_text("agent_common/store", "inputs_missing", revision=revision),
+        "human_mismatch": lambda: module_text("agent_common/store", "human_mismatch", revision=revision),
+        "decision_missing": lambda: module_text("agent_common/store", "decision_missing", revision=revision),
+        "decision_mismatch": lambda: module_text("agent_common/store", "decision_mismatch", revision=revision),
+        "preparation_missing": lambda: module_text("agent_common/store", "preparation_missing", revision=revision),
+        "ticket_snapshot_missing": lambda: module_text("agent_common/store", "ticket_snapshot_missing", revision=revision),
+        "ticket_snapshot_mismatch": lambda: module_text("agent_common/store", "ticket_snapshot_mismatch", revision=revision),
+        "inbox_missing": lambda: module_text("agent_common/store", "inbox_missing", revision=revision),
+        "inbox_mismatch": lambda: module_text("agent_common/store", "inbox_mismatch", revision=revision),
+    }
+    return InvalidCheckpoint(messages[key]())
+
+
+def check_decision(ref, number, prepared_revision, state):
+    """One persisted input format for admission, execution and private comparisons."""
+    revision = ref["revision"]
+    if not isinstance(state, dict):
+        raise checkpoint_error("decision_missing", revision)
+    saved = state.get("journal")
+    turn, meta = state.get("turn"), state.get("meta")
+    if (type(number) is not int or number < 1
+            or type(prepared_revision) is not int or not 0 < prepared_revision <= revision
+            or not isinstance(saved, dict) or saved.get("id") != ref["id"]
+            or type(saved.get("revision")) is not int or saved["revision"] != prepared_revision
+            or type(saved.get("depth")) is not int or type(saved.get("last")) is bool
+            or saved["depth"] < 1 or "last" not in saved or saved["last"] != (number - 1 or None)
+            or not isinstance(turn, dict) or type(turn.get("prepared_revision")) is not int
+            or turn["prepared_revision"] != prepared_revision or type(turn.get("practice_id")) is not int
+            or turn["practice_id"] != number or not isinstance(meta, dict) or type(meta.get("practice_seq")) is not int
+            or meta["practice_seq"] != number or type(meta.get("note_responses")) is not bool
+            or meta.get("todo_owner") is not True or not isinstance(meta.get("llm_profile"), str)):
+        raise checkpoint_error("decision_mismatch", revision)
+    preparation = state.get("preparation")
+    if (not isinstance(preparation, dict) or not isinstance(preparation.get("grants"), dict)
+            or not isinstance(preparation["grants"].get("available"), dict)
+            or any(type(value) is not int or value < 1 for value in preparation["grants"]["available"].values())
+            or "search_seq" not in preparation or (preparation["search_seq"] is not None and
+                (type(preparation["search_seq"]) is not int or preparation["search_seq"] < 1))):
+        raise checkpoint_error("preparation_missing", prepared_revision)
+
+
+def check_ticket_snapshot(rec, state, revision):
+    if not isinstance(state, dict) or not isinstance(state.get("record"), dict):
+        raise checkpoint_error("ticket_snapshot_missing", revision)
+    ticket = state["record"]
+    if (not journal_bound(ticket, rec) or ticket.get("status") != "running" or ticket.get("frozen")
+            or type(state.get("count")) is not int or state["count"] < 1
+            or not isinstance(ticket.get("meta"), dict) or type(ticket["meta"].get("note_responses")) is not bool):
+        raise checkpoint_error("ticket_snapshot_mismatch", revision)
+
+
+def check_inbox(cursor, request, revision):
+    if (not isinstance(cursor, dict) or type(cursor.get("count")) is not int or cursor["count"] < 0
+            or type(cursor.get("human_count")) is not int or not 0 <= cursor["human_count"] <= cursor["count"]
+            or not isinstance(cursor.get("queued"), list) or not isinstance(request, str)
+            or any(type(i) is not int or not 0 <= i < cursor["count"] for i in cursor["queued"])):
+        raise checkpoint_error("inbox_missing", revision)
+
+
+def check_human_prefix(messages, consumed, revision):
+    """Only the ordered assigned or superseded prefix may have crossed the inbox cursor."""
+    if type(consumed) is not int or consumed < 0:
+        raise checkpoint_error("human_mismatch", revision)
+    seen = 0
+    queued = []
+    for index, message in enumerate(messages):
+        if message.get("kind") != "human":
+            continue
+        assigned = "root_round" in message
+        skipped = "superseded" in message
+        if (not message.get("content") or assigned and skipped
+                or assigned and (type(message["root_round"]) is not int or message["root_round"] < 1)
+                or skipped and message["superseded"] is not True
+                or (assigned or skipped) != (seen < consumed)):
+            raise checkpoint_error("human_mismatch", revision)
+        if seen >= consumed:
+            queued.append(index)
+        seen += 1
+    if seen < consumed:
+        raise checkpoint_error("human_mismatch", revision)
+    return queued
+
+
 def pending_messages(rec):
     """The owner cursor counts accepted human messages, excluding deliveries."""
     humans = [m for m in rec["messages"] if m.get("kind") == "human" and m.get("content")]

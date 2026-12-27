@@ -1,10 +1,104 @@
-"""Locate direct mutations of frame control fields and completion evidence."""
+"""Locate unowned execution calls and writes to frame and completion evidence."""
 import ast
+from collections import defaultdict
 from pathlib import Path
 
 
 FRAMES = Path("ai_new/modules/agent/todos/private/_frames.py")
 COMPLETION = FRAMES.with_name("_completion.py")
+
+# One call site per owner. These are boundaries between implementations.
+# State transitions and completion rules belong only to execution.yaml.
+CALLERS = {
+    "_checkpoint.open_session": {"_execute.run_serial", "_fork.restore"},
+    "_journal.Session": {"_checkpoint.open_session"},
+    "_checkpoint._ticket": {"_checkpoint.open_session"},
+    "_checkpoint._conversation": {"_checkpoint.open_session"},
+    "_checkpoint._waiting": {"_checkpoint.open_session"},
+    "_completion.restore": {"_checkpoint.open_session"},
+    "_runner.run": {"_execute.run_serial", "_fork.Branch.decision"},
+    "_runner.model": {"_runner.run"},
+    "_runner.tool": {"_runner.run"},
+    "_execute.next_action": {"_runner.run"},
+    "_execute.new_turn": {"_runner.model"},
+    "_execute.prepare": {"_runner.model"},
+    "todo-infer": {"_runner.model"},
+    "_execute.interpret": {"_runner.model"},
+    "_execute.dispatch_slot": {"_runner.tool"},
+    "_execute.execute_slot": {"_runner.tool"},
+    "_execute.invoke": {"_execute.execute_slot"},
+    "_execute.receive_slot": {"_execute.execute_slot", "_execute.collect_checklist"},
+}
+
+# Independent generations never advance a ticket or interpret a Todo response.
+INDEPENDENT_CHAT = {"_compare.sample", "_rerank.choose_batch", "_skill.preview", "_summary.request"}
+
+
+def execution_issues(sources):
+    """Check direct calls including aliased imports. The ticket trials verify data flow."""
+    seen = defaultdict(list)
+    issues = []
+    definitions = {}
+    for path, tree in sources.items():
+        # Resolve imports relative to the Todo package without importing the application.
+        symbols = {}
+        parents = {}
+        for node in ast.walk(tree):
+            parents.update((child, node) for child in ast.iter_child_nodes(node))
+            if isinstance(node, ast.Import):
+                for item in node.names:
+                    if item.asname:
+                        symbols[item.asname] = item.name.split(".")[-1]
+            elif isinstance(node, ast.ImportFrom):
+                prefix = (node.module or "").split(".")[-1]
+                for item in node.names:
+                    symbols[item.asname or item.name] = (
+                        f"{prefix}.{item.name}" if prefix.startswith("_") else item.name)
+
+        def name(node):
+            if isinstance(node, ast.Name):
+                return symbols.get(node.id, f"{path.stem}.{node.id}")
+            if isinstance(node, ast.Attribute):
+                return f"{name(node.value)}.{node.attr}"
+            return ""
+
+        def scope(node):
+            parts = []
+            while node in parents:
+                node = parents[node]
+                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                    parts.append(node.name)
+            return ".".join([path.stem, *reversed(parts)])
+
+        for node, parent in parents.items():
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                definitions[f"{scope(node)}.{node.name}"] = f"{path.as_posix()}:{node.lineno}"
+            if isinstance(node, ast.Constant) and node.value == "llm.chat" and scope(node) not in INDEPENDENT_CHAT:
+                issues.append(f"{path.as_posix()}:{node.lineno} {scope(node)} bypasses todo-infer.")
+            if not isinstance(node, (ast.Name, ast.Attribute)) or not isinstance(node.ctx, ast.Load):
+                continue
+            target = name(node)
+            direct = isinstance(parent, ast.Call) and parent.func is node
+            if (target == "_contract.run" and direct and parent.args
+                    and isinstance(parent.args[0], ast.Constant) and parent.args[0].value == "todo-infer"):
+                target = "todo-infer"
+            if target not in CALLERS:
+                continue
+            caller = scope(node)
+            location = f"{path.as_posix()}:{node.lineno}"
+            if not direct or caller not in CALLERS[target]:
+                issues.append(f"{location} {caller} accesses {target} outside its direct owner. "
+                              f"Use {', '.join(sorted(CALLERS[target]))}.")
+            else:
+                seen[target, caller].append(location)
+    for target, callers in CALLERS.items():
+        for caller in sorted(callers):
+            calls = seen[target, caller]
+            if len(calls) != 1:
+                issues.append(f"{definitions.get(caller, caller)} expected one {caller} -> {target} call. "
+                              f"Observed {len(calls)} at {calls}. Check the shared ticket path.")
+    return issues
+
 
 # A field writer is a specific operation in the owning module. This does not
 # specify legal events, destinations or business outcomes.

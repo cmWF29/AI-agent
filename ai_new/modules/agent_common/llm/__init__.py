@@ -46,7 +46,13 @@ def _local_error(ctx, payload, cfg):
     return None
 
 
+def _ollama_grammar(ctx, payload):
+    return dict(format=_client.ollama_grammar(payload["schema"]))
+
+
 def setup(ctx):
+    ctx.api.register("llm.ollama_grammar", _ollama_grammar, "Project a recorded PC grammar without generation.",
+                     module="llm", internal=True)
     ctx.api.register("llm.input_size", _input_size, "Measure a prompt including tool schemas without generation.", module="llm", internal=True)
     ctx.api.register("llm.chat", _route_chat, "对话闭环：HTTP 直连 → SSE 解码", module="llm")
     return True

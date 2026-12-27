@@ -4,7 +4,7 @@ routes:
     in:
       rec: map?
       entry: map?
-      prefixes: str[]?
+      removing: str[]?
       project: str?
       project_purge: bool?
       tickets: str[]?

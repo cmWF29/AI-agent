@@ -17,6 +17,103 @@ from ai_new.modules.agent_test import source_snapshot
 import test_start
 
 
+class ExecutionMutations(unittest.TestCase):
+    def verify_failure(self, name, *observations, check="ticket-execution", owner="TicketExecution"):
+        """Run the real acceptance case against an in-memory production fault."""
+        row, = [row for row in agent_test.checks() if row["id"] == check]
+        case, = [case for case in row["cases"] if case["test"] == name]
+        output = StringIO()
+        with redirect_stdout(output):
+            result = agent_test._run(row, [name])
+        report = output.getvalue()
+        self.assertIsNotNone(result, report)
+        self.assertEqual((result.testsRun, result.failed), (1, True), report)
+        for fragment in (*observations, case["asserts"], case["on_failure"], case["forbidden_fix"],
+                         ", ".join(case["demands"]), f"test_start.py --only {check} --case {owner}.{name}"):
+            self.assertIn(fragment, report)
+
+    def test_line_clipping_fails_the_assignment_range_check(self):
+        from ai_new.modules.agent.todos.private import _context
+        project = _context.assignment_excerpt
+
+        def clip(text, part):
+            excerpt, spans = project(text, part)
+            return excerpt.split("\n", 1)[0], spans
+
+        with patch.object(_context, "assignment_excerpt", clip):
+            self.verify_failure("test_multiline_assignment_excerpts_keep_configured_edges_and_source_offsets",
+                                "Assignment excerpt differs from the configured character ranges.",
+                                check="todo-format", owner="TodoToolSuggestionTest")
+
+    def test_detached_checkpoint_fallback_fails_the_selected_revision_check(self):
+        from contextlib import closing
+        import sqlite3
+        from ai_new.modules.agent_common.store.private._journal import Journal
+
+        name = "test_missing_historical_rows_cannot_use_the_current_revision"
+        read, available = Journal.read, Journal.available
+        substituted, admitted = set(), set()
+
+        def substitute(log, bucket, key=None):
+            rows = read(log, bucket, key)
+            if bucket == "decision" and not rows:
+                rows = read(log, "detached", key)
+                if rows:
+                    substituted.add(bucket)
+            if bucket == "ticket" and key is None and "state" not in rows:
+                rows.update(read(log, "detached", "state"))
+                if "state" in rows:
+                    substituted.add(bucket)
+            return rows
+
+        def admit_detached(log, payload):
+            # Simulate the same namespace error in the independent admission lookup.
+            # Check the real anchors on an isolated copy. Never change the source journal.
+            waiting = payload.get("waiting")
+            if waiting is None or not read(log, "detached"):
+                return available(log, payload)
+            with TemporaryDirectory() as directory:
+                shadow = Journal(Path(directory), payload["ref"])
+                moved = set()
+                with closing(sqlite3.connect(log.path)) as source, closing(sqlite3.connect(shadow.path)) as db:
+                    source.backup(db)
+                    with db:
+                        for bucket, key in (("decision", str(waiting)), ("ticket", "state")):
+                            if db.execute("UPDATE rows SET bucket=? WHERE bucket='detached' AND name=? AND rev=?",
+                                          (bucket, key, log.revision)).rowcount:
+                                moved.add(bucket)
+                accepted = available(shadow, payload)
+                if accepted:
+                    admitted.update(moved)
+                return accepted
+
+        with patch.object(Journal, "read", substitute):
+            # A faulty read alone cannot satisfy the independent commit check.
+            row, = [row for row in agent_test.checks() if row["id"] == "ticket-execution"]
+            output = StringIO()
+            with redirect_stdout(output):
+                result = agent_test._run(row, [name])
+            self.assertIsNotNone(result, output.getvalue())
+            self.assertEqual((result.testsRun, result.failed), (1, False), output.getvalue())
+            self.assertEqual(substituted, {"decision"})
+            substituted.clear()
+            with patch.object(Journal, "available", admit_detached):
+                self.verify_failure(name, "Fork accepted missing decision", "Fork accepted missing ticket")
+            self.assertEqual(admitted, {"decision", "ticket"})
+            self.assertEqual(substituted, admitted)
+
+    def test_reordered_step_replies_fail_at_the_callers_request(self):
+        from ai_new.modules.agent.todos.private import _frames
+        collect = _frames.checklist_output
+
+        def reverse(ctx, frame):
+            return collect(ctx, dict(frame, returns=list(reversed(frame["returns"]))))
+
+        with patch.object(_frames, "checklist_output", reverse):
+            self.verify_failure("test_one_revision_through_run_recovery_and_forks",
+                                "Initiating Checklist call collected replies out of order")
+
+
 class GateFeedback(unittest.TestCase):
     def setUp(self):
         self.fixture = ModuleType("_feedback_probe")

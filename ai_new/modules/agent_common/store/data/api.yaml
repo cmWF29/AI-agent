@@ -8,8 +8,13 @@ routes:
       ticket: str
       project: str
       delivery: int?
+      human_count: int
+      waiting: int?
+      prepared_revision: int?
+      inspection: bool?
     out:
       available: bool
+      issue: str?
   store.ticket_output:
     in:
       project: str

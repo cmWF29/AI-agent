@@ -1018,15 +1018,16 @@ with _xlock.claim(sys.argv[1]) as granted:
     def test_creation_retry_requires_ownership_at_the_exact_committed_revision(self):
         args = dict(project="demo", goal="Check ownership", request_id="retry")
         ticket = self.invoke("ticket-create", **args)
+        self.steps = iter(["Reply"])
+        self.run_ticket(ticket["pm"])
         initial = self.ctx.api.call("tickets.journal", dict(id=ticket["pm"]))
         path, head = initial["path"], initial["value"]
-        log = self.ctx.storage.journal("agent/logs")
-        turn = dict(practice_id=1, input_kind="user", status="done")
+        log = self.ctx.storage.journal("agent/logs", head["journal"])
+        number = head["journal"]["last"]
+        changes = [(bucket, number, log.read(bucket, number)[str(number)]) for bucket in ("practice", "timeline")]
 
         def publish(before, changes):
-            ref = dict(log.reference(), depth=0, last=1)
-            current = dict(before, journal=ref, status="idle",
-                           meta=dict(before["meta"], serial=True, practice_seq=1))
+            current = dict(before, journal=dict(before["journal"], **log.reference()))
             saved = self.ctx.storage.publish("agent/logs", path, log, before, current, changes)
             self.assertTrue(saved["ok"])
             return current
@@ -1039,11 +1040,13 @@ with _xlock.claim(sys.argv[1]) as granted:
 
         stage = log._stage
 
-        def without_owner(changes):
-            stage(row for row in changes if row[0] != "checkpoint")
+        def without_owner(changes, *, identity):
+            self.assertIsNotNone(identity)
+            stage(changes)
 
+        self.assertTrue(retry()["result"]["reused"])
         with patch.object(log, "_stage", without_owner):
-            head = publish(head, [("practice", 1, turn), ("timeline", 1, turn)])
+            head = publish(head, changes)
             rejected = retry()["result"]
             self.assertEqual((rejected["code"], rejected["status"]), ("request_incomplete", 409))
             head = publish(head, [])

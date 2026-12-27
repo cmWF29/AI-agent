@@ -150,53 +150,73 @@ def _no_tpl(orig):
 
 
 class PurgeTest(unittest.TestCase):
-    def assert_purge(self, ctx, request, args, kept):
+    def assert_purge(self, ctx, request, kept):
         from copy import deepcopy
         before = deepcopy(ctx.api.index)
         plan = _route_purge(ctx, request)
         self.assertEqual(ctx.api.index, before)
+        removing = ["projects/p/tickets/t1/item"]
+        if request["project_purge"]:
+            removing.append("projects/p/item")
         expected = dict(kind="update", module="agent/artifacts", path="products/index.yaml",
-                        fn="artifacts.index_change", create=True, return_value=False, args=args)
+                        fn="artifacts.index_change", create=True, return_value=False, args=dict(request, removing=removing))
         self.assertEqual(plan, dict(effects=[expected]))
         effect, = plan["effects"]
         updated = ctx.api.call(effect["fn"], dict(effect["args"], rec=dict(entries=ctx.api.index)))
         self.assertEqual(updated, dict(entries=[before[i] for i in kept]))
         self.assertEqual(ctx.api.index, before)
 
-    def test_purge_project_and_ticket_entries(self):
-        ctx, api = make_ctx(index=[
-            {"path": "projects/p/item/a.md"},
-            {"path": "projects/p/tickets/t1/item/b.md"},
-            {"path": "legacy/p/old.md", "project": "p", "ticket": ""},
-            {"path": "public/keep.md", "project": "", "ticket": ""},
-            {"path": "tickets/t9/keep.md", "project": "other", "ticket": "t9"},
-            {"path": "projects/p/items/keep.md"},
+    def test_project_purge_matches_recorded_owners(self):
+        ctx, _ = make_ctx(index=[
+            {"path": "projects/p/items/a.md"},
+            {"path": "projects/p/tickets/t1/items/b.md", "ticket": "t1"},
+            {"path": "shared/a.md", "project": "p", "ticket": "", "layer": "project"},
+            {"path": "items/b.md", "project": "P", "ticket": "T1", "layer": "ticket"},
+            {"path": "public/c.md", "project": "p", "ticket": "t1", "layer": "public"},
+            {"path": "projects/other/item/d.md", "project": "other", "ticket": "t1"},
+            {"path": "projects/p/items/e.md", "project": "", "ticket": ""},
         ])
-        request = dict(project="p", project_purge=True, tickets=["t1"])
-        args = dict(request, prefixes=["projects/p/item", "projects/p/tickets/t1/item"])
-        self.assert_purge(ctx, request, args, [3, 4, 5])
+        self.assert_purge(ctx, dict(project="p", project_purge=True, tickets=["t1"]), [0, 1, 4, 5, 6])
 
-    def test_ticket_purge_requires_matching_project_or_private_prefix(self):
-        ctx, api = make_ctx(index=[
-            {"path": "legacy/t1/a.md", "project": "p", "ticket": "T1"},
-            {"path": "projects/p/tickets/t1/item/name"},
-            {"path": "legacy/t1/b.md", "project": "other", "ticket": "t1"},
-            {"path": "legacy/t1/c.md", "ticket": "t1"},
-            {"path": "projects/p/item/keep.md", "project": "p"},
+    def test_ticket_purge_requires_the_owner_pair(self):
+        ctx, _ = make_ctx(index=[
+            {"path": "outbox/report.md", "project": "p", "ticket": "T1"},
+            {"path": "projects/p/tickets/t1/items/name"},
+            {"path": "projects/other/tickets/t1/item/b.md", "project": "other", "ticket": "t1"},
+            {"path": "projects/p/tickets/t1/items/c.md", "ticket": "t1"},
+            {"path": "projects/p/item/d.md", "project": "p"},
             {"path": "projects/p/tickets/t10/item/keep.md", "project": "p", "ticket": "t10"},
+            {"path": "public/e.md", "project": "p", "ticket": "t1", "layer": "public"},
+            {"path": "shared/keep.md", "project": "p", "ticket": "t1", "layer": "project"},
+            {"path": "projects/p/tickets/t2/item/f.md", "project": "p", "ticket": "t2"},
         ])
-        request = dict(project="p", project_purge=False, tickets=["t1"])
-        self.assert_purge(ctx, request, dict(request, prefixes=["projects/p/tickets/t1/item"]), [2, 3, 4, 5])
+        self.assert_purge(ctx, dict(project="p", project_purge=False, tickets=["t1"]), list(range(1, 9)))
 
-    def test_purge_rejects_missing_scope_before_an_index_effect(self):
-        for scope, template in (("project", ""), ("ticket", "projects/{project}"), ("ticket", "files/{ticket}")):
-            ctx, _ = make_ctx()
-            ctx.api.cfg["artifacts.paths"][scope] = template
-            with self.subTest(scope=scope, template=template), self.assertRaises(ValueError):
-                _route_purge(ctx, dict(project="p", tickets=["t1"], project_purge=True))
+    def test_retained_entries_block_conflicting_directory_removal(self):
+        ctx, _ = make_ctx()
+        for project_purge, path in ((True, "projects/p/ITEM/unsafe"), (False, "projects/p/tickets/T1/item/unsafe")):
+            request = dict(project="p", tickets=["t1"], project_purge=project_purge)
+            effect, = _route_purge(ctx, request)["effects"]
+            for owner in ({}, dict(project="other", ticket="t1"), dict(layer="public", project="p")):
+                with self.subTest(path=path, owner=owner):
+                    index = dict(entries=[dict(owner, path=path)])
+                    result = ctx.api.call(effect["fn"], dict(effect["args"], rec=index))
+                    self.assertEqual(result["code"], "artifact_owner_conflict")
+                    self.assertIn(path, result["error"])
+                    self.assertNotIn("entries", result)
 
 
 class SaveTest(unittest.TestCase):
+    def test_project_path_reservation_follows_the_ticket_template(self):
+        ctx, api = make_ctx()
+        api.cfg["artifacts.paths"].update(project="shelf/{project}", ticket="shelf/{project}/cases/job-{ticket}/files")
+        for path in ("cases/job-A/files/report", "CASES./JOB-A/Files/report", "cases/job-A/files"):
+            result = _route_save(ctx, dict(layer="project", project="p", path=path))
+            self.assertEqual(result["code"], "reserved_ticket_directory")
+            self.assertNotIn("effects", result)
+        for path in ("tickets/A/report", "cases/job-A/files-other/report", "cases/project/files/report"):
+            self.assertIn("effects", _route_save(ctx, dict(layer="project", project="p", path=path)))
+
     def test_base_failure_passthrough(self):
         ctx, api = make_ctx()
         from unittest import mock

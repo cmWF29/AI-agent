@@ -1,5 +1,10 @@
 module: llm
 routes:
+  llm.ollama_grammar:
+    in:
+      schema: map
+    out:
+      format: map
   llm.input_size:
     in:
       local_only: bool?

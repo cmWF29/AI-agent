@@ -99,6 +99,11 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
         self.prompts = []
         self.results = []
 
+    def snapshot_ticket(self, ctx, rec, payload, *, snapshot=False):
+        if snapshot:
+            rec.stage_ticket(dict(id="T", pm="offline", project="P", status="running", title="Original", created=1,
+                                  updated=1, history=[dict(event="created")], meta=dict(note_responses=False)))
+
     def call(self, route, p, caller=None):
         if route == "codec.json_encode":
             return dict(text=json.dumps(p["value"]))
@@ -237,7 +242,7 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
             with (
                 patch.object(_execute.practice, "available", return_value=catalog),
                 patch.object(_execute, "initial_notes", return_value=[]),
-                patch.object(_execute, "ticket"),
+                patch.object(_execute, "ticket", self.snapshot_ticket),
                 patch.object(_execute, "demand"),
                 patch.object(_execute, "invoke", side_effect=run),
             ):
@@ -398,7 +403,7 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
             with (
                 patch.object(_execute.practice, "available", return_value={"exec": dict(name="exec", desc="Run", params=[dict(name="argv", type="list", items=dict(type="string"))])}),
                 patch.object(_execute, "initial_notes", return_value=[]),
-                patch.object(_execute, "ticket"),
+                patch.object(_execute, "ticket", self.snapshot_ticket),
                 patch.object(_execute, "demand"),
                 patch.object(_execute, "invoke", side_effect=self.results),
             ):
@@ -497,6 +502,7 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
     async def test_current_long_input_survives_page_changes_and_correction(self):
         first, last = "Read the designated records.", "Return the requested fields in order."
         task = first + "\n" + "record\n"*9000 + last
+        edge = _execute.window.policy.context.assignment_edge_chars
         self.rec["meta"]["request"] = task
         self.results = ["previous page", "new page"]
         calls = [self.direct(("archive", dict(number=n, view="input", offset=n))) for n in (1, 2)]
@@ -506,8 +512,8 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(self.prompts), 4)
         self.assertEqual(lookup.await_count, 4)
         for index, message in enumerate(self.prompts):
-            self.assertIn(first, message)
-            self.assertIn(last, message)
+            self.assertIn(task[:edge], message)
+            self.assertIn(task[-edge:], message)
             self.assertIn("Saved in Archive", message)
             self.assertIn('Source: archive {"number":1,"view":"input"}', message)
             self.assertEqual(self.rec["practices"][index]["input_map"]["parts"][0]["source_number"], 1)
@@ -515,7 +521,7 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
             query = lookup.await_args_list[index].args[3]
             actual, current = batch.call_args_list[index].args
             self.assertEqual(actual, query)
-            self.assertEqual(current, first + "\n" + last)
+            self.assertEqual(current, task[:edge] + "\n" + task[-edge:])
             self.assertTrue(query.startswith(current))
             self.assertNotIn("offset", query)
             self.assertNotIn("page", query)

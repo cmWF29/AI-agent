@@ -1,6 +1,7 @@
 """Keep the running ticket separate from the saved practices it can inspect."""
 
-from hive_policy import (can_wake, interrupt_allowed, journal_bound as bound, journal_idle as idle, pending_messages as pending,
+from hive_policy import (can_wake, check_decision, check_inbox, checkpoint_error, interrupt_allowed,
+                         journal_bound as bound, journal_idle as idle, pending_messages as pending,
                          policy, resume_requested)
 import asyncio
 from concurrent.futures import ThreadPoolExecutor
@@ -20,49 +21,44 @@ _PREPARATION_FIELDS = ("available", "lookup_actions", "action_requests", "schema
 
 
 def stage_preparation(rec, frame):
-    """Capture just the grants that preparation can replace, before selection starts."""
-    if hasattr(rec, "preparation"):
-        rec.preparation = deepcopy({key: frame[key] for key in _PREPARATION_FIELDS if key in frame})
+    """Capture the exact reversible changes before grants or automatic search begin."""
+    grants = deepcopy({key: frame[key] for key in _PREPARATION_FIELDS if key in frame})
+    saved = dict(grants=grants, search_seq=rec["meta"].get("search_seq"))
+    rec.preparation = saved
+    return saved
 
 
 def prepared(log, turn):
-    """A referenced preparation is mandatory and belongs to one submission only."""
+    """The answer identifies a single immutable preparation, never its contents."""
     number = turn["practice_id"]
     state = log.read("decision", number).get(str(number))
-    if state is None and "prepared_revision" not in turn:
-        return None
-    if (not state or state["journal"]["id"] != log.uid
-            or state["journal"]["revision"] != turn.get("prepared_revision")
-            or state["turn"].get("prepared_revision") != turn["prepared_revision"]
-            or state["turn"].get("practice_id") != number
-            or state["meta"].get("practice_seq") != number
-            or not isinstance(state.get("preparation"), dict)):
-        raise ValueError(contract.text("journal_errors", "missing", number=number))
+    check_decision(dict(id=log.uid, revision=log.revision), number, turn.get("prepared_revision"), state)
     return state
 
 
-def restore_preparation(rec, frame, turn, *, saved=None):
-    """Recovery and rebuild undo the very same preparation, retaining previous grants."""
-    number = turn["practice_id"]
-    if saved is None and turn.get("prepared_revision"):
-        saved = prepared(rec.log, turn)["preparation"]
-    if saved is None:
-        # Older recordings only identify grants by issuing practice.
-        frame["available"] = {k: v for k, v in frame.get("available", {}).items() if v != number}
-        previous = turn.get("previous_in_frame")
-        if previous:
-            turns = rec["practices"]
-            prior = turns.get(previous) if hasattr(turns, "get") else next(
-                p for p in turns if p["practice_id"] == previous)
-            frame["schema_order"] = prior.get("offered", [])
-        else:
-            frame.pop("schema_order", None)
-        return
+def restore_grants(frame, saved):
+    """Recovery and rebuild undo the same grants. Nothing is derived from an answer."""
+    grants = saved["grants"]
     for key in _PREPARATION_FIELDS:
-        if key in saved:
-            frame[key] = saved[key]
+        if key in grants:
+            frame[key] = deepcopy(grants[key])
         else:
             frame.pop(key, None)
+
+
+def reset_preparation(rec, frame, saved):
+    """Undo the uncommitted search along with its grants when replacing a preparation."""
+    restore_grants(frame, saved)
+    meta = rec["meta"]
+    if meta.get("search_seq") != saved["search_seq"]:
+        key = f"search/{meta['search_seq']}"
+        rec["sources"].pop(key, None)
+        if isinstance(rec["sources"], Sources):
+            rec["sources"].pending.pop(key, None)
+        if saved["search_seq"] is None:
+            meta.pop("search_seq")
+        else:
+            meta["search_seq"] = saved["search_seq"]
 
 
 @contextmanager
@@ -253,8 +249,9 @@ class Batch(dict):
 
     def save(self, ctx, path, before):
         for kind, index, value in self.changes:
-            if kind == "frame" and value is not None:
-                ctx.api.structures.validate("Frame", value, f"journal.frame[{index}]")
+            if kind in ("frame", "decision") and value is not None:
+                schema = "Frame" if kind == "frame" else "PreparedDecision"
+                ctx.api.structures.validate(schema, value, f"journal.{kind}[{index}]")
         result = ctx.storage.publish("agent/logs", path, self.log, before, dict(self), self.changes)
         return result, dict(self)
 
@@ -358,6 +355,16 @@ class Stack:
         self.pending[index] = self.active[index]
         return self.active[index]
 
+    def load_active(self):
+        """Load the committed stack in one read without scheduling ancestor writes."""
+        saved = self.log.read("frame") if self.depth else {}
+        for index in range(self.depth):
+            frame = saved.get(str(index))
+            if not isinstance(frame, dict):
+                raise ValueError(contract.text("journal_errors", "frame", index=index, revision=self.log.revision))
+            self.active[index] = frame
+        return [self.active[i] for i in range(self.depth)]
+
     def append(self, frame):
         self.active[self.depth] = self.pending[self.depth] = frame
         self.depth += 1
@@ -383,6 +390,8 @@ class Session(dict):
         # User inputs arrive outside the checkpoint transaction. Remember the
         # positions already committed and revisit only unassigned entries.
         cursor = self.log.read("inbox", "cursor").get("cursor")
+        if ref:
+            check_inbox(cursor, self.log.read("inbox", "request").get("request"), self.log.revision)
         self.message_count = cursor["count"] if cursor else 0
         self.queued = set(cursor["queued"]) if cursor else set()
         self.admissions = {} if cursor else {"request": before["meta"]["request"]}
@@ -420,7 +429,8 @@ class Session(dict):
                 self.queued.remove(index)
         self.message_count = len(self["messages"])
         if self.admissions or self.deliveries:
-            self.admissions["cursor"] = dict(count=self.message_count, queued=sorted(self.queued))
+            self.admissions["cursor"] = dict(count=self.message_count, queued=sorted(self.queued),
+                                             human_count=self["meta"].get("human_count", 0))
 
     def batch(self):
         turns, sources = self["practices"], self["sources"]
@@ -429,8 +439,15 @@ class Session(dict):
             stack = self["stack"] = Stack(self.log, initial=stack or ())
         self.stage_messages()
         ref = dict(self.log.reference(), last=turns.last, depth=len(stack))
-        waiting = self.get("in_flight") if self.preparation is not None else None
+        waiting = self.get("in_flight")
+        # A failed first read must leave the original queued owner available for retry.
+        if (not self.log.revision and not self.ticket_changes) or (waiting and not self.ticket):
+            if failure := self["meta"].get("recovery"):
+                raise WriteError(failure)
+            raise checkpoint_error("ticket_snapshot_missing", ref["revision"])
         if waiting:
+            if self.preparation is None:
+                raise checkpoint_error("preparation_missing", ref["revision"])
             waiting["prepared_revision"] = ref["revision"]
         head = deepcopy({k: v for k, v in self.items() if k not in ("stack", "sources", "practices")})
         head["journal"] = ref
@@ -441,8 +458,9 @@ class Session(dict):
             # The model's answer can mutate the practice, including prior lookups.
             # Record the prepared turn before submission in the same frame revision.
             meta = {k: v for k, v in head["meta"].items() if k not in ("request", "successful")}
-            changes.append(("decision", waiting["practice_id"], dict(
-                turn=head["in_flight"], meta=meta, journal=ref, preparation=self.preparation)))
+            state = dict(turn=head["in_flight"], meta=meta, journal=ref, preparation=self.preparation)
+            check_decision(ref, waiting["practice_id"], ref["revision"], state)
+            changes.append(("decision", waiting["practice_id"], state))
         changes.extend(("delivery", k, v) for k, v in self.deliveries.items())
         changes.extend(("frame", k, v) for k, v in stack.pending.items())
         for number, turn in turns.pending.items():

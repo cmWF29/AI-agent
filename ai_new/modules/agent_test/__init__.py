@@ -1,4 +1,4 @@
-"""Run the independent acceptance manifest without loading live ticket data."""
+"""Run the offline acceptance manifest or an explicitly selected console benchmark."""
 import argparse
 from collections import Counter
 import hashlib
@@ -250,10 +250,25 @@ def main(argv=None, *, extra=None):
     parser.add_argument("--only", action="append", help="Run an enabled check ID. Repeat to run several checks.")
     parser.add_argument("--case", action="append", help="With one --only, select a method or Class.method. Repeat for more.")
     parser.add_argument("--inspect-demand", help="Show declared links to this demand without running tests.")
+    live = parser.add_argument_group("Live browser benchmark (separate from all offline checks)")
+    live.add_argument("--benchmark", metavar="CASES.json", type=Path, help="Read fresh cases with prompt, sha256 and answers only.")
+    live.add_argument("--base-url", help="Hive console origin, including the scheme.")
+    live.add_argument("--project", help="Project ID for every case.")
+    live.add_argument("--profile", help="Model profile ID for every case.")
+    live.add_argument("--results", metavar="RUN.json", type=Path, help="Save this batch or resume its acknowledged submissions.")
+    live.add_argument("--allow-self-signed", action="store_true", help="Ignore TLS certificate errors for this run.")
     for name in extra:
         parser.add_argument("--" + name, action="store_true")
     args = parser.parse_args(argv)
     additional = [key for key in extra if getattr(args, key)]
+    required = (args.benchmark, args.base_url, args.project, args.profile, args.results)
+    if any(value is not None for value in required) or args.allow_self_signed:
+        if not all(required) or args.only or args.case or additional or args.inspect_demand is not None:
+            print("Use --benchmark CASES.json --base-url URL --project ID --profile PROFILE --results RUN.json "
+                  "separately from offline checks. Use --allow-self-signed only for a trusted test endpoint.")
+            return 2
+        from .private import _benchmark
+        return _benchmark.main(args)
     if args.inspect_demand is not None and (args.only or args.case or additional):
         print("--inspect-demand cannot be combined with test execution options.")
         return 2

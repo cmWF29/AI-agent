@@ -24,9 +24,8 @@ what:
     Do not infer task success or modify the reply. Derive evidence using the
     delivery record and compact timeline without loading historical model inputs.
     Associate rejection events with their original turns and use each receipt's
-    collection position to preserve order across late parent operations. For a
-    historical receipt without a recorded collection position, retain its recorded
-    order among operations and use its issuing round for rejection placement.
+    collection position to preserve order across late parent operations.
+    If a collection position is missing, omit the unverified evidence.
     Show only workspace observations saved with this reply. A complete inventory
     covers visible single-link regular files only. It excludes links and special
     entries and implies neither content verification nor a complete set of digests.
@@ -38,6 +37,8 @@ what:
     model exchanges and following inputs.
     Resolve the same ticket, project, owner and published revision as execution and recovery.
     Reject unsupported headers and missing or mismatched checkpoint anchors.
+    Read committed replies and receipts even when a missing execution snapshot
+    prevents recovery. Never derive a preparation from a later reply.
     For a following input read its pre-answer preparation and wire request only.
     Do not include the following answer, execution records, observations or explicit searches.
     Report a missing referenced preparation instead of substituting the completed practice.
@@ -99,9 +100,8 @@ what:
     actual independent request text, the selector's public description of the
     requested capability and the candidate numbers it chose. For a Note selection
     show cited sources with their type, literal text and candidate numbers.
-    Report unresolved references separately. Keep older selections without
-    source references readable. Distinguish a
-    selection from an empty choice and unavailable selection with its recorded
+    Report unresolved references separately. Distinguish a selection
+    from an empty choice and unavailable selection with its recorded
     cause. Candidate numbers refer only to this ranking request.
     Never display hidden reasoning or the candidate and reservation storage keys.
     Show a read-only dependency graph from recorded delegation, sibling receipt, continuation and return links.
@@ -155,7 +155,7 @@ what:
     thinking off and on. Rebuild the same initial exchange twice with the same
     target profile. Override only selector_think. Leave the main model, summaries,
     Note response contract and global settings unchanged. Preserve the branch
-    settings on continuation. Exclude these branches from Checklist restoration.
+    settings on continuation through the active branch cursor.
     In each decision show eligible counts, selected positions, timing and reported
     token usage separately for Tools, Notes and Memory. Distinguish a fresh request,
     reuse, failure, an empty choice and no recorded request. Compare positions
@@ -164,8 +164,7 @@ what:
     input and each selector batch's request, response constraints and validated
     public answer. Keep private reasoning and internal identifiers out of the
     comparison. Start these details collapsed.
-    Offer a Note response comparison only when rebuilding a checkpoint. Leave it
-    unchecked on entry. Compare the unedited control with one branch requiring
+    Offer a Note response comparison only when rebuilding a checkpoint. Compare the unedited control with one branch requiring
     a public response to every visible Note in the same decision as calls or a
     reply. Never add prompt or Note edits to this pair. On continuation preserve
     the original branch mode. Show the requested response indices, the visible

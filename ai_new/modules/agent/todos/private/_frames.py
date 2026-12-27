@@ -251,8 +251,12 @@ def checklist_output(ctx, frame):
     return "\n".join(parts)
 
 
-def dispatched_operation(frame, invocation):
+def dispatched_operation(frame, invocation, *, allow_blocked=False):
     events = frame.get("events")
+    waiting = frame.get("state") == "waiting_tool"
+    if allow_blocked and frame.get("state") == "blocked" and events:
+        waiting = recorded(events[-1], "waiting_tool", "block", "blocked", invocation=invocation)
+        events = events[:-1]
     issued = events[-1] if events else None
     if not isinstance(issued, dict):
         issued = {}
@@ -261,7 +265,7 @@ def dispatched_operation(frame, invocation):
     operation = issued.get("operation")
     if not isinstance(operation, str) or not operation.strip():
         raise graph.Gap(contract.text("receive", "unbound", invocation=invocation))
-    if (expected != invocation or frame.get("waiting") != invocation or frame.get("state") != "waiting_tool"
+    if (expected != invocation or frame.get("waiting") != invocation or not waiting
             or index >= len(frame["tools"])):
         raise graph.Gap(contract.text("receive", "unexpected", invocation=invocation, expected=expected))
     item = frame["tools"][index]
@@ -508,7 +512,8 @@ def copy_receipt(ctx, frame, source):
     raise graph.Gap(contract.text("copy_receipt", "missing"))
 
 
-def collect(ctx, parent, destination, number, ref, child_frame=None, *, authored_chars=None):
+def child_slot(parent, destination, child_frame):
+    """A delegated result and a restored child must address the same outstanding slot."""
     index = len(parent["returns"])
     path, expected = child_identity(parent["owner"], parent["path"], index)
     events = parent.get("events")
@@ -519,6 +524,49 @@ def collect(ctx, parent, destination, number, ref, child_frame=None, *, authored
                 or child_frame.get("caller") != parent["owner"]
                 or child_frame.get("path") != path))):
         raise graph.Gap(contract.text("collect", "unexpected", destination=destination, expected=expected))
+    return index
+
+
+def collection_slot(parent, frame):
+    owner = tool_owner(parent)
+    path = parent["path"] + "/run/" + str(len(parent["results"]))
+    invocation = frame["destination"]
+    if (frame.get("owner") != owner or frame["caller"] != owner or frame["path"] != path
+            or dispatched_operation(parent, invocation) != contract.completion_policy()["collection"]):
+        raise graph.Gap(contract.text("execute_slot", "mismatch"))
+    return invocation
+
+
+def todo_identity(frame):
+    return dict(id=frame["todo_id"], parent=frame.get("todo_parent"),
+                role=frame.get("todo_role", "child" if frame["path"] else "root"),
+                goal=frame.get("todo_goal"), index=frame.get("todo_index", 1))
+
+
+def validate_stack(stack, pending_tool, revision):
+    """Check every open edge before admitting the next model request or tool."""
+    for i, frame in enumerate(stack):
+        try:
+            if i == 0:
+                if frame["path"] or frame.get("caller") is not None or frame.get("destination") is not None:
+                    raise graph.Gap()
+            elif "checklist_run" in frame:
+                collection_slot(stack[i - 1], frame)
+            else:
+                child_slot(stack[i - 1], frame["destination"], frame)
+            if i == len(stack) - 1:
+                if pending_tool:
+                    dispatched_operation(frame, pending_tool, allow_blocked=True)
+                elif frame.get("waiting") or frame["state"] in ("waiting_child", "waiting_tool"):
+                    raise graph.Gap()
+        except (graph.Gap, KeyError, TypeError, IndexError) as exc:
+            raise graph.Gap(contract.text("journal_errors", "frame", index=i, revision=revision)) from exc
+    if not stack and pending_tool:
+        raise graph.Gap(contract.text("journal_errors", "frame", index=0, revision=revision))
+
+
+def collect(ctx, parent, destination, number, ref, child_frame=None, *, authored_chars=None):
+    index = child_slot(parent, destination, child_frame)
     assignment = window.archive(ctx, parent["batch"][index]["input"])
     transition(parent, "child_result", invocation=destination, practice=number)
     parent.pop("waiting")

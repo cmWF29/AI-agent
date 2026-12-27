@@ -38,7 +38,6 @@ class Struct(dict):
 class Structures:
     def __init__(self, definitions, routes):
         self.fields = dict(definitions["structures"])
-        self.open = set(definitions.get("extensible", []))
         self.inputs = {}
         self.outputs = {}
         for route, spec in routes.items():
@@ -82,13 +81,12 @@ class Structures:
     def _record(self, name, data, path, extras=()):
         if not isinstance(data, dict):
             raise ValueError(module_text("agent_common/api", "expected", path=path, expected=name, actual=type(data).__name__))
-        self._fields(self.fields[name], data, path, extras, name in self.open)
+        self._fields(self.fields[name], data, path, extras)
 
-    def _fields(self, fields, data, path, extras=(), allow_extensions=False):
-        if not allow_extensions:
-            unknown = data.keys() - fields.keys() - set(extras)
-            if unknown:
-                raise ValueError(module_text("agent_common/api", "unexpected_fields", path=path, fields=sorted(map(str, unknown))))
+    def _fields(self, fields, data, path, extras=()):
+        unknown = data.keys() - fields.keys() - set(extras)
+        if unknown:
+            raise ValueError(module_text("agent_common/api", "unexpected_fields", path=path, fields=sorted(map(str, unknown))))
         for key, kind in fields.items():
             if key not in data:
                 if not kind.endswith("?"):

@@ -3,7 +3,8 @@ import logging
 import re
 import threading
 
-from hive_policy import (NamedRecords, can_wake, interrupt_allowed, journal_bound as bound, journal_idle as idle, module_text,
+from hive_policy import (InvalidCheckpoint, NamedRecords, can_wake, check_human_prefix, interrupt_allowed,
+                         journal_bound as bound, journal_idle as idle, module_text,
                          pending_messages as pending, policy, resume_requested)
 
 
@@ -56,7 +57,7 @@ def current_header(rec):
             and (ref.get("last") is None or type(ref["last"]) is int and ref["last"] > 0))
 
 
-def read(ctx, payload):
+def read(ctx, payload, *, ticket=None):
     """Resolve the owner once, from either a worker ID or a ticket in the console."""
     sid, tid = payload.get("id"), payload.get("ticket_id")
     result = {}
@@ -78,17 +79,27 @@ def read(ctx, payload):
         raise ctx.ApiError("Missing ticket journal. Check the owner ID.", code="journal_missing", status=404)
     if tid is not None and not bound(ticket, rec):
         raise ctx.ApiError(module_text("agent/tickets", "ownership_changed"), code="wrong_owner", status=409)
-    if not reusable(ctx, rec):
-        raise ctx.ApiError(module_text("agent/tickets", "invalid_journal"), code="invalid_journal", status=409)
+    issues = []
+    if not reusable(ctx, rec, issues, ticket=ticket, inspection=payload.get("inspection") is True):
+        reason = issues[0] if issues else module_text("agent/tickets", "invalid_journal")
+        raise ctx.ApiError(reason, code="invalid_journal", status=409)
     return dict(result, path=rel, value=rec)
 
 
-def reusable(ctx, rec):
+def reusable(ctx, rec, issues=None, *, ticket=None, inspection=False):
     """An unstarted owner needs its request. A started owner also needs its exact checkpoint."""
     if not current_header(rec):
         return False
+    # Recovery and retries read opaque store documents before any typed route returns.
+    try:
+        ctx.api.structures.validate("Journal", rec, "journal")
+        if ticket is not None:
+            ctx.api.structures.validate("Ticket", ticket, "ticket")
+    except ctx.ApiError as exc:
+        if issues is not None:
+            issues.append(str(exc))
+        return False
     delivery = None
-    received = 0
     for index, message in enumerate(rec["messages"]):
         if not isinstance(message, dict):
             return False
@@ -98,15 +109,28 @@ def reusable(ctx, rec):
             delivery = index
         elif message.get("kind") != "human" or not isinstance(message.get("content"), str):
             return False
-        elif message["content"]:
-            received += 1
     consumed = rec["meta"].get("human_count", 0)
-    if type(consumed) is not int or not 0 <= consumed <= received:
+    try:
+        check_human_prefix(rec["messages"], consumed, rec.get("journal", {}).get("revision", 0))
+    except InvalidCheckpoint as exc:
+        if issues is not None:
+            issues.append(str(exc))
         return False
     if "journal" not in rec:
         return delivery is None and not consumed
-    return ctx.api.call("store.checkpoint_available", dict(module="agent/logs", ref=rec["journal"], owner=rec["id"],
-                        ticket=rec["ticket"], project=rec["project"], delivery=delivery), caller=None)["available"]
+    pending_turn = rec.get("in_flight", {})
+    if "in_flight" in rec and (not isinstance(pending_turn, dict)
+            or type(pending_turn.get("practice_id")) is not int
+            or type(pending_turn.get("prepared_revision")) is not int or "pending_tool" in rec):
+        return False
+    check = ctx.api.call("store.checkpoint_available", dict(
+        module="agent/logs", ref=rec["journal"], owner=rec["id"], ticket=rec["ticket"], project=rec["project"],
+        delivery=delivery, human_count=consumed, inspection=inspection,
+        waiting=pending_turn.get("practice_id"), prepared_revision=pending_turn.get("prepared_revision")
+    ), caller=None)
+    if issues is not None and check.get("issue"):
+        issues.append(check["issue"])
+    return check["available"]
 
 
 def retry(rec, payload):
@@ -203,8 +227,9 @@ def _candidate(ctx, rel, active):
     ticket = ctx.api.call("store.read", dict(module="agent/tickets", path=address["path"]), caller=None).get("value")
     if not ticket or not bound(ticket, rec) or ticket.get("status") == "closed" or ticket.get("frozen"):
         return
-    if not reusable(ctx, rec):
-        raise ValueError(module_text("agent/tickets", "invalid_journal"))
+    issues = []
+    if not reusable(ctx, rec, issues, ticket=ticket):
+        raise ValueError(issues[0] if issues else module_text("agent/tickets", "invalid_journal"))
     if not can_wake(rec):
         return
     with ctx.storage.claim("agent/logs", sid, inspecting=True) as available:

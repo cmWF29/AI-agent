@@ -1,7 +1,5 @@
 """Read one bound ticket's timeline or a practice from its saved archives."""
 
-from copy import deepcopy
-
 from . import _context as window
 from . import _tool_labels, _journal, _contract
 
@@ -96,25 +94,12 @@ _DETAIL_FIELDS = _INPUT_FIELDS + (
 )
 
 
-def legacy_preparation(recorded):
-    """Older practices lack the pre-answer row. Strip any explicit searches from the answer."""
-    keys = _INPUT_FIELDS + ("id", "file_listing", "result_sources", "attempt", "input_ref", "input_map",
-                            "model_profile", "command_revisions", "mcp_revisions", "active_checklist",
-                            "started_at", "deferred_tools", "deferred_actions")
-    turn = {k: recorded[k] for k in keys if k in recorded}
-    if turn.get("memory_lookup"):
-        turn["memory_lookup"] = deepcopy(turn["memory_lookup"])
-        turn["memory_lookup"].get("summaries", {}).pop("explicit", None)
-    return dict(turn, status="doing", messages=[], tool_calls=[], timings_ms=dict(tools=0))
-
-
 def _archive(ctx, turn, rec, *, input_only=False, pair=False):
     sid = rec["id"]
     recorded = turn
     if input_only:
         try:
-            state = _journal.prepared(rec["practices"].log, recorded)
-            turn = state["turn"] if state else legacy_preparation(recorded)
+            turn = _journal.prepared(rec["practices"].log, recorded)["turn"]
         except (KeyError, TypeError, ValueError, RuntimeError):
             return dict(practice_id=recorded["practice_id"], issues=["The prepared input is unavailable."])
     detail = {k: turn[k] for k in (_INPUT_FIELDS if input_only else _DETAIL_FIELDS) if k in turn}
@@ -177,11 +162,11 @@ def _archive(ctx, turn, rec, *, input_only=False, pair=False):
     return detail
 
 
-def bound_session(ctx, payload):
+def bound_session(ctx, payload, *, inspection=False):
     number = payload.get("number")
     if number is not None and (type(number) is not int or number < 1):
         raise ctx.ApiError("Expected a positive practice number.", code="invalid_number", status=400)
-    return window.call(ctx, "tickets.journal", ticket_id=payload["id"])
+    return window.call(ctx, "tickets.journal", ticket_id=payload["id"], inspection=inspection)
 
 
 class Deliveries:
@@ -232,10 +217,10 @@ class Deliveries:
             # A child can be assigned a tool before its first model decision.
             if practice != caller and not start <= practice <= number:
                 return None
-            # The call may have been issued before several children, but its
-            # receipt was collected only after they returned. Older records have
-            # only the issuing round and the relative order of tool receipts.
-            collected = operation.get("collected_after") or practice
+            # A delayed local call can be collected after several child returns.
+            collected = operation.get("collected_after")
+            if type(collected) is not int or not practice <= collected <= number:
+                return None
             while first < end and self.rejections[first] < collected:
                 events.append(dict(practice=self.rejections[first], state="rejected"))
                 first += 1
@@ -267,7 +252,7 @@ class Deliveries:
 
 
 def replay(ctx, payload):
-    bound = bound_session(ctx, payload)
+    bound = bound_session(ctx, payload, inspection=True)
     ticket, rec = bound["ticket"], bound["value"]
     sid = rec["id"]
     tid, number = payload["id"], payload.get("number")

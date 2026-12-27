@@ -717,6 +717,7 @@ body:has(#detail:not([hidden])) #open{display:none}
 #trace .modelHeader{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:6px}
 #trace .modelHeader .reading{padding:0;flex:1;min-width:12ch}
 #trace .modelHeader .compareOpen{margin:0;padding:4px 8px;border:0;font-size:12px}
+#trace .forkNotice{flex-basis:100%;line-height:1.5;overflow-wrap:anywhere;color:var(--sub)}
 #trace .inventory>summary{display:grid;grid-template-columns:auto minmax(0,1fr);row-gap:0}
 #trace .inventory>summary small{grid-column:2;max-width:none;margin:0;font-size:13px;color:#55565a}
 #trace>.group:not([open])>summary small,#trace>.prior:not([open])>summary small{display:none}

@@ -83,7 +83,7 @@ function sampleOutput(sample){
     return html;
 }
 
-function comparePrompts(id,detail,exchange){
+function comparePrompts(id,detail,exchange,runFork=false){
     const dialog=$("compare"),picker=$("promptField"),edit=$("editedPrompt"),count=$("pairCount"),
         status=$("compareStatus"),results=$("compareResults"),run=$("samplePrompts"),stop=$("stopSamples");
     const number=detail.practice_id,body=json(detail.wire[exchange].request),fields=promptFields(detail,body);
@@ -91,23 +91,18 @@ function comparePrompts(id,detail,exchange){
     if(!fields.length)throw Error("No editable text was recorded for this round.");
     const baseline=$("originalPrompt"),session={};dialog.comparison=session;
     const target=$("compareProfile"),notice=$("profileNotice"),once=$("sampleOnce");
-    target.replaceChildren(new Option("Recorded PC · "+body.model,"pc"));
+    const model=body.model||detail.wire[exchange].model;
+    target.replaceChildren(new Option(model?"Recorded PC · "+model:"Recorded PC","pc"));
     for(const option of $("model").options){
         if(option.value&&option.value!=="pc")target.add(new Option(option.textContent,option.value));
     }
     const warning=()=>{
         notice.textContent=target.selectedOptions[0].textContent+" receives the messages, Memory, Notes, tool definitions and receipts. Provider charges may apply for each decision. Continuing a fork keeps its starting profile.";
     };
-    target.onchange=()=>{
-        warning();
-        if(target.value!=="pc"&&$("forkStudy").value!=="selector"){
-            $("forkStudy").value="control";$("forkStudy").onchange();
-        }
-    };
+    target.onchange=warning;
     warning();
-    $("compareTitle").textContent="Compare prompts · Round "+number;
     const thinking=typeof body.think==="boolean"?(body.think?"on":"off"):body.think??"default";
-    $("compareSource").textContent=body.model+" · "+wireChannel(body)+" · "+(body.options.num_ctx??"Default")+" context · Thinking "+thinking;
+    $("compareSource").textContent=(model||"Recorded PC")+" · "+wireChannel(body)+" · "+(body.options.num_ctx??"Default")+" context · Thinking "+thinking;
     $("recordedOutput").innerHTML=saved && detail.wire.length===1?
         fold("Recorded output",detail.operation||detail.status,sampleOutput({
             calls:saved.tool_calls||[],text:saved.content,finish:saved.finish,usage:detail.usage,note_responses:detail.note_responses,
@@ -144,8 +139,8 @@ function comparePrompts(id,detail,exchange){
     }
     count.value=hiveSettings.comparison_pairs;busy(false);select();changes();
     let stopped=false;
-    const closeFork=checkpointFork(dialog,session,{id,number,exchange});
-    dialog.onclose=()=>{stopped=true;dialog.comparison=null;closeFork();};
+    const fork=checkpointFork(dialog,session,{id,number,exchange},runFork);
+    dialog.onclose=()=>{stopped=true;dialog.comparison=null;fork.discard();};
     stop.onclick=()=>{stopped=true;stop.disabled=true;status.textContent="Stopping after this sample…";};
     once.onclick=async()=>{
         stopped=false;busy(true);results.replaceChildren();
@@ -196,6 +191,7 @@ function comparePrompts(id,detail,exchange){
         }
     };
     dialog.showModal();dialog.scrollTop=0;
+    if(runFork)fork.start();
 }
 
 function publicNoteResponse(response){
@@ -306,7 +302,7 @@ function branchFiles(rows){
 function forkTrace(row,paired=false,selector=false){
     const names=row.calls.map(c=>(c.function||c).name).join(" → ");
     const status=[row.rebuilt?"Rebuilt input":"",row.layout==="unchanged"?"Original layout":row.layout,row.layout_reason,row.note_omitted?"Note omitted":"",
-        row.restored?"Restored read · no new inference":"",row.returned?"Child returned":"",row.delivered?"Private reply":"",
+        row.returned?"Child returned":"",row.delivered?"Private reply":"",
         row.diagnostic?"Diagnostic":"",row.repairs?.length?"Repaired":""].filter(Boolean);
     for(const r of row.receipts){
         if(r.continued_from)status.push("Continued "+r.continued_from);
@@ -342,58 +338,72 @@ function forkTrace(row,paired=false,selector=false){
             (row.text?piece("Original model output","",row.text):""));
     }
     return fold((row.phase?row.phase+" · ":"")+"Round "+row.number+" · "+(names||row.operation||row.finish),
-        [row.path?"Todo "+row.path:"Root",...status].join(" · "),html,"",paired);
+        [row.path?"Todo "+row.path:"Root",...status].join(" · "),html,"",paired||row.state==="returned");
 }
 
-function checkpointFork(dialog,session,origin){
+function checkpointFork(dialog,session,origin,runFork){
     const start=$("forkNew"),stop=$("forkStop"),more=$("forkMore"),save=$("forkExport"),
         count=$("forkCount"),prompt=$("forkPrompt"),note=$("forkNote"),status=$("forkStatus"),
         results=$("forkResults"),single=$("singleMode"),fork=$("forkMode");
     const current=()=>dialog.open&&dialog.comparison===session;
-    const automatic=$("forkAuto"),file=$("forkImport"),saved=$("forkSaved"),restore=$("forkRestore");
-    file.value="";saved.replaceChildren();
-    let choices=[];
+    const automatic=$("forkAuto"),study=$("forkStudy"),edits=$("forkEdits"),profile=$("compareProfile");
     $("forkLifetime").textContent=hiveSettings.idle_minutes;
     automatic.checked=hiveSettings.until_return;
     automatic.onchange=()=>{count.disabled=automatic.checked;};
     let branches=[],stopping=false,busy=false;
     function mode(on){
+        $("compareTitle").textContent=(on?"Fork checkpoint":"Compare prompts")+" · Round "+origin.number;
         single.setAttribute("aria-pressed",String(!on));fork.setAttribute("aria-pressed",String(on));
         $("singlePanel").hidden=on;$("forkPanel").hidden=!on;
     }
-    single.onclick=()=>mode(false);fork.onclick=()=>mode(true);mode(false);
-    const study=$("forkStudy"),responses=$("forkResponses");
-    for(const option of study.options)option.disabled=origin.exchange!==0&&["rebuild","learn","selector"].includes(option.value);
-    responses.checked=false;
-    study.value="text";
+    single.onclick=()=>mode(false);fork.onclick=()=>mode(true);mode(runFork);
+    for(const option of study.options)option.disabled=origin.exchange!==0&&["rebuild","responses","learn","selector"].includes(option.value);
+    study.value="control";
+    prompt.value=note.value=status.textContent="";
+    function plan(){
+        const target=profile.value==="pc"?{}:{target_profile:profile.value};
+        const branch=(name,edit)=>({name,edit:{...target,...edit},rows:[]});
+        switch(study.value){
+            case "selector":return [false,true].map(think=>branch("PC selector thinking "+(think?"on":"off"),
+                {rebuild:true,selector_think:think}));
+            case "responses":return [branch("Control",{rebuild:true,note_responses:false}),
+                branch("Note responses",{rebuild:true,note_responses:true})];
+            case "learn":return [branch("Private",{rebuild:true,learn:true})];
+            case "layout":return [branch("Control",{}),branch("Task first",{layout:"task_first"}),branch("Native",{layout:"native"})];
+        }
+        const source=study.value==="rebuild"?{rebuild:true}:{};
+        const rows=[branch("Control",source)];
+        if(edits.open&&prompt.value.trim())rows.push(branch("Prompt",{...source,prompt:prompt.value}));
+        if(edits.open&&note.value.trim())rows.push(branch("Note",{...source,note:note.value}));
+        return rows;
+    }
+    function updateCount(){
+        start.textContent=study.value==="learn"?"Run learning experiment":
+            ["Run one branch","Run two branches","Run three branches"][plan().length-1];
+    }
     function studyOptions(){
-        const rebuilt=study.value==="rebuild",selector=study.value==="selector";
-        if(!rebuilt)responses.checked=false;
-        $("forkResponsesOption").hidden=!rebuilt;
-        $("forkResponsesInfo").hidden=!responses.checked;
-        $("forkEdits").hidden=responses.checked;
-        $("forkText").hidden=selector||["control","layout","learn"].includes(study.value);
-        $("forkSelector").hidden=!selector;
-        $("forkControl").hidden=selector;
+        edits.open=false;
+        $("forkResponsesInfo").hidden=study.value!=="responses";
+        $("forkText").hidden=!["control","rebuild"].includes(study.value);
+        $("forkSelector").hidden=study.value!=="selector";
         $("forkLearning").hidden=study.value!=="learn";
-        start.textContent=selector||responses.checked?"Run two branches":study.value==="control"?"Run one branch":study.value==="learn"?"Run learning experiment":"Run three branches";
         $("forkLayout").hidden=study.value!=="layout";
         $("forkSource").textContent=study.value==="rebuild"?
             "Rebuild from the same checkpoint with current prompts, tools and Notes, including the first decision.":
             "Start with the recorded input. Later rounds use current retrieval and tools.";
+        updateCount();
     }
-    responses.onchange=study.onchange=studyOptions;
+    edits.ontoggle=prompt.oninput=note.oninput=updateCount;
+    study.onchange=studyOptions;
     studyOptions();
     function controls(on){
         busy=on;start.hidden=on;stop.hidden=!on;stop.disabled=false;
-        $("compareProfile").disabled=single.disabled=study.disabled=responses.disabled=automatic.disabled=prompt.disabled=note.disabled=on;
+        profile.disabled=single.disabled=study.disabled=automatic.disabled=prompt.disabled=note.disabled=on;
         count.disabled=on||automatic.checked;
-        file.disabled=saved.disabled=on;
-        restore.disabled=on||!choices.length||branches.some(b=>b.cursor);
         save.hidden=on||!branches.some(b=>b.rows.length);
         more.hidden=on||!branches.some(b=>b.cursor);
     }
-    prompt.value=note.value=status.textContent="";results.replaceChildren();results.classList.remove("paired");count.value=hiveSettings.sample_decisions;controls(false);
+    results.replaceChildren();results.classList.remove("paired");count.value=hiveSettings.sample_decisions;controls(false);
     function discard(){
         stopping=true;
         for(const b of branches)if(b.cursor){
@@ -405,8 +415,7 @@ function checkpointFork(dialog,session,origin){
         const label={ready:busy?"Ready":"Paused",returned:"Root returned",blocked:"Blocked"};
         const last=b.rows.at(-1),header=results.children[branches.indexOf(b)].firstElementChild;
         const published=branchFiles(b.rows);
-        const unchanged=b.edit.prompt===""||b.edit.note==="";
-        header.textContent=b.name+" · "+b.edit.target_profile+(last?.phase?" · "+(last.next_phase||last.phase):unchanged?" (no edit)":"")+" · "+(b.error?"Interrupted":label[last?.state]||"Waiting")+
+        header.textContent=b.name+" · "+(last?.target_profile||b.edit.target_profile||"pc")+(last?.phase?" · "+(last.next_phase||last.phase):"")+" · "+(b.error?"Interrupted":label[last?.state]||"Waiting")+
             (last?" · "+plural(b.rows.length,"decision")+" · revision "+last.revision+
                 (published||b.edit.selector_think==null?" · "+plural(published,"private download"):""):"");
     }
@@ -414,19 +423,8 @@ function checkpointFork(dialog,session,origin){
         if(busy||(!automatic.checked&&(!count.reportValidity()||!Number.isSafeInteger(count.valueAsNumber))))return;
         if(fresh){
             discard();
-            const tests=study.value==="control"?[]:study.value==="layout"?
-                [{name:"Task first",edit:{layout:"task_first"}},{name:"Native",edit:{layout:"native"}}]:
-                [{name:"Prompt",edit:{prompt:prompt.value}},{name:"Note",edit:{note:note.value}}];
-            const source=study.value==="rebuild"?{rebuild:true}:{};
-            const paired=source.rebuild&&responses.checked,selector=study.value==="selector";
-            results.classList.toggle("paired",selector||!!paired);
-            branches=selector?[false,true].map(think=>({name:"PC selector thinking "+(think?"on":"off"),
-                edit:{rebuild:true,selector_think:think},rows:[]})):
-                paired?[{name:"Control",edit:{rebuild:true,note_responses:false},rows:[]},
-                             {name:"Note responses",edit:{rebuild:true,note_responses:true},rows:[]}]:
-                study.value==="learn"?[{name:"Private",edit:{rebuild:true,learn:true},rows:[]}]:
-                [{name:"Control",edit:{}},...tests].map(b=>({...b,edit:{...source,...b.edit},rows:[]}));
-            for(const b of branches)b.edit.target_profile=$("compareProfile").value;
+            branches=plan();
+            results.classList.toggle("paired",["selector","responses"].includes(study.value));
             results.innerHTML=branches.map(()=>"<section><h2></h2></section>").join("");
             branches.forEach(paint);
         }
@@ -479,47 +477,6 @@ function checkpointFork(dialog,session,origin){
             }
         }
     }
-    file.onchange=async()=>{
-        choices=[];saved.replaceChildren();restore.disabled=true;
-        const source=file.files[0];
-        if(!source)return;
-        try{
-            const trace=JSON.parse(await source.text());
-            if(!current()||file.files[0]!==source)return;
-            if(!["id","number","exchange"].every(k=>trace.origin[k]===origin[k]))throw Error("Select this checkpoint's trace.");
-            choices=trace.branches.filter(({edit,rows})=>{
-                const row=rows?.[0],receipt=row?.receipts?.[0],call=row?.calls?.[0];
-                return edit?.rebuild&&edit.selector_think==null&&row?.selector_think==null&&
-                    !edit.note_responses&&!edit.prompt&&!edit.note&&!edit.layout&&!edit.learn&&
-                    rows?.length===1&&row?.state==="ready"&&row.rebuilt&&!row.note_responses_enabled&&
-                    !row.text&&row.finish==="tool_calls"&&!row.phase&&!row.layout&&!row.diagnostic&&
-                    row.calls?.length===1&&call?.type==="function"&&call.function?.name==="checklist"&&
-                    row.receipts?.length===1&&receipt?.ok&&receipt.name==="checklist"&&receipt.arguments?.action==="open";
-            });
-            if(!choices.length)throw Error("No paused first native Checklist read in this trace.");
-            for(const b of choices)saved.add(new Option(b.name+" · "+b.edit.target_profile));
-            status.textContent="Select the matching model profile before restoring.";
-        }catch(e){choices=[];status.textContent=e.message;}
-        controls(busy);
-    };
-    restore.onclick=async()=>{
-        const choice=choices[saved.selectedIndex],profile=$("compareProfile").value;
-        if(!choice||busy||branches.some(b=>b.cursor))return;
-        if(choice.edit.target_profile!==profile){status.textContent="Select the saved profile first.";return;}
-        controls(true);status.textContent="Verifying saved Checklist read…";
-        try{
-            const edit={target_profile:profile,rebuild:true};
-            if(choice.edit.note_responses===false||choice.rows[0].note_responses_enabled===false)edit.note_responses=false;
-            const {cursor,...row}=await api("ticket-fork",{...origin,...edit,restore_open:choice.rows[0]});
-            if(!current()){if(cursor)api("ticket-fork",{...origin,cursor,discard:true}).catch(()=>{});return;}
-            const branch={name:"Restored "+choice.name,edit,rows:[row],cursor};
-            branches=[branch];
-            results.classList.remove("paired");
-            results.innerHTML="<section><h2></h2>"+forkTrace(row)+"</section>";
-            status.textContent="Checklist read verified. Continue to request the next decision.";
-        }catch(e){status.textContent="Restore failed. "+e.message;}
-        finally{if(current()){controls(false);branches.forEach(paint);}}
-    };
     start.onclick=()=>run(true);more.onclick=()=>run(false);
     stop.onclick=()=>{stopping=true;stop.disabled=true;};
     save.onclick=()=>{
@@ -529,5 +486,5 @@ function checkpointFork(dialog,session,origin){
         a.download=origin.id+"-round-"+origin.number+"-fork.json";a.click();
         setTimeout(()=>URL.revokeObjectURL(a.href),hiveSettings.compare_release_ms);
     };
-    return discard;
+    return {discard,start:()=>run(true)};
 }

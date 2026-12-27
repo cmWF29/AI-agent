@@ -64,7 +64,7 @@ def replayed_input(turn, part):
 
 def assignment_text(part, raw):
     if part.get("authored"):
-        return join(raw[s["start"]:s["start"]+s["length"]] for s in part["authored"])
+        return "\n".join(raw[s["start"]:s["start"]+s["length"]] for s in part["authored"])
     if part["kind"] == "assignment" or (part["kind"] == "input" and part.get("number")):
         return ""
     return raw
@@ -90,7 +90,7 @@ def tool_input(text, parts, calls, *, resolve=None):
             if kind in ("done", "received") and part.get("authored_chars") is not None:
                 end = min(end, left + part["authored_chars"])
             chunks.append(assignment_text(part, text[left:end]))
-    return join(chunks)
+    return "\n".join(filter(None, chunks))
 
 
 def compact(value):

@@ -7,153 +7,23 @@ from copy import deepcopy
 from threading import Lock, Timer
 
 from . import _compare, _completion, _context, _contract, _execute, _frames, _journal
-from . import _graph, _inputs, _label_tree, _recall, _replay, _schema
-
-
-def earlier_ticket(ctx, ticket, prior):
-    """Recover the creation record and only the proven prefix of an older ticket."""
-    history = ticket.get("history")
-    if not isinstance(history, list) or not history or not isinstance(history[0], dict):
-        return None
-    created = history[0]
-    if (created.get("event") != "created" or created.get("to") != ticket["id"]
-            or not created.get("text") or not created.get("at")):
-        return None
-    count = 1
-    # Only a matching receipt can extend the prefix past creation.
-    for turn in prior:
-        for receipt in turn.get("observations", {}).values():
-            if receipt["name"] != "ticket_note" or _contract.outcome(receipt) is not True:
-                continue
-            result = ctx.codec.loads(_context.resolve(ctx, receipt["ref"]))
-            index = result["history_count"]
-            if (result["ticket"] != ticket["id"] or result["project"] != ticket["project"] or type(index) is not int
-                    or not 0 < index <= len(history) or not isinstance(history[index-1], dict)
-                    or history[index-1].get("event") != "note" or history[index-1].get("text") != result["note"]):
-                return None
-            count = max(count, index)
-    return dict(id=ticket["id"], project=ticket["project"], pm=ticket["pm"], status="running",
-                title=created["text"], created=created["at"],
-                updated=history[count-1]["at"], history=history[:count])
-
-
-def checkpoint_ticket(ctx, log, ticket, prior):
-    saved = log.read("ticket")
-    try:
-        if saved:
-            state = saved["state"]
-            if type(state["count"]) is not int or state["count"] < 0:
-                return None
-            row = dict(state["record"], history=[saved[str(i)] for i in range(state["count"])])
-        else:
-            row = earlier_ticket(ctx, ticket, prior)
-        if (not row or row.get("frozen") or row.get("status") == "closed"
-                or any(row[k] != ticket[k] for k in ("id", "project", "pm"))):
-            return None
-        ctx.api.structures.validate("Ticket", row, "checkpoint.ticket")
-    except (KeyError, TypeError, ValueError, OverflowError, OSError, ctx.ApiError):
-        return None
-    return row
-
-
-def legacy_input(ticket, log, rec, recorded):
-    """Use only the old revision's ticket options, assigned goals and committed deliveries."""
-    options = (ticket or {}).get("meta") or {}
-    roots = [t for t in (*rec["practices"], recorded) if t.get("input_kind") == "user"]
-    if not roots or type(options.get("note_responses")) is not bool or any(
-            not isinstance(t.get("todo", {}).get("goal"), str) for t in roots):
-        raise ValueError("The checkpoint lacks the original request or its recorded options.")
-    meta = dict(request=roots[0]["todo"]["goal"], request_number=roots[-1]["practice_id"],
-                practice_seq=recorded["practice_id"], search_seq=last_search(rec),
-                llm_profile=recorded["model_profile"], todo_owner=True, note_responses=options["note_responses"],
-                before_done=options.get("before_done", []), tool_access=options.get("tool_access"))
-    messages = [dict(kind="human", content=t["todo"]["goal"], root_round=t["practice_id"]) for t in roots[1:]]
-    messages.extend(log.read("delivery").values())
-    messages.sort(key=lambda m: m.get("root_round") or m["practice"])
-    rec.update(meta=meta, messages=messages)
-    return _replay.legacy_preparation(recorded)
+from . import _checkpoint, _graph, _inputs, _label_tree, _recall, _replay, _runner
 
 
 def restore(ctx, payload):
     bound = _replay.bound_session(ctx, payload)
-    ticket, head = bound["ticket"], bound["value"]
-    number = payload["number"]
-    ref = head.get("journal")
-    if not ref:
-        raise ValueError("No versioned checkpoint for this ticket.")
-    current = ctx.storage.journal("agent/logs", ref)
-    responded = current.first_revision("practice", number)
-    if not responded or responded <= 1:
-        raise ValueError("Select a recorded decision with a committed input.")
-
-    def at(revision):
-        return ctx.storage.journal("agent/logs", dict(id=ref["id"], revision=revision))
-
-    # Only the first answer supplies a wire path. Later tool receipts, memory
-    # summaries and child returns must never enter this decision.
-    recorded = at(responded).read("practice", number)[str(number)]
-    revision = responded - 1
-    log = at(revision)
-    state = _journal.prepared(log, recorded)
-    rec = {k: head[k] for k in ("id", "project", "ticket", "kind")}
-    rec.update(sources=log.read("source"), practices=list(_journal.Practices(log, {})), todos=[])
-    prior = rec["practices"]
-    if [p["practice_id"] for p in prior] != list(range(1, number)):
-        raise ValueError("The checkpoint has no continuous practice prefix.")
-    record = checkpoint_ticket(ctx, log, ticket, prior)
-    rows = log.read("frame")
-    if state:
-        checkpoint = state["journal"]
-        depth = checkpoint["depth"]
-        if (checkpoint["revision"] != revision or depth < 1
-                or checkpoint.get("last") != (number - 1 or None)):
-            raise ValueError("The prepared decision belongs to a different checkpoint.")
-        inbox = log.read("inbox")
-        cursor = inbox.pop("cursor")
-        meta = dict(state["meta"], request=inbox.pop("request"))
-        deliveries = log.read("delivery")
-        if inbox.keys() & deliveries.keys() or len(inbox) + len(deliveries) != cursor["count"]:
-            raise ValueError("The checkpoint conversation is incomplete.")
-        messages = {**inbox, **deliveries}
-        rec.update(meta=meta, messages=[messages[str(index)] for index in range(cursor["count"])])
-        turn = state["turn"]
-    else:
-        turn = legacy_input(record, log, rec, recorded)
-        active = [int(i) for i, f in rows.items() if _frames.pending_request(f, number)]
-        if len(active) != 1:
-            raise ValueError("No unique waiting frame for the recorded decision.")
-        depth = active[0] + 1
-    rec["stack"] = [rows[str(i)] for i in range(depth)]
-    if (not _frames.pending_request(rec["stack"][-1], number)
-            or not turn.get("input_ref") or not turn.get("input_map", {}).get("state")
-            or f"input/{number}" not in rec["sources"]):
-        raise ValueError("The saved stack does not match this decision. Cannot use the latest stack.")
-    _execute.restore_progress(rec)
+    rec, recorded = _checkpoint.open_session(ctx, bound["value"], payload["number"])
+    turn = rec["in_flight"]
     pending = [] if turn.get("caller") else _execute.remaining(rec)
     if not payload.get("rebuild") and pending != turn["input_map"]["state"].get("pending_operations", []):
         raise ValueError("The recorded completion requirements disagree with their receipts. Rebuild this decision.")
-    wires = _replay.wires(ctx, recorded, head["id"], [])
+    wires = _replay.wires(ctx, recorded, rec["id"], [])
     archived = ctx.codec.loads(_context.resolve(ctx, turn["input_ref"]))
     if not isinstance(archived, dict) or not archived.get("messages"):
         raise ValueError("The selected decision has no readable archived input.")
     request = _compare._request(ctx, dict(wire=wires, exchange=payload["exchange"], edits=[], recorded=archived))
-    return dict(revision=revision, rec=rec, first=turn, request=request, recorded=archived,
-                ticket_path=bound["ticket_path"], ticket=record,
-                preparation=state["preparation"] if state else None)
-
-
-def last_search(rec):
-    return max((int(key[7:]) for key in rec["sources"]
-                if key.startswith("search/") and key[7:].isdigit()), default=0)
-
-
-def reset_preparation(rec, turn, saved=None):
-    """Rebuild the same practice without carrying its automatic search or grants."""
-    _journal.restore_preparation(rec, rec["stack"][-1], turn, saved=saved)
-    search = turn.get("retrieval", {}).get("search")
-    if search is not None:
-        rec["sources"].pop(f"search/{search}", None)
-    rec["meta"]["search_seq"] = last_search(rec)
+    return dict(revision=rec.log.revision, rec=rec, first=turn, request=request, recorded=archived,
+                ticket_path=bound["ticket_path"], ticket=rec.ticket)
 
 
 def amend(request, turn, prompt, note):
@@ -297,94 +167,12 @@ def recorded_files(turns):
     return None
 
 
-_GRAMMAR_KEYS = frozenset((
-    "type", "properties", "required", "items", "additionalProperties", "anyOf", "oneOf",
-    "allOf", "enum", "const", "minProperties", "maxProperties", "minItems", "maxItems",
-    "minLength", "maxLength", "pattern", "minimum", "maximum", "exclusiveMinimum",
-    "exclusiveMaximum", "format",
-))
-
-
-def _grammar(schema):
-    if not isinstance(schema, dict):
-        return schema
-    result = {}
-    for key, value in schema.items():
-        if key not in _GRAMMAR_KEYS:
-            continue
-        if key == "properties":
-            value = {name: _grammar(field) for name, field in value.items()}
-        elif key == "items":
-            value = _grammar(value)
-        elif key in ("anyOf", "oneOf", "allOf"):
-            value = [_grammar(branch) for branch in value]
-        result[key] = value
-    return result
-
-
-def restored_read(ctx, saved, request, model):
-    calls = saved["calls"]
-    if (saved["state"] != "ready" or not saved.get("rebuilt") or saved.get("text")
-            or saved["finish"] != "tool_calls" or len(calls) != 1 or saved.get("phase")
-            or saved.get("layout") or saved.get("diagnostic")):
-        raise ValueError("Select a pending, unedited Checklist open from a rebuilt checkpoint.")
-    call = calls[0]
-    fn = call["function"]
-    args = fn["arguments"]
-    if isinstance(args, str):
-        args = ctx.codec.loads(args)
-    if (call.get("type") != "function" or fn["name"] != "checklist" or not isinstance(args, dict)
-            or args.get("action") != "open" or not isinstance(call.get("id"), str)):
-        raise ValueError("Only a read-only Checklist open can be restored.")
-    original = saved["request"]
-    if original.get("model", model) != model:
-        raise ValueError("The saved model differs from the selected model.")
-    messages = request["messages"]
-    recorded = original["messages"]
-    if "system" in original:
-        recorded = [dict(role="system", content=original["system"]), *recorded]
-    if recorded != messages:
-        position = next((i for i, pair in enumerate(zip(recorded, messages), 1) if pair[0] != pair[1]), None)
-        raise ValueError(f"The checkpoint input changed at message {position or 'count'}. No operation ran.")
-
-    def definition(tool):
-        fn = tool if "input_schema" in tool else tool["function"]
-        schema = fn["input_schema"] if "input_schema" in fn else fn.get("parameters") or {"type": "object"}
-        # Other descriptions can name the previous private workspace.
-        return fn["name"], schema, fn.get("description") if fn["name"] == "checklist" else None
-
-    def offered_tools(payload):
-        if payload.get("tools"):
-            return payload["tools"]
-        fmt = payload.get("response_format")
-        schema = fmt["json_schema"]["schema"] if fmt else payload.get("format")
-        if not schema:
-            return None
-        try:
-            return _schema.correction_tools(schema)
-        except (KeyError, TypeError, ValueError):
-            return None
-
-    original_tools, current_tools = offered_tools(original), offered_tools(request)
-    if original_tools is not None and current_tools is not None:
-        if list(map(definition, original_tools)) != list(map(definition, current_tools)):
-            raise ValueError("The offered tools or their schemas have changed.")
-    elif original.get("format") and request.get("response_format"):
-        grammar = _grammar(request["response_format"]["json_schema"]["schema"])
-        if original["format"] != grammar:
-            raise ValueError("The offered tools or their schemas have changed.")
-    else:
-        raise ValueError("This recording has no comparable decision contract.")
-    read = dict(type="function", id=call["id"], function=dict(name="checklist", arguments=fn["arguments"]))
-    return dict(content="", tool_calls=[read], finish="tool_calls", usage=saved.get("usage"))
-
 class Branch:
     def __init__(self, ctx, payload):
         checkpoint = restore(ctx, payload)
         self.revision = checkpoint["revision"]
         self.rec, self.first = checkpoint["rec"], checkpoint["first"]
         self.request, self.recorded = checkpoint["request"], checkpoint["recorded"]
-        self.preparation = checkpoint["preparation"]
         self.ticket_path, record = checkpoint["ticket_path"], checkpoint["ticket"]
         self.source = (payload["id"], payload["number"], payload["exchange"])
         self.policy = payload["execution"]
@@ -410,6 +198,8 @@ class Branch:
                 raise ValueError("Changing the recorded Note response contract requires a rebuild.")
             if self.note_responses is None:
                 self.note_responses = True
+        if self.note_responses is not None:
+            self.rec["meta"]["note_responses"] = self.note_responses
         self.phase = "practice" if payload.get("learn") else None
         if self.phase and (not self.rebuild or self.layout or self.note or self.prompt):
             raise ValueError("Learning requires an unedited checkpoint rebuild.")
@@ -429,10 +219,7 @@ class Branch:
             with self.space.activate():
                 _execute.call(ctx, "store.write", module="agent/projects", path=project_path,
                               value=dict(project_row, root="", archived=False))
-                if record is None:
-                    self.rec["ticket_unavailable"] = True
-                else:
-                    _execute.call(ctx, "store.write", module="agent/tickets", path=self.ticket_path, value=record)
+                _execute.call(ctx, "store.write", module="agent/tickets", path=self.ticket_path, value=record)
         except BaseException:
             self.space.close()
             raise
@@ -458,61 +245,33 @@ class Branch:
         frame = _frames.create(dict(input=text, tools=[], authored=spans))
         frame["reflection"] = True
         self.rec["stack"] = [frame]
-        _execute.next_action(ctx, self.rec)
         self.phase = "reflection"
 
-    async def decision(self, ctx, saved=None):
-        rec = self.rec
-        frame = rec["stack"][-1]
-        inventory = None
-        if saved is not None and type(saved.get("prepared_at")) not in (int, float):
-            raise ValueError("The saved step needs its recorded preparation time.")
-        if saved is not None and (self.note_responses or saved.get("note_responses_enabled")):
-            raise ValueError("A saved Checklist read cannot restore a Note response experiment.")
-        if saved is not None and saved.get("note_responses_enabled") is False:
-            self.note_responses = False
-        if saved is not None and (not self.rebuild or self.prompt or self.note or self.layout or self.phase
-                or self.step or saved["step"] != 1 or saved["revision"] != self.revision
-                or saved["number"] != self.source[1] or saved["target_profile"] != self.profile
-                or saved["path"] != frame["path"]):
-            raise ValueError("The saved decision does not match this checkpoint and profile.")
-        if self.first and self.rebuild:
-            reset_preparation(rec, self.first, self.preparation)
-            inventory = {k: self.first[k] for k in ("file_count", "file_error", "file_listing") if k in self.first}
-            number = self.first["practice_id"]
-            _frames.rewind_request(frame, number)
-            rec["meta"]["practice_seq"] = number - 1
-            self.first = self.request = None
-        if self.first:
-            turn, request = self.first, self.request
-            session = await _execute.environment(ctx, rec, self.policy, turn["practice_id"])
-            self.first = self.request = None
-        else:
-            turn = _execute.new_turn(rec, frame)
-            turn["timings_ms"] = dict(tools=0)
-            session = await _execute.environment(ctx, rec, self.policy, turn["practice_id"])
-            if _context.model_config(ctx, session).get("model") != self.model:
-                raise ValueError("The selected model changed during this fork.")
-            request = await _execute.prepare(ctx, rec, turn, frame, session, prompt=self.prompt,
-                                             note_responses=bool(self.note_responses),
-                                             extra_note=self.note, recorded_inventory=inventory,
-                                             replay_time=saved["prepared_at"] if saved is not None else None)
-        reason = await receipt_layout(ctx, request, turn, frame, self.layout) if self.layout else None
-        applied = bool(self.layout) and not reason
-        mapping = turn.get("input_map", {})
-        if applied or (self.step == 0 and not self.rebuild):
+    async def decision(self, ctx):
+        self.ctx, self.row, self.inventory = ctx, None, None
+        state = await _runner.run(ctx, self.rec, self.policy, self.ticket_path, step=self)
+        row = self.row
+        if state == "blocked":
+            return dict(row, state=state, diagnostic=self.rec["meta"]["recovery"])
+        if state == "ready":
+            return dict(row, state=state, next_path=self.rec["stack"][-1]["path"])
+        return dict(row, state=state, output=self.rec.get("summary", ""))
+
+    def options(self, ctx, session):
+        if _context.model_config(ctx, session).get("model") != self.model:
+            raise ValueError("The selected model changed during this fork.")
+        return dict(prompt=self.prompt, extra_note=self.note, recorded_inventory=self.inventory)
+
+    async def edit(self, ctx, turn, request, frame):
+        self.reason = await receipt_layout(ctx, request, turn, frame, self.layout) if self.layout else None
+        self.applied = bool(self.layout) and not self.reason
+        if self.applied or (self.step == 0 and not self.rebuild):
             _inputs.check_request(turn, request, recorded=self.recorded if not self.rebuild else None)
-        self.recorded = None
-        if self.step == 0 or applied:
             _recall.record(ctx, turn, request)
-        rec["meta"]["practice_seq"] = turn["practice_id"]
-        rec["in_flight"] = turn
-        if saved is not None:
-            result = restored_read(ctx, saved, request, self.model)
-        elif "replay_request" in request:
-            result = await ctx.api.acall("llm.chat", request, caller=None)
-        else:
-            result = await _contract.run("todo-infer", request)
+        self.recorded = self.request = self.first = None
+
+    def trace(self, ctx, turn, request, result, frame):
+        rec = self.rec
         wire = result.get("wire") or {}
         inputs = ctx.codec.loads(wire["request"]) if wire.get("request") else {}
         if not inputs.get("messages"):
@@ -525,9 +284,7 @@ class Branch:
             row["selector_think"] = self.selector_think
         if turn.get("started_at") is not None:
             row["prepared_at"] = turn["started_at"]
-        if saved is not None:
-            row.update(request=saved["request"], restored=True)
-        if inventory is not None:
+        if self.inventory is not None:
             row["rebuilt"] = True
         if self.note_responses is not None:
             row["note_responses_enabled"] = self.note_responses
@@ -548,41 +305,30 @@ class Branch:
                                  shown=m in visible)
                             for m in candidates]
         if self.layout:
-            row["layout"] = self.layout if applied else "unchanged"
-            if reason:
-                row["layout_reason"] = reason
+            row["layout"] = self.layout if self.applied else "unchanged"
+            if self.reason:
+                row["layout_reason"] = self.reason
         if self.note:
             variant = _contract.text("recall", "note_variant", text=self.note)
             systems = [inputs.get("system"), *(m.get("content") for m in inputs["messages"] if m["role"] == "system")]
             if not any(isinstance(text, str) and variant in text for text in systems):
                 row["note_omitted"] = True
-        try:
-            _execute.interpret(ctx, rec, turn, {k: v for k, v in result.items() if k != "wire"}, request, session)
-            if self.note_responses and "note_responses" in turn:
-                row["note_responses"] = deepcopy(turn["note_responses"])
-            if turn.get("reused_contracts"):
-                row["reused_contracts"] = turn["reused_contracts"]
-        except _graph.Gap as exc:
-            return dict(row, state="blocked", diagnostic=str(exc))
-        rec["practices"].append(rec.pop("in_flight"))
+        self.row = row
+
+    def answered(self, turn):
+        rec, row = self.rec, self.row
+        if self.note_responses and "note_responses" in turn:
+            row["note_responses"] = deepcopy(turn["note_responses"])
+        if turn.get("reused_contracts"):
+            row["reused_contracts"] = turn["reused_contracts"]
         if turn.get("delivery"):
             row["delivery"] = _replay.Deliveries(rec["practices"]).message(rec["messages"][-1], private=True)
         row.update(operation=turn.get("operation"), page_from=turn.get("page_from"), diagnostic=turn.get("error"),
                    repairs=turn.get("format_repairs", []), returned=bool(turn.get("return_to")),
                    delivered=bool(turn.get("delivery")))
-        def received(owner, item):
-            self.record_receipt(ctx, owner, item, row)
 
-        while (action := _execute.next_action(ctx, rec, on_receipt=received)) != "returned":
-            frame = rec["stack"][-1]
-            if action == "preparing":
-                return dict(row, state="ready", next_path=frame["path"])
-            invocation, session = await _execute.dispatch_slot(ctx, rec, frame, self.policy)
-            self.space.publications.clear()
-            await _execute.execute_slot(ctx, rec, frame, session, invocation, self.ticket_path, on_receipt=received)
-        return dict(row, state="returned", output=rec.get("summary", ""))
-
-    def record_receipt(self, ctx, frame, item, row):
+    def record_receipt(self, frame, item):
+        ctx, row = self.ctx, self.row
         receipt = frame["results"][-1]
         invocation = receipt["invocation"]
         if published := _contract.publish_path(receipt):
@@ -603,7 +349,6 @@ class Forks:
     def __init__(self):
         self.waiting = {}
         self.lock = Lock()
-        self.fixture = None
 
     def expire(self, key):
         with self.lock:
@@ -612,33 +357,17 @@ class Forks:
             pending[2].cancel()
             pending[1].space.close()
 
-    async def new_branch(self, ctx, payload):
-        branch = Branch(ctx, payload)
-        try:
-            if self.fixture:
-                await asyncio.to_thread(
-                    self.fixture, branch.rec["project"], branch.revision, branch.space.root)
-            return branch
-        except BaseException:
-            await asyncio.to_thread(branch.space.close)
-            raise
-
     async def run(self, ctx, payload):
         branch = None
         try:
             with _contract.bind(payload["prompts"], ctx.demand_engine, payload["execution"], ctx.codec, ctx.clock):
                 with self.lock:
                     cursor = payload.get("cursor")
-                    saved = payload.get("restore_open")
-                    edits = ("prompt", "note", "layout", "learn", "note_responses", "restore_open")
+                    edits = ("prompt", "note", "layout", "learn", "note_responses")
                     if payload.get("selector_think") is not None and (
                             payload.get("rebuild") is not True or payload.get("discard")
                             or any(payload.get(k) is not None for k in edits)):
                         raise ValueError("Selector thinking requires an unedited checkpoint rebuild.")
-                    if saved is not None and saved.get("selector_think") is not None:
-                        raise ValueError("A selector experiment cannot supply a saved Checklist read.")
-                    if saved is not None and cursor:
-                        raise ValueError("A saved step starts a branch. Do not combine it with a cursor.")
                     if cursor:
                         claimed = self.waiting.get(cursor)
                         if (not claimed or claimed[0] <= _contract.now()
@@ -653,23 +382,14 @@ class Forks:
                 if payload.get("discard"):
                     return dict(state="discarded")
                 if not cursor:
-                    branch = await self.new_branch(ctx, payload)
+                    branch = Branch(ctx, payload)
             events = []
             with _contract.bind(branch.prompts, ctx.demand_engine, branch.policy, ctx.codec, ctx.clock), \
                     _recall.branch_queries(branch.selector_think), \
                     _journal.private_archive(branch.texts, archive_id=branch.archive_id, vectors=branch.vectors,
                                              recall_events=events):
                 with branch.space.activate():
-                    try:
-                        row = await branch.decision(ctx, saved)
-                    except (TypeError, AttributeError, OverflowError, OSError) as exc:
-                        if saved is None:
-                            raise
-                        raise ValueError("Invalid saved Checklist step.") from exc
-                    if saved is not None and (row["state"] != "ready" or not row["receipts"]
-                            or row.get("notes") != saved.get("notes") or row["receipts"] != saved["receipts"]
-                            or not all(r["ok"] for r in row["receipts"])):
-                        raise ValueError("The actual Checklist read or Note revisions differ from the trace.")
+                    row = await branch.decision(ctx)
                 branch.step += 1
                 row.update(step=branch.step, revision=branch.revision, target_profile=branch.profile,
                            recall_events=events)
@@ -683,8 +403,9 @@ class Forks:
                         previous = branch
                         with previous.space.activate():
                             library = _label_tree.read(ctx, _label_tree.STORE)
-                        branch = await self.new_branch(ctx, dict(payload, rebuild=True, target_profile=previous.profile, prompts=previous.prompts,
-                                                                  execution=previous.policy, note_responses=previous.note_responses))
+                        branch = Branch(ctx, dict(payload, rebuild=True, target_profile=previous.profile,
+                                                  prompts=previous.prompts, execution=previous.policy,
+                                                  note_responses=previous.note_responses))
                         await asyncio.to_thread(previous.space.close)
                         if branch.revision != previous.revision or branch.model != previous.model:
                             raise ValueError("The checkpoint or selected model changed during the experiment.")

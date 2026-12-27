@@ -10,7 +10,7 @@ from tree_sitter import Language, Parser
 import tree_sitter_javascript
 
 from _prompt_fixture import DEMANDS, MODULES, bind_case, engine_for, fixture, load
-from _state_gate import FRAMES, state_issues
+from _state_gate import FRAMES, execution_issues, state_issues
 from ai_new.modules.agent.todos.private import _content, _context, _contract, _frames, _graph, _inputs, _schema as tool_schema
 from ai_new.modules.agent_common.demand_engine.private import _engine, _schema
 
@@ -73,6 +73,51 @@ def console_calls(source):
 
 
 class Boundaries(unittest.TestCase):
+    def ticket_sources(self):
+        root = MODULES.parents[1]
+        return {path.relative_to(root): ast.parse(path.read_bytes(), filename=str(path))
+                for path in sorted((MODULES / "agent/todos").rglob("*.py"))}
+
+    def test_ticket_entry_points_share_checkpoint_and_action_owners(self):
+        issues = execution_issues(self.ticket_sources())
+        self.assertFalse(issues, "\n".join(issues))
+
+    def test_execution_owner_mutations(self):
+        sources = self.ticket_sources()
+        folder = FRAMES.parent
+        # Mutate the actual caller, leaving both the callee and its other callers intact.
+        for file, target in (("_fork", "run"), ("_execute", "open_session"),
+                             ("_checkpoint", "_ticket"), ("_checkpoint", "_waiting"),
+                             ("_runner", "interpret"), ("_runner", "execute_slot")):
+            with self.subTest(module=file, call=target):
+                path = folder / (file + ".py")
+                changed = copy.deepcopy(sources[path])
+                calls = [node for node in ast.walk(changed) if isinstance(node, ast.Call)
+                         and ast.unparse(node.func).split(".")[-1] == target]
+                self.assertTrue(calls, target)
+                for call in calls:
+                    call.func = ast.Name(id="substitute", ctx=ast.Load())
+                errors = execution_issues({**sources, path: changed})
+                self.assertTrue(any(path.name in e and target in e and "Observed 0" in e for e in errors), errors)
+
+        path = folder / "_other_driver.py"
+        for extra, violation in (
+                ("from . import _execute as e\ne.interpret(*args)", "_execute.interpret"),
+                ("import ai_new.modules.agent.todos.private._execute as e\ne.prepare(*args)", "_execute.prepare"),
+                ("from ._runner import run as drive\ndrive(*args)", "_runner.run"),
+                ("from . import _execute as e\napply = e.execute_slot\napply(*args)", "_execute.execute_slot"),
+                ("ctx.api.acall('llm.chat', request)", "bypasses todo-infer")):
+            with self.subTest(extra=extra):
+                issues = execution_issues({**sources, path: ast.parse(extra)})
+                self.assertTrue(any(path.name in e and violation in e for e in issues), issues)
+
+        path = folder / "_runner.py"
+        changed = copy.deepcopy(sources[path])
+        model, = [n for n in changed.body if isinstance(n, ast.AsyncFunctionDef) and n.name == "model"]
+        model.body.extend(copy.deepcopy(model.body))
+        errors = execution_issues({**sources, path: changed})
+        self.assertTrue(any("todo-infer" in e and "Observed 2" in e for e in errors), errors)
+
     def test_console_calls_exclude_labels_and_payloads(self):
         source = """const label = "only-a-label"; // api("comment")
                     api(flag ? "start" : "stop", {id:"payload"});"""

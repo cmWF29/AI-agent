@@ -21,7 +21,10 @@ what:
     removal. Reject a busy project before mutation. Recheck every held remote claim
     at the storage node before applying a mutation. Apply one project-scoped
     artifact index update under the ticket owner claims before removing private
-    directories. Use each module's configured project and ticket directories.
+    directories. Remove entries explicitly owned by this project, including its
+    project files and ticket files. Preserve public, unowned and other projects'
+    entries. Reject deletion before any mutation if a retained entry lies in
+    a configured project or ticket directory selected for removal.
 how:
   do:
   - call: projects.remove

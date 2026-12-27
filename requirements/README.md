@@ -110,7 +110,11 @@ in Settings. The [PC profile](../ai_new/modules/agent_common/config/data/pc-mode
 sets `todos.recall_selector.enabled` and the selector's own `think` flag. Each
 independent local request contains the assignment or excerpt, optional authored
 activity and numbered descriptions. An excerpt notice gives the original
-assignment length and Archive access. Local selectors also see the current batch's
+assignment length and Archive access. A shortened assignment keeps the first and
+last `context.assignment_edge_chars` characters of each authored field, including
+spaces and line breaks. Plain input counts as one field. The model and retrieval
+use the same ranges when the input alone exceeds the budget. Archive offsets
+refer to the original characters. Local selectors also see the current batch's
 receipt statuses and recorded process codes, or the latest rejection and whether
 any calls ran. The authored query stays separate. A failed or repeated receipt or
 a rejected submission gives Notes an additional event query. Each candidate keeps
@@ -144,7 +148,7 @@ Verify the actual request and returned evidence when extending an input path.
 1. Open [ticket-message.yaml](../ai_new/modules/agent_common/demand_engine/data/demands/ticket-message.yaml). Its `input` lists the accepted fields. The `with` block sends `input.interrupt` to `tickets.send`.
 2. Open [tickets/data/api.yaml](../ai_new/modules/agent/tickets/data/api.yaml). Each route declares `in` and `out`. The update passes `interrupt` to `tickets.append` alongside the stored `Journal`.
 3. Open [structures.yaml](../ai_new/modules/agent_common/api/data/structures.yaml) to expand `Journal`, `Frame`, `Todo`, `Operation`, `ToolResult` and `TodoReturn`. A suffix `?` permits omission or null. `[]` denotes a sequence and `|` lists alternatives. `map` holds keyed data, `value` carries an opaque value such as a stored document.
-4. [The registry](../ai_new/modules/agent_common/api/private/_registry.py) binds named requests before services start. [The checker](../ai_new/modules/agent_common/api/private/_structures.py) rejects unknown or mistyped fields and invalid replies. Three persisted records accept historical extensions. A failed call returns the error structure with any partial receipt. The effect runner can relay fields from its explicit `echo` input.
+4. [The registry](../ai_new/modules/agent_common/api/private/_registry.py) binds named requests before services start. [The checker](../ai_new/modules/agent_common/api/private/_structures.py) rejects unknown or mistyped fields and invalid replies. Stored tickets, ticket options and journal headers use the same checks on recovery and retry. A failed call returns the error structure with any partial receipt. The effect runner can relay fields from its explicit `echo` input.
 
 ## Trace one request
 
@@ -179,6 +183,15 @@ reply contradicts it. Follow a disputed file claim through these boundaries.
 
 For a targeted check run `python -B test_start.py --only ticket-path --case test_response_evidence_scopes_rejections_children_and_late_parent_calls --case test_workspace_snapshot_is_scoped_bounded_and_never_reconstructed --case test_fork_exec_private_files_and_recovery`.
 Run `python -B test_start.py --only web-panel --browser` to exercise the console.
+
+In **Activity**, open a recorded PC decision. **Fork checkpoint** starts one private
+branch immediately. It resubmits the recorded input and runs the model's chosen
+tools. Check the model and possible charges before starting. **Compare prompts**
+opens the single-decision comparison. Its **Fork checkpoint** tab offers a rebuild
+with current prompts and recall. **Compare prompt or Note changes** adds one
+branch for each nonblank change. **Continue** follows the original branch settings.
+Save the trace and any private files before closing. Reopening a checkpoint starts
+a new run.
 
 ## Change a requirement
 
@@ -232,3 +245,39 @@ and pull requests. Install the dependencies in `scripts/requirements.txt`,
 Playwright and Chromium first. In a checkout the runner compares timestamps and
 content digests of tracked and unignored new files before and after the run.
 Changes invalidate the combined result. Repeat the command after edits finish.
+
+## Run an authorized live benchmark
+
+Install Playwright and Chromium. Supply an external UTF-8 JSON array with one
+object per case. Each object accepts only `prompt`, its lowercase `sha256` in hex and
+a nonempty `answers` array. Hash the exact UTF-8 prompt, preserving whitespace
+and using LF line endings. A new batch always creates fresh tickets.
+Keep the cases and the result file in a private directory outside the checkout.
+
+```text
+python -B test_start.py --benchmark cases.json --base-url https://hive.example.org --project demo --profile pc --results run.json
+```
+
+Use the project ID and model profile from the intended console. For a sign-in
+page set `HIVE_BENCHMARK_USER` and `HIVE_BENCHMARK_PASSWORD` in the process
+environment. Use `--allow-self-signed` only for a trusted test endpoint. It
+disables browser certificate checks for this run.
+
+This command can incur charges and execute tools. It starts a separate headless
+browser and submits the original requests concurrently through **New ticket**.
+Each case has an isolated browser context with its own login and draft.
+Only the profile is selected. The normal console generates titles and uses its
+configured defaults. The driver checks outgoing text against each case, records
+the acknowledged ticket IDs and waits in **Conversation** without a round limit.
+It downloads the root reply as Markdown and saves it alongside the expected
+answers. Exit zero means every root returned. Assess correctness separately.
+
+After an interruption run the same command with the same file paths and case
+order. Keep the private results file intact. Each acknowledgment includes the
+batch UUID in its local digest. The UUID stays out of ticket requests. The
+driver rejects rows copied from another batch. It retains completed rows
+and resumes only this batch's acknowledgements matching the console origin,
+project, profile, prompt digest and submitted request ID. It leaves paused or
+blocked tickets untouched. An unconfirmed submission blocks automatic retries.
+Use a fresh result path only for an intentional new batch. The ordinary test
+suite uses synthetic inference and never submits to this endpoint.

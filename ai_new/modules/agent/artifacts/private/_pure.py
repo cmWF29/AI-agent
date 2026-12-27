@@ -1,7 +1,9 @@
 """Compute scope prefixes, guard artifact paths and format reads without disk access."""
 from __future__ import annotations
 
-from hive_policy import scope_directory
+import re
+
+from hive_policy import module_text, scope_directory
 
 
 def _bad(code, message):
@@ -107,14 +109,38 @@ def index_change(p):
     return index_upsert(args) if p.get("entry") else index_purge(args)
 
 
+def _location(path):
+    """Compare whole directory components, including Windows spelling aliases."""
+    return tuple(part.rstrip(" .").casefold() for part in path.replace("\\", "/").split("/") if part not in ("", "."))
+
+
+def ticket_directory(paths, path):
+    """A project file cannot occupy a configured ticket directory or block its creation."""
+    template = scope_directory(paths, "{project}", "{ticket}")
+    for pattern, part in zip(_location(template), _location(path)):
+        match = re.escape(pattern).replace(r"\{project\}", ".+").replace(r"\{ticket\}", ".+")
+        if not re.fullmatch(match, part):
+            return False
+    return True
+
+
+def _conflict(path):
+    return dict(ok=False, code="artifact_owner_conflict", status=409,
+                error=module_text("agent/artifacts", "owner_conflict", path=path))
+
+
 def index_upsert(p):
     """旧清单 entries + 新条目 → 按 path 去重合并；已有条目保留 created，刷新 updated/name。"""
     incoming = p.get("entry") or {}
     rel = incoming.get("path") or ""
+    location = _location(rel)
     out, seen = [], False
     for row in p.get("entries") or []:
         if not isinstance(row, dict):
             continue
+        if (_location(row.get("path") or "") == location
+                and any(row.get(k) != incoming.get(k) for k in ("layer", "project", "ticket"))):
+            return _conflict(rel)
         if row.get("path") == rel:
             if not seen:
                 out.append({**row, **incoming, "created": row.get("created") or incoming.get("created")})
@@ -127,20 +153,27 @@ def index_upsert(p):
 
 
 def index_purge(p):
-    """Match a complete owner pair or an exact directory when an old entry lacks ownership."""
-    project = p["project"].casefold()
-    tickets = {tid.casefold() for tid in p["tickets"]}
-    keep = []
-    for row in p.get("entries") or []:
-        if not isinstance(row, dict):
-            continue
-        rel = row.get("path") or ""
-        pid = str(row.get("project") or "").casefold()
-        tid = str(row.get("ticket") or "").casefold()
-        if row.get("layer") == "public" or (pid and pid != project):
-            keep.append(row)
-        elif pid == project and (p["project_purge"] or tid in tickets):
-            continue
-        elif not any(rel == pre or rel.startswith(pre + "/") for pre in p["prefixes"]):
-            keep.append(row)
-    return {"entries": keep}
+    """Match recorded owners on the locked snapshot. File paths confer no ownership."""
+    project = p["project"].lower()
+    tickets = {tid.lower() for tid in p["tickets"] if tid}
+
+    def owned(row):
+        if not isinstance(row, dict) or row.get("layer") == "public":
+            return False
+        pid = row.get("project")
+        if not project or not isinstance(pid, str) or pid.lower() != project:
+            return False
+        if p["project_purge"]:
+            return True
+        tid = row.get("ticket")
+        return row.get("layer") != "project" and isinstance(tid, str) and tid.lower() in tickets
+
+    kept = [row for row in p["entries"] if not owned(row)]
+    removing = {_location(directory) for directory in p["removing"]}
+    for row in kept:
+        path = row.get("path") if isinstance(row, dict) else None
+        if isinstance(path, str):
+            parts = _location(path)
+            if any(parts[:i] in removing for i in range(1, len(parts) + 1)):
+                return _conflict(path)
+    return {"entries": kept}

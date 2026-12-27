@@ -897,7 +897,6 @@ search:
   label: 'This is a search label. Manuals and calls use tool names. Active names for this label: $names. Nothing ran.'
   unknown_action: 'No action "$action" for $name. Declared variants: $names.'
 invoke:
-  missing_ticket: This checkpoint lacks a verifiable ticket record for ${item_name}. No ticket changed. Other operations remain available.
   stale_command: The selected definition of ${item_name} changed or is missing. No command ran.
   stale_mcp: The selected MCP tool ${item_name} changed or is unavailable here. No call ran. Discover current tools again.
   publish_failure: No Ticket File was confirmed for this operation.
@@ -1158,6 +1157,7 @@ schema_errors:
   choices: "${name}: invalid choices for ${k}"
   note_question: "Note response contract requires a visible question for each field."
 journal_errors:
+  frame: "Checkpoint ${revision} has a missing or inconsistent active frame at stack position ${index}. Check its caller, waiting event and destination."
   archive_owner: "Archive source requires a journal ID."
   inline: "Ticket history needs a journal checkpoint. Inline practices, frames and sources are unsupported."
   summary: "Could not save this journal's summary revision."

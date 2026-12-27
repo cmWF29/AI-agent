@@ -35,36 +35,35 @@ def _request(ctx, payload):
     body = ctx.codec.loads(wires[index]["request"])
     if not isinstance(body, dict) or not body.get("messages"):
         raise ValueError("Select a recorded model request.")
-    request = dict(llm_profile="pc", messages=body["messages"])
     options = body.get("options")
-    if isinstance(options, dict):
-        if "num_predict" in options:
-            request["output_tokens"] = options["num_predict"]
-        if "temperature" in options:
-            request["temperature"] = options["temperature"]
+    if not isinstance(options, dict):
+        raise ValueError("Select a recorded PC request with its original provider options.")
     recorded = payload.get("recorded")
-    archived_format = deepcopy(recorded.get("response_format")) if isinstance(recorded, dict) else None
-    if body.get("tools"):
-        request["tools"] = deepcopy(body["tools"])
-    elif archived_format:
-        request["response_format"] = archived_format
-    elif body.get("response_format"):
-        request["response_format"] = deepcopy(body["response_format"])
-    elif body.get("format"):
-        schema = deepcopy(body["format"])
-        for branch in schema.get("anyOf", ()):
-            notes = branch.get("properties", {}).get("note_responses")
-            if notes and any("description" in field for field in notes.get("properties", {}).values()):
-                notes["x-hive-public-descriptions"] = True
-        request["response_format"] = dict(type="json_schema", json_schema=dict(schema=schema))
-    else:
-        raise ValueError("This recording has no supported decision format.")
-    if "response_format" in request:
+    if not isinstance(recorded, dict) or recorded.get("messages") != body["messages"]:
+        raise ValueError("The provider request does not match the recorded model input.")
+    request = dict(llm_profile="pc", messages=body["messages"])
+    if "num_predict" in options:
+        request["output_tokens"] = options["num_predict"]
+    if "temperature" in options:
+        request["temperature"] = options["temperature"]
+    if body.get("tools") and "format" not in body and body["tools"] == recorded.get("tools"):
+        request["tools"] = deepcopy(recorded["tools"])
+    elif body.get("format") and "tools" not in body and recorded.get("response_format"):
+        request["response_format"] = deepcopy(recorded["response_format"])
         schema = request["response_format"]["json_schema"]["schema"]
-        for branch in schema.get("anyOf", ()):
-            notes = branch.get("properties", {}).get("note_responses")
-            if notes and any(field.get("type") != "object" for field in notes["properties"].values()):
-                raise ValueError("Recorded Note responses must use structured choices.")
+        for root in (schema, body["format"]):
+            if (not isinstance(root, dict) or not isinstance(root.get("anyOf"), list)
+                    or not root["anyOf"] or any(not isinstance(b, dict) for b in root["anyOf"])):
+                raise ValueError("The recorded decision grammar is unsupported.")
+            for branch in root["anyOf"]:
+                notes = branch.get("properties", {}).get("note_responses")
+                if notes and any(field.get("type") != "object" for field in notes["properties"].values()):
+                    raise ValueError("Recorded Note responses must use structured choices.")
+        projected = ctx.api.call("llm.ollama_grammar", dict(schema=schema), caller=None)
+        if projected["format"] != body["format"]:
+            raise ValueError("The recorded PC grammar does not match the archived decision schema.")
+    else:
+        raise ValueError("This recording has no matching decision contract.")
     seen = set()
     for edit in payload["edits"]:
         field, key = _field(body, edit, request)
@@ -72,11 +71,9 @@ def _request(ctx, payload):
             raise ValueError("Prompt text changed or the same field was edited twice. Reopen the round.")
         seen.add((id(field), key))
         field[key] = edit["text"]
-    if isinstance(options, dict):
-        body = dict(body, messages=request["messages"])
-        if request.get("tools"):
-            body["tools"] = request["tools"]
-        request["replay_request"] = body
+    if request.get("tools"):
+        body["tools"] = request["tools"]
+    request["replay_request"] = body
     return request
 
 

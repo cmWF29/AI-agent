@@ -17,6 +17,9 @@ input:
 what:
   claim: Save a deliverable
   promise: Write the selected file and its index entry inside the owning scope.
+    Reserve configured ticket directories for ticket writes, including case aliases.
+    Reject project writes there before planning effects. Never replace another
+    owner's indexed file at the same path.
     Apply each publication to the current index under the storage node's writer lock.
     Serialize the file and entry together. Preserve unrelated publications and removals.
     When requested by publication, keep immutable ticket copies under their private

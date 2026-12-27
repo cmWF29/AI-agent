@@ -344,10 +344,12 @@ def decision_grammar(canonical, note_indices, note_questions, allow_reply):
 
 
 def correction_tools(schema):
+    if not isinstance(schema.get("anyOf"), list):
+        raise ValueError(contract.text("schema_errors", "recorded_call"))
     stored = schema.get("x-hive-tools")
     if isinstance(stored, list):
         return deepcopy(stored)
-    forms = schema.get("anyOf", [schema])
+    forms = schema["anyOf"]
     calls = [form["properties"]["calls"] for form in forms if "calls" in form.get("properties", {})]
     if len(calls) != 1:
         raise ValueError(contract.text("schema_errors", "recorded_call"))

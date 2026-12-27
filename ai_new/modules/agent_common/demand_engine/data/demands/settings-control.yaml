@@ -211,7 +211,7 @@ controls:
     - section: Context budgeting
       advanced: true
       fields:
-        policy.context.assignment_edge_chars: {label: "Long assignment excerpts", description: "Characters preserved at each end when an assignment is shortened.", unit: "characters"}
+        policy.context.assignment_edge_chars: {label: "Long assignment excerpts", description: "Characters kept at each end of a shortened assignment or field, including spaces and line breaks.", unit: "characters"}
         policy.context.output_reserve: {label: "Generation reserve", description: "Maximum number of context tokens reserved for model output.", unit: "tokens"}
         policy.context.reserve_divisor: {label: "Generation reserve divisor", description: "Divide the model window by this value to cap the generation reserve.", unit: "divisor"}
         policy.context.reader_divisor: {label: "Document reader divisor", description: "Divide the remaining token budget to set the default document read limit.", unit: "divisor"}

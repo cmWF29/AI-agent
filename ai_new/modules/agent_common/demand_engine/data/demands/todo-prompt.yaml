@@ -208,12 +208,14 @@ what:
     Keep every received tool result in Archive. Fact memory indexes only what reached the model.
     Keep this frame's input on entry, continuation, correction and return. If it exceeds
     the window, show literal excerpts and a reference to the complete input on every turn.
-    Preserve each declared Todo and Checklist field, shortening only long values at both
-    boundaries. For unstructured text expose the first and last nonblank lines within
-    the configured edge size. Mark gaps and record original character ranges. Never
-    classify a line as the goal. Do not replace the live assignment with a bare pointer.
+    Treat unstructured input as one field. For each Todo or Checklist field, preserve
+    exactly context.assignment_edge_chars characters at each end, including whitespace
+    and line breaks. Keep the whole field once if those ranges overlap or touch.
+    Mark gaps and record original character ranges. Never classify a line as the goal.
+    Do not replace the live assignment with a bare pointer.
     When the input alone exceeds budget, use those same authored ranges for automatic
-    Memory, tool and Note queries alongside new authored actions. Exclude labels, omission
+    Memory, tool and Note queries alongside new authored actions. Retain ranges consisting
+    entirely of whitespace, even at the beginning or end. Exclude labels, omission
     markers, pointers and receipt bodies. Keep Archive offsets in the unmodified source.
     Link the active assignment to the first practice of this frame across reads, retries
     and child returns. Link fresh receipts to their own practice. Identify the difference

@@ -747,7 +747,10 @@ class LlmTest(unittest.TestCase):
                 validate(invalid)
         fields = {k: v for item in grammar["anyOf"] for k, v in item["properties"].items()}
         old = dict(type="object", properties=fields, minProperties=1, maxProperties=1, additionalProperties=False)
-        self.assertEqual(_schema.correction_tools(old), _schema.correction_tools(grammar))
+        from ai_new.modules.agent_test.private._prompt_fixture import bind_case
+        bind_case(self)
+        with self.assertRaises(ValueError):
+            _schema.correction_tools(old)
         choices = fields["calls"]["items"]["anyOf"]
         self.assertEqual(len(choices), len(tools))
         for choice, (name, field) in zip(choices, [("publish", "path"), ("means", "query")]):
@@ -892,8 +895,19 @@ class LlmTest(unittest.TestCase):
     def test_encode(self):
         ctx = self.ctx()
         self.assertTrue(llm.setup(ctx))
-        self.assertEqual({call.args[0]: call.args[1] for call in ctx.api.register.call_args_list},
-                         {"llm.chat": llm._route_chat, "llm.input_size": llm._input_size})
+        registrations = ctx.api.register.call_args_list
+        self.assertEqual(len(registrations), 3)
+        routes = {call.args[0]: call.args[1] for call in registrations}
+        self.assertEqual(routes, {"llm.chat": llm._route_chat, "llm.input_size": llm._input_size,
+                                  "llm.ollama_grammar": llm._ollama_grammar})
+        grammar, = [call for call in registrations if call.args[0] == "llm.ollama_grammar"]
+        self.assertIs(grammar.kwargs["internal"], True)
+        fields = {"1": dict(type="string", enum=["yes", "no"], description="Apply here?")}
+        schema = {"type": "object", "properties": fields, "x-hive-public-descriptions": True,
+                  "description": "Private annotation", "x-hive-tools": [{"name": "internal"}]}
+        projected = routes["llm.ollama_grammar"](None, dict(schema=schema))
+        self.assertEqual(projected, dict(format=dict(type="object", properties=fields)))
+        self.assertEqual(projected["format"], _client.ollama_grammar(schema))
         out = llm._route_encode(ctx, {"base_url": "http://x", "stream": True,
                                       "messages": [{"role": "user", "content": "a"}],
                                       "tools": [], "temperature": 0.2})

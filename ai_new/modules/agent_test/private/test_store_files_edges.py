@@ -3,12 +3,65 @@ import os
 import sys
 import tempfile
 import unittest
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
 
-from ai_new.modules.agent_common.store.private import _files as f
+from ai_new.modules.agent_common.store.private import _docpath, _files as f, _panel
+from ai_new.modules.agent_test.private._winlink import make_dir_link, remove_dir_link
+
+
+class LeasePathTest(unittest.TestCase):
+    def test_extended_drive_comparison_preserves_unknown_namespaces(self):
+        for original, ordinary in (
+                ("//?/C:/owner/leases/t.yaml", "C:/owner/leases/t.yaml"),
+                ("//?/UNC/host/share/owner/t.yaml", "//host/share/owner/t.yaml"),
+                ("//?/Volume{test}/owner/t.yaml", "//?/Volume{test}/owner/t.yaml"),
+                ("//./device/path", "//./device/path")):
+            with self.subTest(original=original):
+                resolved = _docpath._resolved_path(PureWindowsPath(original))
+                self.assertEqual(resolved, PureWindowsPath(ordinary))
+                self.assertFalse(resolved.is_relative_to(PureWindowsPath("D:/owner")))
+        local = PurePosixPath("/data/owner/leases/t.yaml")
+        self.assertEqual(_docpath._resolved_path(local), local)
+
+    def test_new_lease_parent_during_resolution_and_external_link(self):
+        directory = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        root = directory / "agent/nodes"
+        root.mkdir(parents=True)
+        self.enterContext(mock.patch.object(_panel, "_dir_of", return_value=root))
+        relative = "leases/owner.yaml"
+        target = root / relative
+        if os.name == "nt":
+            # A competing owner creates the parent while realpath is resolving
+            # the missing lease. The file lookup changes from WinError 3 to 2.
+            import ntpath
+            lookup = ntpath._getfinalpathname
+
+            def competing_owner(path):
+                try:
+                    return lookup(path)
+                except FileNotFoundError:
+                    if Path(path) == target and not target.parent.exists():
+                        target.parent.mkdir()
+                    raise
+
+            with mock.patch.object(ntpath, "_getfinalpathname", competing_owner):
+                observed = _docpath.guard("agent/nodes", relative)
+            self.assertTrue(target.parent.is_dir())
+        else:
+            target.parent.mkdir()
+            observed = _docpath.guard("agent/nodes", relative)
+        self.assertTrue(observed["ok"], observed)
+        self.assertFalse(target.exists())
+        target.parent.rmdir()
+        outside = directory / "other"
+        outside.mkdir()
+        self.addCleanup(remove_dir_link, make_dir_link(target.parent, outside))
+        rejected = _docpath.guard("agent/nodes", relative)
+        self.assertEqual((rejected["ok"], rejected["code"]), (False, "escape"))
+        self.assertEqual(list(outside.iterdir()), [])
 
 
 class ReplaceFileTest(unittest.TestCase):

@@ -35,7 +35,6 @@ routes:
       exchange: int
       target_profile: str?
       cursor: str?
-      restore_open: ForkStep?
       layout: str?
       rebuild: bool?
       selector_think: bool?

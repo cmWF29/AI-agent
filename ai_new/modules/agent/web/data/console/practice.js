@@ -1100,6 +1100,11 @@ function roundView(d,t){
         if(body?.model)html+='<div class="reading">'+esc(body.model)+' · '+esc(wireChannel(body))+'</div>';
         if(body?.options && body?.messages && (body.tools || body.format)){
             html+='<button class="compareOpen" data-compare="'+i+'">Compare prompts'+icon("forward")+'</button>';
+            const recorded=body.model||wire.model,pc=state.modelItems?.find(m=>m.profile==="pc")?.model;
+            const later=recorded&&pc&&pc!==recorded?" Current PC model "+esc(pc)+" differs. Continuation may be unavailable.":"";
+            html+='<button class="compareOpen" data-fork="'+i+'" aria-describedby="forkNotice'+i+'">Fork checkpoint</button>'+
+                '<small class="forkNotice" id="forkNotice'+i+'">One private branch resends the recorded input to PC'+
+                (recorded?" · "+esc(recorded):"")+"."+later+' Tools run in a separate workspace. Provider charges may apply.</small>';
         }
         html+='</div>';
         if(body?.messages)html+=inputView(d,body)+noteContract(d,body);
@@ -1222,9 +1227,10 @@ async function inspect(number,update=false,route){
     const open=[...$("trace").querySelectorAll("details")].map(el=>el.open);
     const top=$("trace").scrollTop;
     $("trace").innerHTML=roundView(r.detail,t);
-    for(const button of $("trace").querySelectorAll("[data-compare]")){
+    for(const button of $("trace").querySelectorAll("[data-compare],[data-fork]")){
         const ticket=state.id;
-        button.onclick=handle(()=>comparePrompts(ticket,r.detail,Number(button.dataset.compare)));
+        button.onclick=handle(()=>comparePrompts(ticket,r.detail,Number(button.dataset.fork??button.dataset.compare),
+            button.hasAttribute("data-fork")));
     }
     [...$("trace").querySelectorAll("details")].forEach((el,i)=>{el.open=i<open.length?open[i]:$("roundMode").getAttribute("aria-pressed")==="true"&&el.open;});
     $("trace").scrollTop=top;

@@ -18,6 +18,7 @@ from ai_new.modules.agent.tickets.private import _journal as owner
 from ai_new.modules.agent.todos.private import _execute, _journal
 from ai_new.modules.agent.nodes.private import _core as nodes_core
 from ai_new.modules.agent_common.codec.private import _codec
+from ai_new.modules.agent_common.api.private._errors import ApiError
 from ai_new.modules.agent_common.api.private._structures import Structures
 from ai_new.modules.agent.todos.private import _frames
 from ai_new.modules.agent_common.demand_engine.private import _effects
@@ -32,12 +33,15 @@ REQUEST = {"id": SID, "path": PATH, "execution": yaml.safe_load((Path(__file__).
 
 
 def context(root):
-    ctx = SimpleNamespace(demand_engine=Mock(), data_root=Path(root), codec=_codec, clock=SimpleNamespace(iso_value=str))
+    ctx = SimpleNamespace(demand_engine=Mock(), data_root=Path(root), codec=_codec, clock=SimpleNamespace(iso_value=str),
+                          ApiError=ApiError)
     ctx.storage = _panel.Storage(ctx)
     defaults = Path(__file__).resolve().parents[2] / "agent_common/config/data/config.default.yaml"
     cfg = yaml.safe_load(defaults.read_text("utf-8"))
     ctx.cfg = dict(sessions=cfg["sessions"], tickets=cfg["tickets"], logs=dict(paths=dict(session="s/{id}.yaml")))
-    _panel._route_cas(ctx, dict(module="agent/tickets", path="ticket.yaml", value=dict(pm=SID,id="12",project="demo")))
+    ticket = dict(id="12", project="demo", pm=SID, status="running", title="Work", created=1,
+                  updated=1, history=[dict(event="created")], meta=dict(note_responses=False))
+    _panel._route_cas(ctx, dict(module="agent/tickets", path="ticket.yaml", value=ticket))
     runtime = ctx.runtime = Runtime.__new__(Runtime)
     runtime.ctx, runtime._lock, runtime._runs = ctx, threading.Lock(), {}
     runtime.dispatch = Mock(return_value={"ok": True, "status": "running"})
@@ -246,8 +250,15 @@ class SessionOwnershipTest(unittest.TestCase):
                       meta=dict(todo_owner=True, note_responses=False, request="work", llm_profile="default"))
         self.save(None, queued)
         running = _journal.Session(self.ctx, queued)
-        running.update(status="running", in_flight={"practice_id": 46})
-        running["meta"].update(serial=True, role_state="working")
+        self.ticket = _execute.read(self.ctx, "agent/tickets", "ticket.yaml")
+        running.stage_ticket(self.ticket)
+        frame = _frames.create(dict(input="work", tools=[]))
+        frame.update(state="waiting_model", events=[dict(state="preparing", event="request", target="waiting_model",
+                                                        practice=1)])
+        running["stack"].append(frame)
+        _journal.stage_preparation(running, frame)
+        running.update(status="running", in_flight={"practice_id": 1})
+        running["meta"].update(serial=True, role_state="working", practice_seq=1)
         self.start = _execute.checkpoint(self.ctx, PATH, queued, running)
 
     def save(self, old, new):
@@ -279,9 +290,10 @@ class SessionOwnershipTest(unittest.TestCase):
         for field in ("id", "ticket", "project"):
             with self.subTest(field=field), self.assertRaises(_execute.graph.Gap):
                 _execute.ticket(self.ctx, dict(rec, **{field: "different"}), paths)
-        changed = dict(pm=SID, project="elsewhere", id=rec["ticket"])
-        self.ctx.api.call("store.cas", dict(module="agent/tickets", path="ticket.yaml",
-                                          expected=dict(changed, project="demo"), value=changed))
+        changed = dict(self.ticket, project="elsewhere")
+        result = self.ctx.api.call("store.cas", dict(module="agent/tickets", path="ticket.yaml",
+                                                    expected=self.ticket, value=changed))
+        self.assertTrue(result["ok"])
         self.assertEqual(owner.recover(self.ctx, {})["effects"], [])
 
     def test_async_publication_overlaps_preparation_and_preserves_append(self):
@@ -304,7 +316,7 @@ class SessionOwnershipTest(unittest.TestCase):
                 try:
                     self.assertTrue(await asyncio.to_thread(entered.wait, 1))
                     rec["stack"][-1]["input"] += " prepared"
-                    rec["practices"].edit(46)["status"] = "updated"
+                    rec["practices"].edit(1)["status"] = "updated"
                     self.assertEqual(_execute.read(self.ctx, "agent/logs", PATH)["messages"], [extra])
                     job = asyncio.create_task(writer.save(_execute.checkpoint, self.ctx, PATH, self.start, rec))
                     await asyncio.sleep(0)
@@ -316,10 +328,10 @@ class SessionOwnershipTest(unittest.TestCase):
                 first = dict(final, journal=dict(final["journal"], revision=self.start["journal"]["revision"] + 1))
                 initial = _journal.Session(self.ctx, first)
                 self.assertEqual(initial["stack"][-1]["input"], "original")
-                self.assertNotIn("status", initial["practices"].get(46))
+                self.assertNotIn("status", initial["practices"].get(1))
                 saved = _journal.Session(self.ctx, final)
                 self.assertEqual(saved["stack"][-1]["input"], "original prepared")
-                self.assertEqual(saved["practices"].get(46)["status"], "updated")
+                self.assertEqual(saved["practices"].get(1)["status"], "updated")
 
         asyncio.run(exercise())
 
@@ -363,10 +375,11 @@ class SessionOwnershipTest(unittest.TestCase):
 
     def test_interrupted_publication_and_concurrent_append(self):
         rec = _journal.Session(self.ctx, self.start)
+        rec["practices"].append(rec.pop("in_flight"))
+        rec["stack"].pop()
         rec["stack"].append(dict(_frames.create(dict(input="wait", tools=[])), state="waiting_tool"))
         rec["pending_tool"] = "test/1"
         first = _execute.checkpoint(self.ctx, PATH, self.start, rec)
-        rec["practices"].append(rec.pop("in_flight"))
         rec["sources"]["result/test"] = {"body": "not published"}
         rec.pop("pending_tool")
         with patch.object(_panel._files, "write_text_atomic", side_effect=OSError("disk full")):
@@ -375,7 +388,7 @@ class SessionOwnershipTest(unittest.TestCase):
         old = _execute.read(self.ctx, "agent/logs", PATH)
         self.assertEqual(first, old)
         restored = _journal.Session(self.ctx, old)
-        self.assertFalse(restored["practices"])
+        self.assertEqual(restored["practices"].last, 1)
         self.assertFalse(restored["sources"])
         self.assertEqual(restored["pending_tool"], "test/1")
         new = dict(old, messages=[dict(kind="human", content="follow up")], updated=12000)
@@ -539,8 +552,10 @@ class SessionOwnershipTest(unittest.TestCase):
 
     def test_late_scan_cannot_overwrite_new_checkpoint(self):
         resume = owner.recover(self.ctx, {})
-        new = dict(self.start, in_flight={"practice_id": 47})
-        self.save(self.start, new)
+        advanced = _journal.Session(self.ctx, self.start)
+        advanced["practices"].append(advanced.pop("in_flight"))
+        advanced["stack"].pop()
+        new = _execute.checkpoint(self.ctx, PATH, self.start, advanced)
         for plan in (resume,):
             self.assertEqual(self.apply(plan)["applied"], [{"ok": True, "skipped": "session_changed"}])
         self.assertEqual(owner.read(self.ctx, REQUEST)["value"], new)
@@ -554,11 +569,12 @@ class SessionOwnershipTest(unittest.TestCase):
             rec["meta"]["role_state"] = "completed"
             rec["status"] = "idle"
             rec["practices"].append(rec.pop("in_flight"))
+            rec["stack"].pop()
             return _execute.checkpoint(ctx, PATH, before, rec)
 
         with patch.object(_execute, "ticket", return_value=("test", dict(meta={}))), patch.object(_execute, "run_serial", complete):
             result = asyncio.run(_execute.run_ticket(self.ctx, REQUEST))
-        self.assertEqual(list(_journal.Session(self.ctx, result)["practices"]), [{"practice_id": 46}])
+        self.assertEqual(list(_journal.Session(self.ctx, result)["practices"]), [{"practice_id": 1, "prepared_revision": 1}])
         self.assertEqual(owner.read(self.ctx, REQUEST)["value"], result)
         with self.ctx.storage.claim("agent/logs", SID) as acquired:
             self.assertTrue(acquired)

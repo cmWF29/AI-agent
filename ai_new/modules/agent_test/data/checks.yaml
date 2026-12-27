@@ -99,6 +99,16 @@ checks:
   on_failure: Inspect the offending source, owning demand, transition or receipt printed below.
   forbidden_fix: Do not grant a new exemption or insert a default decision to silence an error.
   cases:
+  - test: test_ticket_entry_points_share_checkpoint_and_action_owners
+    demands: [ticket-run, ticket-recover, ticket-fork, todo-infer, todo-operation]
+    asserts: Drivers open the same validated checkpoint and enter one runner. Only that runner admits the decision and tool execution paths.
+    on_failure: Inspect the named call site and the direct owner in todos/private/_checkpoint.py, _runner.py or _execute.py.
+    forbidden_fix: Never add an alternate driver, import a saved answer or bypass admission to satisfy a branch.
+  - test: test_execution_owner_mutations
+    demands: [ticket-run, ticket-recover, ticket-fork, todo-infer, todo-operation]
+    asserts: Deleted gates, a duplicate model loop, an aliased dispatch and direct provider submission all fail the execution boundary check.
+    on_failure: Trace the changed call through import resolution, its owner and the reported file and line.
+    forbidden_fix: Do not weaken the negative control or allow another caller to mutate a ticket.
   - test: test_state_writes_belong_to_the_reducers
     demands: [ticket-run, ticket-recover, ticket-fork]
     asserts: Production code changes frame state and transitions through the frame owner. Only the shared completion projection writes successful operations.
@@ -207,6 +217,7 @@ checks:
   kind: unit
   enabled: true
   demands:
+  - platform-contract
   - ticket-run
   - ticket-fork
   - ticket-recover
@@ -229,6 +240,11 @@ checks:
   on_failure: Compare the decision, frame parts, search query, selected Notes and actual model input.
   forbidden_fix: Do not manufacture an argument or infer completion from prose.
   cases:
+  - test: test_multiline_assignment_excerpts_keep_configured_edges_and_source_offsets
+    demands: [todo-prompt, platform-contract]
+    asserts: Plain and structured fields retain exact multiline and whitespace-only ranges in excerpts and queries, with offsets into the original Archive text.
+    on_failure: Trace the excerpt ranges against the configured sizes, original characters and Archive reference.
+    forbidden_fix: Do not trim to a line boundary or rewrite source text.
   - test: test_completion_projection_rebuilds_only_owned_events
     demands: [ticket-run, todo-operation, todo-prompt, ticket-fork, ticket-recover]
     asserts: Rebuild completion from owned dispatch, return and receipt evidence. Preserve the same outstanding operations on resume and fork.
@@ -891,6 +907,11 @@ checks:
   on_failure: Inspect the identity and route before changing a permission.
   forbidden_fix: Do not substitute a passing receipt or remove the failing assertion.
   cases:
+  - test: test_ticket_and_journal_routes_reject_undeclared_fields
+    demands: [platform-contract]
+    asserts: Check both sides of the ticket and journal union. Reject undeclared fields and invalid saved options including a missing or non-Boolean Note response mode.
+    on_failure: Compare the route, record and metadata with structures.yaml and the named record validator.
+    forbidden_fix: Never accept extra fields on persisted records or replace a named structure with an opaque map.
   - test: test_http_and_platform_require_explicit_authorization_even_when_tables_are_unavailable
     demands: [platform-contract]
     asserts: Admit only declared platform callers and HTTP routes. Reject access if their tables cannot be read.
@@ -1050,10 +1071,31 @@ checks:
   - artifacts-read
   - artifacts-write
   - todo-publish
+  - ticket-delete
+  - projects-delete
   expect: The persisted ticket determines the project. Reject missing ownership and verify the exact index update and retained entries on purge.
   on_failure: Inspect scope resolution, module data and the returned error before changing the tool.
   forbidden_fix: Do not guess the project or silently change the target layer.
   cases:
+  - test: PurgeTest.test_project_purge_matches_recorded_owners
+    demands: [projects-delete]
+    asserts: Remove project files and ticket files of the confirmed project. Preserve public, unowned and foreign entries outside the selected directories.
+    on_failure: Check the recorded project and layer in the locked index snapshot.
+    forbidden_fix: Never infer ownership from an artifact path.
+  - test: PurgeTest.test_ticket_purge_requires_the_owner_pair
+    demands: [ticket-delete]
+    asserts: Remove only the confirmed ticket and project pair. Retain project files, other tickets, public entries and unowned rows.
+    on_failure: Compare the selection with the owner fields on each retained and removed index row.
+    forbidden_fix: Never use a ticket number or a file path alone to identify the owner.
+  - test: PurgeTest.test_retained_entries_block_conflicting_directory_removal
+    demands: [ticket-delete, projects-delete]
+    asserts: Any retained entry inside a selected directory blocks removal under the index lock.
+    on_failure: Check the actual removal directories against the retained paths in the locked snapshot.
+    forbidden_fix: Never change the recorded owner to match a deletion request.
+  - test: SaveTest.test_project_path_reservation_follows_the_ticket_template
+    demands: [artifacts-write]
+    asserts: Reserve the configured ticket subtree and allow unrelated project paths, including paths named like the default layout.
+    on_failure: Compare the selected project path and configured ticket template by directory component.
   - test: ResolveTest.test_layer_and_project_resolution
     demands: [artifacts-read]
     asserts: Resolve explicit project and ticket inputs and recover a missing project from the ticket record. Project scope ignores any ticket argument.
@@ -1070,6 +1112,52 @@ checks:
   expect: Reject oversized notes without limiting user messages. Shape timestamps without changing history.
   on_failure: Compare the note demand, tool contract, diagnostic and saved ticket.
   forbidden_fix: Never truncate the message or apply a note limit to other input.
+- id: benchmark
+  module: test_benchmark
+  title: Check the opt-in benchmark command without starting a live run
+  kind: unit
+  enabled: true
+  demands: [ticket-create, ticket-replay, ticket-models, platform-contract]
+  expect: Require a complete explicit command, unchanged prompts and a verifiable ticket identity before admission or continuation.
+  on_failure: Trace the original cases, prompt digests, destination, project and profile through the saved run.
+  forbidden_fix: Never submit a live ticket during offline checks or resubmit an unconfirmed request.
+  cases:
+  - test: test_explicit_benchmark_rejects_incomplete_or_mixed_commands
+    demands: [ticket-create, ticket-models, platform-contract]
+    asserts: Only a complete standalone benchmark command can enter live mode. Certificate exceptions require explicit selection.
+  - test: test_benchmark_checks_every_prompt_before_admission
+    demands: [ticket-create, platform-contract]
+    asserts: Reject malformed cases, changed prompts and supplied ticket IDs before opening a browser.
+  - test: test_benchmark_resumption_never_repeats_an_uncertain_admission
+    demands: [ticket-create, ticket-replay, ticket-models]
+    asserts: Resume only this batch's acknowledged submissions. Reject a whole row copied from another batch with identical cases and settings. Never repeat an unconfirmed admission.
+- id: ticket-execution
+  module: test_ticket_execution
+  title: Compare one persisted decision across entry points and isolate concurrent owners
+  kind: integration
+  enabled: true
+  demands: [ticket-create, ticket-message, ticket-run, ticket-recover, ticket-fork, ticket-replay, todo-infer, todo-operation, todo-prompt, todo-publish, ticket-download]
+  expect: Exercise the registered runtime and storage using scripted inference, through root return.
+  on_failure: Check the first different request, invocation, receipt and caller in the named entry point.
+  forbidden_fix: Never replay an answer in place of execution, bypass a failed call or substitute a later revision.
+  cases:
+  - test: test_missing_historical_rows_cannot_use_the_current_revision
+    demands: [ticket-run, ticket-fork, ticket-replay]
+    asserts: With valid current anchors, a missing historical ticket or decision rejects both fork modes at the selected revision. Restoring that exact row permits execution.
+    on_failure: Compare the requested practice and revision with the decision and ticket read by the shared checkpoint loader.
+    forbidden_fix: Never use the latest or a detached record when the historical row is absent.
+  - test: test_one_revision_through_run_recovery_and_forks
+    demands: [ticket-run, ticket-recover, ticket-fork, ticket-replay, todo-infer, todo-operation, todo-prompt]
+    observes: [slots.checklist, children.dispatch, waiting_model.resume_request, waiting_tool.error, waiting_child.child_result, children.collected, waiting_tool.result, returning.return]
+    asserts: An uninterrupted run, the recovery wake-up and both fork modes use one waiting revision. Each carries the failed step tool and both ordered replies back to the initiating call and its root delivery.
+    on_failure: Compare the published decision, recovered session, fork revision, submitted arguments and returned evidence in the next request.
+    forbidden_fix: Never count a failed step tool as successful or release the caller before the last step.
+  - test: test_overlapping_tickets_keep_source_receipts_and_delivery_private
+    demands: [ticket-create, ticket-message, ticket-run, ticket-replay, todo-infer, todo-operation, todo-prompt, todo-publish, ticket-download]
+    observes: [slots.tool, slots.archive, waiting_tool.result, returning.return]
+    asserts: Two workers in one project overlap. Identical relative file names resolve to distinct private sources, model inputs, Memory, Archive, observations and downloaded bytes.
+    on_failure: Compare the active owners, published file digests, original receipt, submitted request and prior Memory passage per journal.
+    forbidden_fix: Do not serialize the tickets, separate their shared project or accept missing evidence as proof of isolation.
 - id: ticket-path
   module: test_ticket_path
   title: Verify ticket returns, reflection Notes and private method writes through the model request
@@ -1166,9 +1254,14 @@ checks:
     asserts: Substituting another ticket's record cannot redirect a read, note, publication or recovery. Independent records remain available exactly once.
     on_failure: Compare each stored project and ticket with its canonical address before any consumer can receive the data.
     forbidden_fix: Never trust a record's body independently of its path or stop scanning unrelated records on the first mismatch.
+  - test: test_retry_and_recovery_reject_undeclared_owner_fields
+    demands: [ticket-create, ticket-message, ticket-recover]
+    asserts: Reject unknown ticket and journal fields, including metadata, before accepting a retry, appending a message or resuming work. Resume the intact owner.
+    on_failure: Trace raw storage reads through reusable and the declared API structures before building an effect.
+    forbidden_fix: Never discard undeclared fields to make a damaged record reusable.
   - test: test_delete_scopes_module_directories_and_one_index_update
     demands: [artifacts-write, ticket-delete, projects-delete]
-    asserts: Remove only the confirmed private directories from each owning module. Preserve unrelated default-path bytes and foreign owners with matching ticket IDs. Update the artifact index once per removal.
+    asserts: Remove only confirmed private directories. Preserve unrelated bytes, foreign owners with matching ticket IDs and unowned or public index rows outside the targets. Update the artifact index once per removal.
     on_failure: Compare the publication paths, project and ticket scopes, actual index writer calls and retained files.
     forbidden_fix: Never infer ownership from a bare ticket ID, erase the shared directory for a single ticket or reapply a project purge outside the confirmed operation.
   - test: test_fork_uses_only_the_waiting_revision_and_rejects_an_invalid_boundary
@@ -1255,7 +1348,7 @@ checks:
     forbidden_fix: Do not select a method, require the first call to run, count a Note response or credit a failed receipt.
   - test: test_required_run_rebuild_restores_pending_call_and_releases_only_after_collection
     demands: [ticket-run, ticket-replay, ticket-fork, todo-prompt, todo-operation]
-    asserts: Replay, rebuild and restored reads retain pending actions until the selected method returns to its caller. The branch cannot import the live result.
+    asserts: Replay and rebuild retain pending actions until the selected method returns to its caller. The branch cannot import the live result.
     on_failure: Trace the waiting frame, owner requirements and current root's prefix through collection and native reassembly.
     forbidden_fix: Never treat a read as execution, copy later receipts or modify the source.
   - test: test_required_forms_follow_the_menu_and_learning_restores_the_original_requirement
@@ -1314,11 +1407,36 @@ checks:
     asserts: Recorded and rebuilt branches append to separate ticket histories and close their own tickets using the checkpoint title and history. A note sends no user message. The source ticket, schedule, worker and journal remain unchanged.
     on_failure: Compare the waiting_model ticket fields and event prefix with the bound private record, the actual note and close receipts, the next model input and the source bytes.
     forbidden_fix: Never weaken Ticket validation, copy later edits into an earlier fork, forge an acknowledgement or stop the source owner.
-  - test: test_legacy_fork_uses_creation_evidence_and_scopes_missing_ticket_failures
-    demands: [ticket-run, ticket-fork, ticket-note, ticket-close, ticket-edit, todo-operation]
-    asserts: An older checkpoint restores its original title and proven note prefix even beside later same-second events. Missing evidence fails only the selected writes and leaves the Todo able to return.
-    on_failure: Check the creation event, archived successful note receipt, event boundary and error received by the issuing Todo.
-    forbidden_fix: Never substitute the goal, latest title or a placeholder for an unknown ticket field or block unrelated actions.
+  - test: test_failed_first_ticket_snapshot_leaves_the_original_request_recoverable
+    demands: [ticket-run, ticket-recover, ticket-replay]
+    asserts: A transient read failure before the first ticket snapshot leaves the queued owner unchanged and retry delivers the original request once.
+    on_failure: Trace the first worker admission, ticket snapshot read, publication and recovery schedule.
+    forbidden_fix: Never publish a partial journal or recreate the original request from an answer.
+  - test: test_selected_checkpoint_requires_its_own_commit_and_snapshot_deltas
+    demands: [ticket-run, ticket-fork]
+    asserts: Reject both fork modes after removing a historical commit or an entire inbox or ticket delta, or moving the decision to a different revision.
+    on_failure: Compare the selected commit identity, input anchors and exact decision row with the two surrounding revisions.
+    forbidden_fix: Never accept a prior snapshot just because its remaining fields agree.
+  - test: test_active_parent_and_decision_are_checked_before_run_and_fork
+    demands: [ticket-run, ticket-fork]
+    asserts: An inconsistent caller, path, destination, wait, slot or waiting Todo blocks live and private execution before dispatch.
+    on_failure: Trace the prepared turn and every open frame back to the issuing slot.
+    forbidden_fix: Do not rewrite a frame, dispatch a model or wait for collection to detect an invalid parent.
+  - test: test_human_cursor_must_match_consumed_prefix_and_pending_suffix
+    demands: [ticket-run, ticket-recover, ticket-fork]
+    asserts: A displaced human cursor, swapped assignment or consumed append prevents scheduling and dispatch without modifying the owner.
+    on_failure: Compare committed and header counts with the ordered human assignments, superseded entries and pending suffix.
+    forbidden_fix: Never infer consumption from a message count or skip an appended input.
+  - test: test_provider_grammar_matches_archived_schema_before_rebuild_or_profile_change
+    demands: [ticket-compare, ticket-fork, todo-infer]
+    asserts: Sampling, replay and rebuilding reject an empty or mismatched recorded grammar before changing profiles or dispatching a request.
+    on_failure: Compare the public PC projection of the archived schema with the recorded provider format before the profile switch.
+    forbidden_fix: Do not discard the original provider request before checking its grammar.
+  - test: test_checkpoint_requires_preparation_and_ticket_before_dispatch
+    demands: [ticket-run, ticket-recover, ticket-fork, ticket-replay]
+    asserts: A missing decision, missing ticket, both together or a missing inbox reject direct run, recovery and both fork modes before any submission or effect. Read-only replay still shows committed replies.
+    on_failure: Inspect the stored ticket and decision at the waiting revision and the rejection returned to the caller.
+    forbidden_fix: Never reconstruct missing state from the latest header, creation history, a recorded answer or a later checkpoint.
   - test: test_fork_exec_private_files_and_recovery
     demands: [ticket-run, ticket-fork, ticket-replay, ticket-files, todo-publish]
     asserts: Private published bytes, source, location and workspace effect survive a later overwrite. The returned reply separately records the newer workspace digest. The independent fork and live ticket receive neither file.
@@ -1356,7 +1474,7 @@ checks:
     forbidden_fix: Never infer connectivity from a failed call, open the network, hide a tool or insert environment text in retrieval content.
   - test: test_assignment_excerpt_notice_reaches_selectors_only_on_truncated_queries
     demands: [todo-prompt, ticket-run, ticket-replay, ticket-fork]
-    asserts: Show assignment excerpt status, original character count and actual Archive access to all three selectors on entry, return and rebuild. Preserve the literal vector query and full-input behavior.
+    asserts: Preserve the configured multiline prefix and suffix, original character count and actual Archive access for all three selectors on entry, return and rebuild. Preserve the literal vector query and full-input behavior.
     on_failure: Compare assignment ranges, Archive receipt, selector inputs and authored query. Rerun py -3.13 -B test_start.py --only ticket-path --case test_assignment_excerpt_notice_reaches_selectors_only_on_truncated_queries.
     forbidden_fix: Do not infer missing data, insert an Archive instruction or add generated text to vector queries.
   - test: test_receipt_and_rejection_reach_fresh_selectors_on_return_and_rebuild
@@ -1670,6 +1788,11 @@ checks:
     asserts: Published copies retain the original bytes at each relative path after source changes. A second ticket sees no files.
     on_failure: Check the configured root, both source paths, downloaded bytes and the second ticket's inventory.
     forbidden_fix: Do not flatten nested names or serve downloads from the live workspace.
+  - test: test_project_writes_and_deletion_respect_private_ticket_directories
+    demands: [artifacts-write, ticket-delete, ticket-create]
+    asserts: Reject project writes into a private ticket directory, including case aliases. Refuse a conflicting deletion without changing any bytes. After reconciliation remove the ticket and keep the shared project file.
+    on_failure: Check the configured directories, owner fields and locked index before and after the failed operation.
+    forbidden_fix: Never infer ownership from a path or remove a retained file.
   - test: test_artifact_pages_follow_the_resolved_owner
     demands: [artifacts-read, artifacts-write]
     asserts: A shared file and an absent path both report the same resolved public or project scope.
@@ -1837,7 +1960,8 @@ checks:
     against their downloaded traces. Verify each round's Tools, Notes and Memory
     positions, each Note's cited source when recorded, counts,
     time, tokens and actual requests, including absent calls
-    and reuse. Separate offers from receipts and reject restoration of these traces.
+    and reuse. Separate offers from receipts. Run one unedited branch from a submitted ticket,
+    add a second only for an explicit variant and verify the original reply remains unchanged.
   on_failure: >-
     Compare delivery evidence with visible reply counts and round links. Check the
     Todo tree's initial button positions against the visible Activity list. Compare the saved
@@ -1848,14 +1972,24 @@ checks:
   forbidden_fix: Do not infer a publication from reply prose, hide page errors or count registration as browser acceptance.
 - id: store-files-edges
   module: test_store_files_edges
-  title: Check file replacement retries
+  title: Check file replacement retries and first-use lease resolution
   kind: unit
   enabled: true
   demands:
   - ticket-files
+  - ticket-run
   - platform-contract
   expect: Reject invalid attempt counts before touching either path. Only Windows retries a busy file. Propagate the last error.
   cases:
+  - test: test_new_lease_parent_during_resolution_and_external_link
+    demands: [ticket-run, platform-contract]
+    asserts: A concurrently created lease directory stays inside its root. A directory link outside the module is still rejected.
+    on_failure: Inspect the absolute module and lease paths during first use, including Windows extended path prefixes.
+    forbidden_fix: Never skip containment checks, follow an external link or retry a write on an uncertain outcome.
+  - test: test_extended_drive_comparison_preserves_unknown_namespaces
+    demands: [ticket-run, platform-contract]
+    asserts: Compare extended Windows drive and UNC paths against their ordinary forms. Preserve other namespaces and POSIX paths.
+    on_failure: Compare the drive, share, directory and original path in the storage path guard.
   - test: ReplaceFileTest.test_invalid_attempts_rejected_before_replacement
     demands: [platform-contract]
     asserts: Invalid counts raise ValueError without changing source or destination or calling os.replace.
@@ -2021,11 +2155,20 @@ checks:
   module: test_gate_feedback
   kind: unit
   enabled: true
-  demands: []
+  demands: [ticket-run, ticket-fork, todo-operation, todo-prompt, platform-contract]
   expect: Keep the original failure, identify the affected case and let a maintainer repeat it. Reject missing, ambiguous or skipped required cases. Distinguish declared links from execution.
   on_failure: Compare checks.yaml with the discovered unittest IDs, selected cases, recorded outcomes and printed commands.
   forbidden_fix: Do not suppress diagnostics, count a skipped case as passed or infer coverage from a suite label.
   cases:
+  - test: test_detached_checkpoint_fallback_fails_the_selected_revision_check
+    demands: [ticket-fork]
+    asserts: Substituting detached rows for a missing decision or ticket must fail the real fork case with the expected rejection, observed violation, repair boundary and rerun command.
+  - test: test_reordered_step_replies_fail_at_the_callers_request
+    demands: [ticket-run, todo-operation]
+    asserts: Reversing a real two-step collection must fail at the caller's submitted request even when the count and all delivery statuses still match.
+  - test: test_line_clipping_fails_the_assignment_range_check
+    demands: [todo-prompt, platform-contract]
+    asserts: Cutting an assignment at a newline must fail the configured character range check and identify the broken projection and its rerun command.
   - test: test_changed_source_invalidates_the_final_result
     asserts: A changed or newly added source invalidates the combined result and prints the rerun command.
   - test: test_preflight_cannot_be_disabled_by_removing_its_own_entry

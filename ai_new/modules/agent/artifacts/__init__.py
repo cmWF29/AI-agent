@@ -21,7 +21,7 @@ def setup(ctx):
     ctx.api.register("artifacts.save", _route_save, "Write text or binary data to the requested layer and return a receipt.",
                      module="artifacts")
     ctx.api.register("artifacts.purge", _route_purge,
-                     "Remove artifact index entries by project prefix and ownership.", module="artifacts")
+                     "Remove artifact index entries by recorded project and ticket ownership.", module="artifacts")
     return True
 
 
@@ -87,13 +87,13 @@ def _index_effect(paths, args, **file):
 
 
 def _route_purge(ctx, payload):
-    """Use the same canonical scope and paths as the confirmed directory removal."""
+    """Bind the caller's removal boundaries to the writer's locked index check."""
     paths = _cfg_paths(ctx)
-    pid = payload["project"]
-    prefixes = [scope_directory(paths, pid, tid) for tid in payload["tickets"]]
+    project = payload["project"]
+    removing = [scope_directory(paths, project, tid) for tid in payload["tickets"]]
     if payload["project_purge"]:
-        prefixes.insert(0, scope_directory(paths, pid))
-    return {"effects": [_index_effect(paths, dict(payload, prefixes=prefixes))]}
+        removing.append(scope_directory(paths, project))
+    return {"effects": [_index_effect(paths, dict(payload, removing=removing))]}
 
 
 def _route_save(ctx, payload):
@@ -139,6 +139,8 @@ def _route_save(ctx, payload):
         "path": payload.get("path"), "tpl": tpl}, caller=None)
     if not rel.get("ok"):
         return rel
+    if layer == "project" and _pure.ticket_directory(paths, rel["path"]):
+        return dict(ok=False, code="reserved_ticket_directory", status=409, error=tpl["reserved_ticket_directory"])
     content = payload.get("content") or ""
     rel_path = rel.get("path") or ""
     if payload.get("encoding") == "base64":

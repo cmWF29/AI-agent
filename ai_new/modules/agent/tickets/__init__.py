@@ -135,7 +135,7 @@ def _route_send(ctx, payload):
     if not sid:
         return _err(ctx, "no_session", 409, tpl.get("pm_started") or "")
     # Verify the committed revision before the pure append enters the record lock.
-    journal = _journal.read(ctx, dict(id=sid))
+    journal = _journal.read(ctx, dict(id=sid), ticket=rec)
     if not _journal.bound(rec, journal["value"]):
         return _err(ctx, "journal_owner", 409, module_text("agent/tickets", "ownership_changed"))
     view = _as_handler(_pure.view)(ctx, {"rec": rec})
@@ -373,7 +373,7 @@ def _reuse_created(ctx, ticket_id, project=None):
     saved = ctx.api.call("store.read", dict(module="agent/logs", path=_journal.path(ctx, owner)), caller=None)
     journal = saved.get("value")
     if (saved.get("bad") or not isinstance(journal, dict) or not _journal.bound(rec, journal)
-            or not _journal.reusable(ctx, journal)):
+            or not _journal.reusable(ctx, journal, ticket=rec)):
         return None
     view = _as_handler(_pure.view)(ctx, {"rec": rec})
     view["rec"] = rec

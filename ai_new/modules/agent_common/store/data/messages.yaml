@@ -1,3 +1,13 @@
+checkpoint_mismatch: "Checkpoint $revision is missing or has the wrong owner, project, ticket, practice or stack depth."
+inputs_missing: "Checkpoint $revision is missing its committed ticket and inbox revision references."
+human_mismatch: "The human message count at checkpoint $revision disagrees with assigned, superseded or pending inputs."
+decision_missing: "Checkpoint $revision has no saved decision."
+decision_mismatch: "Checkpoint $revision has inconsistent decision, practice or revision references."
+preparation_missing: "Checkpoint $revision has no complete preparation with its original grants and search position."
+ticket_snapshot_missing: "Checkpoint $revision has no ticket snapshot."
+ticket_snapshot_mismatch: "The ticket snapshot at checkpoint $revision is missing changes, incomplete or bound to another owner."
+inbox_missing: "The inbox or initial request at checkpoint $revision is missing or incomplete."
+inbox_mismatch: "The conversation does not match the inbox at checkpoint $revision."
 invalid_record_path: Use a relative path template without wildcards or traversal.
 invalid_record_name: Check that the record filename matches a template with one {id} field.
 ticket_identity_missing: The ticket record does not match its project and ticket directory. Check the saved record before retrying.

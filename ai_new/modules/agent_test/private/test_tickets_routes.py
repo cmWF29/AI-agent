@@ -18,6 +18,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
 
 from ai_new.modules.agent import tickets  # noqa: E402
 from ai_new.modules.agent.tickets.private import _pure  # noqa: E402
+from ai_new.modules.agent_common.api.private._errors import ApiError
+from ai_new.modules.agent_common.api.private._structures import Structures
 
 from ai_new.modules.agent_test.private._prompt_fixture import MODULES, load
 
@@ -32,13 +34,6 @@ MSGS = {
     "bad_project_type": "项目类型坏", "bad_text_type": "文本类型坏",
     "bad_text_long": "文本太长", "bad_nonempty": "字段空", "bad_from_to_same": "同值",
 }
-
-
-class ApiError(Exception):
-    def __init__(self, message, code="", status=0):
-        super().__init__(message)
-        self.code = code
-        self.status = status
 
 
 class Runtime:
@@ -83,6 +78,7 @@ class Ctx:
     """按路由名分发的假 ctx：只在 I/O 出口做表，不绕过业务函数。"""
 
     ApiError = ApiError
+    structures = Structures(load(MODULES / "agent_common/api/data/structures.yaml"), {})
 
     def __init__(self):
         self.api = self
@@ -171,7 +167,7 @@ class Ctx:
 
 def ticket(status="open", **kw):
     rec = {"id": "T-1", "project": "P", "status": status, "pm": "S-PM",
-           "roles": [], "history": [], "children": [], "title": "标题"}
+           "created": 1, "updated": 1, "history": [], "title": "Title", "meta": {"note_responses": False}}
     rec.update(kw)
     return rec
 

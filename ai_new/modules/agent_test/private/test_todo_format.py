@@ -169,7 +169,8 @@ class TodoFormatTest(unittest.TestCase):
         body = dict(format=wire, options={}, messages=[dict(role="user", content="Test")])
         with self.assertRaisesRegex(ValueError, "structured choices"):
             _compare._request(SimpleNamespace(codec=json),
-                              dict(wire=[dict(request=json.dumps(body))], exchange=0, edits=[]))
+                              dict(wire=[dict(request=json.dumps(body))], exchange=0, edits=[],
+                                   recorded=dict(messages=body["messages"], response_format=current)))
         result = dict(finish="stop", content='{"note_responses":{"1":"Old answer"},"reply":"Legacy"}')
         self.assertEqual(_compare._preview(result, dict(response_format=current))["verdict"], "Rejected")
         with self.assertRaisesRegex(_graph.Gap, "applies_to_current_practice"):
@@ -666,7 +667,7 @@ class TodoFormatTest(unittest.TestCase):
         meta["successful"] = list(required)
         for receipt in (run, failed, lookup, uncertain):
             receipt["counts_for_completion"] = not receipt["counts_for_completion"]
-        _execute.restore_progress(rec)
+        _completion.restore(rec)
         self.assertEqual(meta["successful"], expected)
         self.assertEqual(_execute.remaining(rec), required[3:])
         shown = _completion.results(required, [run, failed, lookup, uncertain], [batch, returned], 3)
@@ -715,7 +716,7 @@ class TodoFormatTest(unittest.TestCase):
                     item["step_returns"].reverse()
                 else:
                     del issuer["observations"][run["invocation"]]
-                _execute.restore_progress(changed)
+                _completion.restore(changed)
                 self.assertIn(pending, _execute.remaining(changed))
                 if corrupt == "rejection":
                     self.assertIn("checklist.run", _execute.remaining(changed))
@@ -727,19 +728,19 @@ class TodoFormatTest(unittest.TestCase):
             return {str(n): {k: v for k, v in turns[n-3].items() if k in fields} for n in range(first, last+1)}
         restored = dict(meta=dict(meta, successful=required), practices=_journal.Practices(
             SimpleNamespace(numbered=numbered), dict(last=4)))
-        _execute.restore_progress(restored)
+        _completion.restore(restored)
         self.assertEqual(fetched, [(3, 4)])
         self.assertEqual(restored["meta"]["successful"], expected)
         practices = restored["practices"]
         practices.pending[3] = batch
         practices.staged[4] = returned
         self.assertEqual(list(_completion.batch_decisions(required, current, 5, practices)), turns)
-        _execute.restore_progress(restored)
+        _completion.restore(restored)
         self.assertEqual(restored["meta"]["successful"], expected)
         practices.pending.clear()
         practices.staged.clear()
         restored["meta"]["before_done"] = []
-        _execute.restore_progress(restored)
+        _completion.restore(restored)
         unused = deepcopy(run)
         _completion.record_receipt(restored["meta"], unused, {})
         self.assertTrue(unused["counts_for_completion"])
@@ -970,6 +971,20 @@ class TodoFormatTest(unittest.TestCase):
         self.assertNotIn("batch", frame)
         self.assertIn("output limit", frame["diagnostic"]["text"])
 
+    @staticmethod
+    def retry_record(data, turn):
+        turn["prepared_revision"] = turn["practice_id"]
+        number = turn["practice_id"]
+        log = SimpleNamespace(uid="saved", revision=number)
+        state = dict(journal=dict(id=log.uid, revision=number, last=number-1, depth=1),
+                     meta=dict(practice_seq=number, note_responses=False, todo_owner=True, llm_profile="pc"),
+                     turn=dict(practice_id=number, prepared_revision=number),
+                     preparation=dict(grants=dict(available={}), search_seq=None))
+        log.read = lambda bucket, key: {str(number): state} if (bucket, key) == ("decision", number) else {}
+        rec = SessionRecord(data)
+        rec.log = log
+        return rec
+
     def test_manual_release_retries_only_the_empty_failed_request(self):
         from ai_new.modules.agent.tickets.private import _pure as tickets
         frame = _frames.create(dict(input="original", tools=[]))
@@ -986,7 +1001,7 @@ class TodoFormatTest(unittest.TestCase):
             locked = tickets.unfreezep(dict(sessions=[dict(rec, **{field: "pending"})]))["sessions"][0]
             _execute.resume_truncated(locked)
             self.assertEqual(frame["state"], "blocked")
-        ready = tickets.unfreezep(dict(sessions=[rec]))["sessions"][0]
+        ready = self.retry_record(tickets.unfreezep(dict(sessions=[rec]))["sessions"][0], turn)
         _execute.resume_truncated(ready)
         self.assertEqual(frame["state"], "preparing")
         self.assertEqual(frame["input"], "original")
@@ -1003,7 +1018,8 @@ class TodoFormatTest(unittest.TestCase):
                 _frames.transition(frame, "assembled")
                 _frames.transition(frame, "request", practice=number)
                 turn = dict(practice_id=number, status="failed", messages=[], **data)
-                rec = dict(stack=[frame], practices=[turn], meta=dict(practice_seq=number, recovery=turn["error"]))
+                rec = self.retry_record(dict(stack=[frame], practices=[turn],
+                                             meta=dict(practice_seq=number, recovery=turn["error"])), turn)
                 _frames.block(rec)
                 _execute.resume_truncated(rec)
                 self.assertEqual(frame["state"], "blocked")
@@ -3679,6 +3695,52 @@ class TodoToolSuggestionTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(parts[1]["original"]["length"], 3310)
         self.assertFalse(_context._reduce(focus))
         self.assertTrue(focus["text"].startswith("A"*510))
+
+    def test_multiline_assignment_excerpts_keep_configured_edges_and_source_offsets(self):
+        from pathlib import Path
+        import tempfile
+        import yaml
+        from hive_policy import load_policy
+        from _prompt_fixture import DEMANDS
+
+        def check(edge):
+            for header in ("", "[Caller]\n"):
+                body = " \r\nΩ\n" + "a\n😀b" * edge + "\nEnd\n "
+                field = dict(field="goal", start=len(header), length=len(body))
+                part = dict(authored=[field]) if header else {}
+                excerpt, spans = _context.assignment_excerpt(header + body, part)
+                offset = len(header) + edge
+                gap = _contract.text("recall", "assignment_gap", start=offset, length=len(body) - edge - edge)
+                self.assertEqual(excerpt, header + body[:edge] + "\n" + gap + "\n" + body[-edge:],
+                                 "Assignment excerpt differs from the configured character ranges.")
+                self.assertEqual([(s["source_start"], s["length"]) for s in spans],
+                                 [(len(header), edge), (len(header) + len(body) - edge, edge)])
+                query = _recall.content.assignment_text(dict(authored=spans), excerpt)
+                self.assertEqual(query, body[:edge] + "\n" + body[-edge:])
+                for head, tail in ((" ", "z"), ("a", "\t"), ("\n", " ")):
+                    raw = head * edge + "omitted" + tail * edge
+                    field = dict(field="goal", start=len(header), length=len(raw))
+                    excerpt, spans = _context.assignment_excerpt(header + raw, dict(authored=[field]))
+                    expected = head * edge + "\n" + tail * edge
+                    self.assertEqual(_recall.content.assignment_text(dict(authored=spans), excerpt), expected)
+                    ranges = [dict(span, start=span["source_start"]) for span in spans]
+                    original = dict(kind="input", length=len(header + raw), authored=ranges)
+                    self.assertEqual(_recall.content.tool_input(header + raw, [original], ()), expected)
+                for length in (edge, edge + edge):
+                    sample = body[:length]
+                    text, (span,) = _context.assignment_excerpt(sample, {})
+                    self.assertEqual(text, sample)
+                    self.assertEqual((span["source_start"], span["start"], span["length"]), (0, 0, length))
+
+        platform = load(DEMANDS / "platform-contract.yaml")
+        check(platform["settings"]["context"]["assignment_edge_chars"])
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root)
+            (path / "ticket-fork.yaml").write_bytes((DEMANDS / "ticket-fork.yaml").read_bytes())
+            platform["settings"]["context"]["assignment_edge_chars"] = 9
+            (path / "platform-contract.yaml").write_text(yaml.safe_dump(platform), encoding="utf-8")
+            with patch.object(_context, "policy", load_policy(path, {})):
+                check(9)
 
     def test_long_checklist_excerpts_preserve_literal_fields_and_ranges(self):
         original = assignment("Test the submitted file.")

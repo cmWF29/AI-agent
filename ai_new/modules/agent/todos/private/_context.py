@@ -492,17 +492,8 @@ def assignment_excerpt(text, part):
         start = field["start"]
         end = start + field["length"]
         append(text[cursor:start])
-        left, right = start, end
-        if not part.get("authored"):
-            left = len(text) - len(text.lstrip())
-            right = len(text.rstrip())
-            if left >= right:
-                return "", []
-        head, tail = min(left + edge, right), max(left, right - edge)
-        if not part.get("authored"):
-            head = left + len(text[left:head].split("\n", 1)[0])
-            tail = right - len(text[tail:right].rsplit("\n", 1)[-1])
-        ranges = [(left, right)] if head >= tail else [(left, head), (tail, right)]
+        head, tail = start + edge, end - edge
+        ranges = [(start, end)] if head >= tail else [(start, head), (tail, end)]
         cursor = start
         for a, b in ranges:
             if a > cursor:
@@ -510,9 +501,6 @@ def assignment_excerpt(text, part):
             spans.append(dict(field=field["field"], start=position, length=b-a, source_start=a))
             append(text[a:b])
             cursor = b
-        if cursor < end:
-            append("\n" + contract.text("recall", "assignment_gap", start=cursor, length=end-cursor))
-        cursor = end
     append(text[cursor:])
     return "".join(chunks), spans
 

@@ -35,6 +35,19 @@ def _segments(rel):
             if s not in ("", ".")]
 
 
+def _resolved_path(path):
+    """Compare local and UNC drives consistently when Windows retains an extended prefix."""
+    extended = "\\\\?\\"
+    if not path.drive.startswith(extended):
+        return path
+    drive = path.drive[len(extended):]
+    if drive.startswith("UNC\\"):
+        drive = "\\\\" + drive[4:]
+    elif not re.fullmatch(r"[a-zA-Z]:", drive):
+        return path
+    return type(path)(drive + "\\", *path.parts[1:])
+
+
 def guard(module, rel):
     """集中越界/注入校验。
 
@@ -69,9 +82,7 @@ def guard(module, rel):
 
     root_real = _panel._dir_of(module).resolve(strict=False)
     real = (root_real / decoded).resolve(strict=False)
-    try:
-        real.relative_to(root_real)
-    except ValueError:
+    if not _resolved_path(real).is_relative_to(_resolved_path(root_real)):
         return {"ok": False, "code": "escape", "error": module_text("agent_common/store", "outside")}
     return {"ok": True, "rel": raw, "real": str(real), "root": str(root_real)}
 

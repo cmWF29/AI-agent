@@ -11,6 +11,8 @@ what:
   promise: The console selects declared demands. A ticket owns one journal. Todo controls serial execution
     and return. Models choose actions. The runtime validates structure and reports actual outcomes.
     The API registry adapts pure payload handlers once. Bind only the declared inputs.
+    Reject undeclared fields in named records, including stored tickets, their options,
+    journal headers and decision metadata. Use the same structures on recovery and retry.
     Return a raised API error with its code, numeric status and message on both
     synchronous and asynchronous demand paths. Unexpected exceptions use call_error.
     Local and remote journals use the same identifier, revision and change cursor
@@ -60,6 +62,20 @@ what:
     Return success only after these local checks pass. Report a diagnostic code
     and corrective action for failed or inconclusive checks, including root
     privileges and remote storage. Ordinary startup remains independent.
+  benchmark_acceptance: >-
+    Keep live browser benchmarks separate from offline checks. Require an explicit
+    console origin, project ID, profile, external cases and result file. Verify
+    every UTF-8 prompt digest before opening the console. Submit each original
+    prompt alone through New ticket with the selected profile. Accept only prompt,
+    sha256 and answers in a case. Reject supplied tickets before opening the browser.
+    Keep expected answers out of the browser. Start cases concurrently with isolated
+    login sessions and drafts. Record the submitted request ID before forwarding it.
+    Bind each acknowledged ticket to its origin, project, profile, prompt digest
+    and request ID in this batch's results. Resume only from these receipts.
+    Report an unacknowledged submission and never repeat it.
+    Wait for a completed root or a stopped ticket
+    without a round or execution time limit. Retain the raw Conversation reply
+    and expectations separately. Report interruptions without claiming success.
   forbidden:
   - Continuing after a failed call or effect.
   - Running a retrieved suggestion without a model decision.
@@ -266,6 +282,7 @@ settings:
     probe_interval: 0.1
     diagnostic_chars: 1500
     browser_ms: 5000
+    benchmark_ui_ms: 30000
     fork_wait_ms: 15000
     git_seconds: 30
     join_seconds: 5

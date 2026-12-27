@@ -351,7 +351,11 @@ def _route_checkpoint_available(ctx, payload):
         journal = ctx.storage.journal(payload["module"], payload["ref"])
     except ValueError:
         return dict(available=False)
-    return dict(available=journal.available(payload))
+    from hive_policy import InvalidCheckpoint
+    try:
+        return dict(available=journal.available(payload))
+    except InvalidCheckpoint as exc:
+        return dict(available=False, issue=str(exc))
 
 
 def _route_next_seq(ctx, payload):

@@ -172,6 +172,31 @@ class RegistryTest(unittest.TestCase):
         with self.assertRaisesRegex(ApiError, "a.sync.out.id"):
             self.reg.call("a.sync", {"id": 1})
 
+    def test_ticket_and_journal_routes_reject_undeclared_fields(self):
+        import yaml
+        from ai_new.modules.agent_common.api.private._structures import Structures
+
+        modules = Path(__file__).resolve().parents[2]
+        routes = yaml.safe_load((modules / "agent/tickets/data/api.yaml").read_bytes())["routes"]
+        schema = Structures(yaml.safe_load((modules / "agent_common/api/data/structures.yaml").read_bytes()), routes)
+        ticket = dict(id="T", project="P", pm="S", status="running", title="Work",
+                      created=1, updated=1, history=[], meta=dict(note_responses=False))
+        journal = dict(id="S", ticket="T", project="P", kind="ticket", status="queued", messages=[],
+                       meta=dict(todo_owner=True, request="Work", llm_profile="default", note_responses=False))
+        for record in (ticket, journal):
+            route = "tickets.apply_freeze"
+            request = dict(ticket="T", rec=record, frozen=True, now="now")
+            self.assertEqual(schema.request(route, request)["rec"], record)
+            self.assertEqual(schema.response(route, request, record), record)
+            for bad in (dict(record, unexpected="secret"), dict(record, meta=dict(record["meta"], unexpected="secret")),
+                        dict(record, meta=dict(record["meta"], note_responses=1)), dict(record, meta={})):
+                with self.subTest(owner=record["id"], field=list(bad["meta"])):
+                    with self.assertRaisesRegex(ApiError, "tickets.apply_freeze.in.rec") as caught:
+                        schema.request(route, dict(request, rec=bad))
+                    self.assertNotIn("secret", str(caught.exception))
+                    with self.assertRaisesRegex(ApiError, "tickets.apply_freeze.out"):
+                        schema.response(route, request, bad)
+
     def test_group_implicit_and_internal_calls(self):
         self.ctx.loaded = {"a": module("a", "/x/modules/agent/a.py"),
                            "z": module("z", "/x/modules/z"),

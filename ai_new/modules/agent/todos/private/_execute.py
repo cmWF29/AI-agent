@@ -1,6 +1,6 @@
 """One persisted sequence of practices per ticket."""
 
-from hive_policy import policy
+from hive_policy import check_human_prefix, policy
 import asyncio
 from copy import deepcopy
 import logging
@@ -8,7 +8,6 @@ import re
 
 from . import _schema
 from . import _completion
-from ._completion import restore as restore_progress
 from . import _journal as journal
 from . import _contract as contract
 from . import _inputs
@@ -32,6 +31,7 @@ def ticket(ctx, rec, paths, *, snapshot=False):
     row = read(ctx, "agent/tickets", path)
     if not journal.bound(row, rec):
         raise graph.Gap(contract.text("journal_errors", "owner_session", ticket=rec["ticket"]))
+    ctx.api.structures.validate("Ticket", row, "ticket-run.ticket")
     if row.get("frozen") or row.get("status") == "closed":
         raise graph.Gap(contract.text("journal_errors", "frozen"))
     if snapshot:
@@ -84,6 +84,7 @@ def checkpoint(ctx, path, before, rec):
                 any(m.get("kind") != "human" for m in extra) or
                 expected != current):
             raise graph.Gap(contract.text("journal_errors", "reconcile"))
+        check_human_prefix(extra, 0, before.get("journal", {}).get("revision", 0))
         rec["messages"].extend(deepcopy(extra))
         if any(m.get("interrupt") for m in extra):
             rec["meta"]["interrupting"] = True
@@ -256,10 +257,9 @@ def note_tools(matches, catalog, controls):
 
 
 async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", recorded_inventory=None,
-                  replay_time=None, note_responses=False):
-    journal.stage_preparation(rec, frame)
+                  note_responses=False):
     number = turn["practice_id"]
-    turn["started_at"] = contract.timestamp() if replay_time is None else replay_time
+    turn["started_at"] = contract.timestamp()
     if turn["input_kind"] == "user":
         meta = rec["meta"]
         meta["before_done"] = frames.requirements(meta, labels.eligible(session))
@@ -783,8 +783,6 @@ async def invoke(ctx, rec, frame, session, item, invocation):
         raise graph.Gap(contract.text("invoke", "unavailable", item_name=name))
     if name not in session.get("offered", frame["available"]):
         raise graph.Gap(contract.text("invoke", "outside", item_name=name))
-    if rec.get("ticket_unavailable") and name in session["tool_bindings"]:
-        raise graph.Gap(contract.text("invoke", "missing_ticket", item_name=name))
     if name == "ticket_read_doc" and args.get("action") == "read" and "limit" not in args:
         capacity = window.model_config(ctx, session).get("context_length")
         if capacity:
@@ -931,8 +929,9 @@ def interpret(ctx, rec, turn, result, request, session=None):
     if result.get("wire"):
         if result["wire"].get("inference"):
             turn["inference"] = result["wire"]["inference"]
-        turn["wire_path"] = f"wire/{rec['id']}/practice-{number}.jsonl"
-        journal.archive(archive_turn, ctx, turn["wire_path"], deepcopy(result["wire"]))
+        if not journal.is_private():
+            turn["wire_path"] = f"wire/{rec['id']}/practice-{number}.jsonl"
+            journal.archive(archive_turn, ctx, turn["wire_path"], deepcopy(result["wire"]))
     calls = result.get("tool_calls") or []
     turn.update(usage=result.get("usage"), tool_calls=calls,
                 messages=[dict(role="assistant", content=result.get("content"), tool_calls=calls,
@@ -1080,7 +1079,6 @@ def close_journal(rec, turn, closed):
         if practice.get("status") == "waiting":
             practice_by_id(rec, practice["practice_id"]).update(status="interrupted", error=contract.text("journal_errors", "closed"))
     rec.pop("next_input", None)
-    rec.pop("focus", None)
     rec["stack"] = []
     rec["status"] = "idle"
     meta = rec["meta"]
@@ -1145,9 +1143,8 @@ def start(rec):
 def collect_checklist(ctx, rec, frame, on_receipt):
     parent = rec["stack"][-2]
     run = frame["checklist_run"]
-    invocation = frame["destination"]
-    if (rec.get("pending_tool") or frames.dispatched_operation(parent, invocation)
-            != contract.completion_policy()["collection"]):
+    invocation = frames.collection_slot(parent, frame)
+    if rec.get("pending_tool"):
         raise graph.Gap(contract.text("execute_slot", "mismatch"))
     text = frames.checklist_output(ctx, frame)
     catalog = {"checklist": dict(returns=dict(run=run["guidance"]))}
@@ -1230,9 +1227,7 @@ def new_turn(rec, frame):
         frame["todo_goal"] = frame.get("input") or ""
     turn = dict(id=f"practice/{number}", practice_id=number, status="doing", attempt=number,
                 tool="", tool_calls=[], messages=[], usage=None, input_kind=kind,
-                todo=dict(id=frame["todo_id"], parent=frame.get("todo_parent"),
-                          role=frame.get("todo_role", "child" if frame["path"] else "root"),
-                          goal=frame.get("todo_goal"), index=frame.get("todo_index", 1)))
+                todo=frames.todo_identity(frame))
     if frame["caller"]:
         turn["caller"] = frame["caller"]
     turn["dependencies"] = frames.dependencies(frame)
@@ -1417,7 +1412,7 @@ def resume_truncated(rec):
         frames.transition(frame, "retry_length", practice=number)
         frame.update(previous=number, diagnostic=rejection(turn, contract.text("diagnostics", "length")))
     elif released and meta["practice_seq"] == number:
-        journal.restore_preparation(rec, frame, turn)
+        journal.restore_grants(frame, journal.prepared(rec.log, turn)["preparation"])
         frames.transition(frame, "retry_request", practice=number)
         if turn.get("provider_error") in ("ollama_stream_error", "ollama_tool_parse"):
             frame.update(previous=number, diagnostic=dict(number=number,
@@ -1433,10 +1428,19 @@ def unanswered(turn):
 
 
 async def run_serial(ctx, payload, before, policy):
+    from . import _checkpoint, _runner
+
     started = call(ctx, "clock.now")["ts"]
     with recall.run_queries(lambda: ctx.runtime.cancelled(before["id"], started)):
         async with journal.Writer() as writer:
-            return await _drive(ctx, payload, before, policy, writer)
+            rec, _ = _checkpoint.open_session(ctx, before)
+            writer.archive_id = rec.log.uid
+            if not journal.can_wake(rec, retried=resume_truncated(rec)):
+                return dict(ok=True, rec=before, skipped="blocked")
+            initialize(ctx, rec)
+            live = _runner.Live(ctx, payload, before, writer, started)
+            await _runner.run(ctx, rec, policy, payload.get("ticket_path"), live=live)
+            return dict(ok=True, rec=live.before)
 
 
 def account(meta, event=None, **usage):
@@ -1487,144 +1491,6 @@ def limit_reached(meta, state):
     spent = meta.get("consumed") or {}
     return meta.get("exceeded") or next((key for key, cap in (meta.get("limits") or {}).items()
                                          if spent.get(key, 0) >= cap), None)
-
-
-async def _drive(ctx, payload, before, policy, writer):
-    rec = journal.Session(ctx, before)
-    writer.archive_id = rec.log.uid
-    if not journal.can_wake(rec, retried=resume_truncated(rec)):
-        return dict(ok=True, rec=before, skipped="blocked")
-    initialize(ctx, rec)
-    meta, path = rec["meta"], payload["path"]
-    restore_progress(rec)
-    measured = contract.now()
-    started = call(ctx, "clock.now")["ts"]
-    active = rec.pop("in_flight", None)
-    if active:
-        active.update(status="interrupted", error=contract.text("drive", "interrupted"))
-        rec["practices"].append(active)
-        if (rec.get("stack") and frames.pending_request(rec["stack"][-1], active["practice_id"])
-                and not rec.get("pending_tool") and unanswered(active)):
-            journal.restore_preparation(rec, rec["stack"][-1], active)
-            frames.transition(rec["stack"][-1], "resume_request", practice=active["practice_id"])
-        else:
-            meta["recovery"] = active["error"]
-    if rec.get("pending_tool"):
-        meta["recovery"] = contract.text("decision_text", "unconfirmed") + contract.text("drive", "uncertain", name=rec["pending_tool"])
-    if meta.get("recovery"):
-        redirect(rec)
-    meta.pop("blocked", None)
-    while not meta.get("recovery"):
-        journal.require_owner()
-        if ctx.runtime.cancelled(rec["id"], started):
-            if writer.background:
-                before = await writer.save(checkpoint, ctx, path, before, rec)
-            return dict(ok=True, rec=before)
-        if writer.background and journal.pending(rec) and (
-                not rec.get("stack") or any(m.get("interrupt") for m in journal.pending(rec))):
-            before = await writer.save(checkpoint, ctx, path, before, rec)
-        redirect(rec)
-        if not (rec.get("stack") or "next_input" in rec or journal.pending(rec)):
-            if meta.get("limits"):
-                now = contract.now()
-                account(meta, seconds=max(0, now - measured))
-                measured = now
-            meta["role_state"], rec["status"] = "completed", "idle"
-            before = await writer.save(checkpoint, ctx, path, before, rec)
-            if journal.pending(rec):
-                continue
-            return dict(ok=True, rec=before)
-        state = rec["stack"][-1]["state"] if rec.get("stack") else None
-        if state in (None, "preparing", "slots"):
-            ticket(ctx, rec, payload, snapshot=state == "preparing")
-        meta["role_state"], rec["status"] = "working", "running"
-        completed_action = False
-        try:
-            if not rec.get("stack"):
-                start(rec)
-            if next_action(ctx, rec) != state:
-                # Recheck the live ticket and stage its snapshot at the new external boundary.
-                continue
-            frame = rec["stack"][-1]
-            if meta.get("limits"):
-                now = contract.now()
-                account(meta, seconds=max(0, now - measured))
-                measured = now
-                reached = limit_reached(meta, state)
-                if reached:
-                    meta.update(exceeded=reached)
-                    rec["status"] = "idle"
-                    stored = await writer.save(checkpoint, ctx, path, before, rec)
-                    # origin: this worker pauses itself; freeze must not wait for this running call.
-                    await demand(ctx, "ticket-freeze", dict(id=rec["ticket"], origin=rec["id"],
-                                                            reason=contract.text("drive", "limit", resource=reached)))
-                    return dict(ok=True, rec=stored)
-            if state == "slots":
-                invocation, session = await dispatch_slot(ctx, rec, frame, policy)
-                before = await writer.save(checkpoint, ctx, path, before, rec)
-                ticket(ctx, rec, payload)
-                if redirect(rec):
-                    before = await writer.save(checkpoint, ctx, path, before, rec)
-                    continue
-                frame = rec["stack"][-1]
-                closed = await execute_slot(ctx, rec, frame, session, invocation, payload["ticket_path"], started)
-                account(meta, "tools")
-                completed_action = True
-                if closed:
-                    return dict(ok=True, rec=await writer.save(checkpoint, ctx, path, before, rec))
-            elif state == "preparing":
-                before = await writer.published(before, rec)
-                turn = new_turn(rec, frame)
-                number = turn["practice_id"]
-                begin = contract.now()
-                times = turn["timings_ms"] = dict(tools=0)
-                session = await environment(ctx, rec, policy, number)
-                turn.update(recall_events=[], main_status="pending")
-                with journal.record_recall(turn):
-                    request = await prepare(ctx, rec, turn, frame, session,
-                                            note_responses=meta["note_responses"])
-                meta["practice_seq"] = number
-                rec["in_flight"] = turn
-                before = await writer.save(checkpoint, ctx, path, before, rec)
-                ticket(ctx, rec, payload)
-                if any(m.get("interrupt") for m in journal.pending(rec)):
-                    turn.update(status="interrupted", main_status="skipped", error=contract.text("drive", "replaced"))
-                    rec["practices"].append(rec.pop("in_flight"))
-                    redirect(rec)
-                    before = await writer.save(checkpoint, ctx, path, before, rec)
-                    continue
-                request["cancel"] = dict(id=rec["id"], since=started)
-                submitted = contract.now()
-                times["prepare"] = round(1000 * (submitted - begin)) - times["recall"]
-                journal.require_owner()
-                turn["main_status"] = "failed"
-                try:
-                    result = await contract.run("todo-infer", request)
-                    if result.get("ok") is not False:
-                        turn["main_status"] = "answered"
-                finally:
-                    times["model"] = round(1000 * (contract.now() - submitted))
-                meter_response(ctx, meta, result.get("usage"))
-                interpret(ctx, rec, turn, result, request, session)
-                rec["practices"].append(rec.pop("in_flight"))
-                completed_action = True
-        except journal.WriteError:
-            raise
-        except Exception as exc:
-            meta["recovery"] = str(exc) or type(exc).__name__
-            if "in_flight" in rec:
-                turn = rec.pop("in_flight")
-                turn.update(status="failed", error=meta["recovery"])
-                rec["practices"].append(turn)
-        if completed_action and not meta.get("recovery"):
-            writer.record(checkpoint, ctx, path, before, rec)
-    frames.block(rec)
-    meta.update(role_state="blocked", blocked=dict(reason="practice_interrupted", missing=[meta["recovery"]]))
-    rec["status"] = "idle"
-    stored = await writer.save(checkpoint, ctx, path, before, rec)
-    journal.require_owner()
-    await demand(ctx, "ticket-note", dict(id=rec["ticket"], text=meta["recovery"]))
-    return dict(ok=True, rec=stored)
 
 
 async def run_ticket(ctx, payload):

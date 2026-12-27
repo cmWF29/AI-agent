@@ -19,7 +19,10 @@ what:
     and the replay wire body. In schema mode edit the visible tool text in the prompt.
     Default to exact PC replay with original thinking and
     sampling settings. Reject changed PC settings before sending. An explicit target uses
-    its own provider encoding, model options and window. Keep all recorded input text
+    its own provider encoding, model options and window. Require the original
+    PC options, archived messages and matching native or structured decision
+    contract before sampling. Compare the recorded provider grammar with the
+    public projection of the archived schema before changing profiles. Keep all recorded input text
     and native tool schemas. Reject incompatible formats without silently falling back.
     Offer configured targets for recorded schema and native decisions. Warn that
     target providers receive the request and may charge for each sample.

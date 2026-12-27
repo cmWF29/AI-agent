@@ -267,6 +267,7 @@ routes:
       items: TicketView[]
   tickets.journal:
     in:
+      inspection: bool?
       id: str?
       ticket_id: str?
     out:

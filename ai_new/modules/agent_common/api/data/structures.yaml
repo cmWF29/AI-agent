@@ -1,7 +1,3 @@
-extensible:
-- Ticket
-- Journal
-- JournalMeta
 structures:
   LibraryStep:
     id: str
@@ -135,7 +131,7 @@ structures:
     history: map[]
     created: str|number
     updated: str|number
-    meta: map?
+    meta: TicketMeta
     summary: str?
     verdict: str?
     closed: str|number?
@@ -175,7 +171,7 @@ structures:
     project: str
     ticket: str
     status: str
-    kind: str?
+    kind: str
     created: str|number?
     updated: str|number?
     messages: list
@@ -183,13 +179,26 @@ structures:
     meta: JournalMeta
     todos: list?
     journal: JournalRef?
-    focus: map?
     in_flight: map?
     pending_tool: str?
     next_input: value?
   RecoveryIssue:
     path: str
     reason: str
+  PreparedDecision:
+    journal: JournalRef
+    turn: map
+    meta: JournalMeta
+    preparation: Preparation
+  Preparation:
+    grants: PreparationGrants
+    search_seq: int?
+  PreparationGrants:
+    available: map
+    lookup_actions: ToolAction[]?
+    action_requests: ToolAction[]?
+    schema_order: str[]?
+    registrations: CommandGrant[]?
   JournalMeta:
     interrupting: bool?
     limits: WorkLimits?
@@ -198,7 +207,7 @@ structures:
     exceeded: str?
     todo_owner: bool
     request: str?
-    llm_profile: str?
+    llm_profile: str
     tool_access: str?
     before_done: str[]?
     note_responses: bool
@@ -449,7 +458,6 @@ structures:
     note_questions: map?
     note_responses: map?
     prepared_at: number?
-    restored: bool?
     target_profile: str?
     phase: str?
     next_phase: str?
@@ -797,12 +805,15 @@ structures:
     tokens: int?
     seconds: number?
     cny: number?
-  TicketOptions:
+  TicketOptions: &ticket_options
     limits: WorkLimits?
     llm_profile: str?
     tool_access: str?
     before_done: str[]?
     note_responses: bool?
+  TicketMeta:
+    <<: *ticket_options
+    note_responses: bool
   Cancellation:
     id: str
     since: number

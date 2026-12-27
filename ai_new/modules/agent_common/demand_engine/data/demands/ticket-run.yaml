@@ -20,12 +20,24 @@ what:
     follow-ups, child work, corrections and resume. Reject a missing Note response
     mode or inline practices, frames or sources. Read them only from the bound
     checkpoint. A fresh queued ticket has no checkpoint until its first write.
+    Require the ticket snapshot on the first write, including a pause or failure.
+    If the initial read fails before capture, leave the queued owner unchanged
+    and report the read failure so recovery can retry the original request.
     Atomically publish the open ticket, its history, the prepared decision, the
     active stack and the inbox cursor with the waiting_model checkpoint. Preserve
     new messages by position and update only those assigned or superseded.
+    Bind the exact inbox and ticket revisions to every commit. Require consumed
+    human messages to form the assigned or superseded prefix. Any new append
+    must still be pending. Validate every active parent wait and slot against
+    its child and the waiting decision against its frame before dispatch.
     Keep the prepared input, selection records and prior grants separate from
     subsequent answers and operations. Restore those grants before retrying
-    an interrupted request. Keep checkpoint metadata out of model input and Memory.
+    an interrupted request. Store the original search cursor with these grants.
+    Load a selected decision and the current execution from one journal contract.
+    Require the recorded stack, inbox, ticket snapshot and preparation before
+    using a committed decision. Reject missing or unsupported records before
+    effects. Never infer a wait from its answer or rebuild grants from a tool list.
+    Keep checkpoint metadata out of model input and Memory.
     Read fixed diagnostics and tool receipts from the owning module's messages.yaml.
     Bind the active storage context for the ticket. A fork reads its own copied catalogs
     and fails on a missing definition. Never substitute a live catalog for a missing copy.
@@ -34,7 +46,9 @@ what:
     One delivery projects the returning frame's own receipt tree in execution order.
     Read frame transitions and completion events from the bound execution.yaml.
     Advance internal transitions up to one external action or root return through
-    the same stack runner in live work, recovery and private forks. The live
+    the same stack runner in live work, recovery and private forks. Run the
+    same preparation, inference, rejection, receipt, failure and return path.
+    Submit exact archived requests and new decisions through todo-infer. The live
     driver owns claims, cancellation, metering, checkpoints and ticket updates.
     A waiting model request belongs to one preparing event and practice. Rewind
     only that unconsumed event on a rebuild. Release a blocked request only

@@ -11,6 +11,8 @@ input:
   response_format: map?
   llm_profile: str?
   output_tokens: int?
+  temperature: number?
+  replay_request: map?
   cancel: Cancellation?
   stop_when: callback?
 what:
@@ -80,8 +82,9 @@ what:
     or {"reply":"..."}. Bind each call name to its own argument object including required fields,
     variants and forbidden extras. No other offered tool can widen its permitted inputs.
     Use disjoint closed objects with required fields for the two decisions. Grammar
-    encoders need not enforce property counts. Read both this form and the prior
-    property-count schema in recorded exchanges without changing the recorded request.
+    encoders need not enforce property counts. Require this same root grammar
+    on replay. Forward recorded provider settings to the adapter for exact
+    request verification without overriding newly assembled requests.
     Only a ticket or private fork with note_responses enabled and visible indexed Notes
     adds note_responses before calls or reply in both forms. Its keys are exactly
     the visible indices as strings. Each value is a closed object containing all
@@ -169,6 +172,8 @@ how:
       response_format: {get: input.response_format}
       llm_profile: {get: input.llm_profile}
       output_tokens: {get: input.output_tokens}
+      temperature: {get: input.temperature}
+      replay_request: {get: input.replay_request}
       cancel: {get: input.cancel}
       stop_when: {get: input.stop_when}
   expect:

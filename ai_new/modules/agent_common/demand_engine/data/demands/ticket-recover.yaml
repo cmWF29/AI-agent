@@ -15,7 +15,9 @@ what:
     Scan journals independently at startup and on the configured interval. Report unreadable records,
     leave them unchanged and continue scanning. Report missing checkpoints for started sessions and inline
     history as invalid journal headers. Check the same published revision, ticket, owner,
-    project, stack depth, last practice and latest delivery as the worker. Only unlocked,
+    project, stack depth, last practice, preparation, inbox, ticket snapshot
+    and latest delivery as the worker. Check the human cursor against the
+    committed count and the assigned or superseded prefix before scheduling. Only unlocked,
     bound journals with pending work may resume.
     Compare snapshots under the owner lock. A failed recovery write must not suppress independent wake-ups or later reconciliation.
     Use the same blocked journal admission as direct dispatch. Keep ordinary

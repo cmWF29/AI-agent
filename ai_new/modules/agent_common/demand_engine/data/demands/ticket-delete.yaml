@@ -19,8 +19,11 @@ what:
     creation. Remove only unchanged creation requests naming the selected project
     and ticket. Preserve requests with missing or ambiguous ownership.
     Apply only the selected project and ticket pairs to the current artifact index
-    under its write lock. Use the corresponding module's configured ticket directory
-    for each removal. Preserve another project's entry with the same ticket ID.
+    under its write lock. Match recorded owners independently of file paths.
+    Preserve public, project-level and unowned entries and other projects' tickets.
+    Under the index lock, reject the whole deletion before mutation if any retained
+    entry lies inside a selected directory. Report the path and how to resolve it.
+    Use the corresponding module's configured ticket directory for each removal.
     Remove all saved reply attachment revisions with the selected ticket.
 how:
   do:

@@ -19,6 +19,7 @@ from _fixtures import stage, write_config
 from _prompt_fixture import bind_case, load, MODULES, selector_choices, selector_numbers
 from ai_new.modules.agent.todos.private import _contract, _context, _execute, _format, _frames, _graph, _recall, _schema
 from ai_new.modules.agent_common.boot.private._boot import Context, _build
+from ai_new.modules.agent_common.llm.private import _client
 
 
 def scripted_tools(*names):
@@ -179,9 +180,10 @@ class TicketFixture(unittest.TestCase):
             wire = dict(messages=messages, options={})
             if payload.get("response_format"):
                 self.assertFalse(payload.get("tools"))
-                wire["format"] = payload["response_format"]["json_schema"]["schema"]
-                self.schemas.append(wire["format"])
-                definitions = _schema.correction_tools(wire["format"])
+                schema = payload["response_format"]["json_schema"]["schema"]
+                wire["format"] = _client.ollama_grammar(schema)
+                self.schemas.append(schema)
+                definitions = _schema.correction_tools(schema)
             else:
                 definitions = wire["tools"] = payload["tools"]
             offered = {t["function"]["name"]: t["function"] for t in definitions}
@@ -370,6 +372,33 @@ class RecordPathTest(TicketFixture):
         self.assertEqual([p["id"] for p in self.invoke("projects-list")["items"]], ["other"])
         self.assertEqual(self.invoke("ticket-storage")["counts"]["tickets"], 1)
 
+    def test_retry_and_recovery_reject_undeclared_owner_fields(self):
+        self.invoke("projects-create", name="demo")
+        request = dict(project="demo", goal="Work", request_id="once")
+        ticket = self.invoke("ticket-create", **request)
+        call = self.ctx.api.call
+        saved = call("tickets.journal", dict(ticket_id=ticket["id"]))
+        self.ctx.runtime.dispatch.reset_mock()
+        for module, path, row in (("agent/tickets", saved["ticket_path"], saved["ticket"]),
+                                  ("agent/logs", saved["path"], saved["value"])):
+            address = dict(module=module, path=path)
+            for bad in (dict(row, unexpected=True), dict(row, meta=dict(row["meta"], unexpected=True))):
+                with self.subTest(module=module, nested="unexpected" in bad["meta"]):
+                    self.assertTrue(call("store.cas", dict(address, expected=row, value=bad))["ok"])
+                    self.reject("ticket-create", "request_incomplete", **request)
+                    self.reject("ticket-message", "invalid_journal", id=ticket["id"], text="No append")
+                    with self.assertLogs(level="WARNING"):
+                        plan = self.invoke("ticket-recover")
+                    self.assertEqual(plan["resumed"], [])
+                    self.assertIn("unexpected", plan["issues"][0]["reason"])
+                    self.ctx.runtime.dispatch.assert_not_called()
+                    self.assertEqual(call("store.read", address)["value"], bad)
+                    self.assertTrue(call("store.cas", dict(address, expected=bad, value=row))["ok"])
+        self.assertEqual(call("tickets.journal", dict(ticket_id=ticket["id"])), saved)
+        self.assertTrue(self.invoke("ticket-create", **request)["reused"])
+        self.ctx.runtime.dispatch.assert_not_called()
+        self.assertEqual(self.invoke("ticket-recover")["resumed"], [ticket["pm"]])
+
     def test_delete_scopes_module_directories_and_one_index_update(self):
         for project in ("demo", "other"):
             self.invoke("projects-create", name=project)
@@ -398,6 +427,8 @@ class RecordPathTest(TicketFixture):
         entries = load(index)
         others = [dict(path=f"outbox/other/items/{t['id'].lower()}/keep.txt", project="other",
                        ticket=t["id"].lower()) for t in (first, second)]
+        others.extend([dict(path="shared/demo-other/unowned.txt"),
+                       dict(path="public/keep.txt", layer="public", project="demo", ticket=first["id"])])
         entries["entries"].extend(others)
         index.write_text(yaml.safe_dump(entries), encoding="utf8")
         self.invoke("ticket-delete", project="demo", ids=[first["id"]], permanent=True,
@@ -1190,7 +1221,7 @@ class LibraryPathTest(TicketFixture):
 
         def verify(turns, credit, root=1):
             record = dict(meta=dict(live["meta"], request_number=root), practices=turns)
-            _execute.restore_progress(record)
+            _completion.restore(record)
             self.assertEqual(_execute.remaining(record), [] if credit else required)
             shown = _completion.results(required, [], turns, root)
             self.assertEqual("satisfies todo.delegate" in shown, credit)
@@ -1339,10 +1370,8 @@ class LibraryPathTest(TicketFixture):
         self.assertIn("checklist.run →", self.systems[1])
         source = dict(id=ticket["id"], number=1, exchange=0)
         saved = self.invoke("ticket-fork", **source, rebuild=True)
-        self.invoke("ticket-fork", **source, cursor=saved.pop("cursor"), discard=True)
-        restored = self.invoke("ticket-fork", **source, rebuild=True, restore_open=saved)
-        self.assertTrue(restored["restored"])
-        branch = self.invoke("ticket-fork", **source, cursor=restored["cursor"])
+        self.assertTrue(saved["receipts"][0]["ok"])
+        branch = self.invoke("ticket-fork", **source, cursor=saved["cursor"])
         self.assertIn("checklist.run →", branch["request"]["messages"][0]["content"])
         self.assertIn("checklist.open returned", branch["request"]["messages"][0]["content"])
         self.assertFalse(branch["receipts"])
@@ -1732,33 +1761,49 @@ class DisclosurePathTest(TicketFixture):
 
     def test_assignment_excerpt_notice_reaches_selectors_only_on_truncated_queries(self):
         self.invoke("projects-create", name="demo")
+        self.ctx.cfg["llm"].update(schema_first=False, schema_retry=True)
         self.ctx.cfg["llm"]["profiles"]["pc"].update(model="fixture", context_length=16384)
         self.select_candidates = lambda kind, numbers: []
         short = "Short assignment"
-        first, last, marker = "Inspect the supplied material.", "Reply briefly.", "ORIGINAL-MIDDLE"
-        assignment = first + "\n" + marker + "\n" + "long content Ω\n" * 12000 + last
+        edge = _context.policy.context.assignment_edge_chars
+        first = "Heading\nInspect the supplied material.\n".ljust(edge, "α")
+        last = "\nReply briefly.\nEnd".rjust(edge, "β")
+        marker = "ORIGINAL-MIDDLE"
+        assignment = first + marker + "\n" + "long content Ω\n" * 12000 + last
         query = first + "\n" + last
         ticket = self.invoke("ticket-create", project="demo", goal=short)
-        read = dict(name="archive", arguments=dict(number=2, view="input", offset=len(first) + 1, limit=len(marker)))
-        self.steps = iter(["Earlier reply", dict(here=[read]), "Returned", "Rebuilt"])
+        read = dict(name="archive", arguments=dict(number=2, view="input", offset=edge, limit=len(marker)))
+        invalid = dict(name="exec", arguments=dict(argv="REJECTED-ARGUMENT"))
+        self.steps = iter(["Earlier reply", dict(here=[read]), dict(here=[invalid]), "Returned",
+                           "Rebuilt receipt", "Rebuilt correction"])
         self.run_ticket(ticket["pm"])
         self.invoke("ticket-message", id=ticket["id"], text=assignment)
         self.run_ticket(ticket["pm"])
-        turns = [self.invoke("ticket-replay", id=ticket["id"], number=n, pair=True)["detail"] for n in (1, 2, 3)]
+        turns = [self.invoke("ticket-replay", id=ticket["id"], number=n, pair=True)["detail"] for n in (1, 2, 3, 4)]
         self.assertIn("archive", self.offered[1])
         self.assertEqual(turns[1]["origins"]["tools"]["archive"], [dict(kind="window")])
         receipt, = turns[1]["observations"].values()
         self.assertTrue(receipt["ok"])
-        self.assertIn(marker, self.requests[2])
-        self.assertNotIn(marker, self.requests[1])
-        rebuilt = self.invoke("ticket-fork", id=ticket["id"], number=3, exchange=0, rebuild=True)
+        self.assertIn(marker, receipt["output"])
+        for row in turns[1:]:
+            source, = [p for p in row["origins"]["parts"] if p["kind"] == "input"]
+            self.assertEqual(source["source_number"], 2)
+            self.assertEqual([(s["source_start"], s["length"]) for s in source["authored"]],
+                             [(0, edge), (len(assignment) - edge, edge)])
+        rebuilt = [self.invoke("ticket-fork", id=ticket["id"], number=n, exchange=0, rebuild=True) for n in (3, 4)]
+        for n, body in zip((2, 3, 4, 3, 4), self.requests[1:], strict=True):
+            self.assertIn(first, body)
+            self.assertIn(last, body)
+            self.assertEqual(marker in body, n == 3)
+            self.assertEqual("REJECTED-ARGUMENT" in body, n == 4)
+            self.assertNotIn("Earlier reply", body)
         notice = f"Excerpts only. The original assignment has {len(assignment)} characters."
         for key in ("tool_lookup", "note_lookup", "memory_lookup"):
             if key != "memory_lookup":
                 initial = turns[0][key]["rerank"]["request"]["messages"][0]["content"]
                 self.assertIn(short, initial)
                 self.assertNotIn("Excerpts only.", initial)
-            for row in (*turns[1:], rebuilt):
+            for n, row in zip((2, 3, 4, 3, 4), (*turns[1:], *rebuilt), strict=True):
                 lookup = row[key]
                 self.assertTrue(lookup["query"].startswith(query))
                 self.assertNotIn("Excerpts only.", lookup["query"])
@@ -1766,13 +1811,15 @@ class DisclosurePathTest(TicketFixture):
                 message = lookup["rerank"]["request"]["messages"][0]["content"]
                 self.assertEqual(message.count(notice), 1, key)
                 self.assertIn("This Todo can read the original in Archive.", message)
-                shown = first + "\nS3 · Assignment · " + last if key == "note_lookup" else query
+                shown = query
+                if key == "note_lookup":
+                    shown = "\n".join(f"S{i} · Assignment · {line}" for i, line in enumerate(query.split("\n"), 2))
                 self.assertLess(message.index(notice), message.index(shown))
                 self.assertEqual(message.count(shown), 1)
                 self.assertNotIn(marker, message)
-                if row is not turns[1]:
-                    self.assertIn("Activity in this Todo", message)
-                    self.assertIn("archive 2/0 ok", message)
+                self.assertEqual("Activity in this Todo" in message, n == 3)
+                self.assertEqual("archive 2/0 ok" in message, n == 3)
+                self.assertEqual("Practice 3 · protocol rejection" in message, n == 4)
         self.assertNotIn(notice, str(self.turn_messages))
 
     def test_receipt_and_rejection_reach_fresh_selectors_on_return_and_rebuild(self):
@@ -1865,7 +1912,11 @@ class DisclosurePathTest(TicketFixture):
         failed = self.invoke("ticket-fork", id=ticket["id"], number=3, exchange=0, rebuild=True)
         self.assertEqual(failed["note_lookup"]["rerank"]["reason"], "invalid_selection")
         self.assertNotIn("[Candidate Note", str(failed["request"]["messages"]))
-        self.assertNotIn("index", self.recorded_tools(failed["request"])["checklist"]["parameters"]["properties"])
+        parameters = self.recorded_tools(failed["request"])["checklist"]["parameters"]
+        variants = parameters.get("anyOf", [parameters])
+        self.assertTrue(variants)
+        for variant in variants:
+            self.assertNotIn("index", variant["properties"])
         self.assertEqual(len(attempts), 2)
 
     def test_rejected_corrections_search_only_the_latest_event_on_rebuild(self):
@@ -2092,8 +2143,7 @@ class DisclosurePathTest(TicketFixture):
 
         reject(selector_think=False)
         for extra in (dict(learn=True), dict(learn=False), dict(prompt="change"), dict(note="change"),
-                      dict(layout="task_first"), dict(note_responses=False), dict(note_responses=True),
-                      dict(restore_open=standard)):
+                      dict(layout="task_first"), dict(note_responses=False), dict(note_responses=True)):
             reject(rebuild=True, selector_think=False, **extra)
         with self.assertRaises(self.ctx.ApiError):
             self.ctx.demand_engine.run_callable("ticket-fork", dict(start, rebuild=True, selector_think=0))
@@ -2105,8 +2155,6 @@ class DisclosurePathTest(TicketFixture):
         opened = self.invoke("ticket-fork", **first)
         self.assertEqual(opened["state"], "ready")
         self.assertTrue(opened["receipts"][0]["ok"])
-        saved = {k: v for k, v in opened.items() if k != "cursor"}
-        reject(restore_open=saved, rebuild=True, target_profile="alternate")
         for change in (dict(selector_think=False), dict(selector_think=True), dict(prompt=""), dict(rebuild=False),
                        dict(target_profile="pc"), dict(note_responses=False)):
             reject(cursor=opened["cursor"], **change)
@@ -2329,9 +2377,8 @@ class DisclosurePathTest(TicketFixture):
         self.run_ticket(ticket["pm"])
         start = dict(id=ticket["id"], number=1, exchange=0)
         before = self.invoke("ticket-replay", id=ticket["id"])
-        for change in (dict(note_responses=True), dict(rebuild=True, note_responses=True, restore_open={})):
-            blocked = self.ctx.demand_engine.run_callable("ticket-fork", dict(start, **change))
-            self.assertFalse(blocked["ok"])
+        blocked = self.ctx.demand_engine.run_callable("ticket-fork", dict(start, note_responses=True))
+        self.assertFalse(blocked["ok"])
         self.steps = iter(["plain", "control"])
         plain = self.invoke("ticket-fork", **start, rebuild=True)
         self.assertNotIn("note_responses_enabled", plain)
@@ -2661,33 +2708,6 @@ class DisclosurePathTest(TicketFixture):
         self.assertNotIn("arguments.checklist", self.requests[1])
         self.assertIn("observation", self.requests[2])
         self.assertEqual(self.turn_messages[2][2]["tool_calls"][0]["function"]["arguments"], run["arguments"])
-
-    def test_restore_read_after_discard_checks_the_actual_receipt_without_inference(self):
-        self.ctx.cfg["llm"]["profiles"]["pc"].update(model="fixture", context_length=16384)
-        self.scripted_notes("practice.respond")
-        self.invoke("projects-create", name="demo")
-        ticket = self.invoke("ticket-create", project="demo", goal="Original")
-        self.steps = iter(["original reply"])
-        self.run_ticket(ticket["pm"])
-        source = dict(id=ticket["id"], number=1, exchange=0)
-        before = self.invoke("ticket-replay", id=ticket["id"])
-        self.steps = iter([dict(here=[dict(name="checklist", arguments=dict(action="open", index=1))]), "next reply"])
-        saved = self.invoke("ticket-fork", **source, rebuild=True)
-        self.assertNotIn("hive-run-", str(saved["request"]["messages"]))
-        self.invoke("ticket-fork", **source, discard=True, cursor=saved.pop("cursor"))
-        for change in (dict(revision=0), dict(receipts=[]), dict(prepared_at=None), dict(calls=[dict(type="function", id="fake",
-                       function=dict(name="exec", arguments={}))]), dict(request=dict(saved["request"], messages=[]))):
-            failure = self.ctx.demand_engine.run_callable("ticket-fork", dict(source, rebuild=True,
-                                                          restore_open=dict(saved, **change)))
-            self.assertFalse(failure["ok"])
-        restored = self.invoke("ticket-fork", **source, rebuild=True, restore_open=saved)
-        self.assertTrue(restored["restored"])
-        self.assertEqual(restored["receipts"], saved["receipts"])
-        self.assertEqual(len(self.requests), 2)
-        final = self.invoke("ticket-fork", **source, cursor=restored["cursor"])
-        self.assertEqual(final["output"], "next reply")
-        self.assertIn(saved["receipts"][0]["text"], self.requests[-1])
-        self.assertEqual(self.invoke("ticket-replay", id=ticket["id"])["turns"], before["turns"])
 
     def test_checkpoint_run_keeps_snapshot_and_collects_nested_runs_once(self):
         path = self.directory / "agent/todos/label-tree.yaml"
@@ -3031,15 +3051,25 @@ class DisclosurePathTest(TicketFixture):
                     self.assertIn("result.txt", self.requests[-1])
 
     def test_checkpoint_rebuild_preserves_prior_native_disclosure_and_removes_current_grants(self):
-        from ai_new.modules.agent.todos.private import _fork, _replay
-        frame = dict(disclosed_contracts=dict(native="one"), available=dict(previous=1, current=3))
-        prior = [dict(practice_id=1, offered=["native"]),
-                 dict(practice_id=2, offered=["grammar"], decision_mode="json_schema", previous_in_frame=1)]
-        rec = dict(stack=[frame], meta={}, sources={}, practices=prior)
-        turn = dict(practice_id=3, previous_in_frame=2, input_map={"first": 3}, offered=["current"],
+        from ai_new.modules.agent.todos.private import _journal, _replay
+        from _prompt_fixture import SessionRecord
+        frame = dict(disclosed_contracts=dict(native="one"), available=dict(previous=1),
+                     schema_order=["original"], registrations=[dict(name="registered")])
+        rec = SessionRecord(stack=[frame], meta=dict(search_seq=17), sources={"search/17": "old"}, practices=[])
+        saved = _journal.stage_preparation(rec, frame)
+        turn = dict(practice_id=3, input_map={"first": 3}, offered=["current"],
                     tool_sources={"current": [dict(kind="frame", number=3)]})
-        _fork.reset_preparation(rec, turn)
+        frame["available"]["current"] = 3
+        frame["registrations"].clear()
+        frame["schema_order"] = ["current"]
+        rec["meta"]["search_seq"] = 20
+        rec["sources"]["search/20"] = "new"
+        _journal.reset_preparation(rec, frame, saved)
         self.assertEqual(frame["available"], dict(previous=1))
+        self.assertEqual(frame["schema_order"], ["original"])
+        self.assertEqual(frame["registrations"], [dict(name="registered")])
+        self.assertEqual(rec["meta"]["search_seq"], 17)
+        self.assertEqual(rec["sources"], {"search/17": "old"})
         self.assertEqual(frame["disclosed_contracts"], dict(native="one"))
         self.assertEqual(_replay._origins(rec, {}, turn)["tools"], {"current": [dict(kind="frame", number=3)]})
 
@@ -3065,7 +3095,7 @@ class DisclosurePathTest(TicketFixture):
 class TicketPathTest(TicketFixture):
     def test_fork_uses_only_the_waiting_revision_and_rejects_an_invalid_boundary(self):
         from copy import deepcopy
-        from ai_new.modules.agent.todos.private import _fork, _journal, _replay
+        from ai_new.modules.agent.todos.private import _fork, _replay
         self.ctx.cfg["llm"]["profiles"]["pc"].update(model="fixture", context_length=16384)
         self.invoke("projects-create", name="demo")
         ticket = self.invoke("ticket-create", project="demo", goal="Initial request")
@@ -3129,33 +3159,26 @@ class TicketPathTest(TicketFixture):
                     return {}
                 if bucket == "decision" and problem == "revision":
                     rows["3"]["journal"]["revision"] += 1
+                if bucket == "decision" and problem == "grants":
+                    del rows["3"]["preparation"]["grants"]
+                if bucket == "decision" and problem == "search":
+                    rows["3"]["preparation"]["search_seq"] = True
+                if bucket == "decision" and problem == "wrong_wait":
+                    rows["3"]["journal"]["last"] = 1
+                if bucket == "ticket" and problem == "history":
+                    del rows["0"]
+                if bucket == "inbox" and key is None and problem == "inbox":
+                    rows["cursor"]["count"] += 1
             return rows
 
         attempts = len(self.requests)
-        for problem in ("event", "missing", "revision"):
+        for problem in ("event", "missing", "revision", "grants", "search", "wrong_wait", "history", "inbox"):
             with self.subTest(problem=problem), patch.object(type(log), "read", corrupt):
                 rejected = self.ctx.demand_engine.run_callable("ticket-fork", dict(source, rebuild=True))
                 self.assertFalse(rejected["ok"])
                 self.assertEqual((rejected["result"]["code"], rejected["result"]["status"]), ("invalid_fork", 409))
                 self.assertEqual(len(self.requests), attempts)
         self.assertEqual(self.invoke("ticket-replay", id=tid), before)
-
-        # A journal predating the decision bucket can still prove its assigned
-        # goals and options. It cannot borrow them from the latest header.
-        older = self.invoke("ticket-create", project="demo", goal="Legacy request")
-        self.steps = iter(["Legacy answer", "Legacy continuation", "Exact", "Rebuilt"])
-        with patch.object(_journal, "stage_preparation"):
-            self.run_ticket(older["pm"])
-            self.invoke("ticket-message", id=older["id"], text="Legacy follow-up")
-            old_head = self.run_ticket(older["pm"])
-        self.assertFalse(self.ctx.storage.journal("agent/logs", old_head["journal"]).read("decision"))
-        origin = dict(id=older["id"], number=2, exchange=0)
-        exact = self.invoke("ticket-fork", **origin)
-        rebuilt = self.invoke("ticket-fork", **origin, rebuild=True)
-        self.assertEqual((exact["output"], rebuilt["output"]), ("Exact", "Rebuilt"))
-        for branch in (exact, rebuilt):
-            self.assertIn("Legacy follow-up", str(branch["request"]["messages"]))
-            self.assertNotIn("Legacy continuation", str(branch["request"]["messages"]))
 
     def test_recovery_and_replay_validate_the_same_bound_checkpoint(self):
         self.invoke("projects-create", name="demo")
@@ -3626,7 +3649,7 @@ class TicketPathTest(TicketFixture):
             requests.append(payload)
             wire = dict(model="other", messages=payload["messages"])
             if payload.get("response_format"):
-                wire["format"] = payload["response_format"]["json_schema"]["schema"]
+                wire["format"] = _client.ollama_grammar(payload["response_format"]["json_schema"]["schema"])
                 plan = json.dumps(dict(reply=next(replies)))
             else:
                 wire["tools"] = payload["tools"]
@@ -3649,16 +3672,21 @@ class TicketPathTest(TicketFixture):
         self.assertEqual((end["state"], end["output"]), ("returned", "private root"))
         self.assertEqual([r["llm_profile"] for r in requests], ["alternative"] * 3)
         for request in requests[:2]:
-            self.assertNotIn("replay_request", request)
+            self.assertIsNone(request.get("replay_request"))
+            self.assertIsNone(request.get("temperature"))
+            self.assertIsNone(request.get("output_tokens"))
             self.assertEqual(request["messages"], original["messages"])
             if request.get("response_format"):
-                self.assertEqual(request["response_format"]["json_schema"]["schema"], original["format"])
+                grammar = _client.ollama_grammar(request["response_format"]["json_schema"]["schema"])
+                self.assertEqual(grammar, original["format"])
             else:
                 self.assertEqual(request["tools"], original["tools"])
         self.assertEqual(self.invoke("ticket-replay", id=ticket["id"])["turns"], before["turns"])
 
     @scripted_tools("publish")
     def test_prompt_comparison_samples_without_dispatching_or_changing_checkpoint(self):
+        # Native tool descriptions are editable on the wire. Structured decisions expose them in the prompt.
+        self.ctx.cfg["llm"]["schema_first"] = False
         self.invoke("projects-create", name="demo")
         ticket = self.invoke("ticket-create", project="demo", goal="Original", title="Original")
         self.steps = iter(["recorded"])
@@ -3835,52 +3863,252 @@ class TicketPathTest(TicketFixture):
         self.assertNotIn("Live closure", str(returned))
         self.assertEqual((source.read_bytes(), log.path.read_bytes()), (after, before[1]))
 
-    @scripted_tools("ticket_note", "ticket_close")
-    def test_legacy_fork_uses_creation_evidence_and_scopes_missing_ticket_failures(self):
-        from ai_new.modules.agent.todos.private import _journal, _replay
+    def test_failed_first_ticket_snapshot_leaves_the_original_request_recoverable(self):
+        self.invoke("projects-create", name="demo")
+        ticket = self.invoke("ticket-create", project="demo", goal="Retry original request")
+        sid = ticket["pm"]
+        before = self.ctx.api.call("tickets.journal", dict(id=sid))
+        self.assertNotIn("journal", before["value"])
+        read = _execute.read
+        reads = []
+
+        def fail_snapshot(ctx, module, path):
+            if module == "agent/tickets":
+                reads.append(path)
+                if len(reads) == 2:
+                    raise OSError("Ticket storage temporarily unavailable")
+            return read(ctx, module, path)
+
+        with patch.object(_execute, "read", fail_snapshot), patch.object(self.ctx.storage, "publish") as publish:
+            failed = self.ctx.runtime._run_demand("ticket-run", dict(id=sid))
+            self.assertFalse(failed.get("ok"), failed)
+            self.assertIn("Ticket storage temporarily unavailable", failed["result"]["error"])
+            publish.assert_not_called()
+        self.assertEqual(self.requests, [])
+        self.assertEqual(self.ctx.api.call("tickets.journal", dict(id=sid)), before)
+        self.assertEqual(self.invoke("ticket-recover")["resumed"], [sid])
+        self.steps = iter(["Recovered from original request"])
+        self.run_ticket(sid)
+        self.assertEqual(len(self.requests), 1)
+        self.assertIn("Retry original request", self.requests[0])
+        reply, = self.invoke("ticket-replay", id=ticket["id"])["messages"]
+        self.assertEqual(reply["content"], "Recovered from original request")
+
+    def test_selected_checkpoint_requires_its_own_commit_and_snapshot_deltas(self):
+        from contextlib import closing
+        import sqlite3
+        self.invoke("projects-create", name="demo")
+        ticket = self.invoke("ticket-create", project="demo", goal="Initial")
+        tid, sid = ticket["id"], ticket["pm"]
+        self.steps = iter(["One", "Two", "Three"])
+        first = self.run_ticket(sid)
+        for text in ("Second", "Third"):
+            self.invoke("ticket-note", id=tid, text=text + " note")
+            self.invoke("ticket-message", id=tid, text=text + " request")
+            latest = self.run_ticket(sid)
+        log = self.ctx.storage.journal("agent/logs", latest["journal"])
+        rev = log.read("practice", 2)["2"]["prepared_revision"]
+        start = dict(id=tid, number=2, exchange=0)
+        with closing(sqlite3.connect(log.path)) as db, patch.object(self.ctx.storage, "fork_workspace") as workspace:
+            # Hide an entire delta. The earlier snapshot and the newer published owner still exist.
+            for bucket, name, expected in (("checkpoint", "head", "Checkpoint"),
+                                           ("checkpoint", "inputs", "revision references"),
+                                           ("ticket", None, "ticket snapshot"), ("inbox", None, "inbox"),
+                                           ("decision", "2", "decision")):
+                with self.subTest(bucket=bucket, name=name):
+                    if bucket == "decision":
+                        change = db.execute("UPDATE rows SET rev=rev-1 WHERE bucket=? AND name=? AND rev=?",
+                                            (bucket, name, rev))
+                    elif name:
+                        change = db.execute("UPDATE rows SET bucket='hidden' WHERE bucket=? AND name=? AND rev=?",
+                                            (bucket, name, rev))
+                    else:
+                        change = db.execute("UPDATE rows SET bucket='hidden' WHERE bucket=? AND rev>? AND rev<=?",
+                                            (bucket, first["journal"]["revision"], rev))
+                        self.assertTrue(db.execute("SELECT 1 FROM rows WHERE bucket=? AND rev<=?", (bucket, rev)).fetchone())
+                    self.assertGreater(change.rowcount, 0)
+                    db.commit()
+                    try:
+                        for rebuild in (False, True):
+                            result = self.ctx.runtime._run_demand("ticket-fork", dict(start, rebuild=rebuild))
+                            self.assertFalse(result.get("ok"), result)
+                            self.assertEqual(result["result"]["code"], "invalid_fork", result)
+                            self.assertIn(expected, result["result"]["error"])
+                    finally:
+                        if bucket == "decision":
+                            db.execute("UPDATE rows SET rev=? WHERE bucket=? AND name=?", (rev, bucket, name))
+                        else:
+                            db.execute("UPDATE rows SET bucket=? WHERE bucket='hidden'", (bucket,))
+                        db.commit()
+            workspace.assert_not_called()
+        self.assertEqual(len(self.requests), 3)
+
+    def test_active_parent_and_decision_are_checked_before_run_and_fork(self):
+        from contextlib import closing
+        import sqlite3
+        from copy import deepcopy
+        self.invoke("projects-create", name="demo")
+        ticket = self.invoke("ticket-create", project="demo", goal="Initial")
+        tid, sid = ticket["id"], ticket["pm"]
+        checkpoint = _execute.checkpoint
+        waiting = {}
+
+        def record(ctx, path, before, rec):
+            result = checkpoint(ctx, path, before, rec)
+            if (result.get("in_flight") or {}).get("practice_id") == 2:
+                waiting.update(deepcopy(result))
+            return result
+
+        with patch.object(_execute, "checkpoint", record):
+            self.run_ticket(sid)
+        live = self.ctx.api.call("tickets.journal", dict(id=sid))
+        address = dict(module="agent/logs", path=live["path"])
+        head = live["value"]
+        log = self.ctx.storage.journal("agent/logs", waiting["journal"])
+        with closing(sqlite3.connect(log.path)) as db, patch.object(self.ctx.storage, "fork_workspace") as workspace, \
+                patch.object(_execute, "invoke") as effect:
+            for field in ("slot", "waiting", "caller", "destination", "path", "todo_id"):
+                with self.subTest(field=field):
+                    name = "0" if field in ("slot", "waiting") else "1"
+                    rev, body = db.execute("SELECT rev, body FROM rows WHERE bucket='frame' AND name=? AND rev<=? "
+                                           "ORDER BY rev DESC LIMIT 1", (name, log.revision)).fetchone()
+                    frame = json.loads(body)
+                    if field == "slot":
+                        frame["events"][-1]["slot"] += 1
+                    elif field == "caller":
+                        frame["caller"] += 1
+                    else:
+                        frame[field] += "/wrong"
+                    update = "UPDATE rows SET body=? WHERE bucket='frame' AND name=? AND rev=?"
+                    db.execute(update, (json.dumps(frame), name, rev))
+                    db.commit()
+                    rejected = self.ctx.runtime._run_demand("ticket-fork", dict(id=tid, number=2, exchange=0))
+                    self.assertFalse(rejected.get("ok"), rejected)
+                    self.assertEqual(rejected["result"]["code"], "invalid_fork", rejected)
+                    self.assertIn("decision" if field == "todo_id" else "active frame", rejected["result"]["error"])
+                    self.assertTrue(self.ctx.api.call("store.cas", dict(address, expected=head, value=waiting))["ok"])
+                    try:
+                        rejected = self.ctx.runtime._run_demand("ticket-run", dict(id=sid))
+                        self.assertFalse(rejected.get("ok"), rejected)
+                        self.assertEqual(self.ctx.api.call("store.read", address)["value"], waiting)
+                    finally:
+                        self.assertTrue(self.ctx.api.call("store.cas", dict(address, expected=waiting, value=head))["ok"])
+                        db.execute(update, (body, name, rev))
+                        db.commit()
+            workspace.assert_not_called()
+            effect.assert_not_called()
+        self.assertEqual(len(self.requests), 3)
+
+    def test_human_cursor_must_match_consumed_prefix_and_pending_suffix(self):
+        from copy import deepcopy
+        self.invoke("projects-create", name="demo")
+        ticket = self.invoke("ticket-create", project="demo", goal="Initial")
+        tid, sid = ticket["id"], ticket["pm"]
+        self.steps = iter(["First", "Second"])
+        self.run_ticket(sid)
+        self.invoke("ticket-message", id=tid, text="Assigned")
+        self.run_ticket(sid)
+        self.invoke("ticket-message", id=tid, text="Pending")
+        live = self.ctx.api.call("tickets.journal", dict(id=sid))
+        address = dict(module="agent/logs", path=live["path"])
+        head = live["value"]
+        self.ctx.runtime.dispatch.reset_mock()
+        for problem in ("count", "swap", "appended", "superseded", "both"):
+            with self.subTest(problem=problem):
+                bad = deepcopy(head)
+                assigned, pending = [msg for msg in bad["messages"] if msg["kind"] == "human"]
+                if problem == "count":
+                    bad["meta"]["human_count"] = 0
+                elif problem == "swap":
+                    pending["root_round"] = assigned.pop("root_round")
+                elif problem == "both":
+                    assigned["superseded"] = True
+                else:
+                    pending.update(dict(root_round=3) if problem == "appended" else dict(superseded=True))
+                    bad["meta"]["human_count"] += 1
+                self.assertTrue(self.ctx.api.call("store.cas", dict(address, expected=head, value=bad))["ok"])
+                for demand, args in (("ticket-run", dict(id=sid)),
+                                     ("ticket-fork", dict(id=tid, number=2, exchange=0))):
+                    result = self.ctx.runtime._run_demand(demand, args)
+                    self.assertFalse(result.get("ok"), result)
+                    self.assertEqual(result["result"]["code"], "invalid_journal")
+                    self.assertIn("human message count", result["result"]["error"])
+                with self.assertLogs(level="WARNING"):
+                    recovery = self.invoke("ticket-recover")
+                self.assertEqual(recovery["resumed"], [])
+                self.assertEqual([issue["path"] for issue in recovery["issues"]], [live["path"]])
+                self.assertTrue(self.ctx.api.call("store.cas", dict(address, expected=bad, value=head))["ok"])
+        self.ctx.runtime.dispatch.assert_not_called()
+        self.assertEqual(len(self.requests), 2)
+
+    def test_provider_grammar_matches_archived_schema_before_rebuild_or_profile_change(self):
+        self.ctx.cfg["llm"].update(schema_first=True)
+        self.ctx.cfg["llm"]["profiles"]["alternate"] = dict(self.ctx.cfg["llm"]["profiles"]["pc"], model="other")
+        self.invoke("projects-create", name="demo")
+        ticket = self.invoke("ticket-create", project="demo", goal="Initial")
+        self.steps = iter(["Original"])
+        self.run_ticket(ticket["pm"])
+        path = self.directory / "agent/logs/wire" / ticket["pm"] / "practice-1.jsonl"
+        wire = json.loads(path.read_text(encoding="utf-8"))["wire"]
+        original = json.loads(wire["request"])
+        self.assertTrue(original["format"]["anyOf"])
+        params = dict(id=ticket["id"], number=1, exchange=0, target_profile="alternate")
+        with patch.object(self.ctx.storage, "fork_workspace") as workspace:
+            for changed in (dict(anyOf=[]), dict(original["format"], type="string")):
+                wire["request"] = json.dumps(dict(original, format=changed))
+                path.write_text(json.dumps(dict(wire=wire)) + "\n", encoding="utf-8")
+                for demand, args in (("ticket-compare", dict(edits=[])), ("ticket-fork", {}),
+                                     ("ticket-fork", dict(rebuild=True))):
+                    result = self.ctx.runtime._run_demand(demand, dict(params, **args))
+                    self.assertFalse(result.get("ok"), result)
+                    self.assertEqual(result["result"]["code"], "bad_replay" if args.get("edits") == [] else "invalid_fork")
+                    self.assertIn("grammar", result["result"]["error"])
+            workspace.assert_not_called()
+        self.assertEqual(len(self.requests), 1)
+
+    def test_checkpoint_requires_preparation_and_ticket_before_dispatch(self):
+        import sqlite3
+        from contextlib import closing
         self.ctx.cfg["llm"]["profiles"]["pc"].update(model="fixture", context_length=16384)
         self.invoke("projects-create", name="demo")
-        instant = self.ctx.clock.now()
-        self.ctx.api.substitute("clock.now", lambda c, p: instant)
-        ticket = self.invoke("ticket-create", project="demo", title="Initial title", goal="Distinct goal")
-        tid, owner = ticket["id"], ticket["pm"]
-        start = dict(id=tid, number=2, exchange=0)
-        note = dict(here=[dict(name="ticket_note", arguments=dict(text="Original note"))])
-        with patch.object(_journal.Session, "stage_ticket"), patch.object(self.ctx.clock, "now", return_value=instant):
-            self.steps = iter([note, "Original answer"])
-            self.run_ticket(owner)
-        self.invoke("ticket-edit", id=tid, project="demo", owner=owner, version=0, title="Later title", note="Later edit")
-        self.invoke("ticket-note", id=tid, text="Later note")
-        before = self.invoke("ticket-get", id=tid)
-        close = dict(here=[dict(name="ticket_close", arguments=dict(verdict="accepted"))])
-        write = dict(here=[dict(name="ticket_note", arguments=dict(text="Branch note"))])
-        self.steps = iter([write, write, close, write, close, "Still available"])
-        initial = dict(start, number=1)
-        rebuilt = self.invoke("ticket-fork", **initial, rebuild=True)
-        receipt, = rebuilt["receipts"]
-        self.assertTrue(receipt["ok"], receipt)
-        self.assertEqual(json.loads(receipt["text"])["history_count"], 2)
-        self.invoke("ticket-fork", **initial, cursor=rebuilt["cursor"], discard=True)
-        first = self.invoke("ticket-fork", **start, rebuild=True)
-        receipt, = first["receipts"]
-        self.assertTrue(receipt["ok"], receipt)
-        self.assertEqual(json.loads(receipt["text"])["history_count"], 3)
-        end = self.invoke("ticket-fork", **start, cursor=first["cursor"])
-        result = json.loads(end["receipts"][0]["text"])
-        self.assertEqual(result["title"], "Initial title")
-        self.assertEqual([r["text"] for r in result["history"][:-1]], ["Initial title", "Original note", "Branch note"])
-        self.assertNotIn("Later", str(result))
-        bound = _replay.bound_session(self.ctx, start)
-        with patch.object(_replay, "bound_session", return_value=dict(bound, ticket=dict(bound["ticket"], history=[]))):
-            missing = self.invoke("ticket-fork", **start)
-        for name in ("ticket_note", "ticket_close"):
-            receipt, = missing["receipts"]
-            self.assertEqual((receipt["name"], receipt["ok"]), (name, False))
-            self.assertIn("lacks a verifiable ticket record", receipt["text"])
-            missing = self.invoke("ticket-fork", **start, cursor=missing["cursor"])
-            self.assertIn("lacks a verifiable ticket record", str(missing["request"]["messages"]))
-        self.assertEqual(missing["output"], "Still available")
-        self.assertEqual(self.invoke("ticket-get", id=tid), before)
+        for buckets in (("decision",), ("ticket",), ("ticket", "decision"), ("inbox",)):
+            with self.subTest(buckets=buckets):
+                ticket = self.invoke("ticket-create", project="demo", goal="Recorded request")
+                tid, sid = ticket["id"], ticket["pm"]
+                self.steps = iter(["Original reply"])
+                self.run_ticket(sid)
+                self.invoke("ticket-message", id=tid, text="Queued after the original decision")
+                header = self.ctx.api.call("tickets.journal", dict(id=sid))
+                log = self.ctx.storage.journal("agent/logs", header["value"]["journal"])
+                with closing(sqlite3.connect(log.path)) as db, db:
+                    db.executemany("DELETE FROM rows WHERE bucket=?", [(bucket,) for bucket in buckets])
+                before = log.path.read_bytes(), self.invoke("ticket-get", id=tid)
+                requests = len(self.requests)
+                self.ctx.runtime.dispatch.reset_mock()
+                with patch.object(self.ctx.storage, "fork_workspace") as workspace, \
+                        patch.object(_execute, "invoke") as effect:
+                    for name, args in (("ticket-fork", dict(id=tid, number=1, exchange=0)),
+                                       ("ticket-fork", dict(id=tid, number=1, exchange=0, rebuild=True)),
+                                       ("ticket-run", dict(id=sid))):
+                        result = self.ctx.runtime._run_demand(name, args)
+                        self.assertFalse(result.get("ok"), result)
+                        self.assertEqual(result["result"]["code"], "invalid_journal")
+                        self.assertIn("ticket snapshot" if "ticket" in buckets else buckets[0],
+                                      result["result"]["error"])
+                    with self.assertLogs(level="WARNING"):
+                        recovery = self.invoke("ticket-recover")
+                    self.assertIn(header["path"], [r["path"] for r in recovery["issues"]])
+                    self.assertNotIn(sid, recovery["resumed"])
+                    self.ctx.runtime.dispatch.assert_not_called()
+                    view = self.invoke("ticket-replay", id=tid)
+                    self.assertEqual(view["messages"][0]["content"], "Original reply")
+                    self.assertEqual(view["queued"], 1)
+                    workspace.assert_not_called()
+                    effect.assert_not_called()
+                self.assertEqual(len(self.requests), requests)
+                self.assertEqual((log.path.read_bytes(), self.invoke("ticket-get", id=tid)), before)
+                self.assertEqual(self.ctx.api.call("store.read", dict(module="agent/logs",
+                                                                     path=header["path"]))["value"], header["value"])
 
     def test_new_registered_tool_needs_no_checkpoint_handler(self):
         self.invoke("projects-create", name="demo")
@@ -4064,13 +4292,9 @@ class TicketPathTest(TicketFixture):
         read = dict(here=[dict(name="session_recall", arguments={})])
         self.steps = iter(["original", read, read])
         self.run_ticket(ticket["pm"])
-        roots = []
-        def bind(project, revision, root):
-            roots.append(root)
-            return {}
-        self.ctx.forks.fixture = bind
         start = dict(id=ticket["id"], number=1, exchange=0)
         a, b = [self.invoke("ticket-fork", **start, rebuild=True)["cursor"] for _ in range(2)]
+        roots = [self.ctx.forks.waiting[key][1].space.root for key in (a, b)]
         self.assertNotEqual(*roots)
         self.invoke("ticket-fork", **start, cursor=a, discard=True)
         self.assertFalse(roots[0].exists())
@@ -4636,7 +4860,11 @@ class TicketPathTest(TicketFixture):
             self.assertEqual(branch["memory_lookup"]["state"], state)
             self.assertNotIn(marker, str(branch["request"]))
             self.assertEqual(answer in str(branch["request"]), state == "shown")
-            self.assertNotIn("indexed", self.recorded_tools(branch["request"])["session_recall"]["parameters"]["properties"])
+            parameters = self.recorded_tools(branch["request"])["session_recall"]["parameters"]
+            variants = parameters.get("anyOf", [parameters])
+            self.assertTrue(variants)
+            for variant in variants:
+                self.assertNotIn("indexed", variant["properties"])
 
     def test_repeated_calls_return_one_batch_and_keep_both_archive_sources(self):
         self.invoke("projects-create", name="demo")
@@ -7526,6 +7754,54 @@ class TicketPathTest(TicketFixture):
                 _journal.require_owner()
             self.assertEqual(str(expired.exception), _contract.text("journal_errors", "lease"))
             self.assertNotEqual(str(expired.exception), str(failed.exception))
+
+    def test_project_writes_and_deletion_respect_private_ticket_directories(self):
+        self.invoke("projects-create", name="demo")
+        ticket = self.invoke("ticket-create", project="demo", request_id="once")
+        tid, owner = ticket["id"], ticket["pm"]
+        private = dict(layer="ticket", ticket=tid, path="work.txt")
+        project = dict(layer="project", project="demo")
+        self.invoke("artifacts-write", **private, content="ticket")
+        self.invoke("artifacts-write", **project, path="tickets-other/keep.txt", content="project")
+        root = self.directory / "agent/artifacts"
+        index = root / "index.yaml"
+        folder = root / "projects/demo/tickets" / tid.lower()
+        shared = root / "projects/demo/tickets-other/keep.txt"
+        before = index.read_bytes()
+        for path in (f"tickets/{tid.lower()}/work.txt", f"TICKETS/{tid}/other.txt"):
+            result = self.ctx.demand_engine.run_callable("artifacts-write", dict(project, path=path, content="wrong"))
+            self.assertEqual(result["result"].get("code"), "reserved_ticket_directory", result)
+            self.assertFalse(result["ok"])
+        self.assertEqual(index.read_bytes(), before)
+        self.assertEqual((folder / "work.txt").read_bytes(), b"ticket")
+        self.assertFalse((folder / "other.txt").exists())
+        conflict = folder / "project.txt"
+        conflict.write_bytes(b"project-owned")
+        damaged = load(index)
+        damaged["entries"].append(dict(layer="project", project="demo", ticket="",
+                                       path=conflict.relative_to(root).as_posix()))
+        index.write_text(yaml.safe_dump(damaged), encoding="utf8")
+        damaged_bytes = index.read_bytes()
+        overwrite = self.ctx.demand_engine.run_callable("artifacts-write", dict(private, path="project.txt", content="wrong"))
+        self.assertFalse(overwrite["ok"], overwrite)
+        self.assertIn("artifact_owner_conflict", str(overwrite))
+        self.assertEqual(index.read_bytes(), damaged_bytes)
+        self.assertEqual(conflict.read_bytes(), b"project-owned")
+        delete = dict(project="demo", ids=[tid], permanent=True, owners={tid: owner})
+        result = self.ctx.demand_engine.run_callable("ticket-delete", delete)
+        self.assertFalse(result["ok"], result)
+        self.assertEqual(result["result"]["code"], "delete_conflict")
+        self.assertIn("project.txt", result["result"]["error"])
+        self.assertEqual(index.read_bytes(), damaged_bytes)
+        self.assertEqual(conflict.read_bytes(), b"project-owned")
+        self.assertEqual((folder / "work.txt").read_bytes(), b"ticket")
+        self.assertTrue(self.invoke("ticket-create", project="demo", request_id="once")["reused"])
+        conflict.unlink()
+        index.write_bytes(before)
+        self.invoke("ticket-delete", **delete)
+        self.assertFalse(folder.exists())
+        self.assertEqual(shared.read_bytes(), b"project")
+        self.assertEqual([row["name"] for row in load(index)["entries"]], ["keep.txt"])
 
     def test_artifact_pages_follow_the_resolved_owner(self):
         self.invoke("projects-create", name="demo")

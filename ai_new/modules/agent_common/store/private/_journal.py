@@ -1,12 +1,11 @@
 """Revisioned rows published by an atomic document replacement."""
 from contextlib import closing
-from itertools import chain
 import hashlib
 import json
 import sqlite3
 import uuid
 
-from hive_policy import module_text
+from hive_policy import InvalidCheckpoint, check_decision, check_inbox, check_ticket_snapshot, checkpoint_error, module_text
 
 from . import _files, _xlock
 
@@ -76,19 +75,55 @@ class Journal(JournalCursor):
                 version, identity = latest("checkpoint", "head")
                 if (version != self.revision or identity != self._identity(
                         payload["owner"], payload["ticket"], payload["project"], ref)):
-                    return False
+                    raise checkpoint_error("checkpoint_mismatch", self.revision)
                 if last is not None:
-                    for bucket in ("practice", "timeline"):
-                        _, row = latest(bucket, last)
-                        if not isinstance(row, dict) or row.get("practice_id") != last:
+                    answer = latest("practice", last)[1]
+                    for row in (answer, latest("timeline", last)[1]):
+                        if not isinstance(row, dict) or type(row.get("practice_id")) is not int or row["practice_id"] != last:
                             return False
-                if depth and not isinstance(latest("frame", depth - 1)[1], dict):
+                frame = latest("frame", depth - 1)[1] if depth else None
+                if depth and not isinstance(frame, dict):
                     return False
                 if payload.get("delivery") is not None:
                     _, row = latest("delivery", payload["delivery"])
                     if not isinstance(row, dict) or not isinstance(row.get("content"), str):
                         return False
+                if payload.get("inspection"):
+                    return True
+                version, marker = latest("checkpoint", "inputs")
+                if version != self.revision or not isinstance(marker, dict):
+                    raise checkpoint_error("inputs_missing", self.revision)
+                inbox_rev, cursor = latest("inbox", "cursor")
+                check_inbox(cursor, latest("inbox", "request")[1], self.revision)
+                if type(marker.get("inbox")) is not int or marker["inbox"] != inbox_rev:
+                    raise checkpoint_error("inbox_mismatch", self.revision)
+                if type(payload["human_count"]) is not int or cursor["human_count"] != payload["human_count"]:
+                    raise checkpoint_error("human_mismatch", self.revision)
+                ticket_rev, ticket = latest("ticket", "state")
+                check_ticket_snapshot(dict(id=payload["owner"], ticket=payload["ticket"], project=payload["project"]),
+                                      ticket, self.revision)
+                if (type(marker.get("ticket")) is not int or marker["ticket"] != ticket_rev
+                        or not isinstance(latest("ticket", ticket["count"] - 1)[1], dict)):
+                    raise checkpoint_error("ticket_snapshot_mismatch", self.revision)
+                if last is not None:
+                    decision_rev, decision = latest("decision", last)
+                    check_decision(ref, last, answer.get("prepared_revision"), decision)
+                    if decision_rev != answer["prepared_revision"]:
+                        raise checkpoint_error("decision_mismatch", self.revision)
+                waiting = payload.get("waiting")
+                if ((frame or {}).get("state") == "waiting_model") != (waiting is not None):
+                    raise checkpoint_error("decision_mismatch", self.revision)
+                if waiting is not None:
+                    decision_rev, decision = latest("decision", waiting)
+                    check_decision(ref, waiting, payload.get("prepared_revision"), decision)
+                    events = frame.get("events")
+                    if (waiting != (last or 0) + 1 or decision_rev != self.revision
+                            or decision["journal"] != ref or not events
+                            or not isinstance(events[-1], dict) or events[-1].get("practice") != waiting):
+                        raise checkpoint_error("decision_mismatch", self.revision)
                 return True
+        except InvalidCheckpoint:
+            raise
         except (sqlite3.Error, OSError, ValueError, OverflowError):
             return False
 
@@ -146,7 +181,7 @@ class Journal(JournalCursor):
         saved = self.read(bucket)
         return [saved[str(item[reference])] if reference in item else item for item in records]
 
-    def _stage(self, changes):
+    def _stage(self, changes, *, identity=None):
         revision = self.reference()["revision"]
         with closing(self._connect()) as db, db:
             if not self.revision:
@@ -164,6 +199,16 @@ class Journal(JournalCursor):
                         continue
                 db.execute("INSERT INTO rows VALUES (?,?,?,?)",
                            (bucket, str(name), revision, body))
+            if identity is not None:
+                # Bind unchanged snapshots to their original revisions too. Losing a whole
+                # delta must not make an older, internally consistent snapshot admissible.
+                def anchor(bucket, name):
+                    return db.execute("SELECT MAX(rev) FROM rows WHERE bucket=? AND name=?",
+                                      (bucket, name)).fetchone()[0]
+
+                marker = dict(ticket=anchor("ticket", "state"), inbox=anchor("inbox", "cursor"))
+                db.execute("INSERT INTO rows VALUES ('checkpoint','head',?,?)", (revision, encode(identity)))
+                db.execute("INSERT INTO rows VALUES ('checkpoint','inputs',?,?)", (revision, encode(marker)))
 
     def publish(self, ctx, path, expected, head, changes):
         revision = self.next_revision(head)
@@ -179,7 +224,7 @@ class Journal(JournalCursor):
             # Even a header-only revision must be distinguishable from a missing
             # commit. Stage its identity in the same transaction as the changes.
             marker = self._identity(head.get("id"), head.get("ticket"), head.get("project"), head["journal"])
-            self._stage(chain(changes, [("checkpoint", "head", marker)]))
+            self._stage(changes, identity=marker)
             _files.write_text_atomic(path, text)
             self.digest = hashlib.sha256(text.encode("utf-8")).digest()
             self.revision = revision
