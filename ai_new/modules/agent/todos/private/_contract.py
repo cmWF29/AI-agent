@@ -42,7 +42,18 @@ def text(group, key, /, **values):
     return template(group, key).substitute(values)
 
 
-def receipt_status(ok):
+def outcome(receipt):
+    return None if receipt.get("outcome_unknown") else receipt.get("ok")
+
+
+def status_fields(receipt):
+    return {key: receipt[key] for key in ("ok", "outcome_unknown") if key in receipt}
+
+
+def receipt_status(receipt):
+    ok = outcome(receipt)
+    if ok is None:
+        return text("receipt", "unknown")
     return text("receipt", "returned") if ok else text("receipt", "failed")
 
 
@@ -128,19 +139,24 @@ def note_choices():
     return ", ".join(codec().dumps(choice) for choice in choices)
 
 
+class Applied(dict):
+    """Only a recorded runtime.apply call can mark a result as an internal batch."""
+
+
 async def run(name, inputs):
     """Propagate the step's actual receipt including any partial output on failure."""
     envelope = await _active.get()[1].arun_callable(name, inputs)
     value = envelope.get("result")
+    applied = False
     if (envelope.get("calls") or [None])[-1] == "demand_engine.run" and isinstance(value, dict):
+        applied = (value.get("calls") or [None])[-1] == "runtime.apply"
         value = value.get("result", value)
-    if envelope.get("ok"):
-        return value
-    failed = envelope.get("failed") or envelope
-    result = dict(value) if isinstance(value, dict) else {}
-    result["ok"] = False
-    result.setdefault("error", failed.get("error") or failed.get("code") or name)
-    return result
+    if not envelope.get("ok"):
+        failed = envelope.get("failed") or envelope
+        value = dict(value) if isinstance(value, dict) else {}
+        value["ok"] = False
+        value.setdefault("error", failed.get("error") or failed.get("code") or name)
+    return Applied(value) if applied and isinstance(value, dict) else value
 
 
 def output_reserve(capacity):

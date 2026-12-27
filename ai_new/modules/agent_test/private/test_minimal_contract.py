@@ -539,6 +539,34 @@ class Effects(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(receipt, {"out": "actual"})
         nested.assert_awaited_once_with("example", {"x": 1})
 
+    async def test_only_the_runtime_call_identifies_a_plan_in_a_tool_result(self):
+        from ai_new.modules.agent.todos.private import _recall
+        data, rows, states = fixture()
+        bind_case(self)
+        # All three operations return identical fields. Only the last one ran the internal batch.
+        value = dict(ok=True, effects=[dict(kind="update", label="visible marker")],
+                     applied=[dict(ok=False)], failed=[0], calls=["runtime.apply"])
+        inputs = dict(name="example", args={}, session={})
+        self.acall = AsyncMock(return_value=value)
+        nested = AsyncMock()
+        engine = engine_for(rows, self)
+        engine.ctx.demand_engine = SimpleNamespace(arun_callable=nested)
+        with _contract.bind(data, engine, states, _contract.codec(), SimpleNamespace()):
+            direct = await _contract.run("todo-operation", inputs)
+            self.acall.return_value = dict(ok=True, deferred=True, demand="example", input={})
+            nested.return_value = dict(ok=True, calls=["tools.execute"], result=value)
+            delegated = await _contract.run("todo-operation", inputs)
+            nested.return_value = dict(ok=True, calls=["runtime.apply"], result=value)
+            applied = await _contract.run("todo-operation", inputs)
+            for receipt in (direct, delegated):
+                self.assertNotIsInstance(receipt, _contract.Applied)
+                self.assertEqual(_recall.public_result(inputs, receipt), value)
+            self.assertIsInstance(applied, _contract.Applied)
+            summary = _recall.public_result(inputs, applied)
+            self.assertFalse(summary["ok"])
+            self.assertEqual(summary["execution"]["failed"], 1)
+            self.assertNotIn("visible marker", str(summary))
+
     async def test_missing_publication_source_stops_before_write(self):
         self.acall = AsyncMock(return_value=dict(ok=False, error="missing"))
         bind_case(self)

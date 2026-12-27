@@ -28,7 +28,11 @@ what:
     Explain that a workspace write and a confirmed copy in Ticket Files are separate outcomes.
     An explicit publish makes the file downloadable independently of Done. Each explicit child delivery also returns to its caller. Publishing never finishes a Todo.
     Preserve successful ticket publications for reply attachments before returning
-    a receipt. Keep revision identifiers outside model inputs and tool results.
+    a receipt. Confirm a publication only from the successful write for the requested file.
+    A planned path or a size alone does not confirm a write. On failure return the submitted
+    path, the error code and the specific cause once. Preserve the operating system error
+    number when supplied. Separate a rejected source from a failed or unconfirmed write.
+    Keep internal paths, effect plans and revision identifiers outside model inputs and tool results.
   forbidden: [Writing after an invalid workspace read, choosing another ticket]
   errors: [A missing or unsafe file stops before the write. A failed write returns its diagnostic.]
 how:

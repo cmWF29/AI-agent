@@ -96,12 +96,14 @@ system:
     receipts: 'New receipts: $failed_count failed of $receipt_count.'
     publication: 'New confirmed publish calls: $publish_count. Destination: Ticket Files.'
     failure: 'New failed receipts: $failed_ids.'
+    unconfirmed: 'New receipts with unconfirmed outcomes: $unconfirmed_ids.'
     note_error: Automatic Checklist lookup incomplete. Explicit lookup remains available.
     disclosed: 'Requested tools now callable here: $disclosed. Their current definitions apply.'
     rejected: The rejected submission ran no calls.
 receipt:
   returned: returned
   failed: failed
+  unknown: outcome unknown
   same_body: Same returned content as receipt $id.
   position: For the same source as receipt $id, the next page starts at $field=$value.
   next_page: Next page of $reader from receipt $id at $field=$value with the same arguments. No parameters.
@@ -219,7 +221,7 @@ recall:
 
     Decisions $operations
 
-    Tool receipts by name · OK $accepted · failed $failed
+    Tool receipts by name · OK $accepted · failed $failed · unconfirmed $unconfirmed
 
     [Current task · Checklist $method · all steps below]
 
@@ -567,6 +569,7 @@ publication:
     summary: Stored in Ticket Files. line_breaks counts LF characters; literal_backslash_n counts literal two-character \n
       sequences.
     failure: No download was confirmed. Only the path-only form reads a source file from the default exec directory.
+    write_failure: Ticket Files did not confirm the write. Check the destination in Ticket Files before retrying.
   params:
   - name: path
     type: string
@@ -625,9 +628,12 @@ project_command:
   inspect: 'Saved command metadata (definition, execution counts and revision): project_tool · action=show · name="$command".'
   revise: 'Current version field: definition.revision. Source: project_tool · action=show · name="$command".'
 failure_guidance:
-  partial: Some effects may have been applied. The receipt records partial changes.
+  partial: Some steps succeeded and others failed. Changes made by failed steps are unconfirmed.
+  failed: No step reported success. Changes made by failed steps are unconfirmed.
+  not_run: No step ran.
+  unknown: Execution is unconfirmed. Check the destination before retrying.
 observation:
-  failed: The operation returned ok=false. Partial effects are possible.
+  failed: The operation returned ok=false without a diagnostic.
   manual: 'Tool manual entry: "$name".'
 read_passage:
   offset: Offset $offset exceeds the saved length of ${value} characters. The valid range is 0 through ${value}.

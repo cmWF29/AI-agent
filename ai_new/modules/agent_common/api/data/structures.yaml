@@ -289,6 +289,7 @@ structures:
   DeliveryAction:
     name: str
     ok: bool
+    outcome_unknown: bool?
   Attachment:
     path: str
     revision: str
@@ -358,6 +359,7 @@ structures:
     timings_ms: map?
     retrieval_ms: map?
     failures: str[]?
+    unconfirmed: str[]?
     slots: int?
     collected: bool?
     delivered: bool?
@@ -366,6 +368,7 @@ structures:
     returned: int?
     todo: map?
   ForkReceipt:
+    outcome_unknown: bool?
     continued_from: str?
     repeat_of: str?
     cursor: PageCursor?
@@ -747,6 +750,7 @@ structures:
     restored: bool?
     publication: bool?
     failure: bool?
+    unconfirmed: bool?
     ticket_files: bool?
     empty_files: bool?
     file_error: bool?
@@ -788,6 +792,7 @@ structures:
     publish_count: int?
     failed_count: int?
     failed_ids: str?
+    unconfirmed_ids: str?
     file_count: int?
     prior_turns: int?
     turn_scores: str?
@@ -828,11 +833,22 @@ structures:
   ProjectCommandRef:
     name: str
     revision: str
+  ToolSource:
+    kind: str
+    number: int?
+    operation: str?
+    invocation: str?
+    search: int?
+    candidate: int?
+    index: int?
+    action: str?
   CommandGrant:
     name: str
     revision: str
     invocation: str
+    number: int?
   ToolResult:
+    outcome_unknown: bool?
     attachment: Attachment?
     submission_index: int?
     disclosed_action: ToolAction?

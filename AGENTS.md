@@ -22,6 +22,7 @@ Speak Chinese with the owner. Write repository content in English. Start with [t
 
 ## When changing Hive
 
+- Use the storage service account and its environment for changes to live runtime data. Preserve ownership and permissions across replacements. Run `python -B agent_start.py --check-artifacts` as that account on the storage host before and after deployment. Investigate any failure before relying on attachment delivery.
 - Inspect a real round in the browser at desktop and phone widths. Distinguish the tool menu from the provider's wire constraints and Hive's repairs. Use visible recall positions for selection and keep storage keys internal.
 
 - Start with the owning demand YAML and explicit API structures. Define every numeric setting, default and stopping policy once in YAML. Read it from that source across the UI, runtime and test drivers. Verify the untouched defaults and profile changes, then vary the YAML and check that the behavior follows. For convergence checks, run through root return unless the owner requests sampling or a stop. Report any interruption. Keep model-facing text and implementation consistent through failure and return paths. Retire obsolete declarations, labels, indexes and tests with the behavior they describe.

@@ -313,7 +313,8 @@ class Session(dict):
                          retrieval_ms=turn.get("retrieval_ms"), previous_in_frame=turn.get("previous_in_frame"),
                          slots=(turn.get("dispatch") or {}).get("slots"),
                          delivered=bool(turn.get("delivery")), collected=bool(turn.get("return_to")),
-                         failures=[r["name"] for r in turn.get("observations", {}).values() if not r.get("ok")])
+                         failures=[r["name"] for r in turn.get("observations", {}).values() if contract.outcome(r) is False],
+                         unconfirmed=[r["name"] for r in turn.get("observations", {}).values() if r.get("outcome_unknown")])
             changes.append(("timeline", number, brief))
         return Batch(head, self.log, changes)
 

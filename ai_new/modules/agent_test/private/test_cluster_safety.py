@@ -81,8 +81,10 @@ class Transport(unittest.TestCase):
         conn.request.side_effect = accept
         conn.getresponse.side_effect = http.client.RemoteDisconnected()
         with patch.object(self.client, "_connection", return_value=conn):
-            with self.assertRaisesRegex(_remote.RpcError, "outcome unknown"):
+            with self.assertRaisesRegex(_remote.RpcError, "outcome unknown") as raised:
                 self.client.call("store.next_seq", {"bucket": "ticket:example", "baseline": 0})
+            self.assertTrue(raised.exception.outcome_unknown)
+            self.assertEqual(raised.exception.reason, "RemoteDisconnected")
         self.assertEqual(assigned, [{"seq": 1}])
         self.assertEqual(_remote.server_call(self.ctx, "store.next_seq",
                                              {"bucket": "ticket:example", "baseline": 0}), {"seq": 2})
@@ -99,8 +101,9 @@ class Transport(unittest.TestCase):
                 for route, count in (("store.read", changed.nodes.remote_attempts),
                                      ("store.write", 1), ("cluster.store.publish", 1)):
                     conn.request.reset_mock()
-                    with self.assertRaises(_remote.RpcError):
+                    with self.assertRaises(_remote.RpcError) as raised:
                         client.call(route, {})
+                    self.assertEqual(raised.exception.outcome_unknown, route != "store.read")
                     self.assertEqual(conn.request.call_count, count)
         with self.assertRaisesRegex(ValueError, "renewal interval"):
             adjusted_policy(self.directory, renew_min_seconds=policy.nodes.renew_max_seconds + 1)

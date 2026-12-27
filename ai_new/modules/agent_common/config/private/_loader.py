@@ -14,6 +14,7 @@ import copy
 from functools import cache
 from hashlib import sha256
 import tempfile
+import stat
 import yaml
 import os
 from pathlib import Path
@@ -204,13 +205,27 @@ def _config_path(ctx, name):
     return _data_dir() / name
 
 
-def _read(ctx, name):
+def _read(ctx, name, *, strict=False):
     path = _config_path(ctx, name)
-    if not path.is_file():
+    if strict:
+        # A preflight must never inspect default paths after a failed override read.
+        try:
+            if not stat.S_ISREG(path.stat().st_mode):
+                raise ValueError(name)
+        except FileNotFoundError:
+            if name == "config.default.yaml" or path.is_symlink():
+                raise
+            return {}
+    elif not path.is_file():
         return {}
     try:
-        return yaml.safe_load(path.read_text(encoding="utf-8"))
+        value = yaml.safe_load(path.read_text(encoding="utf-8"))
+        if strict and value is not None and not isinstance(value, dict):
+            raise ValueError(name)
+        return value
     except (OSError, yaml.YAMLError):
+        if strict:
+            raise
         return {}
 
 

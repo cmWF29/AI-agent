@@ -50,7 +50,10 @@ def enabled():
 
 
 class RpcError(RuntimeError):
-    pass
+    def __init__(self, message, *, outcome_unknown=False, reason=None):
+        super().__init__(message)
+        self.outcome_unknown = outcome_unknown
+        self.reason = reason
 
 
 def _claim_ttl():
@@ -162,7 +165,8 @@ class Client:
                 if attempt + 1 < attempts:
                     continue
                 detail = "read failed" if read else "write outcome unknown; no automatic retry"
-                raise RpcError("Store RPC %s %s: %s" % (route, detail, exc)) from exc
+                raise RpcError("Store RPC %s %s: %s" % (route, detail, exc), outcome_unknown=not read,
+                               reason=getattr(exc, "strerror", None) or type(exc).__name__) from exc
             out = self.ctx.codec.yaml_decode(raw.decode("utf-8", "replace"))
             value = out.get("value") if isinstance(out.get("value"), dict) else {}
             if response.status != 200 or not out.get("ok") or not value.get("ok") or "result" not in value:
@@ -174,7 +178,8 @@ class Client:
                     self._drop()
                     continue
                 detail = "" if read else " Write outcome unknown. No automatic retry."
-                raise RpcError(str(message)[:policy.nodes.remote_error_chars] + detail)
+                raise RpcError(str(message)[:policy.nodes.remote_error_chars] + detail, outcome_unknown=not read,
+                               reason=value.get("code") or http.client.responses.get(response.status))
             return value["result"]
         raise RpcError("Store RPC failed")
 

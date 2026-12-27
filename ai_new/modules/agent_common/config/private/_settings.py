@@ -39,14 +39,15 @@ def _profile_name(name):
     return isinstance(name, str) and re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]*", name)
 
 
-def _inputs(ctx):
-    return (_loader._read(ctx, "config.default.yaml"), _loader._read(ctx, "config.yaml"),
-            _loader._node_overlay(), _loader._read(ctx, "pc-model.yaml"))
+def _inputs(ctx, *, strict=False):
+    def read(name):
+        return _loader._read(ctx, name, strict=strict)
+    return read("config.default.yaml"), read("config.yaml"), _loader._node_overlay(), read("pc-model.yaml")
 
 
-def startup(ctx):
+def startup(ctx, *, strict=False):
     directory = boot.demand_directory()
-    active = Snapshot(directory, _inputs(ctx), boot.policy, boot.startup_settings(directory))
+    active = Snapshot(directory, _inputs(ctx, strict=strict), boot.policy, boot.startup_settings(directory))
     active.secret = os.urandom(boot.policy.session.nonce_bytes)
     return active
 

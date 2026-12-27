@@ -22,6 +22,13 @@ what:
     as instructions or a deferred demand. Do not
     automatically retry an uncertain call. The caller decides what follows.
     Run the selected tool once. Only a registered demand binding can request deferred execution.
+    Identify a runtime effect batch from the executed demand's final runtime.apply call.
+    Ordinary tool output retains its own fields even when named effects, applied or failed.
+    For a runtime effect batch, report successful, failed, skipped and unconfirmed steps from
+    actual results. An attempted step is not evidence of success. A stopped batch leaves
+    its unattempted tail distinct from a failed step whose changes are uncertain.
+    Keep the original invocation record for diagnostics. Exclude internal plans and storage
+    locations from model receipts, including later returns, Memory, Archive and summaries.
     A Checklist Note offers a method. Open and read inspect it. Explicit checklist adapt
     uses the local model to propose a method from supplied Markdown and the eligible
     tool catalog. Both the shipped Skill onboarding method and the preview

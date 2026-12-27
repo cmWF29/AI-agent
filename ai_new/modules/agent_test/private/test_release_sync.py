@@ -1,19 +1,22 @@
 """Release updates reach an existing data root without replacing runtime state."""
 from __future__ import annotations
 
+import io
 import json
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
 import yaml
 
 from ai_new.modules.agent_common import plat
-from ai_new.modules.agent_common.boot.private import _release
+from ai_new.modules.agent_common.boot.private import _boot, _preflight, _release
 from ai_new.modules.agent_test.private import _fixtures
 from hive_policy import policy
 from scripts import local
@@ -28,6 +31,125 @@ def put(base: Path, relative: str, payload):
         payload = payload.encode("utf-8")
     path.write_bytes(payload)
     return path
+
+
+class ArtifactPreflightTest(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = _fixtures.stage(Path(directory.name) / "site")
+        self.artifacts = self.root / "agent/artifacts"
+        self.enterContext(patch.dict(os.environ, AI_NEW_DATA=str(self.root), AI_NEW_NODE_CONFIG="",
+                                     AI_NEW_STORE_URL="", AI_NEW_LLM_BASE_URL="", AI_NEW_PORT=""))
+
+    def snapshot(self):
+        return {path: (path.stat().st_size, path.stat().st_mtime_ns) for path in self.root.rglob("*")}
+
+    def inspect(self, *, privileged=False):
+        output = io.StringIO()
+        with patch.object(_preflight, "_identity", return_value=("fixture-service", privileged)), \
+                patch.object(_boot, "sync_root", side_effect=AssertionError("Unexpected sync")), \
+                patch.object(_boot, "_build", side_effect=AssertionError("Unexpected assembly")), \
+                redirect_stdout(output), redirect_stderr(output):
+            code = _boot.main(["--check-artifacts"])
+        self.assertIn("fixture-service", output.getvalue())
+        return code, output.getvalue()
+
+    def test_publication_check_uses_the_effective_root_before_release_sync(self):
+        _fixtures.write_config(self.root, dict(artifacts=dict(paths=dict(index="shared.yaml",
+                               ticket="output/{project}/{ticket}"))))
+        put(self.artifacts, "index.yaml", "invalid")
+        put(self.artifacts, "shared.yaml", "invalid")
+        node = put(self.root, "node.yaml", dict(artifacts=dict(paths=dict(index="local/files.yaml"))))
+        os.environ["AI_NEW_NODE_CONFIG"] = str(node)
+        before = self.snapshot()
+        code, text = self.inspect()
+        self.assertEqual(code, 0, text)
+        self.assertIn("[first_use]", text)
+        self.assertIn(str(self.artifacts / "local/files.yaml"), text)
+        self.assertIn(str(self.artifacts / "output"), text)
+        self.assertNotIn("shared.yaml", text)
+        command = [sys.executable, "-B", str(_release.CHECKOUT / "agent_start.py"), "--check-artifacts"]
+        result = subprocess.run(command, cwd=self.root, capture_output=True, text=True,
+                                timeout=policy.acceptance.startup_seconds)
+        self.assertIn("[identity]", result.stdout)
+        if hasattr(os, "geteuid") and os.geteuid() == 0:
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("privileged_identity", result.stderr)
+        else:
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn(str(self.artifacts / "local/files.yaml"), result.stdout)
+            if os.name == "nt":
+                self.assertIn("Windows ACLs", result.stdout)
+        self.assertEqual(self.snapshot(), before)
+
+    def test_publication_check_reports_denied_index_lock_and_directory_access(self):
+        index = put(self.artifacts, "index.yaml", dict(entries=[dict(path="private-marker")]))
+        lock = put(self.artifacts, "index.yaml.cas.lock", b"")
+        project = self.artifacts / "projects"
+        project.mkdir()
+        before = self.snapshot()
+        access = _preflight._access
+        for denied, code in ((index, "index_access"), (lock, "lock_access"),
+                             (self.artifacts, "directory_access"), (project, "directory_access")):
+            def deny(path, mode):
+                self.assertNotIn("config", path.parts)
+                return False if path == denied and mode & os.W_OK else access(path, mode)
+            with self.subTest(denied=denied), patch.object(_preflight, "_access", deny):
+                status, text = self.inspect()
+                self.assertEqual(status, 1, text)
+                self.assertIn(f"[{code}]", text)
+                self.assertIn(str(denied), text)
+                self.assertIn("storage administrator", text)
+                self.assertNotIn("private-marker", text)
+        self.assertEqual(self.snapshot(), before)
+
+    def test_failed_reads_never_select_another_index_or_print_private_content(self):
+        index = put(self.artifacts, "index.yaml", dict(entries=[]))
+        config = _fixtures.write_config(self.root, {})
+        read = Path.read_text
+        for target, issue in ((index, "index_access"), (config, "configuration_unavailable")):
+            def denied(path, *args, **kwargs):
+                if path == target:
+                    raise PermissionError("private-marker")
+                return read(path, *args, **kwargs)
+            with self.subTest(target=target), patch.object(Path, "read_text", denied):
+                code, text = self.inspect()
+                self.assertEqual(code, 1, text)
+                self.assertIn(issue, text)
+                self.assertNotIn("private-marker", text)
+        for invalid in ("entries: [private-marker", "entries: private-marker"):
+            index.write_text(invalid, encoding="utf-8")
+            code, text = self.inspect()
+            self.assertEqual(code, 1, text)
+            self.assertIn("[index_invalid]", text)
+            self.assertNotIn("private-marker", text)
+        _fixtures.write_config(self.root, dict(artifacts=dict(paths=dict(index="../private-marker"))))
+        code, text = self.inspect()
+        self.assertEqual(code, 1, text)
+        self.assertIn("[configuration_unavailable]", text)
+
+    def test_root_and_remote_checks_cannot_certify_the_service(self):
+        with patch.object(_preflight, "packages_in", side_effect=AssertionError("Unexpected local inspection")):
+            code, text = self.inspect(privileged=True)
+            self.assertEqual(code, 1)
+            self.assertIn("[privileged_identity]", text)
+            with patch.dict(os.environ, AI_NEW_STORE_URL="https://remote.invalid", AI_NEW_STORE_TOKEN="private-marker"):
+                code, text = self.inspect()
+            self.assertEqual(code, 1)
+            self.assertIn("[remote_storage]", text)
+            self.assertIn("storage host", text)
+            self.assertNotIn("remote.invalid", text)
+            self.assertNotIn("private-marker", text)
+
+    def test_regular_startup_does_not_gate_on_publication_access(self):
+        with patch.object(_preflight, "run", side_effect=AssertionError("Unexpected check")), \
+                patch.object(_boot, "sync_root") as sync, patch.object(_boot, "_build") as build, \
+                patch.object(_boot, "_await_serve") as serve:
+            self.assertEqual(_boot.main([]), 0)
+        sync.assert_called_once_with(self.root, _boot.ROOT_DIR)
+        build.assert_called_once()
+        serve.assert_called_once()
 
 
 class ChecklistReleaseTest(unittest.TestCase):

@@ -196,7 +196,7 @@ def checklist_output(ctx, frame):
     return "\n".join(parts)
 
 
-def receive(ctx, frame, invocation, name, value, number, ok=True, *, closed=False, sources=None):
+def receive(ctx, frame, invocation, name, value, number, ok=True, *, closed=False, sources=None, outcome_unknown=False):
     index = len(frame["results"])
     prefix = "/tool" if "local_groups" in frame else ""
     expected = f"{tool_owner(frame)}{prefix}{frame['path']}/{index}"
@@ -207,6 +207,8 @@ def receive(ctx, frame, invocation, name, value, number, ok=True, *, closed=Fals
     transition(frame, "closed" if closed else "result" if ok else "error", invocation=invocation, practice=number)
     frame.pop("waiting")
     receipt = dict(name=name, number=number, ok=ok, ref=ref, invocation=invocation, result=index+1)
+    if outcome_unknown:
+        receipt["outcome_unknown"] = True
     item = frame["tools"][index]
     if "local_groups" in frame:
         receipt["after_children"] = len(frame["returns"])
@@ -451,7 +453,7 @@ def complete(frame):
 
 
 def result_header(index, item, receipt, *, ctx=None, sources=None):
-    status = contract.receipt_status(receipt["ok"])
+    status = contract.receipt_status(receipt)
     args = item["arguments"]
     encode = contract.codec().dumps
     target = {}
@@ -504,7 +506,7 @@ def assemble(ctx, frame, *, detached=False):
 
     def append_evidence(index, reply, *, checklist_call=None):
         for item in reply.get("evidence", []):
-            state = contract.receipt_status(item["ok"])
+            state = contract.receipt_status(item)
             label = item.get("operation", item["name"])
             heading = heading_for("receipt", id=item["invocation"], name=label, status=state)
             if item.get("header"):
@@ -518,7 +520,7 @@ def assemble(ctx, frame, *, detached=False):
                 heading += contract.text("user", "discovered", names=", ".join(item["offered"])) + "\n"
             body = window.resolve(ctx, item["ref"])
             append("evidence", heading + body, number=item["number"], prefix=len(heading),
-                   name=item["name"], invocation=item["invocation"], slot=index, ok=item["ok"],
+                   name=item["name"], invocation=item["invocation"], slot=index, **contract.status_fields(item),
                    continued_from=item.get("continued_from"), arguments=item.get("visible_args", {}), argument_ref=item.get("argument_ref"),
                    offered=item.get("offered", []), **origin)
 
@@ -537,14 +539,15 @@ def assemble(ctx, frame, *, detached=False):
         body = window.resolve(ctx, receipt["ref"])
         if paired(receipt, detached):
             header = contract.text("user", "result", position=index+1, name=name, target="",
-                                   status=contract.receipt_status(receipt["ok"]), id=receipt["invocation"])
+                                   status=contract.receipt_status(receipt), id=receipt["invocation"])
             if receipt.get("detail"):
                 header += "\n" + receipt["detail"]
         else:
             header = receipt.get("header") or result_header(index, frame["tools"][index], receipt)
         heading = "\n\n" + header + "\n"
         append("result", heading + body, prefix=len(heading),
-               name=name, number=receipt["number"], slot=index, invocation=receipt["invocation"], ok=receipt["ok"],
+               name=name, number=receipt["number"], slot=index, invocation=receipt["invocation"],
+               **contract.status_fields(receipt),
                continued_from=receipt.get("continued_from"), arguments=receipt.get("visible_args", {}), offered=receipt.get("offered", []))
 
     for index, receipt, group in _timeline(frame):

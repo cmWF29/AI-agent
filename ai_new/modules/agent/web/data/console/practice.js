@@ -111,16 +111,45 @@ function systemRows(d,value,path,index=0){
         +(notes?piece(noteTitle,"Model-visible text",notes.text,"recall noteList",false):"");
 
 }
+const toolReasonLabels={
+    direct:"Direct tool",selected:"Selected by the local model",note:"Linked to Note",checklist_index:"Checklist for Note",
+    active_checklist:"Active Checklist step",reflection:"Private reflection",lookup:"Offered by an explicit lookup",
+    lookup_action:"Action from an explicit lookup",previous_lookup:"Action kept from the previous lookup",
+    failed_call:"Failed call",unconfirmed_call:"Unconfirmed result",receipt_action:"Action from a receipt",workspace_file:"Publish workspace files",
+    search_reader:"Read search results",search_inspection:"Inspect search ranking",argument_reader:"Read archived arguments",
+    manager:"Manage a returned tool",command_labels:"Review command labels",result_reader:"Read a tool result",
+    published_file:"Reader for a published file",cursor:"Continue a paged result",memory_search:"Reader for a Memory receipt",
+    ticket_files:"Ticket files at request start",inventory_error:"File listing unavailable",conversation:"Read prior turns",
+    conversation_index:"Read a visible conversation index",memory_index:"Read visible Memory",window:"Read archived input",
+    registered:"Bound command receipt",correction:"Kept for correction",requested:"Named in a rejected call",
+    requested_action:"Requested action",rejection:"Inspect a rejection",required:"Required before completion",
+    frame:"Grant in this Todo"
+};
+function toolReasons(d,name){
+    const table=d.origins?.tools;
+    const reasons=table&&Object.hasOwn(table,name)?table[name]:null;
+    if(!Array.isArray(reasons))return [];
+    const valid=r=>r&&typeof r==="object"&&!Array.isArray(r)&&typeof r.kind==="string"&&
+        Object.hasOwn(toolReasonLabels,r.kind)&&
+        ["number","search","candidate","index"].every(k=>!(k in r)||Number.isSafeInteger(r[k])&&r[k]>0)&&
+        ["operation","invocation","action"].every(k=>!(k in r)||typeof r[k]==="string"&&r[k].length>0);
+    return reasons.every(valid)?reasons:[];
+}
+function toolReason(reason){
+    const fields=[toolReasonLabels[reason.kind]||"Source not recorded"];
+    if(reason.index)fields[0]+=" "+reason.index;
+    if(reason.action)fields.push("Action "+reason.action);
+    if(reason.candidate)fields.push("Candidate "+reason.candidate);
+    if(reason.operation)fields.push(reason.operation);
+    if(reason.invocation)fields.push("Receipt "+reason.invocation);
+    if(reason.search)fields.push("Search "+reason.search);
+    return fields.join(" \u00b7 ");
+}
 function toolRow(d,tool,i){
     const fn=tool.function?.name??tool.name;
-    const src=d.origins?.tools?.[fn]||{};
-    const labels={
-        System:"Built-in",Direct:"Built-in","Result reader":"Result reader",
-        "Checklist reference":"Checklist reference",Search:"Recalled tool"
-    };
-    const source=src.source?.startsWith("Note ")?"Linked to a Note":labels[src.source]||src.source;
-    const label=(src.source==="Search"?fromRound(src.search):"")+(source||"Tool")+" · "+fn;
-    return piece(label,"tools["+i+"]",tool,src.source==="Search"?"recall schema":"schema",false);
+    const reasons=toolReasons(d,fn);
+    const label=reasons.map(r=>fromRound(r.number)+toolReason(r)).join(" / ")||"Source not recorded";
+    return piece(fn+" \u00b7 "+label,"tools["+i+"]",tool,reasons.some(r=>r.kind==="selected")?"recall schema":"schema",false);
 }
 function messageRows(d,list,system,split=-1,tools=""){
     const o=d.origins||{},input=d.input?.messages||[];
@@ -169,12 +198,12 @@ function messageRows(d,list,system,split=-1,tools=""){
                     received:"Received from sibling Todo "+(part.slot+1)+" · reply",
                     assignment:"Your assignment to Todo "+(part.slot+1),
                     done:"Child Todo "+(part.slot+1)+" · reply",
-                    result:"Tool "+(part.slot+1)+" · "+part.name+(part.ok?" returned":" failed")
+                    result:"Tool "+(part.slot+1)+" · "+part.name+(part.outcome_unknown?" unconfirmed":part.ok?" returned":" failed")
                 };
                 const label=fromRound(part.number)+(labels[part.kind]||part.kind);
                 const back=part.number&&part.number!==d.practice_id?jump(part.number,"Source"):"";
                 if(part.kind==="memory_quote")return memoryRows(d,content,label);
-                const style=part.kind==="input"?"user":part.kind==="result"&&!part.ok?"bad":part.kind==="memory_quote"||part.kind==="result"&&part.name==="memory"?"recall":"result";
+                const style=part.kind==="input"?"user":part.kind==="result"&&!part.ok&&!part.outcome_unknown?"bad":part.kind==="memory_quote"||part.kind==="result"&&part.name==="memory"?"recall":"result";
                 const text='<div class="value" dir="auto">'+esc(content).replaceAll("\r","&#13;")+'</div>';
                 return fold(label,path,text+back,"piece "+style,(part.kind==="input"||part===latest)&&content.length<=hiveSettings.input_fold_chars);
             });
@@ -207,7 +236,7 @@ function messageRows(d,list,system,split=-1,tools=""){
         if(m.role==="tool"){
             const call=byId.get(m.tool_call_id);
             const name=call?.name||src.operation||m.tool_name||m.name||"Tool";
-            const label=src.returned?"Child result":src.error?"Hive error":name+" result";
+            const label=src.returned?"Child result":src.outcome_unknown?name+" unconfirmed":src.error?"Hive error":name+" result";
             const at=src.returned||call?.number||src.number;
             return piece(fromRound(at)+label,path,text,src.error?"bad":name==="means"?"recall":"result",Boolean(src.error),m.tool_call_id);
         }
@@ -449,7 +478,8 @@ function step(t){
     const timings=t.timings_ms;
     const elapsed=timings?.model!=null?" · "+(Object.values(timings).reduce((s,n)=>s+n,0)/1000).toFixed(2)+"s":"";
     const meta=(t.caller?"From #"+t.caller:"Root")+elapsed;
-    const extra=t.failures?.length?" · Tool error":t.status==="waiting"?" · Waiting":"";
+    const extra=(t.failures?.length?" · Tool error":t.status==="waiting"?" · Waiting":"")+
+        (t.unconfirmed?.length?" · Unconfirmed result":"");
     const role=t.todo?.role&&t.todo.role!=="root"?" · "+t.todo.role:"";
     return '<button class="step '+(bad?"bad ":"")+(state.number===t.number?"selected":"")+'" style="--depth:'+(t.depth||0)+'" data-round="'+t.number+'">'+
         '<span class="num">#'+t.number+'</span><span class="path">'+branch+'</span><b>'+esc(action+(tools&&tools!==action&&!(tools==="done"&&(t.collected||t.delivered))?" · "+tools:""))+
@@ -511,16 +541,18 @@ function replyActions(message,rootRound,partial){
     const log=message.actions;
     if(!Array.isArray(log))return "<small>Tool history unavailable for this reply.</small>";
     if(!log.length)return "<small>No tool calls recorded for this reply.</small>";
-    const failed=log.filter(action=>!action.ok).length;
+    const failed=log.filter(action=>action.ok===false&&!action.outcome_unknown).length;
+    const unconfirmed=log.filter(action=>action.outcome_unknown).length;
     const scope=partial?"Subtask reply at round #"+message.practice:
         (rootRound===message.practice?"Round #"+rootRound:"Rounds #"+rootRound+"–"+message.practice)+" for this request";
-    const summary=plural(log.length,"tool call")+(failed?" · "+plural(failed,"tool error"):"");
+    const summary=plural(log.length,"tool call")+(failed?" · "+plural(failed,"tool error"):"")+
+        (unconfirmed?" · "+plural(unconfirmed,"unconfirmed result"):"");
     const filter=failed?'<label><input type="checkbox"> Show errors only</label>':"";
     return '<section class="receiptList"><strong>'+summary+'</strong><p>'+esc(scope)+
         '. Includes calls from completed subtasks.'+(partial?' The parent can report these calls again.':'')+'</p>'+
         filter+'<ol aria-label="Recorded tool calls" tabindex="0">'+log.map((action,index)=>
-            '<li value="'+(index+1)+'" data-ok="'+!!action.ok+'"><div><span>'+esc(action.name)+'</span><span>'+
-            (action.ok?'Returned':'Error')+'</span></div></li>').join("")+'</ol></section>';
+            '<li value="'+(index+1)+'" data-ok="'+(action.outcome_unknown?"unknown":!!action.ok)+'"><div><span>'+esc(action.name)+'</span><span>'+
+            (action.outcome_unknown?'Unconfirmed':action.ok?'Returned':'Error')+'</span></div></li>').join("")+'</ol></section>';
 }
 function thread(tr){
     const inbound=[{content:tr.input||tr.goal},...tr.messages.filter(m=>m.kind!=="delivery")];
@@ -843,7 +875,7 @@ function checklistEvidence(d){
     if(!proposals.length&&!receipts.length&&!d.origins?.state?.checklist_choices?.length)return "";
     const summary=proposals.length?plural(proposals.length,"Checklist request"):
         message?"No Checklist request identified":"No recorded decision";
-    const receiptStatus=receipts.length?receipts.map(r=>(r.operation||r.name)+(r.ok===true?" succeeded":r.ok===false?" failed":" unknown")).join(", "):"No Checklist receipt recorded";
+    const receiptStatus=receipts.length?receipts.map(r=>(r.operation||r.name)+(r.outcome_unknown?" unconfirmed":r.ok===true?" succeeded":r.ok===false?" failed":" unknown")).join(", "):"No Checklist receipt recorded";
     const responses=(d.note_response_indices||[]).map(i=>fold("Note "+i,d.note_responses?.[i]!=null?"Validated response":"No validated response",
         (d.note_questions?.[i]?piece("Recorded question","",d.note_questions[i]):"")+publicNoteResponse(d.note_responses?.[i]),"",true)).join("");
     return '<div class="checklistEvidence"><b>'+esc(summary)+'</b> · '+esc(receiptStatus)+'<small>This round only. Opening a Checklist reads it. Running it starts its steps.</small>'+responses+proposals.join("")+'</div>';
@@ -851,15 +883,15 @@ function checklistEvidence(d){
 function methodLinks(d){
     const choices=d.origins?.state?.checklist_choices||[];
     const offered=new Set(d.offered||[]);
-    const rows=[],sources=d.origins?.tools||{};
+    const rows=[];
     const matches=d.retrieval?.automatic?d.retrieval.offered||[]:[];
     const ranked=matches.filter(name=>offered.has(name));
-    const origin={System:"Built-in",Direct:"Built-in",Suggested:"Selected by the local model",Search:"Found by search",
-        "Retained in frame":"Available from an earlier call","Result reader":"Reads a returned result"};
     for(const name of offered){
-        const raw=sources[name]?.source||d.tool_sources?.[name]||"Available";
-        const source=raw.startsWith("Note ")?"Linked to a Note":origin[raw]||raw;
-        rows.push('<li><b>'+esc(name)+'</b> · '+esc(source)+'</li>');
+        const reasons=toolReasons(d,name).map(r=>{
+            const source=Number.isInteger(r.number)&&r.number!==d.practice_id?jump(r.number,"Round"):"";
+            return "<div>"+esc(toolReason(r))+(source?" "+source:"")+"</div>";
+        });
+        rows.push('<li><b>'+esc(name)+'</b>'+(reasons.join("")||" Source not recorded")+'</li>');
     }
     for(const choice of choices){
         const note=noteMatch(d,choice);
@@ -967,9 +999,9 @@ function roundView(d,t){
     if(d.tool_lookup?.error)html+=piece("Tool lookup error","",d.tool_lookup.error,"bad");
     if(d.note_error||d.note_omitted)html+=piece("Checklist notice","",d.note_error||d.note_omitted,"bad");
     for(const r of Object.values(d.observations||{})){
-        const outcome=r.ok===true?"Executed ":r.ok===false?"Failed ":"Unknown status for ";
+        const outcome=r.outcome_unknown?"Unconfirmed result for ":r.ok===true?"Executed ":r.ok===false?"Failed ":"Unknown status for ";
         html+=piece(outcome+(r.operation||r.name),r.elapsed_ms!=null?r.elapsed_ms+" ms":"",r.output??r,
-            r.ok===false?"bad":"result",r.ok===false,r.invocation);
+            r.ok===false&&!r.outcome_unknown?"bad":"result",r.ok===false,r.invocation);
     }
     if(d.dispatch?.slots)html+=piece("Todo dispatch","",d.dispatch,"",false);
     if(d.delivery)html+=piece("Delivered to user","",d.delivery.output,"",false);

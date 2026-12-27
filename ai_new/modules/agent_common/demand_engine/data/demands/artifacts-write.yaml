@@ -21,6 +21,11 @@ what:
     Serialize the file and entry together. Preserve unrelated publications and removals.
     When requested by publication, keep immutable ticket copies under their private
     directory, outside file listings. A checkpoint stores its own publication without live revisions.
+    The read-only deployment check verifies that an existing index is readable
+    and contains an entries list. Check read and write access to existing index
+    and lock files and write and traversal access to their containing directory.
+    Inspect shared publication directories without opening ticket contents.
+    Report the limits of this inspection separately from a publication receipt.
 how:
   do:
   - call: artifacts.save

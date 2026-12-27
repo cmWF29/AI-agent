@@ -1609,11 +1609,11 @@ class DisclosurePathTest(TicketFixture):
                  dict(practice_id=2, offered=["grammar"], decision_mode="json_schema", previous_in_frame=1)]
         rec = dict(stack=[frame], meta={}, sources={}, practices=prior)
         turn = dict(practice_id=3, previous_in_frame=2, input_map={"first": 3}, offered=["current"],
-                    tool_sources={"current": "Retained in frame"})
+                    tool_sources={"current": [dict(kind="frame", number=3)]})
         _fork.reset_preparation(rec, turn)
         self.assertEqual(frame["available"], dict(previous=1))
         self.assertEqual(frame["disclosed_contracts"], dict(native="one"))
-        self.assertEqual(_replay._origins(rec, {}, turn)["tools"]["current"]["source"], "Retained in frame")
+        self.assertEqual(_replay._origins(rec, {}, turn)["tools"], {"current": [dict(kind="frame", number=3)]})
 
     def test_lookup_definitions_expire_after_the_receiving_decision(self):
         def discover(name):
@@ -3555,7 +3555,8 @@ class TicketPathTest(TicketFixture):
                                          SimpleNamespace(tools=[extra, tool], nextCursor=None)]
         item = Mock()
         item.model_dump.return_value = dict(type="text", text="payload")
-        client.call_tool.return_value = SimpleNamespace(isError=False, content=[item], structuredContent={"n": "ok"})
+        fields = dict(n="ok", effects=[dict(name="business payload")], applied=[dict(ok=False)], failed=[0])
+        client.call_tool.return_value = SimpleNamespace(isError=False, content=[item], structuredContent=fields)
 
         @asynccontextmanager
         async def transport(address, timeout):
@@ -3618,6 +3619,8 @@ class TicketPathTest(TicketFixture):
                 self.assertEqual(result["tool_call_id"], call["id"])
                 self.assertIn(("remote refusal", "payload")[i], result["content"])
             self.assertIn("mcp_tool_error", self.requests[1])
+            self.assertIn("business payload", self.requests[2])
+            self.assertEqual(replay["turns"][1]["failures"], [])
             self.assertIn(flex + "(", self.requests[1])
             client.call_tool.reset_mock(side_effect=True)
 
@@ -3629,7 +3632,7 @@ class TicketPathTest(TicketFixture):
             client.call_tool.assert_not_awaited()
             reply = invoke(term="test")
             client.call_tool.assert_awaited_once_with("lookup", arguments={"term": "test"})
-            self.assertEqual(reply, dict(ok=True, content=[item.model_dump.return_value], structuredContent={"n": "ok"}))
+            self.assertEqual(reply, dict(ok=True, content=[item.model_dump.return_value], structuredContent=fields))
             client.call_tool.return_value.isError = True
             failed = invoke(term="test")
             self.assertFalse(failed["ok"])
@@ -3817,6 +3820,12 @@ class TicketPathTest(TicketFixture):
         self.assertIn("Saved Hive tool available here: recent_probe(", self.offered[2]["recent_probe"]["description"])
         self.assertIn("observed", self.requests[3])
         self.assertIn("Recorded calls: 1.", self.offered[3]["recent_probe"]["description"])
+        for source in (2, 3):
+            receipt = self.invoke("ticket-replay", id=ticket["id"], number=source)["detail"]["observations"]
+            invocation, = receipt
+            turn = self.invoke("ticket-replay", id=ticket["id"], number=source + 1)["detail"]
+            self.assertIn(dict(kind="registered", invocation=invocation, number=source),
+                          turn["origins"]["tools"]["recent_probe"])
 
     @scripted_tools("done")
     def test_saved_process_copies_stdout_and_exposes_its_workspace_before_the_call(self):
@@ -5100,6 +5109,103 @@ class TicketPathTest(TicketFixture):
         self.ctx.runtime._run_demand("ticket-run", {"id": ticket["pm"]})
         self.assertIn("missing/example.txt", self.requests[-1])
         self.assertFalse(self.invoke("ticket-files", id=ticket["id"])["items"])
+
+    @scripted_tools("publish")
+    def test_publish_index_denial_keeps_the_plan_private_and_the_failure_visible_once(self):
+        import errno
+        from ai_new.modules.agent_common.store.private import _panel
+        from ai_new.modules.agent.todos.private import _summary
+        self.invoke("projects-create", name="demo")
+        ticket = self.invoke("ticket-create", project="demo", goal="Share")
+        tid, sid = ticket["id"], ticket["pm"]
+        self.invoke("artifacts-write", project="demo", layer="ticket", ticket=tid, path="before.txt", content="before")
+        path = "notes/output.txt"
+        post = dict(name="publish", arguments=dict(path=path, text="actual content"))
+        archive = dict(name="archive", arguments=dict(number=2, result=1))
+        self.steps = iter([dict(here=[post]), '{"unexpected":true}', dict(here=[archive]), "Inspected"])
+        self.ctx.cfg["llm"].update(schema_first=True, schema_retry=True)
+        read = _panel._files.read_text
+
+        def denied(file, *args, **kwargs):
+            if Path(file).name == "index.yaml" and "artifacts" in Path(file).parts:
+                raise PermissionError(errno.EACCES, "Permission denied", str(file))
+            return read(file, *args, **kwargs)
+
+        with patch.object(_panel._files, "read_text", denied):
+            run = self.ctx.runtime._run_demand("ticket-run", dict(id=sid))
+        self.assertTrue(run["ok"])
+        self.assertEqual(len(self.turn_messages), 4)
+        failure, = (m["content"] for m in self.turn_messages[1] if m["role"] == "tool")
+        self.assertEqual(failure.count("Permission denied"), 1, failure)
+        self.assertIn("Ticket Files did not confirm the write", failure)
+        self.assertNotIn("partial changes", failure)
+        self.assertIn("unexpected", self.requests[2])
+        self.assertIn("Permission denied", self.requests[3])
+        pair = self.invoke("ticket-replay", id=tid, number=1, pair=True)["detail"]
+        receipt = pair["observations"]["1/0"]
+        self.assertFalse(receipt["counts_for_completion"])
+        self.assertNotIn("file", receipt)
+        self.assertNotIn("execution_records", pair)
+        self.assertEqual(json.loads(receipt["output"]), dict(
+            ok=False, code="apply_error", errno=errno.EACCES, error="Permission denied", path=path,
+            execution=dict(succeeded=0, failed=1, not_run=0, unknown=0)))
+        detail = self.invoke("ticket-replay", id=tid, number=1)["detail"]
+        raw = detail["execution_records"]["1/0"]
+        self.assertEqual(raw["failed"], [0])
+        self.assertEqual(raw["effects"][0]["fn"], "artifacts.index_change")
+        self.assertIn("index.yaml", raw["applied"][0]["error"])
+        bind_case(self)
+        head = self.ctx.api.call("tickets.journal", dict(id=sid))["value"]
+        turn = self.ctx.storage.journal("agent/logs", head["journal"]).read("practice", 1)["1"]
+        parts = _context.experience(self.ctx, sid, turn)
+        records = _recall.content.digests(turn, parts, 1000)
+        summary = _summary.material(turn, parts, records, ctx=self.ctx)
+        self.assertIn("Permission denied", str(summary))
+        for visible in (self.turn_messages, pair, summary):
+            for internal in ("artifacts.index_change", "module_path", "index.yaml", "projects/demo/tickets/",
+                             '"effects"', '"applied"'):
+                self.assertNotIn(internal, str(visible))
+        self.assertEqual([f["path"] for f in self.invoke("ticket-files", id=tid)["items"]], ["before.txt"])
+
+    @scripted_tools("publish")
+    def test_disconnected_publication_is_unconfirmed_even_when_the_write_committed(self):
+        from ai_new.modules.agent_common.store.private import _panel, _remote
+        self.invoke("projects-create", name="demo")
+        ticket = self.invoke("ticket-create", project="demo", goal="Share")
+        tid, sid = ticket["id"], ticket["pm"]
+        path = "uncertain.txt"
+        self.steps = iter([dict(here=[dict(name="publish", arguments=dict(path=path, text="written"))]), "Returned"])
+        write = _panel._write_indexed
+
+        def disconnect(*args):
+            write(*args)
+            raise _remote.RpcError("Storage RPC lost the reply after dispatch", outcome_unknown=True,
+                                   reason="RemoteDisconnected")
+
+        with patch.object(_panel, "_write_indexed", side_effect=disconnect) as attempted:
+            self.assertTrue(self.ctx.runtime._run_demand("ticket-run", dict(id=sid))["ok"])
+        attempted.assert_called_once()
+        self.assertEqual(bytes.fromhex(self.invoke("ticket-download", id=tid, path=path)["hex"]), b"written")
+        self.assertIn("publish outcome unknown", self.requests[1])
+        self.assertIn("RemoteDisconnected", self.requests[1])
+        self.assertNotIn("Storage RPC", self.requests[1])
+        self.assertIn("New receipts with unconfirmed outcomes: 1/0", self.systems[1])
+        self.assertNotIn("New failed receipts", self.systems[1])
+        self.assertNotIn("New confirmed publish calls", self.systems[1])
+        pair = self.invoke("ticket-replay", id=tid, number=1, pair=True)["detail"]
+        receipt = pair["observations"]["1/0"]
+        self.assertTrue(receipt["outcome_unknown"])
+        self.assertFalse(receipt["counts_for_completion"])
+        self.assertNotIn("attachment", receipt)
+        self.assertEqual(json.loads(receipt["output"])["execution"], dict(succeeded=0, failed=0, not_run=0, unknown=1))
+        self.assertIn("unknown", _recall.content.receipt_state("1/0", receipt))
+        resume = self.invoke("ticket-replay", id=tid, number=2)["detail"]
+        self.assertIn(dict(kind="unconfirmed_call", number=1, invocation="1/0", operation="publish"),
+                      resume["origins"]["tools"]["publish"])
+        replay = self.invoke("ticket-replay", id=tid)
+        self.assertEqual(replay["turns"][0]["failures"], [])
+        self.assertEqual(replay["turns"][0]["unconfirmed"], ["publish"])
+        self.assertTrue(replay["messages"][-1]["actions"][0]["outcome_unknown"])
 
     @scripted_tools("publish")
     def test_absolute_publish_failure_and_exact_lookup_reach_next_decisions(self):

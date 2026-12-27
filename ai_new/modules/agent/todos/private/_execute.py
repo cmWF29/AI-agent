@@ -180,24 +180,63 @@ def with_index(controls):
     controls["session_recall"] = spec
 
 
+def tool_source(sources, name, kind, receipt=None, **fields):
+    """Record evidence without changing the offer or exposing it in the model request."""
+    if receipt is not None:
+        fields.update(number=receipt["number"], operation=receipt.get("operation") or receipt["name"])
+        for key in ("invocation", "search"):
+            if key in receipt:
+                fields[key] = receipt[key]
+    reason = dict(kind=kind, **{k: v for k, v in fields.items() if v is not None})
+    reasons = sources.setdefault(name, [])
+    if reason not in reasons:
+        reasons.append(reason)
+
+
+def tool_origins(ctx, offered, sources):
+    """Project diagnostics onto the fitted request. A bad reason cannot revoke an offer."""
+    structures = getattr(ctx.api, "structures", None)
+    result = {}
+    for tool in offered:
+        name = tool["name"]
+        result[name] = []
+        for reason in sources.get(name, ()):
+            if structures is not None:
+                try:
+                    structures.validate("ToolSource", reason, f"tool_sources[{name}]")
+                except ctx.ApiError as exc:
+                    logging.warning("Invalid tool disclosure source for %s: %s", name, exc)
+                    continue
+            result[name].append(reason)
+    return result
+
+
 def bind_readers(frame, receipts, catalog, *, detached=False):
     """A receipt keeps its reader across returns, retries and restored frames."""
+    sources = {}
+
+    def grant(name, kind, receipt):
+        if name in catalog:
+            frame["available"].setdefault(name, receipt["number"])
+            tool_source(sources, name, kind, receipt)
+
     paired = {r["invocation"] for r in frame.get("results", []) if frames.paired(r, detached)}
     for receipt in receipts:
-        reference = receipt.get("argument_source") and receipt.get("invocation") not in paired
-        if (receipt.get("search") or reference) and "context" in catalog:
-            frame["available"].setdefault("context", receipt["number"])
-        if (receipt.get("search") or receipt["name"] == "project_tool") and "tool_labels" in catalog:
-            frame["available"].setdefault("tool_labels", receipt["number"])
+        if receipt.get("search"):
+            grant("context", "search_reader", receipt)
+        if receipt.get("argument_source") and receipt.get("invocation") not in paired:
+            grant("context", "argument_reader", receipt)
+        if receipt.get("search"):
+            grant("tool_labels", "search_inspection", receipt)
+        if receipt["name"] == "project_tool":
+            grant("tool_labels", "command_labels", receipt)
         tool = catalog.get(receipt["name"], {})
-        manager = tool.get("managed_by")
-        if manager in catalog:
-            frame["available"].setdefault(manager, receipt["number"])
-        reader = tool.get("result_reader")
+        grant(tool.get("managed_by"), "manager", receipt)
         if receipt.get("file"):
-            reader = "ticket_read_doc"
-        if reader in catalog:
-            frame["available"].setdefault(reader, receipt["number"])
+            grant("ticket_read_doc", "published_file", receipt)
+        else:
+            grant(tool.get("result_reader"), "result_reader", receipt)
+    return sources
 
 
 def note_tools(matches, catalog, controls):
@@ -240,33 +279,52 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
     turn.pop("page_from", None)
     controls, catalog = dict(session["controls"]), session["catalog"]
     receipts = frames.evidence(current)
-    bind_readers(current, receipts, catalog, detached=detached)
+    sources = bind_readers(current, receipts, catalog, detached=detached)
+    if frame.get("step_method"):
+        tool_source(sources, "checklist", "active_checklist")
+    if frame.get("reflection"):
+        tool_source(sources, "checklist", "reflection")
     if "diagnostic" not in frame:
         previous_lookups = frame.pop("lookup_actions", ())
         batch = current["results"]
         if batch and not current["history"] and all(r.get("disclosed_actions") and r["name"] == "means" for r in batch):
             selected = {(c["name"], c["action"]) for r in batch for c in r["disclosed_actions"]}
             names = {name for name, _ in selected}
-            selected.update((c["name"], c["action"]) for c in previous_lookups if c["name"] in names)
+            for choice in previous_lookups:
+                name, action = choice["name"], choice["action"]
+                if name in names and (name, action) not in selected:
+                    selected.add((name, action))
+                    if action in _schema.actions(catalog.get(name, {})):
+                        tool_source(sources, name, "previous_lookup", number=turn.get("previous_in_frame"), action=action)
             frame["lookup_actions"] = [dict(name=name, action=action) for name, action in sorted(selected)
                                        if action in _schema.actions(catalog.get(name, {}))]
             for choice in frame["lookup_actions"]:
                 request_action(frame, **choice)
     for receipt in receipts:
         name = receipt["name"]
+        for offered in receipt.get("offered", ()):
+            if offered in frame["available"]:
+                tool_source(sources, offered, "lookup", receipt)
+        if receipt.get("cursor") and name in frame["available"]:
+            tool_source(sources, name, "cursor", receipt)
         if not receipt["ok"] and (spec := controls.get(name) or catalog.get(name)):
             frame["available"].setdefault(name, receipt["number"])
+            tool_source(sources, name, "unconfirmed_call" if receipt.get("outcome_unknown") else "failed_call", receipt)
             operation = receipt.get("operation")
             if operation in frames.qualified_actions(spec):
                 request_action(frame, name, operation[len(name) + 1:])
         if receipt.get("disclosed_action"):
-            request_action(frame, **receipt["disclosed_action"])
+            choice = receipt["disclosed_action"]
+            request_action(frame, **choice)
+            tool_source(sources, choice["name"], "receipt_action", receipt, action=choice["action"])
         for choice in receipt.get("disclosed_actions", ()):
             request_action(frame, **choice)
+            tool_source(sources, choice["name"], "lookup_action", receipt, action=choice["action"])
     if "publish" in controls:
         for receipt in receipts:
             if receipt.get("workspace_files") and receipt.get("ok"):
                 frame["available"].setdefault("publish", receipt["number"])
+                tool_source(sources, "publish", "workspace_file", receipt)
     if turn["input_kind"] == "user" and "ticket_read_doc" in catalog:
         if recorded_inventory is not None:
             turn.update(recorded_inventory)
@@ -281,6 +339,7 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
                     turn["file_listing"] = inventory["items"]
         if turn.get("file_error") or turn.get("file_count"):
             frame["available"].setdefault("ticket_read_doc", number)
+            tool_source(sources, "ticket_read_doc", "inventory_error" if turn.get("file_error") else "ticket_files")
     focus = dict(first=number, input_kind=turn["input_kind"], text=text, parts=parts, calls=current["tools"], receipts=current["results"],
                  submissions={s["number"]: s for s in current.get("submissions", [])},
                  detached_receipts=detached)
@@ -302,7 +361,7 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
         intent_parts = [dict(parts[0], authored=ranges), *parts[1:]]
     query = recall.content.tool_input(text, intent_parts, current["tools"], resolve=lambda ref: window.resolve(ctx, ref))
     state = _inputs.projection(current, receipts)
-    failed = [r for r in receipts if not r["ok"]]
+    failed = [r for r in receipts if contract.outcome(r) is False]
     repeated_tools = list(dict.fromkeys(r["name"] for r in receipts if r.get("repeat_of")))
     failed_tools = list(dict.fromkeys(r["name"] for r in failed))
     begin = contract.now()
@@ -323,7 +382,7 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
     for receipt in receipts:
         reference = receipt.get("command_ref")
         if reference:
-            registrations[reference["name"]] = dict(reference, invocation=receipt["invocation"])
+            registrations[reference["name"]] = dict(reference, invocation=receipt["invocation"], number=receipt["number"])
     if registrations:
         frame["registrations"] = list(registrations.values())
     registered = {name: grant["invocation"] for name, grant in registrations.items()
@@ -335,6 +394,7 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
                 name, _, action = target.partition(".")
                 if name in eligible and action in _schema.actions(eligible[name]):
                     request_action(frame, name, action)
+                    tool_source(sources, name, "receipt_action", receipt, action=action)
     requested = frame.get("diagnostic", {}).get("requested_tools", ())
     selections = {}
     for choice in frame.get("action_requests", ()):
@@ -345,14 +405,21 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
         name, _, action = operation.partition(".")
         if name in eligible:
             selections.setdefault(name, []).append(action)
+            tool_source(sources, name, "required", action=action)
     if required:
         state["pending_operations"] = list(required)
     names = dict.fromkeys([*direct, *frame["available"], *restored, *requested, *selections,
                           *registered])
     if prior_turns:
         names["session_recall"] = None
-    if "diagnostic" in frame or any(r["name"] == "memory" for r in receipts):
+        tool_source(sources, "session_recall", "conversation")
+    if "diagnostic" in frame:
         names["archive"] = None
+        tool_source(sources, "archive", "rejection", number=frame["diagnostic"].get("number"))
+    for receipt in receipts:
+        if receipt["name"] == "memory":
+            names["archive"] = None
+            tool_source(sources, "archive", "memory_search", receipt)
     excluded = recall.automatic_exclusions(turn, bool(rec.get("practices")), "tools")
     deferred = {name: spec for name, spec in eligible.items() if name not in names and name not in excluded}
     with recall.query_batch(query, task):
@@ -394,6 +461,9 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
     top = [eligible[name] for name in names if name in eligible]
     page = frames.page_offer(ctx, frame, top, turn, catalog)
     if page:
+        _, receipt = frames._last_reader(frame)
+        for name in (receipt["name"], "next_page"):
+            tool_source(sources, name, "cursor", receipt)
         controls["next_page"] = page
         top.append(page)
     if matches:
@@ -405,11 +475,11 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
         facts["prior_history"] = True
         values["prior_turns"] = len(prior_turns)
     if receipts:
-        failures = sum(not r["ok"] for r in receipts)
+        uncertain = [r["invocation"] for r in receipts if r.get("outcome_unknown")]
         fresh = [r["invocation"] for r in failed]
         publish_count = sum(r["ok"] and bool(r.get("file")) for r in receipts)
-        facts.update(publication=bool(publish_count), failure=bool(fresh))
-        values.update(receipt_count=len(receipts), failed_count=failures,
+        facts.update(publication=bool(publish_count), failure=bool(fresh), unconfirmed=bool(uncertain))
+        values.update(receipt_count=len(receipts), failed_count=len(failed), unconfirmed_ids=", ".join(uncertain),
                       publish_count=publish_count, failed_ids=", ".join(fresh))
     facts.update(ticket_files=bool(turn.get("file_count")), file_error=bool(turn.get("file_error")),
                  empty_files=turn.get("file_count") == 0 and not turn.get("file_error"))
@@ -435,14 +505,17 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
                   position=int(frame["path"].rsplit("/", 1)[1]) + 1 if caller else 0,
                   required=", ".join(required))
 
+    clipped = False
+
     def render(visible, overflow):
-        nonlocal linked
+        nonlocal linked, clipped
+        clipped = overflow
         offered = original.copy()
         visible_ids = {match["id"] for match in visible}
         linked = {}
         for name, methods in links.items():
-            if sources := [key for key in methods if key in visible_ids]:
-                linked[name] = sources
+            if method_ids := [key for key in methods if key in visible_ids]:
+                linked[name] = method_ids
                 offered.setdefault(name, eligible[name])
         if overflow and "archive" in eligible:
             offered.setdefault("archive", eligible["archive"])
@@ -527,15 +600,40 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
             focus["retry_output"] = diagnostic.get("output_tokens", 0)
     messages = await window.fit(ctx, session, focus, turn, "", top, note, render=render,
                                 note_responses=note_responses)
-    origin = {item["name"]: ("System" if item["name"] in direct else
-              "Requested" if item["name"] in requested else
-              "Receipt " + registered[item["name"]] if item["name"] in registered else
-              "Correction" if item["name"] in restored else
-              "Retained in frame" if item["name"] in frame["available"] else
-              "Requested" if item["name"] in selections else
-              "Suggested" if item["name"] in suggested else
-              "Note " + ", ".join(linked[item["name"]]) if item["name"] in linked else
-              "Available") for item in top}
+    # The last render alone determines which Note and Memory bindings survived fitting.
+    for name in direct:
+        tool_source(sources, name, "direct")
+    for name, invocation in registered.items():
+        tool_source(sources, name, "registered", invocation=invocation, number=registrations[name].get("number"))
+    previous_round = frame.get("diagnostic", {}).get("number") or turn.get("previous_in_frame")
+    for name in restored:
+        tool_source(sources, name, "correction", number=previous_round)
+    for name in requested:
+        tool_source(sources, name, "requested", number=previous_round)
+    for choice in frame.get("action_requests", ()):
+        name, action = choice["name"], choice["action"]
+        recorded = sources.get(name, ())
+        if not any(row.get("action") == action or row.get("operation") == name + "." + action for row in recorded):
+            tool_source(sources, name, "requested_action", number=previous_round, action=action)
+    for name, at in frame["available"].items():
+        if name not in sources:
+            tool_source(sources, name, "frame", number=at)
+    lookup = turn.get("tool_lookup", {})
+    positions = {name: i for i, name in enumerate(lookup.get("shortlist", ()), 1)}
+    for name in suggested:
+        tool_source(sources, name, "selected", search=lookup.get("search"), candidate=positions.get(name))
+    for binding in state["checklist_choices"]:
+        tool_source(sources, "checklist", "checklist_index", index=binding["index"])
+        for name, methods in linked.items():
+            if binding["id"] in methods:
+                tool_source(sources, name, "note", index=binding["index"])
+    if clipped:
+        tool_source(sources, "archive", "window")
+    if focus.get("memories"):
+        tool_source(sources, "archive", "memory_index")
+        if dialogue.indexed(focus["memories"]):
+            tool_source(sources, "session_recall", "conversation_index")
+    origin = tool_origins(ctx, top, sources)
     turn.update(request=number, offered=list(origin), tool_sources=origin, operation_names=list(origin),
                 deferred_tools=[name for name in eligible if name not in origin])
     turn["command_revisions"] = {op["name"]: op["binding"]["revision"] for op in top
@@ -654,12 +752,16 @@ async def invoke(ctx, rec, frame, session, item, invocation):
         if "lines" in args:
             args["text"] = "\n".join(args.pop("lines"))
         saved = await contract.run("todo-publish", dict(project=rec["project"], ticket=rec["ticket"], **args))
-        if not saved.get("path") or saved.get("ok") is False:
-            return dict(saved, ok=False, error=saved.get("error") or contract.text("invoke", "publish_failure"))
-        for applied in saved.get("applied", []):
-            if applied.get("revision"):
-                session.setdefault("attachments", {})[invocation] = dict(
-                    path=args["path"], revision=applied["revision"], size=saved["size"])
+        write = next((result for effect, result in zip(saved.get("effects", ()), saved.get("applied", ()))
+                      if effect.get("kind") == "update" and effect.get("module") == "agent/artifacts"
+                      and effect.get("module_path") == saved.get("path") and result.get("ok") is True
+                      and result.get("written") is True and not result.get("skipped")), None)
+        if not saved.get("path") or saved.get("ok") is not True or not write:
+            session["execution_record"] = saved
+            return recall.public_result(item, saved, publish_failed=True)
+        if write.get("revision"):
+            session.setdefault("attachments", {})[invocation] = dict(
+                path=args["path"], revision=write["revision"], size=saved["size"])
         result = dict(ok=True, file=args["path"], size=saved["size"], location=contract.text("decision_text", "location"))
         if "text" in args:
             result.update(line_breaks=args["text"].count("\n"), literal_backslash_n=args["text"].count("\\n"))
@@ -918,7 +1020,8 @@ def finish(ctx, rec, frame, turn, args):
         rec["messages"].append(dict(role="assistant", kind="delivery", at=call(ctx, "clock.now")["ts"],
                                     content=output, practice=number, invocation=invocation,
                                     files=list(published),
-                                    operations=[dict(id=r["invocation"], name=r.get("operation", r["name"]), ok=r["ok"])
+                                    operations=[dict(id=r["invocation"], name=r.get("operation", r["name"]),
+                                                     **contract.status_fields(r))
                                                 for r in evidence]))
         if attachments:
             rec["messages"][-1]["attachments"] = attachments
@@ -1147,6 +1250,12 @@ def receive_slot(ctx, rec, frame, session, invocation, value, began, ticket_path
     item = frame["tools"][len(frame["results"])]
     name = item["name"]
     current = session["catalog"].get(name) or {}
+    raw = session.pop("execution_record", None)
+    if raw is None and isinstance(value, contract.Applied):
+        raw = value
+        value = recall.public_result(item, value)
+    if raw is not None:
+        owner.setdefault("execution_records", {})[invocation] = window.archive(ctx, encode(ctx, raw))
     ok = not isinstance(value, dict) or value.get("ok") is not False
     spec = session["controls"].get(name) or session["catalog"].get(name)
     text = recall.observation(ctx, item, value, ok)
@@ -1156,6 +1265,7 @@ def receive_slot(ctx, rec, frame, session, invocation, value, began, ticket_path
         if row.get("id") == rec["ticket"] and row.get("status") == "closed":
             closed = row
     frames.receive(ctx, frame, invocation, name, text, number, ok, closed=bool(closed),
+                   outcome_unknown=raw is not None and value.get("outcome_unknown") is True,
                    sources=rec["sources"] if "context" in session["catalog"] else None)
     receipt = frame["results"][-1]
     receipt["operation"] = frames.operation(item)

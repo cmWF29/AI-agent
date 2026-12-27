@@ -1,5 +1,6 @@
 """Check tool indexing with a local vector store and a deterministic embedding stub."""
 import copy
+import json
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -14,6 +15,108 @@ from ai_new.modules.agent.todos.private import _execute, _recall, _tool_labels
 from ai_new.modules.agent_common.codec.private import _codec
 from ._prompt_fixture import MODULES, bind_case, load, registered_tools
 from .test_session_ownership import context
+from .test_ticket_path import TicketFixture, scripted_tools
+
+
+class ToolSourcesTest(TicketFixture):
+    def decisions(self, *steps):
+        self.invoke("projects-create", name="demo")
+        ticket = self.invoke("ticket-create", project="demo", goal="Inspect the evidence")
+        self.steps = iter(steps)
+        result = self.ctx.runtime._run_demand("ticket-run", {"id": ticket["pm"]})
+        self.assertEqual(len(self.offered), len(steps), result["result"]["rec"]["meta"].get("recovery"))
+        turns = []
+        for index, definitions in enumerate(self.offered):
+            turn = self.invoke("ticket-replay", id=ticket["id"], number=index + 1)["detail"]
+            origins = turn["origins"]["tools"]
+            self.assertEqual(set(origins), set(definitions))
+            self.assertTrue(all(origins.values()), origins)
+            self.assertNotIn("tool_sources", str(turn["input"]))
+            turns.append(turn)
+        return turns
+
+    def call(self, name, **args):
+        return dict(here=[dict(name=name, arguments=args)])
+
+    @scripted_tools("publish", "memory")
+    def test_first_readers_identify_publication_and_memory_receipts_then_expire(self):
+        self.select_candidates = lambda kind, numbers: []
+        published, searched, inspected, end = self.decisions(
+            self.call("publish", path="answer.txt", text="Example"),
+            self.call("memory", query="Earlier"),
+            self.call("means", collection="manual", query="memory"), "Done")
+        self.assertNotIn("ticket_read_doc", published["offered"])
+        key, = published["observations"]
+        self.assertTrue(published["observations"][key]["ok"])
+        sources = searched["origins"]["tools"]
+        self.assertEqual(sources["ticket_read_doc"],
+                         [dict(kind="published_file", operation="publish", number=1, invocation=key)])
+        key, = searched["observations"]
+        search = searched["observations"][key]["search"]
+        for name, reason in (("context", "search_reader"), ("tool_labels", "search_inspection"),
+                             ("archive", "memory_search")):
+            expected = dict(kind=reason, number=2, invocation=key, operation="memory.query", search=search)
+            self.assertIn(expected, inspected["origins"]["tools"][name])
+            self.assertNotIn(name, end["origins"]["tools"])
+        self.assertNotIn("ticket_read_doc", inspected["origins"]["tools"])
+        self.assertNotIn("published_file", str(self.turn_messages))
+
+    def test_explicit_lookup_failed_call_and_correction_preserve_their_own_round(self):
+        self.select_candidates = lambda kind, numbers: []
+        self.ctx.cfg["llm"].update(schema_first=False, schema_retry=True)
+        lookup, failed, rejected, correction = self.decisions(
+            self.call("means", collection="tools", query="ticket_read_doc"),
+            self.call("ticket_read_doc", action="read", path="../missing.txt"),
+            self.call("publish", path="unused", text="Rejected"), json.dumps(dict(reply="End")))
+        key, = lookup["observations"]
+        self.assertIn(dict(kind="lookup", number=1, operation="means.tools", invocation=key,
+                           search=lookup["observations"][key]["search"]),
+                      failed["origins"]["tools"]["ticket_read_doc"])
+        key, = failed["observations"]
+        self.assertFalse(failed["observations"][key]["ok"])
+        self.assertIn(dict(kind="failed_call", number=2, operation="ticket_read_doc.read", invocation=key),
+                      rejected["origins"]["tools"]["ticket_read_doc"])
+        restored = correction["origins"]["tools"]
+        self.assertIn(dict(kind="correction", number=3), restored["ticket_read_doc"])
+        self.assertIn(dict(kind="requested", number=3), restored["publish"])
+        self.assertNotIn("failed_call", str(restored))
+
+    def test_concurrent_selection_note_and_direct_reasons_use_visible_positions(self):
+        self.select_candidates = lambda kind, numbers: numbers[:1]
+        method = dict(overview="Read a practice.", path=["Test"], step="Inspect.", tools=["archive", "exec"])
+        with patch.object(_recall.checklists, "snapshot", return_value=(None, {"internal_method": method})):
+            turn, = self.decisions("Done")
+        sources = turn["origins"]["tools"]
+        self.assertEqual(turn["tool_lookup"]["shortlist"][0], "archive")
+        self.assertIn(dict(kind="selected", candidate=1, search=turn["tool_lookup"]["search"]), sources["archive"])
+        self.assertIn(dict(kind="direct"), sources["exec"])
+        for name in ("archive", "exec"):
+            self.assertIn(dict(kind="note", index=1), sources[name])
+        self.assertEqual(sources["checklist"], [dict(kind="checklist_index", index=1)])
+        self.assertNotIn("internal_method", str(sources))
+
+    def test_replay_never_borrows_an_earlier_explanation_for_an_unattributed_offer(self):
+        from ai_new.modules.agent.todos.private import _replay
+        previous = dict(practice_id=1, offered=["alpha"], tool_sources=dict(alpha=[dict(kind="selected")]))
+        turn = dict(practice_id=2, previous_in_frame=1, input_map={"first": 2}, offered=["alpha"])
+        for broken in (None, "invalid", {}, dict(alpha="invalid"), dict(alpha=[None]), dict(alpha=[])):
+            with self.subTest(broken=broken):
+                turn["tool_sources"] = broken
+                self.assertEqual(_replay._origins(dict(practices=[previous]), {}, turn)["tools"], {"alpha": []})
+
+    def test_new_diagnostic_records_require_typed_reason_and_registration_fields(self):
+        structures = self.ctx.api.structures
+        valid = dict(kind="published_file", operation="publish", number=1, invocation="1/0")
+        structures.validate("ToolSource", valid, "origin")
+        structures.validate("CommandGrant", dict(name="run", revision="rev", invocation="1/0"), "grant")
+        with self.assertLogs(level="WARNING"):
+            recorded = _execute.tool_origins(self.ctx, [dict(name="alpha"), dict(name="beta")],
+                                              dict(alpha=[dict(valid, number="bad")], beta=[valid]))
+        self.assertEqual(recorded, dict(alpha=[], beta=[valid]))
+        for name, row in [("ToolSource", dict(valid, number="1")), ("ToolSource", dict(number=1)),
+                          ("CommandGrant", dict(name="run", revision="rev", invocation="1/0", number="1"))]:
+            with self.subTest(name=name, row=row), self.assertRaises(self.ctx.ApiError):
+                structures.validate(name, row, "origin")
 
 
 class ToolRetrievalTest(unittest.IsolatedAsyncioTestCase):

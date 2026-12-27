@@ -87,6 +87,8 @@ what:
     State the context and return boundaries of sibling and nested Todos. The model determines the work,
     delegation, retries and completion. Neither tool status nor a file publication determines task success.
     Report counts and publication status only for newly returned receipts, including child evidence.
+    Keep an unconfirmed write distinct from successful and failed writes in receipt headings,
+    counts and recalled evidence. No unconfirmed operation earns completion credit.
     Keep optional copying instructions on the parameter.
     Start with the system message and this Todo's input. Include selected sibling outputs on entry.
     On continuation include only the batch now returning to this frame, identified by its issuing
@@ -617,6 +619,10 @@ how:
     do:
     - append: selected
       value: {section: guidance, key: failure, template: {get: input.text.guidance.failure}}
+  - when: {get: input.facts.unconfirmed}
+    do:
+    - append: selected
+      value: {section: guidance, key: unconfirmed, template: {get: input.text.guidance.unconfirmed}}
   - when: {get: input.facts.receipts}
     do:
     - append: selected

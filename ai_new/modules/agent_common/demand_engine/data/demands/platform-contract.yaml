@@ -26,6 +26,18 @@ what:
     including when explicitly disabled. Reject unknown managed Todo settings.
     Without a PC route, report unavailable automatic selection. Never route
     selection to a remote provider.
+  deployment_check: >-
+    Run agent_start.py --check-artifacts under the storage service account with
+    the service environment. Inspect the selected data root and node configuration
+    before release sync or assembly. Report the effective identity and local
+    storage paths. Configuration needs only read access. Confine the check to
+    the configured index, its writer lock and the shared directory prefixes of
+    publication paths. Report missing files separately from inaccessible ones.
+    Check the nearest existing directory for first use. Never create a file,
+    take a lock, contact another node, elevate privileges or change permissions.
+    Return success only after these local checks pass. Report a diagnostic code
+    and corrective action for failed or inconclusive checks, including root
+    privileges and remote storage. Ordinary startup remains independent.
   forbidden:
   - Continuing after a failed call or effect.
   - Running a retrieved suggestion without a model decision.

@@ -4,7 +4,7 @@ from hive_policy import policy
 import re
 
 from . import _context as window
-from . import _tool_labels, _journal
+from . import _tool_labels, _journal, _contract
 
 
 def _record(ctx, module, path):
@@ -26,14 +26,6 @@ def _origins(rec, detail, turn):
             records[key] = turns.get(key, {})
         return records.get(key, {})
 
-    chain = []
-    row = turn
-    while row:
-        chain.append(row)
-        prev = row.get("previous_in_frame")
-        if type(prev) is not int or prev >= row["practice_id"]:
-            break
-        row = record(prev)
     first = mapping["first"]
     entry = record(first)
     history = [dict(number=h["number"], origin=h["origins"][i] if h.get("origins") else None)
@@ -51,21 +43,18 @@ def _origins(rec, detail, turn):
             reply = next((p for p in pieces if p["kind"] == "done"), None)
             origins.append(dict(**ref, operation=message.get("tool_name"),
                                 returned=reply.get("number") if reply else None,
-                                error=bool(result and not result.get("ok"))))
+                                outcome_unknown=bool(result and result.get("outcome_unknown")),
+                                error=bool(result and not result.get("ok") and not result.get("outcome_unknown"))))
             continue
         item = record(ref.get("number"))
         dispatch = item.get("dispatch") or {}
         origins.append(dict(**ref, operation=item.get("operation"),
                             returned=dispatch.get("returned"), error=bool(item.get("error"))))
+    sources = turn.get("tool_sources")
     tools = {}
-    for name in turn.get("offered", []):
-        for row in chain:
-            source = row.get("tool_sources", {}).get(name)
-            if source:
-                found = row.get("retrieval") or {}
-                search = found.get("search") if not found.get("automatic") or name in found["offered"] else None
-                tools[name] = dict(source=source, at=row["practice_id"], search=search)
-                break
+    for name in turn.get("offered", ()):
+        reasons = sources.get(name) if isinstance(sources, dict) else None
+        tools[name] = reasons if isinstance(reasons, list) and all(isinstance(r, dict) for r in reasons) else []
     note_at = number if turn.get("note_matches") else None
     return dict(parts=mapping.get("parts"), system_ends=mapping.get("system_ends"),
                 system_order=mapping.get("system_order"), system_split=mapping.get("system_split"), messages=origins, tools=tools,
@@ -120,6 +109,11 @@ def _archive(ctx, turn, rec, *, input_only=False, pair=False):
         except (KeyError, ValueError) as exc:
             issues.append(str(exc))
     if not input_only and not pair:
+        for invocation, ref in turn.get("execution_records", {}).items():
+            try:
+                detail.setdefault("execution_records", {})[invocation] = ctx.codec.loads(window.resolve(ctx, ref))
+            except (KeyError, ValueError, RuntimeError) as exc:
+                issues.append(str(exc))
         searches = [r["search"] for r in turn.get("observations", {}).values() if "search" in r]
         for search_id in searches:
             try:
@@ -241,7 +235,8 @@ def replay(ctx, payload):
                              started_at=ctx.clock.iso_value(t["started_at"]) if t.get("started_at") is not None else None,
                              responded_at=ctx.clock.iso_value(t["responded_at"]) if t.get("responded_at") is not None else None,
                              dependencies=t.get("dependencies"), previous=t.get("previous_in_frame"), executed=t.get("executed"), usage=t.get("usage"), timings_ms=t.get("timings_ms"), retrieval_ms=t.get("retrieval_ms"),
-                             inference=t.get("inference"), failures=t.get("failures"), slots=t.get("slots"), collected=t.get("collected"),
+                             inference=t.get("inference"), failures=t.get("failures"), unconfirmed=t.get("unconfirmed"),
+                             slots=t.get("slots"), collected=t.get("collected"),
                              delivered=t.get("delivered"), caller=caller, operation=t.get("operation"),
                              returned=t.get("returned")))
     messages = []
@@ -253,7 +248,7 @@ def replay(ctx, payload):
         if entry["kind"] == "delivery" and entry.get("attachments"):
             message["attachments"] = entry["attachments"]
         if entry["kind"] == "delivery" and isinstance(entry.get("operations"), list):
-            message["actions"] = [dict(name=r["name"], ok=r["ok"]) for r in entry["operations"]]
+            message["actions"] = [dict(name=r["name"], **_contract.status_fields(r)) for r in entry["operations"]]
         if entry["kind"] == "delivery" and entry.get("operations") and isinstance(entry.get("files"), list):
             message["published_count"] = len(set(entry["files"]))
         messages.append(message)

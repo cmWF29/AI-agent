@@ -12,6 +12,12 @@ def get(ctx, key: str, default=None):
     return _loader.get(ctx, key, default)
 
 
+def artifact_paths(ctx):
+    """Inspect the effective publication paths without registering services."""
+    from .private import _settings
+    return _settings.startup(ctx, strict=True).cfg["artifacts"]["paths"]
+
+
 def redacted(ctx):
     """Mask fields whose keys contain token, password or key in the configuration view."""
     return _loader.redacted(ctx)

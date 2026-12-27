@@ -22,7 +22,7 @@ def projection(frame, fresh):
                 received=[r["number"] for r in frame.get("received", [])],
                 returned=[r["number"] for r in frame["history"][-1]["returns"]]
                 if frame["history"] and frame["history"][-1]["owner"] == frame.get("previous") else [],
-                receipts=[dict(id=r["invocation"], ok=r["ok"]) for r in fresh])
+                receipts=[dict(id=r["invocation"], **contract.status_fields(r)) for r in fresh])
 
 
 def system(focus, prefix, notes, hint):

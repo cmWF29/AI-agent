@@ -56,6 +56,35 @@ from a Git checkout to check tracked paths and verify seed digests. An unpacked
 release works without Git. Only verified command, MCP and shared vector seeds
 can populate missing files. Existing site data stays local.
 
+### Check attachment access
+
+On the storage host, run `python -B agent_start.py --check-artifacts` under
+the service account before and after deployment. Use the same working directory,
+Python environment, `AI_NEW_DATA` and optional `AI_NEW_NODE_CONFIG` as the service.
+With no external data root the check uses each module's data directory.
+Stage the configuration and demand files before the first check. The command
+exits before release sync and service startup. It reads the effective publication
+paths without writing configuration, taking locks or creating directories.
+
+Exit 0 means the local checks passed for the displayed account. Exit 1 reports
+failure or an inconclusive check. A remote client reports `remote_storage`
+and root reports `privileged_identity`. Repeat the check on the storage host
+as its service user. For `configuration_unavailable`, check that the deployment
+files are readable and the configured paths stay under the artifact directory.
+
+For `index_access`, `lock_access` or `directory_access`, review ownership and
+permissions with the storage administrator. The service needs the existing
+index and lock files and must be able to create and replace files in the
+containing directory. `index_invalid` indicates an unreadable YAML structure.
+Inspect a trusted copy before repairing the index. A `first_use` message
+identifies missing files or directories. The check uses the nearest existing
+parent to assess creation access.
+
+The check covers shared directory prefixes only. It cannot establish that a
+particular ticket path, disk quota, lock acquisition or atomic replacement
+will succeed. On Windows verify directory and file ACLs separately. Confirm
+delivery independently through Ticket Files.
+
 ## Change a numeric setting
 
 Edit [platform settings](../ai_new/modules/agent_common/demand_engine/data/demands/platform-contract.yaml)

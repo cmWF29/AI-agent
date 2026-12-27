@@ -101,11 +101,18 @@ def _build(ctx, module_dirs=None, start_phase=True):
 
 def main(argv=None):
     root = ROOT_DIR
+    if argv:
+        import argparse
+        parser = argparse.ArgumentParser(allow_abbrev=False)
+        parser.add_argument("--check-artifacts", action="store_true",
+                            help="Check artifact access as the storage service account without starting or writing.")
+        if parser.parse_args(argv).check_artifacts:
+            from . import _preflight
+            return _preflight.run(Context(root), MODULES_ROOT / "agent_common")
     external = os.environ.get("AI_NEW_DATA")
     if external:
         sync_root(Path(external), root)
     ctx = Context(root)
-    argv = list(argv or [])
     try:
         _build(ctx)
         _await_serve(ctx)

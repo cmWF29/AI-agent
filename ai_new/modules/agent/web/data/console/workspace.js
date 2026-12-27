@@ -646,8 +646,10 @@ function metrics(tr){
     const turns=tr.turns,stats=usageStats(turns);
     const calls=turns.reduce((a,t)=>a+(operationsOf(t).length||0),0);
     const failures=turns.filter(roundIssue).length;
+    const unknown=turns.filter(t=>t.unconfirmed?.length).length;
     const statsHTML=stats.count?'<p>'+numberLabel(stats.input)+' input tokens · '+numberLabel(stats.output)+' output · '+stats.pct+' input cached</p>':"";
-    const line='<span>'+numberLabel(calls)+(calls===1?" tool call":" tool calls")+'</span><span>'+failures+(failures===1?' round with errors':' rounds with errors')+'</span>';
+    const line='<span>'+numberLabel(calls)+(calls===1?" tool call":" tool calls")+'</span><span>'+failures+(failures===1?' round with errors':' rounds with errors')+'</span>'+
+        (unknown?'<span>'+plural(unknown,"round")+' with unconfirmed results</span>':"");
     const hint='<span class="usageLabel">Token usage</span>';
     const disclosure=stats.count?'<details><summary>'+hint+line+'</summary>'+statsHTML+
         '<small>'+numberLabel(calls)+' tool calls. Cache measured in '+stats.measured+' of '+turns.length+' decisions. '+numberLabel(stats.hit)+' cached out of '+numberLabel(stats.covered)+' measured input tokens. A dash means no measurement.</small></details>':'<div>'+line+'</div>';
@@ -906,7 +908,7 @@ function todoNode(node,tr,depth){
     const bound=node.role==="root"?((tr.messages||[]).find(m=>m.kind==="human"&&m.root_round===node.first)?.content||(node.first<=1?tr.input:"")):"";
     const title=node.goal||bound||(node.role==="root"?"User request":role+" #"+(rounds[0]?.number||node.first));
     const chips=rounds.map(t=>{
-        const label=t.operation||t.kind||"round";
+        const label=(t.operation||t.kind||"round")+(t.unconfirmed?.length?" · Unconfirmed":"");
         return '<button type="button" class="todoRound '+(roundIssue(t)?"bad ":"")+(state.number===t.number?"selected":"")+'" data-round="'+t.number+'" title="Round #'+t.number+' · '+esc(label)+'">#'+t.number+'<span>'+esc(label)+'</span></button>';
     }).join("");
     const children=node.children.map(child=>todoNode(child,tr,depth+1)).join("");

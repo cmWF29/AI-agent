@@ -10,6 +10,14 @@ from .private import _files, _panel
 cas_lock = _panel.cas_lock
 
 
+def deployment_path(module, relative):
+    """Resolve a local deployment check through the runtime document guard."""
+    from .private import _docpath
+    if not isinstance(relative, str) or not relative or not _docpath.guard(module, relative)["ok"]:
+        raise ValueError("Invalid module data path")
+    return _panel._p(module, relative).absolute()
+
+
 def setup(ctx):
     """Attach the storage panel to ctx.storage and install four idempotency ledger primitives."""
     ok = _panel.setup(ctx)

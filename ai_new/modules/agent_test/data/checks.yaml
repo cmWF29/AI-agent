@@ -105,6 +105,11 @@ checks:
     demands:
     - todo-operation
     asserts: A completed deferred call returns its actual result.
+  - test: test_only_the_runtime_call_identifies_a_plan_in_a_tool_result
+    demands: [todo-operation]
+    asserts: Identical tool payloads retain business fields unless the recorded demand actually ended in runtime.apply.
+    on_failure: Compare the direct and nested call traces, public result and explicit runtime execution record.
+    forbidden_fix: Do not classify a payload as an internal operation from its field names.
   - test: test_missing_publication_source_stops_before_write
     demands:
     - todo-publish
@@ -158,6 +163,11 @@ checks:
   on_failure: Compare the decision, frame parts, search query, selected Notes and actual model input.
   forbidden_fix: Do not manufacture an argument or infer completion from prose.
   cases:
+  - test: test_effect_results_distinguish_confirmed_failed_skipped_and_unconfirmed_steps
+    demands: [todo-operation]
+    asserts: A stopped batch exposes only confirmed and failed attempts plus its untouched tail. Missing confirmations and explicit skips remain distinct.
+    on_failure: Compare the planned step count, attempted result statuses, caller-visible text and error detail.
+    forbidden_fix: Never count attempts as successes or infer a completed write from a planned path.
   - test: test_string_note_schema_is_rejected_before_replay
     demands: [todo-infer]
     asserts: Reject unsupported Note schemas before replay. Preserve the recorded object fields in each supported response.
@@ -173,6 +183,11 @@ checks:
     asserts: Use one configurable shortlist size across Tools, Notes and Memory. Preserve the full order selected by the independent local model.
     on_failure: Compare the configured size, numbered descriptions, schema enum and selected indices in each collection.
     forbidden_fix: Never apply an extra top-three cap or replace a choice with vector order.
+  - test: test_experimental_note_keys_follow_window_fitting_and_native_fallback
+    demands: [todo-prompt, todo-tools]
+    asserts: Preserve the final visible Note indices, linked tool sources and question keys on both wire channels.
+    on_failure: Compare the last fitted request with the returned bindings and source lists.
+    forbidden_fix: Do not attribute tools to a Note that was removed from the window.
   - test: test_memory_refills_after_archiving_a_large_return
     demands: [todo-prompt, todo-infer]
     asserts: After replacing an oversized return, fit the ranked Memory prefix again. Bind the displayed practice order, evidence and Archive indices together on both routes.
@@ -232,6 +247,8 @@ checks:
   kind: unit
   enabled: true
   demands:
+  - ticket-replay
+  - ticket-run
   - ticket-models
   - todo-tools
   - todo-prompt
@@ -239,6 +256,31 @@ checks:
   on_failure: Inspect the candidate document, signature and vector cache key for the changed declaration.
   forbidden_fix: Never insert saved commands or per-ticket inputs into a shared capability definition.
   cases:
+  - test: test_first_readers_identify_publication_and_memory_receipts_then_expire
+    demands: [ticket-run, ticket-replay, todo-tools]
+    asserts: Attribute each new reader to the actual publish or memory invocation and search. Expire unsupported grants.
+    on_failure: Trace the issuing receipt number and invocation through reader binding, visible schemas and replay.
+    forbidden_fix: Do not label every frame grant as retained or infer a source from a past offer.
+  - test: test_explicit_lookup_failed_call_and_correction_preserve_their_own_round
+    demands: [ticket-run, ticket-replay, todo-tools]
+    asserts: Distinguish discovery, failed receipt, restored definition and newly requested correction.
+    on_failure: Compare the issued search, failed call and rejected batch against the next request.
+    forbidden_fix: Never carry a stale lookup into a correction or change which definitions are offered.
+  - test: test_concurrent_selection_note_and_direct_reasons_use_visible_positions
+    demands: [ticket-run, ticket-replay, todo-tools]
+    asserts: Preserve concurrent direct, selected and Note reasons using visible positions.
+    on_failure: Check the final Note bindings, tool shortlist and selected candidate positions.
+    forbidden_fix: Do not choose only one reason or substitute a storage identity.
+  - test: test_new_diagnostic_records_require_typed_reason_and_registration_fields
+    demands: [ticket-replay, todo-tools]
+    asserts: Validate typed disclosure reasons and recorded source rounds. Invalid diagnostics must not revoke an offered tool.
+    on_failure: Compare journal fields with ToolSource and CommandGrant in api/data/structures.yaml.
+    forbidden_fix: Never infer a missing round from an invocation string or a different decision.
+  - test: test_replay_never_borrows_an_earlier_explanation_for_an_unattributed_offer
+    demands: [ticket-replay]
+    asserts: Missing evidence in a round remains unknown even when the tool appeared previously.
+    on_failure: Inspect the current offer and the recorded source list before rendering.
+    forbidden_fix: Never infer tool origins from the prior request.
   - test: test_review_numbers_reject_missing_or_ambiguous_identity_without_assigning_it
     demands: [todo-tools]
     asserts: Reject missing or ambiguous review numbers without mutating the stored rows. Preserve valid indices including gaps.
@@ -637,6 +679,11 @@ checks:
     asserts: Validate variable counts and write access before saving. Use the edited activity template only when new activity reaches the selector.
     on_failure: Compare the Library revision, recorded vector query, selector messages and actual main request.
     forbidden_fix: Never edit data directly or add selector instructions to the main request.
+  - test: test_command_registration_is_callable_without_an_embedding_match
+    demands: [ticket-run, ticket-replay, todo-tools]
+    asserts: Registration and subsequent command receipts grant the matching revision and identify the precise invocation and round.
+    on_failure: Compare the recorded registration, actual call, command revision and origin returned by replay.
+    forbidden_fix: Do not attribute the command to a vector hit or leak an earlier binding.
   - test: test_provider_errors_stay_in_diagnostics_and_out_of_all_automatic_inputs
     demands: [todo-prompt, todo-tools, ticket-run, ticket-replay]
     asserts: Preserve provider failures in each lookup diagnostic. Send fixed guidance to the main decision without leaking provider text through the search record.
@@ -887,6 +934,16 @@ checks:
     asserts: Published copies retain the original bytes at each relative path after source changes. A second ticket sees no files.
     on_failure: Check the configured root, both source paths, downloaded bytes and the second ticket's inventory.
     forbidden_fix: Do not flatten nested names or serve downloads from the live workspace.
+  - test: test_publish_index_denial_keeps_the_plan_private_and_the_failure_visible_once
+    demands: [todo-publish, todo-operation, artifacts-write, ticket-run, ticket-replay, todo-prompt]
+    asserts: An index permission error returns the submitted path, operating system code and one cause. Preserve the original execution record separately. No plan reaches the caller, correction, Memory, summary or Archive.
+    on_failure: Trace the update through runtime.apply, the invocation ID, the original execution record, the stored public receipt and the next request.
+    forbidden_fix: Never turn the failed update into partial success, hide the error or forward the internal plan.
+  - test: test_disconnected_publication_is_unconfirmed_even_when_the_write_committed
+    demands: [todo-publish, todo-operation, ticket-run, ticket-replay, ticket-download, todo-prompt]
+    asserts: A lost write reply remains unconfirmed in the next input, tool sources, Memory and replay even when a separate read observes the committed bytes.
+    on_failure: Inspect the confirmation flag, write count, returned bytes, receipt header, completion credit and activity record.
+    forbidden_fix: Do not retry the write, infer a failed write from the lost reply or grant a successful publication.
   - test: test_absolute_publish_failure_and_exact_lookup_reach_next_decisions
     demands: [todo-publish, todo-tools, ticket-files]
     asserts: An absolute path failure returns its path, directory and reason. Exact lookup shows the publish forms and the inventory stays empty.
@@ -982,7 +1039,10 @@ checks:
     edits and reloads, Markdown code layout and copying, per-reply tool history and errors,
     separate reply and attachment downloads, filters and single-match Enter, late inventory responses,
     full keyboard cycles inside the inspector, fractional limits, pause allowances in each view
-    and restoration of file views on both screen sizes. Check explicit follow-up model
+    and restoration of file views on both screen sizes. Trace a newly offered file reader
+    back to its publication receipt. Preserve concurrent Note and selection reasons.
+    Show a missing source without losing request text. Keep unconfirmed results out
+    of error counts and the errors-only filter. Check explicit follow-up model
     selection, independent drafts, revision conflicts, cancellation and one-time delivery
     with local timestamps in the assembled console. Verify Library navigation and close
     during reads, late successes and failures, draft confirmation and disabled navigation
@@ -1041,6 +1101,12 @@ checks:
   expect: Verify the storage peer and refuse stale owners before effects. Do not replay ambiguous mutations.
   on_failure: Inspect the rejected lease, transport error and recorded effects.
   forbidden_fix: Never bypass peer verification or silently retry unconfirmed writes.
+  cases:
+  - test: test_write_that_committed_before_disconnect_is_not_repeated
+    demands: [platform-contract]
+    asserts: A dropped response after commit raises an explicitly unconfirmed outcome and sends only one write.
+    on_failure: Inspect the exception fields and the sequence value committed before the response was lost.
+    forbidden_fix: Never infer mutation status from an exception string or issue the mutation again.
 
 - id: test-discovery
   title: Keep every test reachable by the unittest gate
@@ -1063,11 +1129,25 @@ checks:
   module: test_release_sync
   kind: integration
   enabled: true
-  demands: [library-control, ticket-models]
+  demands: [library-control, ticket-models, platform-contract, artifacts-write]
   expect: Update or retire unmodified Checklist seeds while preserving local additions, edits and deletions across restarts and upgrades.
   on_failure: Inspect the release state manifest and whether the path is release-owned, mutable, merged or a runtime vector store.
   forbidden_fix: Do not overwrite runtime state, user edits or learned checklist methods to make deployment files match.
   cases:
+  - test: test_publication_check_uses_the_effective_root_before_release_sync
+    demands: [platform-contract, artifacts-write]
+    asserts: Use the effective node paths and report first use without creating files, refreshing a release or starting Hive.
+    on_failure: Compare the command identity, data root, shared and node settings, resolved paths and directory snapshot.
+    forbidden_fix: Do not start the server, rewrite the index or require writable configuration.
+  - test: test_publication_check_reports_denied_index_lock_and_directory_access
+    demands: [platform-contract, artifacts-write]
+    asserts: Report each inaccessible index, lock and publication directory under the service identity. Keep the files untouched.
+    on_failure: Inspect effective account access to the named path and the directory used for atomic replacement.
+    forbidden_fix: Never elevate privileges, change permissions or accept a failed read.
+  - test: test_root_and_remote_checks_cannot_certify_the_service
+    demands: [platform-contract]
+    asserts: Report an inconclusive result for a privileged account or a remote storage client without opening local artifacts or contacting the storage node.
+    on_failure: Inspect the effective user and the storage environment on the host that owns the files.
   - test: test_checkout_runtime_data_cannot_enter_a_new_or_existing_data_root
     demands: [ticket-models, library-control]
     asserts: First install, upgrades and test staging copy the same declared assets without Git. Keep unlisted data isolated and include only the test runner's own checks beside its fixtures.

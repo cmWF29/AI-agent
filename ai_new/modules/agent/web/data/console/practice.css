@@ -604,7 +604,8 @@ body:has(#detail:not([hidden])) #open{display:none}
 .receiptList li>div{display:flex;justify-content:space-between;gap:9px;padding:4px 8px;color:var(--ink)}
 .receiptList li span:last-child{color:var(--sub)}
 .receiptList li[data-ok=false] span:last-child{color:var(--red);font-weight:600}
-.receiptList:has(input:checked) [data-ok=true]{display:none}
+.receiptList li[data-ok=unknown] span:last-child{color:var(--gold);font-weight:600}
+.receiptList:has(input:checked) li:not([data-ok=false]){display:none}
 #advancedTicket[open]{display:grid;gap:12px}
 .replyTools{display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin:10px 0 0;color:var(--sub);font-size:13px}
 .replyExports{display:flex;align-items:center;margin-inline-start:-6px}

@@ -301,6 +301,14 @@ def browser_acceptance():
                 for label in ("Tools selection", "Notes selection", "Memory selection", "Selection input"):
                     expect(page.locator("#trace")).to_contain_text(label)
                 replay = page.evaluate("""() => ({
+                    origins: methodLinks({offered:["archive"],origins:{tools:{archive:[
+                        {kind:"selected",search:7,candidate:2},{kind:"note",index:3},
+                        {kind:"search_reader",number:8,invocation:"8/0",search:5}
+                    ]}}}),
+                    missing: [null,"Old string",{source:"old"},[],[null],[{}],[{kind:"note",index:"bad"}]].map(value=>{
+                        const detail={offered:["alpha"],origins:{tools:{alpha:value}}};
+                        return [methodLinks(detail),toolRow(detail,{name:"alpha",description:"Saved request"},0)];
+                    }),
                     grammar: wireChannel({format:{anyOf:[{type:'object'}]}}),
                     plain: wireChannel({messages:[]}),
                     notes: recallSelections({note_lookup:{shortlist:[{name:"Name",id:"private_id",source:"user",cosine:.5}],
@@ -315,6 +323,13 @@ def browser_acceptance():
                     tool: modelText('{"calls":[{"name":"example","arguments":{}}]}')
                 })""")
                 check = unittest.TestCase()
+                for item in ("Candidate 2", "Search 7", "Linked to Note 3", "Receipt 8/0", "Search 5", 'data-round="8"'):
+                    check.assertIn(item, replay["origins"])
+                for reasons, raw in replay["missing"]:
+                    check.assertIn("Source not recorded", reasons)
+                    check.assertIn("Source not recorded", raw)
+                    check.assertIn("Saved request", raw)
+                    check.assertNotIn("Old string", reasons + raw)
                 check.assertEqual(replay["grammar"], "JSON Schema sent")
                 check.assertEqual(replay["plain"], "No wire schema recorded")
                 check.assertIn("Selected 2 · 0 ms", replay["notes"])
@@ -813,15 +828,16 @@ def browser_delivery(browser, case, ticket, paused):
     filtered = page.evaluate("""()=> {
         const panel=document.createElement('div');
         panel.innerHTML=replyActions({practice:4,actions:[{name:"first",ok:true},{name:"second",ok:false},
-            {name:"third",ok:true},{name:"fourth",ok:false}]},1,false);
+            {name:"third",ok:true},{name:"fourth",ok:false},{name:"fifth",ok:false,outcome_unknown:true}]},1,false);
         document.body.append(panel);
         panel.querySelector('input').click();
-        const result=[panel.querySelector("strong").textContent,...Array.from(panel.querySelectorAll("li"))
+        const result=[panel.querySelector("strong").textContent,panel.querySelector("li:last-child span:last-child").textContent,
+            ...Array.from(panel.querySelectorAll("li"))
             .filter(el=>el.getClientRects().length).map(el=>[el.value,el.querySelector('span').textContent])];
         panel.remove();
         return result;
     }""")
-    case.assertEqual(filtered, ["4 tool calls · 2 tool errors", [2, "second"], [4, "fourth"]])
+    case.assertEqual(filtered, ["5 tool calls · 2 tool errors · 1 unconfirmed result", "Unconfirmed", [2, "second"], [4, "fourth"]])
     expect(page.locator(".reply .file").first).to_contain_text("11 bytes")
     page.locator(".reply .file").first.click()
     expect(page.locator("#contents")).to_have_text("Older bytes")
@@ -850,6 +866,21 @@ def browser_delivery(browser, case, ticket, paused):
         return [replyAttachments({files,attachments:[]}),replyAttachments({files,attachments:[saved]})];
     }""")
     case.assertEqual(versioned, [[], [dict(path="new.txt", revision="v2", size=0)]])
+    page.goto(root + ticket + "/3?view=activity")
+    expect(page.locator("#round")).to_have_value("3")
+    page.locator("#trace .inventory>summary").first.click()
+    reader = page.locator("#trace .methodLinks li").filter(has_text="Reader for a published file").first
+    for width in (390, 1440):
+        page.set_viewport_size(dict(width=width, height=844))
+        expect(reader).to_be_visible()
+        expect(reader).to_contain_text("ticket_read_doc")
+        expect(reader).to_contain_text("publish")
+        expect(reader).to_contain_text("Receipt ")
+        expect(reader.locator("[data-round='2']").first).to_be_visible()
+        case.assertTrue(reader.evaluate("el=>el.scrollWidth<=el.clientWidth"))
+    reader.locator("[data-round='2']").first.click()
+    expect(page.locator("#round")).to_have_value("2")
+    page.set_viewport_size(dict(width=390, height=844))
     page.goto(root + paused)
     expect(page.locator("#pauseNotice #pause")).to_have_text("Resume")
     expect(page.locator("#pauseReason")).to_contain_text("Model rounds limit reached")

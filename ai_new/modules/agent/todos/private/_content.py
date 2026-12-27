@@ -161,7 +161,7 @@ def submitted_decisions(turn):
 
 def receipt_state(key, receipt):
     name = receipt.get("operation") or receipt.get("name") or contract.text("memory_labels", "unnamed_tool")
-    ok = receipt.get("ok")
+    ok = contract.outcome(receipt)
     state = "success" if ok is True else "failure" if ok is False else "unknown"
     return contract.text("memory_labels", "receipt", name=name, invocation=receipt.get("invocation") or key,
                          status=contract.text("memory_labels", state))

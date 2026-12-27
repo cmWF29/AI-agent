@@ -11,3 +11,6 @@ routes:
       skipped: bool?
       failed: int[]?
       effects: Effect[]?
+      errno: int?
+      strerror: str?
+      outcome_unknown: bool?

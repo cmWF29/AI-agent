@@ -374,12 +374,13 @@ class Branch:
             raise ValueError("The reflection Checklist is absent from the private library.")
         method = rows[key]
         turns = [t for t in self.rec["practices"] if t["practice_id"] >= self.source[1]]
-        receipts = Counter((obs["name"], obs["ok"]) for turn in turns for obs in turn.get("observations", {}).values())
+        receipts = Counter((obs["name"], _contract.outcome(obs)) for turn in turns for obs in turn.get("observations", {}).values())
         text, spans = _contract.annotated("recall", "reflection_input", {"overview", "steps"}, method=key,
                               first=self.source[1], last=self.rec["meta"]["practice_seq"],
                               operations=dict(Counter(t.get("operation", "") for t in turns)),
                               accepted={name: n for (name, ok), n in receipts.items() if ok},
-                              failed={name: n for (name, ok), n in receipts.items() if not ok},
+                              failed={name: n for (name, ok), n in receipts.items() if ok is False},
+                              unconfirmed={name: n for (name, ok), n in receipts.items() if ok is None},
                               overview=method["overview"],
                               steps="\n".join("  " * depth + item["step"] for item, depth in _label_tree.steps(method)))
         self.rec["meta"].update(before_done=[], successful=[])
@@ -537,7 +538,7 @@ class Branch:
             row.setdefault("files", []).append(dict(attachment, path=receipt["file"]))
         facts = {k: receipt[k] for k in ("continued_from", "repeat_of", "cursor") if k in receipt}
         row["receipts"].append(dict(name=item["name"], invocation=invocation, arguments=item["arguments"],
-                                    ok=receipt["ok"],
+                                    **_contract.status_fields(receipt),
                                     text=_context.resolve(ctx, receipt["ref"]), header=receipt["header"], **facts))
 
 

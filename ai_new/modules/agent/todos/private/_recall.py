@@ -834,10 +834,81 @@ def _cut_output(value):
                                       and any(type(n) is int and n > 0 for n in counts.values()))
 
 
+def execution_counts(value):
+    """Only the suffix after a stopped batch is known to have gone unattempted."""
+    attempted = value.get("applied") or []
+    planned = value.get("effects") or []
+    counts = dict(succeeded=0, failed=0, not_run=0, unknown=0)
+    failures = value.get("failed") if isinstance(value.get("failed"), list) else ()
+    for index, row in enumerate(attempted):
+        row = row if isinstance(row, dict) else {}
+        step = planned[index] if index < len(planned) and isinstance(planned[index], dict) else {}
+        if row.get("outcome_unknown"):
+            counts["unknown"] += 1
+        elif row.get("skipped"):
+            counts["not_run"] += 1
+        elif row.get("ok") is False or index in failures:
+            counts["failed"] += 1
+        elif (row.get("ok") is True and not row.get("conflict") and row.get("written") is not False
+              and (step.get("kind") != "update" or row.get("written") is True)):
+            counts["succeeded"] += 1
+        else:
+            counts["unknown"] += 1
+    missing = len(planned) - len(attempted)
+    if missing > 0:
+        stopped = bool(attempted) and (len(attempted) - 1 in failures or
+                                      isinstance(attempted[-1], dict) and attempted[-1].get("ok") is False)
+        counts["not_run" if stopped else "unknown"] += missing
+    return counts
+
+
+def public_result(item, value, *, publish_failed=False):
+    """Keep the submitted coordinate and operation outcome, never the internal write plan."""
+    applied = isinstance(value, contract.Applied)
+    if not publish_failed and not applied:
+        return value
+    fields = contract.input_policy()["receipt_fields"].get(item["name"], ("ok", "code", "status", "error"))
+    result = {key: value[key] for key in fields if key in value}
+    if publish_failed:
+        result.update(ok=False, path=item["arguments"]["path"])
+        result["error"] = value.get("error") or contract.text("invoke", "publish_failure")
+        if not applied and value.get("workspace"):
+            result["workspace"] = value["workspace"]
+        if not applied and value.get("ok") is not False:
+            result["outcome_unknown"] = True
+    if applied:
+        progress = execution_counts(value)
+        if progress["failed"] or progress["unknown"] or not progress["succeeded"]:
+            result["ok"] = False
+        if result.get("ok") is False:
+            result["execution"] = progress
+            failed = next((row for row in value.get("applied", ())
+                           if isinstance(row, dict) and row.get("ok") is False), {})
+            for key in ("code", "errno"):
+                if key in failed or key in value:
+                    result[key] = failed.get(key, value.get(key))
+            if progress["unknown"] or value.get("outcome_unknown"):
+                result["outcome_unknown"] = True
+            error = (failed.get("strerror") or value.get("strerror") or failed.get("reason")
+                     or failed.get("error") or value.get("error"))
+            if error:
+                result["error"] = error
+    return contract.Applied(result) if applied else result
+
+
 def _failure_guidance(spec, value):
     notes = (spec or {}).get("returns", {})
-    if value.get("failed") or value.get("applied"):
-        return contract.text("failure_guidance", "partial")
+    if isinstance(value, contract.Applied) and value.get("outcome_unknown"):
+        return contract.text("failure_guidance", "unknown")
+    progress = value.get("execution") if isinstance(value, contract.Applied) else None
+    if isinstance(progress, dict) and "succeeded" in progress:
+        if progress["succeeded"] and progress.get("failed"):
+            return contract.text("failure_guidance", "partial")
+        if progress.get("failed"):
+            return notes.get("write_failure") or contract.text("failure_guidance", "failed")
+        if progress.get("not_run") and not progress["succeeded"] and not progress.get("unknown"):
+            return contract.text("failure_guidance", "not_run")
+        return contract.text("failure_guidance", "unknown")
     code = value.get("code")
     if value.get("killed"):
         return notes.get("interrupted") or notes.get("failure")
@@ -868,7 +939,7 @@ def failure_details(ctx, item, spec, value):
         lines.append(hint)
     if _cut_output(data) and (spec or {}).get("returns", {}).get("truncated"):
         lines.append(spec["returns"]["truncated"])
-    if spec and type(data.get("code")) is not int:
+    if spec and not isinstance(data, contract.Applied) and type(data.get("code")) is not int:
         lines.extend(contract.text("tool_output", "usage", form=form) for form in synopsis(spec, item["arguments"].get("action")))
         lines.append(contract.text("observation", "manual", name=item["name"]))
     return "\n".join(lines)

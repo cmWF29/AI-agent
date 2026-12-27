@@ -395,7 +395,7 @@ def _notice(focus, part):
             return "\n\n" + contract.text("recall", "archive_page", args=args, value=slot+1)
         label = receipt.get("header")
         if not label:
-            status = contract.receipt_status(part["ok"])
+            status = contract.receipt_status(part)
             label = contract.text("notice", "result", value=slot + 1, item_name=part["name"], status=status)
             if slot < len(focus.get("calls", [])):
                 raw = contract.codec().dumps(focus["calls"][slot]["arguments"], ensure_ascii=False)
@@ -416,7 +416,7 @@ def _notice(focus, part):
             origin = contract.text("notice", "submitted", number=part["number"])
         if part["kind"] == "evidence" and part.get("invocation"):
             origin = contract.text("notice", "receipt", invocation=part["invocation"], item_name=part["name"],
-                                   status=contract.receipt_status(part["ok"]))
+                                   status=contract.receipt_status(part))
         if part["kind"] in ("received", "done"):
             origin += contract.text("notice", "received", value=part['slot'] + 1, number=part['number'])
         elif part["kind"] == "assignment":

@@ -117,6 +117,11 @@ what:
     except for consecutive action lookups on the same tool.
     Rebuild further offers from fresh results, not the accumulated set of prior lookups.
     Only evidence actually returned from another Todo can grant a receipt reader.
+    Record each disclosure reason at its binding, including explicit discovery,
+    successful publications, result readers, registration, failures, unconfirmed results, correction,
+    automatic selection and links from visible Notes. Project the recorded sources
+    onto the final tool definitions after window fitting. These diagnostics grant
+    no access and are never part of a model request.
     A Checklist step can access the Checklist it is running. A saved command's receipt
     carries its revision so the recipient can see the current usage record for that binding.
     Exclude fixed, explicitly granted and receipt-bound tools from automatic candidate slots.

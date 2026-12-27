@@ -991,6 +991,32 @@ class TodoReceiptTest(unittest.TestCase):
                                             input=dict(messages=[], tools=[]), output=[]), include_schemas=True)
             self.assertIn("Archived definitions", archive)
 
+    def test_effect_results_distinguish_confirmed_failed_skipped_and_unconfirmed_steps(self):
+        from ai_new.modules.agent_common.runtime.private._core import Runtime
+        runtime = Runtime.__new__(Runtime)
+        item = dict(name="example", arguments={})
+        plan = [dict(kind="demand", id="private", input={"project": "private"})] * 3
+        with patch.object(runtime, "_one", side_effect=[dict(ok=True), dict(ok=False, error="rejected")]) as one:
+            value = runtime.apply(dict(effect=plan, echo=dict(ok=True, path="private")))
+        self.assertEqual(one.call_count, 2)
+        self.assertIs(_recall.public_result(item, value), value)
+        visible = _recall.public_result(item, _contract.Applied(value))
+        self.assertEqual(visible["execution"], dict(succeeded=1, failed=1, not_run=1, unknown=0))
+        self.assertNotIn("private", str(visible))
+        self.assertEqual(str(visible).count("rejected"), 1)
+        with patch.dict(_contract.section("failure_guidance"), partial="Partial fixture"):
+            self.assertEqual(_recall.failure_details(self.ctx, item, None, visible), "Partial fixture")
+        skipped = _recall.public_result(item, _contract.Applied(ok=False, effects=plan[:1],
+                                                                applied=[dict(ok=True, skipped="busy")]))
+        self.assertIn("No step ran", _recall._failure_guidance(None, skipped))
+        missing = _contract.Applied(ok=True, path="private", effects=[dict(kind="update")], applied=[])
+        result = _recall.public_result(dict(name="publish", arguments=dict(path="original")), missing,
+                                       publish_failed=True)
+        self.assertFalse(result["ok"])
+        self.assertTrue(result["outcome_unknown"])
+        self.assertEqual(result["path"], "original")
+        self.assertEqual(result["execution"], dict(succeeded=0, failed=0, not_run=0, unknown=1))
+
     def test_failed_operation_keeps_diagnostics_and_partial_output_once(self):
         spec = dict(name="exec", params=[dict(name="argv", type="list", required=True)])
         item = dict(name="exec", arguments=dict(argv=["example"]))
@@ -1391,7 +1417,8 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
 
     def test_ticket_note_receipt_keeps_the_public_result_only(self):
         result = dict(ok=True, note="note", history_count=1, project="p", ticket="t")
-        raw = dict(result, effects=[dict(path="private")], applied=[dict(path="internal")])
+        raw = dict(result, effects=[dict(kind="update", path="private")],
+                   applied=[dict(ok=True, written=True, path="internal")])
         text = _recall.observation(self.ctx, dict(name="ticket_note"), raw, True)
         self.assertEqual(json.loads(text), result)
         self.assertIn("effects", raw)
@@ -2611,7 +2638,8 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
             session = dict(controls={t["name"]: t for t in _recall.controls()},
                            catalog=dict(checklist=dict(name="checklist", **spec)))
             matches = [dict(slot=1, rank=i, cosine=.2, index=i, path=["Test", str(i)],
-                            id=f"sample{i}", revision="abc", overview=f"Test {i}." * 100) for i in (1, 3)]
+                            id=f"sample{i}", revision="abc", overview=f"Test {i}." * 100,
+                            tools=["archive"]) for i in (1, 3)]
             measurements = [dict(ok=True, input_tokens=n, capacity=8192) for n in ((2048,) if fits else (8192, 2048))]
             with patch.object(_execute, "initial_notes", AsyncMock(return_value=matches)), \
                     patch.object(_recall, "suggest_tools", AsyncMock(return_value=([], None))), \
@@ -2624,6 +2652,9 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(first["anyOf"][0]["properties"]["note_responses"]["required"], ["1", "3"])
             self.assertEqual(bool(turn.get("notes_outside_window")), not fits)
             self.assertEqual(turn["note_response_indices"], [1, 3] if fits else [])
+            self.assertEqual(turn["tool_sources"].get("archive", []),
+                             [dict(kind="note", index=i) for i in (1, 3)] if fits else [])
+            self.assertEqual("checklist" in turn["tool_sources"], fits)
             self.assertEqual("response_format" in request, fits)
             system = request["messages"][0]["content"]
             self.assertEqual("public Note responses" in system, fits)

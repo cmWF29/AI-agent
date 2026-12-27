@@ -191,6 +191,9 @@ class Runtime:
                     echo["status"] = failure["status"]
                 echo["code"] = failure.get("code") or "effect_failed"
                 echo["error"] = failure.get("error") or module_text("agent_common/runtime", "effect_failed", index=failed[0], code=echo["code"])
+                for field in ("errno", "strerror", "outcome_unknown"):
+                    if field in failure:
+                        echo[field] = failure[field]
             return echo
         return {"ok": ok, "applied": applied, "count": len(applied),
                 "skipped": not items, "failed": failed}
@@ -230,7 +233,16 @@ class Runtime:
             body = {k: v for k, v in effect.items() if k != "kind"}
             return self.ctx.api.call(route, body, caller=None)
         except Exception as exc:  # noqa: BLE001 —— 单条 effect 失败不掀翻整串，记成失败结果交上层兜底
-            return {"ok": False, "code": "apply_error", "kind": kind, "error": str(exc)}
+            result = {"ok": False, "code": "apply_error", "kind": kind, "error": str(exc)}
+            if getattr(exc, "outcome_unknown", False):
+                result["outcome_unknown"] = True
+                result["reason"] = getattr(exc, "reason", None) or type(exc).__name__
+            if isinstance(exc, OSError):
+                if exc.errno is not None:
+                    result["errno"] = exc.errno
+                if exc.strerror:
+                    result["strerror"] = exc.strerror
+            return result
 
     def dispatch(self, payload):
         """Queue a wakeup for an active owner or start its next run."""

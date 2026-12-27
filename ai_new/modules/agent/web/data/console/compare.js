@@ -253,7 +253,7 @@ function forkTrace(row,paired=false){
         html+=sampleOutput(row);
     }
     for(const r of row.receipts){
-        html+=fold(r.invocation+" · "+r.name,r.ok?"OK":"Error",
+        html+=fold(r.invocation+" · "+r.name,r.outcome_unknown?"Unconfirmed":r.ok?"OK":"Error",
             piece("Arguments","",r.arguments)+piece("Receipt","",r.header+"\n"+r.text));
     }
     if(row.output!=null)html+=piece("Root output","Private",row.output);

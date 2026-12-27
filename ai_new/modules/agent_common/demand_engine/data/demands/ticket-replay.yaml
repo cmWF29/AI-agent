@@ -13,6 +13,9 @@ what:
   promise: >-
     Resolve the session through its ticket and never rerun a model or tool during playback.
     Read committed practices and source references exclusively from the ticket's journal.
+    In full practice details, bind original execution records to their invocation IDs
+    separately from model-visible tool results. Exclude those diagnostics from paired
+    model exchanges and following inputs.
     Reject unsupported headers. Use each receipt's recorded search number.
     Keep open and closed histories and attachment references readable after a profile is
     removed. Return its recorded name with no current model or capacity.
@@ -65,8 +68,15 @@ what:
     Show measured model timing separately from transport time. Missing measurements stay unknown.
     In the round inspector, show the recorded model and the tool links of the Notes actually
     visible in that request. Distinguish offered tools from missing links and from execution.
-    Show the recorded source of a retained or corrected offer. Do not present a historical
-    match as if the same Note or search had been retrieved in this request.
+    Return origins.tools as a mapping from each offered tool name to its list of reasons.
+    Each reason has a kind and, when relevant, the source round number, invocation,
+    operation, search number, candidate position, visible Note index or action.
+    Show every recorded reason in this request, including concurrent selection and links.
+    Distinguish receipt readers from retained offers and link the issuing rounds.
+    Render missing, malformed or empty source records as Source not recorded.
+    Preserve the recorded request and response even when diagnostics are unavailable.
+    Never fill a missing reason by scanning earlier offers. Keep historical matches
+    distinct from Notes and searches in this request.
     Start with the ordered model input, output and observed effects. Keep the reason each
     tool was offered in a collapsed disclosure. Identify the actual wire channel separately
     from local validation. Distinguish request-local Memory and Note indices from practice
