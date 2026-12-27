@@ -12,6 +12,35 @@ from . import _contract as contract
 
 _current = ContextVar("ticket_writer", default=None)
 _ownership = ContextVar("ticket_ownership", default=None)
+_recall_events = ContextVar("recall_events", default=None)
+
+
+@contextmanager
+def record_recall(turn):
+    """Bind concurrent selectors and explicit searches to their issuing practice."""
+    token = _recall_events.set(turn.get("recall_events"))
+    try:
+        yield
+    finally:
+        _recall_events.reset(token)
+
+
+def recall_event(source, state="failed"):
+    """A raised or invalid response leaves the dispatch marked as failed."""
+    event = dict(source=source, state=state)
+    events = _recall_events.get()
+    if events is not None:
+        events.append(event)
+    return event
+
+
+def reported_usage(result):
+    usage = result.get("usage") if isinstance(result, dict) else None
+    if not isinstance(usage, dict):
+        return {}
+    return {k: usage[k] for k in ("prompt_tokens", "completion_tokens", "total_tokens",
+                                  "cache_hit_tokens", "cache_miss_tokens")
+            if type(usage.get(k)) is int and usage[k] >= 0}
 
 
 @contextmanager
@@ -306,7 +335,7 @@ class Session(dict):
         for number, turn in turns.pending.items():
             changes.append(("practice", number, turn))
             brief = {k: turn[k] for k in ("practice_id", "input_kind", "status", "tool", "caller", "operation", "dependencies", "inference",
-                                        "started_at", "responded_at", "todo")
+                                        "started_at", "responded_at", "todo", "main_status", "recall_events")
                      if k in turn}
             brief["returned"] = (turn.get("dispatch") or {}).get("returned")
             brief.update(executed=turn.get("executed"), usage=turn.get("usage"), timings_ms=turn.get("timings_ms"),

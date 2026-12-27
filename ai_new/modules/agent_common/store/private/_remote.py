@@ -17,6 +17,7 @@ import http.client
 import ipaddress
 import json
 import logging
+import math
 import os
 import ssl
 import struct
@@ -27,7 +28,7 @@ import uuid
 
 from hive_policy import module_text, policy
 
-from . import _branch, _vectors
+from . import _branch, _vectors, _xlock
 
 _LOG = logging.getLogger(__name__)
 _LOCAL = threading.local()
@@ -134,9 +135,16 @@ class Client:
         _LOCAL.conn = None
         _LOCAL.key = None
 
+    @staticmethod
+    def _timeout(conn, seconds):
+        conn.timeout = seconds
+        if conn.sock is not None:
+            conn.sock.settimeout(seconds)
+
     def call(self, route, payload):
-        read = route in _READS
-        attempts = policy.nodes.remote_attempts if read else 1
+        lookup = route == "store.id" and payload.get("timeout") is not None
+        read = route in _READS or lookup
+        attempts = policy.nodes.remote_attempts if read and not lookup else 1
         claims = [c for c in _CURRENT_CLAIMS.get() if c.storage.client is self]
         if claims and not route.startswith("cluster.store.claim."):
             for claim in claims:
@@ -147,9 +155,14 @@ class Client:
                     payload["_outer_claims"] = [c.reference() for c in claims[:-1]]
         body = json.dumps({"route": route, "payload": payload}, ensure_ascii=False).encode("utf-8")
         path = (self.parsed.path.rstrip("/") or "") + "/api/node/rpc"
+        admission = payload if lookup else None
+        if route == "cluster.store.claim.acquire":
+            admission = payload.get("queue")
         for attempt in range(attempts):
             conn = self._connection()
             try:
+                if admission:
+                    self._timeout(conn, min(self.timeout, admission.get("timeout", policy.storage.lock_seconds)))
                 conn.request("POST", path, body=body, headers={
                     "Content-Type": "application/json; charset=utf-8",
                     "X-Auth-Token": self.token,
@@ -157,6 +170,8 @@ class Client:
                 })
                 response = conn.getresponse()
                 raw = response.read()
+                if admission:
+                    self._timeout(conn, self.timeout)
             except ssl.SSLCertVerificationError as exc:
                 self._drop()
                 raise RpcError("Storage TLS verification failed: %s" % exc) from exc
@@ -311,34 +326,48 @@ class RemoteVectorIndex:
 class RemoteClaim:
     """Cross-node claim held by a timed lease with a lightweight renewal thread."""
 
-    def __init__(self, storage, module, key, inspecting=False):
+    def __init__(self, storage, module, key, inspecting=False, queue=None):
         self.storage = storage
         self.module = module
         self.key = str(key)
         self.inspecting = bool(inspecting)
+        self.queue = queue
         self.token = "%s:%s" % (os.getpid(), uuid.uuid4().hex)
         self.acquired = False
         self._stop = threading.Event()
         self._thread = None
         self._deadline = None
+        self._binding = None
 
     def reference(self):
         return {"module": self.module, "key": self.key, "token": self.token}
 
     def check(self):
         if self._stop.is_set() or self._deadline is None or time.monotonic() >= self._deadline:
-            raise RpcError("Remote ticket ownership lost. Stop until the journal is recovered.")
+            raise RpcError(module_text("agent_common/store", "lost_claim"))
 
     def __enter__(self):
         started = time.monotonic()
-        row = self.storage.rpc("cluster.store.claim.acquire", self.reference())
-        self.acquired = bool(row.get("acquired"))
+        request = self.reference()
+        if self.queue is not None:
+            request["queue"] = self.queue
+        row = self.storage.rpc("cluster.store.claim.acquire", request)
+        if not isinstance(row, dict) or type(row.get("acquired")) is not bool:
+            raise RpcError(module_text("agent_common/store", "bad_claim"), outcome_unknown=True)
+        self.acquired = row["acquired"]
+        if self.queue is not None:
+            epoch = row.get("epoch")
+            self.queue["epoch"] = epoch if _xlock.valid_epoch(epoch) else None
         if self.acquired:
-            self._deadline = started + self.storage.claim_ttl
-            self.check()
-            self._binding = _CURRENT_CLAIMS.set((*_CURRENT_CLAIMS.get(), self))
-            self._thread = threading.Thread(target=self._renew, daemon=True, name="remote-claim")
-            self._thread.start()
+            try:
+                self._deadline = started + self.storage.claim_ttl
+                self.check()
+                self._binding = _CURRENT_CLAIMS.set((*_CURRENT_CLAIMS.get(), self))
+                self._thread = threading.Thread(target=self._renew, daemon=True, name="remote-claim")
+                self._thread.start()
+            except BaseException:
+                self.__exit__()
+                raise
         return self.acquired
 
     def _renew(self):
@@ -349,7 +378,7 @@ class RemoteClaim:
             try:
                 self.check()
                 result = self.storage.rpc("cluster.store.claim.renew", self.reference())
-                if result.get("renewed") and time.monotonic() < self._deadline:
+                if result.get("renewed") is True and time.monotonic() < self._deadline:
                     self._deadline = started + self.storage.claim_ttl
                     continue
             except Exception:
@@ -365,7 +394,8 @@ class RemoteClaim:
     def __exit__(self, *exc):
         self._stop.set()
         if self.acquired:
-            _CURRENT_CLAIMS.reset(self._binding)
+            if self._binding is not None:
+                _CURRENT_CLAIMS.reset(self._binding)
             try:
                 self.storage.rpc("cluster.store.claim.release", self.reference())
             except Exception:  # noqa: BLE001 - lease expiry is the fallback
@@ -405,10 +435,22 @@ class RemoteStorage:
             return self.local.next_seq(bucket, baseline)
         return self.rpc("store.next_seq", {"bucket": bucket, "baseline": baseline})["seq"]
 
-    def claim(self, module, key, *, inspecting=False):
+    def check_claims(self):
+        """Verify every current token with its storage node before dispatch."""
+        for claim in _CURRENT_CLAIMS.get():
+            if claim.storage is self:
+                claim.check()
+                reply = self.rpc("cluster.store.claim.renew", claim.reference())
+                if not isinstance(reply, dict) or type(reply.get("renewed")) is not bool:
+                    raise RpcError(module_text("agent_common/store", "bad_claim"), outcome_unknown=True)
+                if reply.get("renewed") is not True:
+                    claim._stop.set()
+                claim.check()
+
+    def claim(self, module, key, *, inspecting=False, queue=None):
         if _branch.active.get():
-            return self.local.claim(module, key, inspecting=inspecting)
-        return RemoteClaim(self, module, key, inspecting=inspecting)
+            return self.local.claim(module, key, inspecting=inspecting, queue=queue)
+        return RemoteClaim(self, module, key, inspecting=inspecting, queue=queue)
 
     def journal(self, module, ref=None):
         if _branch.active.get():
@@ -521,7 +563,6 @@ def server_call(ctx, route, payload):
     payload = dict(payload or {})
     claim = payload.pop("_claim", None)
     if claim is not None:
-        from . import _xlock
         # A project purge also holds each selected journal. A newer project
         # owner fences the purge even if every nested journal lease is valid.
         claims = [*payload.pop("_outer_claims", ()), claim]
@@ -585,14 +626,23 @@ def _serve(ctx, route, payload):
         raise ValueError(module_text("agent_common/store", "vector_operation"))
     if route.startswith("cluster.store.claim."):
         op = route.rsplit(".", 1)[1]
-        from . import _xlock
         path = _claim_path(ctx, payload)
         token = str(payload.get("token") or "")
         if not token:
             raise ValueError(module_text("agent_common/store", "owner_token"))
         if op == "acquire":
-            return {"acquired": _xlock.lease_acquire(
-                path, token, _claim_ttl(), inspecting=bool(payload.get("inspecting")))}
+            queue = payload.get("queue")
+            if queue is not None and (not isinstance(queue, dict) or set(queue) - {"group", "epoch", "timeout"}
+                                      or not isinstance(queue.get("group"), str) or not queue["group"]
+                                      or "epoch" in queue and not _xlock.valid_epoch(queue["epoch"])
+                                      or "timeout" in queue and (type(queue["timeout"]) not in (int, float)
+                                                                  or not math.isfinite(queue["timeout"])
+                                                                  or queue["timeout"] <= 0)
+                                      or payload.get("inspecting")):
+                raise ValueError(module_text("agent_common/store", "bad_claim"))
+            granted = _xlock.lease_acquire(path, token, _claim_ttl(),
+                                            inspecting=bool(payload.get("inspecting")), queue=queue)
+            return dict(acquired=granted, epoch=queue["epoch"]) if queue is not None else dict(acquired=granted)
         if op == "renew":
             return {"renewed": _xlock.lease_renew(path, token, _claim_ttl())}
         if op == "release":

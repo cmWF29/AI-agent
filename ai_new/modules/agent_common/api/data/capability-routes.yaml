@@ -90,7 +90,9 @@ capabilities:
     - store.workspace
     - clock.now
     - store.exists
-    - store.write
+    - store.read
+    - store.update
+    - projects.create_record
   projects.archive:
     calls:
     - store.id

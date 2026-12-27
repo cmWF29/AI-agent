@@ -1,5 +1,5 @@
 id: ticket-create
-exclusive: {module: agent/projects, field: project}
+exclusive: {module: agent/projects, field: project, wait_for_same: true}
 title: Open one ticket and schedule its first Todo
 tags:
 - ticket
@@ -22,9 +22,23 @@ what:
     shared bucket lock. Honor the highest observed baseline across nodes and restarts.
     A failed submission may leave a gap. Never reuse a reserved number.
     Hold the project claim from admission through the ticket and journal writes and dispatch.
-    Retry a busy project after the competing operation finishes. A replay requires the
-    original ticket and its matching owner journal. Report incomplete creation when either
-    record is missing or mismatched. Never start another run on that evidence.
+    After the last write, verify each remote lease with storage before dispatch.
+    If verification fails or its response is lost, report the completed writes and
+    failed dispatch. Do not enqueue the run or repeat the operation.
+    Before any step runs, only a confirmed competing ticket creation on the same project
+    may delay admission. Use storage.lock_seconds for the deadline and storage.lock_poll
+    between attempts. Apply the remaining budget to the project ID lookup, admission
+    mutex, OS lock and remote claim RPC. An unconfirmed holder never authorizes
+    another attempt. A lost claim response has an unknown outcome.
+    Close each old lock handle before another thread opens the same project lock.
+    Keep other projects independent. Return HTTP 409 scope_busy with no calls when
+    the wait expires without a grant or a project mutation intervenes. Abandon cancelled or
+    disconnected waiters. During event loop shutdown, release a late local or remote
+    grant without running any step. Keep ownership through any already running
+    storage write and dispatch. Never replay an ambiguous operation or an executed step.
+    A replay requires the original ticket and its matching owner journal.
+    Report incomplete creation when either record is missing or mismatched.
+    Never start another run on that evidence.
     Validate model availability only for new requests. Reuse the original binding
     after a profile is removed. Check queued journal headers and verify a published
     checkpoint read-only on its storage node. A missing or unusable checkpoint returns

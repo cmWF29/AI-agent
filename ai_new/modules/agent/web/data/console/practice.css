@@ -344,11 +344,18 @@ body:has(#detail:not([hidden])) #views{padding-bottom:6px}
 #history,#files{width:min(100%,870px);align-self:center;min-height:0;flex:1;padding:18px 25px 0}
 #history{display:flex;flex-direction:column}
 #summary{margin-bottom:10px}
+#summary:has(details[open]){max-height:50dvh;overflow-y:auto}
 #summary summary,#summary>div{display:flex;gap:9px;align-items:center;flex-wrap:wrap;font-size:14px;font-weight:500}
 #summary summary:before{margin:0}
 #summary .usageLabel{color:var(--green);font-weight:500}
 #summary span:last-child{margin-left:auto;color:var(--sub);font-weight:400;font-size:13px}
 #summary p,#summary small{margin:4px 10px;display:block}
+#summary table{width:100%;border-collapse:collapse;margin:8px 0;font-size:13px;font-variant-numeric:tabular-nums}
+#summary th,#summary td{padding:5px 4px;border-bottom:1px solid var(--line);text-align:end;overflow-wrap:anywhere}
+#summary th{font-weight:500;color:var(--sub)}
+#summary thead{position:sticky;top:0;background:white}
+#summary th:first-child{text-align:start}
+#summary table small{margin:0;font-size:12px}
 #filters{gap:10px;margin-bottom:12px}
 #kind,#jumpForm label{border:1px solid #dfe2e6;border-radius:9px;padding:8px}
 #kind{font-size:13px;min-height:39px}
@@ -441,6 +448,8 @@ body:has(#detail:not([hidden])) #open{display:none}
 #summary span+span{font-size:12px}
 #summary summary span:nth-child(2):not(:last-child){display:none}
 #summary p{font-size:13px}
+#summary th,#summary td{padding:4px 2px}
+#summary table,#summary table small{font-size:12px}
 #activityList .step{padding-block:9px}
 #activityList .step b{white-space:normal;overflow-wrap:anywhere;line-height:1.4}
 #activityList .step small{max-width:28%;line-height:1.35;text-align:right}
@@ -809,7 +818,6 @@ body:has(#detail:not([hidden])) #open{display:none}
     #clusterList .intent button{padding-inline:7px;font-size:14px}
     #clusterList .intent .line{gap:4px}
     #clusterDialog>footer{position:sticky;bottom:0;background:white;padding-block:5px}
-    #history:has(#summary details[open]) #summary{max-height:30dvh;overflow-y:auto}
     #trace .compareOpen,#checkpoint{min-height:40px}
 }
 

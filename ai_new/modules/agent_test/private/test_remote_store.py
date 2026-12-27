@@ -1,9 +1,10 @@
 """Remote storage RPC: shared state over HTTP for nodes without a shared filesystem."""
 import json
 import os
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 import tempfile
 import threading
+import time
 import unittest
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -14,9 +15,11 @@ import yaml
 
 from hive_policy import bind_messages, module_text, policy
 from ai_new.modules.agent_common.api.private._registry import Registry
+from ai_new.modules.agent_common.boot.private._boot import Context, _build
 from ai_new.modules.agent_common.codec.private import _codec
 from ai_new.modules.agent_common.http.private import _server
 from ai_new.modules.agent_common.store.private import _panel, _remote
+from ai_new.modules.agent_test.private.test_ticket_path import TicketFixture
 
 
 class _ApiError(Exception):
@@ -366,6 +369,88 @@ class StorageNodeTest(unittest.TestCase):
         self.assertEqual((root / "context" / kept / "ref.json").read_text("utf8"), "shared text")
         self.assertEqual(sorted(p.name for p in (root / "summaries").glob("*")), [kept + ".yaml", kept + ".yaml.cas.lock"])
         self.assertFalse(list((root / "vectors/memory").glob("*.sqlite3")))
+
+
+class DispatchOwnershipTest(TicketFixture):
+    def test_dispatch_requires_confirmed_ownership_after_journal_commit(self):
+        self.ctx.cfg["server"]["token"] = "fixture"
+        _server.start(self.ctx, self.ctx.http)
+        self.addCleanup(self.ctx.http.shutdown)
+        origin = "http://127.0.0.1:%s" % self.ctx.http.server_port
+        with patch.dict(os.environ, AI_NEW_STORE_URL=origin, AI_NEW_STORE_TOKEN="fixture",
+                        AI_NEW_STORE_TLS_SHA256="", AI_NEW_NODE_ID="dispatch-worker"):
+            worker = Context(Path.cwd())
+            _build(worker, start_phase=False)
+        self.addCleanup(worker.http.server_close)
+        self.assertEqual(worker.cluster.register()["id"], "dispatch-worker")
+        self.assertIsInstance(worker.storage, _remote.RemoteStorage)
+        server_call, rpc = self.ctx.node_rpc, worker.storage.rpc
+        handler = self.ctx.http.RequestHandlerClass
+        send = handler._json_ok
+        renew = "cluster.store.claim.renew"
+        release = "cluster.store.claim.release"
+
+        def commit(route, payload):
+            reply = server_call(route, payload)
+            if route == "store.write":
+                writes.append(payload["module"])
+                if payload["module"] == "agent/logs" and case == "replaced":
+                    old = payload["_claim"]
+                    replacement = dict(old, token="replacement")
+                    self.assertTrue(server_call(release, old)["released"])
+                    self.assertTrue(server_call("cluster.store.claim.acquire", replacement)["acquired"])
+                    replacements.append(replacement)
+            if route == renew:
+                confirmations.append((writes.copy(), reply["renewed"]))
+            return reply
+
+        def acknowledge(connection, body):
+            if case == "lost" and "renewed" in body["result"]:
+                connection.close_connection = True
+                return
+            send(connection, body)
+
+        def delayed(route, payload):
+            result = rpc(route, payload)
+            if (case == "expired" and route == "store.write" and payload["module"] == "agent/logs"
+                    or case == "late" and route == renew):
+                claim, = _remote._CURRENT_CLAIMS.get()
+                claim._deadline = time.monotonic()
+            return result
+
+        for case in ("valid", "expired", "replaced", "lost", "late"):
+            with self.subTest(case=case):
+                self.invoke("projects-create", name=case)
+                args = dict(project=case, goal="Verify dispatch", request_id="once")
+                writes, confirmations, replacements = [], [], []
+                with patch.object(self.ctx, "node_rpc", commit), patch.object(handler, "_json_ok", acknowledge), \
+                        patch.object(worker.storage, "rpc", delayed), \
+                        patch.object(worker.runtime._session_pool, "submit", return_value=Future()) as submit:
+                    response = worker.api.call("demand_engine.run", dict(id="ticket-create", input=args))
+                self.assertEqual(writes, ["agent/tickets", "agent/logs"], response)
+                result = response["result"]
+                self.assertEqual((response["ok"], submit.call_count), (case == "valid", int(case == "valid")),
+                                 result.get("applied"))
+                self.assertEqual(confirmations, [] if case == "expired" else [(writes, case != "replaced")])
+                first, second, dispatch = result["applied"]
+                self.assertTrue(first["written"] and second["written"])
+                self.assertEqual(dispatch["ok"], case == "valid")
+                if case != "valid":
+                    self.assertEqual(result["failed"], [2])
+                    self.assertEqual((dispatch["kind"], result["code"]), ("dispatch", "dispatch_unverified"))
+                    self.assertIn("The run was not queued", result["error"])
+                    self.assertEqual(bool(result.get("outcome_unknown")), case == "lost")
+                ticket, = self.invoke("ticket-list", project=case)["items"]
+                journal = self.ctx.api.call("tickets.journal", dict(id=ticket["pm"]))["value"]
+                self.assertEqual((journal["project"], journal["ticket"]), (case, ticket["id"]))
+                if case == "valid":
+                    self.assertEqual((dispatch["key"], dispatch["status"]), (journal["id"], "queued"))
+                if case == "replaced":
+                    newer, = replacements
+                    self.assertTrue(server_call(release, newer)["released"])
+                replay = self.invoke("ticket-create", **args)
+                self.assertEqual((replay["reused"], replay["id"]), (True, ticket["id"]))
+                self.ctx.runtime.dispatch.assert_not_called()
 
 
 if __name__ == "__main__":

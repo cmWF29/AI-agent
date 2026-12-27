@@ -223,6 +223,13 @@ class Runtime:
                 return self.ctx.api.call("demand_engine.run", {
                     "id": effect.get("id"), "input": effect.get("input") or {}}, caller=None)
             if kind == "dispatch":
+                # A final write can commit before its lease expires and reply afterwards.
+                try:
+                    self.ctx.storage.check_claims()
+                except Exception as exc:
+                    return dict(ok=False, kind=kind, code="dispatch_unverified",
+                                error=module_text("agent_common/runtime", "dispatch_unverified", error=exc),
+                                outcome_unknown=bool(getattr(exc, "outcome_unknown", False)))
                 return self.dispatch({"demand": effect.get("id"),
                                        "key": effect.get("key"),
                                        "queue": bool(effect.get("queue")),

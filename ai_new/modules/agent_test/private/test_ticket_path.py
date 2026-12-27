@@ -813,14 +813,21 @@ class DisclosurePathTest(TicketFixture):
     def test_three_shortlists_reach_only_the_selected_schemas_notes_and_memories(self):
         self.invoke("projects-create", name="demo")
         ticket = self.invoke("ticket-create", project="demo", goal="First request")
-        self.steps = iter(["First marker", "Second marker", "Third marker", "Fourth marker"])
+        self.steps = iter(["First marker", "Second marker", "Third marker", "Fourth marker", "Fifth marker"])
         self.ctx.runtime._run_demand("ticket-run", {"id": ticket["pm"]})
-        for number, mode in enumerate(("selected", "empty", "invalid"), 2):
+        for number, mode in enumerate(("selected", "empty", "invalid", "malformed"), 2):
             def select(kind, numbers):
                 if mode == "selected":
                     return numbers[-1:] if kind == "memory" else [numbers[-1], 1, 3, 2]
                 return [] if mode == "empty" else [0]
 
+            if mode == "malformed":
+                async def malformed(ctx, payload):
+                    if not payload.get("local_only"):
+                        return await self.fake_chat(ctx, payload)
+                    return dict(wire=dict(request="{}", response="{}"), finish="stop",
+                                content='{"requested_capability":"PRIVATE-CHOICE","selected":[1]}')
+                self.ctx.api.substitute("llm.chat", malformed)
             self.select_candidates = select
             self.invoke("ticket-message", id=ticket["id"], text=f"Request {number}")
             self.ctx.runtime._run_demand("ticket-run", {"id": ticket["pm"]})
@@ -833,9 +840,11 @@ class DisclosurePathTest(TicketFixture):
                 self.assertTrue(trace["request"]["local_only"])
                 self.assertNotIn("tools", trace["request"])
                 self.assertEqual(len(trace["request"]["messages"]), 1)
-                if mode == "invalid":
-                    self.assertEqual(trace["reason"], "invalid_selection")
-                    self.assertNotIn("selected", trace)
+                if mode in ("invalid", "malformed"):
+                    expected = "invalid_selection" if mode == "invalid" else "invalid_provider_response"
+                    self.assertIsNone(trace.get("selected"), kind)
+                    self.assertEqual(trace["reason"], expected)
+                    self.assertNotIn("PRIVATE-CHOICE", str((trace, self.turn_messages[-1])))
                 else:
                     self.assertEqual(trace["selected"], select(kind, list(range(1, trace["shortlisted"] + 1))))
             if mode == "selected":
@@ -2635,6 +2644,58 @@ class TicketPathTest(TicketFixture):
         self.assertEqual(user["observed_at"], first["started_at"])
         self.assertEqual(reply["observed_at"], first["responded_at"])
         self.assertEqual(reply["elapsed_seconds"], fork_time - answered)
+
+    @scripted_tools("publish")
+    def test_publish_receipt_follows_only_the_selected_output_on_followup_and_rebuild(self):
+        self.invoke("projects-create", name="demo")
+        self.ctx.cfg["llm"]["profiles"]["pc"].update(model="fixture", context_length=16384)
+        marker = "EARLIER-USER-3910"
+        ticket = self.invoke("ticket-create", project="demo", goal=marker)
+        publish = dict(name="publish", arguments=dict(path="report.txt", text="EARLIER-CONTENT-4891"))
+        read = dict(name="archive", arguments=dict(number=2, result=1))
+        self.steps = iter([dict(here=[publish]), "Published", dict(here=[read]), "Read"])
+        self.ctx.runtime._run_demand("ticket-run", {"id": ticket["pm"]})
+        record = self.invoke("ticket-replay", id=ticket["id"], number=1, pair=True)["detail"]
+        receipt = record["observations"]["1/0"]["output"]
+        self.assertEqual(json.loads(receipt)["file"], "report.txt")
+        self.assertEqual(self.requests[1].count(receipt), 1)
+        self.invoke("ticket-message", id=ticket["id"], text="Current request")
+        original = self.select_candidates
+
+        def choose(positions):
+            return patch.object(self, "select_candidates", side_effect=lambda kind, numbers:
+                                positions if kind == "memory" else original(kind, numbers))
+
+        with choose([1]):
+            self.ctx.runtime._run_demand("ticket-run", {"id": ticket["pm"]})
+        followup = self.invoke("ticket-replay", id=ticket["id"], number=3, pair=True)["detail"]
+        audit = followup["memory_lookup"]
+        self.assertEqual([(c["position"], c["number"], c["view"]) for c in audit["candidates"][:2]],
+                         [(1, 1, "input"), (2, 1, "output")])
+        self.assertEqual(audit["rerank"]["selected"], [1])
+        self.assertIn(marker, self.requests[2])
+        self.assertNotIn(receipt, self.requests[2])
+        self.assertNotIn("EARLIER-CONTENT-4891", self.requests[2])
+        self.assertEqual([(r["view"], r["observations"]) for r in audit["shown"]], [("input", [])])
+        page = json.loads(followup["observations"]["3/0"]["output"])
+        self.assertEqual((page["number"], page["result"], page["text"]), (2, 1, receipt))
+        explicit = next(m["content"] for m in self.turn_messages[3] if m["role"] == "tool")
+        self.assertIn("literal_backslash_n", explicit)
+        self.assertIn("report.txt", explicit)
+        for selected in ([2], [2, 1], [1, 2]):
+            self.steps = iter(["Branch reply"])
+            with choose(selected):
+                branch = self.invoke("ticket-fork", id=ticket["id"], number=3, exchange=0, rebuild=True)
+            self.assertEqual(branch["memory_lookup"]["rerank"]["selected"], selected)
+            shown = branch["memory_lookup"]["shown"]
+            expected = [("input", [])] if 1 in selected else []
+            self.assertEqual([(r["view"], r["observations"]) for r in shown], expected + [("output", ["1/0"])])
+            text = next(m["content"] for m in branch["request"]["messages"] if m["role"] == "user")
+            self.assertEqual(marker in text, 1 in selected)
+            self.assertEqual(text.count(receipt), 1)
+            self.assertLess(text.index("EARLIER-CONTENT-4891"), text.index(receipt))
+        replay = self.invoke("ticket-replay", id=ticket["id"], number=3, pair=True)["detail"]
+        self.assertEqual(replay["memory_lookup"], audit)
 
     def test_rejected_memory_never_reaches_system_correction_or_rebuilt_followup(self):
         self.invoke("projects-create", name="demo")

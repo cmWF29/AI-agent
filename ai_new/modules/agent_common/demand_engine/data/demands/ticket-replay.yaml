@@ -46,9 +46,20 @@ what:
     a single matching round opens its inspector without activating another control.
     Show the pause reason and each renewed allowance beside Resume in Conversation,
     Activity and Files. Use the configured usage precision for fractional limits and totals.
-    Show reported cached input tokens divided by the sum of prompt tokens in measured
-    decisions, with measured and total round counts. Preserve explicit zero and mark
-    missing counters as unknown. Do not combine model, vector and summary cache counts.
+    In Activity, keep Token usage collapsed until opened. Separate the main model, Tools,
+    Notes and Memory selectors and Memory summaries. For each source show recorded calls,
+    failures and reported input and output with their coverage. Divide cached tokens only
+    by prompt tokens of calls with consistent cache measurements and show how many calls
+    were measured. Preserve zero and distinguish missing counters and unavailable records.
+    Show recorded usage only. Do not claim complete totals, prices or combined cache rates.
+    Keep the existing main model allowance and context accounting unchanged.
+    Record actual generation attempts at dispatch, including each batch, errors and
+    summaries triggered by explicit searches. Keep selector reuse separate. Sizing,
+    candidate preparation, shared summary snapshots and cached answers add no calls.
+    Use compact per-round journal entries with the main response usage already present.
+    Replace the same timeline row when a receipt arrives. Reload, recovery and private
+    branches must not charge a saved request again. Never scan historical requests for
+    this view or put usage diagnostics into model input.
     Round details show document vector hits and insertions for Tools, Checklist and Memory
     separately from Memory summary calls, reuse, inference time and reported token usage.
     In Diagnostics, show separate Tools, Notes and Memory selections with elapsed time, the

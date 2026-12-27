@@ -64,6 +64,7 @@ index_advanced: Memory index advanced during retrieval. Retry on the latest jour
 bad_claim: Cannot establish ownership from a malformed storage claim.
 claim_busy: Another operation owns this record. Refresh and try again.
 expired_claim: Storage claim expired or replaced. No write applied.
+lost_claim: Remote storage ownership lost. Verify the committed state before trying again.
 workspace_ticket: The workspace must belong to the checkpoint ticket.
 missing_inventory: The checkpoint has no complete ticket file inventory.
 mechanism_bwrap: bwrap

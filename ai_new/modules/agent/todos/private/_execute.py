@@ -1226,7 +1226,8 @@ async def execute_slot(ctx, rec, frame, policy, invocation, ticket_path, started
                 raise graph.Gap(contract.text("invoke", "stale_command", item_name=name))
         if name == "ticket_close":
             frames.check_completion(remaining(rec))
-        value = await invoke(ctx, rec, frame, session, bind_checklist(item, owner), invocation)
+        with journal.record_recall(owner):
+            value = await invoke(ctx, rec, frame, session, bind_checklist(item, owner), invocation)
         if frames.operation(item) == "checklist.run" and value.get("ok"):
             batch = frames.checklist_batch(frame, item, value, session, began)
             rec["stack"].append(batch)
@@ -1498,14 +1499,16 @@ async def _drive(ctx, payload, before, policy, writer):
                 begin = contract.now()
                 times = turn["timings_ms"] = dict(tools=0)
                 session = await environment(ctx, rec, policy, number)
-                request = await prepare(ctx, rec, turn, frame, session,
-                                        note_responses=meta["note_responses"])
+                turn.update(recall_events=[], main_status="pending")
+                with journal.record_recall(turn):
+                    request = await prepare(ctx, rec, turn, frame, session,
+                                            note_responses=meta["note_responses"])
                 meta["practice_seq"] = number
                 rec["in_flight"] = turn
                 before = await writer.save(checkpoint, ctx, path, before, rec)
                 ticket(ctx, rec, payload)
                 if any(m.get("interrupt") for m in pending(rec)):
-                    turn.update(status="interrupted", error=contract.text("drive", "replaced"))
+                    turn.update(status="interrupted", main_status="skipped", error=contract.text("drive", "replaced"))
                     rec["practices"].append(rec.pop("in_flight"))
                     redirect(rec)
                     before = await writer.save(checkpoint, ctx, path, before, rec)
@@ -1520,8 +1523,11 @@ async def _drive(ctx, payload, before, policy, writer):
                 submitted = contract.now()
                 times["prepare"] = round(1000 * (submitted - begin)) - times["recall"]
                 journal.require_owner()
+                turn["main_status"] = "failed"
                 try:
                     result = await contract.run("todo-infer", request)
+                    if result.get("ok") is not False:
+                        turn["main_status"] = "answered"
                 finally:
                     times["model"] = round(1000 * (contract.now() - submitted))
                 meter_response(ctx, meta, result.get("usage"))

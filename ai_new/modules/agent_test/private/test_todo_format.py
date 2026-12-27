@@ -1104,7 +1104,7 @@ class RecallSelectorTest(unittest.IsolatedAsyncioTestCase):
         self.capacity = 1000
         self.calls = []
         self.measured = []
-        self.reply = dict(content='{"requested_capability":"A capability","selected":[]}', finish="stop")
+        self.reply = dict(ok=True, content='{"requested_capability":"A capability","selected":[]}', finish="stop")
 
     async def acall(self, name, payload, caller=None):
         if name == "llm.input_size":
@@ -1206,7 +1206,7 @@ class RecallSelectorTest(unittest.IsolatedAsyncioTestCase):
         def reverse(payload):
             numbers = payload["response_format"]["json_schema"]["schema"]["properties"]["selected"]
             answer = dict(requested_capability="Probe", selected=numbers["items"]["enum"][::-1])
-            return dict(finish="stop", content=json.dumps(answer))
+            return dict(ok=True, finish="stop", content=json.dumps(answer))
         self.reply = reverse
         ids, audit = await self.select()
         self.assertEqual(ids, ["beta", "alpha", "delta", "gamma"])
@@ -1243,6 +1243,43 @@ class RecallSelectorTest(unittest.IsolatedAsyncioTestCase):
         ids, audit = await self.select()
         self.assertEqual(ids, [])
         self.assertEqual(audit["rerank"]["reason"], "connection_failed")
+
+    async def test_all_selectors_require_complete_public_responses_before_admitting_positions(self):
+        from ai_new.modules.agent.todos.private import _journal
+        marker = "PRIVATE-ANSWER"
+        answer = dict(ok=True, finish="stop", content=json.dumps(dict(requested_capability=marker, selected=[1])),
+                      wire=dict(thinking=marker), usage=dict(prompt_tokens=12))
+        broken = [
+            (dict(answer, ok=None), "invalid_provider_response"),
+            (dict(answer, ok="false"), "invalid_provider_response"),
+            (dict(answer, ok=1), "invalid_provider_response"),
+            (dict(answer, ok=False, code="offline"), "offline"),
+            (dict(answer, finish=None), "incomplete_response"),
+            (dict(answer, finish="length"), "incomplete_response"),
+            (dict(answer, tool_calls={}), "incomplete_response"),
+            (dict(answer, tool_calls=[{}]), "incomplete_response"),
+            (dict(answer, content='{"requested_capability":"PRIVATE-ANSWER","selected":[],"selected":[1]}'), "invalid_json"),
+            (dict(answer, content=r'{"requested_capability":"\u003cTHINK>PRIVATE-ANSWER","selected":[1]}'), "invalid_selection"),
+            (dict(answer, content=r'{"requested_capability":"PRIVATE-ANSWER\ud800","selected":[1]}'), "invalid_selection"),
+        ]
+        for kind in ("tools", "notes", "memory"):
+            for self.reply, reason in broken:
+                with self.subTest(kind=kind, reason=reason):
+                    events, audit = [], {}
+                    with _journal.record_recall(dict(recall_events=events)):
+                        chosen = await _recall.select_recall(self.ctx, kind, "Review", [dict(description="A")], audit)
+                    self.assertIsNone(chosen)
+                    trace = audit["rerank"]
+                    self.assertEqual((trace["state"], trace["reason"]), ("unavailable", reason))
+                    self.assertNotIn("selected", trace)
+                    self.assertNotIn(marker, str((audit, events)))
+                    self.assertEqual(events, [dict(source=kind, state="failed", usage=dict(prompt_tokens=12))])
+            self.reply = dict(answer, tool_calls=[], content='{"requested_capability":"Review","selected":[]}')
+            audit = {}
+            chosen = await _recall.select_recall(self.ctx, kind, "Review", [dict(description="A")], audit)
+            self.assertEqual(chosen, [])
+            self.assertEqual(audit["rerank"]["state"], "selected")
+            self.assertNotIn(marker, str(audit))
 
     async def test_receipt_failure_and_repeat_are_selectable_without_forcing_notes(self):
         self.rows["delta"]["tools"] = ["exec"]
@@ -2462,10 +2499,13 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
         body = "LARGE-RETURN" + "r" * 2400
         records = [dict(number=n, rank=i, position=i, view="input", origin="user_input", part="digest",
                         offset=0, chars=len(f"Practice marker {n}"), text=f"Practice marker {n}")
-                   for i, n in enumerate((5, 2, 4), 1)]
-        records[0]["observation_quotes"] = [dict(invocation="5/0", receipt="exec 5/0 ok", text="Owned result")]
+                   for i, n in enumerate((5, 5, 2), 1)]
+        decision = "Practice marker 5 exec(command=ls)"
+        records[1].update(view="output", origin="model_output", matched_origin="model_output", text=decision, chars=len(decision),
+                          tool_record="Submitted: exec · Tool receipts: exec 5/0 ok",
+                          observation_quotes=[dict(invocation="5/0", receipt="exec 5/0 ok", text="Owned result")])
         for endpoint in (_client.DEEPSEEK, "http://localhost:11434/v1"):
-            for room in (0, 2, 3):
+            for room in (0, 1, 2, 3):
                 self.ctx.cfg["llm"] = dict(base_url=endpoint, schema_first=True)
                 frame = _frames.create(dict(input="Standing task", tools=[
                     dict(name="means", arguments=dict(collection="tools", query="search"))]))
@@ -2498,15 +2538,19 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
                 self.assertNotIn("LARGE-RETURN", text)
                 self.assertIn("Standing task", text)
                 self.assertEqual(current["window"]["removed"], 1)
-                expected = sorted((5, 2, 4)[:room])
+                expected = sorted((row["number"], row["view"]) for row in records[:room])
                 shown = current["memory_lookup"]["shown"]
-                self.assertEqual([row["number"] for row in shown], expected, (endpoint, measurements))
-                self.assertEqual(_context._dialogue.indexed(shown), [(1, 2, 4, 5).index(n)+1 for n in expected])
+                self.assertEqual([(row["number"], row["view"]) for row in shown], expected, (endpoint, measurements))
+                self.assertEqual(_context._dialogue.indexed(shown), [
+                    (1, 2, 4, 5).index(n)+1 for n, side in expected if side == "input"])
                 spec = next(t["function"] for t in request["tools"] if t["function"]["name"] == "session_recall")
                 self.assertEqual("indexed" in spec["parameters"]["properties"], bool(room))
                 self.assertEqual(measurements[-1], (room, False))
-                self.assertEqual(text.count("Owned result"), int(room > 0))
-                for i, n in enumerate(expected, 1):
+                self.assertEqual(text.count(decision), int(room >= 2))
+                self.assertEqual(text.count("Owned result"), int(room >= 2))
+                self.assertEqual(text.count("Tool receipts: exec 5/0 ok"), int(room >= 2))
+                for i, (n, side) in enumerate(expected, 1):
+                    self.assertEqual(shown[i-1]["observations"], ["5/0"] if side == "output" else [])
                     self.assertIn(f"[Memory {i} · practice {n} ", text)
                     self.assertIn(f"> Practice marker {n}", text)
                     operation = dict(name="archive", arguments=dict(index=i))
@@ -2517,8 +2561,9 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
     async def test_memory_fits_the_rendered_excerpt_and_restores_body_before_observations(self):
         limit = _context.policy.recall.digest_chars
         receipt = dict(invocation="5/0", receipt="exec 5/0 failed", text="Recorded failure")
-        first = dict(number=5, rank=1, view="input", origin="user_input", part="digest", offset=0)
-        lower = dict(first, number=2, rank=2, text="L" * limit)
+        first = dict(number=5, rank=1, view="output", origin="model_output", part="digest", offset=0,
+                     matched_origin="model_output", tool_record="Submitted: exec · Tool receipts: exec 5/0 failed")
+        lower = dict(number=2, rank=2, view="input", origin="user_input", part="digest", offset=0, text="L" * limit)
 
         async def check(body, *, short=False, observed=False, partial=False, compress=False):
             source = dict(first, text=body, chars=len(body), limit=len(body))

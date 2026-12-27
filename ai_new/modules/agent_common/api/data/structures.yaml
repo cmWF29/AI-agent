@@ -356,6 +356,8 @@ structures:
     previous: int?
     executed: str[]?
     usage: map?
+    main_status: str?
+    recall_events: RecallEvent[]?
     timings_ms: map?
     retrieval_ms: map?
     failures: str[]?
@@ -452,6 +454,10 @@ structures:
     tool_call_id: str?
     tool_name: str?
     reasoning_content: str?
+  RecallEvent:
+    source: str
+    state: str
+    usage: TokenUsage?
   TokenUsage:
     prompt_tokens: int?
     completion_tokens: int?

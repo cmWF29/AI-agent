@@ -67,6 +67,7 @@ def identity(ctx):
             key["thinking"] = local_options(ctx, name).get(
                 "local_think", llm.get("ollama_reasoning_effort", {}).get(config.get("model")))
         key["projection"] = "owned-and-received-observations"
+        key["response"] = "stopped-public-json-with-distinct-fields"
         key.update(profile=name, model_config=config, templates=contract.section("summary"), schema=SCHEMA,
                    chars=policy.recall.summary_chars, material=policy.recall.summary_material,
                    receipt=policy.recall.summary_receipt_chars)
@@ -89,15 +90,24 @@ def _read(ctx, uid):
 
 def _matches(value, signature):
     return (isinstance(value, dict) and value.get("signature") == signature
-            and isinstance(value.get("rows"), dict) and type(value.get("revision")) is int)
+            and isinstance(value.get("rows"), dict) and type(value.get("revision")) is int
+            and isinstance(value.get("pending"), list) and type(value.get("pending_first")) is bool)
+
+
+def snapshot_key(uid):
+    """Use the journal identity or the private branch's Archive owner for request-local sharing."""
+    if _journal.is_private():
+        return uid, _journal.archive_id() or id(_journal.private_vectors())
+    return uid
 
 
 def read_rows(ctx, uid):
     if not uid or not profile(ctx):
         return {}
     cache = _snapshots.get()
-    if cache is not None and uid in cache:
-        return cache[uid]
+    key = snapshot_key(uid)
+    if cache is not None and key in cache:
+        return cache[key]
     value = _read(ctx, uid)
     return value["rows"] if _matches(value, identity(ctx)) else {}
 
@@ -108,37 +118,22 @@ def uid_for(rec):
     return getattr(getattr(rec.get("practices"), "log", None), "uid", None)
 
 
-def parse(ctx, text, limit):
-    """Accept only a nonempty compression in the requested shape."""
-    raw = text.strip()
-    if raw.startswith("```json") and raw.endswith("```"):
-        raw = raw.removeprefix("```json").removesuffix("```").strip()
-    try:
-        record = contract.codec().loads(raw)
-    except (ValueError, RecursionError):
-        return None
-    if not isinstance(record, dict) or set(record) != SCHEMA["properties"].keys():
-        return None
-    return _fields(record, limit)
-
-
-def _fields(record, limit):
+def _fields(record):
     """Check both decoded fields before normalizing whitespace."""
     task, outcome = record.get("task"), record.get("outcome")
-    if any(not isinstance(value, str) or len(value) > limit for value in (task, outcome)):
-        return None
+    for value in (task, outcome):
+        if not isinstance(value, str) or len(value) > policy.recall.summary_chars:
+            return None
+        if not contract.public_recall_text(value):
+            return None
     task, outcome = content.compact(task), content.compact(outcome)
     if not (task or outcome):
-        return None
-    try:
-        (task + outcome).encode("utf-8")
-    except UnicodeEncodeError:
         return None
     return task, outcome
 
 
 def describe(item):
-    fields = _fields(item, policy.recall.summary_chars)
+    fields = _fields(item)
     if not fields:
         return ""
     task, outcome = fields
@@ -157,25 +152,32 @@ async def request(ctx, profile_name, turn, material_text, stats):
     _journal.require_owner()
     start = contract.now()
     stats["calls"] += 1
+    event = _journal.recall_event("summary")
     try:
         result = await ctx.api.acall("llm.chat", payload, caller=None)
+    except _journal.WriteError:
+        raise
     except Exception:
+        stats["reason"] = "provider_error"
         return None
     finally:
         stats["request_ms"].append(round((contract.now() - start) * 1000))
-    if not isinstance(result, dict):
+    usage = _journal.reported_usage(result)
+    if usage:
+        stats["reported_usage"].append(usage)
+        event["usage"] = usage
+    record = contract.recall_object(result, SCHEMA, stats, "invalid_summary")
+    if record is None:
         return None
-    usage = result.get("usage") or {}
-    if isinstance(usage, dict) and usage:
-        stats["reported_usage"].append({k: usage[k] for k in ("prompt_tokens", "completion_tokens",
-                                          "total_tokens", "cache_hit_tokens", "cache_miss_tokens")
-                                        if type(usage.get(k)) is int})
-    if result.get("ok") is False or not isinstance(result.get("content"), str):
+    answer = _fields(record)
+    if answer is None:
+        stats["reason"] = "invalid_summary"
         return None
-    return parse(ctx, result["content"], policy.recall.summary_chars)
+    event["state"] = "answered"
+    return answer
 
 
-def _save(ctx, uid, old, value, log):
+def _save(ctx, uid, old, value, log, attempted):
     private = _journal.private_vectors()
     if private is not None:
         private["summary", uid] = value
@@ -199,11 +201,22 @@ def _save(ctx, uid, old, value, log):
         carried = {key: item for key, item in old["rows"].items()
                    if key not in changed and isinstance(item, dict) and not item.get("error")}
         rows = dict(value["rows"], **carried)
-        for key in old.get("pending", ()):
-            if key not in changed and key in rows and not rows[key].get("error"):
+        # Keep the writer's rotation for unchanged pending work. Our own failed attempt stays last.
+        remaining = dict.fromkeys(key for key in value["pending"] if key not in carried)
+        pending = []
+        for key in old["pending"]:
+            if key in changed:
+                continue
+            if key in remaining and key != attempted:
+                pending.append(key)
+                del remaining[key]
+                if key in old["rows"]:
+                    rows[key] = old["rows"][key]
+            elif key in rows and not rows[key].get("error"):
                 rows[key] = dict(rows[key], refreshed_at_revision=value["revision"])
+        pending.extend(remaining)
         value = dict(value, generation=old["generation"], rows=rows,
-                     pending=[key for key in value["pending"] if key not in carried])
+                     pending=pending, pending_first=value["pending_first"] and bool(pending))
     return None
 
 
@@ -237,27 +250,34 @@ async def ensure(ctx, rec, trace=None):
     cached = old if _matches(old, signature) else None
     rows = {key: row for key, row in cached["rows"].items() if isinstance(row, dict)} if cached else {}
     stats = dict(profile=name, generated=0, cached=0, failed=0, calls=0, request_ms=[], reported_usage=[])
-    pending = dict.fromkeys((cached or {}).get("pending", ()))
-    pending.update(dict.fromkeys(key for key, row in rows.items() if row.get("error")))
+    pending = dict.fromkeys(cached["pending"]) if cached else {}
     changes = _changes(log, rec, cached)
+    if log is None:
+        rows = {key: row for key, row in rows.items() if key in changes}
+        pending = dict.fromkeys(key for key in pending if key in changes)
     fresh = []
     for number, turn in changes.items():
         if not turn.get("input_ref") or turn.get("status") != "done":
             rows.pop(number, None)
             pending.pop(number, None)
             continue
-        if log is None and number in pending:
+        if number in pending:
+            # A pending practice keeps its place. Its material is read afresh when dispatched.
+            if log is not None:
+                rows.pop(number, None)
             continue
-        if number in rows and not rows[number].get("error"):
+        if number in rows:
             if rows[number].get("hash") == fingerprint(_practice_material(ctx, rec, turn)):
                 continue
         rows.pop(number, None)
-        pending.pop(number, None)
         fresh.append(number)
-    queue = dict.fromkeys([*sorted(fresh, key=int, reverse=True), *pending])
+    fresh.sort(key=int, reverse=True)
+    queue = dict.fromkeys([*pending, *fresh])
+    # Alternate only while both groups compete. The unserved arrivals keep their order at the tail.
+    newest = bool(fresh) and not (cached and pending and cached["pending_first"])
+    number = fresh[0] if newest else next(iter(queue), None)
     stats["cached"] = sum(not item.get("error") for item in rows.values())
-    if queue:
-        number = next(iter(queue))
+    if number is not None:
         del queue[number]
         turn = changes.get(number) or log.read("practice", number)[number]
         stats["practice"] = turn["practice_id"]
@@ -266,7 +286,7 @@ async def ensure(ctx, rec, trace=None):
         result = await request(ctx, name, turn, body, stats)
         if result is None:
             stats["failed"] += 1
-            rows[number] = dict(hash=key, error="unavailable")
+            rows[number] = dict(hash=key, error=stats["reason"])
             queue[number] = None
         else:
             task, outcome = result
@@ -276,16 +296,17 @@ async def ensure(ctx, rec, trace=None):
                 rows[number]["refreshed_at_revision"] = revision
             stats["generated"] += 1
     generation = cached["generation"] if cached else contract.timestamp()
-    value = dict(signature=signature, generation=generation, revision=revision, rows=rows, pending=list(queue))
+    value = dict(signature=signature, generation=generation, revision=revision, rows=rows, pending=list(queue),
+                 pending_first=newest and bool(pending))
     if old != value:
-        saved = _save(ctx, uid, old, value, log)
+        saved = _save(ctx, uid, old, value, log, number)
         if saved is None:
             raise graph.Gap(contract.text("journal_errors", "summary"))
         if saved is not value:
             stats["concurrent"] = True
-            rows, generation, queue = saved["rows"], saved["generation"], saved.get("pending", ())
+            rows, generation, queue = saved["rows"], saved["generation"], saved["pending"]
     if (cache := _snapshots.get()) is not None:
-        cache[uid] = rows
+        cache[snapshot_key(uid)] = rows
     stats["generation"] = generation
     stats["inference_ms"] = sum(stats.pop("request_ms"))
     stats["pending"] = len(queue)

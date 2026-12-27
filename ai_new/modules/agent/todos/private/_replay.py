@@ -234,6 +234,7 @@ def replay(ctx, payload):
                              todo=t.get("todo"),
                              started_at=ctx.clock.iso_value(t["started_at"]) if t.get("started_at") is not None else None,
                              responded_at=ctx.clock.iso_value(t["responded_at"]) if t.get("responded_at") is not None else None,
+                             main_status=t.get("main_status"), recall_events=t.get("recall_events"),
                              dependencies=t.get("dependencies"), previous=t.get("previous_in_frame"), executed=t.get("executed"), usage=t.get("usage"), timings_ms=t.get("timings_ms"), retrieval_ms=t.get("retrieval_ms"),
                              inference=t.get("inference"), failures=t.get("failures"), unconfirmed=t.get("unconfirmed"),
                              slots=t.get("slots"), collected=t.get("collected"),

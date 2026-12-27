@@ -502,7 +502,7 @@ class VectorIndexTest(unittest.IsolatedAsyncioTestCase):
     async def test_indexed_summary_gets_its_tool_record_after_ranking_even_on_cache_hit(self):
         self.ctx.cfg["todos"]["summary_profile"] = "pc"
         self.ctx.api.acall = AsyncMock(return_value=dict(
-            ok=True, content='{"task":"Check","outcome":"All delivered"}'))
+            ok=True, finish="stop", content='{"task":"Check","outcome":"All delivered"}'))
         log = self.ctx.storage.journal("agent/logs")
         rec = dict(project="P", ticket="T", id="test", practices=_journal.Practices(log, {}))
         turn = dict(practice_id=1, status="done", input_ref=True, decision_mode="json_schema",
@@ -531,7 +531,7 @@ class VectorIndexTest(unittest.IsolatedAsyncioTestCase):
     async def test_misleading_compression_keeps_the_submitted_keyword_searchable_once_in_journal_and_fork(self):
         self.ctx.cfg["todos"]["summary_profile"] = "pc"
         self.ctx.api.acall = AsyncMock(return_value=dict(
-            ok=True, content='{"task":"Other task","outcome":"Claimed success"}'))
+            ok=True, finish="stop", content='{"task":"Other task","outcome":"Claimed success"}'))
         log = self.ctx.storage.journal("agent/logs")
         turns = [dict(practice_id=1, status="done", input_ref=True, messages=[dict(role="assistant", content="Reply")]),
                  dict(practice_id=2, status="done", input_ref=True, decision_mode="json_schema",
@@ -624,9 +624,10 @@ class VectorIndexTest(unittest.IsolatedAsyncioTestCase):
         self.ctx.cfg["todos"]["summary_profile"] = "pc"
         self.ctx.cfg["llm"] = dict(profiles=dict(pc=dict(model="first")))
         self.ctx.api.acall = AsyncMock(side_effect=[
-            dict(ok=False), dict(ok=True, content='{"task":"NEW","outcome":"first"}'),
-            dict(ok=True, content='{"task":"NEW","outcome":"second"}'),
-            dict(ok=True, content='{"task":"","outcome":""}')])
+            dict(ok=True, finish="length", content='{"task":"NEW","outcome":"TRUNCATED"}'),
+            dict(ok=True, finish="stop", content='{"task":"NEW","outcome":"first"}'),
+            dict(ok=True, finish="stop", content='{"task":"NEW","outcome":"second"}'),
+            dict(ok=True, finish="stop", content='{"task":"","outcome":""}')])
         log = self.ctx.storage.journal("agent/logs")
         rec = dict(project="P", ticket="T", id="test", practices=_journal.Practices(log, {}))
         turn = dict(practice_id=1, status="done", input_ref=True,
@@ -645,8 +646,12 @@ class VectorIndexTest(unittest.IsolatedAsyncioTestCase):
             fallback, trace = await search()
             self.assertEqual(fallback, ["Decision: old"])
             self.assertEqual(trace["summaries"]["failed"], 1)
+            self.assertEqual(trace["summaries"]["reason"], "incomplete_response")
+            self.assertNotIn("TRUNCATED", str((trace, self.sent)))
             first, trace = await search()
             self.assertIn("Outcome: first", first[0])
+            self.assertEqual(trace["summaries"]["pending"], 0)
+            self.assertIn("Decision: old\nTask: NEW\nOutcome: first", self.sent)
             self.assertEqual(trace["ranking"][0]["origin"], "model_summary")
             self.ctx.cfg["pc_route"] = "relay"
             self.ctx.cfg["todos"]["embedding_url"] = "http://localhost:12345/api/embed"
@@ -669,10 +674,10 @@ class VectorIndexTest(unittest.IsolatedAsyncioTestCase):
         self.ctx.cfg["todos"]["summary_profile"] = "pc"
         self.ctx.api.acall = AsyncMock(side_effect=[
             dict(ok=False, code="offline"),
-            dict(ok=True, content='{"task":"Recovery","outcome":"Second"}'),
-            dict(ok=True, content='{"task":"","outcome":""}'),
-            dict(ok=True, content='{"task":"Recovery","outcome":"Third"}'),
-            dict(ok=True, content='{"task":"Recovery","outcome":"First"}')])
+            dict(ok=True, finish="stop", content='{"task":"Recovery","outcome":"Second"}'),
+            dict(ok=True, finish="stop", content='{"task":"","outcome":""}'),
+            dict(ok=True, finish="stop", content='{"task":"Recovery","outcome":"Third"}'),
+            dict(ok=True, finish="stop", content='{"task":"Recovery","outcome":"First"}')])
         log = self.ctx.storage.journal("agent/logs")
         rec = dict(project="P", ticket="T", id="test", practices=_journal.Practices(log, {}))
         log._stage([("practice", i, dict(practice_id=i, status="done", input_ref=True,

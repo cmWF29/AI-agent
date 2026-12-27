@@ -2,18 +2,17 @@
 from __future__ import annotations
 
 
-def build(rec):
-    """造一条项目档案：id/name/created 由调用方给（id 来自 store，created 来自 clock）。
-
-    岗位/流程/技能/工具定义只存公共库一份；项目档案只持有启停覆盖层，缺省四类空清单=全启用。
-    """
+def create_record(payload):
+    """The store binds the current record while holding the project and document locks."""
+    if payload["rec"] is not None:
+        return conflict(payload)
     return {
-        "id": rec.get("id") or "default",
-        "name": rec.get("name") or rec.get("id") or "default",
-        "created": rec.get("created") or "",
+        "id": payload["id"],
+        "name": payload["name"],
+        "created": payload["created"],
         "archived": False,
         "idle": {},
-        "root": rec.get("root") or "",
+        "root": payload["root"],
         "overrides": {kind: [] for kind in _OVERRIDE_KINDS},
     }
 

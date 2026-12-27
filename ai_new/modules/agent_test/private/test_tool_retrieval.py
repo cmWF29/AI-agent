@@ -1,4 +1,5 @@
 """Check tool indexing with a local vector store and a deterministic embedding stub."""
+import asyncio
 import copy
 import json
 from pathlib import Path
@@ -11,7 +12,7 @@ import tempfile
 import unittest
 from unittest.mock import AsyncMock, patch
 
-from ai_new.modules.agent.todos.private import _execute, _recall, _tool_labels
+from ai_new.modules.agent.todos.private import _execute, _journal, _recall, _rerank, _tool_labels
 from ai_new.modules.agent_common.codec.private import _codec
 from ._prompt_fixture import MODULES, bind_case, load, registered_tools
 from .test_session_ownership import context
@@ -37,6 +38,115 @@ class ToolSourcesTest(TicketFixture):
 
     def call(self, name, **args):
         return dict(here=[dict(name=name, arguments=args)])
+
+    @scripted_tools("memory")
+    def test_generation_records_follow_real_calls_and_explicit_memory(self):
+        self.ctx.cfg["todos"].update(summary_profile="pc", summary_think=False)
+        calls = []
+
+        async def measured(ctx, payload):
+            if not payload.get("local_only"):
+                calls.append("main")
+                return dict(await self.fake_chat(ctx, payload), usage=dict(prompt_tokens=10, completion_tokens=2))
+            grammar = payload["response_format"]["json_schema"]
+            if not grammar.get("name"):
+                calls.append("summary")
+                if calls.count("summary") == 1:
+                    return dict(ok=False, wire=dict(request="{}", response="{}"))
+                return dict(ok=True, wire=dict(request="{}", response="{}"),
+                            content=json.dumps(dict(task="Question", outcome="Recorded")),
+                            finish="stop", usage=dict(prompt_tokens=1000, completion_tokens=1))
+            calls.append(grammar["name"].removesuffix("_selection"))
+            return dict(await self.fake_chat(ctx, payload), usage=dict(prompt_tokens=2000, cache_hit_tokens=0))
+
+        self.ctx.api.substitute("llm.chat", measured)
+        self.invoke("projects-create", name="demo")
+        ticket = self.invoke("ticket-create", project="demo", goal="Original", meta=dict(limits=dict(tokens=100)))
+        self.steps = iter(["First", self.call("memory", query="Original"), "Done"])
+        self.ctx.runtime._run_demand("ticket-run", {"id": ticket["pm"]})
+        self.invoke("ticket-message", id=ticket["id"], text="Recall prior work")
+        self.ctx.runtime._run_demand("ticket-run", {"id": ticket["pm"]})
+        replay = self.invoke("ticket-replay", id=ticket["id"])
+        turns = replay["turns"]
+        self.assertEqual([t["main_status"] for t in turns], ["answered"] * 3, calls)
+        self.assertEqual(replay["lifetime"]["tokens"], 36)
+        events = [e for t in turns for e in t["recall_events"] if e["state"] != "reused"]
+        self.assertCountEqual([e["source"] for e in events], [k for k in calls if k != "main"])
+        self.assertEqual(set(calls), {"main", "tools", "notes", "memory", "summary"})
+        self.assertTrue(all(e["usage"]["cache_hit_tokens"] == 0 for e in events if e["source"] != "summary"))
+        summaries = [e for e in turns[1]["recall_events"] if e["source"] == "summary"]
+        self.assertEqual(summaries, [dict(source="summary", state="failed"),
+                                     dict(source="summary", state="answered",
+                                          usage=dict(prompt_tokens=1000, completion_tokens=1))], calls)
+        self.assertEqual(calls.count("main"), 3)
+        self.assertNotIn("recall_events", str(self.turn_messages))
+        self.assertNotIn("reported_usage", str(self.turn_messages))
+        self.assertNotIn("messages", str(events))
+        self.assertEqual(turns, self.invoke("ticket-replay", id=ticket["id"])["turns"])
+        self.steps = iter(["Branch"])
+        branch = self.invoke("ticket-fork", id=ticket["id"], number=1, exchange=0, rebuild=True)
+        self.assertEqual(branch["state"], "returned")
+        self.assertEqual(turns, self.invoke("ticket-replay", id=ticket["id"])["turns"])
+
+    def test_selector_events_exclude_sizing_and_reuse_but_include_failed_batches(self):
+        bind_case(self)
+        turn = dict(recall_events=[])
+        calls = []
+
+        async def sized(ctx, payload):
+            ids = payload["response_format"]["json_schema"]["schema"]["properties"]["selected"]["items"]["enum"]
+            return dict(ok=True, exact=True, capacity=10000, input_tokens=100 if len(ids) == 1 else 20000)
+
+        async def answer(ctx, payload):
+            calls.append(payload)
+            if len(calls) == 2:
+                return dict(ok=False, wire=dict(request="{}", response="{}"), usage=dict(prompt_tokens=7))
+            if len(calls) == 3:
+                raise RuntimeError("interrupted")
+            return dict(await self.fake_chat(ctx, payload), usage=dict(prompt_tokens=0, completion_tokens=0))
+
+        async def select():
+            docs = [dict(description=k) for k in ("Alpha", "Beta")]
+            with _recall.run_queries(lambda: False), _journal.record_recall(turn), \
+                    patch.object(_rerank, "local_digest", return_value="offline"):
+                for items in (docs[:1], docs, docs[1:]):
+                    await _recall.select_recall(self.ctx, "tools", "Review", items, {})
+
+        self.ctx.api.substitute("llm.input_size", sized)
+        self.ctx.api.substitute("llm.chat", answer)
+        asyncio.run(select())
+        self.assertEqual(turn["recall_events"], [
+            dict(source="tools", state="answered", usage=dict(prompt_tokens=0, completion_tokens=0)),
+            dict(source="tools", state="reused"),
+            dict(source="tools", state="failed", usage=dict(prompt_tokens=7)),
+            dict(source="tools", state="failed")])
+        self.assertEqual(len(calls), 3)
+
+    def test_resumed_slot_preserves_usage_and_failed_main_response(self):
+        self.invoke("projects-create", name="demo")
+        ticket = self.invoke("ticket-create", project="demo", goal="Inspect", meta=dict(limits=dict(rounds=1)))
+        self.steps = iter([self.call("means", collection="manual", query="todo")])
+        self.ctx.runtime._run_demand("ticket-run", {"id": ticket["pm"]})
+        paused = self.invoke("ticket-replay", id=ticket["id"])
+        self.assertEqual(paused["status"], "frozen")
+        first, = paused["turns"]
+        self.assertEqual(first["main_status"], "answered")
+        self.assertTrue(first["recall_events"])
+        self.assertIsNone(first["usage"])
+
+        async def failed(ctx, payload):
+            if payload.get("local_only"):
+                return await self.fake_chat(ctx, payload)
+            return dict(ok=False, wire=dict(request="{}", response="{}"), usage=dict(prompt_tokens=0))
+
+        self.ctx.api.substitute("llm.chat", failed)
+        self.invoke("ticket-unfreeze", id=ticket["id"])
+        self.ctx.runtime._run_demand("ticket-run", {"id": ticket["pm"]})
+        restored, error = self.invoke("ticket-replay", id=ticket["id"])["turns"]
+        self.assertEqual(restored["executed"], ["means"])
+        self.assertEqual(restored["recall_events"], first["recall_events"])
+        self.assertEqual(error["main_status"], "failed")
+        self.assertEqual(error["usage"], dict(prompt_tokens=0))
 
     @scripted_tools("publish", "memory")
     def test_first_readers_identify_publication_and_memory_receipts_then_expire(self):

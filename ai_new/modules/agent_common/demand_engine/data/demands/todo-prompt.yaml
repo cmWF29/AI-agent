@@ -298,20 +298,36 @@ what:
     and ticket vector identity across transport addresses and timeouts. Keep the thinking
     setting, model, embedding digest and journal in their respective cache keys.
     Change the vector index identity when the summary contract changes. One shared
-    summary lookup can compress one practice. Prefer the newest changed completion.
-    Keep other unprocessed practices in ticket order from newest to oldest. Without
-    a new completion, take the next pending practice. Put an unavailable or malformed
-    response at the back of the queue. Never retry across the backlog in this lookup.
-    New completions can delay older work. Keep every pending record searchable by
+    summary lookup can compress one practice. When new completions and pending work
+    compete, take the newest completion first. On consecutive competing lookups
+    alternate between the head of the pending queue and the newest completion.
+    If only one group has work, serve it and reset the next contest to newest first.
+    Append unserved new completions behind existing work in descending practice
+    order. Move a failed attempt to the tail. Never retry during the same lookup.
+    Persist the queue and priority with each ticket or private fork snapshot.
+    Share an in-flight summary and its rows only within the originating journal
+    or private fork, including when two branches reuse a session identifier.
+    Keep every pending record searchable by
     its deterministic digest. Never reuse an obsolete interpretation. Record the
     requested practice and remaining queue size separately from failures and reuse.
     A recovered summary updates the affected practice in the same vector
     index even without a journal change. Reuse the winning cache snapshot when
     concurrent lookups publish the same revision. Retain concurrent completions
-    from older revisions only for unchanged sources. Never overwrite a newer snapshot.
+    from older revisions only for unchanged sources. Respect concurrent queue
+    rotations for work still pending. Never overwrite a newer snapshot.
     Branches generate their own summaries and never write to the live summary cache.
     Record summary cache reuse, generated rows, failures, elapsed time and reported token
     counts separately from embedding reuse. Absent provider cache counts remain unknown.
+    Use the same response checks for summaries and all three automatic selectors.
+    Require llm.chat to report boolean true for ok, finish stop and no tool calls
+    (absent, null or an empty list). Require a single JSON object with the exact
+    requested fields. Reject duplicate keys, Markdown wrappers and private thinking
+    delimiters in public strings. Ignore separate reasoning channels.
+    A compression requires two strings, task and outcome. At least one must contain
+    non-whitespace text.
+    Record the failure category and reported usage without retaining rejected content.
+    Keep the practice pending for a later lookup. Invalidate summaries and vectors
+    built under a different response contract.
     Without a profile, while pending, after a schema change, or on a blank, malformed,
     unavailable or oversized response, search the deterministic digest alone. It contains
     the authored input and the model decision (reply text and submitted calls) followed by
@@ -367,12 +383,13 @@ what:
     vector hits for an empty response, a failed selection or a missing source.
     Record candidate positions, selection and final display indices separately.
     Apply this path on checkpoint rebuilds. Keep explicit retrieval independent.
-    Quote the authored input from its mapped spans, preserving whitespace. On an
-    output hit use the recorded decision with its own submitted names and observation
-    statuses. After ranking, a hit on either side of a practice carries that
-    practice's complete small tool observations once, on the first selected
-    side. Label observations separately from the speaker and bind them
-    by invocation, operation and recorded status. Use up to recall.summary_receipt_chars per receipt. Resolve
+    Quote the authored input from its mapped spans, preserving whitespace.
+    Only a selected output may carry its recorded decision, submitted names,
+    observation statuses and complete small tool observations. Attach each
+    observation once to that output. Never move it to an input when both sides
+    are selected, reordered for display or shortened or dropped to fit the window.
+    Label observations separately from the speaker and bind them by invocation,
+    operation and recorded status. Use up to recall.summary_receipt_chars per receipt. Resolve
     only the recorded reference from this ticket. Skip a receipt already present
     in the current batch, recalled history and unavailable or oversized bodies.
     Keep these quotations outside the ranking, summary and status ledger. Drop
@@ -431,6 +448,8 @@ what:
     and selected, an empty list or an ordered list of
     available candidate numbers within this request's slots. The short description
     is diagnostic only. Never reuse it as a query, Todo input or routing rule.
+    Validate the complete public response and the current batch schema before
+    accepting or caching any positions. A valid empty list is a completed choice.
     The selector decides relevance to the current work. Candidate descriptions
     cannot establish the assignment or an observed event.
     Honor its order or empty choice even after a failure or a repeated receipt.

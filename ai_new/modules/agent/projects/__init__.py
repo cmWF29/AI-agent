@@ -43,7 +43,8 @@ def setup(ctx):
     ctx.api.register("projects.record_path", _as_handler(_pure.record_path), module="projects")
     ctx.api.register("projects.override_parts", _as_handler(_pure.override_parts), module="projects")
     ctx.api.register("projects.screen", _timed(_pure.screen, nested=("items",)), module="projects")
-    ctx.api.register("projects.create", _route_create, "新建项目：归一→造档→查重→落盘→回执", module="projects")
+    ctx.api.register("projects.create", _route_create, "Prepare a new project record", module="projects")
+    ctx.api.register("projects.create_record", _pure.create_record, module="projects", internal=True)
     ctx.api.register("projects.set_root", _route_set_root, "设置项目路径：校验绝对路径→写档案→回执", module="projects")
     ctx.api.register("projects.workspace", _route_workspace, "解析项目工作区：公共层与工单隔离目录", module="projects")
     ctx.api.register("projects.remove", _route_remove, "删除项目：purge 真删，否则归档", module="projects")
@@ -64,21 +65,17 @@ def _route_create(ctx, payload):
     if not name:
         return {"ok": False, "code": "missing_name", "status": 400,
                 "error": module_text("agent/projects", "missing_name")}
-    paths = _cfg_paths(ctx)
-    pid = ctx.api.call("store.id", {"value": _project_key(ctx, name)}, caller=None)
-    root = _project_root(ctx, pid.get("id"), payload.get("root"))
-    now = ctx.api.call("clock.now", {}, caller=None)
-    rec = _as_handler(_pure.build)(ctx, {
-        "id": pid.get("id"), "name": name,
-        "root": root,
-        "created": now.get("ts")})
-    ex = ctx.api.call("store.exists", {"module": "agent/projects",
-        "path": _record(paths, pid.get("id"))}, caller=None)
-    if ex.get("exists"):
-        return _as_handler(_pure.conflict)(ctx, {"id": pid.get("id"), "tpl": _msg_tpl(ctx).get("conflict")})
-    view = _timed(_pure.view)(ctx, {"rec": rec})
-    view["effects"] = [{"kind": "write", "module": "agent/projects",
-                "path": _record(paths, pid.get("id")), "value": rec}]
+    pid = ctx.api.call("store.id", {"value": _project_key(ctx, name)}, caller=None)["id"]
+    target = dict(module="agent/projects", path=_record(_cfg_paths(ctx), pid))
+    root = _project_root(ctx, pid, payload.get("root"))
+    tpl = _msg_tpl(ctx)["conflict"]
+    # An obvious duplicate needs no claim. The writer checks again under both locks.
+    if ctx.api.call("store.exists", target, caller=None)["exists"]:
+        return _pure.conflict(dict(id=pid, tpl=tpl))
+    draft = dict(id=pid, name=name, root=root, created=ctx.api.call("clock.now", {}, caller=None)["ts"])
+    view = _timed(_pure.view)(ctx, {"rec": draft})
+    view["effects"] = [dict(kind="update", **target, claim=pid, create=True, return_value=False,
+                            fn="projects.create_record", args=dict(draft, tpl=tpl))]
     return view
 
 

@@ -103,7 +103,16 @@ def browser_acceptance():
         case.ctx.cfg["llm"]["schema_first"] = False
         case.ctx.cfg["llm"]["profiles"]["pc"].update(
             model="fixture", context_length=16384, schema_first=False)
+
+        async def measured(ctx, payload):
+            reply = await case.fake_chat(ctx, payload)
+            if payload.get("local_only"):
+                return dict(reply, usage=dict(prompt_tokens=100, completion_tokens=0, cache_hit_tokens=0))
+            return dict(reply, usage=dict(prompt_tokens=40, completion_tokens=5, cache_hit_tokens=20))
+
+        case.ctx.api.substitute("llm.chat", measured)
         case.test_interleaved_native_calls_return_in_issue_order()
+        case.ctx.api.substitute("llm.chat", case.fake_chat)
         case.ctx.cfg["llm"].setdefault("profiles", {})["alternate"] = dict(
             model="fixture-alternate", base_url="http://localhost:11434/v1", context_length=16384)
         ticket = case.invoke("ticket-list", project="demo")["items"][0]
@@ -968,6 +977,33 @@ def browser_navigation(browser, case, ticket):
 def browser_activity(page, case, errors):
     """Exercise the same filters, hierarchy and keyboard path on all layouts."""
     from playwright.sync_api import expect
+
+    usage = page.locator("#summary")
+    expect(usage.locator("table")).to_be_hidden()
+    usage.locator("summary").click()
+    expect(usage.locator("table")).to_be_visible()
+    expect(usage.locator("tbody tr")).to_have_count(5)
+    main = usage.locator('[data-source="main"]')
+    expect(main.locator("td")).to_have_text(["4", "160", "20", "50.0% 80 / 160 · 4/4 calls"], use_inner_text=True)
+    expect(usage.locator('[data-source="tools"]')).to_contain_text("0.0%")
+    case.assertTrue(usage.evaluate("el=>el.scrollWidth<=el.clientWidth"))
+    case.assertEqual(page.evaluate("""()=>{
+        const panel=document.createElement("div");
+        panel.innerHTML=usageBreakdown([{}, {main_status:"failed",recall_events:[
+            {source:"notes",state:"reused"},
+            {source:"memory",state:"answered",usage:{prompt_tokens:20,completion_tokens:0,cache_hit_tokens:10}},
+            {source:"memory",state:"failed",usage:{prompt_tokens:80,cache_hit_tokens:0}},
+            {source:"memory",state:"answered",usage:{prompt_tokens:40,cache_hit_tokens:50}},
+            {source:"summary",state:"answered",usage:{prompt_tokens:0,completion_tokens:0}},
+            {source:"summary",state:"failed"}]}]);
+        return [...panel.querySelectorAll("tbody tr")].map(row=>[...row.querySelectorAll("td")].map(
+            c=>[...c.childNodes].map(n=>n.textContent).join(" ")))
+            .concat([...panel.querySelectorAll(":scope>small")].slice(1).map(c=>c.textContent));
+    }"""), [["1 1 failed", "—", "—", "—"], ["—", "—", "—", "—"], ["— 1 reused", "—", "—", "—"],
+             ["3 1 failed", "140", "0 1/3", "10.0% 10 / 100 · 2/3 calls"],
+             ["2 1 failed", "0 1/2", "0 1/2", "—"],
+             "Selector and summary records missing in 1 round.", "Main request status unconfirmed in 1 round."])
+    usage.locator("summary").click()
 
     hits = page.locator("#activityList .step, #activityList .todoRound")
     for mode in ("treeMode", "timeMode", "graphMode"):

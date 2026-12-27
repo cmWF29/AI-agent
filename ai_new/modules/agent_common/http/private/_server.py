@@ -4,6 +4,7 @@ from __future__ import annotations
 from hive_policy import policy
 
 import gzip
+import select
 import socket
 import ssl
 import threading
@@ -136,6 +137,19 @@ def _make_handler(ctx):
                     self.close_connection = True
 
 
+        def _connected(self):
+            """Check for a closed transport without consuming the next keep-alive request."""
+            conn = self.connection
+            try:
+                if hasattr(select, "POLLRDHUP"):
+                    poll = select.poll()
+                    poll.register(conn, select.POLLRDHUP | select.POLLHUP | select.POLLERR)
+                    return not poll.poll(0)
+                readable, _, errors = select.select([conn], [], [conn], 0)
+                return not errors and (not readable or bool(socket.socket.recv(conn, 1, socket.MSG_PEEK)))
+            except (OSError, ValueError):
+                return False
+
         def _api(self, method, path, parsed):
             if path == "/api/node/rpc":
                 if method != "POST":
@@ -193,8 +207,13 @@ def _make_handler(ctx):
                         or verdict.get("mode") != "session" and not local):
                     raise ctx.ApiError("Use the signed-in console or local development host.",
                                        code="console_access", status=403)
-            result = ctx.api.call("demand_engine.run", dict(id=name, input=args),
-                                  caller="platform:http", direct=True)
+            connected = ctx.demand_engine.client_connected
+            token = connected.set(self._connected)
+            try:
+                result = ctx.api.call("demand_engine.run", dict(id=name, input=args),
+                                      caller="platform:http", direct=True)
+            finally:
+                connected.reset(token)
             if isinstance(result, dict) and result.get("ok") is False:
                 # 业务层 ok:false 不是成功：旧实现照样回 200，error 还是空串，
                 # 前端只能显示"请求成功"但什么都没发生。这里映射成非 2xx 并保证有原因。
@@ -205,7 +224,7 @@ def _make_handler(ctx):
                 reason = str(result.get("error") or failed.get("error") or inner.get("error") or "").strip() \
                     or ("业务失败：%s" % code)
                 try:
-                    status = int(result.get("status") or inner.get("status"))
+                    status = int(result.get("status") or failed.get("status") or inner.get("status"))
                 except (TypeError, ValueError):
                     status = 0
                 if not 400 <= status <= 599:

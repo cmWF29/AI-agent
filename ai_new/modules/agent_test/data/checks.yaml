@@ -178,6 +178,11 @@ checks:
     asserts: Reject unknown catalog fields and methods without a single nonblank situation line.
     on_failure: Inspect the catalog snapshot and compare the complete original with the value passed to the atomic write.
     forbidden_fix: Never trim a multiline situation to one line or rewrite the catalog on read.
+  - test: test_all_selectors_require_complete_public_responses_before_admitting_positions
+    demands: [todo-prompt]
+    asserts: For all three selectors reject malformed success flags, mixed calls, private text and duplicate keys. Record failed usage and keep a legitimate empty selection distinct.
+    on_failure: Inspect the normalized response, error category, event, selected positions and persisted selector trace.
+    forbidden_fix: Never coerce the success flag, admit positions from a rejected reply or retain its private text.
   - test: test_shared_candidate_count_and_selection_order_across_collections
     demands: [todo-prompt]
     asserts: Use one configurable shortlist size across Tools, Notes and Memory. Preserve the full order selected by the independent local model.
@@ -190,7 +195,7 @@ checks:
     forbidden_fix: Do not attribute tools to a Note that was removed from the window.
   - test: test_memory_refills_after_archiving_a_large_return
     demands: [todo-prompt, todo-infer]
-    asserts: After replacing an oversized return, fit the ranked Memory prefix again. Bind the displayed practice order, evidence and Archive indices together on both routes.
+    asserts: After replacing an oversized return, fit the selected Memory prefix again. Bind the displayed practice order, output observations and Archive indices together on both routes. Dropping the output removes its observations even if the input fits.
     on_failure: Compare the final measured messages, output reserve, shown ranks and Archive forms after window reduction.
     forbidden_fix: Do not increase the context window, change the ranking or evict a fitting receipt to admit a quote.
   - test: test_memory_fits_the_rendered_excerpt_and_restores_body_before_observations
@@ -256,6 +261,21 @@ checks:
   on_failure: Inspect the candidate document, signature and vector cache key for the changed declaration.
   forbidden_fix: Never insert saved commands or per-ticket inputs into a shared capability definition.
   cases:
+  - test: test_generation_records_follow_real_calls_and_explicit_memory
+    demands: [ticket-run, ticket-replay]
+    asserts: Keep per-round main, selector and summary usage aligned with actual requests including explicit Memory searches and reloads.
+    on_failure: Compare the stubbed chat calls with the issuing round and timeline projection. Rerun py -3.13 -B test_start.py --only tool-retrieval.
+    forbidden_fix: Never load archived requests to count usage, count shared snapshots twice or charge side calls against main limits.
+  - test: test_selector_events_exclude_sizing_and_reuse_but_include_failed_batches
+    demands: [ticket-run, ticket-replay]
+    asserts: Record each attempted generation once, including failures and measured zeros. Distinguish a reused decision from another request.
+    on_failure: Compare actual selection dispatch with sizing and cache hits. Rerun py -3.13 -B test_start.py --only tool-retrieval.
+    forbidden_fix: Never infer an attempt from a prepared request, a ranking or a successful selection.
+  - test: test_resumed_slot_preserves_usage_and_failed_main_response
+    demands: [ticket-run, ticket-replay]
+    asserts: Resume the recorded slot without duplicating the earlier requests. Keep partial usage on a failed main response.
+    on_failure: Compare the frozen row and the resumed replay. Rerun py -3.13 -B test_start.py --only tool-retrieval.
+    forbidden_fix: Do not turn a pending or failed decision into a successful reply or fabricate zeros.
   - test: test_first_readers_identify_publication_and_memory_receipts_then_expire
     demands: [ticket-run, ticket-replay, todo-tools]
     asserts: Attribute each new reader to the actual publish or memory invocation and search. Expire unsupported grants.
@@ -310,6 +330,11 @@ checks:
     asserts: All ten action-only practices and eighteen observed successes remain searchable on every failed or pending compression.
     on_failure: Check the submitted arguments, per-invocation status and output key for each practice.
     forbidden_fix: Never suppress an output on an empty summary or use a model claim to reconstruct an observation.
+  - test: test_only_complete_public_json_can_replace_a_pending_summary
+    demands: [todo-prompt]
+    asserts: Reject unfinished responses, mixed tool calls, duplicate keys, private thinking delimiters and invalid compression fields. Account for each failed generation, keep the original searchable and accept a later complete response.
+    on_failure: Compare the normalized finish and tool calls, public JSON, failure category, reported usage, pending row and retrieval document across lookups.
+    forbidden_fix: Do not repair partial text, choose a duplicate value, retain private text or judge the truth of a model claim.
   - test: test_oversized_fields_reject_the_entire_compression_until_an_in_range_retry
     demands: [todo-prompt]
     asserts: Either decoded field over the configured length invalidates the entire summary. Keep the original record searchable and accept both fields exactly at the limit.
@@ -321,9 +346,24 @@ checks:
     on_failure: Inspect the originating invocation, the Archive digest, the summary input and the revision of its cache.
   - test: test_restart_does_not_serially_resummarize_history_or_replay_a_failure_queue
     demands: [todo-prompt]
-    asserts: Refresh one practice per lookup. Prioritize new results, defer failures and search all pending records by their original digest.
+    asserts: Refresh one practice per lookup. Serve the newest completion first after a restart, defer failures and search pending records by their original digest.
     on_failure: Compare the requested practice, queue order, per-batch request count and fallback documents after a contract change.
     forbidden_fix: Never hide the backlog, serve retired summaries or block a single lookup on every pending practice.
+  - test: test_summary_backlog_advances_during_continuous_completions_in_journal_and_fork
+    demands: [todo-prompt]
+    asserts: When arrivals continue, alternate newest completion and pending head. Append remaining arrivals behind older work and failed attempts last. Preserve every source in both private and journal lookups.
+    on_failure: Compare each shared lookup with its single dispatched practice, queue order, original documents and isolated summary snapshot.
+    forbidden_fix: Never add generations, infer importance from content or allow one failed practice to block later work.
+  - test: test_concurrent_summary_snapshots_share_only_with_their_own_journal_or_fork
+    demands: [todo-prompt]
+    asserts: Overlapping journal and fork requests sharing a session identifier reuse only their own in-flight generation and cached rows.
+    on_failure: Compare each source marker, request count, journal UID and private Archive owner with the retrieved summary and the stored row.
+    forbidden_fix: Never serialize distinct tickets or share results based on the session name alone.
+  - test: test_concurrent_failure_preserves_the_rotated_queue_on_a_new_revision
+    demands: [todo-prompt]
+    asserts: Preserve the order of pending practices rotated by an earlier writer and keep the next lookup fair during continued arrivals.
+    on_failure: Inspect the competing snapshots, failed practice, saved queue order, next selected practice and actual dispatch count.
+    forbidden_fix: Never discard another writer's pending rotation or request a second generation to resolve a write conflict.
   - test: test_same_revision_uses_the_concurrent_summary_snapshot_and_never_rewinds_it
     demands: [todo-prompt]
     asserts: Adopt the snapshot already published for this revision and preserve newer revisions.
@@ -332,9 +372,14 @@ checks:
     demands: [todo-prompt]
     asserts: Retain concurrent summaries for unchanged practices. Recompute rewritten sources independently.
     on_failure: Compare the winning revision with the practice changes since that revision and the pending queue after the save.
+  - test: test_only_the_selected_output_carries_its_own_observation
+    demands: [todo-prompt]
+    asserts: Load small observations only for selected decisions. User and caller inputs carry no decision ledger or receipt, including when selected before the output.
+    on_failure: Compare the ordered selector response with the bound views, original receipt reads and rendered quotation order.
+    forbidden_fix: Do not add the other side automatically or attach a receipt to a different speaker.
   - test: test_memory_skips_returning_sources_and_attaches_evidence_after_selection
     demands: [todo-prompt]
-    asserts: Exclude the returning decisions before selection. Attach evidence once to the first selected side, preserving the original operation and status.
+    asserts: Exclude returning decisions before selection. Preserve the operation and status on each selected output while omitting observations already present in the current batch.
     on_failure: Compare practice and invocation numbers, original ranks, selector positions and the actual observation text.
   - test: test_memory_choice_distinguishes_equal_sources_and_never_fills_rejected_slots
     demands: [todo-prompt]
@@ -359,6 +404,11 @@ checks:
     asserts: Offer the configured number of distinct user records and return only the last one if selected.
     on_failure: Compare the ranked records, numbered candidate descriptions, selection and returned quotation.
     forbidden_fix: Never impose a separate prior user limit or supplement the selection with unchosen candidates.
+  - test: test_summary_retry_and_changed_config_replace_stale_vectors_without_journal_growth
+    demands: [todo-prompt]
+    asserts: A length-limited response cannot enter the vector index even if its body parses. Search the original decision and merge the completed retry at the same revision.
+    on_failure: Inspect the recorded failure category, embedding inputs, original source and pending queue before and after the retry.
+    forbidden_fix: Do not cache a truncated answer or require a new ticket message for recovery.
   - test: test_summary_backfill_updates_the_same_index_after_an_independent_lookup
     demands: [todo-prompt]
     asserts: Update recovered summaries in the original vector index after an independent listing at the same revision. Preserve every pending decision.
@@ -540,11 +590,91 @@ checks:
   module: ai_new.modules.agent_test.private.test_storage_mutations
   kind: integration
   enabled: true
-  demands: [projects-delete, projects-rename, ticket-create, ticket-delete, ticket-edit, ticket-note, ticket-close, artifacts-write, ticket-message, ticket-replay, ticket-schedule, ticket-due]
+  demands: [projects-create, projects-delete, projects-rename, ticket-create, ticket-delete, ticket-edit, ticket-note, ticket-close, artifacts-write, ticket-message, ticket-replay, ticket-schedule, ticket-due]
   expect: Check the original ownership, commit result and persisted records after an interleaved mutation.
   on_failure: Trace the local demand and remote request through the storage claim and actual committed values.
   forbidden_fix: Do not bypass the remote adapter, replace the storage writer or force a successful receipt.
   cases:
+  - test: test_delayed_project_creation_cannot_replace_a_committed_root
+    demands: [projects-create, ticket-create]
+    asserts: For ASCII and Unicode names only one console may create a project. A delayed write must respect the same project claim as an active creator and preserve the winning root and queued ticket.
+    on_failure: Check the normalized ID at the claim, path and record, both HTTP responses and the persisted root. Rerun py -3.13 -B test_start.py --only storage-mutations --case test_delayed_project_creation_cannot_replace_a_committed_root.
+    forbidden_fix: Never rely on the planning read alone or serialize unrelated project IDs.
+  - test: test_project_creation_does_not_replay_a_lost_commit
+    demands: [projects-create]
+    asserts: A lost storage response sends one mutation. Duplicate submissions preserve the saved root. Reject forged claim fields and unauthenticated writes.
+    on_failure: Inspect the storage requests and project record after the dropped reply and the rejected submissions.
+    forbidden_fix: Never turn an unknown outcome into a success or a new attempt.
+  - test: test_two_http_nodes_wait_only_for_matching_creations
+    demands: [ticket-create, projects-delete, projects-rename]
+    asserts: Two HTTP workers share a storage node. A second creation waits through dispatch while other projects proceed. Identical requests dispatch once, changed requests and conflicting mutations return HTTP 409.
+    on_failure: Inspect the storage claim, the dispatch counts, both HTTP results and the persisted ticket bindings.
+    forbidden_fix: Never serialize different projects, drop request identity or replay a demand after execution starts.
+  - test: test_deadline_and_disconnected_http_waiters_do_not_start
+    demands: [ticket-create]
+    asserts: The configured deadline returns HTTP 409. Disconnecting ends admission before the active creator releases the project. Neither waiter writes or dispatches.
+    on_failure: Trace the configured polling interval, monotonic deadline and live HTTP connection across the claim RPC.
+    forbidden_fix: Never queue a detached write after cancellation or infer a free claim from a lost response.
+  - test: test_late_remote_acquire_response_is_unknown_and_never_retried
+    demands: [ticket-create]
+    asserts: A delayed project lookup or grant exceeds the remaining admission budget. Each sends one request and only the lost grant is an unknown mutation.
+    on_failure: Compare the socket timeout with the remaining budget sent over the live storage connection.
+    forbidden_fix: Never infer a declined grant from a timed-out RPC or retry an uncertain operation.
+  - test: test_entry_deadline_covers_process_mutex_and_os_lock
+    demands: [ticket-create]
+    asserts: A storage mutation holding the process mutex or OS lock cannot keep a local or remote creator waiting past its configured admission budget.
+    on_failure: Inspect the admission file before looking for the recorded holder. Check the remaining deadline at both locks.
+    forbidden_fix: Never treat contention on an unreadable admission file as a known creator.
+  - test: test_old_descriptor_closes_before_local_grant_and_remote_probe
+    demands: [ticket-create]
+    asserts: No new local grant or remote probe opens the claim between unlock and close. A third process cannot acquire the successor's live lock.
+    on_failure: Check descriptor close order and the process mutex protecting both grant and remote lease inspection.
+    forbidden_fix: Never rely on process-local bookkeeping alone to prove that a POSIX record lock survived a close.
+  - test: test_sync_wait_keeps_the_submitted_project_and_options
+    demands: [ticket-create]
+    asserts: A queued creation keeps the project, request ID, content and nested options submitted before another caller edits its input.
+    on_failure: Compare the original claim key and request signature with the committed ticket and the subsequent replay.
+    forbidden_fix: Never use changing caller data under a previously resolved claim.
+  - test: test_sync_wait_stops_after_an_intervening_mutation
+    demands: [ticket-create, projects-delete]
+    asserts: A synchronous creator waiting behind a remote creator cannot write to a project replaced under the same ID.
+    on_failure: Compare the original waiting group with the granted claims before and after project removal.
+    forbidden_fix: Never accept a prior claim solely because the current project ID matches.
+  - test: test_invalid_admission_or_torn_marker_cannot_enable_waiting
+    demands: [ticket-create]
+    asserts: Reject misspelled or non-Boolean admission settings. An unreadable or incomplete marker never authorizes waiting or continuing a previous series.
+    on_failure: Inspect exclusive in ticket-create.yaml and the marker under the OS lock before and after truncation.
+    forbidden_fix: Do not infer ownership from a fragment, a truthy value or a failed read.
+  - test: test_async_steps_keep_the_renewed_claim_until_effects_finish
+    demands: [ticket-create, projects-rename]
+    asserts: Async steps stay on their original event loop. A renewed remote claim still fences the actual project write through cancellation during effects.
+    on_failure: Check the lease context at acquisition, renewal, step execution, storage mutation and release.
+    forbidden_fix: Do not route async steps through a blocking executor or drop a claim before an in-flight effect settles.
+  - test: test_sync_create_recovers_an_exited_creator_without_a_stale_lock
+    demands: [ticket-create]
+    asserts: A process holding a project excludes local and remote writers. Its exit allows a fresh creation even if a marker remains.
+    on_failure: Inspect the first byte OS lock and the marker on the existing admission file.
+    forbidden_fix: Never count the marker itself as a live holder.
+  - test: test_cancellation_during_claim_rpc_releases_without_execution
+    demands: [ticket-create, projects-rename]
+    asserts: The event loop can cancel during a blocked remote grant. A late grant releases before any ticket step runs.
+    on_failure: Check cancellation before and after the claim RPC and confirm that another mutation can acquire the project.
+    forbidden_fix: Never leave an asynchronous creation running after a cancelled wait.
+  - test: test_loop_shutdown_releases_late_local_and_remote_grants
+    demands: [ticket-create]
+    asserts: Event loop shutdown cancels the caller and child tasks together. Every late local or remote grant releases without creating or dispatching a ticket.
+    on_failure: Trace the executor result and claim binding through event loop cancellation, then try the same project from another node.
+    forbidden_fix: Never abandon an in-flight grant or wait for a live renewal thread to expire.
+  - test: test_loop_shutdown_keeps_the_claim_through_running_effects
+    demands: [ticket-create]
+    asserts: Event loop shutdown cannot release the project during a running storage mutation and dispatch. An explicit retry still reuses the original ticket.
+    on_failure: Compare the order of the committed effects and the lease release, then inspect the replayed ownership.
+    forbidden_fix: Never detach a running write from its project claim or retry after an uncertain outcome.
+  - test: test_unknown_claim_or_write_result_is_never_retried
+    demands: [ticket-create]
+    asserts: Release acknowledged grants that arrive too late. A lost response after granting a claim or persisting a journal cannot repeat the call or trigger dispatch.
+    on_failure: Inspect whether storage committed the request and distinguish transport failure from explicit pre-execution rejection.
+    forbidden_fix: Do not replay a write or treat a missing acknowledgement as a queue response.
   - test: test_schedule_competing_nodes_and_lost_progress_across_restart
     demands: [ticket-schedule, ticket-due, ticket-message, ticket-close, ticket-delete]
     asserts: The competing node cannot edit, cancel or append while a delivery commits. After a lost progress write a new process recognizes the consumed message without repeating it.
@@ -691,7 +821,7 @@ checks:
     forbidden_fix: Do not hide lookup failures or insert arbitrary provider responses in a model request.
   - test: test_three_shortlists_reach_only_the_selected_schemas_notes_and_memories
     demands: [todo-prompt, todo-tools, ticket-run, ticket-replay]
-    asserts: Track all three shortlists through an ordered choice, a valid empty result and an invalid position to the actual decision input.
+    asserts: Track all three shortlists through an ordered choice, a valid empty result, an invalid position and a missing success flag to the actual decision input.
     on_failure: Compare the numbered requests, selection traces and visible tool schemas, Note bindings and Memory positions.
     forbidden_fix: Never reinstate a vector hit after empty or failed selection. Keep manual discovery available.
   - test: test_local_note_selection_reaches_the_remote_ticket_without_the_selector_conversation
@@ -854,6 +984,11 @@ checks:
     asserts: Distinguish fresh root and child assignments from returns and corrections, including a child entering with a sibling reply. Pair evidence with the tool and then the caller's Todo. Only rebuilds adopt changed labels.
     on_failure: Compare the reported practice with its frame owner, input kind, active label template and archived observation. Compare exact replay with a rebuilt request.
     forbidden_fix: Do not infer the owner from receipt presence, hard-code a heading or attribute a child operation to its caller.
+  - test: test_publish_receipt_follows_only_the_selected_output_on_followup_and_rebuild
+    demands: [ticket-message, ticket-run, ticket-replay, ticket-fork, todo-prompt, todo-infer]
+    asserts: Selecting an earlier user input alone leaves the publication receipt in Archive. Selecting its decision includes that observation exactly once after the call, independently of selection order.
+    on_failure: Compare the originating receipt, current batch, follow-up messages, selected positions, Archive read and rebuilt quotations.
+    forbidden_fix: Do not remove the original receipt, change the selection or attribute tool output to a user.
   - test: test_rejected_memory_never_reaches_system_correction_or_rebuilt_followup
     demands: [ticket-message, ticket-run, ticket-replay, ticket-fork, todo-prompt, todo-infer]
     asserts: Keep unselected prior user messages and replies out of all main request roles on follow-up, correction and rebuild, while explicit conversation reads still return both speakers.
@@ -1047,6 +1182,8 @@ checks:
     with local timestamps in the assembled console. Verify Library navigation and close
     during reads, late successes and failures, draft confirmation and disabled navigation
     during saves. Check history cancellation and retry in both directions and the unload warning.
+    Open Token usage at both widths and check calls, failures, reuse and reported token
+    coverage for each source, including partial reports, zero and missing measurements.
   on_failure: >-
     Compare each recorded request and response with the draft, route and visible state in the
     assembled console. Rerun py -3.13 -B test_start.py --only web-panel --browser.
@@ -1082,6 +1219,11 @@ checks:
   on_failure: Compare the worker RPC and host response for the same owner, claim or journal revision.
   forbidden_fix: Do not bypass token checks, use node-local claims or share private ticket data across forks.
   cases:
+  - test: test_dispatch_requires_confirmed_ownership_after_journal_commit
+    demands: [ticket-create]
+    asserts: Only a verified remote lease may dispatch a committed journal. Expiry, replacement and a lost verification reply preserve the writes without enqueuing or retrying.
+    on_failure: Trace the final journal write, lease renewal, effect receipts and worker submissions. Rerun py -3.13 -B test_start.py --only remote-store --case test_dispatch_requires_confirmed_ownership_after_journal_commit.
+    forbidden_fix: Never infer a current lease from a successful write or retry an unconfirmed request.
   - test: test_cas_recreates_a_removed_idle_lock_before_checking_the_revision
     demands: [platform-contract]
     asserts: Recreate a missing idle lock during a remote compare-and-swap. Reject stale revisions and accept the current one.

@@ -24,6 +24,8 @@ PLATFORM_UTILS = frozenset((
 
 
 class Registry:
+    settle_worker = contextvars.ContextVar("settle_worker", default=None)
+
     def __init__(self, ctx):
         self.ctx = ctx
         self._routes = {}
@@ -357,6 +359,9 @@ class Registry:
         elif direct:
             result = self._scoped(route, self.ctx, record)
         else:
-            result = await asyncio.get_running_loop().run_in_executor(
+            job = asyncio.get_running_loop().run_in_executor(
                 self._executor(), contextvars.copy_context().run, self._scoped, route, self.ctx, record)
+            # An exclusive caller must retain its claim until a running mutation finishes.
+            settle = self.settle_worker.get()
+            result = await settle(job) if settle else await job
         return self._output(name, record, result)

@@ -1,5 +1,6 @@
 undeclared_module: Declare the allowed write targets in effects.modules.
 scope_busy: Another operation is changing this project. Refresh and retry after it finishes.
+invalid_exclusive: Demand $name requires an exclusive module, a required string input field and an optional Boolean wait_for_same.
 bad_effect: Supply an object for each effect.
 undeclared_demand: 'Undeclared $kind target in effects.demands: $target'
 bad_recovery_target: Session recovery can only write agent/logs.

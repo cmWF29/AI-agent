@@ -35,6 +35,7 @@ routes:
   store.id:
     in:
       value: str
+      timeout: number?
     out:
       id: str
   store.next_seq:

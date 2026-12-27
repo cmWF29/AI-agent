@@ -1,14 +1,285 @@
 """Exercise storage interleavings through local demands and a second node's RPC adapter."""
 import asyncio
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack, contextmanager
 from contextvars import Context as IsolatedContext
+import http.client
 import json
 import os
 from pathlib import Path
+import subprocess
+import sys
+import threading
 from unittest.mock import Mock, patch
 
+from hive_policy import Settings, load_policy, policy
+
 from ai_new.modules.agent_common.boot.private._boot import Context, _build
-from ai_new.modules.agent_common.store.private import _files, _remote
+from ai_new.modules.agent_common.demand_engine.private import _engine, _schema
+from ai_new.modules.agent_common.http.private import _server
+from ai_new.modules.agent_common.store.private import _files, _remote, _xlock
 from ai_new.modules.agent_test.private.test_ticket_path import TicketFixture
+
+
+class CreationRequests(TicketFixture):
+    """Two independent HTTP consoles use one authenticated loopback storage server."""
+
+    def setUp(self):
+        super().setUp()
+        self.invoke("projects-create", name="demo")
+        self.invoke("projects-create", name="other")
+        self.ctx.cfg["server"]["token"] = "fixture"
+        _server.start(self.ctx, self.ctx.http)
+        self.addCleanup(self.ctx.http.shutdown)
+        origin = "http://127.0.0.1:%s" % self.ctx.http.server_port
+        with patch.dict(os.environ, AI_NEW_STORE_URL=origin, AI_NEW_STORE_TOKEN="fixture",
+                        AI_NEW_STORE_TLS_SHA256=""):
+            self.first, self.second = self.worker("console-a"), self.worker("console-b")
+        self.waiting = threading.Event()
+        rpc = self.second.storage.rpc
+
+        def observe(route, payload):
+            result = rpc(route, payload)
+            if route == "cluster.store.claim.acquire" and not result["acquired"] and result.get("epoch"):
+                self.waiting.set()
+            return result
+
+        self.second.storage.rpc = observe
+        self.timeout = policy.acceptance.join_seconds
+
+    def worker(self, identity):
+        node = Context(Path.cwd())
+        with patch.dict(os.environ, AI_NEW_NODE_ID=identity):
+            _build(node, start_phase=False)
+        self.addCleanup(node.http.server_close)
+        self.assertIsInstance(node.storage, _remote.RemoteStorage)
+        self.assertEqual(node.cluster.register()["id"], identity)
+        node.runtime.dispatch = Mock(return_value=dict(ok=True))
+        _server.start(node, node.http)
+        self.addCleanup(node.http.shutdown)
+        return node
+
+    def send(self, node, demand, data):
+        connection = http.client.HTTPConnection(*node.http.server_address, timeout=self.timeout)
+        connection.request("POST", "/api/rpc/demand_engine/run", json.dumps(dict(id=demand, input=data)),
+                           {"Content-Type": "application/json"})
+        return connection
+
+    def post(self, node, demand, data):
+        connection = self.send(node, demand, data)
+        try:
+            reply = connection.getresponse()
+            body = self.ctx.codec.yaml_decode(reply.read().decode())["value"]
+            return reply.status, body.get("result", {}).get("result", body)
+        finally:
+            connection.close()
+
+    def test_delayed_project_creation_cannot_replace_a_committed_root(self):
+        roots = [self.directory / name for name in ("original", "delayed")]
+        for root in roots:
+            root.mkdir()
+        rpc = self.first.storage.rpc
+
+        def delayed(route, payload):
+            if route in ("store.write", "store.update") and payload["module"] == "agent/projects":
+                prepared.set()
+                self.assertTrue(commit.wait(self.timeout))
+            return rpc(route, payload)
+
+        def dispatch(data):
+            entered.set()
+            self.assertTrue(finish.wait(self.timeout))
+            return dict(ok=True)
+
+        cases = (("Shared Desk", "shared--desk", False), ("Office", "Office", True),
+                 ("\u7814\u7a76", "\u7814\u7a76", False), ("\u9879\u76ee", " \u9879\u76ee ", True))
+        for name, alias, busy in cases:
+            with self.subTest(name=name), ThreadPoolExecutor() as clients:
+                prepared, commit, entered, finish = [threading.Event() for _ in range(4)]
+                self.waiting.clear()
+                self.first.runtime.dispatch.side_effect = dispatch
+                original = dict(name=name, root=str(roots[0]))
+                stale = dict(name=alias, root=str(roots[1]))
+                with patch.object(self.first.storage, "rpc", delayed):
+                    late = clients.submit(self.post, self.first, "projects-create", stale)
+                    try:
+                        self.assertTrue(prepared.wait(self.timeout), late.result() if late.done() else name)
+                        status, project = self.post(self.second, "projects-create", original)
+                        self.assertEqual(status, 200, project)
+                        pid = project["id"]
+                        if busy:
+                            first = clients.submit(self.post, self.first, "ticket-create", dict(project=pid, goal="A"))
+                            self.assertTrue(entered.wait(self.timeout), first.result() if first.done() else name)
+                            waiting = clients.submit(self.post, self.second, "ticket-create", dict(project=pid, goal="B"))
+                            self.assertTrue(self.waiting.wait(self.timeout), waiting.result() if waiting.done() else name)
+                        commit.set()
+                        status, result = late.result(timeout=self.timeout)
+                        self.assertEqual((status, result.get("code")), (409, "scope_busy" if busy else "exists"), result)
+                    finally:
+                        commit.set()
+                        finish.set()
+                if busy:
+                    for request in (first, waiting):
+                        status, ticket = request.result(timeout=self.timeout)
+                        self.assertEqual((status, ticket.get("project")), (200, pid), ticket)
+                status, repeat = self.post(self.first, "projects-create", original)
+                self.assertEqual((status, repeat.get("code")), (409, "exists"), repeat)
+                saved, = [p for p in self.invoke("projects-list")["items"] if p["id"] == pid]
+                self.assertEqual((saved["name"], Path(saved["root"])), (name, roots[0]))
+
+    def test_project_creation_does_not_replay_a_lost_commit(self):
+        handler = self.ctx.http.RequestHandlerClass
+        send = handler._json_ok
+        rpc = self.ctx.node_rpc
+        attempts, committed = [], []
+
+        def observe(route, payload):
+            if route in ("store.write", "store.update") and payload["module"] == "agent/projects":
+                attempts.append(payload["path"])
+            return rpc(route, payload)
+
+        def lose(connection, body):
+            if body["result"].get("written"):
+                committed.append(body["result"]["path"])
+                connection.close_connection = True
+                return
+            send(connection, body)
+
+        with patch.object(self.ctx, "node_rpc", observe), patch.object(handler, "_json_ok", lose):
+            status, failure = self.post(self.first, "projects-create", dict(name="Lost", root=str(self.directory)))
+        self.assertEqual((status, failure.get("code")), (502, "apply_error"), failure)
+        self.assertEqual((len(attempts), len(committed)), (1, 1))
+        status, conflict = self.post(self.second, "projects-create", dict(name="lost"))
+        self.assertEqual((status, conflict.get("code")), (409, "exists"), conflict)
+        status, bad = self.post(self.second, "projects-create", dict(name="Other project", claim="lost"))
+        self.assertEqual((status, bad.get("code")), (400, "bad_input"), bad)
+        status, denied = self.post(self.ctx, "projects-create", dict(name="Unapproved"))
+        self.assertEqual((status, denied.get("code")), (401, "unauthorized"), denied)
+        saved = {p["id"]: p for p in self.invoke("projects-list")["items"]}
+        self.assertEqual(set(saved), {"demo", "other", "lost"})
+        self.assertEqual(Path(saved["lost"]["root"]), self.directory)
+
+    def test_two_http_nodes_wait_only_for_matching_creations(self):
+        for kind in ("distinct", "identical", "changed"):
+            with self.subTest(kind=kind), ThreadPoolExecutor() as clients:
+                entered, release = threading.Event(), threading.Event()
+                self.waiting.clear()
+                self.first.runtime.dispatch.reset_mock()
+                self.second.runtime.dispatch.reset_mock()
+
+                def dispatch(*args, **kwargs):
+                    entered.set()
+                    self.assertTrue(release.wait(self.timeout), "First dispatch timed out")
+                    return dict(ok=True)
+
+                self.first.runtime.dispatch.side_effect = dispatch
+                original = dict(project="demo", goal=kind, request_id=kind)
+                next_request = dict(original)
+                if kind == "distinct":
+                    next_request.update(request_id="another", goal="Second")
+                if kind == "changed":
+                    next_request.update(task="Changed input")
+                first = clients.submit(self.post, self.first, "ticket-create", original)
+                try:
+                    self.assertTrue(entered.wait(self.timeout), first.result() if first.done() else kind)
+                    second = clients.submit(self.post, self.second, "ticket-create", next_request)
+                    self.assertTrue(self.waiting.wait(self.timeout), second.result() if second.done() else kind)
+                    self.assertEqual(self.second.cluster.heartbeat_once()["id"], "console-b")
+                    for demand, data in (("projects-delete", dict(id="demo", confirm="demo", purge=True, owners={})),
+                                         ("projects-rename", dict(id="demo", name="Edited"))):
+                        status, failure = self.post(self.second, demand, data)
+                        self.assertEqual((status, failure.get("code")), (409, "scope_busy"), failure)
+                    status, separate = self.post(self.second, "ticket-create", dict(original, project="other"))
+                    self.assertEqual((status, separate.get("project")), (200, "other"), separate)
+                    self.assertFalse(second.done())
+                finally:
+                    release.set()
+                status, created = first.result()
+                self.assertEqual(status, 200, created)
+                self.first.runtime.dispatch.assert_called_once()
+                status, result = second.result()
+                if kind == "distinct":
+                    self.assertEqual(status, 200, result)
+                    self.assertNotEqual(result["id"], created["id"])
+                    self.assertNotEqual(result["pm"], created["pm"])
+                    self.assertEqual(self.invoke("ticket-get", id=result["id"])["goal"], "Second")
+                    self.assertEqual(self.second.runtime.dispatch.call_count, 2)
+                else:
+                    self.second.runtime.dispatch.assert_called_once()  # Only the separate project.
+                    if kind == "identical":
+                        self.assertEqual((status, result.get("reused")), (200, True), result)
+                        self.assertEqual((result["id"], result["pm"]), (created["id"], created["pm"]))
+                    else:
+                        self.assertEqual((status, result.get("code")), (409, "request_conflict"), result)
+        self.assertEqual(len(self.invoke("ticket-list", project="demo")["items"]), 4)
+
+    def test_deadline_and_disconnected_http_waiters_do_not_start(self):
+        args = dict(project="demo", goal="Never started")
+        directory = self.directory / "agent_common/demand_engine/demands"
+        short = load_policy(directory, {"policy.storage.lock_seconds": 0.2, "policy.storage.lock_poll": 0.05})
+        with self.ctx.storage.claim("agent/projects", "demo", queue=dict(group="ticket-create")) as active:
+            self.assertTrue(active)
+            with patch.object(_engine, "policy", short), patch.object(asyncio, "sleep", wraps=asyncio.sleep) as delay:
+                status, failure = self.post(self.second, "ticket-create", args)
+                self.assertTrue(self.waiting.is_set())
+                self.assertEqual((status, failure.get("code")), (409, "scope_busy"), failure)
+                delay.assert_any_await(short.storage.lock_poll)
+            self.waiting.clear()
+            finished = threading.Event()
+            run = self.second.demand_engine.arun_callable
+
+            async def observe(*args):
+                try:
+                    return await run(*args)
+                finally:
+                    finished.set()
+
+            with patch.object(self.second.demand_engine, "arun_callable", observe):
+                connection = self.send(self.second, "ticket-create", args)
+                try:
+                    self.assertTrue(self.waiting.wait(self.timeout))
+                finally:
+                    connection.close()
+                self.assertTrue(finished.wait(self.timeout), "The disconnected request kept waiting")
+        self.second.runtime.dispatch.assert_not_called()
+        self.assertEqual(self.invoke("ticket-list", project="demo")["items"], [])
+
+    def test_late_remote_acquire_response_is_unknown_and_never_retried(self):
+        directory = self.directory / "agent_common/demand_engine/demands"
+        short = load_policy(directory, {"policy.storage.lock_seconds": policy.acceptance.probe_interval})
+        rpc = self.ctx.node_rpc
+
+        def slow(route, payload):
+            if route == target:
+                attempts.append(payload.get("queue", payload)["timeout"])
+                self.assertTrue(resume.wait(self.timeout))
+                result = rpc(route, payload)
+                completed.set()
+                return result
+            return rpc(route, payload)
+
+        def create():
+            return asyncio.run(self.second.demand_engine.arun_callable("ticket-create", dict(project="demo")))
+
+        self.ctx.node_rpc = slow
+        with ThreadPoolExecutor() as callers, patch.object(_engine, "policy", short):
+            for target in ("store.id", "cluster.store.claim.acquire"):
+                resume, completed = threading.Event(), threading.Event()
+                attempts = []
+                with self.ctx.storage.claim("agent/projects", "demo") as active:
+                    self.assertTrue(active)
+                    try:
+                        with self.assertRaises(_remote.RpcError) as error:
+                            callers.submit(create).result(timeout=policy.acceptance.worker_seconds)
+                        self.assertEqual(error.exception.outcome_unknown, target != "store.id")
+                    finally:
+                        resume.set()
+                    self.assertTrue(completed.wait(self.timeout))
+                budget, = attempts
+                self.assertGreater(budget, 0)
+                self.assertLessEqual(budget, short.storage.lock_seconds)
+        self.second.runtime.dispatch.assert_not_called()
+        self.assertEqual(self.invoke("ticket-list", project="demo")["items"], [])
 
 
 class StorageMutations(TicketFixture):
@@ -46,6 +317,396 @@ class StorageMutations(TicketFixture):
 
     def remote(self, name, /, **args):
         return asyncio.run(self.peer.demand_engine.arun_callable(name, args))
+
+    def test_sync_wait_keeps_the_submitted_project_and_options(self):
+        self.invoke("projects-create", name="other")
+        args = dict(project="demo", request_id="stable", goal="Original", meta=dict(note_responses=True))
+        with ExitStack() as held:
+            owner = self.peer.storage.claim("agent/projects", "demo", queue=dict(group="ticket-create"))
+            self.assertTrue(held.enter_context(owner))
+
+            def release(delay):
+                args.update(project="other", request_id="changed", goal="Changed")
+                args["meta"]["note_responses"] = False
+                held.close()
+
+            with patch.object(self.ctx.clock, "sleep", side_effect=release) as delay:
+                response = self.ctx.demand_engine.run_callable("ticket-create", args)
+            delay.assert_called_once_with(policy.storage.lock_poll)
+        self.assertTrue(response["ok"], response)
+        created = response["result"]
+        self.assertEqual((created["project"], created["goal"]), ("demo", "Original"))
+        replay = self.invoke("ticket-create", project="demo", request_id="stable", goal="Original",
+                             meta=dict(note_responses=True))
+        self.assertEqual((replay["reused"], replay["id"]), (True, created["id"]))
+        self.assertEqual(self.invoke("ticket-list", project="other")["items"], [])
+        self.ctx.runtime.dispatch.assert_called_once()
+
+    def test_sync_wait_stops_after_an_intervening_mutation(self):
+        owner = dict(group="ticket-create")
+        wait, proceed = threading.Event(), threading.Event()
+
+        def pause(delay):
+            self.assertEqual(delay, policy.storage.lock_poll)
+            wait.set()
+            self.assertTrue(proceed.wait(policy.acceptance.join_seconds))
+
+        with ThreadPoolExecutor() as pool, patch.object(self.ctx.clock, "sleep", pause):
+            try:
+                with self.peer.storage.claim("agent/projects", "demo", queue=owner) as active:
+                    self.assertTrue(active)
+                    pending = pool.submit(self.ctx.demand_engine.run_callable, "ticket-create", dict(project="demo"))
+                    self.assertTrue(wait.wait(policy.acceptance.join_seconds))
+                self.invoke("projects-delete", id="demo", confirm="demo", purge=True, owners={})
+                self.invoke("projects-create", name="demo")
+                self.assertTrue(self.remote("ticket-create", project="demo")["ok"])
+            finally:
+                proceed.set()
+            denied = pending.result()
+        self.assertEqual((denied["calls"], denied["result"]["code"]), ([], "scope_busy"))
+        self.ctx.runtime.dispatch.assert_not_called()
+        self.peer.runtime.dispatch.assert_called_once()
+
+    def test_invalid_admission_or_torn_marker_cannot_enable_waiting(self):
+        rec = self.ctx.demand_engine._lookup("ticket-create")
+        claim = rec["exclusive"]
+        self.assertEqual(claim, dict(module="agent/projects", field="project", wait_for_same=True))
+        for malformed in (dict(claim, wait_for_same="false"), dict(claim, wait_for_same=1),
+                          dict(claim, wait_for_sam=True), dict(claim, field="missing")):
+            with self.assertRaisesRegex(ValueError, "wait_for_same"):
+                _schema.flatten(dict(rec, exclusive=malformed))
+        path = _remote._claim_path(self.ctx, dict(module="agent/projects", key="demo"))
+        queue = dict(group="ticket-create")
+        with self.ctx.storage.claim("agent/projects", "demo", queue=dict(queue)) as active:
+            self.assertTrue(active)
+            with self.peer.storage.claim("agent/projects", "demo", queue=queue) as granted:
+                self.assertFalse(granted)
+            self.assertTrue(queue["epoch"])
+            with _xlock._entry(path) as entry:
+                entry.truncate(entry.seek(0, os.SEEK_END) - 1)
+            with patch.object(self.ctx.clock, "sleep", side_effect=AssertionError):
+                denied = self.ctx.demand_engine.run_callable("ticket-create", dict(project="demo"))
+            self.assertEqual((denied["calls"], denied["result"]["code"]), ([], "scope_busy"))
+        with self.peer.storage.claim("agent/projects", "demo", queue=queue) as granted:
+            self.assertFalse(granted, "A truncated marker authorized a previous waiter")
+            self.assertIsNone(queue.get("epoch"))
+        with patch.object(_xlock, "_entry", side_effect=OSError("Cannot inspect the admission file")) as entry:
+            with self.assertRaises(OSError):
+                self.ctx.demand_engine.run_callable("ticket-create", dict(project="demo"))
+            entry.assert_called_once()
+        self.ctx.runtime.dispatch.assert_not_called()
+
+    def test_async_steps_keep_the_renewed_claim_until_effects_finish(self):
+        renewed = threading.Event()
+        sent = []
+        rpc = self.peer.storage.rpc
+
+        def observe(route, payload):
+            result = rpc(route, payload)
+            if route == "cluster.store.claim.renew" and result["renewed"]:
+                renewed.set()
+            return result
+
+        def writes(route, data):
+            if route == "store.write" and data.get("module") == "agent/projects":
+                sent.append(data["_claim"])
+
+        self.intercept = writes
+        self.peer.storage.rpc = observe
+        rename = self.peer.api.route("projects.rename")["fn"]
+        apply = self.peer.api.route("runtime.apply")["fn"]
+        nodes = dict(policy.nodes.values(), renew_min_seconds=policy.storage.lock_poll,
+                     renew_max_seconds=policy.storage.lock_poll)
+
+        async def exercise():
+            loop = asyncio.get_running_loop()
+            waiting, proceed = asyncio.Event(), asyncio.Event()
+
+            async def async_rename(ctx, data):
+                self.assertIs(asyncio.get_running_loop(), loop)
+                self.assertTrue(await asyncio.to_thread(renewed.wait, policy.acceptance.join_seconds))
+                return await asyncio.to_thread(rename, ctx, data)
+
+            async def async_effects(ctx, data):
+                self.assertIs(asyncio.get_running_loop(), loop)
+                waiting.set()
+                await proceed.wait()
+                return await asyncio.to_thread(apply, ctx, data)
+
+            self.peer.api.substitute("projects.rename", async_rename)
+            self.peer.api.substitute("runtime.apply", async_effects)
+            run = self.peer.demand_engine.arun_callable("projects-rename", dict(id="demo", name="Changed"))
+            task = asyncio.create_task(run)
+            try:
+                await asyncio.wait_for(waiting.wait(), timeout=policy.acceptance.join_seconds)
+                task.cancel()
+                denied = self.ctx.demand_engine.run_callable("ticket-create", dict(project="demo"))
+                self.assertEqual((denied["calls"], denied["result"]["code"]), ([], "scope_busy"))
+            finally:
+                proceed.set()
+            with self.assertRaises(asyncio.CancelledError):
+                await task
+
+        with patch.object(_remote, "policy", Settings(dict(policy.values(), nodes=nodes))):
+            asyncio.run(exercise())
+        saved, = sent
+        self.assertEqual((saved["module"], saved["key"]), ("agent/projects", "demo"))
+        self.assertEqual(self.invoke("projects-list")["items"][0]["name"], "Changed")
+        self.invoke("ticket-create", project="demo")
+
+    def test_sync_create_recovers_an_exited_creator_without_a_stale_lock(self):
+        path = _remote._claim_path(self.ctx, dict(module="agent/projects", key="demo"))
+        script = """
+import sys
+from ai_new.modules.agent_common.store.private import _xlock
+with _xlock.claim(sys.argv[1], queue=dict(group="ticket-create")) as active:
+    print(active)
+    input()
+"""
+        with subprocess.Popen([sys.executable, "-B", "-u", "-c", script, str(path)],
+                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as process:
+            try:
+                self.assertEqual(process.stdout.readline().strip(), "True")
+                seen = dict(group="ticket-create")
+                with self.peer.storage.claim("agent/projects", "demo", queue=seen) as granted:
+                    self.assertFalse(granted)
+                    self.assertTrue(seen.get("epoch"))
+                with self.ctx.storage.claim("agent/projects", "demo") as granted:
+                    self.assertFalse(granted)
+            finally:
+                process.kill()
+                process.wait(timeout=policy.acceptance.process_seconds)
+        self.invoke("ticket-create", project="demo")
+        self.ctx.runtime.dispatch.assert_called_once()
+
+    def test_entry_deadline_covers_process_mutex_and_os_lock(self):
+        path = _remote._claim_path(self.ctx, dict(module="agent/projects", key="demo"))
+        directory = self.directory / "agent_common/demand_engine/demands"
+        short = load_policy(directory, {"policy.storage.lock_seconds": policy.acceptance.probe_interval})
+
+        def assert_busy(node):
+            pending = pool.submit(node.demand_engine.run_callable, "ticket-create", dict(project="demo"))
+            denied = pending.result(timeout=policy.acceptance.worker_seconds)
+            self.assertEqual((denied["calls"], denied["result"]["code"]), ([], "scope_busy"))
+            node.runtime.dispatch.assert_not_called()
+
+        with ThreadPoolExecutor() as pool, patch.object(_engine, "policy", short):
+            self.assertTrue(_xlock.lease_acquire(path, "writer", policy.nodes.lease_ttl_seconds))
+            try:
+                with _xlock.lease_guard(path, "writer"):
+                    assert_busy(self.ctx)
+                    assert_busy(self.peer)
+            finally:
+                _xlock.lease_release(path, "writer")
+            script = """
+import sys
+from ai_new.modules.agent_common.store.private import _xlock
+with _xlock._entry(sys.argv[1]):
+    print("writing")
+    input()
+"""
+            with subprocess.Popen([sys.executable, "-B", "-u", "-c", script, str(path)],
+                                  stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as process:
+                try:
+                    self.assertEqual(process.stdout.readline().strip(), "writing")
+                    assert_busy(self.ctx)
+                    assert_busy(self.peer)
+                finally:
+                    process.kill()
+                    process.wait(timeout=policy.acceptance.process_seconds)
+        self.assertEqual(self.invoke("ticket-list", project="demo")["items"], [])
+
+    def test_old_descriptor_closes_before_local_grant_and_remote_probe(self):
+        path = _remote._claim_path(self.ctx, dict(module="agent/projects", key="demo"))
+        unlocked, close, ready, done = (threading.Event() for _ in range(4))
+        claiming, inspecting = threading.Event(), threading.Event()
+        release = _xlock.plat.ExclusiveLock.release
+        timeout = policy.acceptance.join_seconds
+
+        def pause_after_unlock(lock):
+            release(lock)
+            if lock._path == os.path.normcase(os.path.abspath(path)) and not unlocked.is_set():
+                unlocked.set()
+                self.assertTrue(close.wait(timeout))
+
+        def previous():
+            with _xlock.claim(path) as granted:
+                self.assertTrue(granted)
+
+        def successor():
+            claiming.set()
+            with _xlock.claim(path) as granted:
+                self.assertTrue(granted)
+                ready.set()
+                self.assertTrue(done.wait(timeout))
+
+        def probe():
+            inspecting.set()
+            return _xlock.lease_acquire(path, "probe", policy.nodes.lease_ttl_seconds, inspecting=True)
+
+        with ThreadPoolExecutor() as workers, patch.object(_xlock.plat.ExclusiveLock, "release", pause_after_unlock):
+            try:
+                first = workers.submit(previous)
+                self.assertTrue(unlocked.wait(timeout))
+                second, remote = workers.submit(successor), workers.submit(probe)
+                self.assertTrue(claiming.wait(timeout) and inspecting.wait(timeout))
+                early_grant = ready.wait(policy.acceptance.probe_interval)
+                early_probe = remote.done()
+                close.set()
+                first.result(timeout=timeout)
+                self.assertTrue(ready.wait(timeout))
+                remote.result(timeout=timeout)
+                script = """
+import sys
+from ai_new.modules.agent_common.store.private import _xlock
+with _xlock.claim(sys.argv[1]) as granted:
+    print(granted)
+"""
+                result = subprocess.run([sys.executable, "-B", "-c", script, str(path)], check=True,
+                                        capture_output=True, text=True, timeout=policy.acceptance.process_seconds)
+                self.assertEqual((early_grant, early_probe, result.stdout.strip()), (False, False, "False"))
+            finally:
+                close.set()
+                done.set()
+            second.result(timeout=timeout)
+
+    def test_cancellation_during_claim_rpc_releases_without_execution(self):
+        started, resume, released = threading.Event(), threading.Event(), threading.Event()
+
+        def pause(route, payload):
+            if route == "cluster.store.claim.acquire":
+                started.set()
+                self.assertTrue(resume.wait(policy.acceptance.join_seconds))
+            if route == "cluster.store.claim.release":
+                released.set()
+
+        self.intercept = pause
+
+        async def cancel():
+            create = self.peer.demand_engine.arun_callable("ticket-create", dict(project="demo"))
+            task = asyncio.create_task(create)
+            try:
+                self.assertTrue(await asyncio.to_thread(started.wait, policy.acceptance.join_seconds))
+                task.cancel()
+                await asyncio.sleep(0)
+                task.cancel()
+                resume.set()
+                with self.assertRaises(asyncio.CancelledError):
+                    await task
+            finally:
+                resume.set()
+
+        asyncio.run(cancel())
+        self.assertTrue(released.is_set())
+        self.assertEqual(self.invoke("ticket-list", project="demo")["items"], [])
+        self.peer.runtime.dispatch.assert_not_called()
+        self.invoke("projects-rename", id="demo", name="Renamed")
+
+    def shutdown_during_creation(self, node, blocked, resume):
+        async def release_after_shutdown_starts():
+            try:
+                await asyncio.Event().wait()
+            finally:
+                # Let asyncio.run cancel both the caller and its children first.
+                await asyncio.sleep(0)
+                await asyncio.sleep(0)
+                resume.set()
+
+        async def main():
+            create = node.demand_engine.arun_callable("ticket-create", dict(project="demo", request_id="closing"))
+            pending = asyncio.create_task(create)
+            shutdown = asyncio.create_task(release_after_shutdown_starts())
+            self.assertTrue(await asyncio.to_thread(blocked.wait, policy.acceptance.join_seconds))
+            return pending, shutdown
+
+        pending, shutdown = asyncio.run(main())
+        self.assertTrue(shutdown.cancelled())
+        self.assertTrue(pending.cancelled())
+
+    def test_loop_shutdown_releases_late_local_and_remote_grants(self):
+        for node in (self.ctx, self.peer):
+            with self.subTest(storage=type(node.storage).__name__):
+                blocked, resume = threading.Event(), threading.Event()
+                acquire = node.storage.claim
+                events = []
+
+                @contextmanager
+                def late(*args, **kwargs):
+                    blocked.set()
+                    self.assertTrue(resume.wait(policy.acceptance.join_seconds))
+                    with acquire(*args, **kwargs) as granted:
+                        events.append(granted)
+                        yield granted
+                    events.append("released")
+
+                with patch.object(node.storage, "claim", late):
+                    self.shutdown_during_creation(node, blocked, resume)
+                self.assertEqual(events, [True, "released"])
+                with self.ctx.storage.claim("agent/projects", "demo") as granted:
+                    self.assertTrue(granted)
+                node.runtime.dispatch.assert_not_called()
+                self.assertEqual(self.invoke("ticket-list", project="demo")["items"], [])
+
+    def test_loop_shutdown_keeps_the_claim_through_running_effects(self):
+        blocked, resume, completed = threading.Event(), threading.Event(), threading.Event()
+        apply = self.peer.api.route("runtime.apply")["fn"]
+        order = []
+
+        def effects(ctx, data):
+            blocked.set()
+            self.assertTrue(resume.wait(policy.acceptance.join_seconds))
+            try:
+                result = apply(ctx, data)
+                order.append("applied")
+                return result
+            finally:
+                completed.set()
+
+        def observe(route, payload):
+            if route == "cluster.store.claim.release":
+                order.append("release")
+
+        self.intercept = observe
+        self.peer.api.substitute("runtime.apply", effects)
+        self.shutdown_during_creation(self.peer, blocked, resume)
+        self.assertTrue(completed.wait(policy.acceptance.join_seconds))
+        self.assertEqual(order, ["applied", "release"])
+        self.peer.runtime.dispatch.assert_called_once()
+        replay = self.invoke("ticket-create", project="demo", request_id="closing")
+        self.assertTrue(replay["reused"])
+        self.ctx.runtime.dispatch.assert_not_called()
+
+    def test_unknown_claim_or_write_result_is_never_retried(self):
+        attempts = []
+
+        def lose_reply(route, payload):
+            if route == target and (target != "store.write" or payload.get("module") == "agent/logs"):
+                attempts.append(dict(payload))
+                self.ctx.node_rpc(route, payload)
+                raise OSError("Connection lost after the storage node committed")
+
+        args = dict(project="demo", request_id="once")
+        with patch.object(self.peer.storage, "claim_ttl", 0):
+            with self.assertRaisesRegex(_remote.RpcError, "ownership lost"):
+                self.remote("ticket-create", **args)
+        with self.ctx.storage.claim("agent/projects", "demo") as granted:
+            self.assertTrue(granted, "An expired but acknowledged grant was left behind")
+        self.intercept = lose_reply
+        target = "cluster.store.claim.acquire"
+        with self.assertRaises(_remote.RpcError) as failure:
+            self.remote("ticket-create", **args)
+        self.assertTrue(failure.exception.outcome_unknown)
+        claim, = attempts
+        self.assertTrue(self.ctx.node_rpc("cluster.store.claim.release", claim)["released"])
+        self.assertEqual(self.invoke("ticket-list", project="demo")["items"], [])
+        attempts.clear()
+        target = "store.write"
+        self.assertFalse(self.remote("ticket-create", **args)["ok"])
+        write, = attempts
+        saved = self.ctx.api.call("tickets.journal", dict(id=write["value"]["id"]))
+        self.assertEqual(saved["value"]["ticket"], write["value"]["ticket"])
+        self.assertEqual(len(self.invoke("ticket-list", project="demo")["items"]), 1)
+        self.peer.runtime.dispatch.assert_not_called()
 
     def test_schedule_reconciles_before_view_edit_and_cancel(self):
         self.peer.cluster.id = "schedule-peer"

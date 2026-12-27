@@ -1122,7 +1122,8 @@ async def summary_snapshot(ctx, rec, trace):
         info = {}
         rows = await _summary.ensure(ctx, rec, info)
         return rows, info
-    rows, info = await shared(("summaries", rec["id"]), snapshot)
+    key = _summary.snapshot_key(_summary.uid_for(rec))
+    rows, info = await shared(("summaries", key), snapshot)
     trace.update(info)
     return rows
 
@@ -1425,7 +1426,7 @@ async def active_memory(ctx, rec, turn, query, *, parts=()):
         matches, attached = [], set()
         for position in selected:
             passage, source = candidates[position - 1]
-            if source.get("observations") and passage["number"] not in attached:
+            if passage["view"] == "output" and source.get("observations") and passage["number"] not in attached:
                 passage["observation_quotes"] = list(window.observation_quotes(ctx, source, exclude=present))
                 attached.add(passage["number"])
             matches.append(passage)

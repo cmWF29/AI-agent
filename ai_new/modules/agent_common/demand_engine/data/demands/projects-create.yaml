@@ -12,7 +12,11 @@ input:
   root: str?
 what:
   claim: Create a project
-  promise: Reject a conflicting project identifier and persist its record. Keep Unicode display names. Encode non-ASCII names as stable ASCII identifiers.
+  promise: Keep Unicode display names. Encode non-ASCII names as stable ASCII identifiers.
+    Use the same normalized identifier for the project claim, path and saved record.
+    On the storage node, hold the project claim while checking the current record and
+    creating it under the document lock. Reject a busy claim or existing project with
+    HTTP 409. Never replace an existing root or replay an unconfirmed write.
 how:
   do:
   - call: projects.create
@@ -39,4 +43,6 @@ how:
 effects:
   modules:
     agent/projects:
-    - write
+    - update
+  require:
+  - agent/projects

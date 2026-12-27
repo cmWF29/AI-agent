@@ -627,32 +627,66 @@ const roundFilters={
     returns:t=>t.collected||t.returned,deliveries:t=>t.delivered
 };
 function usageStats(rows){
-    let input=0,output=0,hit=0,count=0,measured=0,covered=0;
+    let input=0,output=0,inputs=0,outputs=0,hit=0,measured=0,covered=0;
+    const valid=n=>Number.isSafeInteger(n)&&n>=0;
     for(const {usage:u} of rows){
-        if(!u||!(u.prompt_tokens||u.completion_tokens))continue;
-        count++;
-        input+=u.prompt_tokens||0;
-        output+=u.completion_tokens||0;
-        if(Number.isInteger(u.cache_hit_tokens)&&u.prompt_tokens>0&&u.cache_hit_tokens>=0&&u.cache_hit_tokens<=u.prompt_tokens){
+        if(!u)continue;
+        if(valid(u.prompt_tokens)){input+=u.prompt_tokens;inputs++}
+        if(valid(u.completion_tokens)){output+=u.completion_tokens;outputs++}
+        if(valid(u.prompt_tokens)&&valid(u.cache_hit_tokens)&&u.cache_hit_tokens<=u.prompt_tokens&&
+                (u.cache_miss_tokens==null||u.cache_miss_tokens===u.prompt_tokens-u.cache_hit_tokens)){
             hit+=u.cache_hit_tokens;
             covered+=u.prompt_tokens;
             measured++;
         }
     }
     const pct=covered?(hit/covered*100).toFixed(1)+"%":"—";
-    return {input,output,hit,count,pct,covered,measured};
+    return {input:inputs?input:null,output:outputs?output:null,inputs,outputs,hit,count:rows.length,pct,covered,measured};
+}
+function usageBreakdown(turns){
+    const sources={main:"Main model",tools:"Tools selector",notes:"Notes selector",
+        memory:"Memory selector",summary:"Memory summary"};
+    const groups=Object.fromEntries(Object.keys(sources).map(k=>[k,{calls:[],reused:0}]));
+    let missing=0,unresolved=0;
+    for(const t of turns){
+        if(t.main_status==="answered"||t.main_status==="failed"||t.usage)
+            groups.main.calls.push({state:t.main_status,usage:t.usage});
+        if(!t.main_status||t.main_status==="pending")unresolved++;
+        if(!Array.isArray(t.recall_events)){missing++;continue}
+        for(const event of t.recall_events){
+            if(!Object.hasOwn(groups,event?.source)||event.source==="main")continue;
+            const group=groups[event.source];
+            if(event.state==="reused")group.reused++;
+            else if(event.state==="failed"||event.state==="answered")group.calls.push(event);
+        }
+    }
+    const rows=Object.entries(sources).map(([key,label])=>{
+        const {calls,reused}=groups[key],failed=calls.filter(c=>c.state==="failed").length;
+        const stats=usageStats(calls),n=stats.count;
+        const metric=(value,reports)=>numberLabel(value)+(reports&&reports<n?'<small>'+reports+'/'+n+'</small>':'');
+        const unavailable=!n&&(key==="main"?unresolved:missing);
+        const cache=stats.measured?stats.pct+'<small>'+numberLabel(stats.hit)+' / '+numberLabel(stats.covered)+
+            ' · '+stats.measured+'/'+n+' calls</small>':'—';
+        return '<tr data-source="'+key+'"><th scope="row">'+label+'</th><td>'+(unavailable?'—':numberLabel(n))+
+            (failed?'<small>'+failed+' failed</small>':'')+(reused?'<small>'+reused+' reused</small>':'')+
+            '</td><td>'+metric(stats.input,stats.inputs)+'</td><td>'+metric(stats.output,stats.outputs)+'</td><td>'+cache+'</td></tr>';
+    });
+    return '<table aria-label="Recorded token usage"><thead><tr><th>Source</th><th>Calls</th><th>Input</th><th>Output</th>'+
+        '<th>Input cached</th></tr></thead><tbody>'+rows.join("")+'</tbody></table>'+
+        '<small>Reported tokens only. A dash means unavailable. Partial counts show reporting calls / recorded calls. '+
+        'Cache rates use measured input only. Reuse adds no calls.</small>'+
+        (missing?'<small>Selector and summary records missing in '+plural(missing,"round")+'.</small>':'')+
+        (unresolved?'<small>Main request status unconfirmed in '+plural(unresolved,"round")+'.</small>':'');
 }
 function metrics(tr){
-    const turns=tr.turns,stats=usageStats(turns);
+    const turns=tr.turns;
     const calls=turns.reduce((a,t)=>a+(operationsOf(t).length||0),0);
     const failures=turns.filter(roundIssue).length;
     const unknown=turns.filter(t=>t.unconfirmed?.length).length;
-    const statsHTML=stats.count?'<p>'+numberLabel(stats.input)+' input tokens · '+numberLabel(stats.output)+' output · '+stats.pct+' input cached</p>':"";
     const line='<span>'+numberLabel(calls)+(calls===1?" tool call":" tool calls")+'</span><span>'+failures+(failures===1?' round with errors':' rounds with errors')+'</span>'+
         (unknown?'<span>'+plural(unknown,"round")+' with unconfirmed results</span>':"");
     const hint='<span class="usageLabel">Token usage</span>';
-    const disclosure=stats.count?'<details><summary>'+hint+line+'</summary>'+statsHTML+
-        '<small>'+numberLabel(calls)+' tool calls. Cache measured in '+stats.measured+' of '+turns.length+' decisions. '+numberLabel(stats.hit)+' cached out of '+numberLabel(stats.covered)+' measured input tokens. A dash means no measurement.</small></details>':'<div>'+line+'</div>';
+    const disclosure=turns.length?'<details><summary>'+hint+line+'</summary>'+usageBreakdown(turns)+'</details>':'<div>'+line+'</div>';
     if($("summary").dataset.summary===disclosure)return;
     const open=$("summary").querySelector("details")?.open;
     $("summary").dataset.summary=disclosure;

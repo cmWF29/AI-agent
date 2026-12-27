@@ -11,6 +11,22 @@ routes:
       created: str?
       root: str?
       effects: Effect[]
+  projects.create_record:
+    in:
+      rec: value
+      id: str
+      name: str
+      root: str
+      created: number
+      tpl: str
+    out:
+      id: str
+      name: str
+      root: str
+      created: number
+      archived: bool
+      idle: map
+      overrides: map
   projects.missing:
     in:
       id: str

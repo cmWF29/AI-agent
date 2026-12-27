@@ -258,13 +258,16 @@ class Storage:
         _files.ensure_dir(target.parent)
         return journal.publish(self.ctx, target, expected, head, changes)
 
-    def claim(self, module, key, *, inspecting=False):
+    def check_claims(self):
+        """Local claims remain valid while their OS handles are held."""
+
+    def claim(self, module, key, *, inspecting=False, queue=None):
         """Scope ownership to the storage root shared by readers and writers."""
         _guard(self.ctx, module, "claims")
         directory = _dir_of(module, self.ctx.data_root) / ".locks" / "claims"
         directory.mkdir(parents=True, exist_ok=True)
         name = hashlib.sha256(key.encode("utf-8")).hexdigest()
-        return _xlock.claim(directory / name, inspecting=inspecting)
+        return _xlock.claim(directory / name, inspecting=inspecting, queue=queue)
 
 
     def next_seq(self, bucket, baseline):

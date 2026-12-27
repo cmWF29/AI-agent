@@ -106,6 +106,44 @@ def codec():
     return _active.get()[3]
 
 
+def recall_object(result, schema, trace, invalid):
+    """Decode a complete summary or selection before applying its field constraints."""
+    if not isinstance(result, dict) or type(result.get("ok")) is not bool:
+        trace["reason"] = "invalid_provider_response"
+        return None
+    if not result["ok"]:
+        trace["reason"] = "provider_error"
+        return None
+    raw = result.get("content")
+    if result.get("finish") != "stop" or result.get("tool_calls") not in (None, []) or not isinstance(raw, str):
+        trace["reason"] = "incomplete_response"
+        return None
+    try:
+        decoder = codec()
+        record = decoder.loads(raw, object_pairs_hook=decoder.distinct_fields)
+    except (ValueError, RecursionError):
+        trace["reason"] = "invalid_json"
+        return None
+    if not isinstance(record, dict) or record.keys() != schema["properties"].keys():
+        trace["reason"] = invalid
+        return None
+    return record
+
+
+def public_recall_text(value):
+    """Check decoded text so escaped channel delimiters cannot enter retrieval records."""
+    if not isinstance(value, str):
+        return False
+    channel = value.casefold()
+    if "<think>" in channel or "</think>" in channel:
+        return False
+    try:
+        value.encode("utf-8")
+    except UnicodeEncodeError:
+        return False
+    return True
+
+
 def now():
     return _active.get()[4].monotonic()["ts"]
 

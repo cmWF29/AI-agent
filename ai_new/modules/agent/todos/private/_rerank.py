@@ -79,41 +79,24 @@ async def fit(ctx, profile, kind, query, candidates, trace):
 
 
 def selection(result, schema, trace):
-    if not isinstance(result, dict):
-        trace["reason"] = "invalid_provider_response"
-        return None
-    usage = result.get("usage") or {}
-    trace["usage"] = {k: v for k, v in usage.items() if type(v) is int}
-    trace["finish"] = result.get("finish")
-    raw = result.get("content")
-    if result.get("ok") is False:
-        trace["reason"] = result.get("code") or "provider_error"
-        return None
-    if not isinstance(raw, str) or result.get("finish") != "stop" or result.get("tool_calls"):
-        trace["reason"] = "incomplete_response"
-        return None
-    try:
-        codec = contract.codec()
-        choice = codec.loads(raw, object_pairs_hook=codec.distinct_fields)
-    except (ValueError, RecursionError):
-        trace["reason"] = "invalid_json"
-        return None
-    if not isinstance(choice, dict) or choice.keys() != schema["properties"].keys():
-        trace["reason"] = "invalid_selection"
+    choice = contract.recall_object(result, schema, trace, "invalid_selection")
+    if isinstance(result, dict) and result.get("finish") in ("stop", "length", "tool_calls", "intercepted"):
+        trace["finish"] = result["finish"]
+    if choice is None:
+        if trace["reason"] == "provider_error":
+            code = result.get("code")
+            if isinstance(code, str) and code.isascii() and code.isidentifier():
+                trace["reason"] = code
         return None
     phrase, picks = choice["requested_capability"], choice["selected"]
     numbers = schema["properties"]["selected"]
-    if (not isinstance(phrase, str) or not isinstance(picks, list)
+    if (not contract.public_recall_text(phrase) or not isinstance(picks, list)
             or len(picks) > numbers["maxItems"]
             or any(type(n) is not int or n not in numbers["items"]["enum"] for n in picks)
             or len(set(picks)) != len(picks)):
         trace["reason"] = "invalid_selection"
         return None
-    # A malformed or mixed-channel reply may contain private text.
-    if "<think>" not in phrase.casefold() and "</think>" not in phrase.casefold():
-        phrase.encode("utf-8")
-        trace.update(response=raw, requested_capability=phrase)
-    trace.update(state="selected", selected=picks)
+    trace.update(state="selected", selected=picks, response=result["content"], requested_capability=phrase)
     return picks
 
 
@@ -157,14 +140,21 @@ async def choose_batch(ctx, kind, query, candidates, options, trace, cache):
             digest = await local_digest(ctx, options["profile"])
             if digest and cache["digest"] == digest:
                 trace.update(cache["selection"], reused=True)
+                _journal.recall_event(kind, "reused")
                 return trace["selected"]
         _journal.require_owner()
+        event = _journal.recall_event(kind)
         if cache is not None and cache.get("signature") != payload:
             result, digest = await asyncio.gather(ctx.api.acall("llm.chat", payload, caller=None),
                                                   local_digest(ctx, options["profile"]))
         else:
             result = await ctx.api.acall("llm.chat", payload, caller=None)
+        trace["usage"] = _journal.reported_usage(result)
+        if trace["usage"]:
+            event["usage"] = trace["usage"]
         picks = selection(result, schema, trace)
+        if picks is not None:
+            event["state"] = "answered"
         if digest and picks is not None:
             cache.update(signature=payload, digest=digest, selection={k: trace[k] for k in
                          ("response", "requested_capability", "selected", "state") if k in trace})

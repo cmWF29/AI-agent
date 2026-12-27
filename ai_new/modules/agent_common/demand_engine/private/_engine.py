@@ -3,14 +3,83 @@ from __future__ import annotations
 
 from hive_policy import module_text, policy
 
+import asyncio
 import copy
-from contextlib import nullcontext
+from contextlib import ExitStack
+from contextvars import ContextVar, copy_context
 
 from . import _lang
 from . import _schema
 
 
 _PARSE_CACHE = {}
+
+
+class _Admission:
+    """One caller may retry a declined claim, never its execution."""
+
+    def __init__(self, engine, rec, scope):
+        self.engine, self.rec, self.scope = engine, rec, scope
+        self.ctx = engine.ctx
+        self.key = None
+        self.held = None
+        self.queue = None
+        if rec["exclusive"].get("wait_for_same"):
+            self.queue = dict(group=rec["id"])
+            self.deadline = self.ctx.clock.monotonic()["ts"] + policy.storage.lock_seconds
+
+    def delay(self):
+        remaining = self.deadline - self.ctx.clock.monotonic()["ts"]
+        return min(policy.storage.lock_poll, max(0, remaining))
+
+    def cancelled(self):
+        if self.queue is None:
+            return False
+        connected = self.engine.client_connected.get()
+        return self.ctx.clock.monotonic()["ts"] >= self.deadline or (connected is not None and not connected())
+
+    def acquire(self):
+        """Return None only for a confirmed conflict with a matching creator."""
+        exclusive = self.rec["exclusive"]
+        if self.cancelled():
+            return False
+        if self.key is None:
+            raw = self.scope["input"][exclusive["field"]]
+            lookup = dict(value=raw)
+            if self.queue is not None:
+                lookup["timeout"] = self.deadline - self.ctx.clock.monotonic()["ts"]
+                if lookup["timeout"] <= 0:
+                    return False
+            self.key = self.ctx.api.call("store.id", lookup, caller=None)["id"]
+        if self.queue is not None:
+            remaining = self.deadline - self.ctx.clock.monotonic()["ts"]
+            if remaining <= 0:
+                return False
+            self.queue["timeout"] = remaining
+        with ExitStack() as attempt:
+            claim = self.ctx.storage.claim(exclusive["module"], self.key, queue=self.queue)
+            granted = attempt.enter_context(claim)
+            if self.cancelled():
+                return False
+            if granted is True:
+                self.held = attempt.pop_all()
+                return True
+            if granted is False and self.queue and self.queue.get("epoch"):
+                return None
+            return False
+
+
+async def _settled(task):
+    """Finish an in-flight grant, execution or release before unwinding its claim."""
+    cancelled = None
+    while not task.done():
+        try:
+            await asyncio.shield(task)
+        except asyncio.CancelledError as exc:
+            cancelled = exc
+    if cancelled is not None:
+        raise cancelled
+    return task.result()
 
 
 def _store_base(md):
@@ -26,6 +95,8 @@ def _store_base(md):
 
 
 class Engine:
+    client_connected = ContextVar("client_connected", default=None)
+
     def __init__(self, ctx):
         self.ctx = ctx
         self._cache = None
@@ -129,16 +200,10 @@ class Engine:
         data = {} if inputs is None else inputs
         if rec and getattr(self.ctx.api, "structures", None):
             self.ctx.api.structures.demand(rec["id"], rec.get("input"), data)
+        if rec and rec.get("exclusive"):
+            # Resolve the key and run every step against the same submitted input.
+            data = copy.deepcopy(data)
         return {"input": data, "caller": "demand_engine"}
-
-    def _admission(self, rec, scope):
-        """Keep the declared storage claim across planning and all deferred effects."""
-        exclusive = rec.get("exclusive") if rec else None
-        if not exclusive:
-            return nullcontext(True)
-        raw = scope["input"][exclusive["field"]]
-        key = self.ctx.api.call("store.id", dict(value=raw), caller=None)["id"]
-        return self.ctx.storage.claim(exclusive["module"], key)
 
     @staticmethod
     def _busy(name):
@@ -162,25 +227,55 @@ class Engine:
             response["failed"] = {key: last.get(key) for key in ("call", "result", "error", "code")}
         return response
 
+    def _execute(self, rec, scope):
+        rows = _lang.run(rec["do"], scope, self.ctx.api, self.ctx, rec["id"], contract=rec.get("effects"))
+        return self._response(rec["id"], rows)
+
     def run_callable(self, demand_id, inputs=None):
         rec = self._lookup(demand_id)
         scope = self._scope(rec, inputs)
-        with self._admission(rec, scope) as available:
-            if not available:
-                return self._busy(demand_id)
-            rows = _lang.run(rec["do"], scope, self.ctx.api, self.ctx, demand_id,
-                             contract=rec.get("effects")) if rec else None
+        if not rec:
+            return self._response(demand_id, None)
+        if not rec.get("exclusive"):
+            return self._execute(rec, scope)
+        admission = _Admission(self, rec, scope)
+        while (granted := admission.acquire()) is None:
+            self.ctx.clock.sleep(admission.delay())
+        if not granted:
+            return self._busy(demand_id)
+        with admission.held:
+            return self._execute(rec, scope)
+
+    async def _aexecute(self, demand_id, rec, scope):
+        rows = await _lang.arun(rec["do"], scope, self.ctx.api, self.ctx, demand_id,
+                                contract=rec.get("effects")) if rec else None
         return self._response(demand_id, rows)
 
     async def arun_callable(self, demand_id, inputs=None):
         rec = self._lookup(demand_id)
         scope = self._scope(rec, inputs)
-        with self._admission(rec, scope) as available:
-            if not available:
-                return self._busy(demand_id)
-            rows = await _lang.arun(rec["do"], scope, self.ctx.api, self.ctx, demand_id,
-                                    contract=rec.get("effects")) if rec else None
-        return self._response(demand_id, rows)
+        if not rec or not rec.get("exclusive"):
+            return await self._aexecute(demand_id, rec, scope)
+        admission = _Admission(self, rec, scope)
+        loop = asyncio.get_running_loop()
+        while True:
+            # The remote lease binding must follow async steps and reset in the same
+            # context. Only the blocking acquisition and release use worker threads.
+            context = copy_context()
+            try:
+                # Loop shutdown cancels tasks including to_thread wrappers. Keep
+                # the executor future itself until the worker has really finished.
+                granted = await _settled(loop.run_in_executor(None, context.run, admission.acquire))
+                if granted and not admission.cancelled():
+                    context.run(self.ctx.api.settle_worker.set, _settled)
+                    execute = self._aexecute(demand_id, rec, scope)
+                    return await _settled(asyncio.create_task(execute, context=context))
+                if granted is not None:
+                    return self._busy(demand_id)
+            finally:
+                if admission.held is not None:
+                    await _settled(loop.run_in_executor(None, context.run, admission.held.close))
+            await asyncio.sleep(admission.delay())
 
 
 def _md(ctx):
