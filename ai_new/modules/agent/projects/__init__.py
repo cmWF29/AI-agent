@@ -18,21 +18,13 @@ def _cfg_paths(ctx):
     return row.get("value") or {}
 
 
-def _cfg_logs(ctx):
-    row = ctx.api.call("config.get", {"key": "logs.paths"}, caller=None)
-    return row.get("value") or {}
-
-
 def _record(paths, pid):
     t = (paths or {}).get("record") or ""
     return t.format(id=pid) if t else pid
 
 
 def _project_root(ctx, pid, root):
-    """项目根路径的唯一校验入口：非空时必须经 store 的 absolute/realpath/越界守卫。
-
-    返回规范化后的绝对路径；空串表示继续使用系统默认数据目录（legacy 模式）。
-    """
+    """Validate configured roots with the store. An empty root selects module directories."""
     root = str(root or "").strip()
     if not root:
         return ""
@@ -202,27 +194,6 @@ def _purge_tickets(ctx, pid):
     return effects, ticket_ids
 
 
-def _purge_legacy_ticket_logs(ctx, ticket_ids):
-    """清旧布局的工单日志目录：`tickets/<tid>/`。
-
-    新布局把工单日志收进 `projects/<pid>/tickets/<tid>/`，项目树一删就干净；
-    旧布局留在顶层 `tickets/`，不按工单清就会成为“工单没了、日志还在”的孤儿。
-    路径取 logs 自己的配置，不让项目模块替日志拼路径。
-    """
-    cfg = _cfg_logs(ctx)
-    tpl = cfg.get("legacy_ticket") or ""
-    if not tpl:
-        return []
-    effects = []
-    for tid in ticket_ids:
-        nid = ctx.api.call("store.id", {"value": tid}, caller=None).get("id")
-        for seg in {nid, str(tid)}:
-            if seg:
-                effects.append({"kind": "remove_dir", "module": "agent/logs",
-                                "path": tpl.format(ticket=seg)})
-    return effects
-
-
 def _purge_project_tree(ctx, module, pid, cfg_key, template_key, ident_key):
     """清掉项目在某个模块里的整棵前缀目录。
 
@@ -282,7 +253,6 @@ def _route_remove(ctx, payload):
         if not result.get("conflict"):
             raise ctx.ApiError(module_text("agent/projects", "command_removal"), code="project_commands", status=409)
     effects = list(ticket_effects)
-    effects += _purge_legacy_ticket_logs(ctx, ticket_ids)
     effects += _purge_project_tree(ctx, "agent/artifacts", pid.get("id"),
                                     "artifacts.paths", "project", "project")
 

@@ -196,9 +196,9 @@ class ClusterNodeTest(unittest.TestCase):
 
     def test_run_ticket_acquires_and_releases_cluster_lease(self):
         ctx = context(self.root)
-        start = dict(id=SID, ticket="12", project="demo", kind="pm", status="running", updated=1,
+        start = dict(id=SID, ticket="12", project="demo", kind="ticket", status="running", updated=1,
                      in_flight={"practice_id": 46}, messages=[],
-                     meta=dict(todo_owner=True, serial=True, role_state="working"))
+                     meta=dict(todo_owner=True, note_responses=False, serial=True, role_state="working"))
         _panel._route_cas(ctx, dict(module="agent/logs", path=PATH, expected=None, create=True, value=start))
         with patch.object(_execute, "ticket", return_value=("test", dict(meta={}))), \
                 patch.object(_execute, "run_serial", AsyncMock(return_value=start)):
@@ -239,10 +239,13 @@ class SessionOwnershipTest(unittest.TestCase):
         self.addCleanup(directory.cleanup)
         self.ctx = context(directory.name)
         _panel._route_cas(self.ctx, dict(module="agent/todos", path="execution.yaml", value={}))
-        self.start = dict(id=SID, ticket="12", project="demo", kind="pm", status="running", updated=1,
-                          in_flight={"practice_id": 46}, messages=[],
-                          meta=dict(todo_owner=True, serial=True, role_state="working"))
-        self.save(None, self.start)
+        queued = dict(id=SID, ticket="12", project="demo", kind="ticket", status="queued", updated=1, messages=[],
+                      meta=dict(todo_owner=True, note_responses=False, request="work", llm_profile="default"))
+        self.save(None, queued)
+        running = _journal.Session(self.ctx, queued)
+        running.update(status="running", in_flight={"practice_id": 46})
+        running["meta"].update(serial=True, role_state="working")
+        self.start = _execute.checkpoint(self.ctx, PATH, queued, running)
 
     def save(self, old, new):
         result = _panel._route_cas(self.ctx, dict(module="agent/logs", path=PATH, expected=old, value=new))
@@ -280,7 +283,7 @@ class SessionOwnershipTest(unittest.TestCase):
                     release.set()
                 final = await job
                 self.assertEqual(final["messages"], [extra])
-                first = dict(final, journal=dict(final["journal"], revision=1))
+                first = dict(final, journal=dict(final["journal"], revision=self.start["journal"]["revision"] + 1))
                 initial = _journal.Session(self.ctx, first)
                 self.assertEqual(initial["stack"][-1]["input"], "original")
                 self.assertNotIn("status", initial["practices"].get(46))
@@ -311,10 +314,12 @@ class SessionOwnershipTest(unittest.TestCase):
             self.fail(name)
 
         async def exercise():
-            ctx = SimpleNamespace(api=SimpleNamespace(call=call))
+            ctx = SimpleNamespace(api=SimpleNamespace(call=call), codec=_codec)
             checkpoint = Mock()
             async with _journal.Writer() as writer:
+                writer.archive_id = self.ctx.storage.journal("agent/logs").uid
                 ref = _context.archive(ctx, "read immediately")
+                self.assertEqual(ref["archive_id"], writer.archive_id)
                 try:
                     self.assertTrue(await asyncio.to_thread(entered.wait, 1))
                     self.assertEqual(_context.resolve(ctx, ref), "read immediately")
@@ -451,6 +456,21 @@ class SessionOwnershipTest(unittest.TestCase):
             plan = owner.recover(self.ctx, {})
         self.assertEqual(plan["resumed"], [SID])
         self.assertEqual(plan["issues"][0]["path"], "broken.yaml")
+
+    def test_missing_checkpoint_and_inline_history_are_never_scheduled_or_updated(self):
+        missing = dict(self.start)
+        missing.pop("journal")
+        for malformed in (missing, dict(self.start, practices=[])):
+            self.save(self.start, malformed)
+            with self.assertLogs(level="WARNING"):
+                plan = owner.recover(self.ctx, {})
+            self.assertEqual(plan["effects"], [])
+            self.assertEqual(plan["issues"][0]["path"], PATH)
+            self.assertIn("journal checkpoint", plan["issues"][0]["reason"])
+            result = owner.append(self.ctx, dict(owner=SID, ticket="12", rec=malformed, text="change"))
+            self.assertEqual(result["code"], "invalid_journal")
+            self.assertFalse(owner.reusable(self.ctx, malformed))
+            self.save(malformed, self.start)
 
     def test_recovery_plans_pass_their_declared_contracts(self):
         folder = Path(_effects.__file__).resolve().parents[1] / "data" / "demands"

@@ -72,16 +72,17 @@ class VectorIndexTest(unittest.IsolatedAsyncioTestCase):
     async def test_inventory_is_bound_to_one_endpoint_and_decision(self):
         from ai_new.modules.agent.todos.private import _rerank
         endpoint = "http://localhost:9000"
-        self.ctx.cfg["llm"] = dict(ollama_ports=[9000, 9001], model="abc", base_url=endpoint + "/v1")
+        profile = dict(model="abc", base_url=endpoint + "/v1")
+        self.ctx.cfg["llm"] = dict(ollama_ports=[9000, 9001], profiles=dict(pc=profile))
         with patch.object(self.ctx.api, "acall", AsyncMock(return_value={"ok": False}), create=True) as send:
             with _recall.query_batch():
                 _rerank.remember_inventory(endpoint + "/api/tags", [{"name":"abc", "digest":"version"}])
-                self.assertEqual(await _rerank.local_digest(self.ctx, "default"), "version")
+                self.assertEqual(await _rerank.local_digest(self.ctx, "pc"), "version")
                 self.assertEqual(send.await_count, 0)
-                self.ctx.cfg["llm"]["base_url"] = "http://localhost:9001/v1"
-                self.assertIsNone(await _rerank.local_digest(self.ctx, "default"))
-            self.ctx.cfg["llm"]["base_url"] = endpoint + "/v1"
-            self.assertIsNone(await _rerank.local_digest(self.ctx, "default"))
+                profile["base_url"] = "http://localhost:9001/v1"
+                self.assertIsNone(await _rerank.local_digest(self.ctx, "pc"))
+            profile["base_url"] = endpoint + "/v1"
+            self.assertIsNone(await _rerank.local_digest(self.ctx, "pc"))
             self.assertEqual(send.await_count, 2)
 
     async def test_embedding_overlaps_refresh_but_index_uses_the_finished_generation(self):
@@ -143,7 +144,23 @@ class VectorIndexTest(unittest.IsolatedAsyncioTestCase):
         explicit, _ = await _recall.vector_queries(self.ctx, text, "tools", {})
         self.assertEqual(explicit, self.vectors["beta"])
 
-    async def test_recalled_times_follow_each_observation_without_fabricating_legacy_times(self):
+    def memory_sources(self, rows):
+        turns = {}
+        for hit in rows:
+            number = hit["number"]
+            current = turns.setdefault(number, dict(practice_id=number, input_ref=f"source/{number}",
+                                                    status="done", messages=[]))
+            if hit["view"] == "input":
+                key = "messages.1.user"
+                current["source"] = {key: hit["text"]}
+                current["input_map"] = dict(parts=[dict(kind="input", prefix=0, length=len(hit["text"]))])
+            else:
+                current["messages"] = [dict(role="assistant", content=hit["text"])]
+        self.enterContext(patch.object(_recall.window, "experience", side_effect=lambda ctx, sid, item:
+                                       dict(input=item.get("source", {}), output={})))
+        return dict(id="s", practices=turns)
+
+    async def test_recalled_times_follow_each_observation_without_fabricating_missing_times(self):
         prior = dict(practice_id=2, started_at=0, responded_at=7)
         turn = dict(practice_id=3, started_at=29)
         rows = []
@@ -154,8 +171,11 @@ class VectorIndexTest(unittest.IsolatedAsyncioTestCase):
         async def search(ctx, rec, filters, view, trace):
             trace.update(ranking=rows, collection="practices")
 
-        with patch.object(_recall, "search_memory", search):
-            hits = await _recall.active_memory(self.ctx, dict(id="s", practices=[prior]), turn, "query")
+        rec = self.memory_sources(rows)
+        rec["practices"][2].update(prior)
+        with patch.object(_recall, "search_memory", search), patch.object(
+                _recall, "select_recall", AsyncMock(return_value=[1, 2, 3])):
+            hits = await _recall.active_memory(self.ctx, rec, turn, "query")
         self.assertEqual([hit.get("elapsed_seconds") for hit in hits], [22, 29, None])
         messages = [{}, dict(content="current")]
         _recall.window.memory_quotes(dict(memories=hits), turn, messages, [])
@@ -193,42 +213,38 @@ class VectorIndexTest(unittest.IsolatedAsyncioTestCase):
             trace["ranking"] = rows
 
         with patch.object(_recall, "search_memory", search), patch.object(
-                _recall.window, "candidate", side_effect=lambda ctx, hit, trace, record: hit):
-            hits = await _recall.active_memory(self.ctx, dict(id="s", practices=[turn]), turn, "query")
+                _recall, "select_recall", AsyncMock(return_value=[1, 2, 3, 4])):
+            hits = await _recall.active_memory(self.ctx, self.memory_sources(rows), turn, "query")
         self.assertEqual([(hit["number"], hit["view"], hit["text"]) for hit in hits],
                          [(4, "output", "same"), (3, "input", "same"),
                           (3, "output", "same"), (2, "input", "original")])
         self.assertEqual(turn["memory_lookup"]["selected"], 4)
 
-    async def test_automatic_memory_can_expose_an_earlier_request_beyond_the_first_page(self):
-        turns = [dict(practice_id=i) for i in range(1, 13)]
-        rows = [dict(number=i, view="input", part="messages.2.user", text=f"request {i}")
-                for i in range(11, 0, -1)]
+    async def test_memory_selector_can_choose_the_last_user_candidate_without_a_prior_turn_cutoff(self):
+        from types import SimpleNamespace
+        from hive_policy import policy
+        limit = policy.recall.candidates
+        rows = [dict(number=i, view="input", origin="user_input", part="digest", text=f"request {i}")
+                for i in range(limit + 1, 0, -1)]
+        rec = self.memory_sources(rows)
 
         async def search(ctx, rec, filters, view, trace):
             trace["ranking"] = rows
 
-        with patch.object(_recall, "search_memory", search), patch.object(
-                _recall.window, "candidate", side_effect=lambda ctx, hit, trace, record: hit):
-            for width in (3, 10):
-                from types import SimpleNamespace
-                from hive_policy import policy
-                with patch.object(_recall, "policy", SimpleNamespace(
-                        recall=SimpleNamespace(**dict(policy.recall.values(), memory=width)))):
-                    hits = await _recall.active_memory(self.ctx, dict(id="s", practices=turns),
-                                                      turns[-1], "query")
-                self.assertEqual([hit["number"] for hit in hits], list(range(11, 11 - width, -1)))
+        for width in (limit, 3):
+            config = SimpleNamespace(recall=SimpleNamespace(**dict(policy.recall.values(), candidates=width)))
+            with patch.object(_recall, "search_memory", search), patch.object(_recall, "policy", config), \
+                    patch.object(_recall, "select_recall", AsyncMock(return_value=[width])) as choose:
+                hits = await _recall.active_memory(self.ctx, rec, dict(practice_id=limit + 2), "query")
+            offered = choose.await_args.args[3]
+            self.assertEqual([h["description"] for h in offered], [hit["text"] for hit in rows[:width]])
+            self.assertEqual([hit["number"] for hit in hits], [rows[width - 1]["number"]])
 
-    async def test_dispatched_child_has_no_conversation_index_but_keeps_memory_retrieval(self):
+    async def test_dispatched_child_retrieves_only_from_its_assignment(self):
         rec = dict(id="s", meta=dict(request_number=5), practices=[dict(practice_id=1)])
-        async def forbidden(ctx, record, filters, view, trace):
-            raise AssertionError("A dispatched Todo must not search a conversation index.")
-        with patch.object(_recall, "search_memory", forbidden):
-            self.assertEqual(await _recall.conversation_index(
-                self.ctx, rec, dict(input_kind="child"), "own assignment"), {})
         seen = {}
         async def search(ctx, record, filters, view, trace):
-            seen.update(filters)
+            seen.update(filters, view=view)
             trace["ranking"] = []
         turn = dict(practice_id=2, input_kind="child")
         with patch.object(_recall, "search_memory", search):
@@ -236,6 +252,7 @@ class VectorIndexTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(hits, [])
         self.assertEqual(seen["query"], "child's own assignment")
         self.assertEqual(seen["before"], 2)
+        self.assertEqual(seen["view"], "exchange")
         self.assertEqual(turn["memory_lookup"]["query"], "child's own assignment")
 
     async def test_concurrent_note_queries_share_one_cold_index(self):
@@ -286,7 +303,7 @@ class VectorIndexTest(unittest.IsolatedAsyncioTestCase):
         trace = dict(automatic=True)
         docs = {key: dict(text=key, origin={}) for key in self.vectors if "\n" not in key}
         await _recall.ranked(self.ctx, "alpha\nbeta", docs, "tools", trace)
-        self.assertEqual(trace["selected"][0], "beta")
+        self.assertEqual(trace["shortlist"][0], "beta")
         self.assertEqual(next(r["cosine"] for r in trace["ranking"] if r["candidate"] == "alpha"), 0.)
         self.assertEqual(self.sent.count("alpha"), 1)
 
@@ -336,7 +353,7 @@ class VectorIndexTest(unittest.IsolatedAsyncioTestCase):
             trace = dict(automatic=automatic)
             await _recall.ranked(self.ctx, "find", docs, "tools", trace)
             self.assertNotIn("vector_error", trace)
-            self.assertEqual(trace["selected"], ["one"])
+            self.assertEqual(trace["shortlist" if automatic else "selected"], ["one"])
             return trace["ranking"][0]
 
         first = await ranking(True)
@@ -354,11 +371,12 @@ class VectorIndexTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_memory_revision_views_and_incremental_read(self):
         log = self.ctx.storage.journal("agent/logs")
-        rec = dict(project="P", ticket="T", id="J", practices=_journal.Practices(log, {}, []))
+        rec = dict(project="P", ticket="T", id="J", practices=_journal.Practices(log, {}))
 
         def add(number, status, text):
             return ("practice", number, dict(id=f"practice/{number}", practice_id=number, status=status,
                     input_ref=text, tool="read", executed=["inspect"],
+                    input_map=dict(parts=[dict(kind="input", prefix=0, length=len(text))]),
                     messages=[dict(role="assistant", content="beta")],
                     dispatch={} if status == "waiting" else dict(returned=True)))
 
@@ -398,6 +416,7 @@ class VectorIndexTest(unittest.IsolatedAsyncioTestCase):
     def test_only_visible_io_is_indexed(self):
         original = "  {invalid model output"
         turn = dict(practice_id=7, status="waiting", dispatch=dict(returns=[dict(ref="future")]),
+                    input_map=dict(parts=[dict(kind="input", prefix=0, length=len("a pointer only"))]),
                     input_ref=True, error="unseen rejection", messages=[
                         dict(role="assistant", content=original, tool_calls=[
                             dict(function=dict(name="todo", arguments="  raw arguments "))])])
@@ -438,7 +457,10 @@ class VectorIndexTest(unittest.IsolatedAsyncioTestCase):
                  ("assignment", None, "todo_assignment"), ("received", 4, "sibling_reply"),
                  ("done", 5, "child_reply")]
         for kind, number, expected in cases:
-            turn = dict(input_map=dict(parts=[dict(kind=kind, number=number, length=4)]), status="done")
+            part = dict(kind=kind, number=number, length=4, prefix=0)
+            if expected == "todo_assignment":
+                part["authored"] = [dict(field="goal", start=0, length=4)]
+            turn = dict(input_map=dict(parts=[part]), status="done")
             records = content.digests(turn, {"input": {"messages.1.user": "same"}, "output": {}}, 1000)
             source = dict(origin=expected)
             if kind in ("received", "done"):
@@ -456,7 +478,7 @@ class VectorIndexTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_parent_can_retrieve_digest_after_index_reopen(self):
         log = self.ctx.storage.journal("agent/logs")
-        rec = dict(project="P", ticket="T", id="J", practices=_journal.Practices(log, {}, []))
+        rec = dict(project="P", ticket="T", id="J", practices=_journal.Practices(log, {}))
         body = "labelalphabetaarchived"
         parts = [dict(kind="evidence", name="exec", invocation="2/0/0", length=10, prefix=5),
                  dict(kind="done", number=3, length=4, prefix=0),
@@ -480,9 +502,9 @@ class VectorIndexTest(unittest.IsolatedAsyncioTestCase):
     async def test_indexed_summary_gets_its_tool_record_after_ranking_even_on_cache_hit(self):
         self.ctx.cfg["todos"]["summary_profile"] = "pc"
         self.ctx.api.acall = AsyncMock(return_value=dict(
-            ok=True, content='{"durable":true,"task":"Check","outcome":"All delivered"}'))
+            ok=True, content='{"task":"Check","outcome":"All delivered"}'))
         log = self.ctx.storage.journal("agent/logs")
-        rec = dict(project="P", ticket="T", id="test", practices=_journal.Practices(log, {}, []))
+        rec = dict(project="P", ticket="T", id="test", practices=_journal.Practices(log, {}))
         turn = dict(practice_id=1, status="done", input_ref=True, decision_mode="json_schema",
                     tool_calls=[dict(function=dict(name="context", arguments=dict(action="status")))],
                     observations={"1/0": dict(operation="context.status", invocation="1/0", ok=True,
@@ -497,22 +519,116 @@ class VectorIndexTest(unittest.IsolatedAsyncioTestCase):
                 self.assertNotIn("tool_record", row)
                 match = _recall.window.candidate(self.ctx, row, trace)
                 self.assertIn("All delivered", match["text"])
+                self.assertEqual(match["recorded_decision"], "Decision: context(action=status)")
                 self.assertEqual(match["tool_record"], "Submitted: context · Tool receipts: context.status 1/0 ok")
                 self.assertNotIn("RECEIPT_BODY", str(match))
         self.assertEqual(self.ctx.api.acall.await_count, 1)
         self.assertEqual(trace["cache"]["indexed"], 0)
-        self.assertFalse(any("context.status" in text or "RECEIPT_BODY" in text for text in self.sent))
+        self.assertTrue(any("context(action=status)" in text and "context.status 1/0 ok" in text
+                            and "All delivered" in text for text in self.sent))
+        self.assertFalse(any("Tool receipts:" in text or "RECEIPT_BODY" in text for text in self.sent))
+
+    async def test_misleading_compression_keeps_the_submitted_keyword_searchable_once_in_journal_and_fork(self):
+        self.ctx.cfg["todos"]["summary_profile"] = "pc"
+        self.ctx.api.acall = AsyncMock(return_value=dict(
+            ok=True, content='{"task":"Other task","outcome":"Claimed success"}'))
+        log = self.ctx.storage.journal("agent/logs")
+        turns = [dict(practice_id=1, status="done", input_ref=True, messages=[dict(role="assistant", content="Reply")]),
+                 dict(practice_id=2, status="done", input_ref=True, decision_mode="json_schema",
+                      tool="exec", tool_calls=[dict(function=dict(name="exec", arguments=dict(command="probe-93")))],
+                      observations={"2/0": dict(operation="exec", invocation="2/0", ok=False)})]
+        log._stage([("practice", t["practice_id"], t) for t in turns])
+        log.revision += 1
+        rec = dict(project="P", ticket="T", id="test", practices=_journal.Practices(log, {}))
+
+        async def embed(ctx, texts):
+            return [self.vectors["beta" if "probe-93" in text else "alpha"] for text in texts]
+
+        async def check(current):
+            trace = dict(collection="practices", session=current["id"])
+            await _recall.search_memory(self.ctx, current, dict(query="probe-93"), "output", trace)
+            self.assertNotIn("vector_error", trace)
+            self.assertEqual([row["number"] for row in trace["ranking"]], [2, 1],
+                             "The submitted keyword must remain in the one output vector for its practice")
+            hit = _recall.window.candidate(self.ctx, trace["ranking"][0], trace)
+            self.assertEqual(hit["origin"], "model_summary")
+            self.assertIn("Claimed success", hit["text"])
+            self.assertEqual(hit["recorded_decision"], "Decision: exec(command=probe-93)")
+            self.assertEqual(hit["tool_record"], "Submitted: exec · Tool receipts: exec 2/0 failed")
+
+        with patch.object(_recall.window, "experience", return_value={"input": {}}), patch.object(_recall, "embed", embed):
+            await check(rec)
+            await check(rec)
+            with _journal.private_archive({}, vectors={}):
+                await check(dict(rec, practices=turns))
+
+    async def test_stale_compression_keeps_the_verified_decision_in_automatic_selection_only(self):
+        from .test_memory_summary import Api, turn
+        from ai_new.modules.agent.todos.private import _summary
+
+        api = Api()
+        api.reply = '{"task":"Invented","outcome":"Claimed success"}'
+        self.ctx.api.acall = api.acall
+        self.ctx.cfg["todos"].update(summary_profile="pc", recall_selector=dict(enabled=True, profile="pc", think=False))
+        log = self.ctx.storage.journal("agent/logs")
+        prior = turn(1)
+        prior["observations"]["1"]["ok"] = False
+        log._stage([("practice", 1, prior)])
+        log.revision += 1
+        rec = dict(project="P", ticket="T", id="test", practices=_journal.Practices(log, dict(last=1)))
+        trace = dict(collection="practices", session=rec["id"])
+        with patch.object(_recall.window, "experience", return_value={"input": {}}) as experience:
+            await _recall.search_memory(self.ctx, rec, dict(query="alpha"), "output", trace)
+            indexed, = trace["ranking"]
+            self.assertEqual(indexed["origin"], "model_summary")
+            self.assertIn("Claimed success", _recall.window.candidate(self.ctx, indexed, trace)["text"])
+            path = dict(module="agent/logs", path=_summary.store_path(log.uid))
+            cached = self.ctx.api.call("store.read", path)["value"]
+            row = cached["rows"]["1"]
+            variants = {"missing": {}, "invalid": {"1": None}, "hash": {"1": dict(row, hash="different")},
+                        "replaced": {"1": dict(row, generated_at="later")}, "bad field": {"1": dict(row, outcome=None)}}
+            for name, rows in variants.items():
+                with self.subTest(change=name):
+                    updated = self.ctx.api.call("store.cas", dict(path, value=dict(cached, rows=rows)))
+                    self.assertTrue(updated["ok"])
+                    with self.assertRaisesRegex(_graph.Gap, "changed after this search"):
+                        _recall.window.candidate(self.ctx, indexed, trace)
+                    current = dict(practice_id=2)
+                    with _recall.query_batch():
+                        hits = await _recall.active_memory(self.ctx, rec, current, "alpha")
+                    self.assertEqual(len(hits), 1, current)
+                    candidate, = current["memory_lookup"]["candidates"]
+                    self.assertTrue(candidate["stale_summary"])
+                    self.assertEqual(candidate["origin"], "model_output")
+                    hit, = hits
+                    self.assertEqual((hit["origin"], hit["matched_origin"]), ("model_output", "model_output"))
+                    self.assertNotIn("summary_profile", hit)
+                    self.assertNotIn("summarized_at", hit)
+                    self.assertEqual(hit["text"], "exec(command=ls)")
+                    self.assertIn("exec 1/0 failed", hit["tool_record"])
+                    prompt = api.selections[-1]["messages"][0]["content"]
+                    self.assertIn("exec(command=ls)", prompt)
+                    self.assertIn("exec 1/0 failed", prompt)
+                    self.assertNotIn('"model_summary"', prompt)
+                    messages = [{}, dict(content="Current input")]
+                    _recall.window.memory_quotes(dict(memories=hits), current, messages, [])
+                    self.assertIn("exec(command=ls)", messages[1]["content"])
+                    self.assertNotIn("Claimed success", str(messages) + prompt)
+            experience.side_effect = _graph.Gap("Unavailable original")
+            api.selections.clear()
+            self.assertEqual(await _recall.active_memory(self.ctx, rec, dict(practice_id=2), "alpha"), [])
+            self.assertFalse(api.selections)
 
     async def test_summary_retry_and_changed_config_replace_stale_vectors_without_journal_growth(self):
         self.ctx.cfg["pc_route"] = "local"
         self.ctx.cfg["todos"]["summary_profile"] = "pc"
         self.ctx.cfg["llm"] = dict(profiles=dict(pc=dict(model="first")))
         self.ctx.api.acall = AsyncMock(side_effect=[
-            dict(ok=False), dict(ok=True, content='{"durable":true,"task":"NEW","outcome":"first"}'),
-            dict(ok=True, content='{"durable":true,"task":"NEW","outcome":"second"}'),
-            dict(ok=True, content='{"durable":false,"task":"","outcome":""}')])
+            dict(ok=False), dict(ok=True, content='{"task":"NEW","outcome":"first"}'),
+            dict(ok=True, content='{"task":"NEW","outcome":"second"}'),
+            dict(ok=True, content='{"task":"","outcome":""}')])
         log = self.ctx.storage.journal("agent/logs")
-        rec = dict(project="P", ticket="T", id="test", practices=_journal.Practices(log, {}, []))
+        rec = dict(project="P", ticket="T", id="test", practices=_journal.Practices(log, {}))
         turn = dict(practice_id=1, status="done", input_ref=True,
                     messages=[dict(role="assistant", content="old")])
         log._stage([("practice", 1, turn)])
@@ -544,19 +660,21 @@ class VectorIndexTest(unittest.IsolatedAsyncioTestCase):
             self.assertIn("Outcome: second", changed[0])
             template = _contract.section("summary")
             with patch.dict(template, system=template["system"] + " Updated."):
-                empty, _ = await search()
-                self.assertEqual(empty, [])
+                empty, trace = await search()
+                self.assertEqual(empty, ["Decision: old"])
+                self.assertEqual(trace["summaries"]["pending"], 1)
             self.assertEqual(self.ctx.api.acall.await_count, 4)
 
     async def test_summary_backfill_updates_the_same_index_after_an_independent_lookup(self):
         self.ctx.cfg["todos"]["summary_profile"] = "pc"
         self.ctx.api.acall = AsyncMock(side_effect=[
             dict(ok=False, code="offline"),
-            dict(ok=True, content='{"durable":true,"task":"Recovery","outcome":"Second"}'),
-            dict(ok=True, content='{"durable":false,"task":"","outcome":""}'),
-            dict(ok=True, content='{"durable":true,"task":"Recovery","outcome":"Third"}')])
+            dict(ok=True, content='{"task":"Recovery","outcome":"Second"}'),
+            dict(ok=True, content='{"task":"","outcome":""}'),
+            dict(ok=True, content='{"task":"Recovery","outcome":"Third"}'),
+            dict(ok=True, content='{"task":"Recovery","outcome":"First"}')])
         log = self.ctx.storage.journal("agent/logs")
-        rec = dict(project="P", ticket="T", id="test", practices=_journal.Practices(log, {}, []))
+        rec = dict(project="P", ticket="T", id="test", practices=_journal.Practices(log, {}))
         log._stage([("practice", i, dict(practice_id=i, status="done", input_ref=True,
                     messages=[dict(role="assistant", content=f"Original {i}")])) for i in (1, 2, 3)])
         log.revision += 1
@@ -574,11 +692,15 @@ class VectorIndexTest(unittest.IsolatedAsyncioTestCase):
             # A listing can refresh a summary without synchronizing an embedding index.
             await _recall.browse_memory(self.ctx, rec, {}, "output", {})
             updated = await search()
-            self.assertEqual(updated, {2: "Task: Recovery\nOutcome: Second", 3: "Decision: Original 3"})
+            self.assertEqual(updated, {1: "Decision: Original 1", 2: "Task: Recovery\nOutcome: Second",
+                                       3: "Decision: Original 3"})
+            third = await search()
+            self.assertEqual(third[3], "Task: Recovery\nOutcome: Third")
+            self.assertEqual(third[1], "Decision: Original 1")
             complete = await search()
-            self.assertEqual(complete[3], "Task: Recovery\nOutcome: Third")
+            self.assertEqual(complete[1], "Task: Recovery\nOutcome: First")
             self.assertEqual(await search(), complete)
-            self.assertEqual(self.ctx.api.acall.await_count, 4)
+            self.assertEqual(self.ctx.api.acall.await_count, 5)
             self.assertEqual(len({str(call.args[2]) for call in indexes.call_args_list}), 1)
             self.assertEqual(self.sent.count("Decision: Original 1"), 1)
             self.assertEqual(log.revision, 1)
@@ -618,7 +740,9 @@ class VectorIndexTest(unittest.IsolatedAsyncioTestCase):
             _recall.prior_practices(rec, turn, filters)
             self.assertEqual(filters, dict(before=turn["practice_id"], exclude_assignment=start))
         for t in turns:
-            part = dict(kind="input", number=None if t["practice_id"] in (1, 5) else 1, length=4)
+            part = dict(kind="input", number=None if t["practice_id"] in (1, 5) else 1, length=4, prefix=0)
+            if part["number"]:
+                part["authored"] = [dict(field="goal", start=0, length=4)]
             t.update(input_ref=True, status="done", input_map=dict(parts=[part]))
         with patch.object(_recall.window, "experience", return_value={"input": {"messages.1.user": "same"}}):
             docs = _recall.memory_documents(self.ctx, rec, turns, "input", filters)

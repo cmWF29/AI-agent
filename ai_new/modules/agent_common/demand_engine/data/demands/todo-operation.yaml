@@ -60,7 +60,8 @@ what:
     cancellation and execution exclusions as exec. Pass the literal address once. Disable
     curl configuration and URL expansion. Restrict redirects to HTTP(S). Return the body
     or the observed client error. Do not interpret a response as verifying a claim.
-    Expose exec for one program per call. Pass argv to the host without interpreting redirection,
+    Expose exec for one program per call. Use the asynchronous exec.run entry point
+    for execution and checkpoint isolation. Pass argv to the host without interpreting redirection,
     pipes or chaining. A caller may explicitly run an interpreter and supply its script as an
     argument. Preserve that choice for direct and saved commands. Never filter executable
     names or interpreter flags based on presumed intent. State the distinction in the argument

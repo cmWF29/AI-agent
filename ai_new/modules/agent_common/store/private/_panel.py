@@ -142,8 +142,7 @@ class Storage:
         index = VectorIndex(root, collection, identity, dimensions)
         return index.detached() if _branch.active.get() else index
 
-    def history_inventory(self, owners, rows, detached, tickets):
-        import re
+    def history_inventory(self, owners, rows, detached):
         import json
         import sqlite3
         from contextlib import closing
@@ -168,20 +167,11 @@ class Storage:
         for parent in ("wire", "sessions/archive"):
             plan[parent] = sorted(f.name for f in (root / parent).glob("*")
                                   if f.is_dir() and f.name not in sessions)
-        legacy = {f.stem for f in (root / "context").glob("*.json")}
         counts = dict(memory_indexes=0, memory_passages=0, orphan_memory=0, unreadable_indexes=0,
                       summaries=len(summaries), orphan_summaries=len(plan["summaries"]),
                       orphan_journals=sum(path.stem not in journals for path in (root / "journals").glob("*.sqlite3")),
                       orphan_archives=sum(f.is_dir() and f.name not in journals for f in (root / "context").glob("*")),
-                      orphan_wire=len(plan["wire"]), detached_archives=len(plan["sessions/archive"]),
-                      legacy_sources=len(legacy))
-        if legacy:
-            legacy.difference_update(self._source_digests(retained + tickets, legacy_only=True))
-            for row in retained:
-                if row.get("unknown_history"):
-                    legacy.difference_update(re.findall("[0-9a-f]{64}", row["unknown_history"]))
-        plan["context"] = sorted(name + ".json" for name in legacy if re.fullmatch("[0-9a-f]{64}", name))
-        counts["unused_legacy"] = len(plan["context"])
+                      orphan_wire=len(plan["wire"]), detached_archives=len(plan["sessions/archive"]))
         for path in (root / "vectors" / "memory").glob("*.sqlite3"):
             counts["memory_indexes"] += 1
             try:
@@ -201,7 +191,7 @@ class Storage:
         import shutil
         root = _dir_of("agent/logs", self.ctx.data_root).resolve(strict=True)
         targets = []
-        for parent in ("wire", "sessions/archive", "context", "summaries"):
+        for parent in ("wire", "sessions/archive", "summaries"):
             base = root / parent
             for name in plan.get(parent, ()):
                 path = base / name
@@ -211,7 +201,7 @@ class Storage:
                     raise ValueError("Summary ownership changed. Review storage again.")
                 if (not name or name in (".", "..") or path.name != name or path.parent != base
                         or not path.is_relative_to(root) or path.is_symlink() or path.is_junction()
-                        or path.resolve(strict=True) != path or path.is_file() != (parent in ("context", "summaries"))):
+                        or path.resolve(strict=True) != path or path.is_file() != (parent == "summaries")):
                     raise ValueError("History location changed. Review storage again.")
                 targets.append(path)
         for path in targets:
@@ -221,48 +211,6 @@ class Storage:
                     path.with_name(path.name + ".cas.lock").unlink(missing_ok=True)
             else:
                 shutil.rmtree(path)
-
-    def _source_digests(self, heads, *, legacy_only=False):
-        import json
-        import re
-        import sqlite3
-        from contextlib import closing
-
-        pattern = re.compile(r'"digest"\s*:\s*"([0-9a-f]{64})"')
-
-        def references(body):
-            if not legacy_only or '"archive_id"' not in body:
-                yield from pattern.findall(body)
-                return
-            pending = [json.loads(body)]
-            while pending:
-                value = pending.pop()
-                if isinstance(value, list):
-                    pending.extend(value)
-                elif isinstance(value, dict):
-                    if not value.get("archive_id") and isinstance(value.get("digest"), str):
-                        yield value["digest"]
-                    pending.extend(value.values())
-
-        for row in heads:
-            yield from references(json.dumps(row, ensure_ascii=False))
-            if row.get("journal"):
-                path = self.journal("agent/logs", row["journal"]).path
-                if not path.is_file():
-                    raise ValueError("Missing journal. Cannot establish archive ownership.")
-                with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as db:
-                    for (body,) in db.execute("SELECT body FROM rows WHERE instr(body, 'digest') > 0"):
-                        yield from references(body)
-
-    def unused_sources(self, removed, retained):
-        root = _dir_of("agent/logs", self.ctx.data_root)
-        if not any((root / "context").glob("*.json")):
-            return set()
-        candidates = set(self._source_digests(removed))
-        candidates = {key for key in candidates if (root / "context" / (key + ".json")).is_file()}
-        if candidates:
-            candidates.difference_update(self._source_digests(retained))
-        return candidates
 
     def erase_session_indexes(self, project, ticket, sid, ref):
         from ._vectors import remove_memory
@@ -748,7 +696,7 @@ def _route_write_workspace_text(ctx, payload):
         return {"ok": False, "code": ws.get("code") or "workspace_unavailable",
                 "error": ws.get("error") or ""}
     if ws.get("mode") != "root":
-        # 旧项目没有 root：证据仍落 artifacts 模块，保持既有读法。
+        # The artifacts module owns the default workspace copy.
         return dict(written=True, path=mp) if indexed else ctx.api.call("store.write_text", mirror, caller=None)
     if ".." in rel.split("/"):
         return {"ok": False, "code": "path_escape"}

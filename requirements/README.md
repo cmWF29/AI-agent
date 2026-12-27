@@ -75,17 +75,18 @@ Replay exposes the frame, trigger, caller, channel, selected fragments and incom
 in `detail.origins.state`. The [request check](../ai_new/modules/agent/todos/private/_inputs.py)
 checks spans and call bindings after window fitting. The model decides what to do.
 
-Automatic Notes can take a second selection pass on the managed PC. The
-[PC profile](../ai_new/modules/agent_common/config/data/pc-model.yaml) controls
-`todos.note_rerank.enabled` and the selector's own `think` flag. The platform demand
-owns the candidate count and reuses `recall.checklists` for final slots. Inspect
-`note_lookup.rerank` for selection or fallback. The selector gets one fresh request
-with the current assignment or excerpt first. A separate section carries any
-submitted tool names and arguments, delegated work or authored replies from other
-Todos in the retrieval query. Numbered candidate situations follow in retrieval order.
-The selector's
-short description of the requested capability stays in Diagnostics. A method
-runs only when the Todo calls it.
+Automatic Tools, Checklist Notes and Memory use separate shortlists of up to
+`recall.candidates` eligible vector matches each. Change **Candidates per collection**
+in Settings. The [PC profile](../ai_new/modules/agent_common/config/data/pc-model.yaml)
+sets `todos.recall_selector.enabled` and the selector's own `think` flag. Each
+independent local request contains the assignment or excerpt, optional authored
+activity and numbered descriptions. It can select any of these in order, including
+none. Unavailable selection supplies no automatic matches. Explicit lookups,
+fixed entries and links from visible Notes remain independent.
+
+Compare `tool_lookup.rerank`, `note_lookup.rerank` and `memory_lookup.rerank`
+in Diagnostics with the actual request and offered schemas. The selector's
+description of the task stays in Diagnostics. Only a submitted call runs a tool.
 
 Keep fixed model text in the owning YAML. Todo uses [prompts.yaml](../ai_new/modules/agent/todos/data/prompts.yaml).
 Other modules use their own `data/messages.yaml` and tool contracts. Pass user data,

@@ -59,6 +59,12 @@ def _request(ctx, payload):
         request["response_format"] = dict(type="json_schema", json_schema=dict(schema=schema))
     else:
         raise ValueError("This recording has no supported decision format.")
+    if "response_format" in request:
+        schema = request["response_format"]["json_schema"]["schema"]
+        for branch in schema.get("anyOf", ()):
+            notes = branch.get("properties", {}).get("note_responses")
+            if notes and any(field.get("type") != "object" for field in notes["properties"].values()):
+                raise ValueError("Recorded Note responses must use structured choices.")
     seen = set()
     for edit in payload["edits"]:
         field, key = _field(body, edit, request)
@@ -109,9 +115,6 @@ def _preview(result, request, pending_operations=()):
                 responses = variant.get("properties", {}).get("note_responses")
                 if responses:
                     turn["note_response_indices"] = list(responses["required"])
-                    fields = responses.get("properties", {})
-                    if fields and all(field.get("type") == "string" for field in fields.values()):
-                        turn["recorded_string_notes"] = True
                     break
         operations, reply = _format.decision(result, tools, turn)
         if "note_responses" in turn:

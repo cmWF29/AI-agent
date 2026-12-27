@@ -11,7 +11,7 @@ def turns(rec):
     root = rec["meta"].get("request_number", 1)
     rows = [dict(turn=1, practice=1, user=rec["meta"].get("request", ""), replies=[])]
     for message in rec.get("messages", []):
-        if message.get("kind") in ("human", "assignment"):
+        if message.get("kind") == "human":
             start = message.get("root_round")
             if not start or start > root or message.get("superseded"):
                 continue
@@ -88,15 +88,22 @@ def mark_repeats(page, rows):
     return page
 
 
-def read_index(rec, index, args):
-    if not index.get("turns"):
+def indexed(memories):
+    """Only earlier user messages visible in the issuing Memory qualify."""
+    return [hit["user_turn"] for hit in memories if hit.get("user_turn")
+            and hit["view"] == "input" and hit["origin"] == "user_input"]
+
+
+def read_index(rec, memories, args):
+    ids = indexed(memories)
+    if not ids:
         raise graph.Gap(contract.text("conversation", "index_missing"))
     speaker = args.get("indexed")
     if len(args) != 1 or speaker not in contract.section("indexed")["enum"]:
         raise graph.Gap(contract.text("conversation", "index_invalid"))
-    ids = [r["turn"] for r in index["turns"]]
     rows = turns(rec)
-    if any(n < 1 or n >= len(rows) for n in ids):
+    if any(n < 1 or n >= len(rows) or rows[n-1]["practice"] != hit["number"]
+           for hit in memories if (n := hit.get("user_turn"))):
         raise graph.Gap(contract.text("conversation", "index_missing"))
     matches = []
     for n in sorted(ids):

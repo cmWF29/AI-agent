@@ -3,10 +3,11 @@ import copy
 import hashlib
 import json
 import unittest
+import uuid
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
-from ai_new.modules.agent_test.private._prompt_fixture import bind_case
+from ai_new.modules.agent_test.private._prompt_fixture import read_archive, bind_case
 from ai_new.modules.agent.todos.private import _content, _context, _contract, _inputs, _journal, _recall, _summary
 
 
@@ -33,7 +34,9 @@ class Api:
     def __init__(self):
         self.rows = {}
         self.requests = []
-        self.reply = '{"durable": true, "task": "Write marker K-1 into marker.txt", "outcome": "marker.txt created containing K-1."}'
+        self.selections = []
+        self.choose = lambda numbers: numbers
+        self.reply = '{"task": "Write marker K-1 into marker.txt", "outcome": "marker.txt created containing K-1."}'
 
     def call(self, name, payload, caller=None):
         if name == "store.read":
@@ -52,29 +55,44 @@ class Api:
         raise AssertionError(name)
 
     async def acall(self, name, payload, caller=None):
+        if name == "llm.input_size":
+            return dict(ok=True, input_tokens=1000, capacity=16384)
         assert name == "llm.chat"
+        spec = payload.get("response_format", {}).get("json_schema", {})
+        if spec.get("name") == "memory_selection":
+            self.selections.append(payload)
+            numbers = spec["schema"]["properties"]["selected"]["items"]["enum"]
+            return dict(ok=True, finish="stop", content=json.dumps(
+                dict(requested_capability="Fixture assignment", selected=self.choose(numbers))))
         self.requests.append(payload)
         if callable(self.reply):
             return self.reply(payload)
         return {"ok": True, "content": self.reply}
 
 
+def map_turn(item):
+    raw = parts(item)["input"]["messages.1.user"]
+    item["input_map"] = dict(parts=[dict(kind="input", prefix=len("[User input]\n"),
+                                        suffix=len("\n[End of User input]"), length=len(raw))])
+    return item
+
+
 def turn(number, text="Write marker K-1 into marker.txt", rev=1):
-    return dict(practice_id=number, status="done", input_ref=f"source/{number}", input_map={}, _rev=rev,
+    return map_turn(dict(practice_id=number, status="done", input_ref=f"source/{number}", _rev=rev,
                 messages=[dict(role="user", content=text),
                           dict(role="assistant", content="", tool_calls=[dict(
                               function=dict(name="exec", arguments='{"command": "ls"}'))])],
-                observations={"1": dict(operation="exec", invocation="1/0", ok=True)})
+                observations={"1": dict(operation="exec", invocation="1/0", ok=True)}))
 
 
 def plain_turn(number, reply="K-1", rev=1):
-    return dict(practice_id=number, status="done", input_ref=f"source/{number}", input_map={}, _rev=rev,
+    return map_turn(dict(practice_id=number, status="done", input_ref=f"source/{number}", _rev=rev,
                 messages=[dict(role="user", content="Return the marker."),
-                          dict(role="assistant", content=reply)])
+                          dict(role="assistant", content=reply)]))
 
 
 def parts(item):
-    return {"input": {f"messages.0.user": f"[User input]\n{item['messages'][0]['content']}\n[End of User input]"},
+    return {"input": {"messages.1.user": f"[User input]\n{item['messages'][0]['content']}\n[End of User input]"},
             "output": {}}
 
 
@@ -82,7 +100,8 @@ class MemorySummaryTest(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         bind_case(self)
         self.api = Api()
-        self.ctx = SimpleNamespace(cfg=dict(todos=dict(summary_profile="pc")), api=self.api)
+        selector = dict(enabled=True, profile="pc", think=False)
+        self.ctx = SimpleNamespace(cfg=dict(todos=dict(summary_profile="pc", recall_selector=selector)), api=self.api)
         self.turn = turn(1)
         self.log = Log({"1": self.turn})
         self.rec = Rec(id="sess", practices=SimpleNamespace(log=self.log))
@@ -92,6 +111,25 @@ class MemorySummaryTest(unittest.IsolatedAsyncioTestCase):
 
     def saved(self):
         return self.api.rows[("agent/logs", "summaries/ticket-1.yaml")]
+
+    def test_private_archive_requires_an_owner_and_isolates_identical_bodies(self):
+        with self.assertRaises(_context.graph.Gap):
+            _context.archive(self.ctx, "receipt")
+        refs = []
+        for _ in range(2):
+            texts = {}
+            owner = str(uuid.uuid4())
+            with _journal.private_archive(texts, archive_id=owner):
+                ref = _context.archive(self.ctx, "receipt")
+                self.assertEqual(ref["archive_id"], owner)
+                self.assertEqual(_context.resolve(self.ctx, ref), "receipt")
+                self.assertEqual(texts, {f"context/{owner}/{ref['digest']}.json": "receipt"})
+                refs.append(ref)
+        self.assertEqual(refs[0]["digest"], refs[1]["digest"])
+        self.assertNotEqual(*map(_context.source_path, refs))
+        with self.assertRaises(_context.graph.Gap):
+            _context.resolve(self.ctx, dict(digest=refs[0]["digest"]))
+        self.assertFalse(self.api.rows)
 
     async def test_local_summary_thinking_is_independent_and_part_of_the_cache(self):
         self.ctx.cfg.update(pc_route="relay", todos=dict(summary_profile="pc", summary_think=False))
@@ -109,8 +147,8 @@ class MemorySummaryTest(unittest.IsolatedAsyncioTestCase):
     def test_detached_receipts_reach_summary_without_becoming_authored_inputs(self):
         task, receipt, quote = "Compare.", "Record persisted.", "Historical claim."
         spans = [dict(kind="memory_quote", length=len(quote)),
-                 dict(kind="result", length=len(receipt), name="example", invocation="1/a"),
-                 dict(kind="input", length=len(task))]
+                 dict(kind="result", length=len(receipt), name="example", invocation="1/a", prefix=0),
+                 dict(kind="input", length=len(task), prefix=0)]
         data = dict(input={"messages.1.user": quote + receipt + task})
         current = dict(self.turn, input_kind="resume", previous_in_frame=1, input_map=dict(parts=spans))
         records = _summary.content.digests(current, data, 500)
@@ -136,8 +174,8 @@ class MemorySummaryTest(unittest.IsolatedAsyncioTestCase):
             "1/0": dict(number=1, name="exec", ok=False, ref=ref),
             "1/1": dict(number=1, name="context", operation="context.read", ok=True, ref=ref),
         }, input_map=dict(parts=[
-            dict(kind="result", name="session_recall", invocation="0/0", ok=True, length=len(hidden)),
-            dict(kind="result", name="query", invocation="0/1", ok=True, length=len(prior))]))
+            dict(kind="result", name="session_recall", invocation="0/0", ok=True, length=len(hidden), prefix=0),
+            dict(kind="result", name="query", invocation="0/1", ok=True, length=len(prior), prefix=0)]))
         data = dict(input={"messages.1.user": hidden + prior})
         with patch.object(_context, "experience", return_value=data), \
                 patch.object(_context, "resolve", return_value=owned) as read:
@@ -210,7 +248,7 @@ class MemorySummaryTest(unittest.IsolatedAsyncioTestCase):
         self.log.turns = {str(n): plain_turn(n, reply=f"Original {n}") for n in range(1, 328)}
         self.api.rows["agent/logs", "summaries/ticket-1.yaml"] = dict(
             signature="retired", generation=0, revision=self.log.revision,
-            rows={number: dict(durable=True, outcome="STALE") for number in self.log.turns})
+            rows={number: dict(task="Prior task", outcome="STALE") for number in self.log.turns})
         self.api.reply = lambda _: dict(ok=False, code="offline")
         trace = {}
         with _recall.query_batch():
@@ -223,7 +261,7 @@ class MemorySummaryTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(docs), 327)
         for number in self.log.turns:
             self.assertEqual(docs[f"practice/{number}/output/digest/0"]["text"], "Decision: Original " + number)
-        self.api.reply = '{"durable":true,"task":"Recovered","outcome":"Completed"}'
+        self.api.reply = '{"task":"Recovered","outcome":"Completed"}'
         self.log.turns["328"] = plain_turn(328, rev=2)
         self.log.revision += 1
         await _summary.ensure(self.ctx, self.rec, trace)
@@ -271,14 +309,14 @@ class MemorySummaryTest(unittest.IsolatedAsyncioTestCase):
         self.log.turns["2"] = plain_turn(2, reply="Changed", rev=2)
         self.log.turns["3"] = plain_turn(3, rev=2)
         self.log.revision = 2
-        self.api.reply = '{"durable":true,"task":"New completion","outcome":"Third"}'
+        self.api.reply = '{"task":"New completion","outcome":"Third"}'
         original = self.api.call
 
         def race(name, payload, caller=None):
             if name == "store.cas" and self.saved()["pending"]:
                 # Two independent listings just finished the older revision.
                 self.saved().update(pending=[], rows={
-                    number: dict(hash="earlier", durable=False, task="", outcome="",
+                    number: dict(hash="earlier", task="Earlier", outcome="Saved",
                                  profile="pc", generated_at="earlier", refreshed_at_revision=1)
                     for number in ("1", "2")})
             return original(name, payload, caller)
@@ -288,12 +326,12 @@ class MemorySummaryTest(unittest.IsolatedAsyncioTestCase):
             rows = await _summary.ensure(self.ctx, self.rec, trace)
         self.assertEqual(self.saved()["pending"], ["2"])
         self.assertEqual(set(rows), {"1", "3"})
-        self.assertFalse(rows["1"]["durable"])
+        self.assertEqual(rows["1"]["outcome"], "Saved")
         self.assertEqual(rows["3"]["outcome"], "Third")
         self.assertTrue(trace["summaries"]["concurrent"])
         self.assertEqual(len(self.api.requests), 2)
 
-    async def test_model_summary_replaces_only_output_and_is_cached(self):
+    async def test_compression_augments_one_output_without_changing_the_decision_or_call_status(self):
         raw = _context.digests_from(self.ctx, None, self.turn, parts(self.turn))
         self.assertEqual(raw["input"], "Input: Write marker K-1 into marker.txt")
         self.assertTrue(raw["calls_only"])
@@ -306,10 +344,12 @@ class MemorySummaryTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(payload["llm_profile"], "pc")
         schema = payload["response_format"]["json_schema"]["schema"]
         self.assertEqual(payload["response_format"]["type"], "json_schema")
-        self.assertEqual(set(schema["required"]), {"durable", "task", "outcome"})
+        self.assertEqual(schema, dict(type="object", properties=dict(task=dict(type="string"),
+                                      outcome=dict(type="string")), required=["task", "outcome"],
+                                      additionalProperties=False))
         system, user = [message["content"] for message in payload["messages"]]
-        self.assertIn("You decide its relevance", system)
-        self.assertNotIn("routine", system)
+        self.assertIn("Compress this practice", system)
+        self.assertNotIn("relevance", system)
         self.assertNotIn("$chars", system)
         self.assertIn("Practice 1 (done):", user)
         self.assertIn("[Task context]", user)
@@ -318,66 +358,81 @@ class MemorySummaryTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Receipts: exec 1/0 ok", user)
         self.assertEqual(self.saved()["revision"], 1)
         row = self.saved()["rows"]["1"]
-        self.assertTrue(row["durable"])
+        self.assertEqual(set(row), {"hash", "task", "outcome", "profile", "generated_at"})
         self.assertEqual(row["task"], "Write marker K-1 into marker.txt")
         self.assertEqual(row["outcome"], "marker.txt created containing K-1.")
         summary = _context.digests_from(self.ctx, "ticket-1", self.turn, parts(self.turn))
         self.assertEqual(summary["input"], "Input: Write marker K-1 into marker.txt")
-        self.assertEqual(summary["output"], "Task: Write marker K-1 into marker.txt\nOutcome: marker.txt created containing K-1.")
-        self.assertFalse(summary["calls_only"])
+        self.assertEqual(summary["summary"], "Task: Write marker K-1 into marker.txt\nOutcome: marker.txt created containing K-1.")
+        self.assertEqual(summary["output"], raw["output"])
+        self.assertTrue(summary["calls_only"])
         self.assertTrue(summary["summarized"])
         docs = _recall.memory_documents(self.ctx, self.rec, [self.turn], "exchange", {})
-        self.assertEqual(docs["practice/1/output/digest/0"]["text"], summary["output"])
+        self.assertEqual(len(docs), 2)
+        output = docs["practice/1/output/digest/0"]
+        self.assertEqual(output["text"], summary["summary"])
+        self.assertEqual(output["retrieval"], raw["output"] + "\n" + summary["summary"])
+        self.assertTrue(output["origin"]["calls_only"])
         await _summary.ensure(self.ctx, self.rec, trace)
         self.counts(trace, generated=0, cached=1)
         self.assertEqual(len(self.api.requests), 1)
 
-    async def test_durable_false_ignores_model_text_and_drops_output(self):
-        self.api.reply = '{"durable": false, "task": "exec ls", "outcome": "created marker.txt"}'
-        trace = {}
-        await _summary.ensure(self.ctx, self.rec, trace)
-        self.counts(trace)
-        row = self.saved()["rows"]["1"]
-        self.assertFalse(row["durable"])
-        result = _context.digests_from(self.ctx, "ticket-1", self.turn, parts(self.turn))
-        self.assertEqual(result["input"], "Input: Write marker K-1 into marker.txt")
-        self.assertEqual(result["output"], "")
-        self.assertFalse(result["calls_only"])
-        self.assertTrue(result["summarized"])
+    async def test_blank_unavailable_and_oversized_responses_preserve_every_call_and_status(self):
+        self.log.turns = {}
+        for i in range(1, 11):
+            current = turn(i)
+            current.update(_empty=True, previous_in_frame=i - 1, observations={})
+            calls = current["messages"][-1]["tool_calls"] = []
+            for slot in range(2 if i <= 8 else 1):
+                marker = f"source-{i}-{slot}"
+                calls.append(dict(function=dict(name="exec", arguments=dict(command=marker))))
+                current["observations"][f"{i}/{slot}"] = dict(number=i, operation="exec", ok=True)
+            self.log.turns[str(i)] = current
+        responses = [dict(ok=True, content='{"task":"  ","outcome":""}'),
+                     dict(ok=True, content=json.dumps(dict(task="Read", outcome="x" * (_summary.policy.recall.summary_chars + 1)))),
+                     dict(ok=False, error="context length exceeded"),
+                     dict(ok=False, usage="unavailable"),
+                     dict(ok=True, content="invalid"), dict(ok=False, error="offline")]
+        for i in range(10):
+            self.api.reply = lambda _: responses[i % len(responses)]
+            trace = {}
+            rows = await _summary.ensure(self.ctx, self.rec, trace)
+            self.assertEqual(trace["summaries"]["practice"], 10 - i)
+            self.assertEqual(trace["summaries"]["pending"], 10)
+            self.counts(trace, generated=0, failed=1)
+            docs = _recall.memory_documents(self.ctx, self.rec, self.log.turns.values(), "exchange", {}, summaries=rows)
+            self.assertEqual(len(docs), 10, "Expected one output per practice even without authored input")
+            self.assertEqual(sum(doc["text"].count(" ok") for doc in docs.values()), 18)
+            for number, current in self.log.turns.items():
+                doc = docs[f"practice/{number}/output/digest/0"]
+                self.assertEqual(doc["origin"]["origin"], "model_output")
+                self.assertTrue(doc["origin"]["calls_only"])
+                for invocation in current["observations"]:
+                    self.assertIn("source-" + invocation.replace("/", "-"), doc["text"])
+                    self.assertIn(f"exec {invocation} ok", doc["text"])
+
+    async def test_summary_cannot_create_an_output_without_a_recorded_decision_or_receipt(self):
+        self.turn.update(messages=self.turn["messages"][:1], observations={})
+        await _summary.ensure(self.ctx, self.rec, {})
         docs = _recall.memory_documents(self.ctx, self.rec, [self.turn], "exchange", {})
         self.assertEqual(set(docs), {"practice/1/input/digest/0"})
 
-    async def test_routine_followup_leaves_no_record(self):
-        follow = turn(2)
-        follow["_empty"] = True
-        self.log.turns = {"2": follow}
-        self.log.revision = 1
-        self.api.reply = '{"durable": false, "task": "", "outcome": ""}'
-        await _summary.ensure(self.ctx, self.rec, {})
-        result = _context.digests_from(self.ctx, "ticket-1", follow, {"input": {}, "output": {}})
-        self.assertEqual((result["input"], result["output"]), ("", ""))
-        self.assertTrue(result["summarized"])
-        docs = _recall.memory_documents(self.ctx, self.rec, [follow], "exchange", {})
-        self.assertEqual(docs, {})
-
-    async def test_model_decides_whether_to_keep_plain_reply_too(self):
+    async def test_plain_reply_survives_blank_and_valid_summaries(self):
         follow = plain_turn(2)
         self.log.turns = {"2": follow}
         self.log.revision = 1
-        self.api.reply = lambda payload: {"ok": True, "content": '{"durable": false, "task": "", "outcome": ""}'}
+        self.api.reply = '{"task": "", "outcome": ""}'
         await _summary.ensure(self.ctx, self.rec, {})
         result = _context.digests_from(self.ctx, "ticket-1", follow, parts(follow))
-        self.assertEqual(result["output"], "")
+        self.assertEqual(result["output"], "Decision: K-1")
         self.assertEqual(follow["messages"][1]["content"], "K-1")
         self.assertFalse(result["calls_only"])
-        self.assertTrue(result["summarized"])
-        self.api.reply = '{"durable": true, "task": "Return the marker", "outcome": "Answered K-1."}'
-        self.log.turns = {"3": plain_turn(3, rev=2)}
-        self.log.revision = 2
+        self.assertFalse(result["summarized"])
+        self.api.reply = '{"task": "Return the marker", "outcome": "Answered K-1."}'
         await _summary.ensure(self.ctx, self.rec, {})
-        third = self.log.turns["3"]
-        summarized = _context.digests_from(self.ctx, "ticket-1", third, parts(third))
-        self.assertEqual(summarized["output"], "Task: Return the marker\nOutcome: Answered K-1.")
+        summarized = _context.digests_from(self.ctx, "ticket-1", follow, parts(follow))
+        self.assertEqual(summarized["output"], "Decision: K-1")
+        self.assertEqual(summarized["summary"], "Task: Return the marker\nOutcome: Answered K-1.")
         self.assertEqual(summarized["input"], "Input: Return the marker.")
 
     async def test_only_changed_material_is_resummarized(self):
@@ -416,7 +471,7 @@ class MemorySummaryTest(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(result["summarized"])
         self.assertEqual(result["input"], "Input: Write marker K-1 into marker.txt")
         self.assertTrue(result["calls_only"])
-        self.api.reply = '{"durable": true, "task": "", "outcome":"Checked."}'
+        self.api.reply = '{"task": "", "outcome":"Checked."}'
         await _summary.ensure(self.ctx, self.rec, trace)
         self.counts(trace)
         self.assertEqual(self.saved()["rows"]["1"]["outcome"], "Checked.")
@@ -430,31 +485,52 @@ class MemorySummaryTest(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(result["summarized"])
         self.assertIn("Different request entirely", result["input"])
 
-    async def test_parse_requires_explicit_model_decision_and_preserves_literals(self):
-        self.assertEqual(_summary.parse(self.ctx, '{"durable": true, "task": "a", "outcome": "b"}', 260),
-                         (True, "a", "b"))
-        self.assertEqual(_summary.parse(self.ctx, '{"durable": false, "task": "x", "outcome": "y"}', 260),
-                         (False, "", ""))
-        self.assertEqual(_summary.parse(self.ctx, '{"durable": true, "task": "(none)", "outcome": "done"}', 260),
-                         (True, "(none)", "done"))
-        for malformed in ('{"task": "x", "outcome": "y"}', '{"durable":"false","task":"","outcome":"value"}',
-                          'Wrote marker.txt for the user.', '{}', '{"durable":true,"task":"","outcome":""}'):
+    async def test_parse_requires_only_two_strings_and_preserves_literals(self):
+        self.assertEqual(_summary.parse(self.ctx, '{"task": "a", "outcome": "b"}', 260), ("a", "b"))
+        self.assertEqual(_summary.parse(self.ctx, '{"task": "(none)", "outcome": "done"}', 260),
+                         ("(none)", "done"))
+        for malformed in ('{"task": "x", "outcome": "y", "extra": false}', '{"task":null,"outcome":"value"}',
+                          'Wrote marker.txt for the user.', '{}', '{"task":" ","outcome":""}'):
             self.assertIsNone(_summary.parse(self.ctx, malformed, 260))
-        self.assertEqual(_summary.parse(self.ctx, '{"durable":true,"task":"keep it short","outcome":"ok"}', 8)[1],
-                         "keep it…")
+        self.assertIsNone(_summary.parse(self.ctx, '{"task":"keep it short","outcome":"ok"}', 8))
+
+    async def test_oversized_fields_reject_the_entire_compression_until_an_in_range_retry(self):
+        limit = _summary.policy.recall.summary_chars
+        fields = dict(task="T" * limit, outcome="O" * limit)
+        for field, extra in (("task", "x"), ("outcome", " "), ("outcome", "x")):
+            with self.subTest(field=field, extra=extra):
+                self.api.reply = json.dumps({**fields, field: fields[field] + extra})
+                trace = {}
+                rows = await _summary.ensure(self.ctx, self.rec, trace)
+                self.counts(trace, generated=0, failed=1)
+                self.assertEqual(self.saved()["pending"], ["1"])
+                self.assertEqual(set(rows["1"]), {"hash", "error"})
+                docs = _recall.memory_documents(self.ctx, self.rec, [self.turn], "output", {}, summaries=rows)
+                doc, = docs.values()
+                self.assertNotIn("retrieval", doc)
+                self.assertEqual(doc["text"], "Decision: exec(command=ls)\nReceipts: exec 1/0 ok")
+        self.api.reply = json.dumps(fields)
+        rows = await _summary.ensure(self.ctx, self.rec, trace)
+        self.counts(trace)
+        self.assertEqual(self.saved()["pending"], [])
+        self.assertEqual({key: rows["1"][key] for key in fields}, fields)
+        docs = _recall.memory_documents(self.ctx, self.rec, [self.turn], "output", {}, summaries=rows)
+        recovered, = docs.values()
+        self.assertEqual(recovered["retrieval"], doc["text"] + "\n" + recovered["text"])
 
     async def test_empty_task_still_keeps_author_input(self):
-        self.api.reply = '{"durable": true, "task": "", "outcome": "listed files only."}'
+        self.api.reply = '{"task": "", "outcome": "listed files only."}'
         await _summary.ensure(self.ctx, self.rec, {})
         result = _context.digests_from(self.ctx, "ticket-1", self.turn, parts(self.turn))
         self.assertEqual(result["input"], "Input: Write marker K-1 into marker.txt")
-        self.assertEqual(result["output"], "Outcome: listed files only.")
+        self.assertEqual(result["summary"], "Outcome: listed files only.")
+        self.assertIn("exec(command=ls)", result["output"])
         self.assertTrue(result["summarized"])
-        self.assertFalse(result["calls_only"])
+        self.assertTrue(result["calls_only"])
         self.assertTrue(self.api.requests[0]["messages"][1]["content"].startswith("Practice 1 (done):"))
 
     async def test_misleading_summary_does_not_rewrite_a_user_turn_or_look_like_a_receipt(self):
-        self.api.reply = '{"durable":true,"task":"Rewrite K-9","outcome":"Delivered K-9"}'
+        self.api.reply = '{"task":"Rewrite K-9","outcome":"Delivered K-9"}'
         self.rec["practices"] = type("Turns", (list,), {"log": self.log})([self.turn])
         trace = {}
         await _recall.browse_memory(self.ctx, self.rec, {}, "exchange", trace)
@@ -477,6 +553,7 @@ class MemorySummaryTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("K-9", messages[1]["content"])
         self.assertNotIn("tool_record", hits[0])
         self.assertEqual(hits[1]["tool_record"], "Submitted: exec · Tool receipts: exec 1/0 ok")
+        self.assertEqual(hits[1]["recorded_decision"], "Decision: exec(command=ls)")
         self.assertNotIn("status", hits[1])
         self.assertIn(hits[1]["tool_record"], messages[1]["content"])
         self.assertNotIn(hits[1]["tool_record"], second["text"])
@@ -486,8 +563,6 @@ class MemorySummaryTest(unittest.IsolatedAsyncioTestCase):
             current = turn(2, text="Original user request")
             current.update(input_kind=kind, previous_in_frame=1, observations={
                 "2/0": dict(operation="exec", invocation="2/0", ok=True)})
-            raw = parts(current)["input"]["messages.0.user"]
-            current["input_map"] = dict(message_parts={"messages.0.user": [dict(kind="input", length=len(raw))]})
             rec = dict(id=kind, practices=[current])
             with self.subTest(kind=kind), _journal.private_archive({}, vectors={}):
                 trace = {}
@@ -507,8 +582,9 @@ class MemorySummaryTest(unittest.IsolatedAsyncioTestCase):
         original = "Header\n" + ("x" * _recall.policy.recall.digest_chars) + "\n  final instructions"
         prior = plain_turn(1, "Already saved")
         prior["messages"][0]["content"] = original
+        map_turn(prior)
         rec = dict(id="private", project="P", ticket="T", practices=[prior])
-        self.api.reply = '{"durable":true,"task":"Save","outcome":"Invented receipt"}'
+        self.api.reply = '{"task":"Save","outcome":"Invented receipt"}'
         async def scores(ctx, query, documents, scope, trace):
             self.assertNotIn("final instructions", documents["practice/1/input/digest/0"]["text"])
             return {key: 1.0 for key in documents}
@@ -561,12 +637,12 @@ class MemorySummaryTest(unittest.IsolatedAsyncioTestCase):
             _context.memory_quotes(dict(memories=hits), {}, messages, [])
             self.assertEqual(messages[1]["content"].count("File A"), 1)
 
-    async def test_memory_skips_indexed_and_returning_sources_before_binding_and_filling(self):
+    async def test_memory_skips_returning_sources_and_attaches_evidence_after_selection(self):
         prior = turn(1)
         ref = dict(digest="fixture", chars=len("OWNED"))
         prior["observations"] = {"1/0": dict(number=1, name="exec", ok=False, ref=ref)}
         rec = dict(id="s", practices=[prior, plain_turn(2, "OLDER"), plain_turn(3, "RETURNED")])
-        history = dict(turns=[dict(practice=1, text="Earlier")])
+        self.api.choose = lambda numbers: [3, 2]
         async def search(ctx, rec, filters, view, trace):
             trace["ranking"] = [
                 dict(rank=1, number=1, view="input", part="digest", text="earlier", origin="user_input"),
@@ -574,21 +650,22 @@ class MemorySummaryTest(unittest.IsolatedAsyncioTestCase):
                 dict(rank=3, number=1, view="output", part="digest", status="done", calls_only=True,
                      text="submitted", origin="model_output"),
                 dict(rank=4, number=2, view="output", part="digest", text="older", origin="model_output")]
-        config = SimpleNamespace(recall=SimpleNamespace(**dict(_recall.policy.recall.values(), memory=2)))
-        with patch.object(_recall, "settings", return_value=True), patch.object(_recall, "policy", config), \
+        with patch.object(_recall, "settings", return_value=True), \
                 patch.object(_recall, "search_memory", search), patch.object(_context, "resolve", return_value="OWNED"):
-            for fresh in (history, {}):
-                current = dict(practice_id=4)
-                with patch.object(_recall, "conversation_index", AsyncMock(return_value=fresh)):
-                    _, kept = await _recall.prior_context(self.ctx, rec, current, "q", "q",
-                                                        parts=[dict(kind="done", number=3)], retained=history)
-                self.assertEqual([row["rank"] for row in kept], [3, 4], current)
-                self.assertEqual(kept[0]["observation_quotes"], [
-                    dict(invocation="1/0", receipt="exec 1/0 failed", text="OWNED")])
-                self.assertIn("exec 1/0 failed", kept[0]["tool_record"])
-                self.assertEqual(current["memory_lookup"]["selected"], 2)
-                self.assertEqual([row.get("excluded") for row in current["memory_lookup"]["candidates"]],
-                                 ["conversation_index", "returning_batch", None, None])
+            current = dict(practice_id=4)
+            kept = await _recall.active_memory(self.ctx, rec, current, "q", parts=[dict(kind="done", number=3)])
+            self.assertEqual([row["rank"] for row in kept], [4, 3], current)
+            self.assertEqual(kept[1]["observation_quotes"], [
+                dict(invocation="1/0", receipt="exec 1/0 failed", text="OWNED")])
+            self.assertIn("exec 1/0 failed", kept[1]["tool_record"])
+            self.assertEqual(current["memory_lookup"]["selected"], 2)
+            self.assertEqual([row.get("excluded") for row in current["memory_lookup"]["candidates"]],
+                             [None, "returning_batch", None, None])
+            prompt = self.api.selections[-1]["messages"][0]["content"]
+            self.assertIn("exec(command=ls)", prompt)
+            self.assertIn("exec 1/0 failed", prompt)
+            self.assertNotIn("RETURNED", prompt)
+            self.assertNotIn("OWNED", prompt)
             visible = [dict(kind="result", number=3, invocation="3/0"),
                        dict(kind="evidence", number=1, invocation="1/0")]
             hits = await _recall.active_memory(self.ctx, rec, dict(practice_id=4), "q", parts=visible)
@@ -617,12 +694,16 @@ class MemorySummaryTest(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn("NOTE-REPLY", material)
             self.assertNotIn("RAW-BODY", material)
             self.assertIn("context.status 1/0 ok, exec 1/1 failed", material)
-            recorded = _recall.read_archive(self.ctx, rec, dict(number=1, part="digest", view="output"))
+            recorded = read_archive(self.ctx, rec, dict(number=1, part="digest", view="output"))
             self.assertEqual(recorded["tool_record"], manual["tool_record"])
-            self.assertEqual(recorded["text"], manual["text"])
+            self.assertEqual(recorded["origin"], "model_output")
+            self.assertIn("context() / exec() / publish()", recorded["text"])
+            self.assertIn(manual["recorded_decision"], recorded["text"])
+            self.assertNotIn("marker.txt", recorded["text"])
             async def scores(ctx, query_text, documents, scope, trace):
                 self.assertEqual(documents[query]["text"], manual["text"])
-                self.assertNotIn("Tool receipts", documents[query]["text"])
+                self.assertEqual(documents[query]["retrieval"], recorded["text"] + "\n" + manual["text"])
+                self.assertNotIn("Tool receipts", documents[query]["retrieval"])
                 return {query: 1.0}
             with patch.object(_recall, "settings", return_value=True), patch.object(_recall, "score_documents", scores):
                 hits = await _recall.active_memory(self.ctx, rec, current, "assignment")
@@ -644,22 +725,22 @@ class MemorySummaryTest(unittest.IsolatedAsyncioTestCase):
             with self.assertRaisesRegex(ValueError, "tool record"):
                 _inputs.check_memory_records(shown, messages, dict(parts=mapped))
 
-    async def test_missing_receipt_unknown_status_and_legacy_snapshot_are_distinct(self):
+    async def test_missing_receipt_unknown_status_and_missing_tool_records_are_distinct(self):
         self.turn["observations"].clear()
         record = _content.tool_record
         self.assertEqual(record(self.turn), "Submitted: exec · Tool receipts: none recorded")
         self.assertEqual(record(plain_turn(1)), "Submitted: none recorded · Tool receipts: none recorded")
         self.turn["observations"]["1/0"] = dict(operation="exec", invocation="1/0")
         self.assertIn("exec 1/0 unknown", record(self.turn))
-        legacy = dict(number=1, origin="model_summary", part="digest", view="output", text="old claim")
-        hit = _context.candidate(self.ctx, legacy, dict(collection="practices"))
-        self.assertEqual(hit["tool_record"], "Tool record unavailable")
+        unbound = dict(number=1, origin="model_summary", part="digest", view="output", text="unbound claim")
+        with self.assertRaisesRegex(_recall.graph.Gap, "Tool record unavailable"):
+            _context.candidate(self.ctx, unbound, dict(collection="practices"))
 
-    async def test_failed_and_invalid_are_retryable_and_valid_negative_is_cached(self):
-        self.api.reply = "no durable field"
+    async def test_only_valid_compression_is_cached_after_retry(self):
+        self.api.reply = "missing object"
         await _summary.ensure(self.ctx, self.rec, {})
         self.assertEqual(self.saved()["rows"]["1"]["error"], "unavailable")
-        self.api.reply = lambda p: dict(ok=True, content='{"durable":false,"task":"","outcome":""}',
+        self.api.reply = lambda p: dict(ok=True, content='{"task":"Inspect", "outcome":"Files listed"}',
                                         usage=dict(prompt_tokens=48, completion_tokens=11))
         trace = {}
         await _summary.ensure(self.ctx, self.rec, trace)
@@ -736,24 +817,39 @@ class MemorySummaryTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.api.rows, shared)
 
 
-    async def test_conversation_index_and_memory_dedupe_by_record_and_source_not_text(self):
-        history = dict(count=1, turns=[dict(turn=1, practice=3, text="same words", cosine=.9)])
-        quotes = [
-            dict(number=3, view="input", origin="user_input", text="same words", scope="root"),
-            dict(number=3, view="output", origin="model_output", text="same words", scope="root"),
-            dict(number=4, view="input", origin="user_input", text="same words", scope="root"),
-            dict(number=3, view="input", origin="model_summary", text="same words", scope="root"),
-        ]
-        turn = dict(practice_id=5)
+    async def test_memory_choice_distinguishes_equal_sources_and_never_fills_rejected_slots(self):
+        prior = [plain_turn(i, "same words") for i in (3, 4)]
+        for item in prior:
+            item["messages"][0]["content"] = "same words"
+            map_turn(item)
+        rec = dict(id="s", practices=prior)
         async def search(ctx, rec, filters, view, trace):
-            trace["ranking"] = [dict(row, part="digest", offset=0) for row in quotes]
-        with patch.object(_recall, "conversation_index", AsyncMock(return_value=history)), \
-                patch.object(_recall, "settings", return_value=True), patch.object(_recall, "search_memory", search):
-            got_history, kept = await _recall.prior_context(self.ctx, dict(id="s", practices=[turn]), turn, "q", "q")
-        self.assertIs(got_history, history)
-        self.assertEqual([row["origin"] + "@" + str(row["number"]) for row in kept],
-                         ["model_output@3", "user_input@4", "model_summary@3"])
-        self.assertEqual(turn["memory_lookup"]["indexed_removed"], 1)
+            trace["ranking"] = [
+                dict(number=n, view=side, origin="user_input" if side == "input" else "model_output",
+                     part="digest", offset=0, rank=i, cosine=.9, text="same words")
+                for i, (n, side) in enumerate(((3, "input"), (3, "output"), (4, "input")), 1)]
+        with patch.object(_recall, "settings", return_value=True), patch.object(_recall, "search_memory", search):
+            for choice, state in (([3, 2], "matched"), ([], "none_selected"), ([4], "selection_unavailable")):
+                self.api.choose = lambda numbers: choice
+                current = dict(practice_id=5)
+                kept = await _recall.active_memory(self.ctx, rec, current, "assignment")
+                expected = [("user_input", 4), ("model_output", 3)] if state == "matched" else []
+                self.assertEqual([(row["origin"], row["number"]) for row in kept], expected, current)
+                self.assertEqual(current["memory_lookup"]["state"], state)
+                request = self.api.selections[-1]
+                self.assertTrue(request["local_only"])
+                self.assertEqual([m["role"] for m in request["messages"]], ["user"])
+                self.assertNotIn("tools", request)
+                self.assertEqual(request["messages"][0]["content"].count("same words"), 3)
+                self.assertNotIn("cosine", request["messages"][0]["content"])
+                numbers = request["response_format"]["json_schema"]["schema"]["properties"]["selected"]
+                self.assertEqual(numbers["items"]["enum"], [1, 2, 3])
+            before = len(self.api.selections)
+            current = dict(practice_id=5)
+            missing = dict(id="s", practices=[dict(practice_id=3)])
+            self.assertEqual(await _recall.active_memory(self.ctx, missing, current, "assignment"), [])
+            self.assertEqual(current["memory_lookup"]["state"], "unavailable")
+            self.assertEqual(len(self.api.selections), before)
 
 
 if __name__ == "__main__":

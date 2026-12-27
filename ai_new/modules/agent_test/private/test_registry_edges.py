@@ -67,7 +67,7 @@ class Ctx:
         self.cfg = {"runtime": {"api_workers": "bad"}, "api": {}}
         self.loaded = {}
         self.storage = Storage({})
-        self.codec = Codec()
+        self.codec = Codec({"platform_callers": {"boot": {"reason": "Local test setup"}}})
         self.ApiError = ApiError
 
 
@@ -192,7 +192,7 @@ class RegistryTest(unittest.TestCase):
         self.assertEqual(self.reg._internal_calls(), {"a": ("b.c",)})
 
     def test_authorize(self):
-        for caller in ("demand_engine", "boot", "platform:x"):
+        for caller in ("demand_engine", "boot", "platform:boot"):
             self.reg._authorize("a.b", caller)
         self.reg._authorize("a.b", "module:a")
         self.reg._authorize("a.b", "module:agent_test")
@@ -210,6 +210,19 @@ class RegistryTest(unittest.TestCase):
         self.assertEqual(len(self.reg.violations()), 400)
         with self.assertRaises(ApiError):
             self.reg._authorize("a.b", "weird")
+
+    def test_http_and_platform_require_explicit_authorization_even_when_tables_are_unavailable(self):
+        self.ctx.codec = Codec({"routes": {"a.b": {"caller": "http-frontend"}},
+                                "platform_callers": {"registered": {"reason": "Test"}}})
+        for caller in ("platform:http", "platform:registered"):
+            self.reg._authorize("a.b", caller)
+        with self.assertRaises(ApiError):
+            self.reg._authorize("a.b", "platform:unregistered")
+        self.ctx.loaded["extra"] = module("extra", "/x/modules/extra/api.py")
+        self.ctx.storage = BoomStorage()
+        for caller in ("platform:http", "platform:registered"):
+            with self.assertRaises(ApiError):
+                self.reg._authorize("a.b", caller)
 
     def test_sync_scope_is_reset_on_failure(self):
         before = self.reg._implicit_caller()

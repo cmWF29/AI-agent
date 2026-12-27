@@ -45,8 +45,8 @@ checks:
   demands: [platform-contract, ticket-fork, ticket-compare, todo-prompt, todo-tools, ticket-run]
   expect: >-
     Application sources declare no local numeric settings. All public defaults come
-    from the same boot snapshot. Verify PC Note candidate width and the shared
-    Checklist limit on both routes, including demand changes and selector switches.
+    from the same boot snapshot. Verify shared automatic candidate width on both
+    routes, including demand changes and selector switches.
   on_failure: Move the value to the owning demand, bind every consumer and vary the setting in a test.
   forbidden_fix: Do not hide a setting in a constant, a fallback, an exemption or a driver override.
   cases:
@@ -54,10 +54,10 @@ checks:
     demands: [platform-contract]
     asserts: A fresh process reads changed limits from staged YAML. Missing required console or ticket settings fail validation.
     on_failure: Compare the staged policy with the subprocess's console fields, tool parameters and runtime settings.
-  - test: test_managed_note_selector_uses_the_pc_profile_and_demand_limits
+  - test: test_managed_recall_selector_uses_the_pc_profile_and_shared_shortlist
     demands: [platform-contract]
-    asserts: Local and relay selectors use the PC profile, the declared candidate count and the shared Checklist limit.
-    on_failure: Compare resolved note_rerank fields with pc-model.yaml and platform-contract.yaml on both routes.
+    asserts: Local and relay selectors use the PC profile and one declared candidate count for all collections.
+    on_failure: Compare resolved recall_selector fields with pc-model.yaml and platform-contract.yaml on both routes.
 - id: architecture
   title: Protect the executable ticket boundary
   module: test_minimal_contract
@@ -150,14 +150,29 @@ checks:
     Reject incomplete forms. Keep long arguments readable after the context window is reduced.
     Enforce the correction schema on provider-native calls too. Every profile submits every
     decision through the strict JSON Schema channel by default, including replay of accepted
-    calls and receipts; only explicit legacy tests opt out. Preserve escaped text in quoted arguments and reject
+    calls and receipts. Verify native submissions separately. Preserve escaped text in quoted arguments and reject
     ambiguous batches before dispatch. Keep examples inert. Preserve a single literal label
     in declared path arrays. Keep format correction active through another malformed response. Attach the recorded reason to recalled rejections.
     Decode the selected operation unchanged. Match optional Notes on new inputs and returns,
-    including visible results, without adding model turns or executing a match.
+    including visible results. Keep private selection outside the Todo dialogue and do not execute a match.
   on_failure: Compare the decision, frame parts, search query, selected Notes and actual model input.
   forbidden_fix: Do not manufacture an argument or infer completion from prose.
   cases:
+  - test: test_string_note_schema_is_rejected_before_replay
+    demands: [todo-infer]
+    asserts: Reject unsupported Note schemas before replay. Preserve the recorded object fields in each supported response.
+    on_failure: Inspect the saved Note schema and the request used for replay.
+    forbidden_fix: Never infer a Note decision from a string.
+  - test: test_checklist_catalog_rejects_retired_fields_and_multiline_overviews
+    demands: [todo-prompt, todo-tools]
+    asserts: Reject unknown catalog fields and methods without a single nonblank situation line.
+    on_failure: Inspect the catalog snapshot and compare the complete original with the value passed to the atomic write.
+    forbidden_fix: Never trim a multiline situation to one line or rewrite the catalog on read.
+  - test: test_shared_candidate_count_and_selection_order_across_collections
+    demands: [todo-prompt]
+    asserts: Use one configurable shortlist size across Tools, Notes and Memory. Preserve the full order selected by the independent local model.
+    on_failure: Compare the configured size, numbered descriptions, schema enum and selected indices in each collection.
+    forbidden_fix: Never apply an extra top-three cap or replace a choice with vector order.
   - test: test_memory_refills_after_archiving_a_large_return
     demands: [todo-prompt, todo-infer]
     asserts: After replacing an oversized return, fit the ranked Memory prefix again. Bind the displayed practice order, evidence and Archive indices together on both routes.
@@ -175,7 +190,7 @@ checks:
     forbidden_fix: Never infer a boundary from words in the input or rank a method by its subject.
   - test: test_receipt_failure_and_repeat_are_selectable_without_forcing_notes
     demands: [todo-prompt, todo-tools]
-    asserts: Include linked and event candidates in selection. Honor the selected order or an empty choice and retain the vector fallback on failure.
+    asserts: Include linked and event candidates in selection. Honor the selected order or an empty choice. Failed selection contributes no matches.
     on_failure: Compare the numbered candidates, selection response, fresh receipt links and the actual Notes.
     forbidden_fix: Do not force a linked method or classify relevance by score.
   - test: test_deepseek_detached_receipts_are_not_unsigned_native_calls
@@ -205,6 +220,12 @@ checks:
     Restart retains the recorded effects.
   on_failure: Locate the first mismatched frame and the persisted receipt.
   forbidden_fix: Never replay a completed write to hide lost state.
+  cases:
+  - test: test_inline_history_and_missing_archive_sources_cannot_stand_in_for_a_checkpoint
+    demands: [ticket-run]
+    asserts: Reject inline history, unbound ranking entries and absent archived inputs before rendering or recovering a session.
+    on_failure: Check the checkpoint header and source reference for the requested practice.
+    forbidden_fix: Do not reconstruct a missing input from loose messages or reuse inline history.
 - id: tool-retrieval
   title: Track tool definitions and their semantic index
   module: ai_new.modules.agent_test.private.test_tool_retrieval
@@ -217,6 +238,12 @@ checks:
   expect: Keep only eligible todo, means and exec fixed. Rank deferred operations. Check both directions of Checklist links independently of rank. Include eligible controls in explicit searches and expose stale routes without embedding bound values. Verify shared vector coverage against shipped definitions, optional renderer bindings, label paths and Checklist cues. Verify clean deployment and reject overwrites.
   on_failure: Inspect the candidate document, signature and vector cache key for the changed declaration.
   forbidden_fix: Never insert saved commands or per-ticket inputs into a shared capability definition.
+  cases:
+  - test: test_review_numbers_reject_missing_or_ambiguous_identity_without_assigning_it
+    demands: [todo-tools]
+    asserts: Reject missing or ambiguous review numbers without mutating the stored rows. Preserve valid indices including gaps.
+    on_failure: Compare the original project review rows with the index map and exception before any write.
+    forbidden_fix: Never infer identity from row order or silently number existing records.
 - id: memory-summary
   title: Summarize practices with the configured model and cache per ticket
   module: ai_new.modules.agent_test.private.test_memory_summary
@@ -227,8 +254,25 @@ checks:
   - todo-infer
   expect: Keep authored input, model claims and recorded tool statuses distinct. Check automatic and manual recall, branch isolation, cache reuse, clipping and fallback.
   on_failure: Compare submitted calls and observations to the displayed record. Inspect the summary request, cached material hash, embedding text and fallback digest.
-  forbidden_fix: Do not present raw tool syntax or routine listings as a summary or skip the fallback.
+  forbidden_fix: Never let a model response remove a source record or certify that an action succeeded.
   cases:
+  - test: test_private_archive_requires_an_owner_and_isolates_identical_bodies
+    demands: [todo-prompt]
+    asserts: Reject unowned sources on read and write. Equal bodies in different private journals must have distinct source paths.
+  - test: test_compression_augments_one_output_without_changing_the_decision_or_call_status
+    demands: [todo-prompt]
+    asserts: Request only task and outcome. Keep a single searchable output with the recorded decision, receipt status and optional compression.
+    on_failure: Compare the schema and cached fields with the deterministic digest and vector text.
+  - test: test_blank_unavailable_and_oversized_responses_preserve_every_call_and_status
+    demands: [todo-prompt]
+    asserts: All ten action-only practices and eighteen observed successes remain searchable on every failed or pending compression.
+    on_failure: Check the submitted arguments, per-invocation status and output key for each practice.
+    forbidden_fix: Never suppress an output on an empty summary or use a model claim to reconstruct an observation.
+  - test: test_oversized_fields_reject_the_entire_compression_until_an_in_range_retry
+    demands: [todo-prompt]
+    asserts: Either decoded field over the configured length invalidates the entire summary. Keep the original record searchable and accept both fields exactly at the limit.
+    on_failure: Compare the provider fields, retry queue, saved row and retrieval text before and after recovery.
+    forbidden_fix: Do not truncate an oversized field or keep its counterpart.
   - test: test_summary_owns_its_results_and_distinguishes_incoming_receipts_after_restart
     demands: [todo-prompt]
     asserts: Include recorded outcomes of this decision separately from earlier context. Refresh material after the configured labels change.
@@ -244,17 +288,17 @@ checks:
     on_failure: Trace the cache signature, revision, generation and compare-and-swap result before binding the vector index.
   - test: test_concurrent_backfill_survives_a_new_completion_but_not_a_rewritten_source
     demands: [todo-prompt]
-    asserts: Retain concurrent summaries for unchanged practices, including explicit omissions. Recompute rewritten sources independently.
+    asserts: Retain concurrent summaries for unchanged practices. Recompute rewritten sources independently.
     on_failure: Compare the winning revision with the practice changes since that revision and the pending queue after the save.
-  - test: test_memory_skips_indexed_and_returning_sources_before_binding_and_filling
+  - test: test_memory_skips_returning_sources_and_attaches_evidence_after_selection
     demands: [todo-prompt]
-    asserts: Fill the remaining slots from the original ranks. Keep the retained observation and suppress only receipts already returning.
-    on_failure: Inspect source numbers, recorded statuses, indexed origins and candidate exclusions before binding Archive slots.
-  - test: test_conversation_index_and_memory_dedupe_by_record_and_source_not_text
+    asserts: Exclude the returning decisions before selection. Attach evidence once to the first selected side, preserving the original operation and status.
+    on_failure: Compare practice and invocation numbers, original ranks, selector positions and the actual observation text.
+  - test: test_memory_choice_distinguishes_equal_sources_and_never_fills_rejected_slots
     demands: [todo-prompt]
-    asserts: Remove only a user input already indexed for the same practice. Keep equal text from another practice, output or summary.
-    on_failure: Compare each candidate's practice, view and origin with the conversation index and the indexed_removed count.
-    forbidden_fix: Do not collapse equal strings or discard every record from an indexed practice.
+    asserts: Send equal text from distinct speakers and practices as separate candidates. Preserve the local selector's order and empty choice. Reject invalid positions without injecting a fallback.
+    on_failure: Inspect the local request, position enum, response and mapping back to the ticket source.
+    forbidden_fix: Do not collapse equal strings, accept positions outside the request or substitute a vector match.
 - id: vectors
   title: Recall recorded inputs and outputs
   module: ai_new.modules.agent_test.private.test_vector_index
@@ -268,11 +312,26 @@ checks:
   on_failure: Compare the visible input, passage offsets, receipt ID and source. Check archived bodies stay out of the index.
   forbidden_fix: Do not force a preferred ranking or replace the original evidence.
   cases:
+  - test: test_memory_selector_can_choose_the_last_user_candidate_without_a_prior_turn_cutoff
+    demands: [todo-prompt]
+    asserts: Offer the configured number of distinct user records and return only the last one if selected.
+    on_failure: Compare the ranked records, numbered candidate descriptions, selection and returned quotation.
+    forbidden_fix: Never impose a separate prior user limit or supplement the selection with unchosen candidates.
   - test: test_summary_backfill_updates_the_same_index_after_an_independent_lookup
     demands: [todo-prompt]
-    asserts: Update recovered and explicitly omitted practices in the original vector index after an independent listing at the same revision.
+    asserts: Update recovered summaries in the original vector index after an independent listing at the same revision. Preserve every pending decision.
     on_failure: Compare the journal cursor, summary refresh revision and passage owners before and after recovery.
-    forbidden_fix: Do not allocate a new vector index per pending practice or keep fallback passages after an explicit omission.
+    forbidden_fix: Do not allocate a new vector index per pending practice or replace a missing summary with an empty output.
+  - test: test_misleading_compression_keeps_the_submitted_keyword_searchable_once_in_journal_and_fork
+    demands: [todo-prompt]
+    asserts: An exact submitted argument still contributes to the vector when absent from the compression. Show one match with the recorded failure separate from the claim.
+    on_failure: Inspect both journal and fork embedding text and the recorded decision and tool record returned to the caller.
+    forbidden_fix: Never add duplicate candidates for the same output or infer success from compressed text.
+  - test: test_stale_compression_keeps_the_verified_decision_in_automatic_selection_only
+    demands: [todo-prompt]
+    asserts: An expired summary match warns explicit readers. The automatic selector still receives the verified decision and recorded failure without any summary.
+    on_failure: Compare the indexed version, current summary row, source practice, selector request and visible quotation.
+    forbidden_fix: Never reuse stale text, silently change an explicit result or offer a missing source.
 - id: ownership
   title: Keep execution with the session owner
   module: ai_new.modules.agent_test.private.test_session_ownership
@@ -286,6 +345,11 @@ checks:
   on_failure: Inspect the owner and acquisition result before dispatch.
   forbidden_fix: Do not remove the owner check.
   cases:
+  - test: test_missing_checkpoint_and_inline_history_are_never_scheduled_or_updated
+    demands: [ticket-run, ticket-recover]
+    asserts: Skip stale or damaged headers during recovery and reject reuse and message updates on those records.
+    on_failure: Inspect the owner header, checkpoint reference, wake-up effects and message response.
+    forbidden_fix: Do not treat a started owner without a checkpoint as a queued request.
   - test: test_heartbeat_between_inspection_and_remove_preserves_active_node
     demands: [nodes-control]
     asserts: A heartbeat after the offline check prevents removal of a newly active node.
@@ -387,6 +451,7 @@ checks:
   enabled: true
   demands:
   - todo-infer
+  - auth-status
   expect: >-
     Sizing stays local. Capture the submitted request at the network boundary.
     Local-only selection uses the PC route, one independent user message and a dynamic
@@ -396,15 +461,27 @@ checks:
     Ollama also receives matching field descriptions for calls and replies, without private annotations.
   on_failure: Compare the submitted messages and grammar with the visible questions. Check the profile, local count and mocked requests.
   forbidden_fix: Do not substitute a passing receipt or remove the failing assertion.
+  cases:
+  - test: AuthTest.test_setup_status_verify
+    demands: [auth-status]
+    asserts: Console authentication rejects node tokens, accepts a valid user session and reports only user login status.
+    on_failure: Inspect the node token setting, login mode, session lookup and status fields.
+    forbidden_fix: Never treat a node credential as a user session or grant anonymous access on non-loopback hosts.
 - id: registry
   title: API caller identities
   module: test_registry_edges
   kind: unit
   enabled: true
-  demands: []
+  demands: [platform-contract]
   expect: API calls use registered identities, direction and declared types.
   on_failure: Inspect the identity and route before changing a permission.
   forbidden_fix: Do not substitute a passing receipt or remove the failing assertion.
+  cases:
+  - test: test_http_and_platform_require_explicit_authorization_even_when_tables_are_unavailable
+    demands: [platform-contract]
+    asserts: Admit only declared platform callers and HTTP routes. Reject access if their tables cannot be read.
+    on_failure: Check the caller scope and permission table after the set of loaded modules changes.
+    forbidden_fix: Never grant access because an authorization table is empty.
 - id: artifact-paths
   title: Artifact path handling
   module: test_artifacts_pure_edges
@@ -458,10 +535,10 @@ checks:
     asserts: A missing or inconsistent published checkpoint returns request_incomplete with status 409 on the calling node. Restoring the original checkpoint permits a read-only replay.
     on_failure: Compare the saved head and its exact storage revision before checking the client result and dispatch count.
     forbidden_fix: Do not create a replacement database, replay work or accept the head alone.
-  - test: test_creation_retry_distinguishes_legacy_and_witnessed_header_only_commits
+  - test: test_creation_retry_requires_ownership_at_the_exact_committed_revision
     demands: [ticket-create, ticket-replay]
-    asserts: Read a legacy checkpoint with an exact row. Decline an unverifiable legacy header-only revision while leaving replay available. Accept an empty commit with a durable ownership record.
-    on_failure: Compare the published revision and its indexed evidence before and after the legacy format transition.
+    asserts: Reject checkpoints lacking an ownership record even when business rows exist. Accept an empty commit with verified ownership.
+    on_failure: Compare the checkpoint marker with the published journal revision and project, ticket and owner IDs.
     forbidden_fix: Never migrate old data on a read or guess which missing revision was legitimate.
   - test: test_note_and_verdict_are_bound_to_current_ticket_at_commit
     demands: [ticket-note, ticket-close, ticket-edit]
@@ -560,9 +637,19 @@ checks:
     asserts: Validate variable counts and write access before saving. Use the edited activity template only when new activity reaches the selector.
     on_failure: Compare the Library revision, recorded vector query, selector messages and actual main request.
     forbidden_fix: Never edit data directly or add selector instructions to the main request.
+  - test: test_provider_errors_stay_in_diagnostics_and_out_of_all_automatic_inputs
+    demands: [todo-prompt, todo-tools, ticket-run, ticket-replay]
+    asserts: Preserve provider failures in each lookup diagnostic. Send fixed guidance to the main decision without leaking provider text through the search record.
+    on_failure: Compare the failed embedding responses, ticket diagnostics, archived search and actual model messages.
+    forbidden_fix: Do not hide lookup failures or insert arbitrary provider responses in a model request.
+  - test: test_three_shortlists_reach_only_the_selected_schemas_notes_and_memories
+    demands: [todo-prompt, todo-tools, ticket-run, ticket-replay]
+    asserts: Track all three shortlists through an ordered choice, a valid empty result and an invalid position to the actual decision input.
+    on_failure: Compare the numbered requests, selection traces and visible tool schemas, Note bindings and Memory positions.
+    forbidden_fix: Never reinstate a vector hit after empty or failed selection. Keep manual discovery available.
   - test: test_local_note_selection_reaches_the_remote_ticket_without_the_selector_conversation
     demands: [todo-prompt, todo-infer, ticket-run, ticket-replay]
-    asserts: The local wire request puts the assignment before the situations. Only the selected Note reaches the main decision.
+    asserts: The local wire request puts the assignment before the situations. Only the selected Note reaches the main decision. List unavailable links in the text and exclude them from offered tools.
     on_failure: Compare the recorded selection with both provider requests and the selected Note.
     forbidden_fix: Do not move the selector prompt or its answer into the main conversation.
   - test: test_schedule_once_reaches_only_the_selected_followup
@@ -720,10 +807,15 @@ checks:
     asserts: Distinguish fresh root and child assignments from returns and corrections, including a child entering with a sibling reply. Pair evidence with the tool and then the caller's Todo. Only rebuilds adopt changed labels.
     on_failure: Compare the reported practice with its frame owner, input kind, active label template and archived observation. Compare exact replay with a rebuilt request.
     forbidden_fix: Do not infer the owner from receipt presence, hard-code a heading or attribute a child operation to its caller.
+  - test: test_rejected_memory_never_reaches_system_correction_or_rebuilt_followup
+    demands: [ticket-message, ticket-run, ticket-replay, ticket-fork, todo-prompt, todo-infer]
+    asserts: Keep unselected prior user messages and replies out of all main request roles on follow-up, correction and rebuild, while explicit conversation reads still return both speakers.
+    on_failure: Inspect automatic Memory candidates, selector numbers, actual messages, indexed parameter and the explicit session_recall receipt.
+    forbidden_fix: Never put previous user text in system guidance, keep a stale index or silently substitute a vector match.
   - test: test_automatic_memory_is_past_only_and_quoted_records_do_not_reenter_the_index
     demands: [ticket-message, ticket-run, ticket-replay, ticket-fork, todo-prompt]
-    asserts: Show the earlier user input once at its preparation time in the conversation index and the identical reply once at its response time in Memory. Preserve both source times on rebuild and exclude the quotations from the new assignment spans.
-    on_failure: Compare the controlled clock with the indexed input, Memory quote, elapsed seconds, recorded spans and rebuilt request.
+    asserts: Show both selected records as attributed Memory quotations with their independent source times. Keep earlier user text out of system messages and the current assignment across rebuilds.
+    on_failure: Compare the controlled clock with both selected records, elapsed seconds, recorded spans and rebuilt request.
     forbidden_fix: Do not equate the clocks, discard a source by string equality or turn recalled words into new user input.
   - test: test_login_and_logout
     demands: [auth-status, auth-login, auth-logout]
@@ -835,6 +927,13 @@ checks:
   expect: Keep empty operands, report the mounted cwd, honor cancellation and retain partial output on failure.
   on_failure: Trace argv and mounts through _route_run and compare the pipe error with the process receipt.
   forbidden_fix: Do not drop empty arguments, reveal host paths or treat a failed read as success.
+  cases:
+  - test: test_setup_and_route_run
+    demands: [todo-operation]
+    asserts: Register the asynchronous process entry point and return its actual stdout.
+  - test: test_checkpoint_scope_overrides_supplied_host_sandbox
+    demands: [todo-operation]
+    asserts: Route checkpoint execution to its private workspace even if the payload supplies a host sandbox.
 - id: exec-runner
   module: test_exec_runner
   title: Terminate and collect local processes
@@ -922,6 +1021,16 @@ checks:
   expect: Remote storage routes, exclusive claims and vector indexes stay consistent over HTTP RPC.
   on_failure: Compare the worker RPC and host response for the same owner, claim or journal revision.
   forbidden_fix: Do not bypass token checks, use node-local claims or share private ticket data across forks.
+  cases:
+  - test: test_cas_recreates_a_removed_idle_lock_before_checking_the_revision
+    demands: [platform-contract]
+    asserts: Recreate a missing idle lock during a remote compare-and-swap. Reject stale revisions and accept the current one.
+  - test: test_remote_summary_cleanup_preserves_other_journals_and_index_owners
+    demands: [ticket-storage, ticket-history-cleanup, ticket-delete]
+    asserts: Clean only reviewed orphan summaries. Purging one journal preserves the same text in a different journal.
+  - test: test_invalid_vector_encoding_cannot_advance_the_index
+    demands: [platform-contract]
+    asserts: Reject a malformed vector payload without advancing the index or committing any vectors.
 
 - id: cluster-safety
   title: Protect ticket ownership and node connections
@@ -984,9 +1093,9 @@ checks:
     asserts: Edited command, MCP or vector data at an approved seed path cannot populate a new site or replace the existing site data.
     on_failure: Compare the approved seed digest, packaged bytes and existing destination before staging.
     forbidden_fix: Never hash a site's current data into the release contract during startup.
-  - test: test_deleted_legacy_seed_stays_deleted_across_restart_upgrade_and_reintroduction
+  - test: test_deleted_seed_stays_deleted_across_restart_upgrade_and_reintroduction
     demands: [library-control]
-    asserts: A deleted seed with a legacy digest stays absent through restarts, changes, retirement and reuse of the same ID.
+    asserts: A seed removed after installation stays absent through restarts, changes, retirement and reuse of the same ID.
     on_failure: Trace the ID in .hive-release.json and the installed label-tree.yaml at the first sync that restores it.
     forbidden_fix: Do not copy every missing entry from the release or discard deletion history when an ID retires.
   - test: test_updates_and_retires_only_matching_seeds

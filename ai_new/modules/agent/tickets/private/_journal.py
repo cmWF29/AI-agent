@@ -26,10 +26,29 @@ def create(ctx, ticket, request):
                    updated=ticket["created"], messages=[], summary="",
                    meta=dict(todo_owner=True, request=request, llm_profile=meta.get("llm_profile", "default"),
                              tool_access=meta.get("tool_access"), before_done=meta.get("before_done", []),
-                             note_responses=meta.get("note_responses")))
+                             note_responses=meta["note_responses"]))
     if meta.get("limits"):
         journal["meta"]["limits"] = dict(meta["limits"])
     return dict(kind="write", module="agent/logs", path=path(ctx, owner), value=journal)
+
+
+def current_header(rec):
+    """A queued request starts without a checkpoint. Every later header references one."""
+    meta = rec.get("meta")
+    if (rec.get("kind") != "ticket" or rec.get("status") not in ("queued", "running", "idle")
+            or not isinstance(meta, dict) or meta.get("todo_owner") is not True
+            or type(meta.get("note_responses")) is not bool or {"practices", "stack", "sources"} & rec.keys()
+            or not isinstance(meta.get("request"), str) or not isinstance(meta.get("llm_profile"), str)
+            or not isinstance(rec.get("messages"), list)):
+        return False
+    if "journal" not in rec:
+        return (rec["status"] == "queued" and not meta.get("serial")
+                and not any(k in rec for k in ("in_flight", "pending_tool", "next_input")))
+    ref = rec["journal"]
+    return (meta.get("serial") is True and isinstance(ref, dict) and isinstance(ref.get("id"), str)
+            and type(ref.get("revision")) is int and ref["revision"] > 0
+            and type(ref.get("depth")) is int and ref["depth"] >= 0
+            and (ref.get("last") is None or type(ref["last"]) is int and ref["last"] > 0))
 
 
 def read(ctx, payload):
@@ -38,34 +57,28 @@ def read(ctx, payload):
     rec = ctx.api.call("store.read", dict(module="agent/logs", path=rel), caller=None).get("value")
     if not rec or rec.get("id") != sid or not (rec.get("meta") or {}).get("todo_owner") or not rec.get("ticket"):
         raise ctx.ApiError("Missing ticket journal. Check the owner ID.", code="journal_missing", status=404)
+    if not current_header(rec):
+        raise ctx.ApiError(module_text("agent/tickets", "invalid_journal"), code="invalid_journal", status=409)
     return dict(path=rel, value=rec)
 
 
 def reusable(ctx, rec):
     """An unstarted owner needs its request. A started owner also needs its exact checkpoint."""
-    meta, messages = rec.get("meta"), rec.get("messages")
-    if (rec.get("kind") != "ticket" or rec.get("status") not in ("queued", "running", "idle")
-            or not isinstance(meta, dict) or meta.get("todo_owner") is not True
-            or not isinstance(meta.get("request"), str) or not isinstance(messages, list)):
+    if not current_header(rec):
         return False
     delivery = None
-    for index, message in enumerate(messages):
+    for index, message in enumerate(rec["messages"]):
         if not isinstance(message, dict):
             return False
         if message.get("kind") == "delivery":
             if type(message.get("delivery_ref")) is not int or message["delivery_ref"] != index:
                 return False
             delivery = index
-        elif message.get("kind") not in ("human", "assignment") or not isinstance(message.get("content"), str):
+        elif message.get("kind") != "human" or not isinstance(message.get("content"), str):
             return False
     if "journal" not in rec:
-        return rec["status"] == "queued" and not meta.get("serial") and delivery is None
-    ref = rec["journal"]
-    if (not isinstance(ref, dict) or not isinstance(ref.get("id"), str)
-            or type(ref.get("revision")) is not int or type(ref.get("depth")) is not int
-            or (ref.get("last") is not None and type(ref["last"]) is not int)):
-        return False
-    return ctx.api.call("store.checkpoint_available", dict(module="agent/logs", ref=ref, owner=rec["id"],
+        return delivery is None
+    return ctx.api.call("store.checkpoint_available", dict(module="agent/logs", ref=rec["journal"], owner=rec["id"],
                         ticket=rec["ticket"], project=rec["project"], delivery=delivery), caller=None)["available"]
 
 
@@ -77,7 +90,7 @@ def idle(rec, project):
             and not any(rec.get(key) for key in ("stack", "in_flight", "pending_tool", "next_input"))
             and not any(meta.get(key) for key in ("blocked", "recovery", "ticket_closed", "interrupting", "exceeded"))
             and meta.get("human_count", 0) == sum(1 for message in rec["messages"]
-                                                  if message.get("kind") in ("human", "assignment")
+                                                  if message.get("kind") == "human"
                                                   and message.get("content")))
 
 
@@ -85,6 +98,9 @@ def append(ctx, payload):
     rec = payload.get("rec")
     if not rec or rec.get("id") != payload["owner"] or rec.get("ticket") != payload["ticket"]:
         return dict(ok=False, code="journal_changed", error="Reload the ticket before sending.")
+    if not current_header(rec):
+        return dict(ok=False, code="invalid_journal", status=409,
+                    error=module_text("agent/tickets", "invalid_journal"))
     msg = dict(role="user", kind="human", content=payload["text"], at=payload["now"])
     if payload.get("llm_profile") is not None:
         msg["llm_profile"] = payload["llm_profile"]
@@ -110,7 +126,7 @@ def append(ctx, payload):
     if payload.get("idle_project") is not None and not idle(rec, payload["idle_project"]):
         return dict(ok=False, code="schedule_busy", status=409,
                     error=module_text("agent/tickets", "schedule_busy"))
-    profile = msg.get("llm_profile", rec["meta"].get("llm_profile", "default"))
+    profile = msg.get("llm_profile", rec["meta"]["llm_profile"])
     if profile not in payload["available_profiles"]:
         return dict(ok=False, code="invalid_llm_profile", status=400,
                     error=module_text("agent/tickets", "select_profile"))
@@ -164,6 +180,8 @@ def _candidate(ctx, rel, active):
     ticket = ctx.api.call("store.read", dict(module="agent/tickets", path=bound["path"]), caller=None).get("value")
     if not ticket or ticket.get("pm") != sid or ticket.get("status") == "closed" or ticket.get("frozen"):
         return
+    if not current_header(rec):
+        raise ValueError(module_text("agent/tickets", "invalid_journal"))
     with ctx.storage.claim("agent/logs", sid, inspecting=True) as available:
         if not available:
             return

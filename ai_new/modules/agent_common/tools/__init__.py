@@ -24,7 +24,7 @@ def setup(ctx):
 
 
 def _exec_cwd(ctx, raw, session):
-    """Resolve cwd through the store within project and ticket boundaries. Preserve legacy projects without a workspace root."""
+    """Resolve cwd in the configured project root or the default ticket workspace."""
     session = session or {}
     project = session.get("project") or ""
     if not project:

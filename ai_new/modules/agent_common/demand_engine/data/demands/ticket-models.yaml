@@ -38,7 +38,7 @@ what:
     profile before startup.
     Probe local chat and embedding inventories without sending a prompt, including from a remote-model ticket.
     Show the PC route once in the composer when it also supplies the local default.
-    Keep the default alias valid for earlier tickets and explicit service checks. Distinguish
+    Keep the default alias available for ticket requests and explicit service checks. Distinguish
     separate providers even when they advertise the same model name. Allow the user to
     choose a configured model for new tickets and for the next message on an existing ticket.
     Refresh the offline list on workspace refresh, after service checks and on the

@@ -640,8 +640,8 @@ class LlmTest(unittest.TestCase):
         ctx.cfg["llm"].update(profiles={
             "pc": dict(base_url="http://localhost:11435/v1", model="local"),
             "remote": dict(base_url=_client.DEEPSEEK, model="remote", api_key="unused")})
-        matches = [dict(id="first", index=2, revision="one", method="pinned", overview='An "exact" value.'),
-                   dict(id="other", index=5, revision="two", method="window", overview="Another situation.")]
+        matches = [dict(id="first", index=2, revision="one", method="reranked", source="user", overview='An "exact" value.'),
+                   dict(id="other", index=5, revision="two", method="reranked", source="user", overview="Another situation.")]
         questions = _context.note_questions(matches)
         tools = _schema.signatures([dict(name="probe", params=[
             dict(name="query", required=True, desc="Internal parameter annotation")])])
@@ -983,10 +983,13 @@ class AuthTest(unittest.TestCase):
         hs = self.handlers(ctx)
         self.assertTrue(hs["auth.verify"](ctx, {}).get("allow"))
         self.assertEqual(hs["auth.status"](ctx, {})["warning"], "")
-        ctx.cfg["server"] = {"token": "legacy"}
-        self.assertEqual(hs["auth.verify"](ctx, {"token": "legacy"})["mode"], "legacy")
+        ctx.cfg["server"] = {"token": "node-only"}
+        self.assertFalse(hs["auth.verify"](ctx, {"token": "node-only"})["allow"])
+        self.assertFalse(hs["auth.verify"](ctx, {})["allow"])
         self.assertEqual(hs["auth.verify"](ctx, {"token": "x"})["reason"], "unauthorized")
-        ctx.cfg["server"] = {"auth": {"enabled": True}}
+        ctx.cfg["server"]["auth"] = {"enabled": True}
+        self.assertFalse(hs["auth.verify"](ctx, {"token": "node-only"})["allow"])
+        self.assertEqual(set(hs["auth.status"](ctx, {})), {"enabled", "username", "warning", "default_password"})
         self.assertEqual(hs["auth.verify"](ctx, {"token": "../x"})["reason"], "unauthorized")
         ctx.cfg["auth_paths"] = {"session": ""}
         ctx.routes["config.get"] = lambda p: ({"value": ""} if p.get("key") == "auth.paths"

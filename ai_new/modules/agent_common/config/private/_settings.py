@@ -247,7 +247,7 @@ class Snapshot:
                     elif _loader._nested_get(self.policy["pc"], key) is not None:
                         origin = "platform-contract.yaml"
                 if (origin == "Node override" or key in self.env
-                        or key.startswith("todos.note_rerank.") and not self.cfg.get("pc_route")
+                        or key.startswith("todos.recall_selector.") and not self.cfg.get("pc_route")
                         or key.startswith("pc_") and not self.pc):
                     rule = "read"
                 requested = self._field(key, group, value, origin, rule,
@@ -270,7 +270,7 @@ class Snapshot:
             self._field(module + ".paths", "Deployment", len(cfg.get(module, {}).get("paths", {})),
                         "Deployment")
         notes = self.rules["explanation"]
-        self._field("selector", "Recall and summaries", _loader._nested_get(cfg, "todos.note_rerank.profile"),
+        self._field("selector", "Recall and summaries", _loader._nested_get(cfg, "todos.recall_selector.profile"),
                     "pc-model.yaml")
         self._field("temperature", "Inference", notes["temperature"], "Provider contract")
         self._field("pricing", "Inference", notes["pricing" if cfg["llm"].get("pricing") else "no_pricing"],

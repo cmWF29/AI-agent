@@ -59,20 +59,17 @@ what:
     empty list clears them. Copy included methods' links when composing their steps.
     Links do not change the embedding text or turn a name into an executable definition.
     On fresh receipts and Todo returns, treat reverse links in the same Checklist snapshot
-    as candidates within the existing Note budget. Give the task, event leaders and
-    a linked method priority in the selector's candidate pool, subject to its capacity.
-    These are candidates only. Without scores use stable ID order for links.
-    Explicit lookup and pinned Notes do not depend on the selector. Show each selected Note once
+    as eligible candidates in the same vector ranking. Do not reserve slots by origin.
+    Explicit lookup does not depend on the selector. Show each selected Note once
     with its origins. Unselected links must not expand the set of offered tools.
-    When PC Note selection is enabled, use up to pc.todos.note_rerank.candidates
-    ranked candidates for all automatic slots. Limit the final ranked set to
-    recall.checklists. Only selected candidates may become automatic Notes. A valid
-    empty choice excludes event and linked candidates too. Never refill unused slots.
+    Shortlist up to recall.candidates eligible vector matches per collection.
+    A separate local model chooses which Tools, Checklist Notes and Memory to include
+    from their respective numbered descriptions. Honor its order and empty choices.
     A disabled or unavailable selector, invalid response or failed window check
-    leaves the prior vector strategy available. Preserve the specific failure in
-    note_lookup.rerank. Distinguish disabled, not configured, no vector candidates,
-    missing template and invalid template, without leaking the provider's raw failure
-    text into the main request. Selection never executes a method or changes Tools or Memory ranking.
+    supplies no automatic matches. Record the cause in each lookup's rerank trace,
+    separate from the original ranking and the visible result. Keep raw provider
+    failures out of the main request. Keep explicit lookups independent, including
+    their own recall.tools and recall.checklists result counts.
     Preserve the fixed tool prefix and the relative order of definitions still offered
     from current sources. Ordering and validation fingerprints confer no visibility.
     Append new definitions before volatile ones. Ranking belongs to the matches, not schema order.
@@ -122,6 +119,7 @@ what:
     Only evidence actually returned from another Todo can grant a receipt reader.
     A Checklist step can access the Checklist it is running. A saved command's receipt
     carries its revision so the recipient can see the current usage record for that binding.
+    Exclude fixed, explicitly granted and receipt-bound tools from automatic candidate slots.
     Rank eligible deferred tools and controls together. Each definition appears once. Describe program and URL access through exec with its actual argv syntax.
     Program availability, connectivity and retrieved contents require runtime evidence.
     Preserve the automatic search ID for later inspection. Offer tool_labels with explicit
@@ -129,8 +127,8 @@ what:
     Inspect returns every tool rank with the same candidate fields as lookup. Keep complete
     definitions, labels and diagnostics available with full=true from the same saved search.
     Expose project reviews by positive integer index. Allocate indices once when saving,
-    including stable numbering for existing records. Filtering by candidate keeps the same
-    numbers. Keep digests internal for deduplication, enforce the version on revision and
+    rejecting stored records with a missing, duplicate or invalid index. Preserve existing
+    numbers across filtering and edits. Keep digests internal for deduplication, enforce the version on revision and
     commit index, history and origin together. Never select a different review on conflict.
     A route inspection or a revision conflict shares the same snapshot of the exact tool
     name and label revision. Include the underlying definition only on explicit full inspection.

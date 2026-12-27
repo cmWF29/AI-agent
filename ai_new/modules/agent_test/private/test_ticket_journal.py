@@ -2,7 +2,7 @@
 import tempfile
 import hashlib
 import json
-from ai_new.modules.agent_test.private._prompt_fixture import native_reply
+from ai_new.modules.agent_test.private._prompt_fixture import read_archive, native_reply
 from types import SimpleNamespace
 import unittest
 from ai_new.modules.agent_test.private._prompt_fixture import bind_case, SessionRecord, MODULES, load
@@ -28,6 +28,24 @@ class TicketJournalTest(unittest.TestCase):
         self.assertEqual(rec["status"], "idle")
         self.assertNotIn("next_input", rec)
         self.assertFalse(rec["stack"])
+
+    def test_inline_history_and_missing_archive_sources_cannot_stand_in_for_a_checkpoint(self):
+        from ai_new.modules.agent.todos.private import _context, _graph, _journal, _recall
+        bind_case(self)
+        for field, value in (("stack", []), ("sources", {}), ("practices", [])):
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, "journal checkpoint"):
+                _journal.Session(None, {field: value})
+        turn = dict(practice_id=4)
+        with self.assertRaisesRegex(_graph.Gap, "source is missing"):
+            _recall.render(None, dict(sources={"message/user/4": "unbound"}), turn, "input")
+        with self.assertRaisesRegex(_graph.Gap, "source is missing"):
+            _context.candidate(None, dict(number=4, view="input"), dict(collection="practices"))
+        for initial, diagnostic in ((dict(kind="receipt"), "next_input.kind.*user.*receipt"),
+                                    (dict(kind="user"), "next_input.text.*string")):
+            rec = dict(meta={}, next_input=initial)
+            with self.assertRaisesRegex(_graph.Gap, diagnostic):
+                _execute.start(rec)
+            self.assertEqual(rec["next_input"], initial)
 
     def test_self_close_never_stops_or_purges_the_caller(self):
         from ai_new.modules.agent import tickets
@@ -73,7 +91,9 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
         self.exact = True
         self.ctx = SimpleNamespace(cfg={"llm": dict(base_url="http://localhost:11434/v1", context_length=16384)},
                                    api=self, runtime=SimpleNamespace(cancelled=lambda *_: False))
-        self.rec = dict(id="offline", ticket="T", project="P", kind="pm", meta=dict(request="original goal"), messages=[])
+        self.rec = dict(id="offline", ticket="T", project="P", kind="ticket",
+                        meta=dict(todo_owner=True, request="original goal", llm_profile="default", note_responses=False),
+                        messages=[])
         self.prompts = []
         self.results = []
 
@@ -147,9 +167,10 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
         return output
 
     async def page(self, number, **options):
-        return _execute.recall.read_archive(self.ctx, self.rec, dict(number=number, **options))
+        return read_archive(self.ctx, self.rec, dict(number=number, **options))
 
     async def test_waiting_archive_exposes_only_the_submitted_output(self):
+        self.enterContext(_execute.journal.private_archive({}, archive_id=SessionRecord.log.uid))
         request = json.dumps(dict(messages=[dict(role="user", content="original")], tools=[]))
         turn = dict(id="node", practice_id=13, status="waiting", input_ref=_execute.window.archive(self.ctx, request),
                     messages=[dict(role="assistant", content="submitted assignment")],
@@ -453,7 +474,8 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
         self.rec["meta"]["request"] = task
         self.results = ["previous page", "new page"]
         calls = [self.direct(("archive", dict(number=n, view="input", offset=n))) for n in (1, 2)]
-        with patch.object(_execute.recall, "prior_context", wraps=_execute.recall.prior_context) as lookup:
+        with patch.object(_execute.recall, "active_memory", wraps=_execute.recall.active_memory) as lookup, \
+                patch.object(_execute.recall, "query_batch", wraps=_execute.recall.query_batch) as batch:
             await self.simulate(*calls, dict(finish="stop", content=""), self.done("final"))
         self.assertEqual(len(self.prompts), 4)
         self.assertEqual(lookup.await_count, 4)
@@ -464,7 +486,9 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
             self.assertIn('Source: archive {"number":1,"view":"input"}', message)
             self.assertEqual(self.rec["practices"][index]["input_map"]["parts"][0]["source_number"], 1)
             self.assertNotIn("record\n"*100, message)
-            current, query = lookup.await_args_list[index].args[3:5]
+            query = lookup.await_args_list[index].args[3]
+            actual, current = batch.call_args_list[index].args
+            self.assertEqual(actual, query)
             self.assertEqual(current, first + "\n" + last)
             self.assertTrue(query.startswith(current))
             self.assertNotIn("offset", query)
@@ -474,7 +498,7 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("new page", self.prompts[2])
         self.assertNotIn("previous page", self.prompts[2])
         self.assertNotIn("new page", self.prompts[3])
-        self.assertIn("archive\n2\ninput\n2", lookup.await_args_list[2].args[4])
+        self.assertIn("archive\n2\ninput\n2", lookup.await_args_list[2].args[3])
 
     async def test_archived_child_uses_its_own_source_on_resume(self):
         child = dict(goal="Find the issue.", context="Long context\n"*4000,
@@ -492,7 +516,7 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_delegated_memory_returns_receipts_and_reply_to_caller(self):
         self.results = ["private excerpt", "private observation"]
-        method = dict(id="fixture", source="user", method="pinned", revision="1",
+        method = dict(id="fixture", source="user", method="reranked", revision="1",
                       tools=["memory"], overview="Review past entries.")
         await self.simulate(self.todo("read"), self.direct(("memory", dict(query="goal")), ("exec", {})),
                             self.done("memory answer"), self.done("final"), notes=[method])

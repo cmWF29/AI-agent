@@ -116,16 +116,20 @@ def digests(ctx, sid, turn, uid=None, *, summaries=None):
 def digests_from(ctx, uid, turn, parts, *, summaries=None):
     """Author and model occupy distinct sides. A summary can never rewrite a user lead."""
     records = content.digests(turn, parts, policy.recall.digest_chars)
-    if not uid or turn.get("status") != "done" or not _summary.profile(ctx):
+    if not records["output"] or not uid or turn.get("status") != "done" or not _summary.profile(ctx):
         return records
     if summaries is None:
         summaries = _summary.read_rows(ctx, uid)
     item = summaries.get(str(turn["practice_id"]))
-    if not item or item.get("error"):
+    if (not isinstance(item, dict) or item.get("error") or not item.get("generated_at")
+            or item.get("profile") != _summary.profile(ctx)):
         return records
     if item.get("hash") != _summary.fingerprint(_summary.material(turn, parts, records, ctx=ctx)):
         return records
-    return dict(records, output=_summary.describe(item), summarized=True, calls_only=False,
+    summary = _summary.describe(item)
+    if not summary.strip():
+        return records
+    return dict(records, summary=summary, summarized=True,
                 summary_profile=item["profile"], summarized_at=item["generated_at"])
 
 
@@ -134,7 +138,11 @@ def recalled_passage(ctx, trace, row, record=None):
         fields = (*MEMORY_SOURCE, "observed_at")
         source = {k: row[k] for k in fields if k in row}
         if source.get("origin") == "model_summary":
-            source["tool_record"] = row.get("tool_record") or contract.text("recall", "memory_unavailable")
+            if not row.get("tool_record"):
+                raise graph.Gap(contract.text("recall", "memory_unavailable"))
+            source["tool_record"] = row["tool_record"]
+            if not trace.get("automatic") and row.get("recorded_decision"):
+                source["recorded_decision"] = row["recorded_decision"]
         return dict(text=row["text"], **(source if "origin" in source else passage_source({}, row)))
     number = str(row["number"])
     if record is None:
@@ -144,20 +152,29 @@ def recalled_passage(ctx, trace, row, record=None):
         turn = log.read("practice", number)[number]
         record.update(number=number, turn=turn, parts=experience(ctx, trace["session"], turn))
     turn = record["turn"]
+    source = passage_source(turn, row)
     if row.get("part") == "digest":
-        uid = (trace.get("journal") or {}).get("id")
+        uid = trace["journal"]["id"] if row.get("origin") == "model_summary" else None
         records = digests_from(ctx, uid, turn, record["parts"])
-        if row["view"] == "output" and (row.get("origin") == "model_summary") != records["summarized"]:
-            raise graph.Gap(contract.text("recall", "stale_summary", number=number))
-        if row.get("summarized_at") and row["summarized_at"] != records.get("summarized_at"):
-            raise graph.Gap(contract.text("recall", "stale_summary", number=number))
-        body = records[row["view"]]
+        if uid:
+            if (not records["summarized"] or row.get("summarized_at") != records["summarized_at"]
+                    or row.get("summary_profile") != records["summary_profile"]):
+                if (trace.get("automatic") and row["view"] == "output" and turn.get("status") == "done"
+                        and turn.get("practice_id") == row["number"] and turn.get("input_ref") and records["output"]):
+                    # The index offsets and provenance belong to the expired summary.
+                    body = records["output"]
+                    return dict(text=body, offset=0, limit=len(body), chars=len(body),
+                                calls_only=records["calls_only"], **passage_source(turn, {"view": "output"}))
+                raise graph.Gap(contract.text("recall", "stale_summary", number=number))
+            body = records["summary"]
+            source["tool_record"] = content.tool_record(turn)
+            if not trace.get("automatic") and records["decision"]:
+                source["recorded_decision"] = records["decision"]
+        else:
+            body = records[row["view"]]
     else:
         body = record["parts"][row["view"]][row["part"]]
     start = row.get("offset", 0)
-    source = passage_source(turn, row)
-    if source["origin"] == "model_summary":
-        source["tool_record"] = content.tool_record(turn)
     return dict(text=body[start:start + row["limit"]], **source)
 
 
@@ -166,13 +183,12 @@ def candidate(ctx, row, trace, *, record=None):
         return row
     fields = ("rank", "cosine", "exact", "number", "view", "part", "offset", "limit", "chars", "status")
     hit = {key: row[key] for key in fields if key in row}
-    if "part" in row:
-        hit.update(recalled_passage(ctx, trace, row, record))
-        hit.setdefault("observed_at", None)
-        if hit["origin"] == "model_summary":
-            hit.pop("status", None)
-    else:
-        hit["notice"] = contract.text("context_messages", "historical")
+    if "part" not in row:
+        raise graph.Gap(contract.text("context_messages", "source_missing"))
+    hit.update(recalled_passage(ctx, trace, row, record))
+    hit.setdefault("observed_at", None)
+    if hit["origin"] == "model_summary":
+        hit.pop("status", None)
     return hit
 
 
@@ -195,24 +211,23 @@ def _write_source(ctx, path, text):
 
 def archive(ctx, text):
     digest = call(ctx, "codec.digest", text=text, algorithm="sha256")["hex"]
-    entry = dict(digest=digest, **describe(text))
-    if owner := journal.archive_id():
-        entry["archive_id"] = owner
-    journal.archive(_write_source, ctx, source_path(entry), text)
+    entry = dict(digest=digest, archive_id=journal.archive_id(), **describe(text))
+    journal.archive(_write_source, ctx, source_path(entry, getattr(ctx, "codec", None)), text)
     return entry
 
 
 def source_path(entry, codec=None):
-    owner = entry.get("archive_id")
-    prefix = (codec or contract.codec()).uuid_text(owner) + "/" if owner else ""
+    if not entry.get("archive_id"):
+        raise graph.Gap(contract.text("journal_errors", "archive_owner"))
+    owner = (codec or contract.codec()).uuid_text(entry["archive_id"])
     digest = entry["digest"]
     if len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest):
         raise graph.Gap(contract.text("context_messages", "digest"))
-    return "context/" + prefix + digest + ".json"
+    return "context/" + owner + "/" + digest + ".json"
 
 
 def resolve(ctx, entry):
-    path = source_path(entry, ctx.codec if entry.get("archive_id") and hasattr(ctx, "codec") else None)
+    path = source_path(entry, getattr(ctx, "codec", None))
     text = journal.pending_text(path)
     if text is None:
         raw = call(ctx, "store.read_text", module="agent/logs", path=path)
@@ -228,7 +243,7 @@ def resolve(ctx, entry):
 
 
 def observation_quotes(ctx, source, *, complete=True, exclude=()):
-    """Read only archived receipts from this decision. Older rows can have status alone."""
+    """Read only complete archived receipt text from this decision."""
     for key, receipt in content.own_receipts(source):
         invocation = receipt.get("invocation") or key
         ref = receipt.get("ref")
@@ -361,34 +376,6 @@ def estimate(text):
     ascii_chars = len(text.encode("ascii", errors="ignore"))
     width = policy.context.ascii_per_token
     return (ascii_chars + width - 1) // width + len(text) - ascii_chars
-
-
-def _archive_note(ctx, focus, turn):
-    guidance = contract.text("recall", "overflow")
-    turn["window_note"] = dict(trigger="context_overflow", path=["practice", "window"])
-    audit = turn["window_note"]
-    if not focus.get("checklist_available"):
-        audit["state"] = "unavailable"
-        return guidance
-    try:
-        _, rows = checklists.snapshot(ctx)
-        for key, row in rows.items():
-            if row["path"] != audit["path"]:
-                continue
-            version = checklists.revision(ctx, row)
-            audit.update(state="selected", id=key, revision=version)
-            if any(m["id"] == key and m["revision"] == version for m in turn.get("note_matches", [])):
-                return guidance
-            if row.get("tools"):
-                audit["tools"] = checklists.tool_names(row["tools"])
-            audit.update(overview=checklists.situation(row["overview"]), method="window", source="window", path=row["path"],
-                         step_count=1 + len(row.get("tree", [])))
-            audit["index"] = 1 + max((m.get("index", 0) for m in turn.get("note_matches", [])), default=0)
-            return guidance
-        audit["state"] = "no_match"
-    except Exception as exc:
-        audit.update(state="failed", error=str(exc))
-    return guidance
 
 
 def _notice(focus, part):
@@ -633,8 +620,6 @@ def note_origin(match):
 
 
 def note_heading(match):
-    if match.get("method") == "window":
-        return contract.text("recall", "window_heading")
     via = match.get("via_tools", ())
     label = contract.text("recall", "linked_heading", tools=", ".join(via)) if via else ""
     if match.get("method") == "linked":
@@ -643,18 +628,8 @@ def note_heading(match):
 
 
 def ranked_heading(match):
-    if match.get("method") == "pinned" and match.get("source") == "reflection":
-        return contract.text("recall", "reflection_heading")
-    if match.get("method") == "pinned":
-        return contract.text("recall", "note_fixed")
     basis = "" if "cosine" in match else f" · {match['method']}"
     return contract.text("recall", "ranked", origin=note_origin(match), basis=basis)
-
-
-def recall_scores(focus, matches):
-    # Similarity scores stay in journal traces for debugging; the model receives
-    # ordered candidates and decides relevance from their content.
-    return ""
 
 
 def linked_text(match):
@@ -682,12 +657,7 @@ def note_bindings(matches):
 
 def visible_notes(turn):
     matches = list(turn.get("note_matches", ()))
-    window = turn.get("window_note", {})
-    if "index" in window:
-        matches.append(window)
-    choices = turn.get("input_map", {}).get("state", {}).get("checklist_choices")
-    if choices is None:
-        return [m for m in matches if m["overview"] in turn.get("inserted_note", "")]
+    choices = turn.get("input_map", {}).get("state", {}).get("checklist_choices", ())
     visible = {(b["index"], b["id"], b["revision"]) for b in choices}
     return [m for m in matches if (m.get("index"), m["id"], m["revision"]) in visible]
 
@@ -777,9 +747,18 @@ def _quoted_body(index, hit):
     return "\n".join(lines)
 
 
+def _memory_notice(turn):
+    state = turn.get("memory_lookup", {}).get("state")
+    if state == "unavailable":
+        return contract.text("recall", "memory_error")
+    if state == "selection_unavailable":
+        return contract.text("recall", "memory_selection_error")
+    if state == "none_selected":
+        return contract.text("recall", "memory_selection_empty")
+
+
 def memory_quotes(focus, turn, messages, mapped):
     matches = focus.get("memories", [])
-    audit = turn.get("memory_lookup", {})
     if matches:
         lines = [contract.text("recall", "memory_title")]
         for index, hit in enumerate(ordered_quotes(matches), 1):
@@ -789,8 +768,8 @@ def memory_quotes(focus, turn, messages, mapped):
                 lines.append(contract.text("recall", "memory_observation", receipt=observation["receipt"]))
                 lines.extend(quote.substitute(line=line) for line in observation["text"].splitlines())
         lines.append(contract.text("recall", "memory_end"))
-    elif audit.get("state") == "unavailable" and not focus.get("omit_memory_error"):
-        lines = [contract.text("recall", "memory_error")]
+    elif not focus.get("omit_memory_notice") and (notice := _memory_notice(turn)):
+        lines = [notice]
     else:
         return
     prefix = "\n".join(lines) + "\n\n"
@@ -799,7 +778,7 @@ def memory_quotes(focus, turn, messages, mapped):
 
 
 async def _memory_levels(ctx, session, matches):
-    """A compact prefix first, then full quotations and their observations in retrieval order."""
+    """A compact prefix first, then full quotations and their observations in selection order."""
     compact, upgrades = [], []
     indices = {id(hit): index for index, hit in enumerate(ordered_quotes(matches), 1)}
     for i, hit in enumerate(matches):
@@ -838,31 +817,23 @@ async def fit(ctx, session, focus, turn, system, tools, note=None, *, render=Non
         if fits is None and part["kind"] != "pointer":
             fits = await block_fits(ctx, session, focus["text"][offset:offset+length])
         if fits is False and _reduce(focus, only=index) and not archive_note:
-            archive_note = _archive_note(ctx, focus, turn)
+            archive_note = contract.text("recall", "overflow")
         offset += focus["parts"][index]["length"]
     outside = contract.text("recall", "outside")
-    pinned = [m for m in turn.get("note_matches", []) if m.get("method") == "pinned"]
-    if pinned:
-        outside = compact_notes(pinned, note_responses=note_responses) + "\n" + outside
+    compact_archive = False
     while True:
-        overflow = turn.get("window_note", {})
-        visible = list(pinned if deferred else turn.get("note_matches", []))
-        show_window = "index" in overflow and not (overflow.get("omitted") or overflow.get("compact"))
-        if show_window:
-            visible.append(overflow)
-        configuration = (bool(deferred), bool(archive_note), show_window, len(focus.get("memories", ())))
+        visible = [] if deferred else list(turn.get("note_matches", ()))
+        configuration = (bool(deferred), bool(archive_note), len(focus.get("memories", ())))
         if configuration != previous:
             previous = configuration
             if render:
-                system = render(visible, overflow)
+                system = render(visible, bool(archive_note))
             correction = focus.get("response_format")
             schemas = [] if correction else _schema.native_signatures(tools)
             tool_cost = estimate(_json(ctx, schemas))
         hint = "\n" + focus["resume"] if has_returns(focus) else ""
-        appendix = compact_notes([overflow], note_responses=note_responses) if show_window else ""
-        combined = "\n".join(n for n in (note, archive_note, appendix) if n)
-        scores = recall_scores(focus, visible)
-        background = _inputs.system(focus, system, combined, scores, hint)
+        combined = "\n".join(n for n in (note, archive_note) if n)
+        background = _inputs.system(focus, system, combined, hint)
         if focus.get("actions"):
             messages, mapped = _messages.compose(focus, background)
         else:
@@ -918,8 +889,8 @@ async def fit(ctx, session, focus, turn, system, tools, note=None, *, render=Non
                 turn["notes_outside_window"] = True
                 turn["note_omitted"] = contract.text("fit", "note_full")
             break
-        if turn.get("memory_lookup", {}).get("state") == "unavailable" and not focus.get("omit_memory_error"):
-            focus["omit_memory_error"] = True
+        if not focus.get("omit_memory_notice") and _memory_notice(turn):
+            focus["omit_memory_notice"] = True
             continue
         if not deferred and note and len(note) > len(outside):
             deferred, note = note, outside
@@ -929,18 +900,15 @@ async def fit(ctx, session, focus, turn, system, tools, note=None, *, render=Non
             turn["guidance_omitted"] = contract.text("fit", "optional")
             continue
         if not _reduce(focus):
-            if show_window:
-                turn["window_note"]["omitted"] = contract.text("fit", "checklist")
-                continue
-            if archive_note and not turn["window_note"].get("compact"):
+            if archive_note and not compact_archive:
                 archive_note = contract.text("recall", "overflow_short")
-                turn["window_note"]["compact"] = True
+                compact_archive = True
                 continue
             raise graph.Gap(contract.text("fit", "capacity", used=used, capacity=capacity, value=max(reserve, 1)))
         if deferred:
             note, deferred = deferred, ""
         if not archive_note:
-            archive_note = _archive_note(ctx, focus, turn)
+            archive_note = contract.text("recall", "overflow")
     focus["mapped_parts"] = mapped
     if "memory_lookup" in turn:
         audit = turn["memory_lookup"]

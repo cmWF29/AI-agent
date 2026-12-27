@@ -31,13 +31,13 @@ class ModelText(unittest.TestCase):
         prompts = MODULES / "agent/todos/data/prompts.yaml"
         read = Path.read_bytes
         data = yaml.safe_load(read(prompts))
-        for key in ("selector_context", "note_rerank"):
+        for key in ("selector_context", "selector"):
             data["recall"][key] += " $typo"
         changed = yaml.safe_dump(data).encode()
         with patch.object(Path, "read_bytes", lambda path: changed if path == prompts else read(path)):
             issues = "\n".join(bindings(self.graph, MODULES))
         self.assertIn("recall.selector_context", issues)
-        self.assertIn("recall.note_rerank", issues)
+        self.assertIn("recall.selector ", issues)
 
     def test_new_paths(self):
         cases = (

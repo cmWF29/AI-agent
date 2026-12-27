@@ -47,6 +47,15 @@ class ToolRetrievalTest(unittest.IsolatedAsyncioTestCase):
         self.enterContext(patch.object(_recall, "embed", embed))
         self.enterContext(patch.object(_recall, "fingerprint", AsyncMock(return_value="fixture-model")))
 
+    def test_review_numbers_reject_missing_or_ambiguous_identity_without_assigning_it(self):
+        self.assertEqual(_tool_labels.review_numbers({"b": dict(index=9), "a": dict(index=3)}), {3: "a", 9: "b"})
+        for invalid in ({}, None, dict(index=True), dict(index=0), dict(index=3), dict(index="3")):
+            stored = {"a": dict(index=3), "b": invalid}
+            original = copy.deepcopy(stored)
+            with self.subTest(row=invalid), self.assertRaisesRegex(ValueError, "unique positive integer index"):
+                _tool_labels.review_numbers(stored)
+            self.assertEqual(stored, original)
+
     def test_review_numbers_survive_filtering_and_require_the_latest_version(self):
         session = dict(project="A", ticket="T", id="S", practice_id=1)
         trace = dict(session, search=1, session="S", invocation="1/0", digest="opaque",
@@ -234,6 +243,13 @@ class ToolRetrievalTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_direct_tool_can_win_even_as_the_only_candidate(self):
         runner = dict(name="exec", module="fixture", desc="Read a literal excerpt.", params=[])
+        self.ctx.cfg["todos"]["recall_selector"] = load(MODULES / "agent_common/config/data/pc-model.yaml")["todos"]["recall_selector"]
+        async def select(name, payload, caller=None):
+            if name == "llm.input_size":
+                return dict(ok=True, capacity=4096, input_tokens=100)
+            self.assertEqual(name, "llm.chat")
+            return dict(ok=True, finish="stop", content='{"requested_capability":"read","selected":[1]}')
+        self.ctx.api.acall = select
         for catalog in ({"exec": runner}, {"exec": runner, "other": dict(runner, name="other", desc="Other")}):
             items, trace = await _recall.suggest_tools(self.ctx, catalog, "literal excerpt", dict(practice_id=1))
             self.assertEqual(items[0], runner)
@@ -267,13 +283,13 @@ class ToolRetrievalTest(unittest.IsolatedAsyncioTestCase):
         tools = self.tool, fixed, runner
         initial = await self.lookup(*tools)
         self.assertEqual(initial["cache"]["indexed"], 3)
-        self.assertEqual(initial["selected"], ["inspect", "count", "exec"])
+        self.assertEqual(initial["shortlist"], ["inspect", "count", "exec"])
         self.assertEqual((await self.lookup(*tools))["cache"]["hits"], 3)
         self.tool["params"][1]["desc"] = "Regular expression."
         changed = await self.lookup(*tools)
         self.assertEqual(changed["cache"]["indexed"], 1)
         self.assertEqual(changed["cache"]["hits"], 2)
-        self.assertEqual(changed["selected"], ["count", "exec", "inspect"])
+        self.assertEqual(changed["shortlist"], ["count", "exec", "inspect"])
         self.assertIn("Regular expression.", self.sent[-1])
         self.assertIn("Always offered.", "".join(self.sent))
         self.tool["params"][0]["variants"]["lookup"] = self.tool["params"][0]["variants"].pop("find")

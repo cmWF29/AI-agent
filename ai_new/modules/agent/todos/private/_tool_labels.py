@@ -135,6 +135,9 @@ def record_search(ctx, session, trace, number, invocation):
     trace.update(search=number, invocation=invocation, project=session["project"],
                  ticket=session["ticket"], session=session["id"])
     key = "search/" + str(number)
+    # A saved search is itself readable by the model. Keep provider diagnostics on the turn.
+    if "vector_error" in trace:
+        trace = dict(trace, vector_error=contract.text("vector_messages", "unavailable"))
     session["sources"][key] = window.archive(ctx, window.call(ctx, "codec.json_encode", value=trace)["text"])
     session["search_source"] = key
     ranking = trace["ranking"]
@@ -188,16 +191,10 @@ def inspect_search(ctx, session, number):
 def review_numbers(rows):
     numbers = {}
     for key, row in rows.items():
-        if "index" not in row:
-            continue
-        number = row["index"]
+        number = row.get("index") if isinstance(row, dict) else None
         if type(number) is not int or number < 1 or number in numbers:
             raise ValueError(contract.text("routes", "review_index"))
         numbers[number] = key
-    for key in sorted(k for k in rows if "index" not in rows[k]):
-        number = max(numbers, default=0) + 1
-        numbers[number] = key
-        rows[key] = dict(rows[key], index=number)
     return numbers
 
 

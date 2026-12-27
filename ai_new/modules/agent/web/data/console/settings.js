@@ -28,7 +28,7 @@ window.openSettings=async function(){
     const body=$("ssBody"),status=$("ssStatus"),search=$("ssFind"),selector=$("ssChoose");
     const changes=new Map(),errors=new Map(),descriptions={
         "Host and routing":"Managed PC routes use the local listener or the deployed relay. Restart each affected service. Network addresses, authentication and certificates stay with deployment.",
-        "Recall and summaries":"New tickets can override the Note response default. Existing tickets keep their choice. Rebuilt forks have a separate option. The PC selector offers Notes without executing a Checklist. Changing embeddings may require new indexes.",
+        "Recall and summaries":"New tickets can override the Note response default. Existing tickets keep their choice. Rebuilt forks have a separate option. The PC model selects Tools, Notes and Memory independently. A selection executes no action. Changing embeddings may require new indexes.",
         "Inference":"Model settings apply to new requests after restart. Replay keeps recorded parameters. DeepSeek thinking applies only to its Messages adapter.",
         "Recovery":"Automatic recovery checks eligible tickets at startup. Periodic checks also require automatic recovery to be on.",
         "Execution and files":"Output limits affect future receipts and file reads. Changing a limit does not rewrite history.",

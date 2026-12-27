@@ -15,7 +15,7 @@ async def _route_run(ctx, payload):
     root = ctx.storage.checkpoint_root()
     if root:
         payload = dict(payload, cwd=payload.get("cwd") or root, sandbox=dict(engine="checkpoint", root=root))
-    return await _runner._arun(ctx, payload)
+    return await _runner.run(ctx, payload)
 
 
 def setup(ctx):

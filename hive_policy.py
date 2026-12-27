@@ -167,7 +167,7 @@ def load_policy(directory, overrides=None):
 
     groups = read("platform-contract")
     groups["fork"] = read("ticket-fork")
-    for group, key in (("tickets", "note_responses"), ("console", "file_page_items")):
+    for group, key in (("tickets", "note_responses"), ("console", "file_page_items"), ("recall", "candidates")):
         if key not in groups.get(group, {}):
             raise ValueError(f"Missing {group}.{key} in {directory}/platform-contract.yaml. "
                              "Stage matching demand YAML and console assets before starting Hive.")

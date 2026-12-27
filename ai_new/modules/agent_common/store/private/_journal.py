@@ -41,11 +41,7 @@ class Journal:
                     return (row[0], json.loads(row[1])) if row else (None, None)
 
                 version, identity = latest("checkpoint", "head")
-                if version is None:
-                    # Older stores have only their business rows. Never migrate during a retry.
-                    if not db.execute("SELECT 1 FROM rows WHERE rev=? LIMIT 1", (self.revision,)).fetchone():
-                        return False
-                elif (version != self.revision or identity != self._identity(
+                if (version != self.revision or identity != self._identity(
                         payload["owner"], payload["ticket"], payload["project"], ref)):
                     return False
                 if last is not None:

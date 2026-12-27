@@ -11,8 +11,8 @@ input: {}
 what:
   claim: Show the current login status
   promise: >-
-    Show the configured username, login and legacy token status. Surface an active
-    default password warning independently of transient operation errors.
+    Show the configured username, login status and any default password warning.
+    Keep storage node credentials separate from console sessions.
 how:
   do:
   - call: auth.status

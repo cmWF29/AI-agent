@@ -15,13 +15,14 @@ _ownership = ContextVar("ticket_ownership", default=None)
 
 
 @contextmanager
-def private_archive(texts, *, vectors=None):
+def private_archive(texts, *, archive_id=None, vectors=None):
     class Buffer:
         def submit(self, write, ctx, path, value):
             if not isinstance(value, str):
                 raise ValueError(contract.text("journal_errors", "fork"))
 
     writer = Buffer()
+    writer.archive_id = archive_id
     writer.private = True
     writer.texts = texts
     writer.vectors = vectors if vectors is not None else {}
@@ -177,14 +178,12 @@ class Batch(dict):
 
 
 class Practices:
-    def __init__(self, log, ref, initial):
+    def __init__(self, log, ref):
         self.log = log
         self.pending = {}
         self.staged = {}
         self.last = ref.get("last")
         self.latest = None
-        for row in initial:
-            self.append(row)
 
     def __bool__(self):
         return self.last is not None
@@ -230,21 +229,11 @@ class Practices:
 
 
 class Sources(dict):
-    def __init__(self, saved, initial):
+    def __init__(self, saved):
         super().__init__(saved)
-        self.pending = dict(initial)
-        self.update(initial)
-        self.by_message = {}
-        for key in self:
-            self.index(key)
-
-    def index(self, key):
-        if key.startswith("message/"):
-            self.by_message.setdefault(key.rsplit("/", 1)[-1], []).append(key)
+        self.pending = {}
 
     def __setitem__(self, key, value):
-        if key not in self:
-            self.index(key)
         self.pending[key] = value
         super().__setitem__(key, value)
 
@@ -287,17 +276,16 @@ class Stack:
 
 class Session(dict):
     def __init__(self, ctx, before):
-        super().__init__(deepcopy({k: v for k, v in before.items()
-                                   if k not in ("journal", "stack", "sources", "practices")}))
+        if before.keys() & {"stack", "sources", "practices"}:
+            raise ValueError(contract.text("journal_errors", "inline"))
+        super().__init__(deepcopy({k: v for k, v in before.items() if k != "journal"}))
         ref = before.get("journal") or {}
         self.log = ctx.storage.journal("agent/logs", ref)
         self.deliveries = {}
         self.message_count = 0
-        if "successful" in self["meta"]:
-            self["meta"]["successful"] = list(dict.fromkeys(self["meta"]["successful"]))
-        self["practices"] = Practices(self.log, ref, deepcopy(before.get("practices", [])))
-        self["sources"] = Sources(self.log.read("source"), before.get("sources", {}))
-        self["stack"] = Stack(self.log, ref.get("depth", 0), deepcopy(before.get("stack", [])))
+        self["practices"] = Practices(self.log, ref)
+        self["sources"] = Sources(self.log.read("source"))
+        self["stack"] = Stack(self.log, ref.get("depth", 0))
 
     def batch(self):
         turns, sources = self["practices"], self["sources"]

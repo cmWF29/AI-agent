@@ -111,7 +111,7 @@ def methods(ctx, project, tools, visible, change):
         items = []
         for row in rows.values():
             source = row.get("provenance") or {}
-            items.append(dict(path=row["path"], overview=row.get("overview", ""), step=row["step"],
+            items.append(dict(path=row["path"], overview=row["overview"], step=row["step"],
                               tree=row.get("tree", []), tools=row.get("tools", []),
                               provenance={k: source[k] for k in SOURCE_FIELDS if isinstance(source.get(k), str)}))
         return dict(revision=revision, methods=items, tools=visible)
@@ -123,10 +123,8 @@ def methods(ctx, project, tools, visible, change):
         key = keys[position - 1]
     else:
         raise ValueError("Choose a method from the current library or install a new one.")
-    # Use the original rows for CAS so a console edit cannot migrate unrelated legacy entries.
-    saved = dict(old["checklists"])
     if action == "remove":
-        del saved[key]
+        del rows[key]
     else:
         item = dict(change.get("method") or {})
         if key is not None:
@@ -136,7 +134,7 @@ def methods(ctx, project, tools, visible, change):
         if unavailable:
             raise ValueError("Unavailable in this project: " + ", ".join(sorted(unavailable)))
         target = _label_tree.save(ctx, rows, item, None)
-        if key is None and target in saved:
+        if key is None and target in old["checklists"]:
             raise ValueError("This method already exists. Open it to review changes.")
         source = {k: v for k, v in (item.get("provenance") or {}).items() if v}
         if source and not source.get("source", "").strip():
@@ -149,15 +147,15 @@ def methods(ctx, project, tools, visible, change):
                 changed["provenance"] = {**extra, **source}
             else:
                 changed.pop("provenance", None)
-        saved[target] = changed
-    commit(ctx, "agent/todos", _label_tree.STORE, old, dict(old, checklists=saved))
+        rows[target] = changed
+    commit(ctx, "agent/todos", _label_tree.STORE, old, dict(checklists=rows))
     return dict(revision=revision, result=dict(saved=True))
 
 
 def prompts(ctx, data, execution, change):
     system = data["system"]
     groups = dict(system, summary=data["summary"], skill=data["skill"],
-                  recall={k: data["recall"][k] for k in ("note", "method_link", "note_question", "note_rerank",
+                  recall={k: data["recall"][k] for k in ("note", "method_link", "note_question", "selector",
                                                         "selector_context", "linked", "unavailable")},
                   controls={row["name"]: row["desc"] for row in data["controls"]})
     revision = check(ctx, change, data)
@@ -198,7 +196,7 @@ def memory(ctx, project, ticket, change):
     owner = [project, ticket, rec["id"]]
     if ref := rec.get("journal"):
         log = ctx.storage.journal("agent/logs", ref)
-        rec["practices"] = _journal.Practices(log, ref, ())
+        rec["practices"] = _journal.Practices(log, ref)
     docs = _recall.memory_documents(ctx, rec, rec.get("practices", []), "exchange", {})
     records = []
     for row in docs.values():

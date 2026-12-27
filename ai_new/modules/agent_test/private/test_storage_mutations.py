@@ -337,8 +337,8 @@ class StorageMutations(TicketFixture):
         self.ctx.runtime.dispatch.assert_called_once()
         self.peer.runtime.dispatch.assert_not_called()
 
-    def test_creation_retry_distinguishes_legacy_and_witnessed_header_only_commits(self):
-        args = dict(project="demo", goal="Legacy", request_id="retry")
+    def test_creation_retry_requires_ownership_at_the_exact_committed_revision(self):
+        args = dict(project="demo", goal="Check ownership", request_id="retry")
         ticket = self.invoke("ticket-create", **args)
         initial = self.ctx.api.call("tickets.journal", dict(id=ticket["pm"]))
         path, head = initial["path"], initial["value"]
@@ -359,19 +359,18 @@ class StorageMutations(TicketFixture):
             self.assertEqual(log.path.read_bytes(), original)
             return result
 
-        # Reproduce the old writer's on-disk format in the temporary fixture.
         stage = log._stage
 
-        def legacy(changes):
+        def without_owner(changes):
             stage(row for row in changes if row[0] != "checkpoint")
 
-        with patch.object(log, "_stage", legacy):
+        with patch.object(log, "_stage", without_owner):
             head = publish(head, [("practice", 1, turn), ("timeline", 1, turn)])
-            self.assertTrue(retry()["result"]["reused"])
+            rejected = retry()["result"]
+            self.assertEqual((rejected["code"], rejected["status"]), ("request_incomplete", 409))
             head = publish(head, [])
             rejected = retry()["result"]
             self.assertEqual((rejected["code"], rejected["status"]), ("request_incomplete", 409))
-            self.assertEqual(self.invoke("ticket-replay", id=ticket["id"])["turns"][0]["number"], 1)
         publish(head, [])
         self.assertTrue(retry()["result"]["reused"])
         self.peer.runtime.dispatch.assert_not_called()

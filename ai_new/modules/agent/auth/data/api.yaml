@@ -14,7 +14,6 @@ routes:
     in: {}
     out:
       enabled: bool
-      legacy: bool
       username: str?
       default_password: bool
       warning: str?

@@ -47,10 +47,8 @@ class ChecklistReleaseTest(unittest.TestCase):
         _release.sync_root(self.root, self.checkout)
         return yaml.safe_load(self.target.read_bytes())["checklists"]
 
-    def test_deleted_legacy_seed_stays_deleted_across_restart_upgrade_and_reintroduction(self):
-        digest = _release._digest(_release._canonical(self.seed))
-        old = dict(files={}, entries={self.catalog: {"shared": digest}})
-        put(self.root, _release.STATE, json.dumps(old))
+    def test_deleted_seed_stays_deleted_across_restart_upgrade_and_reintroduction(self):
+        self.sync({"shared": self.seed})
         put(self.root, self.catalog, dict(checklists={}, metadata={"keep": True}))
         self.assertEqual(self.sync({"shared": self.seed}), {})
         self.assertEqual(self.sync({"shared": self.seed}), {})
@@ -71,10 +69,17 @@ class ChecklistReleaseTest(unittest.TestCase):
         self.assertEqual(self.sync({}), local)
         self.assertEqual(self.sync(dict(old=self.seed, edited=updated)), dict(local, old=self.seed))
 
-    def test_file_baseline_and_removal_of_an_edited_seed_while_retired(self):
+    def test_incomplete_manifest_leaves_the_installed_library_untouched(self):
+        self.sync(dict(shared=self.seed))
+        prior = self.target.read_bytes()
+        put(self.root, _release.STATE, json.dumps(dict(files={})))
+        with self.assertRaisesRegex(ValueError, "Invalid entries"):
+            self.sync({})
+        self.assertEqual(prior, self.target.read_bytes())
+
+    def test_edited_seed_removed_while_retired_stays_deleted(self):
         rows = dict(deleted=self.seed, edited=self.seed)
-        source = put(self.checkout, self.source, dict(checklists=rows))
-        put(self.root, _release.STATE, json.dumps(dict(files={self.catalog: _release._digest(source.read_bytes())})))
+        self.sync(rows)
         local = dict(edited=dict(self.seed, step="owner edit"))
         put(self.root, self.catalog, dict(checklists=local))
         self.assertEqual(self.sync(rows), local)

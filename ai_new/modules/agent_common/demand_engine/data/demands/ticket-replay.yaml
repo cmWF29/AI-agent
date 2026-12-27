@@ -12,6 +12,8 @@ what:
   claim: Inspect a ticket timeline or a recorded request, response, retrieval evidence, return and next input.
   promise: >-
     Resolve the session through its ticket and never rerun a model or tool during playback.
+    Read committed practices and source references exclusively from the ticket's journal.
+    Reject unsupported headers. Use each receipt's recorded search number.
     Keep open and closed histories and attachment references readable after a profile is
     removed. Return its recorded name with no current model or capacity.
     Distinguish child Todos and Checklist steps across batches by their issuing round
@@ -46,11 +48,11 @@ what:
     missing counters as unknown. Do not combine model, vector and summary cache counts.
     Round details show document vector hits and insertions for Tools, Checklist and Memory
     separately from Memory summary calls, reuse, inference time and reported token usage.
-    In Diagnostics, show an optional Note rerank disclosure with elapsed time, the
+    In Diagnostics, show separate Tools, Notes and Memory selections with elapsed time, the
     actual independent request text, the selector's public description of the
     requested capability and the candidate numbers it chose. Distinguish a
-    selection from an empty choice, a reservation without inference and a fallback
-    with its recorded cause. Candidate numbers refer only to this ranking request.
+    selection from an empty choice and unavailable selection with its recorded
+    cause. Candidate numbers refer only to this ranking request.
     Never display hidden reasoning or the candidate and reservation storage keys.
     Show a read-only dependency graph from recorded delegation, sibling receipt, continuation and return links.
     A new user input has no implicit predecessor. Preserve triggering and receiving round IDs and show
@@ -95,8 +97,8 @@ what:
     separately from reply text and from the current ticket inventory. Never derive publication from prose.
     Preserve the files list. For saved reply attachments, return the last successful
     publication per path in that delivery's evidence, including child returns.
-    Each attachment has a path, byte size and opaque revision. A legacy path without
-    recorded bytes still opens the current file and has no historical guarantee.
+    Each attachment has a path, byte size and opaque revision. Only a revision
+    recorded on that delivery provides a download link.
     Leave this count absent when the delivery has no file evidence.
     Preview published PNG, JPEG and WebP files from their original ticket bytes in the file
     dialog. Show decoded dimensions and retain the original download even on a decoding error.

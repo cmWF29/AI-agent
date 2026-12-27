@@ -1,9 +1,7 @@
 """Test bwrap virtual path rejection, ensure_cwd, Job cleanup, broken stdin pipes and pump exceptions."""
 
-from hive_policy import policy
 import asyncio
 import sys
-import threading
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -157,25 +155,22 @@ class RouteTest(unittest.TestCase):
         ctx.api = RegApi()
         self.assertTrue(setup(ctx))
         self.assertEqual(captured["name"], "exec.run")
-        got = asyncio.run(_route_run(ctx, {"argv": [sys.executable, "-c", "print('ok')"]}))
+        self.assertTrue(asyncio.iscoroutinefunction(captured["fn"]))
+        got = asyncio.run(captured["fn"](ctx, {"argv": [sys.executable, "-c", "print('ok')"]}))
         self.assertTrue(got["ok"])
         self.assertEqual(got["out"], "ok\n")
 
-    def test_sync_exec_bridges_to_loop(self):
-        loop = asyncio.new_event_loop()
-        thread = threading.Thread(target=loop.run_forever, daemon=True)
-        thread.start()
-        try:
-            ctx = Ctx()
-            ctx.api = type("A", (), {"call": lambda self, n, p=None, caller=None: {"value": 10},
-                                     "_ensure_loop": lambda self: loop})()
-            got = r.run(ctx, {"argv": [sys.executable, "-c", "print('sync')"]})
-        finally:
-            loop.call_soon_threadsafe(loop.stop)
-            thread.join(timeout=policy.acceptance.join_seconds)
-            loop.close()
-        self.assertTrue(got["ok"])
-        self.assertEqual(got["out"], "sync\n")
+    def test_checkpoint_scope_overrides_supplied_host_sandbox(self):
+        ctx = Ctx()
+        root = str(Path.cwd().resolve())
+        ctx.storage.checkpoint_root.return_value = root
+        payload = dict(argv=["example"], sandbox=dict(engine="path"))
+        with mock.patch.object(r, "_checkpoint", return_value=dict(ok=True)) as checkpoint, \
+                mock.patch.object(r, "_run_process") as host:
+            self.assertTrue(asyncio.run(_route_run(ctx, payload))["ok"])
+        sandbox = dict(engine="checkpoint", root=root)
+        checkpoint.assert_awaited_once_with(ctx, dict(payload, cwd=root, sandbox=sandbox), sandbox)
+        host.assert_not_called()
 
 
 if __name__ == "__main__":

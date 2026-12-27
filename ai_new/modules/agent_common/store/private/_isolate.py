@@ -152,26 +152,14 @@ def capabilities():
     return _cap_nt() if PLATFORM == "nt" else _cap_posix()
 
 
-def _legacy_dirs(dir_of, pid, tid):
-    """未配置自定义根：各层仍落在归属模块自己的 data 目录（存量行为，不迁移）。"""
-    dirs = {
-        "documents": dir_of(_OWNERS["documents"]) / "projects" / pid / "documents",
-        "logs": dir_of(_OWNERS["logs"]) / "projects" / pid,
-        "artifacts": dir_of(_OWNERS["artifacts"]) / "projects" / pid,
-    }
-    tickets_base = dir_of(_OWNERS["tickets"]) / "projects" / pid / "tickets"
-    dirs["tickets"] = tickets_base / tid if tid else tickets_base
-    return dirs
-
-
-def _configured_dirs(root_real, pid, tid):
-    """配置了自定义根：项目工作区整体收在根之下，固定分层子目录。"""
-    dirs = {
-        "documents": root_real / "documents",
-        "logs": root_real / "logs",
-        "artifacts": root_real / "artifacts",
-    }
-    dirs["tickets"] = root_real / "tickets" / tid if tid else root_real / "tickets"
+def _workspace_dirs(dir_of, pid, tid, root=None):
+    """The project root or each owning module supplies the storage base."""
+    dirs = {}
+    for kind, module in _OWNERS.items():
+        base = root if root else dir_of(module) / "projects" / pid
+        dirs[kind] = base / kind if root or kind in ("documents", "tickets") else base
+    if tid:
+        dirs["tickets"] /= tid
     return dirs
 
 
@@ -287,7 +275,7 @@ def resolve_workspace(payload, dir_of=None):
             return {"ok": False, "code": "root_not_absolute", "status": 400,
                     "error": module_text("agent_common/store", "root_relative"), "capability": cap}
         root_real = _real(root_path)
-        dirs = _configured_dirs(root_real, pid, tid)
+        dirs = _workspace_dirs(dir_of, pid, tid, root_real)
         for name, candidate in dirs.items():
             if not _is_within(root_real, _real(candidate)):
                 return {"ok": False, "code": "escape", "status": 400,
@@ -300,8 +288,8 @@ def resolve_workspace(payload, dir_of=None):
         out["sandbox"] = _sandbox_info(root_real, dirs, tid, out["cwd"])
         return out
 
-    dirs = _legacy_dirs(dir_of, pid, tid)
-    out = {"ok": True, "mode": "legacy", "project": pid, "ticket": tid,
+    dirs = _workspace_dirs(dir_of, pid, tid)
+    out = {"ok": True, "mode": "default", "project": pid, "ticket": tid,
            "root": None, "dirs": {k: str(v) for k, v in dirs.items()},
            "sandbox": {"engine": "path"}, "capability": cap}
     if tid:

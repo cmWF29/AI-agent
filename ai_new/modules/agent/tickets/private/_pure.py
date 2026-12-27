@@ -1,4 +1,4 @@
-"""Shape tickets, transition state, attach roles and child tickets and fill message templates without disk or clock access."""
+"""Shape tickets, transition state and fill message templates without disk or clock access."""
 from __future__ import annotations
 
 import math
@@ -167,8 +167,6 @@ def validate_create(p):
     meta = p.get("meta")
     if meta is not None and not isinstance(meta, dict):
         return _bad("bad_input", 400, _tpl_text(p, "bad_meta"))
-    if "on_input" in (meta or {}):
-        return _bad("bad_input", 400, module_text("agent/tickets", "retired_input"))
     limits = (meta or {}).get("limits", {})
     if not isinstance(limits, dict) or any(
             key not in ("tokens", "rounds", "tools", "seconds", "cny")
@@ -244,6 +242,8 @@ def present(p):
         return err({"code": "not_found", "status": 404,
                     "message": tpl.format(id=tid) if tpl else ""})
     metadata = rec.get("meta") or {}
+    if type(metadata.get("note_responses")) is not bool:
+        return _bad("invalid_ticket", 409, module_text("agent/tickets", "invalid_options"))
     options = {k: metadata[k] for k in ("llm_profile", "tool_access", "before_done", "note_responses", "limits")
                if k in metadata}
     return dict(view({"rec": rec}), options=options)

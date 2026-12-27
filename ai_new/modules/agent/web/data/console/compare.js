@@ -2,7 +2,7 @@
 
 function promptFields(detail,body){
     const fields=[], labels={base:"Hive prompt",rules:"Response rules",tools:"Available tools",
-        notes:"Checklist Notes",scores:"Recall scores",state:"Current state",guidance:"Turn guidance"};
+        notes:"Checklist Notes",state:"Current state",guidance:"Turn guidance"};
     const add=(title,original,address)=>fields.push({title,original,baseline:original,text:original,address});
     for(const [message,m] of body.messages.entries()){
         if(typeof m.content!=="string" || !["system","user"].includes(m.role))continue;
@@ -199,9 +199,6 @@ function comparePrompts(id,detail,exchange){
 }
 
 function publicNoteResponse(response){
-    if(typeof response==="string"&&response.trim()){
-        return '<p dir="auto"><b>Response</b> '+esc(response)+'</p>';
-    }
     if(response&&typeof response.applies_to_current_practice==="string"&&
         typeof response.use_checklist==="string"&&(response.how===null||typeof response.how==="string")){
         return '<p><b>Applies here</b> '+esc(response.applies_to_current_practice)+

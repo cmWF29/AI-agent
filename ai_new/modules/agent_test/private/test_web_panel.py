@@ -101,7 +101,7 @@ def browser_acceptance():
     try:
         case.setUp()
         case.ctx.cfg["llm"]["schema_first"] = False
-        case.ctx.cfg["llm"].setdefault("profiles", {})["pc"] = dict(
+        case.ctx.cfg["llm"]["profiles"]["pc"].update(
             model="fixture", context_length=16384, schema_first=False)
         case.test_interleaved_native_calls_return_in_issue_order()
         case.ctx.cfg["llm"].setdefault("profiles", {})["alternate"] = dict(
@@ -139,8 +139,8 @@ def browser_acceptance():
                 page.goto(f"http://127.0.0.1:{host.server_address[1]}/#project/demo")
                 expect(page.locator("#scopeFilter")).to_be_visible()
                 expect(page.locator("#storedStatus")).to_have_count(0)
-                expect(page.locator("#account")).to_contain_text("Legacy token")
-                page.evaluate("""()=>showAccount({enabled:true,username:"owner",legacy:true,
+                expect(page.locator("#account")).to_contain_text("Login disabled")
+                page.evaluate("""()=>showAccount({enabled:true,username:"owner",
                               default_password:true,warning:"Local fixture warning"})""")
                 expect(page.locator("#authWarning")).to_contain_text("Default or empty password")
                 expect(page.locator("#account")).to_contain_text("Account owner")
@@ -298,16 +298,18 @@ def browser_acceptance():
                 page.locator(".edge").first.click()
                 page.locator('#trace [data-anchor="input"]').first.wait_for()
                 expect(page.locator("#trace")).to_contain_text("Vector cache")
+                for label in ("Tools selection", "Notes selection", "Memory selection", "Selection input"):
+                    expect(page.locator("#trace")).to_contain_text(label)
                 replay = page.evaluate("""() => ({
                     grammar: wireChannel({format:{anyOf:[{type:'object'}]}}),
                     plain: wireChannel({messages:[]}),
-                    notes: noteRerank({state:'selected',elapsed_ms:0,selected:[2],requested_capability:'Read tables',
-                        candidates:['private_id'],reserved:['private_id'],thinking:'hidden',
-                        request:{messages:[{role:'user',content:'Task <input> and candidates'}]}}),
-                    empty: noteRerank({state:'selected',selected:[],requested_capability:'Edit tables'}),
-                    fallback: noteRerank({state:'fallback',reason:'invalid_selection',response:'hidden'}),
-                    reserved: noteRerank({state:'reserved',selected:[],reserved:['private_id']}),
-                    absent: noteRerank(),
+                    notes: recallSelections({note_lookup:{shortlist:[{name:"Name",id:"private_id",source:"user",cosine:.5}],
+                        rerank:{state:'selected',elapsed_ms:0,selected:[2],requested_capability:'Read tables',
+                        thinking:'hidden',request:{messages:[{role:'user',content:'Task <input> and candidates'}]}}}}),
+                    empty: recallSelections({tool_lookup:{rerank:{state:'selected',selected:[],requested_capability:'Edit tables'}}}),
+                    failed: recallSelections({memory_lookup:{rerank:{state:'unavailable',reason:'invalid_selection',response:'hidden'}}}),
+                    cached: recallSelections({tool_lookup:{rerank:{state:'selected',selected:[1],reused:true}}}),
+                    absent: recallSelections({}),
                     recall: memoryRows({memory_lookup:{shown:[{index:1,number:17,view:'input'}]}},'quoted text','Memory'),
                     reply: modelText('{"reply":"hello"}'),
                     tool: modelText('{"calls":[{"name":"example","arguments":{}}]}')
@@ -317,15 +319,16 @@ def browser_acceptance():
                 check.assertEqual(replay["plain"], "No wire schema recorded")
                 check.assertIn("Selected 2 · 0 ms", replay["notes"])
                 check.assertIn("Task &lt;input&gt; and candidates", replay["notes"])
-                check.assertIn("[2]", replay["notes"])
+                check.assertIn("Vector candidates", replay["notes"])
+                check.assertIn("Visible in this request", replay["notes"])
                 check.assertIn("Read tables", replay["notes"])
                 check.assertIn("Edit tables", replay["empty"])
                 check.assertIn("Empty selection", replay["empty"])
-                check.assertIn("Vector fallback", replay["fallback"])
-                check.assertIn("invalid_selection", replay["fallback"])
-                check.assertIn("Reserved slots only", replay["reserved"])
+                check.assertIn("Selection unavailable", replay["failed"])
+                check.assertIn("invalid_selection", replay["failed"])
+                check.assertIn("No new generation", replay["cached"])
                 check.assertEqual("", replay["absent"])
-                for key in ("notes", "reserved", "fallback"):
+                for key in ("notes", "cached", "failed"):
                     check.assertNotIn("private_id", replay[key])
                     check.assertNotIn("hidden", replay[key])
                 check.assertIn("Memory 1", replay["recall"])
@@ -519,7 +522,8 @@ def browser_acceptance():
                         notes:[{shown:false,overview:"Hidden candidate"},{shown:true,index:2,overview:"Visible candidate"}],
                         note_response_indices:[2], text:JSON.stringify({calls:[action]})};
                     const rejected = forkTrace({...row, diagnostic:"Missing response"},true);
-                    const executed = forkTrace({...row,note_responses:{2:"Applicable"},
+                    const executed = forkTrace({...row,note_responses:{2:{applies_to_current_practice:"yes",
+                        use_checklist:"no",how:"Applicable"}},
                         receipts:[{invocation:"1/0",name:"example",arguments:action.arguments,
                                    header:"Read failed",text:"Unavailable",ok:false}]},true);
                     const source = forkTrace({...row,note_questions:{2:"Exact <literal> question?"}},true);
@@ -600,9 +604,7 @@ def browser_schedule(browser, case, ticket):
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.goto(root + ticket)
         expect(page.locator(".reply")).to_contain_text("Ready for another message")
-        case.assertTrue(page.locator("#openSchedule").is_visible(),
-                        "Expected Schedule follow-up in the open ticket toolbar. Check the console template. "
-                        "Rerun py -3.13 -B test_start.py --only web-panel --browser.")
+        expect(page.locator("#openSchedule")).to_be_visible()
         page.locator("#model").select_option("alternate")
         page.locator("#message").fill("Unsent conversation draft")
         page.locator("#openSchedule").press("Enter")
@@ -843,12 +845,11 @@ def browser_delivery(browser, case, ticket, paused):
     page.locator('[data-view="files"]').click()
     page.locator("#fileRows .file").click()
     expect(page.locator("#contents")).to_have_text("Second")
-    legacy = page.evaluate("""()=> {
+    versioned = page.evaluate("""()=> {
         const files=["old.txt","new.txt"], saved={path:"new.txt",revision:"v2",size:0};
         return [replyAttachments({files,attachments:[]}),replyAttachments({files,attachments:[saved]})];
     }""")
-    case.assertEqual(legacy, [[dict(path="old.txt"), dict(path="new.txt")],
-                              [dict(path="old.txt"), dict(path="new.txt", revision="v2", size=0)]])
+    case.assertEqual(versioned, [[], [dict(path="new.txt", revision="v2", size=0)]])
     page.goto(root + paused)
     expect(page.locator("#pauseNotice #pause")).to_have_text("Resume")
     expect(page.locator("#pauseReason")).to_contain_text("Model rounds limit reached")

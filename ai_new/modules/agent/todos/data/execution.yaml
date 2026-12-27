@@ -55,7 +55,7 @@ model_input:
     child: child
     step: child
     reflection: reflection
-  system: [base, rules, tools, notes, scores, state, guidance]
+  system: [base, rules, tools, notes, state, guidance]
   split_system_after: {}
   variable_schemas: [checklist, done, next_page, session_recall, archive]
   note_response_fields:

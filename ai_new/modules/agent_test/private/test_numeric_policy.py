@@ -295,31 +295,35 @@ class NumericPolicy(unittest.TestCase):
                 for key in re.findall(r"\bhiveSettings\.(\w+)", source):
                     self.assertIn(key, public, f"Missing public setting {key} in {path}")
 
-    def test_managed_note_selector_uses_the_pc_profile_and_demand_limits(self):
+    def test_managed_recall_selector_uses_the_pc_profile_and_shared_shortlist(self):
         from ai_new.modules.agent_common.config.private import _loader
         config = ROOT / "ai_new/modules/agent_common/config/data"
         profile = yaml.safe_load((config / "pc-model.yaml").read_bytes())
         demand = hive_policy.policy
-        self.assertNotIn("note_rerank", _loader.resolve({}, {}, profile)["todos"])
+        self.assertNotIn("recall_selector", _loader.resolve({}, {}, profile)["todos"])
+        self.assertEqual(demand.recall.candidates, 10)
         for route in ("local", "relay"):
             cfg = _loader.resolve({}, {"pc_route": route}, profile)
-            self.assertEqual(cfg["todos"]["note_rerank"], {
+            self.assertEqual(cfg["todos"]["recall_selector"], {
                 "enabled": True, "profile": "pc", "think": False,
-                "candidates": demand.pc.todos.note_rerank.candidates,
-                "selected": demand.recall.checklists,
             })
             self.assertIs(cfg["llm"]["ollama_reasoning_effort"][profile["llm"]["profiles"]["pc"]["model"]],
                           profile["llm"]["profiles"]["pc"]["think"])
-        options = profile["todos"]["note_rerank"]
+            missing = dict(profile["todos"])
+            options = missing.pop("recall_selector")
+            for invalid in (missing, dict(missing, note_rerank=options), dict(profile["todos"], note_rerank=options)):
+                with self.assertRaisesRegex(ValueError, "recall_selector.*pc-model.yaml"):
+                    _loader.resolve({}, {"pc_route": route}, dict(profile, todos=invalid))
+        options = profile["todos"]["recall_selector"]
         options.update(enabled=False, think=True)
         cfg = _loader.resolve({}, {"pc_route": "local"}, profile)
-        self.assertFalse(cfg["todos"]["note_rerank"]["enabled"])
-        self.assertTrue(cfg["todos"]["note_rerank"]["think"])
+        self.assertFalse(cfg["todos"]["recall_selector"]["enabled"])
+        self.assertTrue(cfg["todos"]["recall_selector"]["think"])
         for name, value in (("profile", "remote"), ("enabled", "false"), ("think", "true"),
                             ("selected", demand.recall.checklists), ("candidates", 0)):
             original = dict(options)
             options[name] = value
-            with self.assertRaisesRegex(ValueError, "note_rerank"):
+            with self.assertRaisesRegex(ValueError, "recall_selector"):
                 _loader.resolve({}, {"pc_route": "relay"}, profile)
             options.clear()
             options.update(original)
@@ -340,8 +344,7 @@ class NumericPolicy(unittest.TestCase):
             settings = platform["settings"]
             settings["context"].update(output_reserve=337)
             settings["command"].update(timeout_seconds=67)
-            settings["recall"].update(page_chars=713, checklists=5)
-            settings["pc"]["todos"]["note_rerank"]["candidates"] = 37
+            settings["recall"].update(page_chars=713, checklists=5, candidates=37)
             settings["console"].update(poll_ms=803, file_page_items=19)
             settings["tickets"].update(title_chars=41, note_responses=True)
             settings["defaults"]["runtime"]["session_workers"] = 11
@@ -370,7 +373,7 @@ print(json.dumps([web['note_responses'],_pure.canonical_options({})['note_respon
                   web['title_chars'], _fork.idle_seconds(), _contract.output_reserve(65536),
                   cfg['runtime']['session_workers'], cfg['llm']['num_batch'], arg['desc'],
                   _runner.policy.command.timeout_seconds, _pure.policy.tickets.title_chars,
-                  cfg['todos']['note_rerank']['candidates'], cfg['todos']['note_rerank']['selected']]))
+                  policy.recall.candidates, policy.recall.checklists]))
 """
             reply = subprocess.run([sys.executable, "-B", "-c", code], cwd=ROOT, capture_output=True,
                                    text=True, env=dict(os.environ, AI_NEW_DATA=temp, PYTHONUTF8="1"),
@@ -378,7 +381,7 @@ print(json.dumps([web['note_responses'],_pure.canonical_options({})['note_respon
             self.assertEqual(reply.returncode, 0, reply.stderr)
             self.assertEqual(json.loads(reply.stdout), [True, True, False, 19, False, 13, 7, 803, 41, 420, 337, 11, 219,
                                                        "Timeout in seconds. Defaults to 67.", 67, 41, 37, 5])
-            for group, field in (("tickets", "note_responses"), ("console", "file_page_items")):
+            for group, field in (("tickets", "note_responses"), ("console", "file_page_items"), ("recall", "candidates")):
                 value = settings[group].pop(field)
                 (directory / "platform-contract.yaml").write_text(yaml.safe_dump(platform), encoding="utf8")
                 with self.assertRaisesRegex(ValueError, field):

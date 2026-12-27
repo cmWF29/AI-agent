@@ -159,13 +159,13 @@ controls:
     - section: Tools and Notes
       advanced: false
       fields:
-        policy.recall.tools: {label: "Suggested tools", description: "Number of tool matches offered by retrieval. Explicitly linked tools may also appear.", unit: "tools"}
-        policy.recall.checklists: {label: "Final Checklist slots", description: "Limits the number of Checklist Notes shown after selection.", unit: "Notes"}
+        policy.recall.tools: {label: "Tool search results", description: "Number of matches in an explicit tool lookup.", unit: "tools"}
+        policy.recall.checklists: {label: "Checklist search results", description: "Number of matches in an explicit Checklist lookup.", unit: "methods"}
         policy.tickets.note_responses: {label: "Require Note responses on new tickets", description: "Ask for a response to each visible Note by default. Existing tickets keep their saved choice."}
-        todos.note_rerank.enabled: {label: "Rerank Checklist Notes", description: "Let the PC selector review candidates before Notes appear in a request."}
-        todos.note_rerank.think: {label: "Note selector thinking", description: "Enable reasoning for the independent PC selection request."}
-        policy.pc.todos.note_rerank.candidates: {label: "Note candidates to rerank", description: "Number of candidates available to the PC before it chooses the final Notes.", unit: "Notes"}
-        selector: {label: "Note selector profile", description: "The profile that reviews the candidate Notes when reranking is enabled."}
+        todos.recall_selector.enabled: {label: "Automatic recall", description: "The PC model selects relevant Tools, Notes and Memory. Turning this off leaves explicit lookups and fixed entries available."}
+        todos.recall_selector.think: {label: "Recall selector thinking", description: "Enable reasoning for independent PC selection requests."}
+        policy.recall.candidates: {label: "Candidates per collection", description: "Maximum vector matches sent to the PC for each of Tools, Notes and Memory. It may select any number, including zero.", unit: "candidates"}
+        selector: {label: "Recall selector profile", description: "The local profile that selects Tools, Notes and Memory."}
     - section: Memory and summaries
       advanced: false
       fields:
@@ -173,7 +173,6 @@ controls:
         todos.summary_think: {label: "PC summary thinking", description: "Use the PC model’s reasoning option when the managed PC summarizes records."}
         policy.recall.archive: {label: "Memory search results", description: "Limits ranked passages returned by an explicit Memory search. Automatic Memory retrieval has its own limit.", unit: "matches"}
         policy.recall.prior_turns: {label: "Related user turns", description: "Limits the prior user inputs offered as related matches from conversation search.", unit: "turns"}
-        policy.recall.memory: {label: "Memory retrieval matches", description: "Limits automatically retrieved Memory matches.", unit: "matches"}
     - section: Embedding service
       advanced: true
       fields:
@@ -288,7 +287,7 @@ controls:
         policy.console.call_fold_chars: {label: "Collapse long tool calls", description: "Fold calls longer than this length in the inspector.", unit: "characters"}
         policy.console.value_fold_chars: {label: "Collapse long values", description: "Fold values exceeding this length in the inspector.", unit: "characters"}
         policy.console.value_fold_lines: {label: "Collapse multiline values", description: "Fold values and partial replies exceeding this many lines.", unit: "lines"}
-        policy.console.intent_fold_chars: {label: "Collapse long assignments", description: "Fold long Todo inputs or model outputs in the inspector.", unit: "characters"}
+        policy.console.intent_fold_chars: {label: "Collapse long assignments", description: "Fold long call arguments in the inspector.", unit: "characters"}
         policy.console.reply_fold_chars: {label: "Collapse long partial replies", description: "Fold partial replies longer than this length in Conversation.", unit: "characters"}
         policy.console.input_fold_chars: {label: "Collapse long model inputs", description: "Fold model inputs longer than this length in the inspector.", unit: "characters"}
         policy.console.history_group: {label: "Ancestor navigation group", description: "Number of links in a collapsible group in round navigation.", unit: "rounds"}
@@ -390,8 +389,8 @@ controls:
       todos.embedding_gpu_layers: layers
       todos.summary_profile: summary
       todos.summary_think: bool
-      todos.note_rerank.enabled: bool
-      todos.note_rerank.think: bool
+      todos.recall_selector.enabled: bool
+      todos.recall_selector.think: bool
     Recovery:
       runtime.session_workers: workers
       runtime.api_workers: workers
@@ -414,7 +413,7 @@ controls:
       recall.checklists: count
       recall.archive: count
       recall.prior_turns: count
-      recall.memory: count
+      recall.candidates: count
       recall.memory_list: count
       recall.page_chars: size
       recall.inline_chars: size
@@ -428,7 +427,6 @@ controls:
       recall.index_page: count
       recall.embedding_batch: count
       recall.score_decimals: precision
-      pc.todos.note_rerank.candidates: count
     Inference:
       context.assignment_edge_chars: size
       context.output_reserve: size

@@ -1,8 +1,6 @@
 """Launch processes, supply input, collect output and stop on timeout or interruption.
 
-The async core uses asyncio.create_subprocess_exec. Coroutines pump stdout and stderr
-line by line and yield while waiting for the child without tying up a thread. A
-synchronous wrapper bridges internal and legacy callers to the process-wide event loop.
+Coroutines pump stdout and stderr while waiting for the child to exit.
 """
 from __future__ import annotations
 
@@ -185,7 +183,7 @@ def _child_environment():
     return {k: v for k, v in os.environ.items() if k.upper() not in private}
 
 
-async def _arun(ctx, payload):
+async def run(ctx, payload):
     sandbox = (payload or {}).get("sandbox") or {}
     if sandbox.get("engine") != "checkpoint":
         return await _run_process(ctx, payload)
@@ -432,9 +430,3 @@ async def _run_process(ctx, payload):
             if Path(candidate or "").stem.lower() in {"python", "python3"}:
                 result["hint"] += module_text("agent_common/exec", "interpreter", interpreter=sys.executable)
     return result
-
-
-def run(ctx, payload):
-    """Bridge synchronous callers to the process event loop."""
-    loop = ctx.api._ensure_loop()
-    return asyncio.run_coroutine_threadsafe(_arun(ctx, payload), loop).result()

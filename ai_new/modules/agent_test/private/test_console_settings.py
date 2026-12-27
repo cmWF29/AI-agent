@@ -128,7 +128,7 @@ class ConsoleSettings(unittest.TestCase):
         self.get(revision=self.view["revision"], create=dict(name="local-test", source="pc"))
         self.save(**{"profile.pc.model": "fixture-chat", "profile.pc.think": False,
                      "profile.local-test.num_batch": 83, "policy.recall.checklists": 4,
-                     "policy.pc.todos.note_rerank.candidates": 23, "todos.note_rerank.think": True,
+                     "policy.recall.candidates": 23, "todos.recall_selector.think": True,
                      "todos.embedding_model": "fixture-embedding", "todos.summary_profile": "local-test",
                      "policy.console.poll_ms": 810, "policy.command.timeout_seconds": 17,
                      "policy.tickets.note_responses": True, "runtime.session_workers": 3,
@@ -153,9 +153,8 @@ try:
     assert cfg["model"] == cfg["profiles"]["pc"]["model"] == "fixture-chat"
     assert todos["embedding_model"] == "fixture-embedding"
     assert resident_settings()["models"] == {"/api/chat":"fixture-chat", "/api/embed":"fixture-embedding"}
-    assert todos["note_rerank"]["candidates"] == 23
-    assert todos["note_rerank"]["selected"] == 4
-    assert todos["note_rerank"]["think"]
+    assert policy.recall.candidates == 23 and policy.recall.checklists == 4
+    assert todos["recall_selector"]["think"]
     assert _summary.profile(ctx) == "local-test"
     assert ctx.runtime._session_pool._max_workers == 3
     assert not ctx.cfg["sessions"]["context"]["resume_on_boot"]
@@ -250,7 +249,7 @@ finally:
                            ("pc_route", "local"), ("runtime.api_workers", 4),
                            ("runtime.session_workers", True), ("policy.nodes.ttl_seconds", 1),
                            ("policy.console.poll_ms", -1), ("todos.summary_profile", "missing"),
-                           ("todos.note_rerank.profile", "default"), ("web.bundle", "fake"),
+                           ("todos.recall_selector.profile", "default"), ("web.bundle", "fake"),
                            ("profile.pc.model", "x-cloud"), ("../../config.yaml", 1)):
             with self.subTest(key=key):
                 self.reject(revision=revision, changes=[dict(key=key, value=value)])
@@ -276,7 +275,7 @@ finally:
                                          headers={"Content-Type": "application/yaml", "X-Auth-Token": "private-token"})
         with self.assertRaises(urllib.error.HTTPError) as denied:
             urllib.request.urlopen(request, timeout=policy.acceptance.api_seconds)
-        self.assertEqual(denied.exception.code, 403)
+        self.assertEqual(denied.exception.code, 401)
         self.ctx.cfg["server"]["token"] = ""
         for headers in ({"Origin": "https://foreign.invalid"}, {"Sec-Fetch-Site": "cross-site"},
                         {"Host": "foreign.invalid"}, {"Content-Type": "text/plain"}):

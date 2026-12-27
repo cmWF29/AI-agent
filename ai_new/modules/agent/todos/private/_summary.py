@@ -1,4 +1,4 @@
-"""Ticket-scoped model interpretations. The input digest always belongs to its speaker."""
+"""Ticket-scoped compression for retrieval. The journal owns every source record."""
 
 from hive_policy import policy
 from contextlib import contextmanager
@@ -12,9 +12,8 @@ from . import _graph as graph
 
 MODULE = "agent/logs"
 _snapshots = ContextVar("summary_snapshots", default=None)
-SCHEMA = dict(type="object", properties=dict(durable=dict(type="boolean"), task=dict(type="string"),
-                                             outcome=dict(type="string")),
-              required=["durable", "task", "outcome"], additionalProperties=False)
+SCHEMA = dict(type="object", properties=dict(task=dict(type="string"), outcome=dict(type="string")),
+              required=["task", "outcome"], additionalProperties=False)
 
 
 def profile(ctx):
@@ -57,10 +56,8 @@ def fingerprint(value):
 def identity(ctx):
     """One opaque configuration key for the summary file and the vector index."""
     name = profile(ctx)
-    labels = contract.section("user")
-    key = dict(format="authored-input-and-decoded-decision", digest_chars=policy.recall.digest_chars,
-               memory_labels=contract.section("memory_labels"),
-               input_labels={k: labels[k] for k in ("root", "legacy_root", "child", "input", "end", "field")})
+    key = dict(format="authored-input-and-decision-with-optional-compression", digest_chars=policy.recall.digest_chars,
+               memory_labels=contract.section("memory_labels"))
     if name:
         llm = ctx.cfg.get("llm") or {}
         config = llm if name == "default" else llm.get("profiles", {}).get(name, {})
@@ -112,7 +109,7 @@ def uid_for(rec):
 
 
 def parse(ctx, text, limit):
-    """Only an explicit boolean can decide whether the model wants a summary."""
+    """Accept only a nonempty compression in the requested shape."""
     raw = text.strip()
     if raw.startswith("```json") and raw.endswith("```"):
         raw = raw.removeprefix("```json").removesuffix("```").strip()
@@ -122,27 +119,31 @@ def parse(ctx, text, limit):
         return None
     if not isinstance(record, dict) or set(record) != SCHEMA["properties"].keys():
         return None
-    durable, task, outcome = record["durable"], record["task"], record["outcome"]
-    if type(durable) is not bool or not isinstance(task, str) or not isinstance(outcome, str):
+    return _fields(record, limit)
+
+
+def _fields(record, limit):
+    """Check both decoded fields before normalizing whitespace."""
+    task, outcome = record.get("task"), record.get("outcome")
+    if any(not isinstance(value, str) or len(value) > limit for value in (task, outcome)):
         return None
-    if not durable:
-        return False, "", ""
-    task = content.clip(content.compact(task), limit)
-    outcome = content.clip(content.compact(outcome), limit)
+    task, outcome = content.compact(task), content.compact(outcome)
     if not (task or outcome):
         return None
     try:
         (task + outcome).encode("utf-8")
     except UnicodeEncodeError:
         return None
-    return True, task, outcome
+    return task, outcome
 
 
 def describe(item):
-    if not item["durable"]:
+    fields = _fields(item, policy.recall.summary_chars)
+    if not fields:
         return ""
-    return "\n".join(contract.text("summary", label, **{key: item[key]})
-                     for key, label in (("task", "purpose"), ("outcome", "outcome")) if item[key])
+    task, outcome = fields
+    return "\n".join(contract.text("summary", label, **{key: value})
+                     for key, label, value in (("task", "purpose", task), ("outcome", "outcome", outcome)) if value)
 
 
 async def request(ctx, profile_name, turn, material_text, stats):
@@ -165,7 +166,7 @@ async def request(ctx, profile_name, turn, material_text, stats):
     if not isinstance(result, dict):
         return None
     usage = result.get("usage") or {}
-    if usage:
+    if isinstance(usage, dict) and usage:
         stats["reported_usage"].append({k: usage[k] for k in ("prompt_tokens", "completion_tokens",
                                           "total_tokens", "cache_hit_tokens", "cache_miss_tokens")
                                         if type(usage.get(k)) is int})
@@ -195,7 +196,8 @@ def _save(ctx, uid, old, value, log):
             return old
         # Preserve a competing lookup's completed work unless the source changed after it read the journal.
         changed = log.changes("practice", old["revision"])
-        carried = {key: item for key, item in old["rows"].items() if key not in changed and not item.get("error")}
+        carried = {key: item for key, item in old["rows"].items()
+                   if key not in changed and isinstance(item, dict) and not item.get("error")}
         rows = dict(value["rows"], **carried)
         for key in old.get("pending", ()):
             if key not in changed and key in rows and not rows[key].get("error"):
@@ -233,7 +235,7 @@ async def ensure(ctx, rec, trace=None):
     if isinstance(old, dict) and type(old.get("revision")) is int and old["revision"] > revision:
         raise graph.Gap(contract.text("journal_errors", "summary"))
     cached = old if _matches(old, signature) else None
-    rows = dict(cached["rows"]) if cached else {}
+    rows = {key: row for key, row in cached["rows"].items() if isinstance(row, dict)} if cached else {}
     stats = dict(profile=name, generated=0, cached=0, failed=0, calls=0, request_ms=[], reported_usage=[])
     pending = dict.fromkeys((cached or {}).get("pending", ()))
     pending.update(dict.fromkeys(key for key, row in rows.items() if row.get("error")))
@@ -267,8 +269,8 @@ async def ensure(ctx, rec, trace=None):
             rows[number] = dict(hash=key, error="unavailable")
             queue[number] = None
         else:
-            durable, task, outcome = result
-            rows[number] = dict(hash=key, durable=durable, task=task, outcome=outcome,
+            task, outcome = result
+            rows[number] = dict(hash=key, task=task, outcome=outcome,
                                 profile=name, generated_at=contract.iso(contract.timestamp()))
             if number in pending:
                 rows[number]["refreshed_at_revision"] = revision

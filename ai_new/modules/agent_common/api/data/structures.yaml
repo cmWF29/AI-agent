@@ -164,9 +164,6 @@ structures:
     todos: list?
     journal: JournalRef?
     focus: map?
-    stack: Frame[]?
-    practices: list?
-    sources: map?
     in_flight: map?
     pending_tool: str?
     next_input: value?
@@ -184,7 +181,7 @@ structures:
     llm_profile: str?
     tool_access: str?
     before_done: str[]?
-    note_responses: bool?
+    note_responses: bool
     serial: bool?
     role_state: str?
     practice_seq: int?
@@ -213,10 +210,8 @@ structures:
     checklist_run: ChecklistRun?
     step_method: str?
     submissions: FrameSubmission[]?
-    reflection_practice: int?
     local_owner: int?
     local_groups: LocalGroup[]?
-    conversation_index: ConversationIndex?
     state: str
     path: str
     input: str
@@ -242,10 +237,6 @@ structures:
     todo_role: str?
     todo_goal: str?
     todo_index: int?
-  ConversationIndex:
-    count: int
-    turns: map[]
-    error: str?
   FrameSubmission:
     number: int
     ids: str[]
@@ -390,6 +381,8 @@ structures:
     sha256: str
     content: str
   ForkStep:
+    tool_lookup: map?
+    note_lookup: map?
     note_responses_enabled: bool?
     note_response_indices: int[]?
     note_questions: map?
@@ -757,9 +750,7 @@ structures:
     ticket_files: bool?
     empty_files: bool?
     file_error: bool?
-    retained_history: bool?
-    indexed_history: bool?
-    unranked_history: bool?
+    prior_history: bool?
     suggestions: bool?
     lookup_failed: bool?
     label_error: bool?
@@ -799,9 +790,6 @@ structures:
     failed_ids: str?
     file_count: int?
     prior_turns: int?
-    turn_ids: str?
-    turn_briefs: str?
-    dialogue_page: int?
     turn_scores: str?
     number: int
     names: str
@@ -823,7 +811,7 @@ structures:
     chars: int
     lines: int
     bytes: int
-    archive_id: str?
+    archive_id: str
   InputSpan:
     field: str
     start: int

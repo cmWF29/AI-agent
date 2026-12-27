@@ -29,12 +29,11 @@ what:
   promise: >-
     Identify prompt and Note variations by source and update the recorded boundaries
     after insertion. Validate current request mappings after layout changes. Preserve
-    exact unedited provider requests and never invent sections for older recordings.
+    exact unedited provider requests. Require the archived input and its mapped sections.
     Check the complete added Note block against the submitted system text, whether carried
     in a system message or a top-level system field. A mention elsewhere does not count.
     Do not mark a correctly decoded decision as repaired.
-    Start at the waiting_model revision of the selected PC decision. A failed preparation
-    may have registered the same input number earlier. Reuse the submitted request and
+    Start at the waiting_model revision of the selected PC decision. Reuse the submitted request and
     prior stack, including the result slots and page source visible at that decision. Never import later results. Insert optional additions in their own sections.
     By default preserve the recorded first input. On request, reassemble that decision with
     the current prompts, tools and retrieved Notes from the same frame. Keep its practice number,
@@ -43,16 +42,17 @@ what:
     filters and offsets as the live reader. A recorded count of zero proves an empty list.
     If the inventory is unknown or a later publish invalidated it, return a diagnostic.
     Never open a live file for a branch.
-    Label the rebuilt first decision and keep the selected model. Do not reuse old matches.
+    Label the rebuilt first decision and keep the selected model. Rebuild Tools,
+    Notes and Memory through the same independent selection path as live decisions.
+    Export the three lookup records with the actual request and selected positions.
     Preserve the original ticket's response contract on replay and continuation.
     Only an explicit rebuild may override note_responses for a private comparison.
     Preserve the chosen mode on continuations, including child decisions and retries.
     At each decision bind the response contract to the Note positions actually visible after
     window fitting. Export the exact displayed questions by index and show each beside
     its public response, including questions with no validated response. Keep ordinary
-    controls and older records free of reconstructed questions. Display applicability
-    and intended use separately, preserving undecided choices, null for no description
-    and the original text of legacy responses. Record the required
+    controls free of reconstructed questions. Display applicability and intended use
+    separately, preserving undecided choices and null for no description. Record the required
     indices and responses separately from execution receipts. A response establishes
     no relevance, adoption or execution.
     Do not import a Checklist read into or from a response experiment.
@@ -65,10 +65,9 @@ what:
     Keep the input intact on the first recorded decision. Refuse incompatible recordings
     without dispatch. Mark the profile in the trace and bind it across continuations.
     Support a single control branch without running two additional experiments.
-    On rebuild only, undo the original preparation's tool grants, reflection marker and
+    On rebuild only, undo the original preparation's tool grants and
     automatic search entry for this decision. Preserve earlier grants, searches and receipts
-    in storage. Discard legacy Note fingerprints without an earlier native disclosure in
-    this frame. Rebuild inputs with the live current-batch rule, including corrections.
+    in storage. Rebuild inputs with the live current-batch rule, including corrections.
     A plain replay keeps the recorded request unchanged.
     Compare task-first and native tool messages at each eligible decision. Mark unchanged inputs
     for other decisions. Preserve source boundaries for Memory and reserve space for call envelopes.
@@ -87,7 +86,7 @@ what:
     move and remove against that private version. Apply the same validation, revision
     checks and recall as the live tool. Never write back to the shared library or indexes.
     Rebuild the original preparation event with its own dependencies. Do not project a
-    service restart into a checkpoint comparison. Include overflow Notes in the trace.
+    service restart into a checkpoint comparison.
     Keep branch Memory and new embeddings private across steps and release them with the branch.
     On remote workers seed Tools and Checklist vectors from matching shared content
     through read-only lookup. Keep new vectors, centroids, journal writes, sequence
@@ -127,7 +126,7 @@ what:
     from root return. Consume each cursor once and use idle_minutes for both the
     expiration timer and the displayed lifetime.
     After cursor loss, accept a saved first decision from an unedited rebuild that only
-    opened a Checklist. Reconstruct the private frame and its Memory observation time.
+    opened a Checklist. Reconstruct the private frame using the recorded preparation time.
     Keep temporary host directory names out of the request so that recreating the
     workspace preserves the original request. Reject any changed input on restoration.
     Match the checkpoint, profile, visible input, Note revisions and actual read receipt.

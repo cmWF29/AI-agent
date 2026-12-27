@@ -13,7 +13,7 @@ what:
   claim: Show a ticket
   promise: >-
     Resolve a unique ticket and expose its state and history. Show only the public
-    creation options from saved metadata. Leave missing legacy options absent.
+    creation options from saved metadata. Require the recorded Note response mode.
 how:
   do:
   - call: tickets.record_path

@@ -239,7 +239,7 @@ class Registry:
         if found or not loaded:
             self._platform = found
             self._platform_seen = loaded
-        return self._platform or {}
+        return found
 
     def _platform_callers(self):
         """平台组件身份台账：platform-routes.yaml 的 platform_callers 段（组件名 -> 登记原因）。
@@ -247,8 +247,6 @@ class Registry:
         与 routes 段分工：routes 管"某条路由能否被外部点名"（caller 档位 http-*/view/…），
         platform_callers 管"某个 platform:<组件> 身份是否存在、是否允许发起调用"。
         前缀 platform: 本身不再是信任凭证：组件名必须在此显式登记具体组件与原因。
-        台账尚未装载（装配早期 storage/codec 未就绪，或纯单测桩空表）时返回空表，
-        授权侧按"不制造假红"放行；生产装配完成后表非空，未登记组件一律拒绝。
         """
         loaded = len(getattr(self.ctx, "loaded", None) or {})
         if self._platform_caller_table is not None and self._platform_caller_table_seen == loaded:
@@ -265,7 +263,7 @@ class Registry:
         if found or not loaded:
             self._platform_caller_table = found
             self._platform_caller_table_seen = loaded
-        return self._platform_caller_table or {}
+        return found
 
     def _authorize(self, name, caller):
         """身份规则：需求引擎与平台件放行；模块只能调自己或在台账里登记的目标。"""
@@ -276,10 +274,6 @@ class Registry:
             # 外部请求落到 HTTP 边界：只放行准入表里声明为"给人/给页面看"的出口。
             # 业务能力必须经需求编排才产生 effect，直调会跳过 effect，返回成功回执但实体没落盘。
             entries = self._platform_routes()
-            if not entries:
-                # 准入表还没读到（装配早期或测试桩）：退回旧的平台放行，不制造假红；
-                # 生产装配完成后表一定非空，严格判定从那时生效。
-                return
             tier = entries.get(name, "")
             if tier.startswith("http-") or tier == "view" or tier.startswith("view/"):
                 return
@@ -292,12 +286,6 @@ class Registry:
             # platform:http 的路由级准入已在上方分支处理；这里收口其余平台组件
             # （本机 IPC 服务端 api-server、装配/无 scope 兜底 boot、各平台能力件等）。
             registered = self._platform_callers()
-            if not registered:
-                # 台账尚未装载（装配早期 storage/codec 未就绪，或纯单测桩空表）：
-                # 与上方 platform:http 同策略，不制造假红；生产装配完成后表非空，
-                # 未登记组件会在下面被拒。重启恢复/跨进程服务端复用同一份持久台账，
-                # 不依赖进程内内存白名单，故不会打断重启后恢复与本机跨进程调用。
-                return
             component = caller.split(":", 1)[1]
             if component in registered:
                 return

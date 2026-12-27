@@ -127,11 +127,20 @@ class RemoteStoreTest(unittest.TestCase):
         _Handler.fail_next = 1
         listed = self.storage.rpc("store.glob", {"module": "agent/demo", "pattern": "*.yaml"})
         self.assertEqual(sorted(listed["items"]), ["a.yaml", "b.yaml"])
-        self.storage.rpc("store.cas", {"module": "agent/demo", "path": "c.yaml",
-                                       "expected": None, "create": True, "value": {"v": 1}})
-        conflict = self.storage.rpc("store.cas", {"module": "agent/demo", "path": "c.yaml",
-                                                  "expected": None, "create": True, "value": {"v": 2}})
+
+    def test_cas_recreates_a_removed_idle_lock_before_checking_the_revision(self):
+        source = dict(module="agent/demo", path="c.yaml")
+        first = self.storage.rpc("store.cas", dict(source, expected=None, create=True, value={"v": 1}))
+        self.assertTrue(first["ok"])
+        lock = self.ctx.data_root / source["module"] / "c.yaml.cas.lock"
+        lock.unlink()
+        conflict = self.storage.rpc("store.cas", dict(source, expected=None, create=True, value={"v": 2}))
         self.assertTrue(conflict["conflict"])
+        self.assertEqual(conflict["current"], {"v": 1})
+        self.assertTrue(lock.is_file())
+        changed = self.storage.rpc("store.cas", dict(source, expected={"v": 1}, value={"v": 2}))
+        self.assertTrue(changed["ok"])
+        self.assertEqual(self.storage.rpc("store.read", source)["value"], {"v": 2})
 
     def test_claim_is_exclusive_across_nodes_and_released(self):
         other = _remote.RemoteStorage(self.ctx, _remote.Client(
@@ -260,6 +269,13 @@ class StorageNodeTest(unittest.TestCase):
             self.assertEqual(db.cursor(), 0)
             self.assertEqual(db.known(["private"]), {})
 
+    def test_invalid_vector_encoding_cannot_advance_the_index(self):
+        with self.storage.vectors("agent/logs", "memory", ["encoding"], 2) as db:
+            with self.assertRaises(_remote.RpcError):
+                db._call("update", vectors={"invalid": [0, 1]}, expected=0, revision=1)
+            self.assertEqual(db.cursor(), 0)
+            self.assertEqual(db.known(["invalid"]), {})
+
     def test_journal_revision_and_changes_round_trip(self):
         journal = self.storage.journal("agent/logs")
         head = {"id": "S", "journal": journal.reference()}
@@ -309,7 +325,7 @@ class StorageNodeTest(unittest.TestCase):
         call = self.worker.api.call
         src = dict(module="agent/todos", path="label-tree.yaml")
         call("store.write", dict(src, value={"mode": "shared"}))
-        archive = dict(module="agent/logs", path="context/ref.json")
+        archive = dict(module="agent/logs", path=f"context/{uuid.uuid4()}/ref.json")
         call("store.write_text", dict(archive, text="record"))
         key = dict(module="agent/artifacts", path="projects/p/tickets/T1/out.txt")
         with self.branch("T1", sources=[("agent/todos", "label-tree.yaml")]):
@@ -336,13 +352,18 @@ class StorageNodeTest(unittest.TestCase):
         identity = [["P", "T", "S"], "endpoint", "model", "digest", None, uid]
         with self.storage.vectors("agent/logs", "memory", identity, 2) as db:
             db.update({"original": [1, 0]})
-        counts, plan = self.storage.history_inventory({"S": head}, rows, {}, [])
+        for owner in (uid, kept):
+            self.worker.api.call("store.write_text", dict(module="agent/logs",
+                                 path=f"context/{owner}/ref.json", text="shared text"))
+        counts, plan = self.storage.history_inventory({"S": head}, rows, {})
         self.assertEqual(counts["orphan_memory"], 0)
         self.assertEqual(counts["unreadable_indexes"], 0)
         self.assertEqual(plan["summaries"], [orphan + ".yaml"])
         self.storage.remove_unowned_history(plan)
         self.storage.erase_session_indexes("P", "T", "S", head["journal"])
         root = self.host.data_root / "agent/logs"
+        self.assertFalse((root / "context" / uid).exists())
+        self.assertEqual((root / "context" / kept / "ref.json").read_text("utf8"), "shared text")
         self.assertEqual(sorted(p.name for p in (root / "summaries").glob("*")), [kept + ".yaml", kept + ".yaml.cas.lock"])
         self.assertFalse(list((root / "vectors/memory").glob("*.sqlite3")))
 

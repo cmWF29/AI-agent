@@ -29,10 +29,9 @@ what:
     after a profile is removed. Check queued journal headers and verify a published
     checkpoint read-only on its storage node. A missing or unusable checkpoint returns
     request_incomplete with status 409 without creating or repairing a database.
-    New checkpoints record ownership even when only the journal header changed.
-    A legacy checkpoint needs a persisted row at its exact revision. If a legacy
-    header-only change left no such evidence, decline the creation retry without
-    changing the original ticket, its replay or its ability to continue.
+    Require the matching ownership record in the checkpoint transaction at its
+    exact revision, including revisions where only the journal header changed.
+    A practice or timeline row alone cannot establish ownership.
     Accept the user's message alone. Keep optional execution settings behind a
     separate disclosure. Never require the user to name a method or tool.
     Let the owner supply a title, goal and separate task in the composer. Scope options
@@ -47,7 +46,7 @@ what:
     same tool cannot stand in for it. Leave ordinary tickets unconstrained.
     Offer structured public Note responses as a new-ticket option. Save the chosen
     mode in the ticket and journal. Use the effective tickets.note_responses setting
-    only when creating a ticket without an explicit choice. Leave older journals unchanged.
+    only when creating a ticket without an explicit choice. Persist a Boolean in both records.
     Accept optional positive limits on main rounds, executed tool slots, reported main tokens,
     active seconds and estimated main inference CNY. Omitted limits mean unlimited.
     Select the configured default profile for new drafts, falling back to the local alias.

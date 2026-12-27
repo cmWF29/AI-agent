@@ -93,16 +93,16 @@ def resolve(base, overlay, profile, *, node_overlay=False, settings=policy):
     remote = route == "relay"
     port = ports["forwarded"] if remote else ports["ollama"]
     pc["base_url"] = f"http://127.0.0.1:{port}/v1"
-    vectors = dict(profile["todos"], embedding_url=f"http://127.0.0.1:{port}/api/embed")
-    shortlist = vectors.get("note_rerank")
-    if shortlist is not None:
-        if (not isinstance(shortlist, dict) or type(shortlist.get("enabled")) is not bool
-                or type(shortlist.get("think")) is not bool or shortlist.get("profile") != "pc"
-                or shortlist.get("candidates") != settings.pc.todos.note_rerank.candidates
-                or type(shortlist.get("candidates")) is not int or "selected" in shortlist):
-            raise ValueError("Set note_rerank.enabled, think and profile pc in pc-model.yaml. "
-                             "Candidate and selection limits belong to platform-contract.yaml.")
-        vectors["note_rerank"] = dict(shortlist, selected=settings.recall.checklists)
+    managed = profile.get("todos")
+    allowed = {"embedding_model", "embedding_keep_alive", "embedding_gpu_layers", "embedding_context_length",
+               "embedding_timeout", "summary_profile", "summary_think", "recall_selector"}
+    selector = managed.get("recall_selector") if isinstance(managed, dict) else None
+    if (not isinstance(selector, dict) or set(managed) - allowed or set(selector) != {"enabled", "think", "profile"}
+            or type(selector["enabled"]) is not bool or type(selector["think"]) is not bool
+            or selector["profile"] != "pc"):
+        raise ValueError("Set todos.recall_selector.enabled, think and profile pc in pc-model.yaml. "
+                         "Remove unknown todos settings. Set the shared candidate count in platform-contract.yaml.")
+    vectors = dict(managed, embedding_url=f"http://127.0.0.1:{port}/api/embed")
     profiles = llm.setdefault("profiles", {})
     efforts = llm.setdefault("ollama_reasoning_effort", {})
     if (not node_overlay and ("pc" in profiles or pc["model"] in efforts or

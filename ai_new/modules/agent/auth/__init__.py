@@ -119,19 +119,17 @@ def setup(ctx):
     def _verify(payload):
         cfg = ctx.cfg.get("server") or {}
         auth = cfg.get("auth") or {}
-        legacy = cfg.get("token") or ""
+        node_token = cfg.get("token")
         token = str((payload or {}).get("token") or "")
         enabled = bool(auth.get("enabled"))
 
-        # 开放态：既没开登录、也没配旧令牌（本机开发）
-        if not enabled and not legacy:
-            return {"allow": True, "mode": "open"}
-        # 旧令牌兼容：过渡期不断既有入口；比较仍走常量时间，不泄露前缀长度。
-        if legacy and hmac.compare_digest(token.encode("utf-8"),
-                                          str(legacy).encode("utf-8")):
-            return {"allow": True, "mode": "legacy"}
+        # Node RPC credentials never establish a console session.
+        if node_token and hmac.compare_digest(token.encode("utf-8"), str(node_token).encode("utf-8")):
+            return {"allow": False, "mode": "session", "reason": "unauthorized"}
         if not enabled:
-            return {"allow": False, "mode": "legacy", "reason": "unauthorized"}
+            if not node_token:
+                return {"allow": True, "mode": "open"}
+            return {"allow": False, "mode": "session", "reason": "unauthorized"}
         # 会话令牌先过字符集：令牌会拼进 sessions/{token}.yaml，不能把 .. 或 /
         # 交给存储层；这里失败即拒绝，不把路径注入留到下一层兜底。
         if not _pure.valid_token({"token": token}).get("ok"):
@@ -163,7 +161,6 @@ def setup(ctx):
         except Exception:
             warn = {"default": False, "reason": ""}
         return {"enabled": bool(auth.get("enabled")),
-                "legacy": bool(server.get("token")),
                 "username": auth.get("username") or "",
                 "default_password": bool(warn.get("default")),
                 "warning": "默认口令，必须改密后才能对外" if warn.get("default") else ""}

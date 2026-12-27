@@ -149,7 +149,7 @@ def _load_state(root: Path):
     if not isinstance(doc, dict):
         raise ValueError(f"Invalid release manifest at {path}")
     for field in ("files", "entries"):
-        if not isinstance(doc.setdefault(field, {}), dict):
+        if not isinstance(doc.get(field), dict):
             raise ValueError(f"Invalid {field} in {path}")
     return doc
 
@@ -172,9 +172,6 @@ def _merge_label_tree(root: Path, source: bytes, state) -> bytes | None:
     digest = _digest(source)
     current = {key: _digest(_canonical(value)) for key, value in repo.items()}
     base = state["entries"].get(CATALOG, {})
-    if not base and state["files"].get(CATALOG) == digest:
-        # A matching whole-file record also proves which seeds were shipped.
-        base = current.copy()
     installed = path.is_file()
     local_doc = yaml.safe_load(path.read_bytes()) if installed else release
     if not isinstance(local_doc, dict) or not isinstance(local_doc.get("checklists"), dict):

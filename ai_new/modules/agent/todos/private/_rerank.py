@@ -7,7 +7,6 @@ from contextvars import ContextVar
 from hive_policy import policy
 from . import _contract as contract
 from . import _journal
-from . import _label_tree as checklists
 
 
 _inventory = ContextVar("decision_inventory", default=None)
@@ -33,31 +32,31 @@ def validate(template, values):
         raise ValueError("Invalid selector template")
 
 
-def request(profile, query, candidates, limit):
+def request(profile, kind, query, candidates):
     lines = [contract.codec().dumps(item, ensure_ascii=False, separators=(",", ":")) for item in candidates]
-    template = contract.template("recall", "note_rerank")
-    values = dict(query=query, candidates="\n".join(lines), selected=limit)
+    template = contract.template("recall", "selector")
+    values = dict(query=query, candidates="\n".join(lines), collection=contract.text("selector_collections", kind))
     validate(template, values)
     text = template.substitute(values)
-    numbers = dict(type="array", maxItems=limit, uniqueItems=True,
+    numbers = dict(type="array", maxItems=len(candidates), uniqueItems=True,
                    items=dict(type="integer", enum=[item["number"] for item in candidates]))
     fields = dict(requested_capability=dict(type="string"), selected=numbers)
     schema = dict(type="object", properties=fields, required=list(fields), additionalProperties=False)
     return dict(local_only=True, llm_profile=profile, messages=[dict(role="user", content=text)],
                 response_format=dict(type="json_schema",
-                                     json_schema=dict(name="note_selection", strict=True, schema=schema)))
+                                     json_schema=dict(name=kind + "_selection", strict=True, schema=schema)))
 
 
-async def fit(ctx, profile, query, candidates, limit, trace):
-    """Drop only whole trailing items. Never shorten the query or split a description."""
+async def fit(ctx, profile, kind, query, candidates, trace):
+    """Measure the longest next batch without splitting a candidate or the query."""
     lo, hi = 0, len(candidates)
     count = hi
     choice = None
     while lo < hi:
         try:
-            payload = request(profile, query, candidates[:count], min(limit, count))
+            payload = request(profile, kind, query, candidates[:count])
         except (KeyError, TypeError, ValueError) as exc:
-            trace.update(template="recall.note_rerank",
+            trace.update(template="recall.selector",
                          reason="missing_template" if isinstance(exc, KeyError) else "invalid_template")
             return None
         size = await ctx.api.acall("llm.input_size", payload, caller=None)
@@ -73,7 +72,7 @@ async def fit(ctx, profile, query, candidates, limit, trace):
         else:
             hi = count - 1
         count = (lo + hi + 1) // 2
-    trace["omitted"] = len(candidates) - lo
+    trace["fitted"] = lo
     if choice is None:
         trace["reason"] = "context_length_exceeded"
     return choice
@@ -119,8 +118,8 @@ def selection(result, schema, trace):
 
 
 async def local_digest(ctx, profile):
-    llm = ctx.cfg["llm"]
-    cfg = llm if profile == "default" else llm["profiles"][profile]
+    llm = ctx.cfg.get("llm", {})
+    cfg = llm.get("profiles", {}).get(profile, {})
     url = cfg.get("base_url", "").rstrip("/")
     if url not in {f"http://{host}:{port}/v1" for host in ("localhost", "127.0.0.1")
                    for port in llm.get("ollama_ports", ())}:
@@ -141,39 +140,35 @@ async def local_digest(ctx, profile):
         return None
 
 
-async def choose(ctx, query, rows, ids, limit, options, trace, cache=None):
+async def choose_batch(ctx, kind, query, candidates, options, trace, cache):
     """None means the selector was unavailable. An empty list is a valid decision."""
-    trace.update(state="fallback", candidates=ids, measurements=[])
+    trace.update(state="unavailable", measurements=[])
     started = contract.now()
     try:
-        candidates = [dict(number=i, name=" / ".join(rows[key]["path"]),
-                           description=checklists.situation(rows[key]["overview"]))
-                      for i, key in enumerate(ids, 1)]
-        payload = await fit(ctx, options["profile"], query, candidates, limit, trace)
+        payload = await fit(ctx, options["profile"], kind, query, candidates, trace)
         if payload is None:
             return None
         _journal.require_owner()
         payload["local_think"] = options["think"]
         trace["request"] = payload
         schema = payload["response_format"]["json_schema"]["schema"]
-        signature = (tuple(ids), payload)
         digest = None
-        if cache is not None and cache.get("signature") == signature:
+        if cache is not None and cache.get("signature") == payload:
             digest = await local_digest(ctx, options["profile"])
             if digest and cache["digest"] == digest:
                 trace.update(cache["selection"], reused=True)
-                return [ids[n - 1] for n in trace["selected"]]
+                return trace["selected"]
         _journal.require_owner()
-        if cache is not None and cache.get("signature") != signature:
+        if cache is not None and cache.get("signature") != payload:
             result, digest = await asyncio.gather(ctx.api.acall("llm.chat", payload, caller=None),
                                                   local_digest(ctx, options["profile"]))
         else:
             result = await ctx.api.acall("llm.chat", payload, caller=None)
         picks = selection(result, schema, trace)
         if digest and picks is not None:
-            cache.update(signature=signature, digest=digest, selection={k: trace[k] for k in
+            cache.update(signature=payload, digest=digest, selection={k: trace[k] for k in
                          ("response", "requested_capability", "selected", "state") if k in trace})
-        return None if picks is None else [ids[n - 1] for n in picks]
+        return picks
     except _journal.WriteError:
         raise
     except Exception as exc:
@@ -181,3 +176,33 @@ async def choose(ctx, query, rows, ids, limit, options, trace, cache=None):
         return None
     finally:
         trace["elapsed_ms"] = round((contract.now() - started) * 1000)
+
+
+async def choose(ctx, kind, query, candidates, options, trace, cache=None):
+    """Keep positions stable across batches. Never replace a failed choice with rank order."""
+    started = contract.now()
+    selected, batches, oversized = [], [], []
+    while candidates:
+        batch = {}
+        picks = await choose_batch(ctx, kind, query, candidates, options, batch, cache)
+        batches.append(batch)
+        if picks is None:
+            if batch.get("reason") == "context_length_exceeded" and batch.get("fitted") == 0:
+                batch["candidate_number"] = candidates[0]["number"]
+                oversized.append(batch["candidate_number"])
+                candidates = candidates[1:]
+                continue
+            break
+        selected.extend(picks)
+        candidates = candidates[batch["fitted"]:]
+    if len(batches) == 1:
+        trace.update(batches[0])
+    else:
+        trace.update(batches=batches, elapsed_ms=round((contract.now() - started) * 1000))
+    if oversized:
+        trace["oversized"] = oversized
+    if candidates or len(oversized) == len(batches):
+        trace.update(state="unavailable", reason=batches[-1]["reason"])
+        return None
+    trace.update(state="selected", selected=selected)
+    return selected

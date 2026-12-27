@@ -41,7 +41,7 @@ _READS = frozenset({
     "cluster.store.journal.changes", "cluster.store.journal.expand",
     "cluster.store.vector.cursor", "cluster.store.vector.known", "cluster.store.vector.scores",
     "cluster.store.vector.ranking", "cluster.store.vector.lookup", "cluster.store.vector_inventory",
-    "cluster.store.sources", "cluster.store.history_inventory", "cluster.store.unused_sources",
+    "cluster.store.sources", "cluster.store.history_inventory",
 })
 
 
@@ -451,11 +451,11 @@ class RemoteStorage:
             space.close()
             raise
 
-    def history_inventory(self, owners, rows, detached, tickets):
+    def history_inventory(self, owners, rows, detached):
         if _branch.active.get():
-            return self.local.history_inventory(owners, rows, detached, tickets)
+            return self.local.history_inventory(owners, rows, detached)
         return self.rpc("cluster.store.history_inventory", {
-            "owners": owners, "rows": rows, "detached": list(detached), "tickets": tickets})
+            "owners": owners, "rows": rows, "detached": list(detached)})
 
     def erase_session_indexes(self, project, ticket, sid, ref):
         if _branch.active.get():
@@ -467,13 +467,6 @@ class RemoteStorage:
         if _branch.active.get():
             return self.local.remove_unowned_history(plan)
         return self.rpc("cluster.store.remove_unowned_history", {"plan": plan})
-
-    def unused_sources(self, removed, retained):
-        if _branch.active.get():
-            return self.local.unused_sources(removed, retained)
-        rows = self.rpc("cluster.store.unused_sources", {
-            "removed": list(removed), "retained": list(retained)})
-        return set(rows or [])
 
 
 def _local_route(name, ctx, payload):
@@ -571,7 +564,6 @@ def _serve(ctx, route, payload):
                 return db.known(set(payload.get("digests") or []))
             if op == "update":
                 vectors = {key: struct.unpack(f"<{db.dimensions}f", base64.b64decode(value, validate=True))
-                           if isinstance(value, str) else value
                            for key, value in (payload.get("vectors") or {}).items()}
                 return db.update(vectors, expected=payload.get("expected"),
                                  revision=payload.get("revision"),
@@ -613,13 +605,10 @@ def _serve(ctx, route, payload):
                                 "content": base64.b64encode(path.read_bytes()).decode("ascii")})
         return out
     if route == "cluster.store.history_inventory":
-        return ctx.storage.history_inventory(payload["owners"], payload["rows"],
-                                             payload["detached"], payload["tickets"])
+        return ctx.storage.history_inventory(payload["owners"], payload["rows"], payload["detached"])
     if route == "cluster.store.erase_session_indexes":
         return ctx.storage.erase_session_indexes(payload.get("project"), payload.get("ticket"),
                                                  payload.get("sid"), payload.get("ref"))
     if route == "cluster.store.remove_unowned_history":
         return ctx.storage.remove_unowned_history(payload["plan"])
-    if route == "cluster.store.unused_sources":
-        return sorted(ctx.storage.unused_sources(payload["removed"], payload["retained"]))
     raise ValueError(module_text("agent_common/store", "store_operation", route=route))

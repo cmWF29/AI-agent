@@ -525,7 +525,7 @@ def _ownership(ctx):
                     if not result.get("exists"):
                         raise ctx.ApiError("History changed. Reopen storage.", code="ownership", status=409)
                     raw = ctx.api.call("store.read_text", dict(module=module, path=path), caller=None)["value"]
-                    row = dict(id=sid, unknown_history=raw, history_issue="empty" if not raw.strip() else "unreadable")
+                    row = dict(id=sid, history_issue="empty" if not raw.strip() else "unreadable")
                 elif not row.get("id"):
                     row = dict(row, id=sid, history_issue="filename ID")
                 elif row["id"] != sid:
@@ -559,7 +559,7 @@ def _ownership(ctx):
 def _history_plan(ctx):
     tickets, records, owners, detached = _ownership(ctx)
     rows = list(records.values())
-    counts, plan = ctx.storage.history_inventory(owners, rows, detached, tickets)
+    counts, plan = ctx.storage.history_inventory(owners, rows, detached)
     counts.update(ctx.runtime.model_activity(owners))
     counts.update(tickets=len(tickets), sessions=sum(bool(row) for row in owners.values()),
                   detached_sessions=len(detached), unfinished_requests=sum(bool(r.get("in_flight")) for r in rows))
@@ -755,9 +755,7 @@ def _delete(ctx, payload):
         for path, row in sessions.values():
             if record(logs, path) != row:
                 fail("Activity changed. Refresh the selection.")
-        removed = [row for _, row in sessions.values()]
         _validate_sessions(ctx, sessions, retained)
-        unused = ctx.storage.unused_sources(removed, retained)
         requests = []
         for path in call("store.glob", module="agent/tickets", pattern="requests/*.yaml")["items"]:
             if record("agent/tickets", path).get("ticket") in ids:
@@ -767,8 +765,6 @@ def _delete(ctx, payload):
             if not result.get("ok"):
                 fail(result.get("error") or module_text("agent/tickets", "index_failed"))
         _purge_session_records(ctx, sessions)
-        for digest in unused:
-            call("store.remove", module=logs, path="context/" + digest + ".json")
         for path in requests:
             call("store.remove", module="agent/tickets", path=path)
         for tid, path in paths.items():

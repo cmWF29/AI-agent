@@ -10,6 +10,9 @@ what:
   claim: Run the direct ticket system
   promise: The console selects declared demands. A ticket owns one journal. Todo controls serial execution
     and return. Models choose actions. The runtime validates structure and reports actual outcomes.
+    Require a registered platform caller or an explicit HTTP route. Missing
+    permission tables grant no access. Node credentials authorize storage RPC
+    only. An open console requires a loopback listener and no configured token.
   settings_contract: >-
     Read numeric operating policy from this demand and the owning checkpoint demand.
     The bootstrap reads the selected data root once per process. Reject missing or
@@ -17,9 +20,12 @@ what:
     only public console fields into HTML. Keep protocol codes, unit conversions,
     indexes and test examples separate from configurable behavior. Verify changes
     with numeric-policy, including previously unconfigured defaults and model switches.
-    Bind pc.todos.note_rerank.candidates and recall.checklists to the managed PC
-    selector's candidate and selection limits on local and relay routes. Keep enabled,
-    profile and think in pc-model.yaml. The selector has no remote provider fallback.
+    Use recall.candidates for each automatic Tools, Checklist Notes and Memory
+    shortlist on local and relay routes. Keep the selector profile, enabled and
+    think in pc-model.yaml. Require the complete selector on managed routes,
+    including when explicitly disabled. Reject unknown managed Todo settings.
+    Without a PC route, report unavailable automatic selection. Never route
+    selection to a remote provider.
   forbidden:
   - Continuing after a failed call or effect.
   - Running a retrieved suggestion without a model decision.
@@ -30,8 +36,8 @@ what:
     to nodes.remote_attempts. A missing write response has an unknown outcome.
     Do not replay the write. Validate the stored state before another operation.
     Transport vector rows in the index's little-endian float32 representation
-    encoded as Base64. Preserve existing row identifiers and accept older numeric
-    arrays during node upgrades. Apply the storage server's max_body_bytes to
+    encoded as Base64. Preserve row identifiers and reject malformed vector payloads.
+    Apply the storage server's max_body_bytes to
     each complete request. Report the received byte count and effective limit on
     HTTP 413. Never split a revision or apply a partial update.
 how:
@@ -95,11 +101,11 @@ settings:
     note_chars: 4000
     model_probe_seconds: 2
   recall:
+    candidates: 10
     tools: 3
     checklists: 3
     archive: 3
     prior_turns: 3
-    memory: 10
     memory_list: 20
     page_chars: 1000
     inline_chars: 160
@@ -292,5 +298,3 @@ settings:
     todos:
       embedding_keep_alive: -1
       embedding_gpu_layers: 12
-      note_rerank:
-        candidates: 100

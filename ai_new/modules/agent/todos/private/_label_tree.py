@@ -103,8 +103,7 @@ def tool_names(names):
 
 def revision(ctx, row):
     body = [row["path"], row["step"], ordered_tree(row.get("tree", []))]
-    if row.get("overview"):
-        body.append(row["overview"])
+    body.append(row["overview"])
     if row.get("tools"):
         body.append(dict(tools=tool_names(row["tools"])))
     return call(ctx, "codec.digest", text=encode(ctx, body))["hex"][:16]
@@ -121,8 +120,9 @@ def check_revision(args, expected):
 
 
 def situation(overview):
-    lines = (overview or "").strip().splitlines()
-    return lines[0].strip() if lines else ""
+    if not isinstance(overview, str) or not overview.strip() or overview.splitlines() != [overview]:
+        raise ValueError(contract.text("library", "missing_overview"))
+    return overview.strip()
 
 
 def save(ctx, rows, item, ticket):
@@ -137,8 +137,10 @@ def save(ctx, rows, item, ticket):
     issues = []
     if not path:
         issues.append(contract.text("library", "missing_path"))
-    if not isinstance(overview, str) or not overview.strip() or len(overview.splitlines()) != 1 or "\n" in overview or "\r" in overview:
-        issues.append(contract.text("library", "missing_overview"))
+    try:
+        overview = situation(overview)
+    except ValueError as exc:
+        issues.append(str(exc))
     if not isinstance(step, str) or not step.strip():
         issues.append(contract.text("library", "missing_step"))
     try:
@@ -153,7 +155,6 @@ def save(ctx, rows, item, ticket):
         links.extend(tool_names(rows[source].get("tools", [])))
     links = list(dict.fromkeys(links))
     step = step.strip()
-    overview = overview.strip()
     if key is not None:
         existing = rows[key]
         if (existing["path"] == path and existing["step"] == step
@@ -184,15 +185,19 @@ def save(ctx, rows, item, ticket):
 
 def snapshot(ctx):
     old = read(ctx, STORE)
-    if not isinstance(old, dict) or not isinstance(old.get("checklists"), dict):
-        raise ValueError(contract.text("library", "catalog_missing"))
+    if not isinstance(old, dict) or set(old) != {"checklists"} or not isinstance(old["checklists"], dict):
+        raise ValueError(contract.text("library", "invalid_catalog"))
     rows = old["checklists"]
-    return old, {key: {k: v for k, v in row.items() if k != "note"} for key, row in rows.items()}
+    fields = {"path", "overview", "step", "tree", "tools", "provenance", "ticket", "author", "updated_by"}
+    for row in rows.values():
+        if not isinstance(row, dict) or set(row) - fields or not {"path", "step"} <= row.keys():
+            raise ValueError(contract.text("library", "invalid_catalog"))
+        situation(row.get("overview"))
+    return old, dict(rows)
 
 
 def commit(ctx, old, rows):
-    value = {k: v for k, v in (old or {}).items() if k not in ("initial", "questions")}
-    result = call(ctx, "store.cas", module=MODULE, path=STORE, expected=old, value=dict(value, checklists=rows))
+    result = call(ctx, "store.cas", module=MODULE, path=STORE, expected=old, value=dict(checklists=rows))
     if not result.get("ok"):
         raise ValueError(contract.text("library", "commit_conflict"))
 
@@ -279,8 +284,7 @@ def open_branch(ctx, rows, path, key=None, version=None):
         lines.extend(["", contract.text("library", "method", entry=entry, revision=revision(ctx, row))])
         if row.get("tools"):
             lines.append(contract.text("library", "linked", tools=", ".join(row["tools"])))
-        if row.get("overview"):
-            lines.append(row["overview"])
+        lines.append(row["overview"])
         if any("{X}" in step for step in (root, *(item["step"] for item in row.get("tree", [])))):
             lines.append(contract.text("library", "placeholder"))
         for part, depth in steps(row):
@@ -309,13 +313,11 @@ def operate(ctx, args, session=None):
         extra = set(args) - supplied - {"action"} - fields
         if extra:
             hint = contract.text("library", "save_hint") if "checklist_id" in extra else ""
-            if action == "save" and "note" in extra:
-                hint = contract.text("library", "overview_hint")
             raise ValueError(contract.text("library", "unexpected_fields", action=action, extra=sorted(extra), fields=sorted(fields), hint=hint))
         path = prefix(args.get("path", []))
         old, rows = snapshot(ctx)
         if action == "list":
-            return dict(ok=True, checklists={k: dict(path=v["path"], overview=v.get("overview", ""), tools=v.get("tools", [])) for k, v in rows.items()},
+            return dict(ok=True, checklists={k: dict(path=v["path"], overview=v["overview"], tools=v.get("tools", [])) for k, v in rows.items()},
                         revisions={k: revision(ctx, v) for k, v in rows.items()})
         if action == "run":
             key = args.get("checklist_id")

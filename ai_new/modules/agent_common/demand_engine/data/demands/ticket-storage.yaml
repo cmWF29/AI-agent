@@ -8,7 +8,8 @@ input: {}
 what:
   claim: Report server-local model calls and ticket history ownership counts.
   promise: Report summary caches and reviewable orphan summaries by journal ID.
-    Preserve project files and shared resources.
+    Scope Archive sources to the owning journal. Delete them only with that
+    journal. Preserve project files and shared resources.
 how:
   do:
   - call: tickets.storage_status

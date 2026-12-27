@@ -3,6 +3,7 @@
 from collections import deque
 
 from . import _contract as contract
+from . import _dialogue
 from . import _schema
 
 
@@ -24,14 +25,14 @@ def projection(frame, fresh):
                 receipts=[dict(id=r["invocation"], ok=r["ok"]) for r in fresh])
 
 
-def system(focus, prefix, notes, scores, hint):
+def system(focus, prefix, notes, hint):
     state = focus.get("state", "")
     guidance = hint + focus.get("decision", "")
     if "prefix_ends" not in focus:
-        return prefix + ("\n" + notes if notes else "") + scores + state + guidance
+        return prefix + ("\n" + notes if notes else "") + state + guidance
     base, rules = focus["prefix_ends"]
     fragments = dict(base=prefix[:base], rules=prefix[base:rules], tools=prefix[rules:],
-                     notes="\n" + notes if notes else "", scores=scores, state=state, guidance=guidance)
+                     notes="\n" + notes if notes else "", state=state, guidance=guidance)
     order = contract.input_policy()["system"]
     if set(order) != fragments.keys() or len(order) != len(fragments):
         raise ValueError(contract.text("input_errors", "order"))
@@ -159,6 +160,8 @@ def memory_header(index, hit):
     elif has_ledger(hit):
         source = contract.text("recall", "memory_decision")
     else:
+        if source == "user_input" and hit.get("user_turn"):
+            source = contract.text("recall", "memory_user", turn=hit["user_turn"])
         status = contract.text("recall", "memory_turn", status=hit.get("status") or unknown)
     time = hit.get("observed_at") or contract.text("recall", "memory_time_unknown")
     if hit.get("observed_at") and "elapsed_seconds" in hit:
@@ -174,7 +177,7 @@ def memory_header(index, hit):
 
 
 def check_memory_records(shown, messages, mapping):
-    if not any(has_ledger(hit) for hit in shown):
+    if not shown:
         return
     first = mapping["parts"][0]
     if first["kind"] != "memory_quote":
@@ -183,13 +186,28 @@ def check_memory_records(shown, messages, mapping):
     quote = user[:first["length"]]
     offset = 0
     for hit in shown:
-        if not has_ledger(hit):
-            continue
         header = "\n" + memory_header(hit["index"], hit) + "\n"
         start = quote.find(header, offset)
-        if start < 0 or not hit.get("tool_record"):
+        if start < 0 or (has_ledger(hit) and not hit.get("tool_record")):
             raise ValueError(contract.text("input_errors", "memory_summary"))
         offset = start + len(header)
+
+
+def check_memory_selection(audit, definitions):
+    """Window fitting can shorten and reorder the selected prefix for display."""
+    shown = audit.get("shown", [])
+    choices = audit.get("rerank", {}).get("selected", [])
+    candidates = {r["position"]: r for r in audit.get("candidates", ()) if "position" in r}
+    expected = choices[:len(shown)]
+    displayed = {r.get("position") for r in shown}
+    reader = next((t["function"]["parameters"] for t in definitions
+                   if t["function"]["name"] == "session_recall"), {})
+    indexed = "indexed" in reader.get("properties", {})
+    if (len(displayed) != len(shown) or set(expected) != displayed or not displayed <= candidates.keys()
+            or any((r["number"], r["view"]) != (candidates[r["position"]]["number"], candidates[r["position"]]["view"])
+                   for r in shown)
+            or indexed != bool(_dialogue.indexed(shown))):
+        raise ValueError(contract.text("input_errors", "memory_selection"))
 
 
 def check_request(turn, messages, signatures, correction):
@@ -205,7 +223,9 @@ def check_request(turn, messages, signatures, correction):
         raise ValueError(contract.text("input_errors", "checklist"))
     if "note_response_indices" in turn:
         _check_note_contract(turn, messages, correction, indices)
-    shown = turn.get("memory_lookup", {}).get("shown", [])
+    audit = turn.get("memory_lookup", {})
+    shown = audit.get("shown", [])
+    check_memory_selection(audit, definitions)
     check_memory_records(shown, messages, mapping)
     if any("index" in hit for hit in shown):
         slots = [hit.get("index") for hit in shown]

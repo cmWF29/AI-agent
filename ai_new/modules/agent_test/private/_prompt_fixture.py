@@ -15,6 +15,12 @@ MODULES = Path(__file__).resolve().parents[2]
 DEMANDS = MODULES / "agent_common/demand_engine/data/demands"
 
 
+def read_archive(ctx, rec, args):
+    from ai_new.modules.agent.todos.private import _recall
+    origin, raw = _recall.archive_source(ctx, rec, args)
+    return _recall.archive_result(origin, raw, args)
+
+
 def load(file):
     return yaml.safe_load(file.read_text(encoding="utf-8"))
 

@@ -17,11 +17,11 @@ def restore(ctx, payload):
     if not ref:
         raise ValueError("No versioned checkpoint for this ticket.")
     current = ctx.storage.journal("agent/logs", ref)
-    # The worker commits waiting_model immediately before inference. An earlier
-    # preparation may have archived the same input number and then blocked.
+    # The worker commits waiting_model immediately before inference.
     responded = current.first_revision("practice", number)
     recorded = current.read("practice", number).get(str(number))
-    if not responded or responded <= 1 or not recorded:
+    if (not responded or responded <= 1 or not recorded or not recorded.get("input_ref")
+            or not recorded.get("input_map", {}).get("state")):
         raise ValueError("Select a recorded decision with a committed input.")
     revision = responded - 1
     log = ctx.storage.journal("agent/logs", dict(id=ref["id"], revision=revision))
@@ -45,7 +45,7 @@ def restore(ctx, payload):
     rec.update(stack=stack, sources=sources, practices=prior, messages=[], meta=meta, todos=[])
     meta["search_seq"] = last_search(rec)
     for entry in head.get("messages", []):
-        if entry.get("kind") in ("human", "assignment") and 0 < entry.get("root_round", 0) <= root:
+        if entry.get("kind") == "human" and 0 < entry.get("root_round", 0) <= root:
             rec["messages"].append(entry)
         elif entry.get("kind") == "delivery" and 0 < entry.get("practice", 0) < number:
             rec["messages"].extend(log.expand([entry], "delivery", "delivery_ref"))
@@ -58,19 +58,16 @@ def restore(ctx, payload):
             for r in turn.get("observations", {}).values():
                 _execute.credit_receipt(rec, r)
     keys = ("id", "file_error", "file_count", "file_listing", "page_from", "result_sources", "practice_id", "attempt", "caller", "previous_in_frame", "input_kind", "destination",
-            "conversation_index", "retrieval", "decision_mode", "input_map", "model_profile", "tool_sources",
+            "retrieval", "decision_mode", "input_map", "model_profile", "tool_sources",
             "note_response_indices", "note_questions",
-            "window", "offered", "note_matches", "window_note", "inserted_note", "dependencies", "command_revisions", "operation_names",
-            "memory_lookup", "command_bindings", "started_at", "deferred_tools", "deferred_actions")
+            "window", "offered", "note_matches", "inserted_note", "dependencies", "command_revisions", "operation_names",
+            "memory_lookup", "note_lookup", "tool_lookup", "started_at", "deferred_tools", "deferred_actions")
     turn = {k: recorded[k] for k in keys if k in recorded}
     turn.update(status="doing", messages=[], tool_calls=[], timings_ms=dict(tools=0))
     wires = _replay.wires(ctx, recorded, head["id"], [])
-    archived = None
-    if recorded.get("input_ref"):
-        try:
-            archived = ctx.codec.loads(_context.resolve(ctx, recorded["input_ref"]))
-        except (KeyError, ValueError, TypeError):
-            archived = None
+    archived = ctx.codec.loads(_context.resolve(ctx, recorded["input_ref"]))
+    if not isinstance(archived, dict) or not archived.get("messages"):
+        raise ValueError("The selected decision has no readable archived input.")
     request = _compare._request(ctx, dict(wire=wires, exchange=payload["exchange"], edits=[], recorded=archived))
     return revision, rec, turn, request
 
@@ -80,39 +77,16 @@ def last_search(rec):
                 if key.startswith("search/") and key[7:].isdigit()), default=0)
 
 
-def prior_native_contracts(rec, turn, contracts):
-    """Legacy frames also cached Note signatures before the decision was submitted."""
-    pending = set(contracts)
-    keep = {}
-    prior = {row["practice_id"]: row for row in rec["practices"]}
-    while pending:
-        previous = turn.get("previous_in_frame")
-        if previous not in prior or previous >= turn["practice_id"]:
-            break
-        turn = prior[previous]
-        if turn.get("decision_mode") == "json_schema":
-            continue
-        for name in pending.intersection(turn.get("offered", ())):
-            if name not in turn.get("deferred_actions", {}):
-                keep[name] = contracts[name]
-                pending.remove(name)
-    return keep
-
-
 def reset_preparation(rec, turn):
     """The saved waiting_model frame already contains this decision's automatic grants."""
     frame = rec["stack"][-1]
     number = turn["practice_id"]
     frame["available"] = {k: v for k, v in frame.get("available", {}).items() if v != number}
-    if frame.get("disclosed_contracts"):
-        frame["disclosed_contracts"] = prior_native_contracts(rec, turn, frame["disclosed_contracts"])
     previous = turn.get("previous_in_frame")
     if previous:
         frame["schema_order"] = _recall.decision_record(rec, previous).get("offered", [])
     else:
         frame.pop("schema_order", None)
-    if frame.get("reflection_practice") == number:
-        frame.pop("reflection_practice")
     search = turn.get("retrieval", {}).get("search")
     if search is not None:
         rec["sources"].pop(f"search/{search}", None)
@@ -260,22 +234,6 @@ def recorded_files(turns):
     return None
 
 
-def observation_time(rec, saved):
-    if saved.get("prepared_at") is not None:
-        return saved["prepared_at"]
-    stamps = set()
-    for hit in (saved.get("memory_lookup") or {}).get("shown", []):
-        if "elapsed_seconds" in hit:
-            source = _recall.decision_record(rec, hit["number"])
-            seen = _context.observation_time(source, hit["view"])
-            if seen is None or _contract.iso(seen) != hit["observed_at"] or type(hit["elapsed_seconds"]) is not int:
-                raise ValueError("Invalid Memory observation time.")
-            stamps.add(int(seen) + hit["elapsed_seconds"])
-    if len(stamps) > 1:
-        raise ValueError("Inconsistent Memory times in the saved step.")
-    return next(iter(stamps), None)
-
-
 _GRAMMAR_KEYS = frozenset((
     "type", "properties", "required", "items", "additionalProperties", "anyOf", "oneOf",
     "allOf", "enum", "const", "minProperties", "maxProperties", "minItems", "maxItems",
@@ -366,6 +324,7 @@ class Branch:
         self.prompt = payload.get("prompt") or ""
         self.note = payload.get("note") or ""
         self.texts = {}
+        self.archive_id = ctx.storage.journal("agent/logs").uid
         self.vectors = {}
         self.step = 0
         _compare.target(ctx, payload, self.request)
@@ -377,7 +336,7 @@ class Branch:
         self.note_responses = payload.get("note_responses")
         if self.note_responses and not self.rebuild:
             raise ValueError("Note responses require a checkpoint rebuild.")
-        if self.rec["meta"].get("note_responses"):
+        if self.rec["meta"]["note_responses"]:
             if self.note_responses is False and not self.rebuild:
                 raise ValueError("Changing the recorded Note response contract requires a rebuild.")
             if self.note_responses is None:
@@ -434,6 +393,8 @@ class Branch:
         rec = self.rec
         frame = rec["stack"][-1]
         inventory = None
+        if saved is not None and type(saved.get("prepared_at")) not in (int, float):
+            raise ValueError("The saved step needs its recorded preparation time.")
         if saved is not None and (self.note_responses or saved.get("note_responses_enabled")):
             raise ValueError("A saved Checklist read cannot restore a Note response experiment.")
         if saved is not None and saved.get("note_responses_enabled") is False:
@@ -470,7 +431,7 @@ class Branch:
             request = await _execute.prepare(ctx, rec, turn, frame, session, prompt=self.prompt,
                                              note_responses=bool(self.note_responses),
                                              extra_note=self.note, recorded_inventory=inventory,
-                                             replay_time=observation_time(rec, saved) if saved is not None else None)
+                                             replay_time=saved["prepared_at"] if saved is not None else None)
             tools = request["tools"]
             if "response_format" in request:
                 del request["tools"]
@@ -480,7 +441,7 @@ class Branch:
         reason = await receipt_layout(ctx, request, turn, frame, self.layout) if self.layout else None
         applied = bool(self.layout) and not reason
         mapping = turn.get("input_map", {})
-        if mapping.get("state") and (applied or (self.step == 0 and not self.rebuild)):
+        if applied or (self.step == 0 and not self.rebuild):
             _inputs.check_request(turn, request["messages"], request.get("tools"), request.get("response_format"))
         if self.step == 0 or applied:
             _recall.record(ctx, turn, request["messages"], request.get("tools"), request.get("response_format"))
@@ -512,11 +473,10 @@ class Branch:
             row["note_response_indices"] = list(turn.get("note_response_indices", ()))
             if turn.get("note_questions"):
                 row["note_questions"] = dict(turn["note_questions"])
-        if "memory_lookup" in turn:
-            row["memory_lookup"] = turn["memory_lookup"]
+        for key in ("memory_lookup", "note_lookup", "tool_lookup"):
+            if key in turn:
+                row[key] = turn[key]
         candidates = list(turn.get("note_matches", []))
-        if "index" in turn.get("window_note", {}):
-            candidates.append(turn["window_note"])
         if candidates:
             visible = _context.visible_notes(turn)
             row["notes"] = [dict(id=m["id"], revision=m["revision"], source=m["source"],
@@ -635,7 +595,7 @@ class Forks:
                 if not cursor:
                     branch = await self.new_branch(ctx, payload)
             with _contract.bind(branch.prompts, ctx.demand_engine, branch.policy, ctx.codec, ctx.clock), \
-                    _journal.private_archive(branch.texts, vectors=branch.vectors):
+                    _journal.private_archive(branch.texts, archive_id=branch.archive_id, vectors=branch.vectors):
                 with branch.space.activate():
                     try:
                         row = await branch.decision(ctx, saved)

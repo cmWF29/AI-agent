@@ -319,25 +319,19 @@ def correction(text, tools, turn):
         if indices:
             raise graph.Gap(_invalid_decision(indices)) from exc
         raise graph.Gap(envelope_error(text, tools, turn) or contract.text("repair", "invalid")) from exc
-    legacy = turn.get("recorded_string_notes", False)
     if indices:
         responses = value.get("note_responses") if isinstance(value, dict) else None
         if not isinstance(responses, dict) or set(responses) != {str(i) for i in indices}:
             raise graph.Gap(_invalid_decision(indices))
         for item in responses.values():
-            if legacy:
-                if not isinstance(item, str) or not item.strip():
-                    raise graph.Gap(_invalid_decision(indices))
-            elif not isinstance(item, dict) or (isinstance(item.get("how"), str) and not item["how"].strip()):
+            if not isinstance(item, dict) or (isinstance(item.get("how"), str) and not item["how"].strip()):
                 raise graph.Gap(_invalid_decision(indices))
     call_keys = {"note_responses", "calls"} if indices else {"calls"}
     if isinstance(value, dict) and set(value) == call_keys and isinstance(value["calls"], list):
         rows = value["calls"]
         if all(isinstance(row, dict) and set(row) == {"name", "arguments"} for row in rows):
             value["calls"] = parse_native([dict(function=row) for row in rows], tools, turn)
-    if indices and legacy:
-        _check_correction({k: v for k, v in value.items() if k != "note_responses"}, tools, ())
-    elif indices and turn.get("note_questions"):
+    if indices and turn.get("note_questions"):
         _check_correction(value, tools, indices, turn["note_questions"])
     else:
         _check_correction(value, tools, indices)

@@ -71,32 +71,17 @@ function modelText(value){
             piece("Original model output","",value,"",false);
         if(Array.isArray(data.calls)&&data.calls.length&&data.calls.every(call=>
                 typeof call?.name==="string"&&call.arguments&&typeof call.arguments==="object")){
-            return data.calls.map((call,i)=>piece("Requested "+call.name,"calls["+i+"]",call.arguments,"call")).join("")+
+            return data.calls.map((call,i)=>piece("Requested "+call.name,"calls["+i+"]",call.arguments,"call",
+                JSON.stringify(call.arguments).length<=hiveSettings.intent_fold_chars)).join("")+
                 piece("Original model output","",value,"",false);
         }
     }
-    if(typeof data?.done?.input==="string"){
-        const text=data.done.input;
-        const content='<div class="prose markdown" dir="auto">'+renderText(text)+'</div>';
-        return '<section class="intent"><small>Done</small>'+(text.length>hiveSettings.intent_fold_chars?fold("View full output","",content):content)+'</section>'+piece("Original model output","",value,"",false);
-    }
-    const items=Array.isArray(data?.todos)?[...data.todos,...(Array.isArray(data.following)?data.following:[])]:[];
-    const fields={goal:"Goal",context:"Context",constraints:"Constraints",expected_output:"Expected output"};
-    if(!items.length||items.some(t=>typeof t?.input!=="string"&&!Object.keys(fields).every(k=>typeof t?.input?.[k]==="string")))return piece("Model text","",value);
-    const rows=items.map((t,i)=>{
-        const names=(Array.isArray(t.tools)?t.tools:[]).map(tool=>tool?.name).filter(Boolean);
-        const body=typeof t.input==="string"?'<div class="prose" dir="auto">'+esc(t.input)+'</div>':
-            Object.entries(fields).map(([key,title])=>'<div class="prose" dir="auto"><small>'+title+'</small><br>'+esc(t.input[key])+'</div>').join("");
-        const tools=names.length?'<div class="toolnames">'+icon("model")+esc(names.join(" · "))+'</div>':"";
-        return '<section class="intent"><small>Model assignment · Todo '+(i+1)+'</small>'+
-           (JSON.stringify(t.input).length>hiveSettings.intent_fold_chars?fold("Todo input","",body):body)+tools+(t.receive?.length?'<small>Receives from Todo '+esc(t.receive.join(", "))+'</small>':"")+(names.length?piece("Tool arguments","",t.tools,"",false):"")+'</section>';
-    });
-    return '<p class="reading">These are the model’s instructions. Check Execution for tool results and Files for saved work.</p>'+rows.join("")+piece("Original model output","",value,"",false);
+    return piece("Model text","",value);
 }
 const fromRound=n=>n?"Round "+n+" · ":"";
 function systemSections(o,value,index){
-    const ends=o.system_ends,order=o.system_order||["base","rules","state","tools","notes","guidance"];
-    if(typeof value!=="string"||ends?.length!==order.length)return [];
+    const ends=o.system_ends,order=o.system_order;
+    if(typeof value!=="string"||!Array.isArray(order)||ends?.length!==order.length)return [];
     const split=o.system_split?order.indexOf(o.system_split)+1:0;
     if(index>Number(Boolean(split)))return [];
     const first=index?split:0,offset=first?ends[first-1]:0,last=!index&&split?split:order.length;
@@ -114,7 +99,7 @@ function systemRows(d,value,path,index=0){
     const sources={base:"How Hive works",rules:d.decision_mode==="json_schema"?"Response format and tool signatures":"Response rules",state:"Current task and workspace",
         tools:o.parts?"Tool discovery":"Round instruction",
         notes:matches.length?fromRound(o.note_at)+"Checklist Notes":"Checklist guidance",
-        scores:"Recall scores",guidance:"Guidance for this turn"};
+        guidance:"Guidance for this turn"};
     const offered=d.retrieval?.automatic?d.retrieval.offered||[]:[];
     if(offered.length)sources.tools+=" · Suggested "+offered.join(", ");
     if(d.notes_outside_window)sources.notes="Checklist window notice";
@@ -133,7 +118,7 @@ function toolRow(d,tool,i){
         System:"Built-in",Direct:"Built-in","Result reader":"Result reader",
         "Checklist reference":"Checklist reference",Search:"Recalled tool"
     };
-    const source=src.source?.startsWith("Note ")?src.source:labels[src.source];
+    const source=src.source?.startsWith("Note ")?"Linked to a Note":labels[src.source]||src.source;
     const label=(src.source==="Search"?fromRound(src.search):"")+(source||"Tool")+" · "+fn;
     return piece(label,"tools["+i+"]",tool,src.source==="Search"?"recall schema":"schema",false);
 }
@@ -173,13 +158,11 @@ function messageRows(d,list,system,split=-1,tools=""){
                 const labels={
                     input:part.number?"Todo input":"User input",
                     evidence:part.name?"Execution receipt · "+part.name:"No operation ran",
-                    previous_user:"Previous user input · historical only",
                     memory_quote:"Memory · earlier practices",
                     proposal:"Proposed Todo "+(part.slot+1),
                     proposed_done:"Proposed Done · pending review",
                     rejected_output:"Rejected submission · not executed",
                     diagnostic:"Rejected response",
-                    prior_call:"Earlier assistant call · "+part.invocation,
                     return_guide:"Hive · return guidance",
                     response_format:"Hive response format",
                     pointer:"Archived input",
@@ -193,7 +176,7 @@ function messageRows(d,list,system,split=-1,tools=""){
                 if(part.kind==="memory_quote")return memoryRows(d,content,label);
                 const style=part.kind==="input"?"user":part.kind==="result"&&!part.ok?"bad":part.kind==="memory_quote"||part.kind==="result"&&part.name==="memory"?"recall":"result";
                 const text='<div class="value" dir="auto">'+esc(content).replaceAll("\r","&#13;")+'</div>';
-                return fold(label,path,text+back,"piece "+style,(part.kind==="input"||part.kind==="previous_user"||part===latest)&&content.length<=hiveSettings.input_fold_chars);
+                return fold(label,path,text+back,"piece "+style,(part.kind==="input"||part===latest)&&content.length<=hiveSettings.input_fold_chars);
             });
             if(offset===chars.length)return rows.join("");
         }
@@ -495,14 +478,13 @@ function renderText(text){
     return "<pre>"+esc(text)+"</pre>";
 }
 function replyAttachments(message){
-    const saved=new Map((message?.attachments||[]).map(file=>[file.path,file]));
-    return (message?.files??[...saved.keys()]).map(path=>saved.get(path)??{path});
+    return (message?.attachments||[]).filter(file=>file.revision);
 }
 const byteSize=new Intl.NumberFormat("en",{style:"unit",unit:"byte",unitDisplay:"long"});
 function fileActions({path,revision,size},reply){
     const name=esc(path);
     const attrs=' data-path="'+name+'"'+(reply!=null?' data-file-reply="'+reply+'"':"");
-    const meta=[Number.isFinite(size)?byteSize.format(size):"",reply!=null&&!revision?"Current version":""].filter(Boolean);
+    const meta=Number.isFinite(size)?[byteSize.format(size)]:[];
     return '<div class="fileActions"><button class="file"'+attrs+' aria-label="Preview '+name+'"><i>'+icon("file")+'</i><span class="fileName">'+name+
         '<small>'+esc([...meta,"Preview"].join(" · "))+'</small></span></button>'+
         '<button class="saveFile"'+attrs+' data-download title="Download '+name+'" aria-label="Download '+name+'">'+icon("download")+'Download</button></div>';
@@ -825,7 +807,7 @@ function wireChannel(body){
     return "No wire schema recorded";
 }
 function noteMatch(d,choice){
-    return [...(d.note_matches||[]),d.window_note].find(n=>n&&n.id===choice.id&&n.revision===choice.revision&&n.index===choice.index);
+    return d.note_matches?.find(n=>n.id===choice.id&&n.revision===choice.revision&&n.index===choice.index);
 }
 function noteContract(d,body){
     const choices=d.origins?.state?.checklist_choices;
@@ -872,7 +854,7 @@ function methodLinks(d){
     const rows=[],sources=d.origins?.tools||{};
     const matches=d.retrieval?.automatic?d.retrieval.offered||[]:[];
     const ranked=matches.filter(name=>offered.has(name));
-    const origin={System:"Built-in",Direct:"Built-in",Suggested:"Suggested by search",Search:"Found by search",
+    const origin={System:"Built-in",Direct:"Built-in",Suggested:"Selected by the local model",Search:"Found by search",
         "Retained in frame":"Available from an earlier call","Result reader":"Reads a returned result"};
     for(const name of offered){
         const raw=sources[name]?.source||d.tool_sources?.[name]||"Available";
@@ -889,30 +871,46 @@ function methodLinks(d){
             (available.length?'<div>Offered · '+esc(available.join(", "))+'</div>':"")+'</li>');
     }
     if(!rows.length)return "";
-    const explanation=ranked.length?'<div class="reading">Suggested by search · '+esc(ranked.join(", "))+'</div>':"";
+    const explanation=ranked.length?'<div class="reading">Selected by the local model · '+esc(ranked.join(", "))+'</div>':"";
     return fold(offered.size+" available tools",[...offered].join(", "),'<section class="methodLinks">'+explanation+'<ul>'+rows.join("")+
         '</ul><small>Availability does not indicate execution.</small></section>',"inventory");
 }
-function noteRerank(trace){
-    if(!trace)return "";
-    const picks=trace.state==="selected"&&Array.isArray(trace.selected)&&trace.selected.every(Number.isInteger)
-        ?trace.selected:null;
-    const status=picks?(picks.length?"Selected "+picks.join(", "):"Empty selection")
-        :trace.state==="reserved"?"Reserved slots only"
-        :trace.state==="fallback"?"Vector fallback":"No recorded selection";
-    const timing=Number.isFinite(trace.elapsed_ms)?" · "+trace.elapsed_ms+" ms":"";
-    const message=trace.request?.messages?.[0]?.content;
+function recallSelection(label,lookup,candidates,shown){
+    if(!lookup)return "";
+    const trace=lookup.rerank;
+    const picks=trace?.state==="selected"?trace.selected:null;
+    const status=picks?(picks.length?"Selected "+picks.join(", "):"Empty selection"):
+        trace?.state==="unavailable"?"Selection unavailable":(trace?.state||lookup.state).replaceAll("_"," ");
+    const timing=Number.isFinite(trace?.elapsed_ms)?" · "+trace.elapsed_ms+" ms":"";
     let body="";
-    if(trace.reused)body+="<p>Same request and model. Reused the previous selection in this run. No new generation.</p>";
-    if(trace.reason)body+=piece("Reason","",trace.reason,"bad");
-    if(picks){
-        if(typeof trace.requested_capability==="string")
-            body+=piece("Requested capability","Selector description · diagnostics only",trace.requested_capability);
-        body+=piece("Candidate numbers","Local to this selection request. A selection does not run a Checklist.",JSON.stringify(picks));
+    if(lookup.query)body+=piece("Vector query","",lookup.query,"",false);
+    if(candidates.length)body+=piece("Vector candidates","Shortlist positions in retrieval order",candidates.join("\n"));
+    if(trace?.oversized?.length)body+=piece("Too large to review","Candidate numbers",trace.oversized,"bad");
+    for(const [i,batch] of (trace?.batches||(trace?[trace]:[])).entries()){
+        const prefix=trace.batches?"Batch "+(i+1)+" · ":"";
+        if(batch.reason)body+=piece(prefix+"Reason","",batch.reason,"bad");
+        if(batch.reused)body+="<p>Same request and model. Reused the previous selection in this run. No new generation.</p>";
+        const message=batch.request?.messages?.[0]?.content;
+        if(typeof message==="string")body+=piece(prefix+"Selection input","Independent local request",message,"",false);
+        if(typeof batch.requested_capability==="string")
+            body+=piece(prefix+"Requested capability","Selector description",batch.requested_capability);
+        if(batch.selected)body+=piece(prefix+"Selected candidate numbers","Positions in this shortlist",batch.selected);
     }
-    if(typeof message==="string")body+=piece("Selection input","Independent request · names and situations",message,"",false);
-    else body+="<small>No selector input recorded.</small>";
-    return fold("Note rerank",status+timing,body,"piece");
+    if(lookup.error&&!trace?.reason)body+=piece("Reason","",lookup.error,"bad");
+    body+=piece("Visible in this request","From this selection only",shown.length?shown.join("\n"):"None");
+    return fold(label+" selection",status+timing,body,"piece");
+}
+function recallSelections(d){
+    const tools=d.tool_lookup,notes=d.note_lookup,memory=d.memory_lookup;
+    const offered=new Set(d.offered||[]);
+    const visibleNotes=(d.origins?.state?.checklist_choices||[]).map(c=>noteMatch(d,c)).filter(Boolean);
+    const selectedTools=(tools?.matches||[]).filter(name=>offered.has(name));
+    const toolRows=(tools?.shortlist||[]).map((name,i)=>(i+1)+" · "+name);
+    const noteRows=(notes?.shortlist||[]).map((n,i)=>(i+1)+" · "+n.name+" · "+n.source+" · "+n.cosine);
+    const memoryRows=(memory?.candidates||[]).filter(c=>c.position).map(c=>c.position+" · Round "+c.number+" · "+c.origin+" · "+c.cosine);
+    return recallSelection("Tools",tools,toolRows,selectedTools)+
+        recallSelection("Notes",notes,noteRows,visibleNotes.map(n=>"Candidate "+n.candidate_number+" → Note "+n.index+" · "+n.path.join(" / ")))+
+        recallSelection("Memory",memory,memoryRows,(memory?.shown||[]).map(m=>"Candidate "+m.position+" → Memory "+m.index+" · Round "+m.number));
 }
 function roundView(d,t){
     const wires=d.wire?.length?d.wire:[{}];
@@ -974,10 +972,8 @@ function roundView(d,t){
             r.ok===false?"bad":"result",r.ok===false,r.invocation);
     }
     if(d.dispatch?.slots)html+=piece("Todo dispatch","",d.dispatch,"",false);
-    for(const row of [...(d.inline_returns||[]),d]){
-        if(row.delivery)html+=piece("Delivered to user","",row.delivery.output,"",false);
-        if(row.return_to)html+=jump(row.return_to.caller,"Returned to caller");
-    }
+    if(d.delivery)html+=piece("Delivered to user","",d.delivery.output,"",false);
+    if(d.return_to)html+=jump(d.return_to.caller,"Returned to caller");
     if(d.error||d.provider_error)html+=piece("Error","",d.error||d.provider_error,"bad");
     if(d.issues?.length)html+=piece("Archive notice","",d.issues);
     if(d.transitions?.length)diagnostics+=piece("State transitions","",d.transitions,"",false);
@@ -991,8 +987,8 @@ function roundView(d,t){
         }
     }
     if(Object.keys(vectors).length)diagnostics+=piece("Vector cache","Hits count reused document vectors. Indexed counts new document vectors.",vectors,"",false);
-    if(d.memory_lookup?.summaries)diagnostics+=piece("Memory summaries","Separate model calls during retrieval. Cached counts reused decisions, including decisions to skip.",d.memory_lookup.summaries,"",false);
-    diagnostics+=noteRerank(d.note_lookup?.rerank);
+    if(d.memory_lookup?.summaries)diagnostics+=piece("Memory summaries","Compression for retrieval. Cached counts reused summaries.",d.memory_lookup.summaries,"",false);
+    diagnostics+=recallSelections(d);
     if(d.usage)diagnostics+=piece("Token usage","",d.usage,"",false);
     if(d.window)diagnostics+=piece("Context window","Before generation",d.window,"",false);
     const turns=state.timeline.turns;
@@ -1179,8 +1175,7 @@ const nodeLabels={online:"Online",draining:"Draining",offline:"Offline"};
 function showAccount(auth){
     $("logout").hidden=!auth.enabled;
     $("identity").textContent=auth.username||(auth.enabled?"Signed in":"Login disabled");
-    $("account").textContent=[auth.enabled?"Login enabled":"Login disabled",auth.username&&"Account "+auth.username,
-        auth.legacy?"Legacy token enabled":"Legacy token off"].filter(Boolean).join(" · ");
+    $("account").textContent=[auth.enabled?"Login enabled":"Login disabled",auth.username&&"Account "+auth.username].filter(Boolean).join(" · ");
     const warning=auth.default_password?"Default or empty password. Change the password before exposing this console to others.":auth.warning;
     $("authWarning").hidden=!warning;
     $("authWarning").textContent=warning||"";

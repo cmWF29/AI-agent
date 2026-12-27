@@ -29,49 +29,18 @@ def todo(item):
     return join([values(item.get("input")), *(operation(op) for op in item.get("tools", []))])
 
 
-def decision(data):
-    if not isinstance(data, dict):
-        return ""
-    if "decision" in data:
-        return decision(data["decision"])
-    if "done" in data:
-        return values(data["done"].get("input")) if isinstance(data["done"], dict) else values(data["done"])
-    if "todos" in data:
-        rows = [*data["todos"], *(data.get("following") or [])]
-        return join(todo(t) for t in rows)
-    if isinstance(data.get("here"), list):
-        return join(operation(op) for op in data["here"])
-    if "input" in data:
-        return todo(data)
-    return values(data)
-
-
 def sections(text, parts):
     start = 0
     for part in parts:
         end = start + part["length"]
         kind = part["kind"]
         hidden_receipt = kind == "evidence" and (not part.get("name") or part.get("archived"))
-        if not hidden_receipt and kind not in ("pointer", "return_guide", "prior_call", "diagnostic", "previous_user", "memory_quote"):
+        if "prefix" in part and not hidden_receipt and kind in ("input", "received", "done", "result", "assignment", "evidence"):
             raw = text[start:end]
-            left = part.get("prefix", 0)
+            left = part["prefix"]
             right = len(raw) - part.get("suffix", 0)
-            if "prefix" not in part:
-                if kind == "input":
-                    for label in (contract.text("user", "root"), contract.text("user", "legacy_root"),
-                                  contract.text("user", "child")):
-                        shell, prefix, suffix = contract.input_block(label, "")
-                        tail = "\n" + contract.text("user", "end", origin=label)
-                        inner = raw.removesuffix(tail)
-                        if (len(inner) >= len(shell) and inner.startswith(shell[:prefix])
-                                and inner.endswith(shell[prefix:])):
-                            left, right = prefix, len(inner) - suffix
-                            break
-                elif kind in ("received", "done", "result", "assignment") and raw.startswith("\n\n["):
-                    pos = raw.find("]\n")
-                    if pos >= 0:
-                        left = pos + 2
-            yield part, start + left, raw[left:right]
+            if 0 <= left <= right <= len(raw):
+                yield part, start + left, raw[left:right]
         start = end
 
 
@@ -96,27 +65,9 @@ def replayed_input(turn, part):
 def assignment_text(part, raw):
     if part.get("authored"):
         return join(raw[s["start"]:s["start"]+s["length"]] for s in part["authored"])
-    if part["kind"] != "assignment" and not (part["kind"] == "input" and part.get("number")):
-        return raw
-    # Older frames have no authored spans. Recover only an intact projection.
-    remainder, tail = raw, None
-    fields = []
-    for key in ("goal", "context", "constraints", "expected_output"):
-        shell, [slot] = contract.annotated("user", "field", {"value"}, key=key, value="")
-        header = shell[:slot["start"]]
-        if tail is None:
-            if not remainder.startswith(header):
-                return raw
-            remainder = remainder[len(header):]
-        else:
-            before, marker, remainder = remainder.partition(tail + "\n" + header)
-            if not marker:
-                return raw
-            fields.append(before)
-        tail = shell[slot["start"]:]
-    if not remainder.endswith(tail):
-        return raw
-    return join([*fields, remainder.removesuffix(tail)])
+    if part["kind"] == "assignment" or (part["kind"] == "input" and part.get("number")):
+        return ""
+    return raw
 
 
 def tool_input(text, parts, calls, *, resolve=None):
@@ -254,18 +205,12 @@ def tool_record(turn):
 def mapped_inputs(turn, parts):
     mapping = turn.get("input_map") or {}
     mapped = mapping.get("message_parts") or {}
-    first = True
+    first = "messages.2.user" if mapping.get("system_split") else "messages.1.user"
     for key, text in (parts.get("input") or {}).items():
         if not isinstance(key, str) or not isinstance(text, str):
             continue
-        spans = mapped.get(key)
-        if key.endswith(".user"):
-            if spans is None and first:
-                spans = mapping.get("parts")
-            first = False
-            if not mapping:
-                spans = [dict(kind="input", length=len(text))]
-        if spans:
+        spans = mapping.get("parts") if key == first else mapped.get(key)
+        if spans and sum(p["length"] for p in spans) == len(text):
             yield key, text, spans
 
 
@@ -285,7 +230,7 @@ def authored_inputs(turn, parts):
 
 def digests(turn, parts, limit):
     """One compressed record per practice: authored input, model decision and receipt status."""
-    result = dict(input="", output="", source={}, calls_only=False, summarized=False)
+    result = dict(input="", output="", decision="", source={}, calls_only=False, summarized=False)
     chunks, source = [], {}
     for part, value in authored_inputs(turn, parts):
         chunks.append(compact(value))
@@ -302,12 +247,12 @@ def digests(turn, parts, limit):
             pieces.extend(compact(call_text(item)) for item in calls)
         pieces = [piece for piece in pieces if piece]
         result["calls_only"] = bool(pieces) and not helped
-        if pieces:
-            receipts = list(receipt_states(turn))
-            ledger = clip(contract.text("memory_labels", "receipts") + ", ".join(receipts), limit) if receipts else ""
-            room = limit - len(ledger) - 1 if ledger else limit
-            decision = clip(contract.text("memory_labels", "decision") + " / ".join(pieces), room) if room > 0 else ""
-            result["output"] = "\n".join(value for value in (decision, ledger) if value)
+        receipts = list(receipt_states(turn))
+        ledger = clip(contract.text("memory_labels", "receipts") + ", ".join(receipts), limit) if receipts else ""
+        room = limit - len(ledger) - 1 if ledger else limit
+        if pieces and room > 0:
+            result["decision"] = clip(contract.text("memory_labels", "decision") + " / ".join(pieces), room)
+        result["output"] = join((result["decision"], ledger))
     return result
 
 

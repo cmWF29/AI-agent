@@ -1,7 +1,7 @@
 """项目/工单工作区隔离：路径解析、越界校验与 capability 上报契约。
 
 覆盖：
-- legacy（未配置自定义根）：各层落在归属模块自己的 data 目录，存量行为不动；
+- Default storage belongs to each module when no custom root is configured.
 - 配置根：解析后绝对目录必须全部落在项目根 realpath 之内；
 - 越界片段、非绝对根一律拒绝；
 - capability 不许把未验证/未实现的档位报成 supported；
@@ -29,6 +29,15 @@ class WorkspaceResolveTest(unittest.TestCase):
     def _dir_of(self, module):
         return Path(self.tmp) / module
 
+    def test_default_storage_keeps_each_ticket_workspace_in_its_own_module(self):
+        first, second = [_isolate.resolve_workspace(dict(project="p", ticket=t), self._dir_of)
+                         for t in ("A", "B")]
+        self.assertEqual(first["mode"], "default")
+        self.assertEqual(Path(first["cwd"]), self._dir_of("agent/tickets") / "projects/p/tickets/A/workspace")
+        self.assertNotEqual(first["cwd"], second["cwd"])
+        self.assertEqual(Path(first["dirs"]["logs"]), self._dir_of("agent/logs") / "projects/p")
+        self.assertEqual(Path(first["dirs"]["documents"]), self._dir_of("agent/artifacts") / "projects/p/documents")
+
 
 class RouteRegistrationTest(unittest.TestCase):
     def test_workspace_route_registered_and_callable(self):
@@ -47,7 +56,7 @@ class RouteRegistrationTest(unittest.TestCase):
         handler = ctx.api.routes["store.workspace"]
         out = handler(None, {"project": "p3", "ticket": "T-9"})
         self.assertTrue(out["ok"])
-        self.assertEqual(out["mode"], "legacy")
+        self.assertEqual(out["mode"], "default")
 
 
 if __name__ == "__main__":
@@ -68,7 +77,7 @@ class ExecWorkspaceTest(unittest.TestCase):
                     "ticket": payload.get("ticket") or "",
                     "cwd": payload.get("cwd") or "",
                     "root": str(self.root) if self.root else ""},
-                    dir_of=lambda module: Path(tempfile.mkdtemp(prefix="legacy-"))
+                    dir_of=lambda module: Path(tempfile.mkdtemp(prefix="workspace-"))
                     if not self.root else Path(self.root) / module)
             if name == "store.read":
                 return {"value": {

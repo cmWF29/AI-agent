@@ -14,8 +14,9 @@ what:
   promise: >-
     A paused, closed, missing or mismatched journal cannot start a practice.
     Keep the ticket's recorded Note response mode on every decision, including
-    follow-ups, child work, corrections and resume. A legacy journal without that
-    option continues to use ordinary Notes.
+    follow-ups, child work, corrections and resume. Reject a missing Note response
+    mode or inline practices, frames or sources. Read them only from the bound
+    checkpoint. A fresh queued ticket has no checkpoint until its first write.
     Read fixed diagnostics and tool receipts from the owning module's messages.yaml.
     Bind the active storage context for the ticket. A fork reads its own copied catalogs
     and fails on a missing definition. Never substitute a live catalog for a missing copy.

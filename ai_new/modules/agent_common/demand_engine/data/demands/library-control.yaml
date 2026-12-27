@@ -34,6 +34,8 @@ what:
     update or retire unmodified seeds. Preserve runtime methods, local edits and
     local deletions, including when a release drops and later reuses a deleted ID.
     Without a recorded baseline, preserve existing methods and add missing seeds.
+    Read the release baseline per Checklist ID. Reject malformed manifests before
+    changing the installed library.
     During a release, scripts/local.py --install-skill NAME selects a reviewed
     built-in method by its unique final path label. Use the same library-control
     revision and install operation in an existing data root. Never replace an
@@ -43,7 +45,7 @@ what:
     Only allow command registration, replacement and removal with server authentication
     enabled and both exec and project_tool available. Use the same revision and name
     checks as project_tool. An imported method cannot define or change a command.
-    Expose both the Note selector prompt and its optional activity section in Library.
+    Expose the shared recall selector prompt and its optional activity section in Library.
     Preserve each template variable and its count on edits. Reject malformed templates,
     stale revisions and writes from archived projects. Use saved templates on the next
     selection without changing vector queries or the main Todo prompt.

@@ -200,7 +200,7 @@ async function showPage(page,initialCatalog,route){
             detached_sessions:"Detached ticket sessions",memory_indexes:"Ticket Memory indexes",memory_passages:"Indexed passages",
             orphan_memory:"Unowned Memory indexes",unreadable_indexes:"Unreadable indexes",orphan_journals:"Unowned journals",
             summaries:"Summary caches",orphan_summaries:"Unowned summary caches",
-            orphan_archives:"Unowned archive directories",orphan_wire:"Unowned raw exchanges",detached_archives:"Unowned session archives",legacy_sources:"Legacy shared source files",unused_legacy:"Legacy files without a reference",unbound:"Unbound unnamed sessions",record_notes:"Ownership notes"};
+            orphan_archives:"Unowned archive directories",orphan_wire:"Unowned raw exchanges",detached_archives:"Unowned session archives",unbound:"Unbound unnamed sessions",record_notes:"Ownership notes"};
         element.innerHTML='<dl>'+Object.entries(labels).map(([key,title])=>pairRow(title,String(counts[key]))).join("")+
             '</dl><p>Snapshot of this server. Saved requests can be paused. Shared tools and checklists are separate. Reopen to refresh.</p>';
         if(!review)return;
@@ -209,7 +209,7 @@ async function showPage(page,initialCatalog,route){
         button.textContent="Review history cleanup";
         button.onclick=handle(()=>{
             const affected={unbound:"Unbound unnamed sessions",detached_sessions:"Detached sessions",orphan_wire:"Unowned raw exchange directories",
-                detached_archives:"Unowned session archives",orphan_summaries:"Unowned summary caches",unused_legacy:"Unreferenced files"};
+                detached_archives:"Unowned session archives",orphan_summaries:"Unowned summary caches"};
             const rows=Object.entries(affected).filter(([key])=>counts[key]).map(([key,title])=>pairRow(title,String(counts[key]))).join("");
             editForm("Permanently remove unowned history?",form('<dl>'+rows+'</dl><p>Removes only this reviewed batch on this server, including private history of detached sessions. Current tickets, project files and referenced archives stay intact. This cannot be undone.</p>',"Delete permanently","cancel","Cancel",true),async()=>{
                 await api("ticket-history-cleanup",{review});
@@ -843,7 +843,7 @@ function runDetails(){
     const retrieval={};
     for(const t of tr.turns)for(const [source,parts] of Object.entries(t.retrieval_ms||{})){
         for(const [key,ms] of Object.entries(parts))if(Number.isFinite(ms)){
-            const label=({selector:"Note selection",summaries:"Memory summaries",conversation:"Previous messages",tools:"Tools",checklists:"Checklists",memory:"Memory"})[source]||source;
+            const label=({tools_selector:"Tools selection",notes_selector:"Notes selection",memory_selector:"Memory selection",summaries:"Memory summaries",tools:"Tools",checklists:"Checklists",memory:"Memory"})[source]||source;
             const name=label+({query_ms:" · query",index_ms:" · index",inventory_ms:" · model lookup",embedding_ms:" · embedding"}[key]||"");
             retrieval[name]=(retrieval[name]||0)+ms;
         }
@@ -875,8 +875,8 @@ function runDetails(){
 function todoTree(turns,matches){
     const nodes=new Map();
     for(const t of turns){
-        const meta=t.todo||{};
-        const id=meta.id||(t.caller?"legacy-child-"+t.caller:"legacy-root");
+        const meta=t.todo;
+        const id=meta.id;
         if(!nodes.has(id))nodes.set(id,{id,role:"root",parent:null,goal:"",rounds:[],children:[],first:t.number});
         const node=nodes.get(id);
         if(!matches||matches.has(t))node.rounds.push(t);
@@ -885,8 +885,6 @@ function todoTree(turns,matches){
         if(meta.role==="root")node.role="root";
         if(meta.goal)node.goal=meta.goal;
         if(meta.parent!==undefined)node.parent=meta.parent;
-        else if(!meta.id&&t.caller)node.parent="legacy-child-"+t.caller;
-        if(!meta.id&&!t.caller)node.role="root";
     }
     const roots=[];
     let count=0;
