@@ -513,8 +513,8 @@ def selector_evidence(frame, receipts, text, parts):
         if part["kind"] not in ("result", "evidence") or "invocation" not in part:
             continue
         item = by_id[part["invocation"]]
-        row = {key: item[key] for key in ("name", "operation", "invocation", "ok", "outcome_unknown",
-                                          "process", "process_code", "repeat_of") if key in item}
+        row = {key: item[key] for key in ("name", "invocation", "repeat_of") if key in item}
+        row.update(contract.result_fields(item))
         if item.get("process") and "process_code" not in row:
             # Read only the explicit code from the original process receipt.
             try:
@@ -862,7 +862,11 @@ def result_guidance(spec, operation, value):
     if not notes or not isinstance(value, dict):
         return ""
     if operation == "publish":
-        return notes.get("copy" if value.get("source") == "workspace" else "literal", "")
+        if value.get("source") == "workspace":
+            return notes.get("copy", "")
+        if value.get("source") in ("lines", "text"):
+            return " ".join(notes[key] for key in ("literal", "counts") if key in notes)
+        return ""
     if operation == "archive":
         if value.get("matched") is False:
             return ""
@@ -1401,7 +1405,7 @@ def automatic_quote(ctx, rec, passage, source, record, present):
         hit = dict(passage, origin="tool_receipt", matched_origin=passage["origin"], tool_record=originals,
                    text=text, chars=len(text), limit=len(text), observations=[row["invocation"] for row in rows])
         outcome = hit.pop("summary_outcome", "")
-        if (outcome and len(rows) == len(source["observations"])
+        if (outcome and len(rows) == sum(1 for _ in content.recorded_receipts(source))
                 and all(row["ok"] is True and row["text"] for row in rows)):
             hit["summary_outcome"] = outcome
         else:

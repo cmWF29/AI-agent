@@ -19,6 +19,13 @@ what:
     actions accessible by keyboard and touch. Preserve the expanded title while the list
     updates. Keep the conversation and composer aligned in a readable column. Distinguish
     the model selector, measured usage, queue and interrupt actions on narrow screens.
+    Reserve space for the jump to the latest message in the ticket toolbar outside
+    the scrolling conversation, including when the composer is unavailable. Toggling
+    the jump must preserve viewport geometry, readable messages and direct access to
+    every receipt, attachment and control. Only expose it in Conversation.
+    Fit the ticket tabs to the actual width available beside the sidebar or inspector.
+    Keep the label, round count, file count and filter indication readable, including
+    after returning from Files. Wrap within the tab before clipping a count.
     Show the conversation first. Expand recorded actions inline, with access to individual
     rounds, file previews, published downloads and the original Markdown of a reply.
     Keep live progress near the composer while work is active. After a reply, keep

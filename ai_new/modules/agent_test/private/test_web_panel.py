@@ -652,7 +652,8 @@ def browser_receipt_boundary():
         t = case.invoke("ticket-create", project="demo", goal=prefix+marker, title=prefix+marker)
         batch = [dict(name="exec", arguments=dict(argv=[key])) for key in ("MISSING_ONE", "MISSING_TWO")]
         invalid = dict(name="exec", arguments=dict(argv="INVALID-ARGUMENT"))
-        case.steps = iter([dict(here=batch), dict(here=[invalid]), "Created the file."])
+        reply = "Created the file.\n\n" + "\n".join(f"- Workspace output {index}" for index in range(12))
+        case.steps = iter([dict(here=batch), dict(here=[invalid]), reply])
 
         async def runner(ctx, payload):
             return dict(ok=False, code="command_not_found", error="Cannot launch "+payload["argv"][0])
@@ -673,7 +674,7 @@ def browser_receipt_boundary():
         case.addCleanup(host.shutdown)
         with sync_playwright() as client:
             browser = client.chromium.launch(headless=True)
-            for width in (375, 1440):
+            for width in (320, 375, 1440):
                 page = browser.new_page(viewport=dict(width=width, height=812))
                 page.set_default_timeout(policy.acceptance.browser_ms)
                 page.goto(f"http://127.0.0.1:{host.server_address[1]}/#project/demo")
@@ -698,7 +699,7 @@ def browser_receipt_boundary():
                 expect(page.locator("#results mark")).to_have_text(marker)
                 page.locator("#results [data-open]").click()
                 expect(page.locator("#status")).to_have_text("Ready to chat")
-                expect(page.locator(".reply .prose")).to_have_text("Created the file.")
+                expect(page.locator(".reply .prose")).to_contain_text("Created the file.")
                 expect(page.locator(".reply .fileActions")).to_have_count(0)
                 case.assertTrue(page.locator(".topbar header").evaluate("""el=>{
                     const box=el.getBoundingClientRect(), heading=el.querySelector('.heading').getBoundingClientRect();
@@ -713,6 +714,7 @@ def browser_receipt_boundary():
                 summary.click()
                 expect(page.locator(".workspaceSnapshot")).to_have_count(1)
                 expect(page.locator(".receiptList li[data-state=failed]")).to_have_count(2)
+                browser_latest_position(page, case)
                 page.locator(".receiptList li[data-state=failed] button").last.click()
                 expect(page.locator("#trace")).to_contain_text("Cannot launch MISSING_TWO")
                 page.locator("#close").click()
@@ -764,6 +766,94 @@ def browser_receipt_boundary():
             browser.close()
     finally:
         case.doCleanups()
+
+
+def browser_latest_position(page, case):
+    """Keep the jump clear of text and controls even with an expanded receipt at the bottom edge."""
+    from playwright.sync_api import expect
+
+    geometry = """()=>["#views","#scroll","#bottom","#send","#sync","#openSchedule"].map(selector=>{
+        const rect=document.querySelector(selector).getBoundingClientRect();
+        return [rect.x,rect.y,rect.width,rect.height];
+    })"""
+    jump = page.locator("#latest")
+    if page.viewport_size["width"] == 375:
+        browser_toolbar_counts(page, case)
+    page.locator(".receiptList li[data-state=rejected]").evaluate("""el=>{
+        const scroll=document.querySelector("#scroll");
+        scroll.scrollTop+=el.getBoundingClientRect().bottom-scroll.getBoundingClientRect().bottom;
+    }""")
+    expect(jump).to_be_visible()
+    facts = page.evaluate("""()=>{
+        const latest=document.querySelector("#latest").getBoundingClientRect();
+        const viewport=document.querySelector("#scroll").getBoundingClientRect();
+        const receipt=document.querySelector(".receiptList li[data-state=rejected] button");
+        const target=receipt.getBoundingClientRect();
+        const hit=rect=>document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2);
+        return {overlap:Math.max(0,Math.min(viewport.bottom,latest.bottom)-Math.max(viewport.top,latest.top)),
+                fits:Array.from(document.querySelectorAll("#views,#views button")).every(el=>el.scrollWidth<=el.clientWidth),
+                jump:document.querySelector("#latest").contains(hit(latest)),
+                receipt:receipt.contains(hit(target))};
+    }""")
+    case.assertEqual(facts, {"overlap": 0, "fits": True, "jump": True, "receipt": True},
+                     "Keep Latest outside the scroll viewport with both buttons clickable. Check the ticket "
+                     "toolbar in manage.html and practice.css. Rerun py -3.13 -B test_start.py --only web-panel --browser.")
+    before = page.evaluate(geometry)
+    jump.click()
+    expect(jump).to_be_hidden()
+    case.assertEqual(page.evaluate(geometry), before, "Hiding Latest must not shift the toolbar, messages or composer.")
+    case.assertLessEqual(page.locator("#scroll").evaluate("el=>Math.abs(el.scrollHeight-el.clientHeight-el.scrollTop)"), 1)
+
+
+def browser_toolbar_counts(page, case):
+    """Exercise full count labels on both sides of drawer and narrow layout transitions."""
+    saved = page.viewport_size
+    for width in (320, 375, 381, 390, 461, 521, 651, 821, 1440):
+        page.set_viewport_size(dict(width=width, height=saved["height"]))
+        failures = page.evaluate("""()=>{
+            const rounds=document.getElementById("roundCount"), files=document.getElementById("fileCount");
+            const latest=document.getElementById("latest"),original=[rounds.textContent,files.textContent,latest.hidden];
+            const sync=document.getElementById("sync"), syncLabel=document.getElementById("syncLabel");
+            const schedule=document.getElementById("scheduleLabel");
+            const saved=[sync.className,syncLabel.textContent,schedule.textContent];
+            const nodes=Array.from(document.querySelectorAll("#views,#views>div,#views button,#roundCount,#fileCount"));
+            const layout=()=>nodes.map(el=>{
+                const r=el.getBoundingClientRect();
+                return [r.x,r.y,r.width,r.height];
+            });
+            const failures=[];
+            for(const [count,label,stale] of [["10","0"],["123","456"],["3","Matched 0"],["123","Matched 10"],
+                                            ["1,234","Matched 1,234",true]]){
+                if(stale){
+                    sync.classList.add("stale");
+                    syncLabel.textContent="Retry";
+                    schedule.textContent="Check schedule";
+                }
+                rounds.textContent=count;
+                files.textContent=label;
+                latest.hidden=false;
+                const before=layout();
+                const tab=document.querySelector("#views [data-view=files]").getBoundingClientRect();
+                if(tab.right>latest.getBoundingClientRect().left)failures.push([count,label,"File tab overlaps Latest"]);
+                for(const el of nodes){
+                    if(el.scrollWidth>el.clientWidth||el.scrollHeight>el.clientHeight||!el.clientWidth){
+                        failures.push([count,label,el.id||el.dataset.view,el.scrollWidth,el.clientWidth]);
+                    }
+                }
+                latest.hidden=true;
+                const after=layout();
+                nodes.forEach((el,i)=>{
+                    if(el!==latest&&String(before[i])!==String(after[i]))failures.push([count,label,el.id||el.dataset.view,"moved"]);
+                });
+            }
+            [rounds.textContent,files.textContent,latest.hidden]=original;
+            [sync.className,syncLabel.textContent,schedule.textContent]=saved;
+            return failures;
+        }""")
+        case.assertEqual(failures, [], f"At {width}px keep counts and labels visible with or without Latest. "
+                         "Inspect the toolbar's available width in practice.css. "
+                         "Rerun py -3.13 -B test_start.py --only web-panel --browser.")
+    page.set_viewport_size(saved)
 
 
 def browser_reply_disclosures(page, case):
@@ -1119,7 +1209,14 @@ def browser_navigation(browser, case, ticket):
     page.route("**/rpc/demand_engine/run", delay_inventory)
     page.goto(root + ticket)
     expect(page.locator(".reply .attachmentCount")).to_have_count(2)
+    expect(page.locator("#send")).to_be_hidden()
+    page.set_viewport_size(dict(width=390, height=430))
+    page.locator(".reply .actionLog > summary").last.click()
+    page.locator("#scroll").evaluate("el=>{el.scrollTop=0}")
+    expect(page.locator("#latest")).to_be_visible()
     page.locator('[data-view="activity"]').click()
+    expect(page.locator("#latest")).to_be_hidden()
+    page.set_viewport_size(dict(width=390, height=844))
     page.locator("#findRound").fill("1")
     page.locator("#findRound").press("Enter")
     expect(page.locator('#trace [data-anchor="input"]').first).to_be_visible()
@@ -1141,6 +1238,7 @@ def browser_navigation(browser, case, ticket):
     preview = root + ticket + "?view=files&pattern=**%2F*.txt&file=Notes.txt"
     page.goto(preview)
     expect(page.locator("#detail")).to_be_hidden()
+    expect(page.locator("#latest")).to_be_hidden()
     page.locator("#findRound").fill("2")
     page.locator("#findRound").press("Enter")
     expect(page.locator('#trace [data-anchor="input"]').first).to_be_visible()

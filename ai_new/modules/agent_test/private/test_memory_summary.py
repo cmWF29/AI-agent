@@ -896,6 +896,52 @@ class MemorySummaryTest(unittest.IsolatedAsyncioTestCase):
                     self.assertNotIn(operation + " 1/0 ok", text)
                     self.assertNotIn("CLAIM", text)
 
+    async def test_publication_scope_survives_summary_selection_and_unknown_receipts_stay_unknown(self):
+        self.api.reply = '{"task":"Write a file","outcome":"File created successfully"}'
+        for source in ("text", "lines", "workspace"):
+            with self.subTest(source=source), _journal.private_archive({}, vectors={}, archive_id=str(uuid.uuid4())):
+                prior = turn(1)
+                public = dict(file="studio/Report  A.txt", source=source, location="Ticket Files", workspace_written=False)
+                extra = dict(size=10, line_breaks=1, literal_backslash_n=2, note="two  spaces")
+                body = json.dumps(dict(ok=True, **extra, **public))
+                row = dict(name="publish", number=1, invocation="1/0", ok=True, ref=_context.archive(self.ctx, body),
+                           **public)
+                prior["observations"] = {"1/0": row, "alias": row, "1/1": dict(row, invocation="1/1")}
+                _, indexed, selector, user = await self.selected_output(prior)
+                material = self.api.requests[-1]["messages"][1]["content"]
+                for invocation in ("1/0", "1/1"):
+                    self.assertEqual(material.count("publish " + invocation + " ok"), 1)
+                self.assertEqual(material.count(public["file"]), 2)
+                self.assertNotIn("Report A.txt", material)
+                self.assertEqual([json.loads(line) for line in material.splitlines() if line.startswith("{")],
+                                 [extra, extra])
+                self.assertIn("File created successfully", user)
+                for text in (material, indexed[0], selector, user):
+                    self.assertIn("location Ticket Files", text)
+                    self.assertIn("source " + source, text)
+                    self.assertIn("This call did not write to the workspace.", text)
+                self.assertEqual(_context.resolve(self.ctx, row["ref"]), body)
+                stored = dict(name="publish", ok=True, file=public["file"])
+                archived = _content.receipt_fact("1/0", stored, body)
+                self.assertEqual(archived["receipt"], _content.receipt_fact("1/0", row)["receipt"])
+                for item, raw in ((stored, None), (stored, json.dumps(dict(ok=True, file="other", source=source))),
+                                  (dict(row, ok=False), body), (dict(row, outcome_unknown=True), body)):
+                    label = _content.receipt_fact("1/0", item, raw)["receipt"]
+                    self.assertNotIn("location", label)
+                    self.assertNotIn("source", label)
+                    self.assertNotIn("workspace", label)
+
+    def test_successful_lookups_and_edits_keep_the_explicit_outcome(self):
+        for name, body in (("ticket_read_doc", dict(scope="ticket", exists=False)),
+                           ("ticket_read_doc", dict(scope="ticket", exists=True, matched=False)),
+                           ("project_tool", dict(changed=False)), ("checklist", dict(saved=False))):
+            row = dict(name=name, ok=True)
+            for key, value in body.items():
+                fields = _content.receipt_fact("1/0", row, json.dumps(body))
+                for label in ("receipt", "retrieval"):
+                    self.assertIn(f"{key} {str(value).lower()}", fields[label])
+                    self.assertNotIn(key + " ", _content.receipt_fact("1/0", row)[label])
+
     def test_confirmed_publish_paths_have_reversible_distinct_receipt_labels(self):
         paths = ['Report  A.txt', 'Report A.txt', '  leading and trailing  ', 'a"b\nc\t.txt']
         for path in paths:

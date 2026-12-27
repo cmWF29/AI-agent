@@ -579,7 +579,8 @@ publication:
     - text
   returns:
     summary: A confirmed publication reports its source, relative file name and byte size.
-    literal: This call did not write to the workspace. line_breaks counts LF characters. literal_backslash_n counts literal \n sequences.
+    literal: &workspace_unchanged This call did not write to the workspace.
+    counts: line_breaks counts LF characters. literal_backslash_n counts literal \n sequences.
     copy: The workspace source and the Ticket Files copy share the same relative path.
     failure: No publication was confirmed.
     write_failure: Ticket Files did not confirm the write. Check the destination in Ticket Files before retrying.
@@ -1037,6 +1038,15 @@ memory_labels:
   code: "code $code"
   errno: "errno $value"
   file: "file $value"
+  source: "source $value"
+  location: "location $value"
+  workspace_unchanged: *workspace_unchanged
+  workspace_written: "This call wrote to the workspace."
+  scope: "scope $value"
+  exists: "exists $value"
+  matched: "matched $value"
+  changed: "changed $value"
+  saved: "saved $value"
 ranking_labels:
   vector: Cosine similarity
   exact: Exact ID

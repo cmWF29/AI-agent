@@ -176,12 +176,34 @@ def receipt_fact(key, receipt, raw=None):
         details.append(contract.text("memory_labels", "code", code=code))
     if type(data.get("errno")) is int:
         details.append(contract.text("memory_labels", "errno", value=data["errno"]))
-    if published := contract.publish_path(receipt):
+    if published := contract.publication(receipt, data):
         details.append(contract.text("memory_labels", "file",
-                                     value=contract.codec().dumps(published, ensure_ascii=False)))
+                                     value=contract.codec().dumps(published["file"], ensure_ascii=False)))
+        for field in ("location", "source"):
+            if field in published:
+                details.append(contract.text("memory_labels", field, value=published[field]))
+        if "workspace_written" in published:
+            key_name = "workspace_written" if published["workspace_written"] else "workspace_unchanged"
+            details.append(contract.text("memory_labels", key_name))
+    for field, value in contract.result_attributes(receipt, data).items():
+        details.append(contract.text("memory_labels", field,
+                                     value=contract.codec().dumps(value) if type(value) is bool else value))
     public = data.get("out") if process and data else raw
-    return dict(invocation=invocation, receipt=" · ".join([label, *details]), ok=ok,
+    fact = dict(invocation=invocation, receipt=" · ".join([label, *details]), ok=ok,
                 retrieval=" ".join([name, status, *details]), text=public if ok is True and isinstance(public, str) else "")
+    if published and data:
+        # Only omit exact copies of facts already printed in this invocation's label.
+        remaining = data.copy()
+        for field, expected in dict(published, ok=ok).items():
+            if type(remaining.get(field)) is type(expected) and remaining[field] == expected:
+                del remaining[field]
+        fact["summary_body"] = contract.codec().dumps(remaining, ensure_ascii=False) if remaining else ""
+    return fact
+
+
+def _summary_excerpt(fact, limit):
+    body = fact["summary_body"] if "summary_body" in fact else compact(fact["text"])
+    return clip(body, limit)
 
 
 def recorded_receipts(turn):
@@ -311,14 +333,15 @@ def material(turn, parts, records, limit, receipt_chars, effects=()):
                 continue
             if replayed_input(turn, part):
                 continue
-            if not raw:
+            # A same-body pointer consumes the visible span, not the invocation.
+            if not raw and not part.get("invocation"):
                 continue
             if part.get("invocation"):
                 if part["invocation"] in seen:
                     continue
                 seen.add(part["invocation"])
             fact = receipt_fact("", part, raw if len(raw) <= limit else None)
-            results.append(join((fact["receipt"], clip(compact(fact["text"]), receipt_chars))))
+            results.append(join((fact["receipt"], _summary_excerpt(fact, receipt_chars))))
     lines = []
     if request:
         lines.extend([contract.text("summary", "request"), request])
@@ -328,8 +351,8 @@ def material(turn, parts, records, limit, receipt_chars, effects=()):
         if index == 0:
             lines.append(contract.text("summary", "effects"))
         lines.append(observation["receipt"])
-        if observation["text"]:
-            lines.append(clip(compact(observation["text"]), receipt_chars))
+        if excerpt := _summary_excerpt(observation, receipt_chars):
+            lines.append(excerpt)
         if sum(map(len, lines)) >= limit:
             break
     if results:

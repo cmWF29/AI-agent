@@ -243,7 +243,10 @@ class Deliveries:
                 first += 1
             status = _contract.outcome(operation)
             state = "unconfirmed" if status is None else "succeeded" if status else "failed"
-            events.append(dict(practice=practice, state=state, invocation=invocation, name=operation["name"]))
+            event = dict(practice=practice, state=state, invocation=invocation, name=operation["name"])
+            if status is True:
+                event.update({key: operation[key] for key in ("publication", "attributes") if operation.get(key)})
+            events.append(event)
         events.extend(dict(practice=n, state="rejected") for n in self.rejections[first:end])
         record = dict(events=events, succeeded=0, failed=0, unconfirmed=0, rejected=0)
         for event in events:

@@ -535,7 +535,7 @@ class Branch:
             row.setdefault("files", []).append(dict(attachment, path=published))
         facts = {k: receipt[k] for k in ("continued_from", "repeat_of", "cursor") if k in receipt}
         row["receipts"].append(dict(name=item["name"], invocation=invocation, arguments=item["arguments"],
-                                    **_contract.status_fields(receipt),
+                                    **_contract.evidence_fields(receipt),
                                     text=_context.resolve(ctx, receipt["ref"]), header=receipt["header"], **facts))
 
 

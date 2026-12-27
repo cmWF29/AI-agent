@@ -1649,7 +1649,9 @@ class DisclosurePathTest(TicketFixture):
             self.assertIn("Check two files", task["text"])
             self.assertIn("a.txt", reply["text"])
             self.assertNotIn("FIRST-OBSERVATION", str([exchange, task, reply]))
-            self.assertEqual(json.loads(result["text"])["text"], "FIRST-OBSERVATION")
+            public = json.loads(result["text"])
+            self.assertEqual((public["scope"], public["text"]), ("ticket", "FIRST-OBSERVATION"))
+            self.assertIs(public["exists"], True)
 
         check_sources(row["output"] for row in detail["observations"].values())
         self.assertEqual([(r["index"], r["number"], r["observations"]) for r in detail["memory_lookup"]["shown"]],
@@ -1662,8 +1664,10 @@ class DisclosurePathTest(TicketFixture):
                 text = "\n".join(m.get("content") or "" for m in messages)
                 self.assertNotIn("FIRST-OBSERVATION", text)
                 self.assertEqual(text.count("SECOND-OBSERVATION"), 1)
-                self.assertIn('ticket_read_doc.read 1/0 ok · archive(number=1, view="output", part="1/0")',
-                              messages[1]["content"])
+                label = ('ticket_read_doc.read 1/0 ok · scope ticket · exists true · '
+                         'archive(number=1, view="output", part="1/0")')
+                self.assertEqual(messages[1]["content"].count(label), 1)
+                self.assertEqual(text.count("ticket_read_doc.read 1/0"), 1)
                 self.assertIn("SECOND-OBSERVATION", messages[-1]["content"])
             self.invoke("ticket-fork", **reference, exchange=0, cursor=fork["cursor"])
 
@@ -2614,6 +2618,9 @@ class TicketPathTest(TicketFixture):
         saved = step(denied)
         self.assertTrue(all(r["ok"] for r in saved["receipts"]), saved["receipts"])
         self.assertEqual(json.loads(saved["receipts"][0]["text"])["source"], "workspace")
+        publication = dict(file="report.txt", source="workspace", location="Ticket Files", workspace_written=False)
+        self.assertEqual(saved["receipts"][0]["publication"], publication)
+        self.assertNotIn("publication", b["receipts"][0])
         attachment, = saved["files"]
         self.assertNotIn("revision", attachment)
         data = base64.b64decode(attachment["content"])
@@ -2635,6 +2642,8 @@ class TicketPathTest(TicketFixture):
         observed = {item["path"]: item for item in snapshot["files"]}["report.txt"]
         self.assertNotEqual(observed["sha256"], attachment["sha256"])
         self.assertEqual(primary["delivery"]["files"], ["report.txt"])
+        self.assertEqual([e["publication"] for e in primary["delivery"]["evidence"]["events"] if "publication" in e],
+                         [publication])
         other = alternate["delivery"]["evidence"]
         self.assertEqual((other["succeeded"], other["failed"]), (0, 1))
         self.assertEqual(other["workspace"]["files"], [])
@@ -3183,7 +3192,8 @@ class TicketPathTest(TicketFixture):
             self.assertEqual(marker in text, 1 in selected)
             self.assertEqual(text.count("publish 1/0 ok"), 1)
             self.assertEqual(text.count("report.txt"), 1)
-            self.assertIn('publish 1/0 ok · file "report.txt" · archive(number=1, view="output", part="1/0")', text)
+            self.assertIn('publish 1/0 ok · file "report.txt" · location Ticket Files · source text · '
+                          'This call did not write to the workspace. · archive(number=1, view="output", part="1/0")', text)
             for raw in (receipt, "literal_backslash_n", "EARLIER-CONTENT-4891", "publish(path="):
                 self.assertNotIn(raw, text)
             result, submission = [json.loads(r["text"]) for r in branch["receipts"]]
@@ -4388,7 +4398,8 @@ class TicketPathTest(TicketFixture):
         self.assertEqual(replay["state"], "completed")
         for delivery in (final["delivery"], replay["messages"][-1]):
             self.assertEqual(delivery["evidence"]["events"], [
-                dict(name="project_tool.save", invocation="1/tool/0", practice=1, state="succeeded")])
+                dict(name="project_tool.save", invocation="1/tool/0", practice=1, state="succeeded",
+                     attributes=dict(changed=True))])
         self.assertEqual(replay["turns"][0]["executed"], ["project_tool"])
 
     def test_command_rejection_and_conflict_reach_the_next_decision(self):
@@ -5393,7 +5404,8 @@ class TicketPathTest(TicketFixture):
         self.assertEqual(parent["content"], "No attachment was saved")
         self.assertEqual([a["source"] for a in parent["attachments"]], ["lines"])
         self.assertEqual(parent["evidence"]["events"], [dict(practice=2, state="rejected"),
-            dict(practice=1, name="publish", invocation="1/tool/0", state="succeeded")])
+            dict(practice=1, name="publish", invocation="1/tool/0", state="succeeded",
+                 publication=dict(file="parent.txt", source="lines", location="Ticket Files", workspace_written=False))])
         self.assertEqual([parent["evidence"][k] for k in ("succeeded", "failed", "rejected")], [1, 0, 1])
         self.assertEqual(failed["content"], "Attachment ready")
         self.assertEqual(failed["files"], [])
@@ -5992,6 +6004,7 @@ class TicketPathTest(TicketFixture):
         direct, empty = receipts(3)
         self.assertEqual([r["source"] for r in (direct, empty)], ["text", "lines"])
         self.assertTrue(all(r["location"] == "Ticket Files" for r in (direct, empty)))
+        self.assertTrue(all(r["workspace_written"] is False for r in (direct, empty)))
         self.assertTrue(all("did not write to the workspace" in message for message in visible(3)))
         found, blank, unmatched = receipts(4)
         for page in (found, blank, unmatched):
@@ -6005,6 +6018,7 @@ class TicketPathTest(TicketFixture):
         self.assertEqual((bad["path"], rooted["pattern"], ambiguous["path"]), ("/same.txt", "/same.txt", r"dir\same.txt"))
         copy, = receipts(6)
         self.assertEqual((copy["source"], copy["location"], copy["file"]), ("workspace", "Ticket Files", "same.txt"))
+        self.assertIs(copy["workspace_written"], False)
         self.assertNotIn("line_breaks", visible(6)[0])
         self.assertIn("same relative path", visible(6)[0])
         copied, listed = receipts(7)
@@ -6225,6 +6239,73 @@ class TicketPathTest(TicketFixture):
         self.assertEqual(bytes.fromhex(data["hex"]), b"private")
         self.assertFalse((self.private_workspace(other["id"]) / "item.txt").exists())
 
+    @scripted_tools("publish")
+    def test_duplicate_publication_receipts_keep_each_invocation_in_incoming_summary(self):
+        from ai_new.modules.agent.todos.private import _summary
+        self.invoke("projects-create", name="demo")
+        ticket = self.invoke("ticket-create", project="demo", goal="Publish")
+        path = "studio/Report  A.txt"
+        self.steps = iter([dict(here=[dict(name="publish", arguments=dict(path=path, text=value))
+                                      for value in ("A", "B")]), "Returned"])
+        run = self.ctx.runtime._run_demand("ticket-run", dict(id=ticket["pm"]))
+        log = self.ctx.storage.journal("agent/logs", run["result"]["rec"]["journal"])
+        bind_case(self)
+        turn = log.read("practice", 2)["2"]
+        parts = _context.experience(self.ctx, ticket["pm"], turn)
+        pointer = _contract.text("receipt", "same_body", id="1/1")
+        self.assertIn(pointer, self.requests[1])
+        records = _context.digests_from(self.ctx, None, turn, parts)
+        summary = _summary.material(turn, parts, records)
+        self.assertNotIn(pointer, summary)
+        for invocation in ("1/0", "1/1"):
+            self.assertEqual(summary.count(f'publish {invocation} ok · file "{path}" · location Ticket Files · source text'), 1, summary)
+        self.assertEqual(summary.count("literal_backslash_n"), 1)
+
+    @scripted_tools("ticket_read_doc", "publish")
+    def test_large_lookup_keeps_explicit_attributes_without_rereading_archive(self):
+        from ai_new.modules.agent.todos.private import _summary
+        self.invoke("projects-create", name="demo")
+        ticket = self.invoke("ticket-create", project="demo", goal="Read")
+        tid, sid = ticket["id"], ticket["pm"]
+        budget = _recall.policy.recall.summary_material
+        body = "UNIQUE-START" + "x" * budget
+        self.invoke("artifacts-write", layer="ticket", project="demo", ticket=tid, path="book.txt", content=body)
+        read = dict(here=[dict(name="ticket_read_doc", arguments=dict(action="read", path="book.txt",
+                                                                      keyword="UNIQUE-START", limit=len(body)))])
+        # An external attachment snapshot carries metadata only. The branch must
+        # publish its own bytes before testing a private read.
+        write = dict(here=[dict(name="publish", arguments=dict(path="book.txt", text=body))])
+        self.steps = iter([dict(todos=[dict(input="Inspect")]), read, "Child", "Parent", write, read, "Child", "Parent"])
+        run = self.ctx.runtime._run_demand("ticket-run", dict(id=sid))
+        log = self.ctx.storage.journal("agent/logs", run["result"]["rec"]["journal"])
+        turn = log.read("practice", 2)["2"]
+        row = turn["observations"]["2/0/0"]
+        self.assertGreater(row["ref"]["chars"], budget)
+        expected = dict(scope="ticket", exists=True, matched=True)
+        self.assertEqual(row.get("attributes"), expected)
+        bind_case(self)
+        label = "ticket_read_doc.read 2/0/0 ok · scope ticket · exists true · matched true"
+        for number in (2, 3, 4):
+            turn = log.read("practice", number)[str(number)]
+            parts = _context.experience(self.ctx, sid, turn)
+            with patch.object(_context, "resolve", side_effect=AssertionError("Oversized receipt reread")):
+                records = _context.digests_from(self.ctx, None, turn, parts)
+                summary = _summary.material(turn, parts, records)
+            self.assertEqual(summary.count(label), 1, summary)
+            self.assertNotIn("UNIQUE-START", summary)
+            if number == 2:
+                self.assertEqual(records["retrieval"]["output"], "ticket_read_doc.read ok scope ticket exists true matched true")
+        origin = dict(id=tid, number=2, exchange=0)
+        fork = self.invoke("ticket-fork", **origin)
+        self.assertTrue(fork["receipts"][0]["ok"], fork["receipts"][0])
+        fork = self.invoke("ticket-fork", **origin, cursor=fork["cursor"])
+        self.assertTrue(fork["receipts"][0]["ok"], fork["receipts"][0])
+        self.assertEqual(fork["receipts"][0].get("attributes"), expected, fork["receipts"][0])
+        for _ in range(2):
+            fork = self.invoke("ticket-fork", **origin, cursor=fork["cursor"])
+        self.assertEqual(fork["state"], "returned")
+        self.assertEqual(fork["delivery"]["evidence"]["events"][1]["attributes"], expected)
+
     @scripted_tools("done", "publish")
     def test_ticket_file_names_are_literal_relative_paths(self):
         self.invoke("projects-create", name="demo")
@@ -6239,16 +6320,23 @@ class TicketPathTest(TicketFixture):
         self.steps = iter([dict(todos=[dict(input="save")]), dict(here=[
             dict(name="publish", arguments=dict(path=name)) for name in names]),
             dict(done=dict(input="saved")), dict(done=dict(input="delivered"))])
-        self.ctx.runtime._run_demand("ticket-run", {"id": ticket["pm"]})
+        run = self.ctx.runtime._run_demand("ticket-run", {"id": ticket["pm"]})
+        log = self.ctx.storage.journal("agent/logs", run["result"]["rec"]["journal"])
+        publications = [dict(file=path, source="workspace", location="Ticket Files", workspace_written=False)
+                        for path in names]
         for number in (3, 4):
             pair = self.invoke("ticket-replay", id=tid, number=number, pair=True)["detail"]
             self.assertIn(f"New confirmed publish calls: {len(names)}", pair["input"]["messages"][0]["content"])
+            mapping = log.read("practice", number)[str(number)]["input_map"]
+            spans = [s for rows in mapping["message_parts"].values() for s in rows if s.get("name") == "publish"]
+            self.assertEqual([_contract.publication(s) for s in spans], publications)
         self.assertCountEqual([r["path"] for r in self.invoke("ticket-files", id=tid)["items"]], names)
         delivery = self.invoke("ticket-replay", id=tid)["messages"][-1]
         self.assertEqual(delivery["published_count"], len(names))
         self.assertEqual(delivery["evidence"]["succeeded"], len(names))
         self.assertEqual(delivery["evidence"]["events"], [
-            dict(name="publish", invocation=f"2/0/{i}", practice=2, state="succeeded") for i in range(len(names))])
+            dict(name="publish", invocation=f"2/0/{i}", practice=2, state="succeeded",
+                 publication=p) for i, p in enumerate(publications)])
         self.assertCountEqual([r["path"] for r in delivery["evidence"]["workspace"]["files"]], names)
         for name in names:
             self.assertEqual(self.invoke("ticket-file", id=tid, path=name)["result"]["text"], name)

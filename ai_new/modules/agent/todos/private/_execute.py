@@ -762,7 +762,7 @@ async def invoke(ctx, rec, frame, session, item, invocation):
             session.setdefault("attachments", {})[invocation] = dict(
                 path=args["path"], revision=write["revision"], size=saved["size"], source=source)
         result = dict(ok=True, source=source, file=args["path"], size=saved["size"],
-                      location=contract.text("decision_text", "location"))
+                      location=contract.text("decision_text", "location"), workspace_written=False)
         if "text" in args:
             result.update(line_breaks=args["text"].count("\n"), literal_backslash_n=args["text"].count("\\n"))
         return result
@@ -1028,7 +1028,7 @@ def delivery_record(ctx, rec, frame, number, invocation, output):
                    content=output, practice=number, invocation=invocation, files=list(published),
                    operations=[dict(id=r["invocation"], name=r.get("operation", r["name"]),
                                     collected_after=r.get("collected_after"),
-                                    **contract.status_fields(r)) for r in evidence])
+                                    **contract.evidence_fields(r)) for r in evidence])
     if attachments:
         message["attachments"] = attachments
     workspace = {}
@@ -1310,7 +1310,7 @@ def receive_slot(ctx, rec, frame, session, invocation, value, began, ticket_path
     if receipt.get("cursor") and name in session["catalog"]:
         frame["available"].setdefault(name, number)
     if contract.outcome(receipt) is True and name == "publish" and name in session["controls"]:
-        receipt["file"] = value["file"]
+        receipt.update(contract.publication(dict(receipt, file=value["file"]), value))
         if attachment := session.get("attachments", {}).pop(invocation, None):
             receipt["attachment"] = attachment
     if session.get("offered_by_lookup"):

@@ -85,9 +85,8 @@ main{flex:1;position:relative}
 #chooser:focus-within{outline:2px solid var(--green);outline-offset:1px}
 #chooser select:focus-visible{outline:none}
 #submit,.primary{background:#202121;color:white}
-#submit,#latest{border-radius:50%;height:35px;width:35px;margin-left:auto;flex:none}
+#submit{border-radius:50%;height:35px;width:35px;margin-left:auto;flex:none}
 #submit:hover,.primary:hover{background:#393939}
-#latest{position:absolute;bottom:calc(100% + 12px);left:calc(50% - 18px);background:white;box-shadow:0 1px 6px #0002;border:1px solid var(--line)}
 #context{white-space:nowrap}#hint{text-align:center;margin-top:8px;min-height:18px}
 #banner,.issue,#problem{color:var(--red);overflow-wrap:anywhere}#banner,.issue{padding:10px 18px;background:#fff6f5}
 .bubble,.reply{font-size:16px;line-height:1.65;overflow-wrap:anywhere;margin-bottom:28px}
@@ -124,7 +123,7 @@ dialog footer{justify-content:end;margin-top:18px}.danger{background:var(--red);
 .nav-open #side{display:flex}#veil{position:fixed;inset:0;z-index:5;border-radius:0}
 header{padding:5px 10px;gap:6px;height:51px}#conversation,#bottom{padding-inline:14px}#conversation{padding-top:15px}
 #trace{padding:12px}select,input{font-size:16px}#chooser select{font-size:13px}
-button,summary,.ticket{min-height:41px}#submit,#latest{min-height:35px}
+button,summary,.ticket{min-height:41px}#submit{min-height:35px}
 .step{gap:4px;padding-inline:3px}.step .path{max-width:42px;overflow:hidden}
 .empty #bottom{flex-basis:49%}#hint{font-size:11px}#send .line{gap:6px}#status{font-size:11px}
 }
@@ -162,7 +161,7 @@ button,summary,.ticket{min-height:41px}#submit,#latest{min-height:35px}
 @media(max-width:{{mobile_px}}px){#trace summary{min-height:40px}#trace h2{margin-top:21px}}
 .long summary{display:flex;align-items:center;gap:5px;padding-left:2px;font-size:14px;color:#555}
 .long summary small{margin-left:auto}.long summary b{font-weight:400}
-.topbar{display:flex;align-items:center;min-width:0;border-bottom:1px solid #eceef0;flex:none}
+.topbar{display:flex;align-items:center;min-width:0;border-bottom:1px solid #eceef0;flex:none;container-type:inline-size}
 .topbar header{flex:1;min-width:0;padding-inline:12px;gap:6px}
 .trailName{display:flex;align-items:center;gap:6px;max-width:100%}
 #ticketNo{font-size:12px;color:var(--sub);white-space:nowrap;font-variant-numeric:tabular-nums}
@@ -289,7 +288,7 @@ main,#side,aside{min-height:0}
 #views,#views>div,#pages,#roundBar,#filters,.tokens,#jumpForm,#jumpForm label{display:flex;align-items:center;min-width:0}
 #views{justify-content:space-between;padding-inline:12px;flex:none;gap:6px}
 #views>div{gap:2px}
-#views [data-view]{color:var(--sub);font-size:13px;padding:7px 10px;gap:6px;border-radius:9px}
+#views [data-view]{color:var(--sub);font-size:13px;padding:7px 10px;gap:6px;border-radius:9px;min-width:max-content}
 #views [data-view][aria-pressed=true]{background:#eff0f2}
 #views svg{width:16px;height:16px}
 @media(max-width:{{medium_px}}px){
@@ -304,11 +303,15 @@ body:has(#detail:not([hidden])) #views{padding-bottom:6px}
 }
 
 #views [data-view][aria-pressed="true"],#roundBar [aria-current="true"]{font-weight:600;border-color:var(--ink);color:var(--ink)}
-#views [data-view] span{font-size:12px;font-variant-numeric:tabular-nums;color:var(--sub);line-height:18px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#views [data-view] span{font-size:12px;font-variant-numeric:tabular-nums;color:var(--sub);line-height:18px;flex:none;white-space:nowrap}
 #views [data-view] span:empty{display:none}
 #sync{padding-inline:8px;color:var(--sub);gap:0;flex:none;min-width:34px;min-height:34px}
 #sync.stale{color:var(--red);font-size:12px;gap:4px}
-#openSchedule{margin-inline-start:auto;flex:none;gap:6px;min-width:36px;min-height:36px;padding:6px 8px;color:var(--sub);font-size:13px}
+.latestSlot{display:flex;margin-inline-start:auto;flex:none;width:36px;height:36px}
+#latest{width:100%;height:100%;min-height:0;padding:0;background:var(--wash);color:var(--ink)}
+#latest:hover{background:var(--hover)}
+#views:has([data-view=chat][aria-pressed=false]) #latest{visibility:hidden}
+#openSchedule{flex:none;gap:6px;min-width:36px;min-height:36px;padding:6px 8px;color:var(--sub);font-size:13px}
 #openSchedule.scheduled{color:var(--green);background:#eaf6f2}
 #openSchedule.sent{color:var(--green)}
 #openSchedule.sent i{position:relative}
@@ -333,7 +336,6 @@ body:has(#detail:not([hidden])) #views{padding-bottom:6px}
 #scheduler footer{flex-wrap:wrap;margin-top:12px;gap:6px}
 #scheduleCancel,#scheduleDiscard{margin-right:auto}
 #scheduleDiscard{color:var(--sub);font-size:13px}
-@media(max-width:{{panel_px}}px){#scheduleLabel{display:none}}
 @media(max-width:{{dialog_px}}px){
 #scheduler{padding:16px}
 #scheduler select{font-size:16px}
@@ -437,8 +439,6 @@ body:has(#detail:not([hidden])) #open{display:none}
 #info,#open{flex:none;padding-inline:6px}
 #status:not(:empty){font-size:11px;padding:3px 6px}
 #pause{padding:4px 9px;min-height:34px}
-#views{padding-inline:10px}
-#views [data-view]{padding-inline:9px;gap:4px;min-height:34px}
 #attention{padding:1px 8px}
 #issueDetail{font-size:12px;line-height:18px;padding:7px 5px}
 #conversation{padding-top:15px}
@@ -476,9 +476,6 @@ body:has(#detail:not([hidden])) #open{display:none}
 @media(max-width:{{dialog_px}}px){
 #sync{padding-inline:5px;min-width:38px}
 #sync.stale{padding-inline:3px}
-#views [data-view]{font-size:13px;padding-inline:8px;min-height:38px}
-#views [data-view] span{font-size:11px}
-#views [data-view] i{display:none}
 #roundBack{display:none}
 #roundBack+button{border:0}
 #detail header>button{padding-inline:6px}
@@ -495,12 +492,9 @@ body:has(#detail:not([hidden])) #open{display:none}
 #title{font-size:14px}
 }
 @media(max-width:{{phone_px}}px){
-#views [data-view]{padding-inline:5px;font-size:12px}
 #detail header{padding-inline:2px}
 #detail header:has(#goRound:not([hidden])) #follow{display:none}
 #roundBar button{padding-inline:5px;font-size:12px}
-#views{padding-inline:4px}
-#sync.stale i{display:none}
 #activityList .step{gap:3px}
 #pages button{padding-inline:2px}
 #meter #roundIssues{font-size:11px}
@@ -532,7 +526,6 @@ body:has(#detail:not([hidden])) #open{display:none}
 #chooser select{flex:0 1 auto;overflow:hidden;text-overflow:ellipsis}
 #bottom{padding-bottom:max(19px,env(safe-area-inset-bottom))}
 #send textarea:focus-visible{outline:none}
-#latest{z-index:1}
 @media(max-width:{{mobile_px}}px){
 #bottom{padding-bottom:max(10px,env(safe-area-inset-bottom))}
 #send{padding:9px 9px 8px}
@@ -550,8 +543,6 @@ body:has(#detail:not([hidden])) #open{display:none}
 }
 @media(max-width:{{compact_px}}px){
 #chooser i:first-child{display:none}
-#views{padding-inline:5px;gap:2px}
-#views [data-view]{padding-inline:6px}
 #detail header{gap:1px}
 #roundBar button{font-size:12px;padding-inline:4px}
 #roundBar #expandRound{white-space:nowrap}
@@ -565,6 +556,18 @@ body:has(#detail:not([hidden])) #open{display:none}
 .topbar header{height:44px}
 }
 #hint{height:auto;white-space:normal}
+@container(max-width:{{mobile_px}}px){
+    #scheduleLabel,#views [data-view] i{display:none}
+    #views [data-view]{padding-inline:6px;gap:4px}
+    #views{padding-inline:6px;gap:3px}
+}
+@container(max-width:{{dense_px}}px){
+    #views{padding-inline:4px;gap:2px}
+    #views>div{flex:1}
+    #views [data-view]{font-size:12px;flex-direction:column;min-width:min-content;min-height:40px;padding:0 3px;gap:0;flex:1 1 auto;line-height:16px}
+    #views [data-view] span{font-size:11px;white-space:normal}
+    #sync.stale i{display:none}
+}
 
 .prose.markdown,#contents.markdown,.markdown{white-space:normal;overflow-wrap:anywhere;min-width:0;line-height:1.7;font-family:inherit;color:var(--ink)}
 .reply .prose.markdown{font-size:16px}

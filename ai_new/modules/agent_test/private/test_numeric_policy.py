@@ -210,7 +210,7 @@ def audit(path, text):
             yield from javascript_issues(script)
     elif path.suffix in (".ps1", ".css", ".sh"):
         for i, line in enumerate(text.splitlines(), 1):
-            if re.search(r"(?:-Seconds|-Milliseconds|timeout|sleep)\s+\d|@media[^{}]*?(?:min|max)-(?:width|height):\s*\d+px|(?:transition|animation):[^;}]*\d+(?:ms|s)\b", line, re.I):
+            if re.search(r"(?:-Seconds|-Milliseconds|timeout|sleep)\s+\d|@(?:media|container)[^{}]*?(?:min|max)-(?:width|height):\s*\d+px|(?:transition|animation):[^;}]*\d+(?:ms|s)\b", line, re.I):
                 yield i, line[:160]
 
 
@@ -244,7 +244,7 @@ class NumericPolicy(unittest.TestCase):
                       "const block = data.slice(0, 3000)", "const cfg = {timeout: 1}"],
             "panel.html": ['<input value="6" type="number">', '<textarea maxlength="42"></textarea>',
                            '<script>const ttl=7000</script>', 'Continue within 30 minutes.'],
-            "dynamic.css": ["@media (max-width: 999px) {}"],
+            "dynamic.css": ["@media (max-width: 999px) {}", "@container(max-width:460px) {}"],
             "driver.ps1": ["Start-Sleep -Seconds 60"],
         }
         for name, lines in samples.items():

@@ -32,7 +32,9 @@
 <button data-view="chat"><i data-icon="chat"></i>Conversation</button>
 <button data-view="activity"><i data-icon="pulse"></i>Activity <span id="roundCount"></span></button>
 <button data-view="files"><i data-icon="file"></i>Files <span id="fileCount"></span></button>
-</div><button id="openSchedule" aria-label="Schedule follow-up" aria-haspopup="dialog" title="Schedule follow-up"><i data-icon="clock"></i><span id="scheduleLabel">Schedule</span></button>
+</div>
+<span class="latestSlot"><button id="latest" type="button" aria-label="Scroll to latest" title="Scroll to latest" aria-controls="scroll" hidden data-icon="down"></button></span>
+<button id="openSchedule" aria-label="Schedule follow-up" aria-haspopup="dialog" title="Schedule follow-up"><i data-icon="clock"></i><span id="scheduleLabel">Schedule</span></button>
 <button id="sync" title="Refresh ticket"><i data-icon="refresh"></i><span id="syncLabel"></span></button>
 </div>
 </div>
@@ -72,7 +74,6 @@
 </section>
 </div></div>
 <div id="bottom">
-<button id="latest" aria-label="Scroll to latest" hidden data-icon="down"></button>
 <div id="meter" hidden><button id="allRounds" title="Ticket activity" aria-label="Ticket activity" data-icon="list"></button><button id="lastRound"></button><button id="roundIssues"></button></div><form id="send">
 <textarea id="message" rows="{{composer_rows}}" aria-label="Message Hive" placeholder="Ask Hive to do something…" dir="auto"></textarea>
 <div class="line">

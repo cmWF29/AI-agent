@@ -315,6 +315,18 @@ what:
     expose only fresh receipts. Retain failed and unconfirmed attempts. Represent
     a confirmed published path as a reversible JSON string, preserving whitespace,
     punctuation and Unicode across selector input, Memory and the receipt ledger.
+    Project the same recorded publication destination, source form and workspace
+    write flag into parent evidence, summary material, search text and Memory.
+    Do not derive them from a path, call argument, tool description or model claim.
+    Preserve explicit operation and process status in delegated evidence. Distinguish
+    successful ticket lookups from file existence or a match, and successful edits
+    from recorded changes. Missing fields remain absent. The original public receipt
+    stays in Archive. A failed or uncertain write cannot supply confirmation.
+    Bind the declared small return fields at collection, before any excerpting.
+    Use this projection for live and private callers, selectors and Memory without
+    loading large bodies. A shared body pointer replaces only repeated content.
+    Retain each invocation's own status and public facts once even when its visible
+    body is empty. Do not treat the pointer as tool output or an extra operation.
     Read the first user message from its recorded parts and later messages from their
     role maps. Skip unmapped sources and assignments without authored ranges. Exclude recalled
     quotations and keep received evidence out of the authored input digest. Scope reuse to the

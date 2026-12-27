@@ -26,8 +26,12 @@ what:
     Never disclose the backing host path of a mount, a link destination or another ticket's
     directory. Never rewrite the path, create a directory or search for another file.
     Explain that a workspace write and a confirmed copy in Ticket Files are separate outcomes.
-    Keep the submitted source form (text, lines or workspace) in the receipt. Confirm
-    a Ticket Files destination only after its write. For direct content, validate
+    Keep the submitted source form (text, lines or workspace) in the receipt.
+    Record the exact path, destination and whether this invocation wrote to the
+    workspace. Neither source form modifies the workspace. An unchanged workspace
+    does not mean a file was absent there. Propagate these confirmed fields together
+    through live and private delivery events, without copying attachment revisions.
+    Confirm a Ticket Files destination only after its write. For direct content, validate
     the destination without consulting the workspace. Path-only copies use one
     relative name for both the workspace source and the Ticket Files destination.
     Identify which scope rejected a path or failed to supply a file.

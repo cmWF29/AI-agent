@@ -297,7 +297,20 @@ structures:
     state: str
     model: str?
     elapsed_ms: int?
+  Publication:
+    file: str
+    source: str?
+    location: str?
+    workspace_written: bool?
+  ResultAttributes:
+    scope: str?
+    exists: bool?
+    matched: bool?
+    changed: bool?
+    saved: bool?
   DeliveryEvent:
+    attributes: ResultAttributes?
+    publication: Publication?
     practice: int
     state: str
     name: str?
@@ -398,6 +411,8 @@ structures:
     returned: int?
     todo: map?
   ForkReceipt:
+    attributes: ResultAttributes?
+    publication: Publication?
     outcome_unknown: bool?
     continued_from: str?
     repeat_of: str?
@@ -888,6 +903,10 @@ structures:
     invocation: str
     number: int?
   ToolResult:
+    attributes: ResultAttributes?
+    source: str?
+    location: str?
+    workspace_written: bool?
     collected_after: int?
     outcome_unknown: bool?
     attachment: Attachment?

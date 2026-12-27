@@ -57,6 +57,55 @@ def status_fields(receipt):
     return {key: receipt[key] for key in ("ok", "outcome_unknown") if key in receipt}
 
 
+def publication(receipt, body=None):
+    """Use only the confirmed invocation and its matching public return. Never inspect arguments."""
+    path = publish_path(receipt)
+    if not path:
+        return {}
+    if not body or body.get("file") != path or outcome(body) is not True:
+        body = {}
+    result = dict(file=path)
+    for key, kind in (("source", str), ("location", str), ("workspace_written", bool)):
+        value = receipt.get(key, body.get(key))
+        if type(value) is kind and value != "":
+            result[key] = value
+    return result
+
+
+def result_attributes(receipt, body=None):
+    """Project the tool's declared small public fields, independently of its archived text."""
+    if outcome(receipt) is not True:
+        return {}
+    tool = receipt.get("name")
+    recorded = receipt.get("attributes") or {}
+    body = body if isinstance(body, dict) else {}
+    attributes = {}
+    scope = recorded.get("scope", body.get("scope"))
+    if tool == "ticket_read_doc" and isinstance(scope, str) and scope:
+        attributes["scope"] = scope
+    for field in input_policy()["receipt_flags"].get(tool, ()):
+        value = recorded.get(field, body.get(field))
+        if type(value) is bool:
+            attributes[field] = value
+    return attributes
+
+
+def evidence_fields(receipt):
+    fields = status_fields(receipt)
+    if published := publication(receipt):
+        fields["publication"] = published
+    if attributes := result_attributes(receipt):
+        fields["attributes"] = attributes
+    return fields
+
+
+def result_fields(receipt):
+    fields = evidence_fields(receipt)
+    fields.update(fields.pop("publication", {}))
+    fields.update({key: receipt[key] for key in ("operation", "process", "process_code") if key in receipt})
+    return fields
+
+
 def receipt_status(receipt):
     ok = outcome(receipt)
     if ok is None:

@@ -28,6 +28,12 @@ model_input:
   detached_receipt_endpoints: [https://api.deepseek.com/anthropic]
   receipt_fields:
     ticket_note: [ok, ticket, project, note, history_count, code, error]
+  # Confirmed public booleans qualify the result of a successful operation.
+  receipt_flags:
+    ticket_read_doc: [exists, matched]
+    project_tool: [changed]
+    tool_labels: [changed]
+    checklist: [saved]
   requires_ticket_files:
     notes: [tools.ticket_read_doc, practice.transform]
     tools: [ticket_read_doc]

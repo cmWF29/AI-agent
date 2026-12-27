@@ -1453,17 +1453,23 @@ class RecallSelectorTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_current_receipts_reach_only_local_selectors_in_input_order(self):
         frame = dict(step_method="step", received=[dict(evidence=[
-            dict(invocation="8/1", name="exec", process=True, ok=False)])])
+            dict(invocation="8/1", name="exec", process=True, ok=False),
+            dict(invocation="8/2", name="ticket_read_doc", operation="ticket_read_doc.read", ok=True,
+                 attributes=dict(scope="ticket", exists=True, matched=False), text="PRIVATE-OUTPUT")])])
         receipts = [dict(invocation="9/0", name="exec", ok=True, process=True, process_code=0),
                     dict(invocation="9/1", name="publish", ok=False, outcome_unknown=True),
-                    dict(invocation="9/2", name="exec", ok=False, process=True, process_code=7, repeat_of="3/0")]
+                    dict(invocation="9/2", name="exec", ok=False, process=True, process_code=7, repeat_of="3/0"),
+                    dict(invocation="9/3", name="publish", ok=True, file="note.txt", source="lines",
+                         location="Ticket Files", workspace_written=False, text="PRIVATE-OUTPUT")]
         # A checkpoint without process_code keeps the original code inside the receipt.
         old = json.dumps(dict(code="spawn_failed", error="PRIVATE-DIAGNOSTIC"))
         text = old + "PRIVATE-OUTPUT"
         parts = [dict(kind="evidence", invocation="8/1", length=len(old), prefix=0),
+                 dict(kind="evidence", invocation="8/2", length=0),
                  dict(kind="result", invocation="9/0", length=len("PRIVATE-OUTPUT")),
                  dict(kind="result", invocation="9/1", length=0),
-                 dict(kind="result", invocation="9/2", length=0)]
+                 dict(kind="result", invocation="9/2", length=0),
+                 dict(kind="result", invocation="9/3", length=0)]
         evidence = _recall.selector_evidence(frame, receipts, text, parts)
         self.assertNotIn("PRIVATE-", str(evidence))
         group = _contract.section("recall")
@@ -1477,9 +1483,11 @@ class RecallSelectorTest(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(payload["messages"], self.measured[-1])
                 prompt = payload["messages"][0]["content"]
                 events = ["Task $events", "exec\n$assignment", "OUTCOMES", "Receipt from another Todo",
-                          "exec 8/1 failed", "No process started (spawn_failed)", "Tool receipt",
+                          "exec 8/1 failed", "No process started (spawn_failed)",
+                          "ticket_read_doc.read 8/2 ok · scope ticket · exists true · matched false", "Tool receipt",
                           "exec 9/0 ok", "exit status 0", "publish 9/1 unknown", "exec 9/2 failed",
-                          "exit status 7", "same content as 3/0", "Candidate\""]
+                          "exit status 7", "same content as 3/0", "publish 9/3 ok", "location Ticket Files",
+                          "source lines", "This call did not write to the workspace.", "Candidate\""]
                 offsets = [prompt.index(event) for event in events]
                 self.assertEqual(offsets, sorted(offsets))
                 self.assertNotIn("PRIVATE-", prompt)

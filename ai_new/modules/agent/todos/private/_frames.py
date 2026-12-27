@@ -239,6 +239,8 @@ def receive(ctx, frame, invocation, name, value, number, ok=True, *, closed=Fals
 
 def receipt_state(ctx, frame, spec, value):
     receipt = frame["results"][-1]
+    if attributes := contract.result_attributes(receipt, value):
+        receipt["attributes"] = attributes
     if receipt["ok"] and (spec or {}).get("binding", {}).get("workspace_files"):
         receipt["workspace_files"] = True
     for prior in reversed(frame["results"][:-1]):
@@ -539,7 +541,7 @@ def assemble(ctx, frame, *, detached=False):
                 heading += contract.text("user", "discovered", names=", ".join(item["offered"])) + "\n"
             body = window.resolve(ctx, item["ref"])
             append("evidence", heading + body, number=item["number"], prefix=len(heading),
-                   name=item["name"], invocation=item["invocation"], slot=index, **contract.status_fields(item),
+                   name=item["name"], invocation=item["invocation"], slot=index, **contract.result_fields(item),
                    continued_from=item.get("continued_from"), arguments=item.get("visible_args", {}), argument_ref=item.get("argument_ref"),
                    offered=item.get("offered", []), **origin)
 
@@ -566,7 +568,7 @@ def assemble(ctx, frame, *, detached=False):
         heading = "\n\n" + header + "\n"
         append("result", heading + body, prefix=len(heading),
                name=name, number=receipt["number"], slot=index, invocation=receipt["invocation"],
-               **contract.status_fields(receipt),
+               **contract.result_fields(receipt),
                continued_from=receipt.get("continued_from"), arguments=receipt.get("visible_args", {}), offered=receipt.get("offered", []))
 
     for index, receipt, group in _timeline(frame):

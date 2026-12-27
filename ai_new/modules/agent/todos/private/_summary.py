@@ -56,7 +56,8 @@ def fingerprint(value):
 def identity(ctx):
     """One opaque configuration key for the summary file and the vector index."""
     name = profile(ctx)
-    key = dict(format="authored-input-and-literal-receipt-paths", digest_chars=policy.recall.digest_chars,
+    key = dict(format="authored-input-and-recorded-receipt-scope", digest_chars=policy.recall.digest_chars,
+               receipt_flags=contract.input_policy()["receipt_flags"],
                material=policy.recall.summary_material, memory_labels=contract.section("memory_labels"))
     if name:
         llm = ctx.cfg.get("llm") or {}
