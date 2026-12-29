@@ -12,4 +12,5 @@ ticket_project_unresolved: No owning project was found for ticket {ticket!r}. No
   or omit ticket in a bound session. For a project deliverable, use layer=project and the project ID.
 project_identity_missing: No write occurred. Set project to the project ID for layer=project.
 reserved_ticket_directory: This path is reserved for ticket files. Choose another project path or publish from the owning ticket.
+invalid_base64: Supply standard Base64 with valid padding and no extra characters. No artifact was written.
 owner_conflict: "Artifact ownership conflict at ${path}. Verify the indexed owner and move the conflicting file to its own directory before retrying."

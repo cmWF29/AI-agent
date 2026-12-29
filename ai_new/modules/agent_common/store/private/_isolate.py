@@ -200,7 +200,7 @@ def _cwd_info(raw, root_real, dirs, tid):
         allowed = _is_within(root_real, cand) and not other
     else:
         allowed = _is_within(root_real, cand)
-    return {"cwd": str(cand), "cwd_default": False, "cwd_allowed": allowed,
+    return {"cwd": str(cand), "cwd_default": cand == root_real, "cwd_allowed": allowed,
             "cwd_ticket": bool(ticket_dir and _is_within(ticket_dir, cand)),
             "cwd_shared": any(_is_within(s, cand) for s in shared),
             "cwd_other_ticket": other}
@@ -303,5 +303,5 @@ def resolve_workspace(payload, dir_of=None, *, cfg=None):
         if folder.resolve() != folder:
             return dict(ok=False, code="escape", error=module_text("agent_common/store", "workspace_link"))
         cwd = workspace_cwd(folder, payload.get("cwd"))
-        out.update(cwd=str(cwd), cwd_allowed=_is_within(folder, cwd))
+        out.update(cwd=str(cwd), cwd_default=cwd == folder, cwd_allowed=_is_within(folder, cwd))
     return out

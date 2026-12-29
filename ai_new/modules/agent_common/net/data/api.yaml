@@ -25,6 +25,7 @@ routes:
   net.request_stream:
     in:
       stop_when: callback?
+      stop_event: callback?
       body: str|bytes?
       headers: map?
       method: str?

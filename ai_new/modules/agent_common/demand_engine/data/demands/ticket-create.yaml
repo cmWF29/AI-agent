@@ -21,6 +21,7 @@ what:
     with unchanged inputs. Reserve the next ticket number once on the storage node under a
     shared bucket lock. Honor the highest observed baseline across nodes and restarts.
     A failed submission may leave a gap. Never reuse a reserved number.
+    Reject new work while a confirmed project purge awaits recovery.
     Hold the project claim from admission through the ticket and journal writes and dispatch.
     After the last write, verify each remote lease with storage before dispatch.
     If verification fails or its response is lost, report the completed writes and
@@ -36,10 +37,14 @@ what:
     disconnected waiters. During event loop shutdown, release a late local or remote
     grant without running any step. Keep ownership through any already running
     storage write and dispatch. Never replay an ambiguous operation or an executed step.
-    Record the project and ticket together on every creation request. A replay
-    requires the original ticket and its matching owner journal.
-    Report incomplete creation when either record is missing or mismatched.
-    Never start another run on that evidence.
+    Store the project and ticket together on each creation request. While creating
+    them bind both initial record digests and the project creation time to the same
+    reservation. Clear this pending state at journal commit. An explicit identical
+    retry may complete only proven absent first writes under the same reservation.
+    Never overwrite a destination, reuse a removed reservation, or recreate work
+    while deletion is pending. Completed and legacy requests require the original
+    ticket and matching journal. Missing or mismatched evidence returns incomplete
+    creation without starting a run.
     Validate model availability only for new requests. Reuse the original binding
     after a profile is removed. Check queued journal headers and verify a published
     checkpoint read-only on its storage node. A missing or unusable checkpoint returns
@@ -69,9 +74,7 @@ what:
     When the owner explicitly requires a qualified action such as checklist.run,
     credit only its successful return. A lookup, preview or another action on the
     same tool cannot stand in for it. Leave ordinary tickets unconstrained.
-    Offer structured public Note responses as a new-ticket option. Save the chosen
-    mode in the ticket and journal. Use the effective tickets.note_responses setting
-    only when creating a ticket without an explicit choice. Persist a Boolean in both records.
+    Recalled Notes are optional on every ticket and need no confirmation.
     Accept optional positive limits on main rounds, executed tool slots, reported main tokens,
     active seconds and estimated main inference CNY. Omitted limits mean unlimited.
     Select the configured default profile for new drafts, falling back to the local alias.

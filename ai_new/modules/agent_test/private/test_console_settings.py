@@ -75,13 +75,15 @@ class ConsoleSettings(unittest.TestCase):
         self.assertTrue(self.fields["policy.storage.read_bytes"]["advanced"])
         for key, terms in {
             "artifacts.max_bytes": ("read page", "bytes", "downloads"),
+            "policy.storage.log_gzip_min_bytes": ("journal", "wire", "context", "bytes"),
+            "policy.storage.log_gzip_level": ("gzip", "cpu"),
             "policy.context.active_ancestors": ("cache", "current frame", "journal", "frames"),
             "sessions.context.tool_output_chars": ("context.read", "metadata", "one character"),
             "sessions.context.resume_on_boot": ("startup", "periodic", "cluster"),
             "sessions.reconcile.enabled": ("requires automatic ticket recovery",),
             "runtime.future_timeout": ("stop request", "pending"),
-            "policy.recall.summary_attempts": ("save", "concurrent"),
             "policy.recall.dialogue_page": ("user turns",),
+            "policy.recall.query_chars": ("assignment", "evidence", "reranking", "characters"),
         }.items():
             with self.subTest(key=key):
                 field = self.fields[key]
@@ -97,6 +99,11 @@ class ConsoleSettings(unittest.TestCase):
         self.save(**{padding: 0})
         self.assertEqual(self.fields[padding]["next"], 0)
         self.assertEqual(hive_policy.load_policy(hive_policy.demand_directory()).context.schema_padding_percent, 0)
+        for name in ("log_gzip_min_bytes", "log_gzip_level"):
+            field = self.fields["policy.storage." + name]
+            self.assertTrue(field["advanced"])
+            self.assertEqual(field["next"], getattr(policy.storage, name))
+            self.reject(revision=self.view["revision"], changes=[dict(key=field["key"], value=field["max"] + 1)])
         nodes = policy.nodes
         for key, value in (("heartbeat_seconds", nodes.ttl_seconds),
                            ("lease_ttl_seconds", nodes.ttl_seconds - 1),
@@ -106,16 +113,16 @@ class ConsoleSettings(unittest.TestCase):
             with self.subTest(key=key):
                 self.reject(revision=self.view["revision"], changes=[dict(key="policy.nodes." + key, value=value)])
 
-    def test_company_profile_uses_deployed_binding_and_independent_wire_mode(self):
+    def test_company_profile_uses_deployed_binding_and_retires_summary_controls(self):
         company = dict(base_url="https://private-provider.example/v1", model="chat", api_key="private-credential")
         self.start(pc_route="local", pc_single_server=True, llm=dict(profiles=dict(company=company)))
         self.assertIn("company", self.view["sources"])
         self.assertNotIn("profile.pc.wire_schema", self.fields)
         self.get(revision=self.view["revision"], create=dict(name="team", source="company"))
-        self.save(**{"profile.team.wire_schema": True, "profile.team.model": "new-model"})
+        self.save(**{"profile.team.model": "new-model"})
         self.assertEqual(self.fields["profile.team.model"]["next"], "new-model")
-        self.assertTrue(self.fields["profile.team.wire_schema"]["next"])
-        self.assertFalse(self.fields["profile.company.wire_schema"]["next"])
+        self.assertFalse(any(key.endswith(".wire_schema") or key.startswith(("policy.recall.summary_", "todos.summary_")) for key in self.fields))
+        self.reject(revision=self.view["revision"], changes=[dict(key="todos.summary_profile", value="team")])
         self.assertNotIn("private-", self.file.read_text())
 
     def test_route_alias_and_restarted_fresh_process(self):
@@ -124,25 +131,32 @@ class ConsoleSettings(unittest.TestCase):
         self.assertFalse(self.view["pending"])
         self.assertEqual(self.view["sources"], ["pc"])
         self.assertEqual(self.fields["profile.default.provider"]["source"], "Alias of pc")
-        self.assertFalse(self.fields["policy.tickets.note_responses"]["next"])
+        self.assertTrue(self.fields["profile.pc.think"]["next"])
+        self.assertFalse(any(key.endswith((".schema_retry", ".schema_first")) for key in self.fields))
         self.get(revision=self.view["revision"], create=dict(name="local-test", source="pc"))
+        workers = self.fields["runtime.session_workers"]["current"]
+        self.assertEqual(workers, self.ctx.cfg["runtime"]["session_workers"])
+        self.assertNotEqual(workers, 3)
         self.save(**{"profile.pc.model": "fixture-chat", "profile.pc.think": False,
                      "profile.local-test.num_batch": 83, "policy.recall.checklists": 4,
                      "policy.recall.candidates": 23, "todos.recall_selector.think": True,
-                     "todos.embedding_model": "fixture-embedding", "todos.summary_profile": "local-test",
+                     "policy.recall.automatic_tools": 1, "policy.recall.automatic_notes": 2,
+                     "policy.recall.automatic_memory": 5, "policy.recall.query_chars": 715,
+                     "todos.embedding_model": "fixture-embedding",
                      "policy.console.poll_ms": 810, "policy.command.timeout_seconds": 17,
-                     "policy.tickets.note_responses": True, "runtime.session_workers": 3,
+                     "policy.storage.log_gzip_min_bytes": 1200, "policy.storage.log_gzip_level": 1,
+                     "runtime.session_workers": 3,
                      "sessions.context.resume_on_boot": False, "policy.fork.until_return": False})
         self.assertTrue(self.view["pending"])
+        self.assertEqual(self.ctx.cfg["runtime"]["session_workers"], workers)
+        self.assertEqual(self.fields["runtime.session_workers"]["next"], 3)
         self.assertNotEqual(self.ctx.cfg["llm"]["model"], "fixture-chat")
         self.assertEqual(self.original.read_bytes(), self.saved)
-        self.reject(revision=self.view["revision"], remove="local-test")
         code = """
 from pathlib import Path
 from hive_policy import policy, console_settings
 from ai_new.modules.agent_common.boot.private._boot import Context, _build
 from ai_new.modules.agent_common.llm import _encode_call
-from ai_new.modules.agent.todos.private import _summary
 from scripts.pc_model import resident_settings
 ctx = Context(Path.cwd())
 _build(ctx, start_phase=False)
@@ -154,15 +168,27 @@ try:
     assert todos["embedding_model"] == "fixture-embedding"
     assert resident_settings()["models"] == {"/api/chat":"fixture-chat", "/api/embed":"fixture-embedding"}
     assert policy.recall.candidates == 23 and policy.recall.checklists == 4
+    assert policy.recall.query_chars == 715
+    from ai_new.modules.agent.todos.private import _rerank
+    assert [_rerank.selection_limit(kind, policy.recall.candidates)
+            for kind in ("tools", "notes", "memory")] == [1, 2, 5]
     assert todos["recall_selector"]["think"]
-    assert _summary.profile(ctx) == "local-test"
+    assert not any(key.startswith("summary_") for key in todos)
     assert ctx.runtime._session_pool._max_workers == 3
     assert not ctx.cfg["sessions"]["context"]["resume_on_boot"]
     assert policy.command.timeout_seconds == 17
+    import gzip
+    for length, expected in ((1199, b"a" * 1199), (1200, gzip.compress(b"a" * 1200, compresslevel=1, mtime=0))):
+        address = dict(module="agent/logs", path="wire/S/practice-1.jsonl")
+        saved = ctx.api.call("store.write_text", dict(address, text="a" * length))
+        assert Path(saved["path"]).read_bytes() == expected
+        assert ctx.api.call("store.read_text", address)["value"] == "a" * length
     public = console_settings(policy)
-    assert public["poll_ms"] == 810 and public["note_responses"] and not public["until_return"]
+    assert public["poll_ms"] == 810 and not public["until_return"]
+    tools = [dict(type="function", function=dict(name="done", parameters=dict(type="object")))]
     request = _encode_call(ctx, dict(llm_profile="local-test", messages=[dict(role="user",content="fixture")],
-                           response_format=dict(type="json_schema",json_schema=dict(schema=dict(type="object")))), True)
+                                     tools=tools), True)
+    assert request["payload"]["tools"] == tools and "format" not in request["payload"]
     assert request["payload"]["options"]["num_batch"] == 83
     assert request["payload"]["think"] is False
 finally:
@@ -171,7 +197,6 @@ finally:
         result = subprocess.run([sys.executable, "-B", "-c", code], cwd=ROOT, capture_output=True,
                                 text=True, timeout=policy.acceptance.startup_seconds)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.save(**{"todos.summary_profile": "pc"})
         self.get(revision=self.view["revision"], remove="local-test")
         self.assertNotIn("local-test", self.view["custom"])
         self.save(pc_route="relay")
@@ -180,7 +205,108 @@ finally:
         self.assertEqual(self.fields["profile.default.model"]["next"], "")
         self.assertEqual(self.fields["profile.default.model"]["kind"], "read")
         self.assertNotIn("options", self.fields["profile.default.model"])
-        self.assertIn("", self.fields["todos.summary_profile"]["options"])
+        self.assertNotIn("todos.summary_profile", self.fields)
+
+    def test_pc_copy_follows_active_decoder_and_keeps_a_smaller_budget(self):
+        self.start(pc_route="local")
+        self.get(revision=self.view["revision"], create=dict(name="copy", source="pc"))
+        native = self.fields["profile.pc.model"]["next"]
+        batch = self.fields["profile.pc.num_batch"]["next"]
+        capacity = self.fields["profile.pc.context_length"]["next"]
+        limit = capacity // 2
+        for key in ("profile.copy.num_batch", "profile.copy.keep_alive", "profile.pc.keep_alive"):
+            self.assertEqual(self.fields[key]["kind"], "read")
+            self.reject(revision=self.view["revision"], changes=[dict(key=key, value=1)])
+        self.assertEqual(self.fields["profile.copy.context_length"]["upper_bound"],
+                         dict(against="profile.pc.context_length", strict=False))
+        self.reject(revision=self.view["revision"],
+                    changes=[dict(key="profile.copy.context_length", value=capacity + 1)])
+        self.save(**{"profile.pc.num_batch": batch + 1, "profile.copy.context_length": limit,
+                     "profile.copy.timeout": 87})
+        self.assertEqual(self.fields["profile.copy.num_batch"]["next"], batch + 1)
+        self.assertEqual(self.fields["profile.copy.context_length"]["next"], limit)
+        code = """
+import json, sys
+from pathlib import Path
+from ai_new.modules.agent_common.boot.private._boot import Context, _build
+from ai_new.modules.agent_test.private._prompt_fixture import decoder_evidence
+from scripts import native_chat
+ctx = Context(Path.cwd())
+_build(ctx, start_phase=False)
+try:
+    active = sys.argv[1] == "native"
+    settings = native_chat.SETTINGS
+    assert settings["native"] is active
+    pc = ctx.cfg["llm"]["profiles"]["pc"]
+    copy = ctx.cfg["llm"]["profiles"]["copy"]
+    assert copy["context_length"] == pc["context_length"] // 2
+    assert copy["timeout"] == 87
+    assert copy["model"] == ctx.cfg["llm"]["native_model"]
+    address = copy["base_url"].removesuffix("/v1")
+    if active and ctx.cfg["pc_route"] == "local":
+        address = f'http://127.0.0.1:{settings["ports"]["native"]}'
+    probes, streams = [], []
+    async def probe(ctx, req):
+        probes.append(req["url"])
+        return dict(ok=True, text=json.dumps(dict(models=[dict(model=copy["model"])])))
+    async def stream(ctx, req):
+        wire = json.loads(req["body"])
+        streams.append((req["url"], wire))
+        events = [dict(message=dict(content="Reply"), done=True, done_reason="stop")]
+        decoder_evidence(wire, events)
+        return dict(ok=True, status=200, items=events, raw=json.dumps(events[-1]))
+    ctx.api.substitute("net.request", probe)
+    ctx.api.substitute("net.request_stream", stream)
+    result = ctx.demand_engine.run_callable("ticket-models", dict(probe="copy"))
+    assert result["ok"] and address + "/api/ps" in probes, (result, probes)
+    label = next(i for i in result["result"]["items"] if i["profile"] == "copy")
+    assert label["capacity"] == copy["context_length"] and label["generation"]["state"] == "resident"
+    tools = [dict(type="function", function=dict(name="done", parameters=dict(type="object", properties={})))]
+    request = dict(llm_profile="copy", messages=[dict(role="user", content="Inspect.")], tools=tools)
+    measured = ctx.api.call("llm.input_size", request, caller=None)
+    result = ctx.api.call("llm.chat", request, caller=None)
+    assert result["ok"] and result["content"] == "Reply", result
+    (url, wire), = streams
+    assert url == address + "/api/chat", url
+    assert wire["think"] is True and wire["tools"] == tools and "format" not in wire
+    if active:
+        assert "keep_alive" not in wire and wire["native"]["grammar_lazy"]
+        assert measured["capacity"] == copy["context_length"]
+        expected = copy["context_length"] - measured["input_tokens"]
+        assert wire["options"] == dict(settings["warmup"]["options"], num_predict=expected)
+        assert native_chat.completion(wire)["n_predict"] == expected
+    else:
+        assert "native" not in wire and wire["keep_alive"] == 37
+        assert wire["options"] == dict(num_ctx=copy["context_length"], num_batch=43)
+finally:
+    ctx.http.server_close()
+"""
+        def restart(mode):
+            result = subprocess.run([sys.executable, "-B", "-c", code, mode], cwd=ROOT, capture_output=True,
+                                    text=True, timeout=policy.acceptance.startup_seconds)
+            self.assertEqual(result.returncode, 0, result.stderr)
+
+        restart("native")
+        self.save(**{"profile.pc.model": "other", "profile.copy.model": native,
+                     "profile.copy.keep_alive": 37, "profile.copy.num_batch": 43})
+        restart("ollama")
+        self.save(**{"pc_route": "relay", "profile.pc.model": native})
+        for key in ("profile.copy.num_batch", "profile.copy.keep_alive"):
+            self.assertEqual(self.fields[key]["kind"], "read")
+            self.assertIn("inactive", self.fields[key]["source"])
+            self.assertIn(str(yaml.safe_load(self.file.read_bytes())[key]), self.fields[key]["description"])
+        restart("native")
+        self.save(**{"pc_route": "local", "profile.pc.model": "other"})
+        self.assertEqual(self.fields["profile.copy.num_batch"]["next"], 43)
+        self.assertEqual(self.fields["profile.copy.keep_alive"]["next"], 37)
+        self.save(**{"profile.pc.model": native})
+        self.get(revision=self.view["revision"], changes=[dict(key="profile.copy.num_batch", reset=True)])
+        self.assertFalse(self.fields["profile.copy.num_batch"]["override"])
+        self.save(**{"profile.pc.context_length": limit - 1})
+        self.assertEqual(self.fields["profile.copy.context_length"]["next"], limit - 1)
+        self.assertIn(str(limit), self.fields["profile.copy.context_length"]["description"])
+        self.save(**{"profile.pc.context_length": capacity})
+        self.assertEqual(self.fields["profile.copy.context_length"]["next"], limit)
 
     def test_relay_copies_follow_the_pc_model_through_switch_and_restart(self):
         self.start(pc_route="relay")
@@ -199,6 +325,7 @@ finally:
         self.assertIn("inactive", self.fields[key]["source"])
         code = """
 import io, json
+from http.client import HTTPMessage
 from pathlib import Path
 from types import SimpleNamespace
 from ai_new.modules.agent_common.boot.private._boot import Context, _build
@@ -209,13 +336,18 @@ _build(ctx, start_phase=False)
 try:
     models = ctx.demand_engine.run_callable("ticket-models", {})["result"]["items"]
     assert {p["profile"]:p["model"] for p in models} == {"copy":"chat-v2", "pc":"chat-v2"}
+    tools = [dict(type="function", function=dict(name="done", parameters=dict(type="object")))]
     wire = _encode_call(ctx, dict(llm_profile="copy", messages=[dict(role="user",content="fixture")],
-                        response_format=dict(type="json_schema",json_schema=dict(schema=dict(type="object")))), True)
+                                  tools=tools), True)
+    assert wire["payload"]["tools"] == tools and "format" not in wire["payload"]
+    assert wire["payload"]["think"] is True
     assert wire["payload"]["options"]["num_batch"] == 43
     assert wire["url"].endswith("/api/chat")
     body = json.dumps(wire["payload"]).encode()
     accepted, errors = [], []
-    handler = SimpleNamespace(path="/api/chat", models=Inference.models, headers={"Content-Length": str(len(body))},
+    headers = HTTPMessage()
+    headers["Content-Length"] = str(len(body))
+    handler = SimpleNamespace(path="/api/chat", models=Inference.models, headers=headers,
                               rfile=io.BytesIO(body), forward=accepted.append, send_error=lambda *args:errors.append(args))
     Inference.do_POST(handler)
     assert accepted == [body] and not errors

@@ -103,6 +103,7 @@ routes:
       rounds: int?
       profile: str?
       pausing: bool?
+      stop_pending: bool?
   tickets.create:
     in:
       prerequisite_error: str?
@@ -162,11 +163,13 @@ routes:
       project: str
       ticket: str
       frozen: bool
+      stop_pending: bool?
       locked: str[]
       effects: Effect[]
   tickets.apply_freeze:
     in:
       rec: Ticket|Journal
+      project: str
       ticket: str
       session: str?
       frozen: bool
@@ -219,7 +222,6 @@ routes:
     in:
       id: str
       text: str
-      limit: int?
     out:
       ok: bool
       ticket: str
@@ -291,7 +293,8 @@ routes:
       acknowledge: str?
     out: Journal
   tickets.recover:
-    in: {}
+    in:
+      poll: bool?
     out:
       effects: Effect[]
       resumed: str[]
@@ -316,7 +319,8 @@ routes:
       last_at: str?
       error: str?
   tickets.due:
-    in: {}
+    in:
+      poll: bool?
     out:
       accepted: str[]
       issues: RecoveryIssue[]

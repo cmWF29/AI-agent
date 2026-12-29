@@ -46,18 +46,21 @@ def run(coro):
 class RouteRunTest(unittest.TestCase):
     def test_run_accepts_valid_payload_and_defaults_input(self):
         ctx = Ctx({"probe": {"ok": True}})
-        out = run(de._route_run(ctx, {"id": "probe"}))
-        self.assertEqual(out, {"ok": True})
-        self.assertEqual(ctx.demand_engine.calls[0], ("probe", {}))
+        for fields in ({}, {"input": None}, {"input": {"project": "sample"}}):
+            with self.subTest(fields=fields):
+                self.assertEqual(run(de._route_run(ctx, {"id": "probe", **fields})), {"ok": True})
+        self.assertEqual(ctx.demand_engine.calls, [("probe", {}), ("probe", {}), ("probe", {"project": "sample"})])
 
-    def test_run_rejects_blank_id(self):
-        for payload in ({}, {"id": ""}, {"id": "  "}, {"id": 1}):
-            with self.assertRaises(ApiError) as caught:
-                run(de._route_run(ctx := Ctx(), payload))
-            self.assertEqual(caught.exception.code, "bad_id")
-            self.assertEqual(caught.exception.status, 400)
-
-    def test_run_rejects_non_object_input(self):
-        with self.assertRaises(ApiError) as caught:
-            run(de._route_run(Ctx(), {"id": "probe", "input": []}))
-        self.assertEqual(caught.exception.code, "bad_input")
+    def test_invalid_requests_stop_before_dispatch(self):
+        requests = (
+            ("bad_id", [{}, {"id": ""}, {"id": "  "}, {"id": 1}]),
+            ("bad_input", [{"id": "probe", "input": value} for value in ([], "", 0, False)]),
+        )
+        for code, payloads in requests:
+            for payload in payloads:
+                with self.subTest(payload=payload):
+                    ctx = Ctx()
+                    with self.assertRaises(ApiError) as caught:
+                        run(de._route_run(ctx, payload))
+                    self.assertEqual((caught.exception.code, caught.exception.status), (code, 400))
+                    self.assertEqual(ctx.demand_engine.calls, [])

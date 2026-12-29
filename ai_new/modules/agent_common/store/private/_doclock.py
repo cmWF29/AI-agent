@@ -1,30 +1,36 @@
 """Serialize document access inside one process using locks keyed by realpath.
 
-These critical sections protect reads and writes within the process. Cross-process and
-cross-host OS locks such as POSIX record locks and exclusive Windows handles remain pending.
+Owners and waiters retain their mutex until the last reference goes away.
+Storage also takes the corresponding cross-process byte lock for mutations.
 """
 from __future__ import annotations
 
+import os
 import threading
+import weakref
 
-_locks = {}
+from hive_policy import module_text, policy
+
+_locks = weakref.WeakValueDictionary()
 _guard = threading.Lock()
 
 
 def lock_for(real):
     """Return the in-process mutex keyed by normalized realpath."""
     with _guard:
-        return _locks.setdefault(str(real), threading.Lock())
+        return _locks.setdefault(os.path.normcase(str(real)), threading.Lock())
 
 
 class locked:
     """Manage the critical section using ``with locked(real): ...``."""
 
     def __init__(self, real):
+        self._path = real
         self._lock = lock_for(real)
 
     def __enter__(self):
-        self._lock.acquire()
+        if not self._lock.acquire(timeout=policy.storage.lock_seconds):
+            raise TimeoutError(module_text("agent_common/plat", "lock_timeout", path=self._path))
         return self
 
     def __exit__(self, *_exc):

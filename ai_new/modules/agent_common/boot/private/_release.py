@@ -13,7 +13,9 @@ import re
 import stat
 import tempfile
 from collections import defaultdict
+from itertools import product
 from pathlib import Path
+from types import SimpleNamespace
 
 import yaml
 
@@ -66,6 +68,7 @@ if len({name.casefold() for name in RELEASE_FILES}) != len(RELEASE_FILES):
     raise ValueError(f"Duplicate release path in {PROFILE}")
 STATE = ".hive-release.json"
 PENDING_STATE = STATE + ".pending"
+PENDING_FILES = STATE + ".files"
 PENDING_CATALOG = Path(CATALOG).with_name(".hive-release.pending")
 
 
@@ -105,6 +108,8 @@ def _atomic_write(path: Path, payload: bytes):
     try:
         with os.fdopen(fd, "wb") as stream:
             stream.write(payload)
+            stream.flush()
+            os.fsync(stream.fileno())
         os.replace(staging, path)
     except BaseException:
         try:
@@ -165,6 +170,26 @@ def _commit(root, state, catalog=None):
     os.replace(root / PENDING_STATE, root / STATE)
 
 
+def _matches_checklist_release(row, previous):
+    """Library saves can materialize missing ticket metadata as null.
+
+    Older manifests hash the entire entry, including its exact choice of
+    omitted or null fields. Try only equivalent spellings of those fields.
+    """
+    if _digest(_canonical(row)) == previous:
+        return True
+    if not isinstance(row, dict):
+        return False
+    optional = [key for key in ("ticket", "updated_by") if row.get(key) is None]
+    fixed = {key: value for key, value in row.items() if key not in optional}
+    for present in product((False, True), repeat=len(optional)):
+        variant = dict(fixed)
+        variant.update({key: None for key, keep in zip(optional, present) if keep})
+        if variant != row and _digest(_canonical(variant)) == previous:
+            return True
+    return False
+
+
 def _merge_label_tree(root: Path, source: bytes, state) -> bytes | None:
     path = root / CATALOG
     release = yaml.safe_load(source)
@@ -183,7 +208,7 @@ def _merge_label_tree(root: Path, source: bytes, state) -> bytes | None:
             # A null digest retains the deletion even across a release without this ID.
             current[key] = None
             merged.pop(key, None)
-        elif previous and _digest(_canonical(local[key])) == previous:
+        elif previous and _matches_checklist_release(local[key], previous):
             if key not in repo:
                 del merged[key]
             elif current[key] != previous:
@@ -211,11 +236,36 @@ def sync_root(root: Path, checkout: Path = CHECKOUT):
     root = Path(root).absolute()
     assets = [(release_bytes(path, name), name) for path, name in release_files(checkout)]
     checked = set()
-    for relative in (*RELEASE_FILES, STATE, PENDING_STATE, PENDING_CATALOG,
+    for relative in (*RELEASE_FILES, STATE, PENDING_STATE, PENDING_FILES, PENDING_CATALOG,
                      STATE + ".cas.lock", CATALOG + ".cas.lock"):
         _check_path(root / relative, checked)
     root.mkdir(parents=True, exist_ok=True)
-    # Stage release data before loading store, which reads the deployment policy.
+    # The runtime policy cannot load until the first deployment has published it.
+    # Use the same OS lock and the checked-out storage settings during bootstrap.
+    common = CHECKOUT / "ai_new/modules/agent_common"
+    plat = importlib.import_module(packages_in(common)["plat"])
+    settings = yaml.safe_load((common / "demand_engine/data/demands/platform-contract.yaml").read_bytes())
+    for payload, relative in assets:
+        if relative.startswith("agent_common/demand_engine/demands/") and relative.endswith(".yaml"):
+            doc = yaml.safe_load(payload)
+            if not isinstance(doc, dict) or doc.get("id") != Path(relative).stem:
+                raise ValueError(f"Invalid release demand {relative}")
+    with plat.ExclusiveLock.opened(str(root / STATE) + ".cas.lock", transient=True,
+                                   storage=SimpleNamespace(**settings["settings"]["storage"])):
+        return _publish(root, assets)
+
+
+def _publish(root, assets):
+    state = _load_state(root)
+    # A new checkout can arrive after a mutable file was replaced but before
+    # its baseline was saved. Accept only the bytes recorded for that write.
+    marker = root / PENDING_FILES
+    if marker.exists():
+        changes = json.loads(marker.read_bytes())
+        for relative in MUTABLE:
+            target = root / relative
+            if relative in changes and target.is_file() and _digest(target.read_bytes()) == changes[relative]:
+                state["files"][relative] = changes[relative]
     counts = defaultdict(int)
     files = {}
     pending = []
@@ -234,26 +284,30 @@ def sync_root(root: Path, checkout: Path = CHECKOUT):
         files[relative] = _digest(source)
 
     store = importlib.import_module(packages_in(CHECKOUT / "ai_new/modules/agent_common")["store"])
-    with store.cas_lock(root / STATE):
-        state = _load_state(root)
-        state["files"].update(files)
-        _sync_runtime(root, pending, state, counts)
-        if catalog is None:
-            _commit(root, state)
-        else:
-            with store.cas_lock(root / CATALOG):
-                payload = _merge_label_tree(root, catalog, state)
-                _commit(root, state, payload)
-                counts["merged" if payload is not None else "preserved"] += 1
+    state["files"].update(files)
+    _sync_runtime(root, pending, state, counts, store)
+    if catalog is None:
+        _commit(root, state)
+    else:
+        with store.cas_lock(root / CATALOG):
+            payload = _merge_label_tree(root, catalog, state)
+            _commit(root, state, payload)
+            counts["merged" if payload is not None else "preserved"] += 1
+    marker.unlink(missing_ok=True)
     return dict(counts)
 
 
-def _sync_runtime(root, pending, state, counts):
+def _sync_runtime(root, pending, state, counts, store):
     for source, relative in pending:
         source_digest = _digest(source)
         target = root / relative
         if relative in SEEDS:
             if target.exists():
+                if (target.suffix == ".sqlite3" and state["files"].get(relative) != source_digest
+                        and store.merge_vector_seed(target, source)):
+                    state["files"][relative] = source_digest
+                    counts["merged"] += 1
+                    continue
                 counts["preserved"] += 1
                 continue
             _atomic_write(target, source)
@@ -268,6 +322,10 @@ def _sync_runtime(root, pending, state, counts):
                 counts["preserved"] += 1
                 continue
         if local != source:
+            marker = root / PENDING_FILES
+            changes = json.loads(marker.read_bytes()) if marker.exists() else {}
+            changes[relative] = source_digest
+            _atomic_write(marker, json.dumps(changes, sort_keys=True).encode("utf-8"))
             _atomic_write(target, source)
             counts["written"] += 1
         state["files"][relative] = source_digest

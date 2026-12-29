@@ -1,25 +1,23 @@
 ports: {}
 resident:
+  native_model: &native_model qwen3:14b-iq3
+  decoder_binary: lib/ollama/llama-server.exe
+  accelerator: cuda_v13
   flash_attention: true
-  kv_cache: q8_0
+  kv_cache: q4_0
 relay: {}
 llm:
   profiles:
     pc:
-      model: lfm2.5:8b
+      model: *native_model
       think: true
-      schema_retry: true
-      schema_first: true
       tool_delimiters:
-        start: <|tool_call_start|>
-        end: <|tool_call_end|>
-        error: Unmatched tool terminator in the reply. No calls ran. In JSON mode, return one JSON object; in native mode,
-          use an offered tool call or plain text for a reply.
+        start: <tool_call>
+        end: </tool_call>
+        error: Unmatched tool delimiter in the reply. No calls ran. Submit complete native calls using the offered tools and current response rules.
       input_estimator: o200k_base
 todos:
   embedding_model: qwen3-embedding:0.6b
-  summary_profile: pc
-  summary_think: false
   recall_selector:
     enabled: true
     profile: pc

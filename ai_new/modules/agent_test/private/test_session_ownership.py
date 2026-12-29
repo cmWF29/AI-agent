@@ -40,10 +40,9 @@ def context(root):
     cfg = yaml.safe_load(defaults.read_text("utf-8"))
     ctx.cfg = dict(sessions=cfg["sessions"], tickets=cfg["tickets"], logs=dict(paths=dict(session="s/{id}.yaml")))
     ticket = dict(id="12", project="demo", pm=SID, status="running", title="Work", created=1,
-                  updated=1, history=[dict(event="created")], meta=dict(note_responses=False))
-    _panel._route_cas(ctx, dict(module="agent/tickets", path="ticket.yaml", value=ticket))
-    runtime = ctx.runtime = Runtime.__new__(Runtime)
-    runtime.ctx, runtime._lock, runtime._runs = ctx, threading.Lock(), {}
+                  updated=1, history=[dict(event="created")], meta={})
+    _panel._route_cas(ctx, dict(module="agent/tickets", path="ticket.yaml", expected=None, value=ticket))
+    runtime = ctx.runtime = Runtime(ctx)
     runtime.dispatch = Mock(return_value={"ok": True, "status": "running"})
 
     def call(name, payload, caller=None):
@@ -82,6 +81,7 @@ def cluster_context(root, ident, port):
             "store.cas": _panel._route_cas,
             "store.remove": _panel._route_remove,
             "clock.now": lambda *_: {"ts": clock[0]},
+            "codec.nonce": lambda *_: _codec.nonce(),
             "config.get": lambda *_: {"value": {}},
         }
         return routes[name](ctx, payload) or {}
@@ -204,7 +204,7 @@ class ClusterNodeTest(unittest.TestCase):
     def test_run_ticket_acquires_and_releases_cluster_lease(self):
         ctx = context(self.root)
         start = dict(id=SID, ticket="12", project="demo", kind="ticket", status="queued", updated=1, messages=[],
-                     meta=dict(todo_owner=True, note_responses=False, request="work", llm_profile="default"))
+                     meta=dict(todo_owner=True, request="work", llm_profile="default"))
         _panel._route_cas(ctx, dict(module="agent/logs", path=PATH, expected=None, create=True, value=start))
         with patch.object(_execute, "ticket", return_value=("test", dict(meta={}))), \
                 patch.object(_execute, "run_serial", AsyncMock(return_value=start)) as execute:
@@ -245,9 +245,9 @@ class SessionOwnershipTest(unittest.TestCase):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.ctx = context(directory.name)
-        _panel._route_cas(self.ctx, dict(module="agent/todos", path="execution.yaml", value={}))
+        _panel._route_cas(self.ctx, dict(module="agent/todos", path="execution.yaml", expected=None, value={}))
         queued = dict(id=SID, ticket="12", project="demo", kind="ticket", status="queued", updated=1, messages=[],
-                      meta=dict(todo_owner=True, note_responses=False, request="work", llm_profile="default"))
+                      meta=dict(todo_owner=True, request="work", llm_profile="default"))
         self.save(None, queued)
         running = _journal.Session(self.ctx, queued)
         self.ticket = _execute.read(self.ctx, "agent/tickets", "ticket.yaml")
@@ -367,6 +367,8 @@ class SessionOwnershipTest(unittest.TestCase):
                     self.assertEqual(_context.resolve(ctx, ref), "read immediately")
                 finally:
                     release.set()
+                with self.assertRaisesRegex(_journal.WriteError, "disk full"):
+                    await writer.save(checkpoint, ctx, PATH, self.start, {})
                 with self.assertRaisesRegex(_journal.WriteError, "disk full"):
                     await writer.save(checkpoint, ctx, PATH, self.start, {})
                 checkpoint.assert_not_called()

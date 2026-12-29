@@ -4,7 +4,7 @@ window.openLibrary=async function(){
     const dialog=document.createElement("dialog"), pid=project()||undefined;
     dialog.id="catalog";
     dialog.setAttribute("aria-labelledby","catalog-title");
-    const sections={methods:"Skills & Notes",tools:"Tools",indexes:"Indexes",memory:"Memory",prompts:"Prompts"};
+    const sections={methods:"Skills & Notes",tools:"Tools",knowledge:"Knowledge",indexes:"Indexes",memory:"Memory",prompts:"Prompts"};
     dialog.innerHTML='<div class="lib-head"><h1 id="catalog-title">Library</h1><small>'+esc(currentProject()?.name||"Shared")+
         '</small><button data-reload>Reload</button><button data-close aria-label="Close library">'+icon("close")+'</button></div>'+
         '<div class="lib-tabs">'+Object.entries(sections).map(([id,label])=>'<button data-tab="'+id+'">'+label+'</button>').join("")+
@@ -14,8 +14,10 @@ window.openLibrary=async function(){
     const navigation=dialog.querySelectorAll("[data-tab], [data-reload], [data-close]");
     let section="methods", data, latestRead, dirty=false, busy=false, ticket=state.id||undefined;
     const list=s=>s.split("\n").map(v=>v.trim()).filter(Boolean);
-    const parts=s=>s.split(" / ").map(v=>v.trim()).filter(Boolean);
-    const paths=a=>a.map(path=>path.join(" / ")).join("\n");
+    const parts=s=>s.split(" / ").map(v=>v.trim().replace(/\\([\\\/nr])/g,(_,c)=>c==="n"?"\n":c==="r"?"\r":c));
+    const pathText=path=>path.map(s=>s.replaceAll("\\","\\\\").replaceAll("/","\\/")
+        .replaceAll("\n","\\n").replaceAll("\r","\\r")).join(" / ");
+    const paths=a=>a.map(pathText).join("\n");
     const btn=(name,text,cls="")=>'<button type="button" data-op="'+name+'" class="'+cls+'">'+esc(text)+'</button>';
     const input=(name,label,value="",multi=false)=>'<label>'+esc(label)+(multi?
         '<textarea name="'+name+'">'+esc(value)+'</textarea>':'<input name="'+name+'" value="'+esc(value)+'">')+'</label>';
@@ -76,6 +78,7 @@ window.openLibrary=async function(){
         if(section==="prompts")prompts();
         if(section==="indexes")indexes();
         if(section==="memory")memory();
+        if(section==="knowledge")knowledge();
     }
     async function load(saved=false){
         const request=read();
@@ -87,7 +90,7 @@ window.openLibrary=async function(){
         content.dataset.section=section;
         for(const el of dialog.querySelectorAll("[data-tab]"))el.setAttribute("aria-pressed",String(el.dataset.tab===section));
         content.replaceChildren();
-        content.classList.toggle("single",section==="indexes");
+        content.classList.toggle("single",section==="indexes"||section==="knowledge");
         try{
             const result=section==="memory"&&!ticket?{records:[],indexes:[]}:await api("library-control",request);
             if(!current())return;
@@ -116,6 +119,36 @@ window.openLibrary=async function(){
             }else return true;
         });
         if(refresh)await load(true);
+    }
+    function knowledge(){
+        const rows=data.result.sources, archived=data.result.archived;
+        content.innerHTML='<div class="lib-editor"><h2>Project documents</h2>'+
+            '<p>Tickets in this project can retrieve original excerpts. Replacing or removing a document changes current references. Existing ticket records keep past excerpts.</p>'+
+            (archived?'<p>Archived project · read only</p>':
+                '<label>Import UTF-8 text or Markdown<input type="file" accept=".txt,.md"></label>'+btn("upload","Import and index"))+
+            (rows.length?rows.map((row,i)=>'<p><strong>'+esc(row.name)+'</strong> · '+row.chars.toLocaleString()+' characters '+
+                btn("open-"+i,row.ref)+(archived?"":btn("remove-"+i,"Remove"))+'</p>').join("")+
+            input("query","Search the documents or read a reference")+btn("search","Look up")+
+            '<pre class="lib-result" aria-live="polite"></pre>':'<p>No documents in this project yet.</p>')+'</div>';
+        if(!archived)bind("upload",async()=>{
+            const file=get('input[type="file"]').files[0];
+            if(!file)return message("Choose a file to import.",true);
+            const revision=data.revision;
+            const text=await run(async()=>new TextDecoder("utf-8",{fatal:true}).decode(await file.arrayBuffer()));
+            if(text===undefined||revision!==data.revision)return;
+            const action=rows.some(row=>row.name===file.name)?"Replace":"Import";
+            await save({action:"save",name:file.name,text},action+" "+file.name+" for this project?");
+        });
+        const search=query=>run(async()=>{
+            const {result}=await api("library-control",{...read(),change:{action:"search",query,revision:data.revision,confirm:true}});
+            get(".lib-result").textContent=result.content;
+            message();
+        });
+        if(rows.length)bind("search",()=>search(val("query")));
+        rows.forEach((row,i)=>{
+            bind("open-"+i,()=>search(row.ref));
+            if(!archived)bind("remove-"+i,()=>save({action:"remove",name:row.name},"Remove "+row.name+" and its current index from this project?"));
+        });
     }
     function browser(rows,draw,actions="",empty="No items."){
         content.innerHTML='<div class="lib-browse">'+actions+'<input type="search" placeholder="Find in '+esc(sections[section])+
@@ -163,7 +196,10 @@ window.openLibrary=async function(){
     const bind=(name,fn)=>{get('[data-op="'+name+'"]').onclick=fn;};
     const edit=()=>{dirty=true;};
     const sourceFields={source:"Source",version:"Version",adaptation:"Adaptation",license_url:"License URL",license:"License"};
-    const stepFields=["id","step","parent","receive"];
+    const stepFields=["id","focus","step","parent","receive"];
+    const focusField=row=>input("focus","Question shown and assigned · required",row.focus);
+    const stepText=row=>'<strong>'+esc(row.focus||"Missing question · edit before running")+'</strong>'+
+        '<br>Optional guidance · '+esc(row.step);
     function orderedSteps(tree){
         const children=new Map(),seen=new Set([""]),ordered=[];
         for(const row of tree){
@@ -192,7 +228,8 @@ window.openLibrary=async function(){
         const receive=row.receive||[];
         const prior=[...receive,...previous.map(r=>r.id).filter(id=>!receive.includes(id))];
         const siblings=tree.filter(r=>(r.parent??"")===parent);
-        return '<fieldset data-id="'+esc(row.id)+'"><legend>Step '+(i+1+1)+'</legend>'+input("instruction","Instruction",row.step,true)+
+        return '<fieldset data-id="'+esc(row.id)+'"><legend>Step '+(i+1+1)+'</legend>'+focusField(row)+
+            input("instruction","Guidance for readers · required",row.step,true)+
             '<label>Parent step<select name="parent">'+options+'</select></label><b>Include results from</b><div class="lib-links">'+
             prior.map(id=>'<label><input name="receive" type="checkbox" value="'+esc(id)+'" '+(receive.includes(id)?"checked":"")+
                 '>Step '+(previous.findIndex(r=>r.id===id)+1)+'</label>').join("")+'</div>'+
@@ -201,21 +238,26 @@ window.openLibrary=async function(){
     }
     function readSteps(){
         return Array.from(editor().querySelectorAll("fieldset"),el=>({
-            id:el.dataset.id,parent:val("parent",el),step:val("instruction",el),
+            id:el.dataset.id,parent:val("parent",el),focus:val("focus",el),step:val("instruction",el),
             receive:Array.from(el.querySelectorAll('[name="receive"]:checked'),box=>box.value)
         }));
+    }
+    function matchingTools(path){
+        const route=data.routes.find(r=>r.path.length===path.length&&r.path.every((v,i)=>v===path[i]));
+        if(!route)return "No tools share this path.";
+        return [...route.available.map(name=>'<span>'+esc(name)+'</span>'),
+            ...route.unavailable.map(name=>'<span>'+esc(name)+' · unavailable</span>')].join("");
     }
     function previewMethod({row,title},i){
         const {ordered,positions}=orderedSteps(row.tree||[]);
         const provenance=Object.entries(row.provenance||{}).filter(([,value])=>value);
-        const links=row.tools||[];
         editor().oninput=null;
         editor().innerHTML='<div class="lib-toolbar">'+btn("back","Back to Skills","lib-return")+btn("edit","Edit Checklist","quiet")+'</div>'+
             '<h3>'+esc(title)+'</h3><p class="lib-scope">Shared across projects · '+plural(ordered.length+1,"step")+'</p>'+
             '<h4>When it applies</h4><div class="lib-record">'+esc(row.overview)+'</div>'+
-            '<h4>Linked tools in this project</h4><div class="lib-tools">'+(links.map(name=>'<span>'+esc(name)+
-                (data.tools.some(t=>t.name===name)?"":" · unavailable")+'</span>').join("")||"None linked")+'</div>'+
-            '<h4>Checklist</h4><ol class="lib-plan"><li>'+esc(row.step)+'</li>'+ordered.map(r=>'<li>'+esc(r.step)+
+            '<h4>Tools sharing this label path</h4><div class="lib-tools tool-links">'+matchingTools(row.path)+'</div>'+
+            '<h4>Checklist</h4><p>Running this method assigns the questions below in order. Guidance is available on request.</p>'+
+            '<ol class="lib-plan"><li>'+stepText(row)+'</li>'+ordered.map(r=>'<li>'+stepText(r)+
                 '<small>Parent · Step '+positions.get(r.parent??"")+(r.receive?.length?' · Uses '+r.receive.map(id=>"step "+positions.get(id)).join(", "):"")+
                 '</small></li>').join("")+'</ol>'+
             (provenance.length?'<details><summary>Source and license</summary>'+provenance.map(([field,value])=>
@@ -223,9 +265,7 @@ window.openLibrary=async function(){
         bind("edit",()=>method(row,i));
     }
     function method(row={},i,preview){
-        const existing=i!==undefined, source=row.provenance||{}, links=row.tools||[];
-        const eligible=data.tools.map(t=>t.name);
-        const names=[...new Set([...links,...eligible])];
+        const existing=i!==undefined, source=row.provenance||{};
         let active=orderedSteps(row.tree||[]).ordered;
         content.classList.add("editing");
         editor().scrollTop=0;
@@ -236,10 +276,12 @@ window.openLibrary=async function(){
                 '<details><summary>Original SKILL.md</summary><pre>'+esc(preview.markdown)+'</pre></details>'+
                 btn("revise","Review source"):"")+
             '<p>The path and situation help Hive recall an optional Note. Running the Checklist is a separate decision.</p>'+
-            input("path","Path · separate levels with spaced slashes",(row.path||[]).join(" / "))+
-            input("overview","When it applies · one line",row.overview)+input("root","Step 1",row.step,true)+
-            '<details><summary>Linked tools · '+links.length+'</summary><div class="lib-links tool-links">'+names.map(name=>'<label><input type="checkbox" value="'+esc(name)+'" '+
-                (links.includes(name)?"checked":"")+'>'+esc(name)+(eligible.includes(name)?"":" (unavailable)")+'</label>').join("")+'</div></details>'+
+            input("path","Path · separate levels with spaced slashes",pathText(row.path||[]))+
+            '<p>Tools sharing this complete path appear with the Note. Add or remove the path in Tools → Manage recall labels. Use \\/ for a literal slash inside a label.</p>'+
+            '<div class="lib-tools tool-links" aria-live="polite">'+matchingTools(row.path||[])+'</div>'+
+            input("overview","When it applies · one line",row.overview)+
+            '<p>Write a short question in plain English for each step. Hive shows it in the Note and assigns it exactly as written. Each question needs guidance to save. Readers can open it for details. Keep all required work in the question.</p>'+
+            '<h3>Step 1</h3>'+focusField(row)+input("root","Guidance for readers · required",row.step,true)+
             '<h3>Next steps</h3><p>Each step runs before its children. Choose which earlier results to include.</p>'+
             '<div class="lib-steps">'+active.map(step).join("")+'</div>'+btn("add","Add step")+
             '<details '+(existing&&!source.source?"":"open")+'><summary>Source and license</summary>'+
@@ -289,9 +331,7 @@ window.openLibrary=async function(){
             [tree[a],tree[b]]=[tree[b],tree[a]];
             update(tree,id);
         };
-        get(".tool-links").onchange=e=>{
-            e.currentTarget.previousElementSibling.textContent="Linked tools · "+e.currentTarget.querySelectorAll(":checked").length;
-        };
+        get('[name="path"]').oninput=e=>{get(".tool-links").innerHTML=matchingTools(parts(e.target.value));};
         if(existing){
             bind("remove",()=>save({action:"remove",position:i+1},"Remove this shared Checklist from every project? Export it first if you need a copy."));
             bind("export",()=>{
@@ -302,11 +342,10 @@ window.openLibrary=async function(){
         }
         bind("save",()=>{
             const tree=readSteps();
-            const method={path:parts(val("path")),overview:val("overview"),step:val("root"),tree,
-                tools:Array.from(dialog.querySelectorAll(".tool-links :checked"),el=>el.value),
+            const method={path:parts(val("path")),overview:val("overview"),focus:val("focus"),step:val("root"),tree,
                 provenance:Object.fromEntries(Object.keys(sourceFields).map(k=>[k,val(k)]).filter(([,v])=>v))};
             save({action:existing?"edit":"install",position:existing?i+1:undefined,method},
-                "Share this method across all projects? Review every instruction and tool link. Remove secrets and private ticket data. No step runs during installation.");
+                "Share this method across all projects? Review its questions, guidance and label path. Remove secrets and private ticket data. No step runs during installation.");
         });
     }
     function sourceEditor(markdown="",origin="SKILL.md"){
@@ -328,13 +367,13 @@ window.openLibrary=async function(){
             method({...result.proposal,provenance:{source}},undefined,{markdown:text,prerequisites:result.prerequisites});
             editor().scrollTop=0;
             dirty=true;
-            message("Draft only. Review the source, prerequisites, steps and links before installing.");
+            message("Draft only. Review the source, prerequisites, questions, guidance and label path before installing.");
         }));
     }
     function methods(){
         const actions='<div>'+btn("source","Paste SKILL.md")+btn("import","Import file")+btn("create","New Checklist")+
             '<input hidden type="file" accept=".md,text/markdown,.json,application/json"></div>';
-        browser(data.methods.map(row=>({row,title:row.path.join(" / "),detail:row.overview,haystack:JSON.stringify(row)})),
+        browser(data.methods.map(row=>({row,title:pathText(row.path),detail:row.overview,haystack:JSON.stringify(row)})),
             previewMethod,actions,"Start a Checklist or import a reviewed method JSON file.");
         const start=row=>{
             get("[aria-current=true]")?.removeAttribute("aria-current");
@@ -355,16 +394,19 @@ window.openLibrary=async function(){
             const chosen=file.files[0], text=await chosen.text();
             if(/\.md$/i.test(chosen.name))return sourceEditor(text,chosen.name);
             const doc=JSON.parse(text), row=doc?.row||doc;
-            const keys=["path","step","overview","tree","tools","provenance","ticket"];
+            const keys=["path","step","overview","focus","tree","provenance","ticket"];
+            const validFocus=item=>!Object.hasOwn(item,"focus")||
+                (typeof item.focus==="string"&&!/[\r\n]/.test(item.focus));
             const strings=a=>Array.isArray(a)&&a.every(x=>typeof x==="string");
-            if(!row||!strings(row.path)||!strings(row.tools??[])||typeof row.step!=="string"||typeof row.overview!=="string"||
+            if(!row||!strings(row.path)||typeof row.step!=="string"||typeof row.overview!=="string"||
+                !validFocus(row)||
                 !Array.isArray(row.tree)||row.ticket!=null||Object.keys(row).some(k=>!keys.includes(k))||
-                row.tree.some(node=>!node||Object.keys(node).some(k=>!stepFields.includes(k))||typeof node.id!=="string"||
+                row.tree.some(node=>!node||!validFocus(node)||Object.keys(node).some(k=>!stepFields.includes(k))||typeof node.id!=="string"||
                     typeof node.step!=="string"||typeof (node.parent??"")!=="string"||!strings(node.receive??[]))||
                 Object.entries(row.provenance||{}).some(([k,v])=>!Object.hasOwn(sourceFields,k)||typeof v!=="string"))
                 throw Error("Choose a structured Checklist JSON file with steps and no private ticket binding.");
             start(row);
-            message("Review the imported steps, linked tools and source before installing.");
+            message("Check that each imported question covers the work to assign. Review the guidance, label path and source before installing.");
         });
     }
     function command(row){
@@ -376,7 +418,10 @@ window.openLibrary=async function(){
             input("description","Tool description",row?.description,true)+
             input("argv","Fixed arguments · JSON list starting with the executable","",true)+
             '<div class="lib-links"><label><input type="checkbox" name="files" '+(row?.workspace_files?"checked":"")+
-            '>Returns workspace files</label></div>'+btn("register",existing?"Replace command":"Register command","primary");
+            '>Returns workspace files</label><label><input type="checkbox" name="requires_args" '+
+            (row?.requires_args?"checked":"")+'>Require additional arguments on every call</label></div>'+
+            '<p>When checked, each call must supply additional arguments in argv after the fixed prefix. Otherwise the caller may omit argv.</p>'+
+            btn("register",existing?"Replace command":"Register command","primary");
         editor().oninput=edit;
         editor().scrollTop=0;
         bind("register",()=>{
@@ -384,7 +429,8 @@ window.openLibrary=async function(){
             try{argv=JSON.parse(val("argv"));}
             catch{message("Enter a JSON list of strings for the fixed prefix.",true);return;}
             const name=row?.name||val("command"), scope=row?.scope||val("scope");
-            const command={scope,argv,description:val("description"),workspace_files:get('[name="files"]').checked};
+            const command={scope,argv,description:val("description"),workspace_files:get('[name="files"]').checked,
+                requires_args:get('[name="requires_args"]').checked};
             save({name,command,action:existing?"replace":"register"},
                 "Make "+name+" callable in "+(scope==="shared"?"every project":pid)+"? Review the executable and arguments before granting access.");
         });
@@ -398,9 +444,12 @@ window.openLibrary=async function(){
             const mayToggle=pid&&row?.scope!=="control";
             editor().innerHTML='<h3>'+esc(name)+'</h3>'+
                 (enabled?'<p>'+esc(row.description)+'</p><p>'+esc([row.scope,...row.available_in].join(" · "))+'</p>'+
+                (["project","shared"].includes(row.scope)?'<p>'+(row.requires_args?
+                    "Additional arguments (argv) are required.":"Calls may omit argv.")+'</p>':"")+
                 piece("Parameters","",row.params,"",false)+piece("Receipts","",row.returns||{},"",false)+
                 (row.stale?'<p class="bad">The contract changed. Check these paths before rebinding them.</p>':"")+
                 '<details><summary>Manage recall labels</summary>'+
+                '<p>Match a Checklist’s complete label path to associate this tool with its optional Note. Remove that path to end the association. Use \\/ for a literal slash inside a label.</p>'+
                 input("labels","One path per line, levels separated by spaced slashes",paths(row.paths),true)+
                 btn("labels","Save labels","primary")+'</details>':"<p>Excluded from this project.</p>")+
                 (mayToggle?btn("toggle",enabled?"Exclude in project":"Enable in project",enabled?"bad":"primary"):"");
@@ -432,7 +481,7 @@ window.openLibrary=async function(){
                 piece("Execution policy","",data.execution,"",true));
             editor().oninput=edit;
             if(group)bind("template",()=>save({action:"template",name,group,text:val("fragment")},
-                "Change shared prompt text for future runs in every project? This may affect decisions, recall or summaries. Copy the original before continuing."));
+                "Change shared prompt text for future runs in every project? This may affect decisions or recall. Copy the original before continuing."));
         });
     }
     function inventory(){
@@ -450,7 +499,11 @@ window.openLibrary=async function(){
             '<label>Collection<select name="collection"><option value="tools">Tools</option><option value="checklists">Checklists</option></select></label>'+
             input("query","Test query")+btn("sync","Sync and search","primary")+
             (result.ranking?'<p>'+result.indexed+' newly indexed · '+result.reused+' reused</p>'+
-                result.ranking.map(row=>'<div class="lib-index">'+esc(row.rank)+'. '+esc(row.label)+'<small>Cosine '+esc(row.score)+'</small></div>').join(""):"")+'</div>';
+                (result.clause_error?'<p>Showing full-query matches only. Additional matching failed. '+esc(result.clause_error)+'</p>':'')+
+                result.ranking.map(row=>'<div class="lib-index">'+esc(row.rank)+'. '+esc(row.label)+'<small>'+
+                    (row.clause?'Clause “'+esc(row.clause)+'” · rank '+esc(row.clause_rank)+' · full query rank '+esc(row.full_rank)+' · ':'')+
+                    (row.matched_view==='cue_focus'?'Path, situation and check points · ':row.matched_view==='cue'?'Path and situation · ':'')+
+                    'Cosine '+esc(row.score)+'</small></div>').join(""):"")+'</div>';
         bind("sync",async()=>{
             const query=val("query"), name=val("collection");
             if(!query.trim()){message("Enter a test query.",true);return;}
@@ -465,14 +518,16 @@ window.openLibrary=async function(){
         const options=state.tickets.filter(t=>t.project===pid).map(t=>
             '<option value="'+esc(t.id)+'" '+(t.id===ticket?"selected":"")+'>'+esc(t.id+" · "+t.title)+'</option>').join("");
         const selector='<label>Ticket<select name="bound"><option value="">Select a ticket</option>'+options+'</select></label>';
-        browser(data.records.map(r=>({title:"Practice "+r.number+" · "+r.view,detail:r.text,r})),({title,r})=>{
+        browser(data.records.map(r=>({title:"Practice "+r.number+" · "+r.view+(r.part?" · "+r.part:"")+
+            (r.offset!=null&&r.chars>r.limit?" · offset "+r.offset:""),detail:r.text,r})),({title,r})=>{
             const link=n=>'<button type="button" data-practice="'+n+'">Round '+n+'</button>';
             editor().innerHTML='<h3>'+esc(title)+'</h3>'+
                 '<h4>Current memory</h4><div class="lib-record">'+esc(r.text)+'</div>'+
                 '<h4>Source</h4>'+link(r.number)+
                 '<h4>Shown to the model</h4><div class="lib-appearances">'+(r.shown_in?.length?r.shown_in.map(link).join(" "):"No confirmed appearances.")+'</div>'+
                 '<p>These requests included this record and received a response. Open a round to see the exact wording used at the time.</p>'+
-                '<details><summary>Storage and summary details</summary><p>'+esc([r.origin,r.operation,r.status,r.summary_profile,r.summarized_at].filter(Boolean).join(" · "))+
+                '<details><summary>Source and storage details</summary><p>'+esc([r.origin,r.operation,r.status,r.part,
+                    r.offset!=null&&r.chars!=null?"offset "+r.offset+" of "+r.chars+" characters":""].filter(Boolean).join(" · "))+
                 '</p>'+inventory()+'</details>';
             for(const button of editor().querySelectorAll("[data-practice]"))button.onclick=handle(async()=>{
                 const number=Number(button.dataset.practice);

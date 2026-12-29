@@ -16,6 +16,10 @@ what:
     With explicit text, publish its exact UTF-8 bytes, including empty text. Never read, create
     or overwrite a workspace file in this mode. Never run text or infer a source from content.
     The lines form supplies text joined by LF. Reject mixed sources and null before execution.
+    State the byte behavior in the native contract before the call and in its
+    receipt. A file extension never triggers format conversion. A successful
+    copy preserves existing workspace bytes. An inline write supplies only
+    UTF-8 content. Keep failure guidance separate from a confirmed write.
     For direct text report LF and literal backslash-n counts, leaving the format judgment to the caller.
     With path alone, read exactly one regular file at the workspace-relative path. Use the same base as exec
     with no cwd. If the project lacks a root, the ticket has a private working directory.

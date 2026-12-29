@@ -13,25 +13,49 @@ input:
 what:
   claim: Sample the recorded PC decision with the recorded model or an explicitly selected profile.
   promise: >-
-    Resolve the selected ticket and round through replay. Apply text edits to a fresh
+    Resolve the selected ticket and round through replay. Require both wire
+    and recorded on the comparison route. Apply text edits to a fresh
     copy of that request only. Preserve the recorded input order, retrieval results,
     tools and argument contracts. Native edits must reach both the sampled definitions
-    and the replay wire body. In schema mode edit the visible tool text in the prompt.
+    and the replay wire body. Edit the archived tool descriptions. For PC
+    models outside the managed decoder, derive the provider's alternative
+    forms from the archived tools before comparing every submitted definition.
+    Apply the same transformation once to edited definitions for replay.
+    Match the archived resident menu boundary before comparing or forking.
+    A free-form replacement of the system message discards its original
+    section offsets. Omit resident framing for external providers.
+    Keep visible Note text, tool descriptions and parameter descriptions editable.
+    Measure an edited PC replay after applying all changed fields, using the
+    same final rendering and local verification as checkpoint edits. If the
+    tokenizer is unavailable, use the estimate. Limit generation to the smaller
+    of the recorded output limit and the remaining window. Reject an edit that
+    would consume the reply reserve before inference. Leave unchanged fields
+    intact and replay an unchanged request without a sizing probe.
+    Use the inspector's recorded system section labels. Separate mapped Ticket Files
+    paths and Checklist text from task text and each other in the editor.
+    Rejoin each edited message at its original position.
     Default to exact PC replay with original thinking and
-    sampling settings. Reject changed PC settings before sending. An explicit target uses
-    its own provider encoding, model options and window. Require the original
-    PC options, archived messages and matching native or structured decision
-    contract before sampling. Compare the recorded provider grammar with the
-    public projection of the archived schema before changing profiles. Keep all recorded input text
-    and native tool schemas. Reject incompatible formats without silently falling back.
-    Offer configured targets for recorded schema and native decisions. Warn that
+    sampling settings. Reject changed PC settings before sending. For managed PC replay,
+    require the archived native request and first decoder request to confirm the current
+    effective sampling parameters, including the repeat penalty. Never infer a missing
+    default from today's configuration. An explicit different target uses
+    its own provider encoding, model options and window. When this target shares
+    the local resident, count its final rendering once and bound generation by
+    its own logical window. Never send a tokenizer probe to another provider.
+    Require the original
+    PC options, archived messages and matching native tool definitions before sampling.
+    Compare the exact recorded tool names, order and argument schemas before changing
+    profiles. Reject legacy output grammars and incompatible formats before dispatch.
+    Offer configured targets for recorded native decisions. Warn that
     target providers receive the request and may charge for each sample.
-    Show the actual submitted request, validated structured public Note responses and usage.
-    Reject an unsupported Note response schema before sending any request.
+    Show the actual submitted request and usage. Preserve the original.
+    Reject retired controls, obsolete Todo confirmation fields, inherited
+    Checklist assignment options and legacy nested tool parameters before sending
+    any request. An explicit checkpoint rebuild uses current tools.
     Offer a single unchanged sample without
     requiring artificial edits or a second paid request.
-    Use the original round's pending completion requirements for both native and structured
-    decisions. Later successes do not release a recorded constraint.
+    Use the original round's pending completion requirements.
+    Later successes do not release a recorded constraint.
     Run exactly one inference per sample. Display the reply or proposed calls, validation
     and repairs. Never dispatch a call, retry, append to a ticket, change its checkpoint,
     write memory or install edits. Both sides start from the same recording.
@@ -58,6 +82,7 @@ how:
     with:
       wire: {get: saved.detail.wire}
       recorded: {get: saved.detail.input}
+      operation_names: {get: saved.detail.operation_names}
       pending_operations: {get: saved.detail.origins.state.pending_operations}
       exchange: {get: input.exchange}
       edits: {get: input.edits}

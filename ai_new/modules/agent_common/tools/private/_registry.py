@@ -79,6 +79,17 @@ class ToolRegistry:
             if t["builtin"] and (session is None or not t["available"] or t["available"](session))
         ]
 
+    def label_references(self, project, *, include_mcp):
+        """Inspect registrations in this project for label validation, never for dispatch."""
+        from . import _commands, _mcp
+
+        items = self.list_tools()
+        if project:
+            _commands.expose(self.ctx, project, items, _commands.RESERVED)
+            if include_mcp:
+                _mcp.expose(self.ctx, project, items, _commands.RESERVED)
+        return items
+
     async def execute(self, name, args, session=None, defer=False):
         if name not in self._tools:
             raise self.ctx.ApiError(module_text("agent_common/tools", "tool_missing", name=name),

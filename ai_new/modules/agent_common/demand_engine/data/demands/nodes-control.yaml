@@ -16,6 +16,13 @@ what:
     journals can recover elsewhere. Remove deletes only a stopped node record.
     Compare the observed record under the heartbeat write lock before removal.
     Reject removal if a fresh heartbeat or registration has made the node active.
+    Count all unexpired held leases even when the node heartbeat is stale.
+    Preserve a malformed lease. Refuse node removal, renewal, release and new
+    acquisition on unverifiable ownership. Stop the affected worker on renewal.
+    Block removal until they expire or are released. Revoke admission before shutdown,
+    signal active workers, cancel queued work and wait once for runtime.future_timeout.
+    Release matching tokens on shutdown, loss of admission after acquisition and
+    renewal arriving after its prior deadline. A lost release falls back to expiry.
     A rejected renewal, failed heartbeat or expired local lease revokes execution.
     An expired token cannot renew itself. A late release cannot revoke a new owner.
     Loss of a remote storage claim also stops the owner. A remote mutation carries

@@ -1,20 +1,22 @@
 
 from hive_policy import policy, tool_parameters
 import asyncio
-from contextlib import contextmanager
+from collections import deque
+from contextlib import contextmanager, nullcontext
 from contextvars import ContextVar
 import math
+import logging
 import re
 
 from . import _context as window
 from ._context import encode
 from . import _contract as contract
+from . import _flat
 from . import _journal
 from . import _content as content
 from . import _dialogue as dialogue
-from . import _summary
 from . import _rerank
-from ._schema import actions, description, operation_available, operation_choices, synopsis
+from ._schema import actions, deferred_operations, description, form_fields, operation_available, operation_choices, synopsis
 from . import _graph as graph
 from . import _label_tree as checklists
 from . import _tool_labels as labels
@@ -22,19 +24,22 @@ from . import _tool_labels as labels
 
 QUERY_TIMINGS = ("query_ms", "index_ms", "embedding_ms", "inventory_ms")
 _query_tasks = ContextVar("hive_query_tasks", default=None)
-_assignment = ContextVar("hive_assignment", default=None)
+_triggers = ContextVar("hive_recall_triggers", default=())
 _run_queries = ContextVar("hive_run_queries", default=None)
 _selector_think = ContextVar("hive_selector_think", default=None)
+_note_criterion = ContextVar("hive_note_criterion", default=None)
 
 
 @contextmanager
-def branch_queries(selector_think):
+def branch_queries(selector_think, note_criterion=None):
     """A private checkpoint owns its selector setting and cannot borrow a live lease."""
     lease = _run_queries.set(None)
     option = _selector_think.set(selector_think)
+    criterion = _note_criterion.set(note_criterion)
     try:
         yield
     finally:
+        _note_criterion.reset(criterion)
         _selector_think.reset(option)
         _run_queries.reset(lease)
 
@@ -85,15 +90,14 @@ async def query_vector(ctx, scope, query, trace, identify):
 
 
 @contextmanager
-def query_batch(query="", assignment="", *, evidence=(), excerpt=None):
+def query_batch(fragments=()):
     token = _query_tasks.set({})
-    prefix = assignment if assignment.strip() and query.startswith(assignment + "\n") else ""
-    anchor = _assignment.set((query, prefix, evidence, excerpt))
+    anchor = _triggers.set(fragments)
     try:
-        with _summary.snapshots(), _rerank.inventory_snapshot():
-            yield
+        with _rerank.inventory_snapshot():
+            yield "\n\n".join(row["query"] for row in fragments)
     finally:
-        _assignment.reset(anchor)
+        _triggers.reset(anchor)
         _query_tasks.reset(token)
 
 
@@ -122,6 +126,21 @@ def settings(ctx):
     if not match or not 1 <= int(match[1]) <= 65535:
         raise graph.Gap(contract.text("vector_messages", "local"))
     return endpoint, model
+
+
+def embedding_endpoint(ctx):
+    """Both accepted loopback names share the same embedding service."""
+    return settings(ctx)[0].replace("://localhost:", "://127.0.0.1:")
+
+
+def _foreground(ctx):
+    foreground = getattr(getattr(ctx, "runtime", None), "foreground_embedding", None)
+    return foreground(embedding_endpoint(ctx)) if foreground else nullcontext()
+
+
+async def _foreground_embed(ctx, texts):
+    with _foreground(ctx):
+        return await embed(ctx, texts)
 
 
 async def embed(ctx, texts):
@@ -195,7 +214,7 @@ async def full_query(ctx, scope, text, trace):
         part = pending.pop()
         try:
             text_part = capability_prefix(ctx, scope) + part
-            vector, = await shared(("embedding", text_part), embed, ctx, [text_part])
+            vector, = await shared(("embedding", text_part), _foreground_embed, ctx, [text_part])
         except graph.Gap as exc:
             if len(part) < 2 or not length_error(exc):
                 raise
@@ -226,20 +245,7 @@ async def query_embedding(ctx, query, scope, trace):
         finally:
             trace["inventory_ms"] = round((contract.now() - start) * 1000)
 
-    anchor = _assignment.get()
-    if anchor and anchor[0] == query and anchor[1]:
-        (target, digest), (task, other) = await asyncio.gather(
-            query_vector(ctx, scope, query, trace, identify),
-            query_vector(ctx, scope, anchor[1], {}, identify))
-        if digest != other:
-            raise graph.Gap(contract.text("vector_messages", "model_changed"))
-        combined = [a + b for a, b in zip(task, target, strict=True)]
-        if any(combined):
-            target = unit(combined)
-            trace["assignment_chars"] = len(anchor[1])
-    else:
-        target, digest = await query_vector(ctx, scope, query, trace, identify)
-    return target, digest
+    return await query_vector(ctx, scope, query, trace, identify)
 
 
 async def vector_queries(ctx, query, scope, trace, journal=None):
@@ -247,34 +253,33 @@ async def vector_queries(ctx, query, scope, trace, journal=None):
     return vector_index(ctx, scope, trace, target, digest, journal)
 
 
-async def memory_query(ctx, rec, query, scope, trace, journal):
-    outcomes = await asyncio.gather(summary_snapshot(ctx, rec, trace), query_embedding(ctx, query, scope, trace),
-                                    return_exceptions=True)
-    for value in outcomes:
-        if isinstance(value, BaseException):
-            raise value
-    summaries, (target, digest) = outcomes
-    return summaries, vector_index(ctx, scope, trace, target, digest, journal)
+async def memory_query(ctx, query, scope, trace, journal):
+    target, digest = await query_embedding(ctx, query, scope, trace)
+    return vector_index(ctx, scope, trace, target, digest, journal, snapshot=journal is None)
 
 
-def vector_index(ctx, scope, trace, target, digest, journal):
+def vector_index(ctx, scope, trace, target, digest, journal, *, snapshot=False):
+    trace["cache"] = dict(model_digest=digest, dimensions=len(target), backend="sqlite-vec", hits=0, indexed=0)
+    if not digest:
+        trace["cache"]["disabled"] = contract.text("vector_messages", "unknown_digest")
+    return target, _vector_store(ctx, scope, trace, len(target), digest, journal, snapshot=snapshot)
+
+
+def _vector_store(ctx, scope, trace, dimensions, digest, journal, *, snapshot=False):
     endpoint, model = settings(ctx)
     identity = None
-    cache = trace["cache"] = dict(model_digest=digest, backend="sqlite-vec", hits=0, indexed=0)
     if digest:
         identity = [scope, endpoint, model, digest, ctx.cfg["todos"].get("embedding_context_length"), journal]
         if not isinstance(scope, str):
             if ctx.cfg.get("pc_route") in ("local", "relay"):
                 identity[1] = "managed-pc"
-            identity.extend([_summary.identity(ctx), trace.get("summaries", {}).get("generation")])
-    else:
-        cache["disabled"] = contract.text("vector_messages", "unknown_digest")
+            identity.append(content.memory_identity())
     collection = scope if isinstance(scope, str) else "memory"
     private = _journal.is_private()
-    if private and collection == "memory":
+    if snapshot or private and collection == "memory":
         identity = None
-    index = ctx.storage.vectors("agent/logs", collection, identity, len(target))
-    return target, index.detached() if private else index
+    index = ctx.storage.vectors("agent/logs", collection, identity, dimensions)
+    return index.detached() if private else index
 
 
 async def index_documents(ctx, db, documents, cache):
@@ -297,7 +302,7 @@ async def index_documents(ctx, db, documents, cache):
         for pos in range(start, min(start + policy.recall.index_page, len(missing)), policy.recall.embedding_batch):
             check_cancelled()
             batch = missing[pos:min(pos+policy.recall.embedding_batch, start+policy.recall.index_page)]
-            rows = await shared(("documents", db.identity, tuple(batch)), embed, ctx, [unique[v] for v in batch])
+            rows = await shared(("documents", db.identity, tuple(batch)), _foreground_embed, ctx, [unique[v] for v in batch])
             for token, row in zip(batch, rows):
                 if len(row) != db.dimensions:
                     raise graph.Gap(contract.text("vector_messages", "dimensions"))
@@ -315,9 +320,60 @@ async def verify_model(ctx, cache):
         raise graph.Gap(contract.text("vector_messages", "model_changed"))
 
 
-async def dense_scores(ctx, query, documents, scope, trace, *, groups=None):
+def current_query(query):
+    """Record the full primary query separately from its sources and from older per-source searches."""
+    return dict(query=query, query_mode="combined", triggers=_triggers.get())
+
+
+def assignment_clauses(query):
+    """Return source spans, never rewritten queries or additional selector evidence."""
+    cfg = policy.recall
+    fragments = _triggers.get()
+    if (not cfg.clause_candidates or len(query) > cfg.clause_trigger_chars or len(fragments) != 1
+            or fragments[0].get("excerpted") or fragments[0]["origin"] != "assignment"
+            or fragments[0]["query"] != query):
+        return []
+    spans = {}
+    offset = 0
+    for match in re.finditer(contract.input_policy()["recall_clause_boundary"], query):
+        raw = query[offset:match.start()]
+        start = offset + len(raw) - len(raw.lstrip())
+        offset = match.end()
+        part = raw.strip()
+        if not part or part in spans:
+            continue
+        spans[part] = dict(start=start, end=start+len(part))
+    if len(spans) <= 1:
+        return []
+    return [span for text, span in spans.items()
+            if cfg.clause_min_chars <= len(text) <= cfg.clause_max_chars][:cfg.clause_count]
+
+
+async def clause_vectors(ctx, query, scope, clauses):
+    prefix = capability_prefix(ctx, scope)
+    texts = [prefix + query[item["start"]:item["end"]] for item in clauses]
+    vectors = []
+    for start in range(0, len(texts), policy.recall.embedding_batch):
+        check_cancelled()
+        batch = texts[start:start+policy.recall.embedding_batch]
+        vectors.extend(await shared(("clauses", tuple(batch)), _foreground_embed, ctx, batch))
+    return vectors
+
+
+async def dense_scores(ctx, query, documents, scope, trace, *, groups=None, clauses=None):
     started = contract.now()
     target, index = await vector_queries(ctx, query, scope, trace)
+    if clauses:
+        try:
+            vectors = await clause_vectors(ctx, query, scope, clauses)
+            if any(len(vector) != len(target) for vector in vectors):
+                raise graph.Gap(contract.text("vector_messages", "dimensions"))
+        except _journal.WriteError:
+            raise
+        except Exception as exc:
+            check_cancelled()
+            trace["clause_error"] = str(exc) or type(exc).__name__
+            clauses.clear()
     embedded = contract.now()
     trace["query_ms"] = round(1000 * (embedded - started))
     with index as db:
@@ -327,14 +383,31 @@ async def dense_scores(ctx, query, documents, scope, trace, *, groups=None):
         ids = db.known(set(keys.values()))
         selected = set(ids.values())
         scores = db.scores(target, selected)
+        if clauses:
+            try:
+                for part, vector in zip(clauses, vectors, strict=True):
+                    similarities = db.scores(vector, selected)
+                    part["scores"] = {k: similarities[ids[v]] for k, v in keys.items()}
+            except _journal.WriteError:
+                raise
+            except Exception as exc:
+                trace["clause_error"] = str(exc) or type(exc).__name__
+                clauses.clear()
         trace["index_ms"] = round(1000 * (contract.now() - embedded))
         return {k: scores[ids[v]] for k, v in keys.items()}
 
 
-async def score_documents(ctx, query, documents, scope, trace):
+async def score_documents(ctx, query, documents, scope, trace, *, clauses=None):
     texts = {k: v.get("retrieval", v["text"]) for k, v in documents.items()}
     routes = {}
     groups = {}
+    focus_routes = {}
+    if scope == "checklists" and (clauses or trace.get("automatic")):
+        for key, doc in documents.items():
+            if (rich := doc.get("focus_text")) and rich != texts[key]:
+                alias = f"{key}\0focus"
+                texts[alias] = rich
+                focus_routes[alias] = key
     if scope == "tools":
         for key, doc in documents.items():
             aliases = []
@@ -347,7 +420,37 @@ async def score_documents(ctx, query, documents, scope, trace):
                 centroid = f"{key}\0centroid"
                 groups[centroid] = aliases
                 routes[centroid] = key
-    scores = await dense_scores(ctx, query, texts, scope, trace, groups=groups)
+    try:
+        scores = await dense_scores(ctx, query, texts, scope, trace, groups=groups, clauses=clauses)
+    except _journal.WriteError:
+        raise
+    except Exception as exc:
+        # A live search can still use the original cue if indexing the optional
+        # view failed. Library sync must report failure to build either view.
+        if not focus_routes or trace.get("automatic"):
+            raise
+        check_cancelled()
+        trace["clause_error"] = str(exc) or type(exc).__name__
+        clauses.clear()
+        for alias in focus_routes:
+            del texts[alias]
+        focus_routes.clear()
+        scores = await dense_scores(ctx, query, texts, scope, trace)
+    for alias in focus_routes:
+        del scores[alias]
+    for item in clauses or ():
+        if scope == "checklists":
+            item["focus_matches"] = set()
+            for alias, key in focus_routes.items():
+                value = item["scores"].pop(alias)
+                if value > item["scores"][key]:
+                    item["scores"][key] = value
+                    item["focus_matches"].add(key)
+        _match_routes(item["scores"], item, routes, texts, groups)
+    return _match_routes(scores, trace, routes, texts, groups)
+
+
+def _match_routes(scores, trace, routes, texts, groups):
     winning_routes = {}
     for alias, key in routes.items():
         value = scores.pop(alias, None)
@@ -361,38 +464,99 @@ async def score_documents(ctx, query, documents, scope, trace):
     return scores
 
 
+def nominations(rankings):
+    """Take the next distinct candidate from each ranking in trigger order."""
+    streams = [iter(rows) for rows in rankings]
+    seen = set()
+    while streams:
+        previous = len(seen)
+        for index, stream in enumerate(streams, 1):
+            for key in stream:
+                if key not in seen:
+                    seen.add(key)
+                    yield index, key
+                    break
+        if len(seen) == previous:
+            break
+
+
+def supplement(clauses, primary, ordered, trace):
+    if not clauses or len(ordered) <= len(primary):
+        return []
+    seen = set(primary)
+    full = {k: n for n, k in enumerate(ordered, 1)}
+    rankings = []
+    for part in clauses:
+        scores = part["scores"]
+        ranking = sorted(scores, key=lambda k: (-scores[k], k))[:policy.recall.candidates]
+        part["positions"] = {k: n for n, k in enumerate(ranking, 1)}
+        rankings.append([k for k in ranking if k not in seen])
+    hits = []
+    for source, key in nominations(rankings):
+        part = clauses[source - 1]
+        hit = dict(candidate=key, start=part["start"], end=part["end"],
+                   clause_rank=part["positions"][key], full_rank=full[key],
+                   cosine=round(part["scores"][key], policy.recall.score_decimals))
+        if "focus_matches" in part:
+            hit["matched_view"] = "cue_focus" if key in part["focus_matches"] else "cue"
+        if key in part.get("matched_labels", {}):
+            hit["matched_label"] = part["matched_labels"][key]
+        if key in part.get("matched_centroids", ()):
+            hit["matched_centroid"] = True
+        hits.append(hit)
+        if len(hits) >= policy.recall.clause_candidates:
+            break
+    if hits:
+        trace["clause_hits"] = hits
+    return hits
+
+
 async def ranked(ctx, query, documents, scope, trace):
     exact = query.strip()
     if exact in documents and not trace.get("automatic"):
         names = [exact]
-        trace.update(population=len(documents), selected=names, method=contract.text("ranking_labels", "exact"),
+        trace.update(population=len(documents), selected=names, ranking_kind="exact",
                      ranking=[dict(candidate=exact, rank=1, exact=True, **documents[exact]["origin"])])
         return names
+    clauses = (assignment_clauses(query) if trace.get("automatic") and scope in ("tools", "checklists")
+               and len(documents) > policy.recall.candidates else [])
     scores = {}
     if documents:
         try:
             if settings(ctx):
-                scores = await score_documents(ctx, query, documents, scope, trace)
+                scores = await score_documents(ctx, query, documents, scope, trace, clauses=clauses)
             else:
                 trace["vector_error"] = contract.text("vector_messages", "missing_model")
         except asyncio.CancelledError:
             raise
         except Exception as exc:
             trace["vector_error"] = str(exc) or type(exc).__name__
-    names = sorted(scores, key=lambda k: (-scores[k], k))
+    names, hits = sorted(scores, key=lambda k: (-scores[k], k)), []
+    for rank, key in enumerate(names, 1):
+        row = dict(candidate=key, rank=rank, vector_rank=rank,
+                   cosine=round(scores[key], policy.recall.score_decimals), **documents[key]["origin"])
+        if key in trace.get("matched_labels", {}):
+            row["matched_label"] = trace["matched_labels"][key]
+        if key in trace.get("matched_centroids", ()):
+            row["matched_centroid"] = True
+        hits.append(row)
     if trace.get("collection") == "practices":
         trace["passages"] = len(documents)
-    matched = trace.get("matched_labels", {})
-    centroids = set(trace.get("matched_centroids", []))
     if trace.get("automatic"):
-        trace["shortlist"] = names[:policy.recall.candidates]
+        primary = names[:policy.recall.candidates]
+        extra = supplement(clauses, primary, names, trace)
+        if extra:
+            nominated = {item["candidate"] for item in extra}
+            rows = [dict(**item, vector_rank=item["full_rank"], **documents[item["candidate"]]["origin"])
+                    for item in extra]
+            hits = hits[:len(primary)] + rows + [hit for hit in hits[len(primary):] if hit["candidate"] not in nominated]
+            for n, row in enumerate(hits, 1):
+                row["rank"] = n
+            names = [row["candidate"] for row in hits]
+        trace["shortlist"] = names[:len(primary)+len(extra)]
     else:
         trace["selected"] = names[:policy.recall.checklists if scope == "checklists" else policy.recall.tools]
-    trace.update(population=len(documents), method=contract.text("ranking_labels", "vector"),
-                 ranking=[dict(candidate=k, rank=i, vector_rank=i, cosine=round(scores[k], policy.recall.score_decimals),
-                               **({"matched_label": matched[k]} if k in matched else {}),
-                               **({"matched_centroid": True} if k in centroids else {}),
-                               **documents[k]["origin"]) for i, k in enumerate(names, 1)])
+    trace.update(population=len(documents), ranking_kind="vector", ranking=hits)
     return names
 
 
@@ -400,7 +564,8 @@ def parameter_text(name, param):
     words = [name, param.get("desc") or param.get("description")]
     words.extend(option for option in param.get("enum", ()) if isinstance(option, str))
     for action, form in param.get("variants", {}).items():
-        words.append(" ".join([action, *form.get("required", ()), *form.get("optional", ())]))
+        for group in form.get("alternatives", ((),)):
+            words.append(" ".join([action, *form.get("required", ()), *group, *form.get("optional", ())]))
     for field, child in param.get("properties", {}).items():
         words.append(parameter_text(field, child))
     if param.get("items"):
@@ -413,14 +578,24 @@ def tool_document(ctx, tool, row):
     routes = labels.routes(row)
     paths = [content.join(p) for p in routes]
     desc = tool["binding"]["desc"] if "binding" in tool else tool.get("desc", "")
-    parameters = [parameter_text(p["name"], p) for p in tool.get("params", [])]
+    parameters = [parameter_text(p["name"], p) for p in _flat.catalog_params(tool)]
     return dict(text=content.join([name, desc, *paths, *parameters]),
                 origin=dict(signature=labels.signature(ctx, tool), paths=routes, description=desc))
 
 
 def checklist_document(row):
-    path = content.join(row["path"])
-    return path + "\n" + checklists.situation(row["overview"])
+    return content.join([*row["path"], checklists.situation(row["overview"])])
+
+
+def checklist_focus_document(row):
+    return content.join([checklist_document(row), *checklists.focus_fields(row)["focus"]])
+
+
+def checklist_views(row, include_focus):
+    doc = dict(text=checklist_document(row))
+    if include_focus:
+        doc["focus_text"] = checklist_focus_document(row)
+    return doc
 
 
 async def suggest_tools(ctx, catalog, text, turn):
@@ -438,7 +613,10 @@ async def suggest_tools(ctx, catalog, text, turn):
         lookup = {}
         await candidates(ctx, list(catalog.values()), text, lookup, automatic=True)
         trace = lookup["retrieval"]
-        audit.update(query=text, population=trace["population"], shortlist=trace["shortlist"])
+        audit.update(current_query(text), population=trace["population"], shortlist=trace["shortlist"])
+        for key in ("clause_hits", "clause_error", "query_prefix"):
+            if key in trace:
+                audit[key] = trace[key]
         trace["selected"] = audit["matches"] = []
         if "cache" in trace:
             audit["cache"] = dict(trace["cache"])
@@ -451,6 +629,9 @@ async def suggest_tools(ctx, catalog, text, turn):
         descriptions = [dict(name=row["candidate"], description=row["description"],
                              **({"label": row["matched_label"]} if "matched_label" in row else {}))
                         for row in pool]
+        for item in descriptions:
+            if operations := deferred_operations(catalog[item["name"]]):
+                item["operations"] = operations
         picks = await select_recall(ctx, "tools", text, descriptions, audit)
         if picks is None:
             audit.update(state="failed", error=audit["rerank"]["reason"])
@@ -467,20 +648,29 @@ async def suggest_tools(ctx, catalog, text, turn):
 
 
 def rank_notes(primary, source, **events):
-    best = {}
-    for origin, scores in ((source, primary), *events.items()):
-        for key, score in (scores or {}).items():
+    """Round-robin nominations, sorted by each nominee's strongest similarity."""
+    best, rankings = {}, []
+    for origin, scores in [(source, primary), *events.items()]:
+        if not scores:
+            continue
+        rankings.append(sorted(scores, key=lambda key: (-scores[key], key)))
+        for key, score in scores.items():
             if key not in best or score > best[key][0]:
                 best[key] = score, origin
-    ordered = sorted(best, key=lambda k: (-best[k][0], k))
+    nominees = []
+    for _, key in nominations(rankings):
+        nominees.append(key)
+        if len(nominees) == policy.recall.candidates:
+            break
+    ordered = sorted(nominees, key=lambda k: (-best[k][0], k))
     return [dict(id=k, source=best[k][1], cosine=round(best[k][0], policy.recall.score_decimals))
-            for k in ordered[:policy.recall.candidates]]
+            for k in ordered]
 
 
 def rejection_event(diagnostic, tools=()):
-    if diagnostic.get("truncated") or "provider_input" in diagnostic:
+    if diagnostic.get("truncated") or diagnostic.get("intercepted") or "provider_input" in diagnostic:
         kind = "interrupted"
-    elif diagnostic.get("schema_retry"):
+    elif diagnostic.get("format_error"):
         kind = "protocol"
     else:
         kind = "rejected"
@@ -488,22 +678,44 @@ def rejection_event(diagnostic, tools=()):
 
 
 def rejection_query(event):
-    if event["kind"] == "interrupted":
-        text = contract.text("recall", "interrupted_query")
-    else:
-        text = contract.text("recall", "protocol_query" if event["kind"] == "protocol" else "rejection_query")
+    text = _rerank.event_text(event)
     if event["tools"]:
         text += contract.text("recall", "rejected_tools", names=", ".join(event["tools"]))
     return text
 
 
-def selector_evidence(frame, receipts, text, parts):
-    """Keep the current input order, including evidence supplied to a Checklist step."""
-    if diagnostic := frame.get("diagnostic"):
-        return [rejection_event(diagnostic)]
+def input_receipts(frame, receipts):
     by_id = {r["invocation"]: r for r in receipts}
     if frame.get("step_method"):
         by_id.update((r["invocation"], r) for reply in frame.get("received", ()) for r in reply.get("evidence", ()))
+    return by_id
+
+
+def visible_checklist_hits(frame, receipts, mapping):
+    """An explicit search pins only complete results shown in this request."""
+    sources = {key: r for key, r in input_receipts(frame, receipts).items() if r.get("checklist_hits")}
+    if not sources:
+        return []
+    hits = []
+    for parts in (mapping["parts"], *mapping.get("message_parts", {}).values()):
+        for part in parts:
+            if part["kind"] not in ("result", "evidence") or part.get("archived"):
+                continue
+            key = part.get("invocation")
+            receipt = sources.get(key)
+            if not receipt or part["length"] - part["prefix"] - part.get("suffix", 0) != receipt["ref"]["chars"]:
+                continue
+            hits.extend(dict(invocation=key, id=name, revision=revision)
+                        for name, revision in receipt["checklist_hits"].items())
+            del sources[key]
+    return hits
+
+
+def selector_evidence(frame, receipts, text, parts, *, ctx=None):
+    """Keep the current input order, including evidence supplied to a Checklist step."""
+    if diagnostic := frame.get("diagnostic"):
+        return [rejection_event(diagnostic)]
+    by_id = input_receipts(frame, receipts)
     if not by_id:
         return []
     rows = []
@@ -513,25 +725,66 @@ def selector_evidence(frame, receipts, text, parts):
         if part["kind"] not in ("result", "evidence") or "invocation" not in part:
             continue
         item = by_id[part["invocation"]]
-        row = {key: item[key] for key in ("name", "invocation", "repeat_of") if key in item}
-        row.update(contract.result_fields(item))
-        if item.get("process") and "process_code" not in row:
-            # Read only the explicit code from the original process receipt.
-            try:
-                value = contract.codec().loads(text[start + part["prefix"]:offset])
-            except (ValueError, RecursionError):
-                value = None
-            if isinstance(value, dict) and type(value.get("code")) in (str, int):
-                row["process_code"] = value["code"]
-        rows.append(dict(row, delegated=part["kind"] == "evidence"))
-    return rows
+        raw = None
+        if "prefix" in part and not part.get("archived"):
+            raw = text[start + part["prefix"]:offset - part.get("suffix", 0)]
+        if part["kind"] == "result" and frame.get("tools"):
+            args = frame["tools"][part["slot"]]["arguments"]
+        else:
+            args = window.receipt_arguments(ctx, item)
+        fact = content.receipt_fact(item["invocation"], item, raw, arguments=args, trigger=True)
+        rows.append(dict(fact, repeat_of=item.get("repeat_of"), delegated=part["kind"] == "evidence"))
+    return [dict(query=row["indexed"], invocation=row["invocation"], delegated=row["delegated"])
+            for row in content.trigger_receipts(rows)]
+
+
+def triggers(frame, receipts, text, parts, *, ctx=None, rejection=None):
+    """Match the current work and new evidence by source, without parsing display text."""
+    fragments = []
+    if parts and parts[0]["kind"] == "input":
+        fragments = [dict(origin="assignment", query=value)
+                     for value in content.current_assignment(frame, text, parts[0]) if value.strip()]
+    if rejection or frame.get("diagnostic"):
+        event = rejection or rejection_event(frame["diagnostic"])
+        fragments.append(dict(origin="rejection", query=rejection_query(event)))
+        return fragments
+    if not frame.get("previous"):
+        return fragments
+
+    steps = {item["invocation"]: item["step_returns"] for item in receipts if item.get("step_returns")}
+    evidence = iter(selector_evidence(frame, receipts, text, parts, ctx=ctx))
+    replies = set()
+
+    def reply(source, body):
+        invocation = source["invocation"]
+        authored = body[:source.get("authored_chars")]
+        if invocation not in replies and authored.strip():
+            replies.add(invocation)
+            fragments.append(dict(origin="activity", invocation=invocation, query=authored))
+
+    offset = 0
+    for part in parts:
+        start, offset = offset, offset + part["length"]
+        if part["kind"] in ("result", "evidence") and "invocation" in part:
+            row = next(evidence)
+            if row["query"]:
+                fragments.append(dict(origin="delegated" if row["delegated"] else "receipt",
+                                      invocation=row["invocation"], query=row["query"]))
+            # Checklist replies are stored separately from the rendered tool result.
+            for step in steps.get(row["invocation"], ()):
+                reply(step, window.resolve(ctx, step["ref"]))
+        elif part["kind"] == "done":
+            reply(part, text[start + part["prefix"]:offset - part.get("suffix", 0)])
+    return fragments
 
 
 async def select_recall(ctx, kind, query, descriptions, audit):
     """Return ordered one-based positions. Only a successful selector may admit a match."""
-    candidates = [dict(number=n, **item)
-                  for n, item in enumerate(descriptions[:policy.recall.candidates], 1)]
+    limit = policy.recall.candidates + len(audit.get("clause_hits", ()))
+    candidates = [dict(number=n, **item) for n, item in enumerate(descriptions[:limit], 1)]
     trace = audit["rerank"] = dict(state="unavailable", shortlisted=len(candidates))
+    if len(candidates) > policy.recall.candidates:
+        trace["primary_count"] = policy.recall.candidates
     if not candidates:
         trace.update(state="no_candidates", reason="no_candidates")
         return []
@@ -542,79 +795,111 @@ async def select_recall(ctx, kind, query, descriptions, audit):
     override = _selector_think.get()
     if override is not None:
         options = dict(options, think=override)
-    anchor = _assignment.get()
-    if not anchor or anchor[0] != query:
-        anchor = (query, "", (), None)
+    fragments = _triggers.get() or [dict(origin="assignment", query=query)]
+    run = _run_queries.get()
+    if override is None and _rerank.use_ranker(ctx):
+        check_cancelled()
+        cache = run[0].setdefault(("ranker", kind), {}) if run is not None else None
+        material = query
+        prefix = ""
+        if kind == "notes" and (criterion := _note_criterion.get()):
+            prefix = criterion + "\n"
+            material = prefix + material
+        start = len(prefix)
+        trace["sources"] = []
+        for i, fragment in enumerate(fragments, 1):
+            end = start + len(fragment["query"])
+            trace["sources"].append(dict(number=i, start=start, end=end,
+                                         **{k: fragment[k] for k in ("origin", "invocation") if k in fragment}))
+            start = end + len("\n\n")
+        selected = await _rerank.rank_candidates(ctx, kind, material, candidates, trace, cache)
+        check_cancelled()
+        return selected
+    if override is None and options.get("backend") != "chat":
+        trace.update(reason="unknown_selector_backend")
+        return None
+    trace["backend"] = "chat"
     sources = {} if kind == "notes" else None
     def compact():
         sources.clear()
-        return _rerank.selector_query(anchor[0], anchor[1], anchor[2], trace, excerpt=anchor[3], sources=sources,
-                                      blocks=True)
+        return _rerank.selector_query(fragments, trace, sources=sources, blocks=True)
 
-    query = _rerank.selector_query(query, anchor[1], anchor[2], trace, excerpt=anchor[3], sources=sources)
+    query = _rerank.selector_query(fragments, trace, sources=sources)
     if query is None:
         return None
     if sources is not None and not sources:
         trace.update(state="no_sources", reason="no_sources")
         return []
     check_cancelled()
-    run = _run_queries.get()
     cache = run[0].setdefault(("selector", kind), {}) if run is not None else None
     selected = await _rerank.choose(ctx, kind, query, candidates, options, trace, cache, sources=sources,
-                                    compact=compact if sources and "\n" in anchor[0] else None)
+                                    fragments=fragments,
+                                    compact=compact if sources and "\n" in query else None)
     check_cancelled()
     return selected
 
 
-async def choose_notes(ctx, rows, audit, primary, **events):
+async def choose_notes(ctx, rows, audit, primary, *, clauses=None, **events):
+    # Nominate matching receipt routes alongside fresh triggers.
+    # Their scores remain the actual query similarities. The selector may skip all.
+    linked = audit.get("linked_candidates", ())
+    if linked:
+        events["linked"] = {key: primary[key] for key in linked if key in primary}
     pool = rank_notes(primary, audit["source"], **events)
+    if clauses:
+        extra = supplement(clauses, [item["id"] for item in pool],
+                           sorted(primary, key=lambda k: (-primary[k], k)), audit)
+        pool.extend(dict(id=item["candidate"], source=audit["source"], cosine=item["cosine"])
+                    for item in extra)
     audit["shortlist"] = [dict(item, name=" / ".join(rows[item["id"]]["path"])) for item in pool]
-    descriptions = [dict(name=item["name"], situation=checklists.situation(rows[item["id"]]["overview"]))
-                    for item in audit["shortlist"]]
+    descriptions = []
+    for item in audit["shortlist"]:
+        row = rows[item["id"]]
+        descriptions.append(dict(name=item["name"], situation=checklists.situation(row["overview"]),
+                                 **checklists.focus_fields(row)))
     picks = await select_recall(ctx, "notes", audit["query"], descriptions, audit)
     if picks is None:
         raise graph.Gap(contract.text("recall", "selector_unavailable"))
     return [dict(pool[n - 1], method="reranked", candidate_number=n) for n in picks]
 
 
-async def select_note(ctx, catalog, rows, todo, audit, source="todo", *, query=None, failed_tools=(), repeated_tools=(),
+async def select_note(ctx, catalog, rows, todo, audit, source="todo", *, query="", failed_tools=(), repeated_tools=(),
                       rejection=None):
-    if query is None:
-        query = content.todo(todo)
-    audit.update(source=source, query=query)
-    if not query.strip() and not failed_tools and not repeated_tools and not rejection:
+    if rejection:
+        source = "rejection"
+        audit["rejection"] = dict(rejection, query=rejection_query(rejection))
+    audit.update(current_query(query), source=source)
+    if not query.strip():
         return []
     if settings(ctx):
-        documents = {k: checklist_document(row) for k, row in rows.items()}
+        clauses = assignment_clauses(query) if not rejection and len(rows) > policy.recall.candidates else []
+        documents = {k: checklist_views(row, clauses) for k, row in rows.items()}
         audit["population"] = len(documents)
 
         async def score(text, trace):
             if not text.strip():
                 return {}
-            return await dense_scores(ctx, text, documents, "checklists", trace)
+            return await score_documents(ctx, text, documents, "checklists", trace,
+                                         clauses=clauses if trace is audit else None)
 
         events = {}
         for key, names in (("failure", failed_tools), ("repeat", repeated_tools)):
             if names:
                 event = contract.text("recall", key + "_query", names=", ".join(names))
                 events[key] = audit[key] = dict(query=event)
-        if rejection:
-            events["rejection"] = audit["rejection"] = dict(rejection, query=rejection_query(rejection))
-        if not events:
-            return await choose_notes(ctx, rows, audit, await score(query, audit))
         extra = [score(row["query"], row) for row in events.values()]
-        primary, *others = await asyncio.gather(score(query, audit), *extra, return_exceptions=True)
+        primary, *results = await asyncio.gather(score(query, audit), *extra, return_exceptions=True)
         if isinstance(primary, BaseException):
             raise primary
         ranks = {}
-        for key, result in zip(events, others):
+        for key, result in zip(events, results):
             if isinstance(result, asyncio.CancelledError):
                 raise result
             if isinstance(result, Exception):
                 events[key]["error"] = str(result) or type(result).__name__
             else:
                 ranks[key] = result
-        return await choose_notes(ctx, rows, audit, primary, **ranks)
+        return await choose_notes(ctx, rows, audit, primary, clauses=clauses, **ranks)
 
     audit["state"] = "disabled"
     return []
@@ -630,32 +915,49 @@ def automatic_exclusions(turn, prior, kind):
     return excluded
 
 
-async def label_note(ctx, catalog, args, turn, source="todo", *, query=None, failed_tools=(), repeated_tools=(),
-                     returned_tools=(), rejection=None, prior=True):
+async def label_note(ctx, catalog, args, turn, source="todo", *, query="", failed_tools=(), repeated_tools=(),
+                     returned_tools=(), rejection=None, prior=True, project=None, opened=()):
     audit = turn["note_lookup"] = dict(state="unavailable")
     if "checklist" not in catalog:
         return None
     audit["tools"] = [item["name"] for item in args.get("tools", [])]
-    matches = []
+    matches, inspected = [], []
     try:
         _, rows = checklists.snapshot(ctx)
+        rows = checklists.runnable(rows, audit)
         rows.pop(turn.get("active_checklist"), None)
         audit["state"] = "no_match"
+        try:
+            routes = labels.associations(ctx, catalog, labels.read(ctx), project=project)
+        except ValueError as exc:
+            routes = {}
+            audit["label_error"] = str(exc)
+        associations = {key: routes.get(tuple(row["path"]), []) for key, row in rows.items()}
+        for binding in opened:
+            key = binding["id"]
+            row = rows.get(key)
+            if row and checklists.revision(ctx, row) == binding["revision"]:
+                inspected.append(dict(binding, source="opened", method="opened", path=row["path"],
+                                      **checklists.note_fields(row)))
+        if inspected:
+            audit["opened"] = inspected
         linked = {}
         if returned_tools:
             audit["returned_tools"] = list(returned_tools)
-            for key, row in rows.items():
-                via = [name for name in returned_tools if name in row.get("tools", ())]
+            for key, names in associations.items():
+                via = [name for name in returned_tools if name in names and name in catalog]
                 if via:
                     linked[key] = via
             audit["linked_candidates"] = sorted(linked)
         excluded = rows.keys() & automatic_exclusions(turn, prior, "notes") - linked.keys()
-        for key in excluded:
-            del rows[key]
+        # An explicit inspection has its own binding and needs no automatic vote.
+        available = {k: row for k, row in rows.items() if k not in excluded}
+        for item in inspected:
+            available.pop(item["id"], None)
         if excluded:
             audit["excluded_candidates"] = sorted(excluded)
-        selected = await select_note(ctx, catalog, rows, args, audit, source, query=query,
-                                     failed_tools=failed_tools, repeated_tools=repeated_tools, rejection=rejection) if rows else []
+        selected = await select_note(ctx, catalog, available, args, audit, source, query=query,
+                                     failed_tools=failed_tools, repeated_tools=repeated_tools, rejection=rejection) if available else []
         errors = [audit[k]["error"] for k in ("failure", "repeat", "rejection") if audit.get(k, {}).get("error")]
         if errors:
             turn["note_error"] = " ".join(errors)
@@ -665,7 +967,7 @@ async def label_note(ctx, catalog, args, turn, source="todo", *, query=None, fai
                 candidate = dict(candidate, via_tools=linked[candidate["id"]])
             row = rows[candidate["id"]]
             matches.append(dict(candidate, rank=rank, path=row["path"], revision=checklists.revision(ctx, row),
-                                overview=checklists.situation(row["overview"])))
+                                **checklists.note_fields(row)))
         if matches:
             audit.update(state="partial" if turn.get("note_error") else "selected", matches=matches)
     except _journal.WriteError:
@@ -673,11 +975,12 @@ async def label_note(ctx, catalog, args, turn, source="todo", *, query=None, fai
     except Exception as exc:
         audit.update(state="partial" if matches else "failed", matches=matches)
         turn["note_error"] = str(exc) or type(exc).__name__
+    matches = [*inspected, *matches]
     for match in matches:
         entry = rows[match["id"]]
         match["step_count"] = 1 + len(entry.get("tree", []))
-        if entry.get("tools"):
-            match["tools"] = checklists.tool_names(entry["tools"])
+        if tools := associations[match["id"]]:
+            match["tools"] = list(tools)
     return matches or None
 
 
@@ -690,12 +993,12 @@ async def candidates(ctx, tools, intent, turn, collection="tools", *, automatic=
             if not operation_available("means", collection, by_name):
                 raise ValueError(contract.text("candidates", "unavailable"))
             _, saved = checklists.snapshot(ctx)
-            for key, item in saved.items():
+            for key, item in checklists.runnable(saved, trace).items():
                 path = item["path"]
                 docs["checklist/" + key] = dict(
-                    text=checklist_document(item),
+                    **checklist_views(item, automatic),
                     origin=dict(path=path, checklist_id=key, revision=checklists.revision(ctx, item),
-                                overview=checklists.situation(item["overview"])))
+                                **checklists.note_fields(item)))
         except (ValueError, KeyError, TypeError) as exc:
             trace["catalog_error"] = contract.text("candidates", "invalid_index", reason=str(exc))
     else:
@@ -715,51 +1018,64 @@ async def candidates(ctx, tools, intent, turn, collection="tools", *, automatic=
     turn["matched_documents"] = {k: docs[k]["text"] for k in names}
     if collection == "checklists":
         turn["matched_paths"] = [list(p) for p in dict.fromkeys(tuple(docs[k]["origin"]["path"]) for k in names)]
-        names = ["checklist"] if "checklist" in by_name else []
+        names = ["checklist"] if names and "checklist" in by_name else []
     turn["retrieval"] = trace
-    for name in ([] if automatic else list(names)):
-        manager = by_name[name].get("managed_by")
-        if manager in by_name and manager not in names:
-            names.insert(names.index(name) + 1, manager)
     turn["candidates"] = names
     return [by_name[k] for k in names]
 
 
-def call_guide(spec):
-    return [*synopsis(spec), *(f"  {p['name']} ({option_type(p)}) {p.get('desc', '')}".rstrip()
-                               for p in spec.get("params", []))]
-
-
-def matched_route(hit):
-    if "matched_label" not in hit:
-        return ""
-    return contract.text("tool_matches", "route", label=contract.codec().dumps(hit["matched_label"], ensure_ascii=False))
-
-
-def tool_facts(turn, operations, suggested, trace, catalog=()):
+def tool_facts(turn, operations):
     lookup = turn["tool_lookup"]
-    ranks = {row["candidate"]: row for row in trace["ranking"] if row["candidate"] in suggested} if suggested else {}
-    candidates = []
-    visible = {tool["name"] for tool in operations}
-    for name in suggested:
-        if name not in visible:
-            continue
-        hit = ranks.get(name, {})
-        rank = hit.get("rank", contract.text("tool_output", "related"))
-        candidates.append(f"{rank} · {name}" + matched_route(hit))
-    deferred = [desc for name, desc in contract.section("deferred_tools").items()
-                if name in catalog and name not in visible]
-    if candidates and "search" in lookup and "tool_labels" in catalog:
-        key = "inspect" if "tool_labels" in visible else "deferred"
-        candidates.append(contract.text("search_guidance", key, number=lookup["search"]))
-    flags = dict(suggestions=bool(candidates),
+    search = next((spec for spec in operations if spec["name"] == "means"), None)
+    flags = dict(tool_search=search is not None and "tools" in operation_choices("means", search)[1],
                  lookup_failed=lookup["state"] in ("disabled", "failed", "unavailable"),
                  label_error=bool(lookup.get("label_error")))
-    values = dict(names=" " + ", ".join(deferred) + "." if deferred else "",
-                  suggestions="\n".join(candidates),
+    values = dict(names="",
                   lookup_status=contract.text("tool_output", "lookup_disabled" if lookup["state"] == "disabled"
                                               else "lookup_unavailable"))
     return flags, values
+
+
+def inspection_menu(rec, turn, offered, *, requested=()):
+    """Bind search addresses to loaded readers without replaying results or selecting a rank."""
+    inspect = "inspect" in actions(offered.get("tool_labels", {}))
+    match = "match" in actions(offered.get("context", {}))
+    if not inspect and not match:
+        return
+    previous = turn.get("previous_in_frame")
+    prior = decision_record(rec, previous) if previous else {}
+    sources = rec.get("sources", {})
+    if inspect:
+        guide = [offered["tool_labels"]["desc"]]
+        for source, key in ((turn, "current_tool_search"), (prior, "previous_tool_search")):
+            number = source.get("tool_lookup", {}).get("search")
+            # Fitting reserves this decision's number before its final menu is saved.
+            if number and (source is turn or f"search/{number}" in sources):
+                guide.append(contract.text("disclosure", key, number=number))
+        offered["tool_labels"] = dict(offered["tool_labels"], desc=" ".join(guide))
+
+    # Loading a reader consumes the decision that showed the search receipt.
+    # Use only its fitted, local result parts and the stored invocation bindings.
+    choose_inspector = inspect and (not match or "tool_labels" in requested)
+    reader, key = ("tool_labels", "ranked_search") if choose_inspector else ("context", "source_search")
+    guide = [offered[reader]["desc"]]
+    mapping = prior.get("input_map", {})
+    seen = set()
+    for parts in (mapping.get("parts", ()), *mapping.get("message_parts", {}).values()):
+        for part in parts:
+            if part.get("kind") != "result" or part.get("operation") != "means.tools":
+                continue
+            if part["invocation"] in seen:
+                continue
+            seen.add(part["invocation"])
+            owner = decision_record(rec, part["number"])
+            receipt = owner.get("observations", {}).get(part["invocation"], {})
+            number = receipt.get("search")
+            shown = receipt.get("offered") if receipt.get("lookup_contracts") else receipt.get("discovered")
+            if shown and number and f"search/{number}" in sources:
+                guide.append(contract.text("disclosure", key, number=number,
+                                           invocation=part["invocation"], count=len(shown)))
+    offered[reader] = dict(offered[reader], desc=" ".join(guide))
 
 
 def catalog_summary(ctx, session):
@@ -798,6 +1114,8 @@ def controls(catalog=None):
 
 def option_type(param):
     kind = param.get("type") or "value"
+    if isinstance(kind, list):
+        kind = "|".join(kind)
     if kind in ("list", "array"):
         return contract.text("tool_output", "array", item=option_type(param.get("items") or {}))
     if kind == "object" and param.get("properties"):
@@ -820,7 +1138,7 @@ def manual(spec, action=None):
             raise graph.Gap(contract.text("search", "unknown_action", name=name, action=action,
                                           names=", ".join(variants) or "[]"))
         form = variants[action]
-        fields = {*form.get("required", []), *form.get("optional", [])}
+        fields = form_fields(form)
         restricted = dict(selector, variants={action: form})
         params = [restricted if p is selector else p for p in spec["params"]
                   if p is selector or p.get("required") or p["name"] in fields]
@@ -829,11 +1147,12 @@ def manual(spec, action=None):
     lines.extend("    " + line for line in synopsis(spec))
     if name == "means":
         lines.extend([contract.text("tool_output", "example"), contract.text("manual", "example_heading"), "    " + contract.text("manual", "example")])
-    lines.extend([contract.text("tool_output", "description"), "    " + (description(spec) or contract.text("manual", "missing_description")),
+    lines.extend([contract.text("tool_output", "description"), "    " + (description(spec, manual=True) or contract.text("manual", "missing_description")),
                   contract.text("tool_output", "options")])
-    if not spec.get("params"):
+    params = _flat.catalog_params(spec)
+    if not params:
         lines.append(contract.text("manual", "empty_arguments"))
-    for param in spec.get("params", []):
+    for param in params:
         desc = param.get("desc") or (contract.text("manual", "variants") if param.get("variants") else "")
         lines.append(("    " + param["name"] + " (" + option_type(param) + ") " + desc).rstrip())
     lines.append(contract.text("tool_output", "exit_status"))
@@ -842,7 +1161,8 @@ def manual(spec, action=None):
     elif name == "done":
         lines.append(contract.text("manual", "done"))
     else:
-        lines.append("    " + spec.get("returns", {}).get("summary", contract.text("manual", "generic")))
+        notes = spec.get("returns") or {}
+        lines.append("    " + (notes.get("manual") or notes.get("summary") or contract.text("manual", "generic")))
     lines.extend([contract.text("tool_output", "diagnostics"),
                   contract.text("manual", "rejected")])
     if spec.get("result_reader"):
@@ -851,32 +1171,26 @@ def manual(spec, action=None):
 
 
 def tool_matches(ctx, query, matches, info):
-    lines = [contract.text("recall", "discovered")]
-    if info.get("method") == contract.text("ranking_labels", "vector"):
-        lines.append(contract.text("tool_matches", "ranking"))
+    """Keep the complete ranking in the saved search and the contract in the native menu."""
+    if info["matches"] and info["matches"][0].get("exact"):
+        lines = [contract.text("tool_matches", "exact", name=query)]
     else:
-        lines.append(contract.text("tool_matches", "exact"))
-    ranked = {hit["candidate"]: hit for hit in info["matches"]}
-    for tool in matches:
-        name = tool["name"]
-        hit = ranked.get(name)
-        if hit is None:
-            lines.append(contract.text("tool_matches", "available", item_name=name))
-            lines.extend(call_guide(tool))
-            continue
-        score = "" if "cosine" in hit else contract.text("tool_output", "exact")
-        route = matched_route(hit)
-        lines.append(contract.text("tool_output", "ranked", rank=hit["rank"], score=score, name=name,
-                                   route=route, detail=description(tool)).rstrip(" —"))
-        lines.extend(call_guide(tool))
+        lines = [contract.text("tool_matches", "ranking")]
+        tools = {tool["name"]: tool for tool in matches}
+        for hit in info["matches"]:
+            item = contract.tool_reference(tools[hit["candidate"]])
+            lines.append(contract.text("tool_matches", "ranked", rank=hit["rank"], item=item))
     if info.get("label_error"):
         lines.append(info["label_error"])
-    if info.get("next"):
-        lines.append(contract.text("tool_matches", "inspect", call=encode(ctx, info["next"])))
     if info.get("read"):
         lines.append(info["read"])
-    if info.get("source"):
+    elif info.get("source"):
         lines.append(contract.text("tool_output", "source", source=info["source"]))
+    elif info.get("search"):
+        lines.append(contract.text("tool_matches", "number", number=info["search"]))
+    if following := info.get("next"):
+        operation = following["name"] + "." + following["arguments"]["action"]
+        lines.append(contract.text("tool_matches", "inspect", call=operation))
     return "\n".join(lines)
 
 
@@ -1045,6 +1359,10 @@ def failure_details(ctx, item, spec, value):
 
 def observation(ctx, item, value, ok):
     if ok and isinstance(value, dict):
+        if (item["name"] == "checklist" and item["arguments"].get("action") == "adapt"
+                and isinstance(value.get("proposal"), dict) and "tree" in value["proposal"]):
+            proposal = value["proposal"]
+            value = dict(value, proposal=_flat.proposal(dict(proposal, **checklists.focus_fields(proposal))))
         fields = contract.input_policy()["receipt_fields"].get(item["name"])
         if fields:
             return encode(ctx, {key: value[key] for key in fields if key in value})
@@ -1070,7 +1388,7 @@ def observation(ctx, item, value, ok):
 
 
 def record(ctx, turn, request):
-    decision = {k: request[k] for k in ("messages", "tools", "response_format") if k in request}
+    decision = {k: request[k] for k in ("messages", "tools", "native_prefix_chars") if k in request}
     turn["input_ref"] = window.archive(ctx, encode(ctx, decision))
 
 
@@ -1140,147 +1458,316 @@ def transcript(ctx, row, include_schemas=False, view="exchange"):
     return "\n".join(lines)
 
 
-def memory_documents(ctx, rec, turns, view, filters, *, summaries=None, snapshot=False, automatic=False):
-    """One compressed record per practice. Raw inputs and receipts stay in Archive."""
+def _passage_end(raw, start, width, boundaries):
+    """Prefer the last break of the strongest kind in the latter half of the window."""
+    stop = start + width
+    if stop >= len(raw):
+        return len(raw)
+    if width > 1 and raw[stop - 1:stop + 1] == "\r\n":
+        stop -= 1
+    for pattern in boundaries:
+        end = max((match.end() for match in pattern.finditer(raw, start, stop + 1)), default=start)
+        if end - start >= width - width // 2:
+            return end
+    return stop
+
+
+def _source_ranges(raw):
+    """Bisect passage positions before filtering blanks or reusing known vectors."""
+    width = policy.recall.digest_chars
+    if len(raw) <= width:
+        yield 0, raw
+        return
+    # Let a boundary inspect the next character, but never consume it as part of the passage.
+    boundaries = [re.compile(rf"(?:{pattern})(?!\Z)")
+                  for pattern in contract.input_policy()["memory_passage_boundaries"]]
+    offsets = [0, _passage_end(raw, 0, width, boundaries)]
+    yield 0, raw[:offsets[1]]
+    while offsets[-1] < len(raw):
+        offsets.append(_passage_end(raw, offsets[-1], width, boundaries))
+    last = len(offsets) - 2
+    intervals = deque([(0, last)])
+    yield offsets[last], raw[offsets[last]:]
+    while intervals:
+        first, end = intervals.popleft()
+        mid = (first + end) // 2
+        if first < mid:
+            yield offsets[mid], raw[offsets[mid]:offsets[mid + 1]]
+            intervals.extend(((first, mid), (mid, end)))
+
+
+async def stage_input(ctx, rec, turn):
+    """After publication, warm only content hashes. The journal still owns all passage bindings."""
+    raw = content.user_message(turn)
+    log = getattr(rec.get("practices"), "log", None)
+    defer = getattr(ctx.runtime, "defer_index", None)
+    if len(raw) <= policy.recall.digest_chars or log is None or not defer or _journal.is_private():
+        return
+    trace = turn.get("memory_lookup", {})
+    caches = (turn.get(lookup, {}).get("cache", {}) for lookup in ("memory_lookup", "tool_lookup", "note_lookup"))
+    cache = next((c for c in caches if c.get("model_digest") and c.get("dimensions")), None)
+    if not cache:
+        return
+    digest = cache["model_digest"]
+    _journal.require_owner()
+    try:
+        scope = [rec["project"], rec["ticket"], rec["id"]]
+        index = _vector_store(ctx, scope, trace, cache["dimensions"], digest, log.uid)
+        with index as db:
+            db.progress()
+            remaining = {db.content_key(piece): (piece, []) for _, piece in _source_ranges(raw) if piece.strip()}
+            if remaining:
+                page = _pending_page(ctx, db, None, digest, remaining, {})
+                defer(rec["id"], page, identity=db.identity, staging=True, endpoint=embedding_endpoint(ctx))
+    except _journal.WriteError:
+        raise
+    except Exception as exc:
+        turn.setdefault("memory_lookup", {}).setdefault("cache", {})["range_failure"] = True
+        logging.getLogger(__name__).warning("Memory staging paused for %s (%s)", rec["id"], type(exc).__name__)
+
+
+def memory_documents(ctx, rec, turns, view, filters, *, snapshot=False, browse=False):
+    """Index immutable, nonoverlapping ranges. Keep record identity separate from content hashes."""
     docs = {}
-    uid = _summary.uid_for(rec)
-    if summaries is None:
-        summaries = _summary.read_rows(ctx, uid)
     for turn in turns:
         number = turn["practice_id"]
-        if not turn.get("input_ref") or turn.get("status") in ("doing", "rejected"):
+        if not turn.get("input_ref") or turn.get("status") == "doing":
             continue
         if number >= filters.get("before", number + 1):
             continue
         tool = filters.get("tool")
         if tool and tool != turn.get("tool") and tool not in turn.get("executed", []):
             continue
-        records = window.digests(ctx, rec["id"], turn, uid, summaries=summaries)
-        for side in ("input", "output"):
-            if view not in (side, "exchange") or not records[side]:
+        for source in window.memory_sources(ctx, rec["id"], turn, view, sources=rec.get("sources")):
+            side, part = source["view"], source["part"]
+            if side == "input" and number == filters.get("exclude_assignment"):
                 continue
-            summarized = side == "output" and records["summarized"]
-            text = records["summary"] if summarized else records[side]
-            origin = dict(number=number, view=side, part="digest", offset=0,
-                          limit=len(text), chars=len(text), status=turn["status"],
-                          operation=turn.get("operation", ""))
-            if side == "input":
-                origin.update(records["source"])
-            else:
-                origin.update(origin="model_output", calls_only=records["calls_only"])
-            if summarized:
-                origin.update(origin="model_summary", source_origin=records["source"].get("origin", "model_output"),
-                              summary_profile=records["summary_profile"], summarized_at=records["summarized_at"])
+            body = source.pop("body")
+            retrieval = source.pop("retrieval", None)
+            # A compact operation/status row is atomic. Large public fields have their own sources.
+            ranges = [(0, body)] if retrieval else _source_ranges(body)
+            for offset, piece in ranges:
+                if not piece.strip():
+                    continue
+                origin = dict(source, number=number, offset=offset, limit=len(piece), chars=len(body),
+                              status=turn["status"])
+                origin.setdefault("operation", turn.get("operation", ""))
+                if len(piece) < len(body):
+                    origin["excerpt"] = True
                 if snapshot:
-                    origin["tool_record"] = content.tool_record(turn, records["effects"])
-                    if automatic:
-                        origin["summary_outcome"] = records["summary_outcome"]
-                        origin["summary_excerpts"] = records["summary_excerpts"]
-                    if records["decision"]:
-                        origin["recorded_decision"] = records["decision"]
-            if snapshot:
-                origin.update(window.passage_source(turn, origin))
-            if (number == filters.get("exclude_assignment") and side == "input"
-                    and origin["origin"] in ("user_input", "todo_assignment", "input")):
-                continue
-            key = f"practice/{number}/{side}/digest/0"
-            retrieval = records["retrieval"][side]
-            if summarized:
-                retrieval = content.join((retrieval, records["summary_retrieval"]))
-            docs[key] = dict(text=text, origin=origin, retrieval=retrieval)
+                    origin.update(window.passage_source(turn, origin))
+                key = f"practice/{number}/{side}/{part}/{offset}"
+                docs[key] = dict(text=piece, origin=origin, retrieval=retrieval or piece)
+                if browse:
+                    break
     return docs
 
 
-async def sync_memory(ctx, rec, db, cache, *, summaries=None):
-    log = rec["practices"].log
-    cursor = db.cursor()
-    changes = log.changes("practice", cursor)
-    # A pending summary can be filled by another lookup without appending to the journal.
-    if cursor:
-        for number, row in (summaries or {}).items():
-            if number not in changes and row.get("refreshed_at_revision", 0) >= cursor:
-                changes.update(log.read("practice", number))
-    cache.update(revision=log.revision, changed=len(changes))
-    docs = memory_documents(ctx, rec, changes.values(), "exchange", {}, summaries=summaries)
-    keys = await index_documents(ctx, db, {k: v.get("retrieval", v["text"]) for k, v in docs.items()}, cache)
-    if cursor == log.revision and not changes:
-        return
+def _pending_page(ctx, db, revision, digest, remaining, pending):
+    """A finite snapshot. The queue owns no live frame, journal, lease or model call."""
+    def profile():
+        return settings(ctx), ctx.cfg["todos"].get("embedding_context_length")
+
+    original = profile()
+    batches = deque(remaining)
+
+    async def prepare(stopped):
+        if stopped() or profile() != original:
+            return False
+        size = min(len(batches), policy.recall.background_embedding_batch, policy.recall.embedding_batch)
+        batch = [batches.popleft() for _ in range(size)]
+        # Another page may have finished the same content since this snapshot was taken.
+        known = db.existing_known(batch)
+        if stopped() or profile() != original:
+            return False
+        missing = [token for token in batch if token not in known]
+        if missing:
+            embeddings = await embed(ctx, [remaining[token][0] for token in missing])
+            if stopped() or profile() != original:
+                return False
+            await verify_model(ctx, dict(model_digest=digest))
+            if stopped() or profile() != original:
+                return False
+            # Content is immutable across journal revisions. Even a superseded binding
+            # can safely pass this batch to the newer snapshot of the same index.
+            db.resume(dict(zip(missing, embeddings, strict=True)))
+        return batch
+
+    async def page(stopped):
+        nonlocal pending
+        try:
+            batch = await prepare(stopped)
+        except Exception:
+            # An embed can fail while another lookup replaces this snapshot.
+            # Keep the incident separate from a stale publication cursor.
+            if not stopped() and profile() == original:
+                db.range_failed()
+            raise
+        if not batch:
+            return False
+        if revision is None:
+            return bool(batches)
+        rows = [row for token in batch for row in remaining[token][1]]
+        after = pending.copy()
+        for row in rows:
+            owner = str(row[1])
+            after[owner] -= 1
+            if not after[owner]:
+                del after[owner]
+        if stopped() or profile() != original:
+            return False
+        db.resume({}, expected=revision, revision=revision,
+                  expected_pending=pending, pending=after, passages=rows)
+        pending = after
+        return bool(pending)
+
+    return page
+
+
+async def _range_batch(ctx, db, ranges, cache, *, background):
+    """Live decisions use ready ranges. Detached and synchronous callers advance one batch."""
+    keys = {k: db.content_key(value) for k, value in ranges.items()}
+    known = set(db.known(keys.values()))
+    private = _journal.private_vectors()
+    if private is not None and cache.get("model_digest"):
+        saved = private.get((db.identity, cache["model_digest"]), {})
+        reused = {k: saved[k] for k in set(keys.values()) - known if k in saved}
+        db.update(reused)
+        known.update(reused)
+    hits = cache["hits"] + sum(token in known for token in keys.values())
+    missing = dict.fromkeys(token for token in keys.values() if token not in known)
+    selected = set() if background else set(list(missing)[:policy.recall.embedding_batch])
+    if selected:
+        try:
+            await index_documents(ctx, db, {k: ranges[k] for k, token in keys.items() if token in selected}, cache)
+        except graph.Gap:
+            check_cancelled()
+            cache["range_failure"] = True
+        else:
+            known.update(selected)
+    cache["hits"] = hits
+    return keys, known
+
+
+async def sync_memory(ctx, rec, db, cache, *, view="exchange", filters=None, automatic=False):
+    turns = rec["practices"]
+    log = getattr(turns, "log", None)
+    revision = log.revision if log is not None else 0
+    cursor, unfinished, failure = db.progress(include_failure=True)
+    if not automatic or log is None or db.private or db.transient:
+        failure = None
+    if failure:
+        cache["range_failure"] = True
+    if log is None:
+        # A checkpoint owns a detached prefix. Rebuild its transient passage mapping
+        # from that prefix only, reusing vectors from this branch across decisions.
+        changes = {str(turn["practice_id"]): turn for turn in turns}
+        docs = memory_documents(ctx, rec, turns, view, filters or {}, snapshot=True)
+    else:
+        changes = log.changes("practice", cursor)
+        for owner in unfinished:
+            if owner not in changes:
+                changes.update(log.read("practice", owner))
+        cache.update(revision=revision, changed=len(changes))
+        if cursor == revision and not changes and not failure:
+            return
+        docs = memory_documents(ctx, rec, changes.values(), "exchange", {})
+    ranges = {k: v["text"] for k, v in docs.items() if v["origin"].get("excerpt")}
+    keys = await index_documents(ctx, db, {k: v.get("retrieval", v["text"]) for k, v in docs.items()
+                                            if k not in ranges}, cache)
+    defer = getattr(getattr(ctx, "runtime", None), "defer_index", None)
+    if db.private or db.transient or log is None:
+        defer = None
+    if ranges:
+        tokens, known = await _range_batch(ctx, db, ranges, cache, background=defer and _run_queries.get() is not None)
+        keys.update(tokens)
+    pending, remaining = {}, {}
     rows = []
     for key, doc in docs.items():
         origin = doc["origin"]
         owner = origin["number"]
         turn = changes[str(owner)]
         operations = [turn.get("tool"), *turn.get("executed", [])]
-        rows.append((key, owner, keys[key], origin["view"], True, operations, origin))
-    db.update({}, expected=cursor, revision=log.revision, owners=list(map(int, changes)), passages=rows)
-
-
-async def summary_snapshot(ctx, rec, trace):
-    """History leads and automatic Memory use the same summaries in this request."""
-    async def snapshot():
-        info = {}
-        rows = await _summary.ensure(ctx, rec, info)
-        return rows, info
-    key = _summary.snapshot_key(_summary.uid_for(rec))
-    rows, info = await shared(("summaries", key), snapshot)
-    # A saved explicit search is readable by the model. Only private round
-    # diagnostics receive the independent generation, even on a shared lookup.
-    if not trace.get("automatic") and "summaries" in info:
-        stats = info["summaries"]
-        trace["summaries"] = {k: v for k, v in stats.items() if k not in ("request", "response")}
-        if "request" in stats and trace.get("issuer"):
-            turn = decision_record(rec, trace["issuer"])
-            audit = turn.setdefault("memory_lookup", {}).setdefault("summaries", {})
-            audit.setdefault("explicit", []).append(dict(stats, invocation=trace["invocation"]))
-    else:
-        trace.update(info)
-    return rows
+        row = (key, owner, keys[key], origin["view"], True, operations, origin)
+        if key in ranges and keys[key] not in known:
+            pending[str(owner)] = pending.get(str(owner), 0) + 1
+            remaining.setdefault(keys[key], (ranges[key], []))[1].append(row)
+        else:
+            rows.append(row)
+    # A late worker can finish pages during the foreground embed. Each retry
+    # requires strictly fewer pending ranges at this same cursor. Never re-embed.
+    while (change := db.update({}, expected=cursor, revision=revision, owners=list(map(int, changes)),
+                               passages=rows, expected_pending=unfinished, pending=pending, observe_progress=True,
+                               seen_failure=failure)):
+        unfinished = change["advanced"]
+        for token in db.known(remaining):
+            _, ready = remaining.pop(token)
+            rows.extend(ready)
+            for row in ready:
+                owner = str(row[1])
+                pending[owner] -= 1
+                if not pending[owner]:
+                    del pending[owner]
+        cache["concurrent"] = True
+    if pending:
+        cache.update(pending_ranges=sum(pending.values()), pending_owners=pending)
+    if log is None:
+        return docs
+    if defer and (pending or unfinished):
+        page = _pending_page(ctx, db, log.revision, cache["model_digest"], remaining, pending) if pending else None
+        defer(rec["id"], page, identity=db.identity, endpoint=embedding_endpoint(ctx))
 
 
 async def search_memory(ctx, rec, args, view, trace):
     scope = [rec["project"], rec["ticket"], rec["id"]]
     query = args["query"]
-    turns = rec.get("practices")
-    if not hasattr(turns, "log"):
-        summaries = await summary_snapshot(ctx, rec, trace)
-        docs = memory_documents(ctx, rec, turns, view, args, summaries=summaries, snapshot=True,
-                                automatic=trace.get("automatic"))
-        await ranked(ctx, query, docs, scope, trace)
-        for row in trace["ranking"]:
-            row["text"] = docs[row["candidate"]]["text"]
-        return
-    trace.update(population=0, selected=[], method=contract.text("ranking_labels", "vector"), ranking=[])
+    log = getattr(rec.get("practices"), "log", None)
+    revision = log.revision if log is not None else 0
+    trace.update(population=0, selected=[], ranking_kind="vector", ranking=[])
     try:
         if not settings(ctx):
             raise graph.Gap(contract.text("vector_messages", "missing_model"))
         started = contract.now()
-        summaries, (target, index) = await memory_query(ctx, rec, query, scope, trace, turns.log.uid)
-        embedded = contract.now()
-        trace["query_ms"] = round(1000 * (embedded - started))
-        trace["journal"] = dict(id=turns.log.uid, revision=turns.log.revision)
-        with index as db:
-            await sync_memory(ctx, rec, db, trace["cache"], summaries=summaries)
-            exact = "" if trace.get("automatic") else query.strip()
-            count, hits = db.ranking(target, view, args, exact, turns.log.revision)
+        # Reserve the gap between query and fresh short-record embeddings.
+        # Selection and main inference run outside this scope.
+        with _foreground(ctx):
+            target, index = await memory_query(ctx, query, scope, trace, log.uid if log is not None else None)
+            embedded = contract.now()
+            trace["query_ms"] = round(1000 * (embedded - started))
+            if log is not None:
+                trace["journal"] = dict(id=log.uid, revision=revision)
+            with index as db:
+                docs = await sync_memory(ctx, rec, db, trace["cache"], view=view,
+                                         filters=args, automatic=trace.get("automatic"))
+                exact = "" if trace.get("automatic") else query.strip()
+                count, hits = db.ranking(target, view, args, exact, revision)
         trace["index_ms"] = round(1000 * (contract.now() - embedded))
-        trace.update(passages=count, population=len(hits), selected=[row[0] for row in hits[:policy.recall.archive]])
+        trace.update(passages=count, population=len(hits))
         for i, (key, score, origin) in enumerate(hits, 1):
             row = dict(candidate=key, rank=i, **origin)
+            if docs is not None:
+                row["text"] = docs[key]["text"]
             if score is None:
-                trace.update(method=contract.text("ranking_labels", "exact"), population=count)
+                trace.update(ranking_kind="exact", population=count)
                 trace.pop("passages", None)
                 row["exact"] = True
             else:
                 row.update(vector_rank=i, cosine=round(score, policy.recall.score_decimals))
             trace["ranking"].append(row)
+        trace["selected"] = [row["candidate"] for row in trace["ranking"][:policy.recall.archive]]
+    except _journal.WriteError:
+        raise
+    except graph.Gap as exc:
+        trace.update(vector_error=str(exc), memory_failure="unavailable")
     except Exception as exc:
-        trace["vector_error"] = str(exc) or type(exc).__name__
+        logging.getLogger(__name__).exception("Memory lookup failed at journal revision %s", revision)
+        trace.update(vector_error=contract.text("vector_messages", "lookup_failed"),
+                     memory_failure="index" if isinstance(exc, ValueError) else "internal")
 
 
 async def browse_memory(ctx, rec, args, view, trace):
     """List latest whole practices without asking the embedding index for a query."""
-    summaries = await summary_snapshot(ctx, rec, trace)
-    docs = memory_documents(ctx, rec, rec.get("practices") or [], view, args, summaries=summaries, snapshot=True)
+    docs = memory_documents(ctx, rec, rec.get("practices") or [], view, args, snapshot=True, browse=True)
     grouped = {}
     for key, doc in docs.items():
         origin = doc["origin"]
@@ -1302,7 +1789,7 @@ async def browse_memory(ctx, rec, args, view, trace):
         origin = doc["origin"]
         row = dict(origin, candidate=key, rank=rank, text=doc["text"], exact=True)
         ranking.append(row)
-    trace.update(collection="practices", method=contract.text("ranking_labels", "listing"), population=len(docs), selected=selected,
+    trace.update(collection="practices", ranking_kind="listing", population=len(docs), selected=selected,
                  ranking=ranking)
     if selected and numbers and selected[0] > numbers[0]:
         trace["next_before"] = selected[0]
@@ -1391,9 +1878,11 @@ def assignment_number(rec, turn):
     """The frame's first practice owns its original input, independent of the latest receipt."""
     while True:
         first = turn.get("memory_lookup", {}).get("exclude_assignment")
-        previous = turn.get("previous_in_frame")
-        if first or not previous or previous >= turn["practice_id"]:
+        previous = content.previous_practice(turn)
+        if not previous or previous >= turn["practice_id"]:
             return first or turn["practice_id"]
+        if first and first < turn["practice_id"]:
+            return first
         turn = decision_record(rec, previous)
 
 
@@ -1407,66 +1896,82 @@ def decision_record(rec, number):
 def memory_scope(source):
     if source.get("caller"):
         return contract.text("recall", "memory_step" if source.get("active_checklist") else "memory_child",
-                             method=source.get("active_checklist"), caller=source["caller"])
+                             caller=source["caller"]), False
     if source.get("input_kind") == "reflection" or source.get("active_checklist"):
-        return contract.text("recall", "memory_reflection")
-    return contract.text("recall", "memory_root" if source.get("input_kind") else "memory_unknown")
+        return contract.text("recall", "memory_reflection"), False
+    root = bool(source.get("input_kind"))
+    return contract.text("recall", "memory_root" if root else "memory_unknown"), root
 
 
-def automatic_quote(ctx, rec, passage, source, record, present):
-    """Resolve a ranked key against the same journal or private fork."""
-    if passage.get("part") != "digest" or not source.get("input_ref"):
-        return None
-    if passage["view"] == "input":
-        parts = record.get("parts") if record.get("turn") is source else None
-        if parts is None:
-            parts = window.experience(ctx, rec["id"], source)
-        spans = list(content.authored_inputs(source, parts))
-        if not spans:
+def automatic_quote(passage, source, present, assignments):
+    """The vector hit, selector passage and final quote must refer to the same original."""
+    hit = dict(passage)
+    kind = hit["origin"]
+    if kind == "todo_assignment":
+        brief = source.get("destination")
+        step = source.get("todo", {}).get("role") == "step"
+        if not step and brief and brief in assignments:
             return None
-        text = content.join(value for _, value in spans)
-        return dict(passage, text=text, chars=len(text), limit=len(text),
-                    excerpt=any(part.get("excerpt") for part, _ in spans))
-    effects = record.get("effects") if record.get("turn") is source else None
-    if effects is None:
-        effects = list(window.receipt_facts(ctx, source))
-    if effects:
-        rows = [row for row in effects if row["invocation"] not in present]
-        if not rows:
+    if kind == "tool_receipt":
+        invocation = hit["invocation"]
+        if invocation in present:
             return None
-        text = content.join(row["receipt"] for row in rows)
-        originals = content.join(
-            contract.text("recall", "memory_result", receipt=row["receipt"], number=passage["number"],
-                          invocation=row["invocation"]) if row["archived"] else row["receipt"] for row in rows)
-        hit = dict(passage, origin="tool_receipt", matched_origin=passage["origin"], tool_record=originals,
-                   text=text, chars=len(text), limit=len(text), observations=[row["invocation"] for row in rows])
-        hit.pop("summary_outcome", None)
-        public = {row["invocation"]: row["text"] for row in rows if row["ok"] is True and row["text"]}
-        excerpts = [item for item in hit.pop("summary_excerpts", ())
-                    if item["text"] in public.get(item["invocation"], "")]
-        if excerpts:
-            hit["summary_excerpts"] = excerpts
+        hit["observations"] = [invocation]
+        hit["tool_record"] = content.join((hit.pop("caption", ""), hit["text"]))
+    return hit
+
+
+def _step_source(turn, brief, instruction):
+    todo = turn["todo"]
+    return brief, turn["active_checklist"], todo["goal"], todo["index"], instruction
+
+
+def _new_range(seen, hit, source=None):
+    """Only the same source can overlap. Text equality says nothing about authorship."""
+    key = source or (hit["number"], hit["view"], hit["part"])
+    start = hit.get("offset", 0)
+    end = start + hit.get("limit", len(hit["text"]))
+    intervals = seen.setdefault(key, [])
+    if any(left < end and start < right for left, right in intervals):
+        return False
+    intervals.append((start, end))
+    return True
+
+
+def _memory_nominations(ranking, considered):
+    """Alternate raw rank with unseen ranked origins, then unseen practice sides."""
+    ranked, origins, distinct = enumerate(ranking), enumerate(ranking), enumerate(ranking)
+    represented, sides = set(), set()
+    stream = ranked
+    while True:
+        for index, hit in stream:
+            if index in considered:
+                continue
+            origin = hit.get("origin")
+            if not isinstance(origin, str) or not origin.strip():
+                origin = None
+            if stream is origins and (not origin or origin in represented):
+                continue
+            source = hit["number"], hit["view"]
+            if stream is distinct and source in sides:
+                continue
+            row = considered[index] = {k: hit[k] for k in
+                                       ("rank", "number", "view", "origin", "cosine", "trigger") if k in hit}
+            row.update({k: hit[k] for k in ("part", "offset", "limit", "chars", "invocation") if k in hit})
+            yield hit, row
+            if "position" in row:
+                if origin:
+                    represented.add(origin)
+                sides.add(source)
+                stream = origins if stream is ranked else ranked
+                break
         else:
-            for key in ("summary_profile", "summarized_at", "source_origin"):
-                hit.pop(key, None)
-        return hit
-    # A native call can carry commentary. A successful read of old material
-    # does not make that commentary a new standalone assistant reply.
-    if source.get("observations"):
-        return None
-    text = content.join(reply for reply, _ in content.submitted_decisions(source) if isinstance(reply, str))
-    if not text:
-        return None
-    if len(text) > policy.recall.digest_chars and passage.get("summary_outcome"):
-        text = passage.pop("summary_outcome")
-        return dict(passage, text=text, chars=len(text), limit=len(text), source_origin="model_output")
-    passage = {k: v for k, v in passage.items() if k not in ("summary_outcome", "summary_profile",
-                                                             "summarized_at", "source_origin")}
-    return dict(passage, origin="model_output", matched_origin=passage["origin"],
-                text=text, chars=len(text), limit=len(text), tool_record=content.tool_record(source))
+            if stream is ranked:
+                return
+            stream = distinct if stream is origins else ranked
 
 
-async def active_memory(ctx, rec, turn, query, *, parts=()):
+async def active_memory(ctx, rec, turn, query, *, parts=(), current_text=""):
     number = turn["practice_id"]
     filters = dict(query=query)
     prior_practices(rec, turn, filters)
@@ -1478,27 +1983,33 @@ async def active_memory(ctx, rec, turn, query, *, parts=()):
         audit["state"] = "no_query"
         return []
     trace = dict(collection="practices", session=rec["id"], automatic=True)
-    audit["query"] = query
+    audit.update(current_query(query))
     try:
         if not settings(ctx):
             audit["state"] = "disabled"
             return []
         await search_memory(ctx, rec, filters, "exchange", trace)
-        for field in ("query_ms", "index_ms", "embedding_ms", "inventory_ms", "cache", "summaries", "passages", "journal", "assignment_chars"):
+        for field in (*QUERY_TIMINGS, "cache", "passages", "journal", "memory_failure"):
             if field in trace:
                 audit[field] = trace[field]
         if trace.get("vector_error"):
             raise graph.Gap(trace["vector_error"])
-        seen, candidates, descriptions, record = set(), [], [], {}
-        visible = {part.get("number") for part in parts if part["kind"] in ("result", "assignment", "done", "received")}
-        visible.update(link["source"] for link in turn.get("dependencies", ()) if link["kind"] == "return")
+        seen, candidates, descriptions, record = {}, [], [], {}
+        returning = {part["number"] for part in parts if part["kind"] in ("done", "received") and part.get("number")}
+        returning.update(number for part in parts if part["kind"] in ("result", "evidence")
+                         for number in part.get("step_practices", ()))
+        assignments = {part["invocation"] for part in parts if part["kind"] == "assignment" and part.get("invocation")}
+        assignments.update(part["assignment_source"] for part in parts
+                           if part["kind"] == "input" and part.get("assignment_source") and not part.get("excerpt"))
+        if (parts and parts[0].get("assignment_source") in assignments and not parts[0].get("excerpt")
+                and turn.get("active_checklist") and turn.get("todo", {}).get("role") == "step"):
+            instruction = content.entry_trigger(current_text, parts[0], step=True)
+            seen[_step_source(turn, parts[0]["assignment_source"], instruction)] = [(0, len(instruction))]
         present = {part["invocation"] for part in parts if part["kind"] in ("result", "evidence") and part.get("invocation")}
         audit["ranked"] = len(trace["ranking"])
-        audit["candidates"] = []
-        for hit in trace["ranking"]:
-            row = {k: hit[k] for k in ("rank", "number", "view", "origin", "cosine") if k in hit}
-            audit["candidates"].append(row)
-            if hit["view"] == "output" and hit["number"] in visible:
+        considered = {}
+        for hit, row in _memory_nominations(trace["ranking"], considered):
+            if hit.get("origin") == "model_output" and hit["number"] in returning:
                 row["excluded"] = "returning_batch"
                 continue
             if hit["view"] == "output" and hit.get("status") not in (None, "done"):
@@ -1506,34 +2017,44 @@ async def active_memory(ctx, rec, turn, query, *, parts=()):
                 audit["omitted_submissions"] = audit.get("omitted_submissions", 0) + 1
                 continue
             try:
-                digest = window.candidate(ctx, hit, trace, record=record)
+                original = window.candidate(ctx, hit, trace, record=record)
                 source = record.get("turn") if record.get("number") == str(hit["number"]) else None
                 source = source or decision_record(rec, hit["number"])
-                if hit.get("origin") == "model_summary" and digest["origin"] == "model_output":
-                    row.update(origin=digest["origin"], stale_summary=True)
-                if digest.get("calls_only", hit.get("calls_only")) and not source.get("observations"):
-                    row["excluded"] = "submission_only"
-                    audit["omitted_submissions"] = audit.get("omitted_submissions", 0) + 1
-                    continue
-                passage = automatic_quote(ctx, rec, digest, source, record, present)
+                passage = automatic_quote(original, source, present, assignments)
             except (graph.Gap, KeyError) as exc:
                 row.update(excluded="unavailable", error=str(exc))
                 continue
-            if not passage:
-                if hit["view"] == "output" and source.get("observations"):
-                    row["excluded"] = "returned_receipt" if any(content.own_receipts(source)) else "history_read"
-                else:
+            if passage and passage["part"] == "user_input" and (raw := content.user_message(source)):
+                start = passage["offset"]
+                if (len(raw) != passage["chars"] or start < 0 or start + passage["limit"] > len(raw)
+                        or raw[start:start + passage["limit"]] != passage["text"]):
                     row["excluded"] = "missing_source"
+                    continue
+            if not passage:
+                row["excluded"] = "returned_receipt" if hit["view"] == "output" else "returning_batch"
                 continue
-            text = passage.get("text", "")
-            identity = hit.get("candidate") or (
-                hit.get("number"), hit.get("view"), passage.get("origin"),
-                passage.get("source_origin"), passage.get("summary_profile"),
-                passage.get("summarized_at"))
-            if not text.strip() or identity in seen:
-                row["excluded"] = "duplicate" if identity in seen else "empty"
+            text = passage["text"]
+            step = None
+            if (passage["origin"] == "todo_assignment" and source.get("active_checklist")
+                    and source.get("todo", {}).get("role") == "step"):
+                brief = next((p.get("assignment_source") for p in source["input_map"]["parts"]
+                              if p["kind"] == "input"), None)
+                if brief:
+                    # A step may span several hits. Compare its complete question before testing overlap.
+                    instruction = text
+                    if passage.get("excerpt"):
+                        key = passage["view"], passage["part"]
+                        instruction = record.get("bodies", {}).get(key) if record.get("turn") is source else None
+                        if instruction is None:
+                            original = window.memory_sources(ctx, rec["id"], source, "input", sources=rec.get("sources"))
+                            instruction = next((item["body"] for item in original if item["part"] == passage["part"]), None)
+                            if instruction is None:
+                                row["excluded"] = "missing_source"
+                                continue
+                    step = _step_source(source, brief, instruction)
+            if not text.strip() or not _new_range(seen, passage, step):
+                row["excluded"] = "duplicate" if text.strip() else "empty"
                 continue
-            seen.add(identity)
             stamp = window.observation_time(source, hit["view"])
             current = turn.get("started_at")
             if stamp is not None:
@@ -1541,20 +2062,20 @@ async def active_memory(ctx, rec, turn, query, *, parts=()):
                 if current is not None and current >= stamp:
                     passage["elapsed_seconds"] = int(current) - int(stamp)
             position = row["position"] = len(candidates) + 1
-            passage.update(position=position, scope=memory_scope(source),
+            scope, root = memory_scope(source)
+            passage.update(position=position, scope=scope, root_scope=root,
                            status=hit.get("status") or contract.text("memory_labels", "unknown"))
-            # Keep the numbered preview bounded. The selected quotation uses the original source.
-            preview = dict(description=content.clip(text, policy.recall.digest_chars),
-                           origin=passage["origin"], scope=passage["scope"],
-                           observed_at=passage.get("observed_at") or contract.text("recall", "memory_time_unknown"))
-            if passage.get("summary_excerpts"):
-                preview["receipt_excerpts"] = passage["summary_excerpts"]
-            if passage.get("tool_record") and passage["origin"] != "tool_receipt":
-                preview["tool_record"] = passage["tool_record"]
+            preview = dict(origin=passage["origin"], practice=hit["number"], scope=passage["scope"],
+                           description=passage.get("tool_record", text))
+            if passage.get("excerpt") or ("limit" in passage and "chars" in passage
+                                          and passage["limit"] < passage["chars"]):
+                passage["excerpt"] = True
+                preview.update(offset=hit["offset"], chars=hit["chars"])
             descriptions.append(preview)
             candidates.append(passage)
             if len(candidates) >= policy.recall.candidates:
                 break
+        audit["candidates"] = [considered[index] for index in sorted(considered)]
         if not candidates:
             missing = any(r.get("excluded") in ("missing_source", "unavailable") for r in audit["candidates"])
             audit.update(state="unavailable" if missing else "no_new_text", selected=0)
@@ -1584,12 +2105,16 @@ async def conversation(ctx, rec, args, *, session=None):
     filters = dict(query=page["query"], before=rows[-1]["practice"])
     try:
         await search_memory(ctx, rec, filters, "input", trace)
+        if pending := trace.get("cache", {}).get("pending_ranges"):
+            page["indexing"] = contract.text("recall", "pending_ranges", count=pending)
         if trace.get("vector_error"):
             page["related_error"] = contract.text("vector_messages", "unavailable")
             return page
         leads = prior_user_leads(ctx, rows, trace, page["start"])
         exact = {row["turn"] for row in page["matches"]}
         page["user_leads"] = [r for r in leads if r["turn"] not in exact]
+    except _journal.WriteError:
+        raise
     except Exception:
         page["related_error"] = contract.text("vector_messages", "unavailable")
     return page
@@ -1624,6 +2149,8 @@ async def lookup(ctx, rec, args, session, invocation):
     trace.pop("issuer")
     info = labels.record_search(ctx, session, trace, session.get("search_id", session["practice_id"]), invocation)
     info["filters"] = trace["filters"]
+    if pending := trace.get("cache", {}).get("pending_ranges"):
+        info["indexing"] = contract.text("recall", "pending_ranges", count=pending)
     if trace.get("next_before"):
         info["next_before"] = trace["next_before"]
         info["read"] = contract.text("lookup", "more", before=trace["next_before"])
@@ -1653,7 +2180,7 @@ def archive_scope(rec, turn, view):
         if current:
             indexed = dialogue.indexed(turn.get("memory_lookup", {}).get("shown", ()))
             if indexed:
-                scope["read_candidates"] = dict(name="session_recall", arguments=dict(turns=indexed))
+                scope["earlier_user_turns"] = indexed
         return scope
     return {}
 
@@ -1681,10 +2208,18 @@ def bind_memory(ctx, turn, item, session):
         field = "index"
     if index > len(rows) or rows[index - 1].get(field) != index:
         raise graph.Gap(contract.text("read_archive", "bad_index"))
-    number = rows[index - 1].get("number")
+    row = rows[index - 1]
+    number = row.get("number")
     if type(number) is not int or not 0 < number < turn["practice_id"]:
         raise graph.Gap(contract.text("read_archive", "stale_index"))
-    reference = {k: v for k, v in item["arguments"].items() if k in ("search", "index")}
+    # Both a visible quote and a saved search rank identify a specific original.
+    if row.get("view") not in ("input", "output"):
+        raise graph.Gap(contract.text("read_archive", "stale_index"))
+    args.setdefault("view", row["view"])
+    if (args.get("view") == row.get("view") and row.get("part") and
+            (row["part"] in ("user_input", "todo_assignment", "model_output") or row.get("invocation"))):
+        args["part"] = row["part"]
+    reference = {k: v for k, v in item["arguments"].items() if k in ("search", "index", "view")}
     return dict(item, arguments=dict(args, number=number), memory_reference=reference)
 
 
@@ -1757,16 +2292,29 @@ def archive_source(ctx, rec, args):
         turn = entries(rec, include_waiting=True, number=key).get(key)
         if not turn:
             raise graph.Gap(contract.text("read_archive", "no_exchange", item_key=key))
+        if view == "input" and part == "user_input" and (message := content.user_message(turn)):
+            return dict(number=key, view=view, part=part, source_practice_status=turn["status"],
+                        origin="user_input", **archive_scope(rec, turn, view)), message
         receipt = (turn.get("observations") or {}).get(part) if view == "output" else None
         if (isinstance(receipt, dict) and receipt.get("number", key) == key
                 and receipt.get("invocation", part) == part and receipt.get("ref")):
             return dict(number=key, view=view, part=part, source_practice_status=turn["status"],
                         origin="tool_receipt", invocation=part,
                         receipt_status=contract.receipt_status(receipt)), window.resolve(ctx, receipt["ref"])
+        if (part in ("user_input", "todo_assignment", "model_output")
+                or any(part.startswith(key + "/") for key, _ in content.recorded_receipts(turn))):
+            for item in window.memory_sources(ctx, rec["id"], turn, view, sources=rec.get("sources")):
+                if item["part"] == part:
+                    origin = dict(number=key, view=view, part=part, source_practice_status=turn["status"],
+                                  origin=item["origin"], **archive_scope(rec, turn, view))
+                    if invocation := item.get("invocation"):
+                        origin["invocation"] = invocation
+                    return origin, item["body"]
         parts = window.experience(ctx, rec["id"], turn)
         fields = parts[view]
         if part == "digest":
-            records = window.digests_from(ctx, None, turn, parts)
+            effects = list(window.receipt_facts(ctx, turn))
+            records = content.digests(turn, parts, policy.recall.digest_chars, effects=effects)
             value = records[view]
             if not value:
                 raise graph.Gap(contract.text("read_archive", "unknown_part", view=view, number=key,
@@ -1774,7 +2322,7 @@ def archive_source(ctx, rec, args):
             origin = dict(number=key, view=view, source_practice_status=turn.get("status"), part=part,
                           **archive_scope(rec, turn, view))
             if view == "output":
-                origin.update(origin="model_output", tool_record=content.tool_record(turn, records["effects"]))
+                origin.update(origin="model_output", tool_record=content.tool_record(turn, effects))
             return origin, value
         if part not in fields:
             raise graph.Gap(contract.text("read_archive", "unknown_part", view=view, number=key,

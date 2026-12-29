@@ -13,7 +13,8 @@ what:
   claim: End a console session
   promise: >-
     Remove the current session file without changing other logins. Resolve its
-    path from the same template as login. The caller supplies only the token.
+    path from the same template as login. The HTTP adapter binds logout to the
+    verified console session and rejects a conflicting submitted identity.
 how:
   do:
   - call: auth.session_path

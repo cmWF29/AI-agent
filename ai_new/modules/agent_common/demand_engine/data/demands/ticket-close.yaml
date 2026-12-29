@@ -15,7 +15,12 @@ input:
 what:
   claim: Record a ticket verdict
   promise: >-
-    Require accepted or rejected. Preserve the journal and reject conflicting retries.
+    Recheck the active project under project admission at the verdict write.
+    Report stop_pending when another owner still holds the session or the local worker
+    has not stopped. A peer checks the stored state on renewal and signals cancellation.
+    An in-flight external effect may already have taken place.
+    Require accepted or rejected. The caller judges acceptance. Hive records the supplied verdict.
+    Preserve the journal and reject conflicting retries.
     Verify the owner and apply the verdict to the latest ticket under its storage lock.
     Preserve concurrent edits. The first committed verdict is final.
     Finish the closing invocation. Interrupt only waiting work that can no longer return.

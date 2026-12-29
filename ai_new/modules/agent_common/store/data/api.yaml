@@ -33,10 +33,14 @@ routes:
       module: str
       pattern: str
       root: str?
+      if_revision: str?
     out:
       items: str[]
       paths: str[]?
       sizes: map?
+      revision: str?
+      unchanged: bool?
+      versions: map?
   store.id:
     in:
       value: str
@@ -84,6 +88,7 @@ routes:
       total: int
       matched: bool?
       next_match_offset: int?
+  # Return logical bytes, including expanded compressed logs, up to storage.whole_file_bytes.
   store.read_bytes:
     in:
       revision: str?
@@ -155,6 +160,7 @@ routes:
       cwd_shared: bool?
       cwd_other_ticket: bool?
       project: str
+  # expected is mandatory. Null means the document must be absent.
   store.cas:
     in:
       module: str
@@ -189,6 +195,7 @@ routes:
       revision: str?
   store.write:
     in:
+      reservation: CreationReservation?
       merge_lists: str[]?
       module: str
       path: str
@@ -209,6 +216,7 @@ routes:
       written: bool
   store.write_workspace_text:
     in:
+      module: str?
       project: str
       ticket: str?
       path: str
@@ -218,6 +226,7 @@ routes:
       ok: bool?
       written: bool
       path: str
+      superseded: bool?
   store.write_text:
     in:
       module: str

@@ -5,10 +5,15 @@ enabled: true
 internal: true
 callable: true
 inherit: [platform-contract]
+batch:
+  delegate: todo
+  earlier_siblings: receive
+  exclusive: done
+  final: ticket_close
 input:
   messages: Message[]
-  tools: map[]?
-  response_format: map?
+  native_prefix_chars: int?
+  tools: map[]
   llm_profile: str?
   output_tokens: int?
   temperature: number?
@@ -20,8 +25,100 @@ what:
   promise: >-
     Keep the fitted decision request as the single source of truth for the
     submitted messages, available tool signatures and allowed reply forms.
-    Send either native tools or a structured decision schema. Apply that same
-    schema after lossless formatting in live execution, replay and comparison.
+    Send native tools with JSON Schema on their arguments for every decision,
+    including retries, continuations and forks. Exclude whole-response grammars.
+    The managed PC native decoder compiles each offered schema into one lazy
+    argument grammar per request. Keep reasoning and ordinary replies free.
+    Activate the grammar at the reserved tool-start token. The managed Qwen3
+    adapter uses ChatML with a separate JSON envelope per native call and
+    ordered tool responses for the next decision. Keep the native template
+    on the resident boundary, outside the shared Todo instructions. Use the
+    same compact signatures for budgeting and decoder input. Show each
+    tool name once. For a single annotated form, put parameter meanings
+    beside the fields. For alternatives, show one parenthesized list per
+    distinct form and instruct the model to choose one per call. Collapse
+    only exact duplicate forms, preserving key order and JSON literal types.
+    Keep sampler order, optional keys, scalar and list types or effective
+    literal choices, bounds and parameter meanings.
+    Use the adapter catalog's compact type and length notation. In alternatives
+    of one tool, define identical optional fields once as flat keys. Mark their
+    place in every form. Group adjacent fields only if all variants preserve
+    that adjacency and order. Keep variant requirements and literal choices
+    distinct. This display must never change the wire schemas or grammar.
+    Insert the ordered menu between the stable rules and variable state in
+    the same ChatML system turn, using the fitted character boundary for
+    both sizing and sampling. Keep this field off other providers' wires.
+    Enable prompt caching on the decoder request. Explain the delegated
+    task and requested result. Share identical name and explanation pairs
+    across forms and tools, omitting
+    redundant parameter glosses listed in the adapter catalog. Keep all choices
+    and exact constraints in the full schema. Never infer cache hits from shared
+    text. Preserve decoder errors without re-encoding string messages. Reject
+    invalid parameter patterns as contract errors. Check the configured request
+    against the PC resident's physical slot and startup batch. Fit smaller
+    profile budgets and bound their generated output within that budget.
+    Check requested and resolved trigger types separately, including the opening token on a call.
+    Before accepting a managed tool decision, match the first decoder request's
+    rendered prompt exactly to the node's rendering of the same provider payload.
+    A missing or different prompt invalidates the decision even with matching
+    sampler settings. Preserve the wire and usage, report which two services
+    need restarting together and never dispatch the unverified reply.
+    Remove URL credentials, queries and fragments from archived endpoint names.
+    Keep the complete JSON Schema
+    in the native request for grammar compilation and validation. Other
+    providers receive their native schemas and a concise guide to alternative
+    forms for templates that only show top-level fields.
+    Preserve ordered native calls including batches. The first delegate in a batch has no prior
+    siblings, even after ordinary tools. Permit no sibling field or an empty
+    list there. Subsequent delegates may reference earlier delegates by their
+    one-based positions. Validate each position at scheduling. Exclusive calls
+    stand alone and final calls must end the batch. The sampler and scheduler
+    share the roles declared in batch. Never reinterpret text as a function.
+    A final ticket call requires the root scope. Reject the entire submission
+    before dispatch if another frame issues it, even on a historical request.
+    After validating all calls and sibling positions, compare every proposed
+    Todo against the active assignment and all waiting callers on this stack.
+    Compare the four authored field values exactly, including a Checklist's
+    shared assignment. A nonempty, valid receive adds a new sibling reply.
+    Without it, any exact copy rejects the entire submission before dispatch,
+    even beside other calls or after results. Past work, completed siblings
+    and free-form root input do not define active assignments. Keep independent
+    sibling assignments and changed fields eligible. Never match by meaning.
+    Return the offending Todo positions to this caller for correction even
+    on repetition. Recovery and checkpoint rebuild use the same rule.
+    No submission flag authorizes an unchanged handoff.
+    Carry the originating assignment and the number of waiting callers sharing
+    its exact brief along consecutive delegations and Checklist runs. Start a
+    separate chain when any field changes. Compare repeated occurrences of
+    each submitted field in order, preserving their multiplicity. Keep distinct sibling dispatches.
+    Compare consecutive single-call decisions in one Todo using the bound
+    operation, definition, full arguments, slot and complete failed result.
+    Exclude only declared process timing metadata. A third identical proposal
+    after two matching failures gets a correction before dispatch. Offer an
+    optional boolean on that tool for one explicit retry. Keep the flag out
+    of the operation arguments. Record the submitted field name and boolean
+    by call position for the paired assistant message, including after a
+    restart or checkpoint rebuild. Repetition alone never grants permission.
+    The retry diagnostic explains the confirmation field only. Allow a different
+    call or an otherwise available reply, preserve the correction across recovery
+    and forks, and never link separate batches, owners, unknown outcomes,
+    truncated results, changes of binding or intervening decisions.
+    Reject unsupported schemas before generation. Reject missing sampler evidence,
+    incomplete calls and incompatible decoder settings before dispatch. Do not
+    fall back to an unconstrained endpoint. Keep the submitted constraints,
+    rendered prompt, original decoder events and observed trigger in the wire.
+    Local chat selections and Skill previews use the same resident model with their own
+    separate output schemas and no tool menu.
+    Apply pc.decoder.thinking sampling defaults only to managed Qwen3 decisions
+    with native tools and thinking enabled. Keep the ordinary decoder defaults
+    for selections, Skill previews and non-thinking decisions. An explicit temperature
+    takes priority in either mode. Share the repeat penalty across both modes.
+    Bind the effective sampling parameters into the submitted native contract.
+    Keep explicit temperature in provider options so a recorded default cannot
+    become an override. The resident must verify the same sampling contract
+    before submitting it to the decoder.
+    Apply the fitted schemas after lossless formatting in live execution,
+    replay and comparison.
     A correction must never reintroduce a terminal branch absent from the request.
     A Todo return is a new decision with the current assignment and its latest receipts.
     For DeepSeek Messages, present detached receipts through the mapped input path.
@@ -39,9 +136,27 @@ what:
     and network diagnostics from agent_common/net/messages.yaml. Keep raw model
     text and provider errors separate from fixed adapter guidance.
     Read the PC model, thinking option, window, batch size and residency from config/pc-model.yaml.
-    Use the same profile for warmup and native requests. The resident section supplies slot count,
-    Flash Attention, KV cache format and startup checks. Run embeddings separately with their own
-    residency and GPU placement. No model name in the adapter may select an execution policy.
+    Use the same profile for resident startup and native requests. The resident section supplies slot
+    count, Flash Attention, KV cache format and startup checks. Run embeddings separately with their
+    own residency and GPU placement. Bind the dedicated native decoder by the deployment's
+    resident.native_model setting. Each generation slot receives the configured context capacity.
+    Keep the adapter local. Apply the configured positive slot_prompt_similarity
+    for longest-prefix matching across idle slots. Keep parallelism and per-slot
+    capacity independent. No request reserves a slot. Use timings.cache_n for
+    prompt hits, never tokens_cached, which includes generation. Reject an
+    unclosed reasoning channel at normal stop separately from a length limit.
+    Never dispatch apparent calls inside reasoning.
+    On an exact repeated reasoning suffix reported by the managed decoder,
+    reject the whole generation through the existing correction transition
+    before validation or dispatch. Return only the measured token count,
+    period and consecutive copy count to the same Todo. Preserve thinking,
+    the recorded stream and measured usage. Never submit private reasoning,
+    its internal digest or an invented tool call in a correction. Apply the
+    same rule to restored requests and checkpoint forks. For intercepted or
+    length-limited replies without public text or calls, compare only matching
+    finish reasons with observed token sequence digests for repeated rejection.
+    No digest means no evidence of a repeat. Preserve the existing comparison
+    of visible replies, calls and parser failures.
     Record the thinking setting from the submitted request and available load, prefill and generation timings from the
     final Ollama event. Never infer the effort of a historical request from current configuration.
     Preserve the provider's total, prompt and completion counts independently. Derive a
@@ -52,11 +167,14 @@ what:
     dispatches. Do not extract an executable call from partial output or retry transport failures as syntax errors.
     Archive every decoded provider event in order, including terminal events after long
     generations. The recorded stream and the decoder must see the same events.
-    A tool-enabled profile may reserve native stream delimiters. On a normal stop, if the final
-    nonempty content fragment is exactly the reserved end token and its start token is absent
-    from content, reject the entire submission through the parser error path. Preserve the
-    response and accounting. Never match a suffix within text, inspect thinking, or infer a call
-    from prose. Profiles without a declared boundary retain their normal behavior.
+    A tool-enabled profile may reserve native stream delimiters. On a normal stop,
+    pair whole nonempty content fragments matching the configured start and end
+    tokens in order. If a start remains open or the last nonempty fragment is an
+    unmatched end, reject the entire submission through the parser error path,
+    including any already decoded calls. Preserve the raw response and accounting.
+    Leave paired examples, inline quotations and unmatched nonterminal end tokens
+    as text. Never inspect thinking or infer a call from prose. Preserve truncation
+    handling and the behavior of profiles without configured delimiters.
     Send the same ordered system sections to every profile. Profiles may not split the
     system message into a provider-specific layout. Measure and archive the exact messages
     sent for inference. Preserve the user, call and receipt positions in replay.
@@ -69,78 +187,81 @@ what:
     Sizing and generation share the provider request representation. Keep
     generation-only options outside the sizing contract. Validate the typed
     sizing route with both native tools and structured output before dispatch.
+    Start with offline sizing. Only the local managed PC may verify complete
+    rendered ChatML at its configured loopback decoder /tokenize endpoint.
+    Verify the final main Todo input and rebuilt or reordered layouts even
+    below the input budget. For intermediate layouts and independent selectors,
+    verify only under pressure. Parse special
+    tokens and include the decoder's automatic special tokens. Verify the
+    identity of the rendered prompt, model, port and capacity.
+    Never send this probe through a relay, inference service or paid provider.
+    Keep the estimate when the tokenizer is unavailable or its answer is invalid.
+    Preserve the logical window when a local profile shares a larger resident slot.
+    Accept verify_local_count only on llm.input_size. During chat preparation,
+    pass the matching key internally to sizing when the estimated input and
+    requested output exceed that window. Reuse the same verified count within
+    this decision, including submission to a larger physical slot. Bound the
+    output by the remaining logical window and any explicit limit. Keep both
+    count keys off the wire.
+    If the input fills the window, skip generation. Report the input size and
+    logical limit. Use the measurement's exact flag to distinguish a count
+    from an estimate.
     For an independent local_only selection, require the managed PC profile on the
-    configured loopback or forwarded Ollama endpoint. Allow one independent user message
-    with an optional preceding system contract for structured summaries. Estimate it
-    offline. Forward only that input and the requested output grammar. Apply
-    local_think only to this independent call, otherwise retain the resident setting.
+    configured loopback or forwarded Ollama endpoint. Use one independent user message
+    for selection.
+    Forward only that input and the requested output grammar for selection. Apply
+    local_think to both sizing and generation of the same independent request.
+    Keep the main Todo's thinking setting independent.
     Never load credentials, reuse a ticket provider, attach
     a conversation or offer tools in this call. Reject incompatible requests before
     transport. The selector reads only final content. The main decision stays on
     the ticket's chosen model.
-    Each structured decision uses the strict JSON Schema decision contract: {"calls":[...]}
-    or {"reply":"..."}. Bind each call name to its own argument object including required fields,
+    Keep structured output confined to independent selection and Skill draft requests.
+    Bind each offered function to its own argument schema including required fields,
     variants and forbidden extras. No other offered tool can widen its permitted inputs.
-    Use disjoint closed objects with required fields for the two decisions. Grammar
-    encoders need not enforce property counts. Require this same root grammar
-    on replay. Forward recorded provider settings to the adapter for exact
-    request verification without overriding newly assembled requests.
-    Only a ticket or private fork with note_responses enabled and visible indexed Notes
-    adds note_responses before calls or reply in both forms. Its keys are exactly
-    the visible indices as strings. Each value is a closed object containing all
-    model_input.note_response_fields from execution.yaml. The model independently
-    decides applies_to_current_practice and use_checklist. Accept any combination
-    of the declared choices. The how field can contain nonblank text or null
-    for every combination. Reject the entire submission on missing, extra
-    or malformed responses, including plain
-    text and native calls that omit them. No repair fabricates a response. Keep
-    the original submission and record the validated map separately from the
-    reply or calls. No extra inference, private reasoning or content judgment is required.
-    Each required Note field description in both decision branches is the
-    exact numbered situation and question shown beside that Note in this request.
-    Local models receive an Ollama grammar with those public descriptions. Strip
-    internal markers and other schema metadata. Remote providers receive the
-    same questions in the prompt. On Chat Completions profiles explicitly configured
-    for wire_schema, also transmit response_format.json_schema with the same public
-    constraints and no internal tool catalog. Keep Messages and other providers
-    unchanged. Always validate locally.
-    Generate visible signatures directly from the selected operation schemas for both
-    channels, including correction. Show only available variants, their required and
-    optional fields, enum choices and non-string types including array elements and
-    nested object fields. Share each parameter shape across variants of that tool.
-    Never send native tool definitions beside a structured decision request. Replay accepted
-    calls and their receipts as paired messages. Keep provider thinking channels intact.
-    Default to native calls for native_tool_endpoints that do not transmit the
-    decision grammar. Honor explicit profile settings and mandatory Note responses.
-    Send the actual tools and input schemas in native mode and validate selections
-    against the current offer. Never execute text that imitates provider calls.
-    Transport the current Todo's completed assistant calls and matching tool results in order.
+    Verify the recorded provider settings for exact replay without overriding a rebuilt input.
+    Keep provider thinking enabled according to the selected profile. Archive its raw
+    channel separately from text and calls. Never interpret reasoning as a call or answer.
+    Checklist Notes are optional. Recall leaves all ordinary call and return
+    choices available, subject to the owner's explicit completion requirements.
+    Send the same selected signatures and public field descriptions to every provider.
+    Use function.parameters for Ollama and Chat Completions and input_schema for Messages.
+    Include the offered variants, required and optional fields, enum choices and array
+    item types. Expose each tool argument at the top level as a scalar or a one-dimensional
+    array of scalars. Never require JSON text to transport a nested argument.
+    Remove private annotations. Check arguments locally.
+    Transport only this Todo's latest completed calls and matching results in order.
     Send argument objects to Ollama and tool names on its result messages. Use JSON strings
     for Chat Completions arguments and paired tool_use and tool_result blocks for Messages.
-    After a malformed decision or bare tool-shaped JSON, send the rejection back to the
-    same frame. Keep the same strict JSON Schema contract. Return only the current assignment
-    and latest rejection with the rejected submission. Never reattach accepted calls, prior
-    rejections or earlier receipts.
-    Earlier practice remains retrievable through Memory and Archive.
-    The model selects calls or a literal reply. If the corrected response itself fails format
-    validation, keep the correction contract for the next attempt. Preserve the
-    identical-rejection stop. A schema_first=false profile may restore native
-    calls after a valid correction.
-    A completed native batch can arrive instead of formatted text even with response_format set.
-    Normalize the calls, then enforce the full correction schema locally for either channel.
-    Decoding an unchanged schema-compliant calls or reply object is ordinary parsing.
-    Record only actual structural repairs and channel fallbacks in repair diagnostics,
-    including in previews and checkpoint branches.
-    Preserve rejected Checklist positions through the same container and wrapper
-    decoding as dispatch, including single-quoted arguments in either channel.
-    A new method must never inherit an index attempted on a rejected decision.
-    Journal a native fallback. Reject concurrent nonblank content on that retry.
-    A provider stop does not declare a reply. In JSON mode require an explicit reply
-    or valid calls even if the provider did not enforce its grammar. Reject other text
-    for correction without replaying earlier effects. Native mode accepts plain replies.
-    Apply this distinction in the live journal, comparisons and private forks.
-    Preserve the original response. A reply does not prove that an action ran.
-    Only decode stringified containers in declared object or array positions. For declared
+    Return a malformed decision or bare tool-shaped text to the same frame for correction.
+    Include the current assignment and latest rejection. For a sole copy of
+    this assignment, the task already supplies the submitted fields. For a copy
+    of another caller's assignment or a mixed batch, and for other failures, show rejected native
+    calls in order. Retain rejected reply text in Replay and Archive. Give its
+    reason and Archive address without echoing a tool imitation into the next
+    decision. Keep this correction independent of provider delimiters. The
+    managed Qwen template shows the required opening and closing tags around
+    each call object. Other providers keep their native transport.
+    Preserve the failing field path
+    and JSON parser location or UTF-8 diagnostic. The fitted request supplies its
+    own return options.
+    Never reattach accepted calls, prior rejections or earlier receipts. Earlier practice
+    remains retrievable through Memory and Archive. Except for unchanged
+    handoffs and pending tool retry confirmations, stop when the same frame
+    rejects the same submission again. Compare finish, content, ordered functions with typed
+    arguments and provider code. Ignore call IDs and rendered diagnostics. For an
+    Ollama parser rejection also require a matching digest of the received content,
+    functions and raw parser error. Never expose partial calls to dispatch.
+    Keep the same native protocol on each attempt. Record only actual structural repairs,
+    including in previews and checkpoint branches. Preserve rejected Checklist positions
+    through the same container and wrapper decoding as dispatch. A new method must never
+    inherit an index attempted on a rejected decision.
+    Accept plain replies only when the current contract permits them. Never execute a
+    text imitation of a provider call. A reply does not prove that an action ran.
+    Decoding valid JSON in the outer native arguments string is normal protocol handling.
+    Preserve the wire value and omit that decoding from the repair log, including on rejection.
+    Record actual repairs such as single-quote conversion, removing a duplicate call wrapper
+    and decoding a string in a declared array position. For declared
     label path fields accept one nonblank string as one literal label. Never split labels,
     coerce other arrays, or treat malformed JSON containers as labels. Record each conversion.
     Report malformed native arguments at the original call, line and column.
@@ -150,14 +271,23 @@ what:
     its single-quoted string variant without evaluating expressions, inventing missing delimiters,
     merging adjacent literals or changing string arguments. Preserve raw calls in the record.
     Empty completed replies and standalone tool envelopes in the text channel request correction.
-    Never run a text example. A deliberate literal reply remains available through the reply field.
+    Recognize an exact visible tool name wrapping a nonempty list of argument objects
+    even alongside unrelated metadata. Each object must contain all required
+    fields and no unknown fields for a form in that request's native definition.
+    Deferred names alone cannot identify argument lists. Keep the named tools
+    for correction. Never infer, repair or dispatch calls from the list.
+    Preserve unnamed data, unrelated lists, prose and quoted examples as replies.
+    Never run a text example. A deliberate literal reply can be supplied as done input when offered.
     Use the same offered operations and validators. Never run rejected text or select between
     conflicting inputs. Journal both attempts and keep the correction contract active.
-    For Todo and checklist.run, wrap a complete flat assignment under input without
-    changing its values or its siblings. Keep identical strings inside input only. Name conflicting
-    fields and reject the entire batch before dispatch. Preserve the original submission.
-    Never choose a method. If a run has no selector, describe the offered Note indices,
-    the explicit Checklist ID alternative and the input structure in the correction.
+    For both todo and checklist.run require goal, context, constraints and
+    expected_output as nonblank top-level strings. The model supplies these
+    fields for every run, including nested calls. Never import the caller's
+    assignment, infer missing fields or accept an input or assignment wrapper
+    alongside the four fields. Name the failing argument and preserve the
+    original submission. Never choose a method. If a run has no selector,
+    describe the offered Note indices, the explicit Checklist ID alternative
+    and the required task fields in the correction.
     Reject incomplete batches before effects. Preserve model thinking settings and never execute reasoning text.
     Require the original offered schema and runtime checks before dispatch. Journal the original
     response and each repair. Never guess an argument, recipient or tool name.
@@ -168,8 +298,8 @@ how:
   - call: llm.chat
     with:
       messages: {get: input.messages}
+      native_prefix_chars: {get: input.native_prefix_chars}
       tools: {get: input.tools}
-      response_format: {get: input.response_format}
       llm_profile: {get: input.llm_profile}
       output_tokens: {get: input.output_tokens}
       temperature: {get: input.temperature}
@@ -178,9 +308,13 @@ how:
       stop_when: {get: input.stop_when}
   expect:
     given:
-      input: {messages: [{role: user, content: current}], llm_profile: pc}
+      input:
+        messages: [{role: user, content: current}]
+        llm_profile: pc
+        tools: [{type: function, function: {name: example, parameters: {type: object}}}]
     calls: [llm.chat]
     payload:
       llm.chat:
         messages: {get: input.messages}
+        tools: {get: input.tools}
         llm_profile: {get: input.llm_profile}

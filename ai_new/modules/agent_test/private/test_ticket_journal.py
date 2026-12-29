@@ -2,7 +2,7 @@
 import tempfile
 import hashlib
 import json
-from ai_new.modules.agent_test.private._prompt_fixture import read_archive, native_reply
+from ai_new.modules.agent_test.private._prompt_fixture import read_archive, native_reply, assignment, prompt
 from types import SimpleNamespace
 import unittest
 from ai_new.modules.agent_test.private._prompt_fixture import bind_case, SessionRecord, MODULES, load
@@ -87,14 +87,16 @@ class TicketJournalTest(unittest.TestCase):
 class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         bind_case(self)
+        from ai_new.modules.agent_common.llm import _resident_counts
         self.files = {}
         self.limit = 8192
         self.schema_tokens = 0
         self.exact = True
         self.ctx = SimpleNamespace(cfg={"llm": dict(base_url="http://localhost:11434/v1", context_length=16384)},
+                                   resident_counts=_resident_counts,
                                    api=self, ApiError=ApiError, runtime=SimpleNamespace(cancelled=lambda *_: False))
         self.rec = dict(id="offline", ticket="T", project="P", kind="ticket",
-                        meta=dict(todo_owner=True, request="original goal", llm_profile="default", note_responses=False),
+                        meta=dict(todo_owner=True, request="original goal", llm_profile="default"),
                         messages=[])
         self.prompts = []
         self.results = []
@@ -102,7 +104,7 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
     def snapshot_ticket(self, ctx, rec, payload, *, snapshot=False):
         if snapshot:
             rec.stage_ticket(dict(id="T", pm="offline", project="P", status="running", title="Original", created=1,
-                                  updated=1, history=[dict(event="created")], meta=dict(note_responses=False)))
+                                  updated=1, history=[dict(event="created")], meta={}))
 
     def call(self, route, p, caller=None):
         if route == "codec.json_encode":
@@ -114,6 +116,8 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
                 return dict(ok=False)
         if route == "codec.digest":
             return dict(hex=hashlib.sha256(p["text"].encode()).hexdigest())
+        if route == "store.read" and p == _execute.labels.STORE:
+            return dict(value=load(MODULES / "agent/todos/data/tool-labels.yaml"))
         if route == "store.write_text":
             self.files[p["path"]] = p["text"]
             return dict(ok=True)
@@ -152,13 +156,14 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
         if route == "llm.input_size":
             if not self.exact:
                 return dict(ok=True, exact=False)
-            overhead = self.schema_tokens if (p.get("tools") or p.get("response_format")) else 0
+            self.assertNotIn("response_format", p)
+            overhead = self.schema_tokens if p.get("tools") else 0
             return dict(ok=True, exact=True, capacity=self.limit, input_tokens=overhead + len(json.dumps(p["messages"])) // 3)
         self.assertEqual(route, "llm.chat")
         self.prompts.append("".join(m["content"] or "" for m in p["messages"][1:]))
         step = next(self.answers)
-        if p.get("response_format") and isinstance(step, str):
-            step = json.dumps(dict(reply=step))
+        self.assertTrue(p["tools"])
+        self.assertNotIn("response_format", p)
         reply = step if isinstance(step, dict) and "finish" in step else native_reply(step)
         return dict(reply, wire=dict(request=self.prompts[-1], response=json.dumps(reply)))
 
@@ -191,7 +196,7 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
 
     @staticmethod
     def todo(text):
-        return dict(todos=[dict(input=text)])
+        return dict(todos=[assignment(text)])
 
     @staticmethod
     def direct(*tools):
@@ -235,7 +240,8 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
             self.ctx.storage = store.storage
             self.structures = store.api.structures
             owner = dict(module="agent/logs", path="sessions/offline.yaml")
-            store.api.call("store.cas", dict(owner, value=self.rec))
+            created = store.api.call("store.cas", dict(owner, expected=None, value=self.rec))
+            self.assertTrue(created.get("written"), created)
             payload = dict(path=owner["path"], ticket_path="ticket")
             self.answers = iter([dict(here=[first, second]), self.done("complete")])
             catalog = {"exec": dict(name="exec", params=[dict(name="argv", type="list", items=dict(type="string"))])}
@@ -335,10 +341,13 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
         message = self.prompts[-1]
         self.assertIn(task, message)
         self.assertIn("Latest command did not run", self.prompts[-2])
-        self.assertIn("exec failed · receipt 20/18", self.prompts[-2])
+        header = prompt("user.result", position=1, id="20/18", name="exec", status=prompt("receipt.failed"), target="")
+        self.assertIn(header, self.prompts[-2])
         self.assertNotIn("Latest command did not run", message)
-        self.assertNotIn("receipt 20/18", message)
-        self.assertIn(self.rec["practices"][-2]["error"], message)
+        self.assertNotIn("20/18", message)
+        reason = prompt("decision_text.practice", number=21, reason=prompt("diagnostics.length"))
+        self.assertIn(prompt("user.rejection", number=21, reason=reason), message)
+        self.assertEqual(retry["window"]["truncated_at"], truncated["usage"]["completion_tokens"])
         parts = retry["input_map"]["parts"]
         self.assertEqual(sum(p["length"] for p in parts), len(message))
         self.assertEqual({p["kind"] for p in parts}, {"input", "diagnostic"})
@@ -375,7 +384,7 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn(previous, self.prompts[-2])
         self.assertIn(self.rec["practices"][-2]["error"], user)
         self.assertNotIn(large, user)
-        self.assertIn("Rejected submission from practice 2", user)
+        self.assertIn(prompt("notice.submitted", number=2), user)
         parts = retry["input_map"]["parts"]
         self.assertEqual(len(user), sum(p["length"] for p in parts))
         pointer, = [p for p in parts if p["kind"] == "pointer"]
@@ -399,7 +408,8 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
                                  self.done("private finding"), self.todo("next question"), self.direct(("exec", {})),
                                  self.done("second finding"), self.done("child report"), self.done("final")])
             owner = dict(module="agent/logs", path="sessions/offline.yaml")
-            store.api.call("store.cas", dict(owner, value=self.rec))
+            created = store.api.call("store.cas", dict(owner, expected=None, value=self.rec))
+            self.assertTrue(created.get("written"), created)
             with (
                 patch.object(_execute.practice, "available", return_value={"exec": dict(name="exec", desc="Run", params=[dict(name="argv", type="list", items=dict(type="string"))])}),
                 patch.object(_execute, "initial_notes", return_value=[]),
@@ -420,7 +430,7 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
             for number, prompt in enumerate(self.prompts, 1):
                 wire = json.loads(self.files[f"wire/offline/practice-{number}.jsonl"])["wire"]
                 self.assertEqual(wire["request"], prompt)
-            self.assertEqual(json.loads(wire["response"]), native_reply(json.dumps(dict(reply="final"))))
+            self.assertEqual(json.loads(wire["response"]), native_reply("final"))
             from ai_new.modules.agent.todos.private import _replay
             ticket = dict(id="T", pm="offline", project="P")
             with (patch.object(_replay, "bound_session", return_value=dict(ticket=ticket, value=dict(saved))),
@@ -487,16 +497,16 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(window["removed"], 1)
         self.assertNotIn("first" * 200, self.prompts[2])
         self.assertIn("child report", self.prompts[3])
-        self.assertEqual(self.prompts[4], "[User input]\nupdated requirement")
+        self.assertEqual(self.prompts[4], prompt("user.input", origin=prompt("user.root"), text="updated requirement"))
 
     async def test_oversize_input_and_new_root(self):
         self.rec["meta"]["request"] = "input" * 7000 + "end"
         await self.simulate(self.done("first"))
-        self.assertIn("Archive", self.prompts[0])
+        self.assertIn(prompt("recall.assignment_source", args='{"number":1,"view":"input"}'), self.prompts[0])
         self.assertNotIn("input" * 100, self.prompts[0])
         self.rec["messages"].append(dict(kind="human", content="new goal"))
         await self.simulate(self.done("second"))
-        self.assertEqual(self.prompts[1], "[User input]\nnew goal")
+        self.assertEqual(self.prompts[1], prompt("user.input", origin=prompt("user.root"), text="new goal"))
         self.assertIn("end", (await self.page(1, view="input", offset=34900))["text"])
 
     async def test_current_long_input_survives_page_changes_and_correction(self):
@@ -506,57 +516,86 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
         self.rec["meta"]["request"] = task
         self.results = ["previous page", "new page"]
         calls = [self.direct(("archive", dict(number=n, view="input", offset=n))) for n in (1, 2)]
-        with patch.object(_execute.recall, "active_memory", wraps=_execute.recall.active_memory) as lookup, \
-                patch.object(_execute.recall, "query_batch", wraps=_execute.recall.query_batch) as batch:
+        with patch.object(_execute.recall, "active_memory", wraps=_execute.recall.active_memory) as lookup:
             await self.simulate(*calls, dict(finish="stop", content=""), self.done("final"))
         self.assertEqual(len(self.prompts), 4)
         self.assertEqual(lookup.await_count, 4)
         for index, message in enumerate(self.prompts):
             self.assertIn(task[:edge], message)
             self.assertIn(task[-edge:], message)
-            self.assertIn("Saved in Archive", message)
-            self.assertIn('Source: archive {"number":1,"view":"input"}', message)
+            self.assertIn(prompt("recall.assignment_source", args='{"number":1,"view":"input"}'), message)
             self.assertEqual(self.rec["practices"][index]["input_map"]["parts"][0]["source_number"], 1)
             self.assertNotIn("record\n"*100, message)
             query = lookup.await_args_list[index].args[3]
-            actual, current = batch.call_args_list[index].args
-            self.assertEqual(actual, query)
-            self.assertEqual(current, task[:edge] + "\n" + task[-edge:])
-            self.assertTrue(query.startswith(current))
-            self.assertNotIn("offset", query)
-            self.assertNotIn("page", query)
+            excerpt = task[:edge] + "\n" + task[-edge:]
+            self.assertIn(excerpt, query)
+            if index < 3:
+                self.assertEqual(query, excerpt)
+            else:
+                self.assertIn(prompt("recall.selector_protocol"), query)
+            for value in ("previous page", "new page", "archive", "offset"):
+                self.assertNotIn(value, query)
             raw = _execute.window.resolve(self.ctx, self.rec["sources"][f"input/{index+1}"])
             self.assertTrue(raw.startswith(task))
         self.assertIn("new page", self.prompts[2])
         self.assertNotIn("previous page", self.prompts[2])
         self.assertNotIn("new page", self.prompts[3])
-        self.assertIn("archive\n2\ninput\n2", lookup.await_args_list[2].args[3])
 
     async def test_archived_child_uses_its_own_source_on_resume(self):
         child = dict(goal="Find the issue.", context="Long context\n"*4000,
                      constraints="Keep the source intact.", expected_output="Give the location.")
         self.results = ["child receipt"]
-        await self.simulate(dict(todos=[dict(input=child)]), self.direct(("exec", {})),
+        await self.simulate(dict(todos=[child]), self.direct(("exec", {})),
                             self.done("child reply"), self.done("parent reply"))
-        for message in self.prompts[1:3]:
-            self.assertIn('Source: archive {"number":2,"view":"input"}', message)
+        issued, = self.rec["practices"][0]["messages"][0]["tool_calls"]
+        self.assertEqual(issued["function"], dict(name="todo", arguments=child))
+        for index, message in enumerate(self.prompts[1:3], 1):
+            self.assertIn(prompt("recall.assignment_source", args='{"number":2,"view":"input"}'), message)
+            self.assertEqual(self.rec["practices"][index]["input_map"]["parts"][0]["source_number"], 2)
             self.assertIn(child["goal"], message)
+            self.assertIn(child["constraints"], message)
             self.assertIn(child["expected_output"], message)
             self.assertNotIn("original goal", message)
         self.assertIn("child receipt", self.prompts[2])
         self.assertIn("original goal", self.prompts[3])
 
     async def test_delegated_memory_returns_receipts_and_reply_to_caller(self):
-        self.results = ["private excerpt", "private observation"]
+        invoke = _execute.invoke
+        outputs = {"memory": "private excerpt", "exec": "private observation"}
+
+        async def run(ctx, rec, frame, session, item, invocation):
+            if item["name"] == "means":
+                return await invoke(ctx, rec, frame, session, item, invocation)
+            return outputs[item["name"]]
+
+        self.results = run
         method = dict(id="fixture", source="user", method="reranked", revision="1",
                       tools=["memory"], overview="Review past entries.")
-        await self.simulate(self.todo("read"), self.direct(("memory", dict(query="goal")), ("exec", {})),
+        load_memory = self.direct(("means", dict(collection="tools", query="memory")))
+        await self.simulate(self.todo("read"), load_memory, self.direct(("memory", dict(query="goal")), ("exec", {})),
                             self.done("memory answer"), self.done("final"), notes=[method])
-        self.assertNotIn("private excerpt", self.prompts[1])
-        self.assertIn("private excerpt", self.prompts[2])
-        self.assertNotIn("original goal", self.prompts[2])
-        for value in ("memory answer", "private excerpt", "private observation"):
+        _, discovery, reading, child, parent = self.rec["practices"]
+        self.assertNotIn("memory", discovery["offered"])
+        self.assertEqual(discovery["tool_references"]["memory"], [dict(kind="note", index=1)])
+        lookup, = discovery["observations"].values()
+        self.assertEqual((lookup["operation"], lookup["ok"], lookup["offered"]), ("means.tools", True, ["memory"]))
+        self.assertIn("exact ID · memory", self.prompts[2])
+        self.assertIn("memory", reading["offered"])
+        self.assertIn("lookup", [source["kind"] for source in reading["tool_sources"]["memory"]])
+        self.assertEqual([row["name"] for row in reading["observations"].values()], ["memory", "exec"])
+        memory, _ = reading["observations"].values()
+        self.assertIn("memory", child["offered"])
+        self.assertIn(dict(kind="receipt_action", operation="memory.query", number=reading["practice_id"], invocation=memory["invocation"]),
+                      child["tool_sources"]["memory"])
+        self.assertNotIn("memory", parent["offered"])
+        self.assertNotIn("memory", parent["tool_sources"])
+        for value in outputs.values():
+            self.assertNotIn(value, self.prompts[1])
+            self.assertNotIn(value, self.prompts[2])
             self.assertIn(value, self.prompts[3])
+            self.assertIn(value, self.prompts[4])
+        self.assertNotIn("original goal", self.prompts[3])
+        self.assertIn("memory answer", self.prompts[4])
 
     async def test_window_too_small_keeps_saved_result(self):
         def shrink(*args):

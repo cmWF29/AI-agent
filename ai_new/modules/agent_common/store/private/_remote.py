@@ -19,6 +19,7 @@ import json
 import logging
 import math
 import os
+import sqlite3
 import ssl
 import struct
 import threading
@@ -26,7 +27,7 @@ import time
 import urllib.parse
 import uuid
 
-from hive_policy import module_text, policy
+from hive_policy import knowledge_transfer, module_text, policy
 
 from . import _branch, _vectors, _xlock
 from ._journal import JournalCursor
@@ -39,7 +40,7 @@ _CURRENT_CLAIMS = ContextVar("remote_store_claims", default=())
 _READS = frozenset({
     "store.exists", "store.read", "store.read_heads", "store.checkpoint_available", "store.glob", "store.walk", "store.walk_text",
     "store.read_text", "store.read_page", "store.read_bytes",
-    "cluster.store.journal.first_revision", "cluster.store.journal.read",
+    "cluster.store.time", "cluster.store.journal.first_revision", "cluster.store.journal.read",
     "cluster.store.journal.changes", "cluster.store.journal.expand",
     "cluster.store.vector.cursor", "cluster.store.vector.known", "cluster.store.vector.scores",
     "cluster.store.vector.ranking", "cluster.store.vector.lookup", "cluster.store.vector_inventory",
@@ -155,6 +156,10 @@ class Client:
                 payload = dict(payload, _claim=claims[-1].reference())
                 if len(claims) > 1:
                     payload["_outer_claims"] = [c.reference() for c in claims[:-1]]
+        if route in ("store.cas", "store.update", "cluster.store.publish"):
+            from ._panel import _EXECUTION
+            if binding := _EXECUTION.get():
+                payload = dict(payload, _execution=binding)
         body = json.dumps({"route": route, "payload": payload}, ensure_ascii=False).encode("utf-8")
         path = (self.parsed.path.rstrip("/") or "") + "/api/node/rpc"
         admission = payload if lookup else None
@@ -168,6 +173,7 @@ class Client:
                 conn.request("POST", path, body=body, headers={
                     "Content-Type": "application/json; charset=utf-8",
                     "X-Auth-Token": self.token,
+                    **({"X-Hive-Transfer": "knowledge"} if knowledge_transfer(route, payload, node=True) else {}),
                     "Connection": "keep-alive",
                 })
                 response = conn.getresponse()
@@ -255,7 +261,14 @@ class _PrivateIndex(_vectors.VectorIndex):
             return present
         fetch = missing - self.seeds.keys()
         if fetch:
-            packed = self.remote._call("lookup", digests=sorted(fetch))
+            if self.remote.collection == "knowledge":
+                try:
+                    packed = self.remote._call("lookup", digests=sorted(fetch), existing=True)
+                except (RpcError, ValueError, sqlite3.Error):
+                    # A later live replacement must not invalidate this branch.
+                    packed = {}
+            else:
+                packed = self.remote._call("lookup", digests=sorted(fetch))
             for key in fetch:
                 self.seeds[key] = (struct.unpack(f"<{self.dimensions}f", base64.b64decode(packed[key]))
                                    if key in packed else None)
@@ -273,6 +286,7 @@ class RemoteVectorIndex:
         self.identity = json.dumps([1, collection, identity, dimensions], separators=(",", ":"))
         self.dimensions = dimensions
         self.private = False
+        self.existing = False
         self.transient = identity is None
         self._ident = identity
 
@@ -286,12 +300,26 @@ class RemoteVectorIndex:
         return False
 
     def _call(self, op, **args):
+        if self.existing:
+            args["existing"] = True
         return self.storage.rpc("cluster.store.vector." + op, {
             "collection": self.collection, "identity": self._ident,
             "dimensions": self.dimensions, **args})
 
     def cursor(self):
         return self._call("cursor")
+
+    def progress(self, *, include_failure=False):
+        return self._call("cursor", progress=True, include_failure=include_failure)
+
+    def range_failed(self):
+        return self._call("range_failed")
+
+    def resume(self, vectors, **options):
+        return self.update(vectors, existing=True, **options)
+
+    def existing_known(self, digests):
+        return self._call("known", digests=list(digests), existing=True)
 
     @staticmethod
     def content_key(text):
@@ -300,12 +328,19 @@ class RemoteVectorIndex:
     def known(self, digests):
         return self._call("known", digests=list(digests or []))
 
-    def update(self, vectors, *, expected=None, revision=None, owners=(), passages=()):
+    def embeddings(self, digests):
+        return {key: base64.b64decode(value, validate=True) for key, value in
+                self._call("lookup", digests=list(digests)).items()}
+
+    def update(self, vectors, *, expected=None, revision=None, owners=(), passages=(),
+               expected_pending=None, pending=None, existing=False, observe_progress=False, seen_failure=None):
         if not vectors and revision is None:
             return
         packed = {key: base64.b64encode(struct.pack(f"<{self.dimensions}f", *vec)).decode("ascii")
                   for key, vec in vectors.items()}
         return self._call("update", vectors=packed, expected=expected, revision=revision,
+                          expected_pending=expected_pending, pending=pending, existing=existing,
+                          observe_progress=observe_progress, seen_failure=seen_failure,
                           owners=list(owners), passages=[list(row) for row in passages])
 
     def centroids(self, groups):
@@ -345,7 +380,7 @@ class RemoteClaim:
 
     def __enter__(self):
         started = time.monotonic()
-        request = self.reference()
+        request = dict(self.reference(), inspecting=self.inspecting)
         if self.queue is not None:
             request["queue"] = self.queue
         row = self.storage.rpc("cluster.store.claim.acquire", request)
@@ -355,7 +390,7 @@ class RemoteClaim:
         if self.queue is not None:
             epoch = row.get("epoch")
             self.queue["epoch"] = epoch if _xlock.valid_epoch(epoch) else None
-        if self.acquired:
+        if self.acquired and not self.inspecting:
             try:
                 self._deadline = started + self.storage.claim_ttl
                 self.check()
@@ -367,36 +402,58 @@ class RemoteClaim:
                 raise
         return self.acquired
 
+    def _lost(self):
+        if not self._stop.is_set():
+            self._stop.set()
+            runtime = getattr(self.storage.ctx, "runtime", None)
+            if self.module == "agent/logs" and runtime and hasattr(runtime, "signal_stop"):
+                runtime.signal_stop(self.key)
+
+    def confirm(self):
+        if self._deadline is not None and time.monotonic() >= self._deadline:
+            self._lost()
+            self._release()
+        self.check()
+        started = time.monotonic()
+        result = self.storage.rpc("cluster.store.claim.renew", self.reference())
+        if not isinstance(result, dict) or type(result.get("renewed")) is not bool:
+            raise RpcError(module_text("agent_common/store", "bad_claim"), outcome_unknown=True)
+        if not result["renewed"] or time.monotonic() >= self._deadline:
+            self._lost()
+            if result["renewed"]:
+                self._release()
+            self.check()
+        self._deadline = max(self._deadline, started + self.storage.claim_ttl)
+        self.check()
+
     def _renew(self):
         delay = max(policy.nodes.renew_min_seconds,
                     min(policy.nodes.renew_max_seconds, self.storage.claim_ttl / policy.nodes.renew_divisor))
         while not self._stop.wait(delay):
-            started = time.monotonic()
             try:
-                self.check()
-                result = self.storage.rpc("cluster.store.claim.renew", self.reference())
-                if result.get("renewed") is True and time.monotonic() < self._deadline:
-                    self._deadline = started + self.storage.claim_ttl
-                    continue
+                self.confirm()
             except Exception:
+                if self._stop.is_set():
+                    return
                 _LOG.warning("Claim renewal failed for %s.", self.key, exc_info=True)
-            if not self._stop.is_set():
-                self._stop.set()
-                if not self.inspecting:
-                    runtime = getattr(self.storage.ctx, "runtime", None)
-                    if runtime and hasattr(runtime, "signal_stop"):
-                        runtime.signal_stop(self.key)
-            return
+                remaining = self._deadline - time.monotonic()
+                if remaining <= policy.nodes.renew_min_seconds:
+                    self._lost()
+                    return
+                delay = policy.nodes.renew_min_seconds
+
+    def _release(self):
+        try:
+            self.storage.rpc("cluster.store.claim.release", self.reference())
+        except Exception:
+            _LOG.warning("Claim release failed for %s. Waiting for expiry.", self.key, exc_info=True)
 
     def __exit__(self, *exc):
         self._stop.set()
-        if self.acquired:
+        if self.acquired and not self.inspecting:
             if self._binding is not None:
                 _CURRENT_CLAIMS.reset(self._binding)
-            try:
-                self.storage.rpc("cluster.store.claim.release", self.reference())
-            except Exception:  # noqa: BLE001 - lease expiry is the fallback
-                pass
+            self._release()
         return False
 
 
@@ -411,6 +468,13 @@ class RemoteStorage:
 
     def rpc(self, route, payload):
         return self.client.call(route, payload)
+
+    def server_time(self):
+        return float(self.rpc("cluster.store.time", {})["ts"])
+
+    def execution(self, binding):
+        from ._panel import execution
+        return execution(binding)
 
     def message_catalog(self, module):
         if _branch.active.get():
@@ -436,13 +500,7 @@ class RemoteStorage:
         """Verify every current token with its storage node before dispatch."""
         for claim in _CURRENT_CLAIMS.get():
             if claim.storage is self:
-                claim.check()
-                reply = self.rpc("cluster.store.claim.renew", claim.reference())
-                if not isinstance(reply, dict) or type(reply.get("renewed")) is not bool:
-                    raise RpcError(module_text("agent_common/store", "bad_claim"), outcome_unknown=True)
-                if reply.get("renewed") is not True:
-                    claim._stop.set()
-                claim.check()
+                claim.confirm()
 
     def claim(self, module, key, *, inspecting=False, queue=None):
         if _branch.active.get():
@@ -464,6 +522,10 @@ class RemoteStorage:
             raise ValueError(module_text("agent_common/store", "vector_owner"))
         index = RemoteVectorIndex(self, collection, identity, dimensions)
         return index.detached() if _branch.active.get() or index.transient else index
+
+    def prune_knowledge(self, project, keep_revision=None):
+        if not _branch.active.get():
+            return self.rpc("cluster.store.prune_knowledge", dict(project=project, keep_revision=keep_revision))
 
     def publish(self, module, path, journal, expected, head, changes):
         if _branch.active.get():
@@ -547,13 +609,8 @@ def _vector(ctx, payload):
 
 
 def _claim_path(ctx, claim):
-    from ._panel import _dir_of, _guard
-    module = claim["module"]
-    _guard(ctx, module, "claims")
-    directory = _dir_of(module, ctx.data_root) / ".locks" / "claims"
-    directory.mkdir(parents=True, exist_ok=True)
-    key = hashlib.sha256(str(claim["key"]).encode("utf-8")).hexdigest()
-    return directory / key
+    from ._panel import _claim_path as path
+    return path(ctx, claim["module"], str(claim["key"]))
 
 
 def server_call(ctx, route, payload):
@@ -572,6 +629,12 @@ def server_call(ctx, route, payload):
 
 
 def _serve(ctx, route, payload):
+    if binding := payload.pop("_execution", None):
+        from ._panel import execution
+        with execution(binding):
+            return _serve(ctx, route, payload)
+    if route == "cluster.store.time":
+        return ctx.api.call("clock.now", {}, caller=None)
     if route.startswith("store."):
         return _local_route(route, ctx, payload)
     if route == "cluster.store.journal.first_revision":
@@ -594,27 +657,45 @@ def _serve(ctx, route, payload):
                                    payload["expected"], payload["head"], payload["changes"])
     if route == "cluster.store.vector_inventory":
         return ctx.storage.vector_inventory("agent/logs", payload["collections"], payload.get("owner"))
+    if route == "cluster.store.prune_knowledge":
+        return ctx.storage.prune_knowledge(payload["project"], payload["keep_revision"])
     if route.startswith("cluster.store.vector."):
         op = route.rsplit(".", 1)[1]
         index = _vector(ctx, payload)
         if op == "lookup":
-            if payload["collection"] not in ("tools", "checklists"):
+            if payload["collection"] == "knowledge" and payload.get("existing"):
+                index.existing = True
+            elif payload["collection"] in ("tools", "checklists"):
+                index = index.detached()
+            else:
                 raise ValueError(module_text("agent_common/store", "bad_seed"))
-            with index.detached() as db:
+            with index as db:
                 return {key: base64.b64encode(raw).decode("ascii")
                         for key, raw in db.embeddings(payload["digests"]).items()}
+        if payload["collection"] == "knowledge":
+            index.existing = bool(payload.get("existing"))
+        elif op == "known" and payload.get("existing"):
+            return index.existing_known(payload["digests"])
+        if op == "range_failed" and payload["collection"] == "memory":
+            return index.range_failed()
+        if op == "update":
+            vectors = {key: struct.unpack(f"<{index.dimensions}f", base64.b64decode(value, validate=True))
+                       for key, value in (payload.get("vectors") or {}).items()}
+            options = dict(expected=payload.get("expected"), revision=payload.get("revision"),
+                           expected_pending=payload.get("expected_pending"), pending=payload.get("pending"),
+                           observe_progress=payload.get("observe_progress") is True,
+                           seen_failure=payload.get("seen_failure"),
+                           owners=tuple(payload.get("owners") or ()),
+                           passages=tuple(tuple(row) for row in payload.get("passages") or ()))
+            if payload.get("existing"):
+                return index.resume(vectors, **options)
+            with index as db:
+                return db.update(vectors, **options)
         with index as db:
             if op == "cursor":
-                return db.cursor()
+                return db.progress(include_failure=payload.get("include_failure") is True) if payload.get("progress") else db.cursor()
             if op == "known":
                 return db.known(set(payload.get("digests") or []))
-            if op == "update":
-                vectors = {key: struct.unpack(f"<{db.dimensions}f", base64.b64decode(value, validate=True))
-                           for key, value in (payload.get("vectors") or {}).items()}
-                return db.update(vectors, expected=payload.get("expected"),
-                                 revision=payload.get("revision"),
-                                 owners=tuple(payload.get("owners") or ()),
-                                 passages=tuple(tuple(row) for row in payload.get("passages") or ()))
             if op == "centroids":
                 return db.centroids(payload["groups"])
             if op == "scores":
@@ -649,16 +730,9 @@ def _serve(ctx, route, payload):
             return {"released": _xlock.lease_release(path, token)}
         raise ValueError(module_text("agent_common/store", "claim_operation"))
     if route == "cluster.store.sources":
-        from ._panel import _dir_of, _guard, _guard_pattern
-        out = []
-        for module, pattern in payload.get("sources") or []:
-            _guard(ctx, module, "")
-            base = _dir_of(module, ctx.data_root)
-            for path in base.glob(_guard_pattern(ctx, pattern)):
-                if path.is_file() and path.resolve().is_relative_to(base.resolve()):
-                    out.append({"module": module, "path": path.relative_to(base).as_posix(),
-                                "content": base64.b64encode(path.read_bytes()).decode("ascii")})
-        return out
+        from ._panel import source_files
+        return [dict(module=module, path=rel, content=base64.b64encode(raw).decode("ascii"))
+                for module, rel, raw in source_files(ctx, payload.get("sources") or ())]
     if route == "cluster.store.history_inventory":
         return ctx.storage.history_inventory(payload["owners"], payload["rows"], payload["detached"])
     if route == "cluster.store.erase_session_indexes":

@@ -12,6 +12,7 @@ invalid_record_path: Use a relative path template without wildcards or traversal
 invalid_record_name: Check that the record filename matches a template with one {id} field.
 ticket_identity_missing: The ticket record does not match its project and ticket directory. Check the saved record before retrying.
 project_identity_missing: The project ID does not match its record path. Check the saved project before retrying.
+knowledge_identity: The knowledge project or revision does not match its document. Reload the project sources before retrying.
 invalid_scope_directory: Check the project and ticket directory templates and their owner fields.
 missing_data: Missing $module/$path. Stage the required module data.
 invalid_data: Check $module/$path for empty or invalid YAML.
@@ -80,6 +81,13 @@ index_advanced: Memory index advanced during retrieval. Retry on the latest jour
 bad_claim: Cannot establish ownership from a malformed storage claim.
 claim_busy: Another operation owns this record. Refresh and try again.
 expired_claim: Storage claim expired or replaced. No write applied.
+lease_corrupt: "lease_corrupt: The storage lease is invalid. Keep the resource unavailable until its owner is verified."
+stale_execution: The execution lease expired or was replaced before publication.
+cas_expected: Supply the expected document or null for first creation.
+unsupported_update: The requested change is unavailable for this record type.
+whole_file_limit: This record exceeds the configured storage limit. Read a smaller file or use paging.
+capture_limit: This checkpoint has reached the configured publication limit.
+cursor_pair: Update a vector cursor with both its prior revision and its new revision.
 lost_claim: Remote storage ownership lost. Verify the committed state before trying again.
 workspace_ticket: The workspace must belong to the checkpoint ticket.
 missing_inventory: The checkpoint has no complete ticket file inventory.
@@ -97,6 +105,7 @@ mechanism_acl: directory ACL
 mechanism_realpath: resolved paths beneath the root
 mechanism_cwd: working directory boundary
 journal_cursor: Invalid journal cursor.
+invalid_log_record: The saved log record could not be decompressed. Check the original storage file.
 vector_owner: Unknown vector owner.
 live_journal: A branch cannot publish to the live journal.
 bad_checkpoint_source: Invalid checkpoint source path.

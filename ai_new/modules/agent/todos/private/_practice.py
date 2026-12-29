@@ -1,4 +1,6 @@
 """Select executable tools for the current ticket."""
+from hive_policy import tool_parameters
+
 from . import _contract, _journal
 
 
@@ -11,11 +13,17 @@ async def available(rec, policy, demand, ctx):
 
 
 def eligible(items, access, policy):
+    def active(item):
+        # Keep the registered form aligned with this ticket's editable prompt snapshot.
+        if item.get("module") == "todos" and any("from_control" in p for p in item.get("params", ())):
+            return dict(item, params=tool_parameters(item["params"], controls=_contract.section("controls")))
+        return item
+
     modes = [mode["catalog"] for mode in policy["tool_access"] if mode["value"] == access]
     if modes == ["all"]:
-        return {item["name"]: item for item in items}
+        return {item["name"]: active(item) for item in items}
     if modes == ["read"]:
-        return {item["name"]: item for item in items if item["name"] in policy["read_tools"]}
+        return {item["name"]: active(item) for item in items if item["name"] in policy["read_tools"]}
     if modes == ["none"]:
         return {}
     raise ValueError(_contract.text("requirements", "unknown_access", value=repr(access)))

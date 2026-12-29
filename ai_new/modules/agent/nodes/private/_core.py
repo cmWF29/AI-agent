@@ -1,7 +1,8 @@
 """Coordinate ticket leases through a shared storage owner or a shared filesystem."""
 from __future__ import annotations
 
-from hive_policy import policy
+from hive_policy import (TicketRecords, execution_lease_path as _lease_path, module_text,
+                         node_record_key, policy, valid_execution_lease)
 
 import logging
 import re
@@ -21,21 +22,22 @@ def _api(ctx, name, payload):
 
 
 def _now(ctx):
+    storage = getattr(ctx, "storage", None)
+    if hasattr(type(storage), "server_time"):
+        return storage.server_time()
+    return _local_now(ctx)
+
+
+def _local_now(ctx):
     return float(_api(ctx, "clock.now", {}).get("ts") or 0)
 
 
-def _safe_name(value):
-    text = re.sub(r"[^\w.-]", "-", str(value or "").strip())
-    text = text.strip(".-") or "node"
-    return text
-
-
 def _node_path(ident):
-    return "%s/n-%s.yaml" % (NODE_DIR, _safe_name(ident))
+    return "%s/n-%s.yaml" % (NODE_DIR, node_record_key(ident))
 
 
-def _lease_path(owner):
-    return "%s/l-%s.yaml" % (LEASE_DIR, _safe_name(owner))
+def _invalid_lease():
+    return dict(ok=False, code="lease_corrupt", error=module_text("agent_common/store", "lease_corrupt"))
 
 
 def _read_doc(ctx, path):
@@ -51,7 +53,7 @@ def _cas_doc(ctx, path, before, value):
     try:
         return _api(ctx, "store.cas", {
             "module": MODULE, "path": path, "expected": before,
-            "create": True, "value": value})
+            "create": before is None, "value": value})
     except Exception as exc:  # noqa: BLE001
         return {"ok": False, "code": "store_error", "error": str(exc)}
 
@@ -98,6 +100,7 @@ class Cluster:
         self._leases = {}
         self._admit = False
         self._stopping = threading.Event()
+        self._heartbeat_lock = threading.Lock()
         self._thread = None
         self._scheduler = None
         self._started = False
@@ -172,7 +175,9 @@ class Cluster:
 
     def heartbeat_once(self):
         try:
-            return self._heartbeat()
+            with self._heartbeat_lock:
+                if not self._stopping.is_set():
+                    return self._heartbeat()
         except Exception:
             self._disconnected()
             raise
@@ -223,8 +228,12 @@ class Cluster:
         return bool(doc and doc.get("desired_state") == "offline")
 
     # ---- execution leases ------------------------------------------------
+    def execution(self, owner, lease):
+        return self.ctx.storage.execution(dict(path=_lease_path(owner), owner=owner,
+                                               node=self.id, token=lease["token"], epoch=lease["epoch"]))
+
     def owns(self, owner, token):
-        now = _now(self.ctx)
+        now = _local_now(self.ctx)
         with self._lock:
             held = self._leases.get(owner)
             return bool(held and held[0] == token and now < held[1])
@@ -233,25 +242,30 @@ class Cluster:
         """Check the local deadline even if a heartbeat is waiting on storage."""
         with self._lock:
             held = self._leases.get(owner)
-        return bool(held and _now(self.ctx) >= held[1])
+        return bool(held and _local_now(self.ctx) >= held[1])
 
     def acquire(self, owner, ticket=None, project=None):
         if not self.admit():
             return {"ok": False, "code": "node_not_accepting"}
         path = _lease_path(owner)
-        now = _now(self.ctx)
         for _attempt in range(policy.nodes.cas_retries):
-            old = _read_doc(self.ctx, path)
-            if isinstance(old, dict) and old.get("state") == "held":
+            started = _local_now(self.ctx)
+            now = _now(self.ctx)
+            snapshot = _api(self.ctx, "store.read", dict(module=MODULE, path=path))
+            old = snapshot.get("value")
+            if snapshot.get("bad") or snapshot.get("exists") and (
+                    not valid_execution_lease(old) or old["owner"] != owner):
+                return _invalid_lease()
+            if old and old["state"] == "held":
                 holder = old.get("node")
-                expires = float(old.get("expires_at") or 0)
+                expires = old["expires_at"]
                 if self.owns(owner, old.get("token")):
                     return {"ok": False, "code": "lease_held", "node": holder}
                 if expires > now and not self._holder_offline(holder):
                     return {"ok": False, "code": "lease_held", "node": holder,
                             "expires_at": expires}
             epoch = int((old or {}).get("epoch") or 0) + 1
-            token = "%s:%s:%s" % (self.id, epoch, now)
+            token = "%s:%s:%s" % (self.id, epoch, _api(self.ctx, "codec.nonce", {})["token"])
             doc = {
                 "owner": owner, "ticket": ticket, "project": project,
                 "node": self.id, "token": token, "epoch": epoch, "state": "held",
@@ -261,11 +275,15 @@ class Cluster:
             }
             res = _cas_doc(self.ctx, path, old, doc)
             if res.get("ok"):
-                arrived = _now(self.ctx)
+                deadline = started + policy.nodes.lease_ttl_seconds
+                arrived = _local_now(self.ctx)
                 with self._lock:
-                    if not self._admit or arrived >= doc["expires_at"]:
-                        return {"ok": False, "code": "lease_expired"}
-                    self._leases[owner] = (token, doc["expires_at"])
+                    accepted = self._admit and not self._stopping.is_set() and arrived < deadline
+                    if accepted:
+                        self._leases[owner] = (token, deadline)
+                if not accepted:
+                    self._retire(owner, token)
+                    return {"ok": False, "code": "lease_expired"}
                 return {"ok": True, "token": token, "epoch": epoch,
                         "node": self.id, "expires_at": doc["expires_at"]}
             if not res.get("conflict"):
@@ -283,6 +301,8 @@ class Cluster:
             old = _read_doc(self.ctx, path)
             if not isinstance(old, dict):
                 return {"ok": True, "released": False}
+            if not valid_execution_lease(old) or old["owner"] != owner:
+                return _invalid_lease()
             if old.get("token") != token or old.get("state") != "held":
                 return {"ok": True, "released": False}
             doc = dict(old, state="released", released_at=now, renewed_at=now)
@@ -293,6 +313,23 @@ class Cluster:
                 return {"ok": False, "code": res.get("code") or "lease_store_error"}
         return {"ok": False, "code": "lease_conflict"}
 
+    def _retire(self, owner, token):
+        try:
+            if self.release(owner, token).get("ok"):
+                return
+        except Exception:
+            pass
+        _LOG.warning("Lease release unconfirmed for %s. Storage expiry remains in force.", owner)
+
+    def _runnable(self, lease):
+        if not lease.get("ticket") or not lease.get("project") or "tickets" not in self.ctx.cfg:
+            return True
+        path = TicketRecords(self.ctx.cfg).path(lease["project"], lease["ticket"])
+        rec = _api(self.ctx, "store.read", dict(module="agent/tickets", path=path)).get("value")
+        return (isinstance(rec, dict) and rec.get("pm") == lease["owner"]
+                and rec.get("id") == lease["ticket"] and rec.get("project") == lease["project"]
+                and rec.get("status") != "closed" and not rec.get("frozen"))
+
     def _renew_leases(self, now):
         with self._lock:
             items = list(self._leases.items())
@@ -300,19 +337,21 @@ class Cluster:
             path = _lease_path(owner)
             renewed = False
             for _attempt in range(policy.nodes.cas_retries):
-                if _now(self.ctx) >= deadline:
+                if _local_now(self.ctx) >= deadline:
                     break
                 old = _read_doc(self.ctx, path)
+                started = _local_now(self.ctx)
                 now = _now(self.ctx)
-                if (not isinstance(old, dict) or old.get("state") != "held"
+                if (not valid_execution_lease(old) or old["state"] != "held" or old["owner"] != owner
                         or old.get("token") != token or old.get("node") != self.id
-                        or now >= min(deadline, float(old.get("expires_at") or 0))):
+                        or started >= deadline or now >= old["expires_at"]
+                        or not self._runnable(old)):
                     break
                 doc = dict(old, renewed_at=now,
                            expires_at=now + policy.nodes.lease_ttl_seconds)
                 res = _cas_doc(self.ctx, path, old, doc)
                 if res.get("ok"):
-                    renewed = _now(self.ctx) < deadline
+                    renewed = _local_now(self.ctx) < deadline and not self._stopping.is_set()
                     break
                 if not res.get("conflict"):
                     break
@@ -320,18 +359,19 @@ class Cluster:
                 if self._leases.get(owner) != (token, deadline):
                     continue
                 if renewed:
-                    self._leases[owner] = (token, doc["expires_at"])
+                    self._leases[owner] = (token, started + policy.nodes.lease_ttl_seconds)
                     continue
                 self._leases.pop(owner, None)
             self._cancel_owner(owner)
+            self._retire(owner, token)
 
     def _yield_leases(self, now):
         """An offline node stops owning work immediately instead of renewing blocked leases."""
         with self._lock:
             items = list(self._leases.items())
         for owner, (token, _) in items:
-            self.release(owner, token)
             self._cancel_owner(owner)
+            self._retire(owner, token)
 
     def _cancel_owner(self, owner):
         runtime = getattr(self.ctx, "runtime", None)
@@ -376,8 +416,19 @@ class Cluster:
             except Exception:  # noqa: BLE001
                 _LOG.exception("Could not stop local ticket while leaving the cluster: %s", key)
 
+    def wait_for_stop(self, seconds):
+        return self._stopping.wait(seconds)
+
     def shutdown(self):
         self._stopping.set()
+        runtime = getattr(self.ctx, "runtime", None)
+        if hasattr(type(runtime), "shutdown"):
+            runtime.shutdown()
+        with self._heartbeat_lock:
+            self._yield_leases(None)
+            self._mark_stopped()
+
+    def _mark_stopped(self):
         path = _node_path(self.id)
         now = _now(self.ctx)
         for _attempt in range(policy.nodes.cas_retries):
@@ -393,18 +444,20 @@ class Cluster:
                 return
 
     # ---- inspection and administration ----------------------------------
-    def _leases_for(self, node_docs, now):
+    def _leases_for(self, now):
         grouped = {}
-        for rel in _glob_docs(self.ctx, LEASE_DIR + "/*.yaml"):
-            lease = _read_doc(self.ctx, rel)
-            if not isinstance(lease, dict) or lease.get("state") != "held":
+        paths = _api(self.ctx, "store.glob", dict(module=MODULE, pattern=LEASE_DIR + "/*.yaml"))
+        for rel in paths["items"]:
+            row = _api(self.ctx, "store.read", dict(module=MODULE, path=rel))
+            lease = row.get("value")
+            if row.get("bad") or row.get("exists") and not valid_execution_lease(lease):
+                return None
+            if not lease or lease["state"] != "held":
                 continue
-            owner = lease.get("owner")
-            holder = lease.get("node")
-            expires = float(lease.get("expires_at") or 0)
-            if not owner or not holder or expires <= now:
-                continue
-            if not self._node_alive(node_docs.get(holder), now):
+            owner = lease["owner"]
+            holder = lease["node"]
+            expires = lease["expires_at"]
+            if expires <= now:
                 continue
             grouped.setdefault(holder, []).append({
                 "owner": str(owner), "node": holder,
@@ -467,7 +520,9 @@ class Cluster:
             ident = str((doc or {}).get("id") or "")
             if ident:
                 docs[ident] = doc
-        leases = self._leases_for(docs, now)
+        leases = self._leases_for(now)
+        if leases is None:
+            return dict(_invalid_lease(), nodes=[])
         rows = [self._view(doc, now, leases.get(ident, [])) for ident, doc in docs.items()]
         rows.sort(key=lambda row: row["id"])
         return {"ok": True, "self": self.id, "ttl_seconds": policy.nodes.ttl_seconds,
@@ -488,7 +543,10 @@ class Cluster:
             if not isinstance(old, dict) or old.get("id") != ident:
                 return {"ok": False, "code": "node_not_found", "error": "Node not found."}
             if action == "remove":
-                if self._node_alive(old, now):
+                leases = self._leases_for(now)
+                if leases is None:
+                    return _invalid_lease()
+                if self._node_alive(old, now) or leases.get(ident):
                     return {"ok": False, "code": "node_active",
                             "error": "Only a stopped node can be removed."}
                 res = _api(self.ctx, "store.remove", {"module": MODULE, "path": path, "expected": old})
@@ -542,15 +600,20 @@ def _scheduler_loop(cluster):
     cluster._stopping.wait(policy.nodes.poll_seconds)
     while not cluster._stopping.is_set():
         try:
-            if cluster.admit():
-                cluster.ctx.demand_engine.run_callable("ticket-recover", {})
+            if (cluster.admit() and cluster.ctx.cfg["sessions"]["context"]["resume_on_boot"]
+                    and cluster.ctx.ticket_polls["ticket-recover"].ready(cluster.ctx)):
+                reply = cluster.ctx.demand_engine.run_callable("ticket-recover", dict(poll=True))
+                if not reply.get("ok"):
+                    _LOG.warning("Cluster recovery poll failed: %s", reply.get("code"))
         except Exception:  # noqa: BLE001
             _LOG.exception("Cluster recovery poll failed. The next poll remains scheduled.")
         try:
-            if cluster.admit():
-                reply = cluster.ctx.demand_engine.run_callable("ticket-due", {})
+            if cluster.admit() and cluster.ctx.ticket_polls["ticket-due"].ready(cluster.ctx):
+                reply = cluster.ctx.demand_engine.run_callable("ticket-due", dict(poll=True))
                 if not reply.get("ok"):
                     _LOG.warning("Scheduled messages could not be checked.")
+                elif (reply.get("result") or {}).get("issues"):
+                    _LOG.warning("Scheduled messages skipped: %d issue(s).", len(reply["result"]["issues"]))
         except Exception:
             _LOG.warning("Scheduled messages could not be checked. The next poll remains scheduled.")
         cluster._stopping.wait(policy.nodes.poll_seconds)

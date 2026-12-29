@@ -5,7 +5,9 @@ import re
 
 import fastjsonschema
 
-from . import _schema
+from hive_policy import native_batch
+
+from . import _content, _flat, _schema
 from . import _graph as graph
 from . import _contract as contract
 
@@ -69,9 +71,11 @@ def _quoted_json(text):
     return "".join(out)
 
 
-def _container(text, path, kind, changes):
+def _container(text, path, kind, changes, *, outer_arguments=False):
     try:
         value = load_arguments(text, path, kind)
+        if outer_arguments:
+            return value
         repair = "decoded"
     except ValueError as original:
         if "'" not in text:
@@ -143,7 +147,7 @@ def _normalize(value, spec, path, changes, *, single_labels=()):
             raise ValueError(contract.text("normalize", "conflict", path=path, dest=dest))
         seen.add(dest)
         prop = _schema.keywords(props.get(dest))
-        if (child is None and dest != "receive" and dest not in spec.get("required", [])
+        if (child is None and dest != native_batch().earlier_siblings and dest not in spec.get("required", [])
                 and prop.get("type") in ("string", "integer", "number", "boolean", "array", "object")):
             changes.append(contract.text("normalize", "omitted", path=path, dest=dest))
             continue
@@ -229,36 +233,44 @@ def _validate_slot(slot, spec, path):
 
 
 def handoffs(batch, *, shared=False):
-    todo = next(t for t in contract.section("controls") if t["name"] == "todo")
-    schema = _schema.arguments(todo)["properties"]["input"]
+    """Render accepted fields into the child input, leaving submitted arguments intact."""
+    todo = next(t for t in contract.section("controls") if t["name"] == native_batch().delegate)
+    schema = _schema.arguments(todo)
     validate = fastjsonschema.compile(schema, use_default=False)
+    children = []
     for index, item in enumerate(batch, 1):
-        value = item["input"]
+        if shared and item.keys() & {"assignment", "input"}:
+            raise graph.Gap(contract.text("repair", "run_assignment"))
+        value = {key: item[key] for key in schema["required"] if key in item} if shared else item
         try:
             validate(value)
-            for key in schema["required"]:
-                if not value[key].strip():
-                    raise ValueError(contract.text("decision_text", "blank", name=key))
         except (ValueError, fastjsonschema.JsonSchemaException) as exc:
             raise graph.Gap(contract.text("validate", "handoff", index=index, reason=str(exc))) from exc
-        lines, spans, offset = [], [], 0
-        for key in schema["required"]:
-            line, positions = contract.annotated("user", "shared_field" if shared else "field",
-                                                 {"value"}, key=key, value=value[key])
-            spans.extend(dict(p, field=key, start=offset+p["start"]) for p in positions)
-            lines.append(line)
-            offset += len(line) + 1
-        item.update(input="\n".join(lines), authored=spans)
-    return batch
+        text, spans = contract.annotated("user", "shared_brief" if shared else "brief",
+                                         set(schema["required"]), **value)
+        child = {key: val for key, val in value.items() if key not in schema["required"]}
+        children.append(dict(child, input=text, authored=spans))
+    return children
+
+
+def _argument_list(value, schema):
+    """Recognize a list of argument objects by field names, without decoding calls."""
+    if not schema or not isinstance(value, list) or not value:
+        return False
+    forms = schema.get("anyOf", [schema])
+    return all(isinstance(item, dict) and any(
+        set(form.get("required", ())) <= item.keys() <= form["properties"].keys()
+        for form in forms) for item in value)
 
 
 def envelope_error(text, tools, turn=None):
     """Detect a whole operation envelope. Never convert assistant prose into a call."""
     text = text.strip()
-    offered = {"done", *(t["function"]["name"] for t in tools), *(turn or {}).get("deferred_tools", ())}
+    parameters = {t["function"]["name"]: t["function"].get("parameters") for t in tools}
+    offered = {"done", *parameters, *(turn or {}).get("deferred_tools", ())}
     if (re.match(r"<(?:\|\||\uff5c\uff5c)DSML(?:\|\||\uff5c\uff5c)\s*(?:function_calls|calls|invoke)\b", text)
-            or (text.startswith("<tool_call>") and text.endswith("</tool_call>"))
-            or (text.startswith("[tool_call]") and text.endswith("[/tool_call]"))):
+            or any(text.startswith(start) and (end not in text or text.endswith(end))
+                   for start, end in (("<tool_call>", "</tool_call>"), ("[tool_call]", "[/tool_call]")))):
         return contract.text("repair", "bare")
     if text.endswith(")") and text.partition("(")[0].strip() in offered:
         try:
@@ -281,133 +293,50 @@ def envelope_error(text, tools, turn=None):
             continue
         if "todo" in row and "input" in row:
             return contract.text("repair", "conflict")
-        named = [k for k, v in row.items() if isinstance(v, dict) and _name(k, offered) in offered]
+        named = []
+        has_list = False
+        for key, args in row.items():
+            if isinstance(args, dict) and _name(key, offered) in offered:
+                named.append(key)
+            elif _argument_list(args, parameters.get(key)):
+                named.append(key)
+                has_list = True
         fn = row.get("function")
-        if ({"name", "arguments"} <= row.keys()
-                or isinstance(fn, dict) and "name" in fn
-                or any(isinstance(row.get(k), list) for k in ("tool_calls", "calls", "todos", "here"))
-                or named):
+        explicit = {"name", "arguments"} <= row.keys() or isinstance(fn, dict) and "name" in fn
+        if explicit or named or any(isinstance(row.get(k), list) for k in ("tool_calls", "calls", "todos", "here")):
             if turn is not None:
                 name = fn.get("name") if isinstance(fn, dict) else row.get("name")
                 require_utf8(name, "name")
-                turn["requested_tools"] = [name] if isinstance(name, str) else named
+                if isinstance(name, str) and (explicit or not has_list):
+                    named = [name, *named] if has_list else [name]
+                turn["requested_tools"] = list(dict.fromkeys(named))
             return contract.text("repair", "bare")
     return None
 
 
-def _invalid_decision(indices):
-    if indices:
-        return contract.text("repair", "note_responses", keys=", ".join(f'"{i}"' for i in indices),
-                             note_choices=contract.note_choices())
-    return contract.text("repair", "invalid")
-
-
-def _check_correction(value, schema, indices):
-    try:
-        fastjsonschema.compile(schema, use_default=False)(value)
-    except (TypeError, ValueError, RecursionError, fastjsonschema.JsonSchemaException) as exc:
-        raise graph.Gap(_invalid_decision(indices)) from exc
-
-
-def correction(text, request, turn):
-    schema = request["response_format"]["json_schema"]["schema"]
-    tools = _schema.request_tools(request)
-    indices = turn.get("note_response_indices", ())
-    try:
-        value = load_arguments(text, "decision", "object")
-    except graph.Gap:
-        raise
-    except (TypeError, ValueError, RecursionError) as exc:
-        if indices:
-            raise graph.Gap(_invalid_decision(indices)) from exc
-        raise graph.Gap(envelope_error(text, tools, turn) or contract.text("repair", "invalid")) from exc
-    if indices:
-        responses = value.get("note_responses") if isinstance(value, dict) else None
-        if not isinstance(responses, dict) or set(responses) != {str(i) for i in indices}:
-            raise graph.Gap(_invalid_decision(indices))
-        for item in responses.values():
-            if not isinstance(item, dict) or (isinstance(item.get("how"), str) and not item["how"].strip()):
-                raise graph.Gap(_invalid_decision(indices))
-    call_keys = {"note_responses", "calls"} if indices else {"calls"}
-    if isinstance(value, dict) and set(value) == call_keys and isinstance(value["calls"], list):
-        rows = value["calls"]
-        if all(isinstance(row, dict) and set(row) == {"name", "arguments"} for row in rows):
-            value["calls"] = parse_native([dict(function=row) for row in rows], tools, turn)
-    _check_correction(value, schema, indices)
-    if "reply" in value and not value["reply"].strip():
-        raise graph.Gap(contract.text("validate", "empty"))
-    if indices:
-        turn["note_responses"] = value["note_responses"]
-    if "reply" in value:
-        return [], value["reply"]
-    return [dict(function=op) for op in value["calls"]], None
-
-
 def decision(result, request, turn):
-    """Decode a completed decision the same way for live execution and replay."""
+    """Decode a completed native response the same way for execution and replay."""
     if result.get("ok") is False:
         raise graph.Gap(result.get("error") or contract.text("interpret", "incomplete"))
     calls = result.get("tool_calls") or []
     text = result.get("content")
-    structured = "response_format" in request
-    if structured:
-        schema = request["response_format"]["json_schema"]["schema"]
-        notes = next((v["properties"]["note_responses"] for v in schema.get("anyOf", ())
-                      if "note_responses" in v.get("properties", {})), None)
-        if notes:
-            turn["note_response_indices"] = [int(key) for key in notes["required"]]
-    indices = turn.get("note_response_indices", ())
-    if indices and calls:
-        turn["format_error"] = True
-        raise graph.Gap(_invalid_decision(indices))
-    if structured and calls and (text or "").strip():
-        turn["format_error"] = True
-        raise graph.Gap(contract.text("interpret", "shape"))
-    if not calls:
+    try:
+        if "tools" not in request or "response_format" in request:
+            raise graph.Gap(contract.text("input_errors", "grammar"))
+        tools = request["tools"]
+        if result.get("finish") not in ("tool_calls", "stop"):
+            raise graph.Gap(contract.text("interpret", "incomplete"))
+        if calls:
+            return parse_native(calls, tools, turn), None
         if result["finish"] != "stop" or not isinstance(text, str) or not text.strip():
-            turn["format_error"] = True
             raise graph.Gap(contract.text("validate", "empty"))
-        if structured:
-            try:
-                calls, text = correction(text, request, turn)
-            except graph.Gap:
-                turn["format_error"] = True
-                raise
-            if calls:
-                turn["tool_calls"] = calls
-            return [call["function"] for call in calls], text
-        else:
-            reason = envelope_error(text, _schema.request_tools(request), turn)
-            if reason:
-                turn["format_error"] = True
-                raise graph.Gap(reason)
-    if calls:
-        try:
-            items = parse_native(calls, _schema.request_tools(request), turn)
-            if structured:
-                _check_correction(dict(calls=items), schema, indices)
-                turn.setdefault("format_repairs", []).append(contract.text("repair", "native"))
-        except graph.Gap:
-            turn["format_error"] = True
-            raise
-        return items, None
-    return [], text
-
-
-def _assignment(args, spec, field, changes):
-    fields = spec["properties"]["input"]["required"]
-    if isinstance(args.get("input"), dict):
-        repeated = sorted(set(fields).intersection(args, args["input"]))
-        conflicts = [k for k in repeated if args[k] != args["input"][k]]
-        if conflicts:
-            raise ValueError(contract.text("repair", "handoff_conflict", path=field, fields=", ".join(conflicts)))
-        if repeated:
-            args = {k: v for k, v in args.items() if k not in repeated}
-            changes.append(contract.text("repair", "handoff_duplicates", path=field, fields=", ".join(repeated)))
-    if "input" not in args and fields and set(fields) <= args.keys():
-        args = dict({k: v for k, v in args.items() if k not in fields}, input={k: args[k] for k in fields})
-        changes.append(contract.text("repair", "handoff", path=field))
-    return args
+        reason = envelope_error(text, tools, turn)
+        if reason:
+            raise graph.Gap(reason)
+        return [], text
+    except graph.Gap:
+        turn["format_error"] = True
+        raise
 
 
 def canonical_fields(name, args, spec, field, changes):
@@ -428,26 +357,13 @@ def canonical_fields(name, args, spec, field, changes):
 
 def rejected_submission(turn):
     """Read the submitted fields without attempting any repair or dispatch."""
-    calls = turn.get("tool_calls") or []
-    responses = {}
-    if not calls and turn.get("decision_mode") == "json_schema":
-        text = (turn.get("messages") or [{}])[-1].get("content")
-        try:
-            body = load_arguments(text, "decision", "object")
-        except (ValueError, TypeError, graph.Gap, RecursionError):
-            return [], {}
-        if not isinstance(body, dict):
-            return [], {}
-        responses = body.get("note_responses")
-        calls = body.get("calls")
-    functions = [item.get("function", item) for item in calls if isinstance(item, dict)] if isinstance(calls, list) else []
-    return [fn for fn in functions if isinstance(fn, dict)], responses if isinstance(responses, dict) else {}
+    return [item.get("function", item) for item in _content.submitted_calls(turn)]
 
 
 def _argument_object(fn, name, field, index, changes, *, unwrap):
     args = fn.get("arguments")
     if isinstance(args, str):
-        args = _container(args, field, "object", changes)
+        args = _container(args, field, "object", changes, outer_arguments=True)
     if (unwrap and isinstance(args, dict) and set(args) == {"name", "arguments"} and args["name"] == name):
         args = args["arguments"]
         changes.append(contract.text("decode", "native_wrapper", index=index))
@@ -468,9 +384,7 @@ def _submitted_arguments(fn, name):
 
 def rejected_note_indices(turn):
     """Reserve explicit positions in submitted calls. Never infer a reference from prose."""
-    calls, responses = rejected_submission(turn)
-    yield from (key for key in responses if key.isdecimal())
-    for fn in calls:
+    for fn in rejected_submission(turn):
         if _name(fn.get("name"), ("checklist",)) != "checklist":
             continue
         for key, value in _submitted_arguments(fn, "checklist").items():
@@ -502,6 +416,7 @@ def _requested_forms(calls, turn):
 
 
 def parse_native(calls, tools, turn):
+    roles = native_batch()
     offered = {t["function"]["name"]: _schema.expand(t["function"]["parameters"]) for t in tools}
     changes = []
     operations = []
@@ -523,15 +438,18 @@ def parse_native(calls, tools, turn):
             args = _argument_object(fn, name, field, i, changes,
                                     unwrap=not {"name", "arguments"} <= spec["properties"].keys())
             args = canonical_fields(name, args, spec, field, changes)
-            if name == "todo" and isinstance(args, dict) and args.get("receive", []) is None:
-                args = {k: v for k, v in args.items() if k != "receive"}
+            if name == roles.delegate and isinstance(args, dict) and args.get(roles.earlier_siblings, []) is None:
+                args = {k: v for k, v in args.items() if k != roles.earlier_siblings}
                 changes.append(contract.text("decode", "receive"))
             if isinstance(args, dict) and args.get("action") in turn.get("deferred_actions", {}).get(name, ()):
                 turn["requested_actions"] = [dict(name=name, action=args["action"])]
                 raise ValueError(contract.text("disclosure", "retry", name=name, action=args["action"]))
-            run = name == "checklist" and isinstance(args, dict) and args.get("action") == "run"
-            if (name == "todo" or run) and isinstance(args, dict):
-                args = _assignment(args, spec, field, changes)
+            run = name == "checklist" and args.get("action") == "run"
+            if run and (wrapper := next((k for k in ("assignment", "input") if k in args), None)):
+                raise ValueError(contract.text("repair", "nested_run", path=f"{field}.{wrapper}",
+                                               choice=contract.text("repair", "run_assignment")))
+            if name == roles.delegate and "input" in args:
+                raise ValueError(contract.text("repair", "nested_assignment", path=field))
             args = _normalize(args, spec, field, changes,
                               single_labels=contract.section("single_label_fields").get(name, ()))
             if run and not {"index", "checklist_id"}.intersection(args):
@@ -540,6 +458,7 @@ def parse_native(calls, tools, turn):
                 raise ValueError(contract.text("repair", "missing_method", path=field, indices=allowed))
             item = dict(name=name, arguments=args)
             _validate_slot(item, spec, path)
+            _flat.check(name, args, spec, field)
             operations.append(item)
     except (ValueError, TypeError, OverflowError, RecursionError) as exc:
         _requested_forms(calls, turn)

@@ -9,7 +9,7 @@ capability() explicitly marks unsupported platforms with supported/verified=fals
 """
 from __future__ import annotations
 
-from hive_policy import module_text, policy
+from hive_policy import module_text, policy, valid_lease_expiry
 
 import json
 import os
@@ -17,6 +17,7 @@ import tempfile
 import time
 import uuid
 from contextlib import ExitStack, contextmanager
+from contextvars import ContextVar
 
 from ai_new.modules.agent_common import plat
 
@@ -24,6 +25,7 @@ from . import _doclock
 
 # Queue admission owns the entire wait budget. A queued OS lock is a single probe.
 _NONBLOCKING = 0
+_VERIFIED_ENTRIES = ContextVar("verified_storage_entries", default=())
 
 
 def lock_file(path, timeout=None):
@@ -31,7 +33,7 @@ def lock_file(path, timeout=None):
 
     Store must prepare the parent directory. This function creates no directories and writes no business data.
     """
-    return plat.lock_file(path, timeout=timeout)
+    return plat.lock_file(path, timeout=timeout, transient=True)
 
 
 def _mutex(path):
@@ -48,18 +50,23 @@ def _entry(path, *, queue=None):
     with ExitStack() as held:
         if mutex.acquire(timeout=budget):
             held.callback(mutex.release)
-            # One handle throughout. Closing any other descriptor drops POSIX record locks.
+            # Separate the queue epoch from the zero-byte sentinel. Its removal
+            # is protected by that sentinel, including on Windows after close.
             name = str(path) + ".entry"
-            entry = held.enter_context(open(name, "a+b"))
             remaining = max(0, deadline - time.monotonic())
             try:
-                held.enter_context(plat.ExclusiveLock(entry, path=name, timeout=remaining))
+                held.enter_context(lock_file(name + ".lock", timeout=remaining))
             except plat.LockError as exc:
                 if exc.code != "lock_timeout":
                     raise
             else:
                 if time.monotonic() < deadline:
-                    yield entry
+                    try:
+                        with open(name, "a+b") as entry:
+                            yield entry
+                    finally:
+                        if os.path.isfile(name) and not os.stat(name).st_size:
+                            os.unlink(name)
                     return
         if queue is None:
             raise TimeoutError(module_text("agent_common/store", "claim_busy"))
@@ -98,7 +105,7 @@ def _mark_owner(entry, queue):
         return
     if queue is None and entry.seek(0, os.SEEK_END) <= 1:
         return
-    entry.truncate(1)
+    entry.truncate(0 if queue is None else 1)
     if queue is not None:
         entry.write((queue["group"] + ":" + uuid.uuid4().hex).encode())
     entry.flush()
@@ -112,12 +119,15 @@ def _load_lease(path):
     try:
         with open(_lease_file(path), "r", encoding="utf-8") as stream:
             row = json.load(stream)
+        expires = row["expires"]
+        if not valid_lease_expiry(expires) or not isinstance(row["token"], str) or not row["token"]:
+            raise ValueError
     except FileNotFoundError:
         return None
-    if not isinstance(row, dict) or not isinstance(row.get("token"), str):
-        raise ValueError(module_text("agent_common/store", "bad_claim"))
-    expires = float(row["expires"])
+    except (ValueError, TypeError, KeyError, OverflowError) as exc:
+        raise ValueError(module_text("agent_common/store", "lease_corrupt")) from exc
     if expires <= time.time():
+        os.unlink(_lease_file(path))
         return None
     return dict(row, expires=expires)
 
@@ -143,14 +153,8 @@ def _probe_free(path, *, queued=False):
     """Whether no local process holds the OS claim lock; caller holds ``_entry``."""
     if plat.lock_held(path):
         return False
-    try:
-        handle = open(path, "a+b")
-    except OSError:
-        if queued:
-            raise
-        return False
     timeout = _NONBLOCKING if queued else policy.storage.claim_wait_seconds
-    lock = plat.ExclusiveLock(handle, path=path, timeout=timeout)
+    lock = plat.ExclusiveLock(None, path=path, timeout=timeout, owns_handle=True, transient=True)
     try:
         lock.acquire()
     except plat.LockError as exc:
@@ -160,8 +164,32 @@ def _probe_free(path, *, queued=False):
     else:
         lock.release()
         return True
-    finally:
-        handle.close()
+
+
+@contextmanager
+def admit_during(path, group):
+    """Pin admission for a short write compatible with one claim group.
+
+    Keep the entry locked through the write. A successor cannot change the
+    group between inspection and commit, even if the current lease expires.
+    """
+    path = os.fspath(path)
+    # Remote writes have already locked and verified every enclosing lease.
+    # Inspect its actual group without reacquiring that same entry lock.
+    for locked, entry in _VERIFIED_ENTRIES.get():
+        if locked == path and not entry.closed:
+            queue = dict(group=group)
+            _same_queue(entry, queue)
+            yield bool(queue.get("epoch"))
+            return
+    with _entry(path) as entry:
+        if _load_lease(path) is None and _probe_free(path, queued=True):
+            _mark_owner(entry, None)
+            yield True
+        else:
+            queue = dict(group=group)
+            _same_queue(entry, queue)
+            yield bool(queue.get("epoch"))
 
 
 @contextmanager
@@ -178,12 +206,10 @@ def claim(path, *, inspecting=False, queue=None):
                 break
             lease = _load_lease(path)
             if lease is None and not plat.lock_held(path):
-                handle = open(path, "a+b")
-                lock = plat.ExclusiveLock(handle, path=path, timeout=timeout)
+                lock = plat.ExclusiveLock(None, path=path, timeout=timeout, owns_handle=True, transient=True)
                 try:
                     lock.acquire()
                 except plat.LockError as exc:
-                    handle.close()
                     if exc.code not in ("lock_timeout", "lock_reentrant"):
                         raise
                 else:
@@ -191,10 +217,9 @@ def claim(path, *, inspecting=False, queue=None):
                         _mark_owner(entry, queue)
                     except BaseException:
                         lock.release()
-                        handle.close()
                         raise
                     available = True
-                    held = (handle, lock)
+                    held = lock
                     break
         if inspecting or queue is not None or time.time() >= deadline:
             break
@@ -202,27 +227,27 @@ def claim(path, *, inspecting=False, queue=None):
     if not available:
         yield False
         return
-    handle, lock = held
     try:
         yield True
     finally:
         # POSIX closes all this process's record locks for the inode on close.
         # Exclude successor grants and probes until the old descriptor is gone.
         with _mutex(path):
-            try:
-                lock.release()
-            finally:
-                handle.close()
+            held.release()
 
 
 @contextmanager
 def lease_guard(path, token):
     """Check and apply a remote mutation before admitting any subsequent claim."""
-    with _entry(path):
+    with _entry(path) as entry:
         row = _load_lease(path)
         if not token or not row or row["token"] != token:
             raise RuntimeError(module_text("agent_common/store", "expired_claim"))
-        yield
+        current = _VERIFIED_ENTRIES.set((*_VERIFIED_ENTRIES.get(), (os.fspath(path), entry)))
+        try:
+            yield
+        finally:
+            _VERIFIED_ENTRIES.reset(current)
 
 
 def lease_acquire(path, token, ttl, *, inspecting=False, queue=None):

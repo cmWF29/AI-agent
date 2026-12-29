@@ -7,11 +7,21 @@ import uuid
 
 from hive_policy import InvalidCheckpoint, check_decision, check_inbox, check_ticket_snapshot, checkpoint_error, module_text
 
-from . import _files, _xlock
+from . import _files, _log_codec, _xlock
 
 
 def encode(value):
     return json.dumps(value, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+
+
+def decode(body):
+    return json.loads(_log_codec.unpack(body))
+
+
+def create_tables(db):
+    db.execute("CREATE TABLE IF NOT EXISTS rows(bucket TEXT, name TEXT, rev INTEGER, body TEXT,"
+               " PRIMARY KEY(bucket,name,rev)) WITHOUT ROWID")
+    db.execute("CREATE INDEX IF NOT EXISTS by_revision ON rows(rev)")
 
 
 class JournalCursor:
@@ -70,7 +80,7 @@ class Journal(JournalCursor):
                 def latest(bucket, name):
                     row = db.execute("SELECT rev,body FROM rows WHERE bucket=? AND name=? AND rev<=? "
                                      "ORDER BY rev DESC LIMIT 1", (bucket, str(name), self.revision)).fetchone()
-                    return (row[0], json.loads(row[1])) if row else (None, None)
+                    return (row[0], decode(row[1])) if row else (None, None)
 
                 version, identity = latest("checkpoint", "head")
                 if (version != self.revision or identity != self._identity(
@@ -147,11 +157,11 @@ class Journal(JournalCursor):
             if key is not None:
                 row = db.execute("SELECT body FROM rows WHERE bucket=? AND name=? AND rev<=? "
                                  "ORDER BY rev DESC LIMIT 1", (bucket, str(key), self.revision)).fetchone()
-                return {} if row is None else {str(key): json.loads(row[0])}
+                return {} if row is None else {str(key): decode(row[0])}
             rows = db.execute("SELECT name,body FROM rows JOIN "
                               "(SELECT name,MAX(rev) AS rev FROM rows WHERE bucket=? AND rev<=? GROUP BY name) "
                               "USING(name,rev) WHERE bucket=?", (bucket, self.revision, bucket))
-            return {name: json.loads(body) for name, body in rows}
+            return {name: decode(body) for name, body in rows}
 
     def changes(self, bucket, after):
         if not self.has_changes(after):
@@ -161,7 +171,7 @@ class Journal(JournalCursor):
                               "(SELECT name,MAX(rev) AS rev FROM rows INDEXED BY by_revision "
                               "WHERE bucket=? AND rev>? AND rev<=? GROUP BY name) "
                               "USING(name,rev) WHERE bucket=?", (bucket, after, self.revision, bucket))
-            return {key: json.loads(value) for key, value in rows}
+            return {key: decode(value) for key, value in rows}
 
     def _numbered(self, bucket, first, last, fields):
         with closing(self._connect()) as db:
@@ -173,7 +183,7 @@ class Journal(JournalCursor):
                               (bucket, bucket, str(first), self.revision, first, last, bucket))
             result = {}
             for name, body in rows:
-                row = json.loads(body)
+                row = decode(body)
                 result[name] = {k: row[k] for k in fields if k in row}
             return result
 
@@ -185,9 +195,7 @@ class Journal(JournalCursor):
         revision = self.reference()["revision"]
         with closing(self._connect()) as db, db:
             if not self.revision:
-                db.execute("CREATE TABLE IF NOT EXISTS rows(bucket TEXT, name TEXT, rev INTEGER, body TEXT,"
-                           " PRIMARY KEY(bucket,name,rev)) WITHOUT ROWID")
-                db.execute("CREATE INDEX IF NOT EXISTS by_revision ON rows(rev)")
+                create_tables(db)
             # A crash after commit but before publication leaves only invisible rows.
             db.execute("DELETE FROM rows WHERE rev>?", (self.revision,))
             for bucket, name, value in changes:
@@ -195,10 +203,10 @@ class Journal(JournalCursor):
                 if self.revision and bucket == "frame":
                     current = db.execute("SELECT body FROM rows WHERE bucket=? AND name=? "
                                          "ORDER BY rev DESC LIMIT 1", (bucket, str(name))).fetchone()
-                    if current == (body,):
+                    if current and _log_codec.unpack(current[0]) == body:
                         continue
                 db.execute("INSERT INTO rows VALUES (?,?,?,?)",
-                           (bucket, str(name), revision, body))
+                           (bucket, str(name), revision, _log_codec.pack(body)))
             if identity is not None:
                 # Bind unchanged snapshots to their original revisions too. Losing a whole
                 # delta must not make an older, internally consistent snapshot admissible.
@@ -207,8 +215,9 @@ class Journal(JournalCursor):
                                       (bucket, name)).fetchone()[0]
 
                 marker = dict(ticket=anchor("ticket", "state"), inbox=anchor("inbox", "cursor"))
-                db.execute("INSERT INTO rows VALUES ('checkpoint','head',?,?)", (revision, encode(identity)))
-                db.execute("INSERT INTO rows VALUES ('checkpoint','inputs',?,?)", (revision, encode(marker)))
+                for key, value in (("head", identity), ("inputs", marker)):
+                    db.execute("INSERT INTO rows VALUES ('checkpoint',?,?,?)",
+                               (key, revision, _log_codec.pack(encode(value))))
 
     def publish(self, ctx, path, expected, head, changes):
         revision = self.next_revision(head)

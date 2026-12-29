@@ -86,6 +86,35 @@ class Ctx:
 
 class NetClientTest(unittest.TestCase):
 
+    def test_request_deadline_status_and_wire(self):
+        def pair(status):
+            return Reader([b"HTTP/1.1 " + str(status).encode() + b" reply\r\n", b"\r\n"], b"body"), Writer()
+
+        async def run():
+            for request in (n.arequest, n.arequest_stream):
+                with mock.patch.object(n, "_open") as opened:
+                    for url, options in (("file:///fixture", {}), ("http://h:bad", {}),
+                                         ("https://h", dict(headers={"Example": "multiple\nlines"}))):
+                        self.assertEqual((await request(Ctx(), url, **options))["code"], "bad_request")
+                    opened.assert_not_called()
+            for first, second in ((503, 200), (503, 503), (400, 200)):
+                pairs = [pair(first), pair(second)]
+                with mock.patch.object(n, "_open", side_effect=pairs) as opened, mock.patch.object(n, "_backoff", mock.AsyncMock()):
+                    reply = await n.arequest(Ctx(), "http://h:8080/", headers={"host": "unused"}, retries=1)
+                expected = second if first == 503 else first
+                self.assertEqual((reply["ok"], reply["status"], reply["body"]), (expected == 200, expected, b"body"))
+                self.assertEqual(opened.await_count, 2 if first == 503 else 1)
+                self.assertEqual(pairs[0][1].data.lower().count(b"host:"), 1)
+                self.assertIn(b"Host: h:8080", pairs[0][1].data)
+            reader, writer = pair(200)
+            writer.drain = asyncio.Event().wait
+            writer.wait_closed = asyncio.Event().wait
+            with mock.patch.object(n, "_open", return_value=(reader, writer)):
+                reply = await n.arequest(Ctx(), "http://h/", timeout=0.02)
+            self.assertFalse(reply["ok"])
+            self.assertTrue(writer.closed)
+        asyncio.run(run())
+
     def test_stream(self):
         ctx = Ctx()
         ctx.api = Api(config=2, decode=lambda text: {"ok": True, "value": {"choices": [{"delta": {"content": "x"}}]}})

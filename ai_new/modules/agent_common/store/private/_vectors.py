@@ -4,49 +4,173 @@ from hive_policy import module_text, policy
 from hashlib import sha256
 import json
 import math
+import re
 import sqlite3
 import struct
+import uuid
+from copy import copy
+from contextlib import closing, contextmanager, ExitStack
+
+from . import _doclock, _xlock
 
 
 # vec0 limits a single KNN query to 4096 neighbors. Search every partition
 # to preserve historical full rankings, including ties across partitions.
 PARTITION = policy.storage.vector_partition
+CENTROID = "centroid:"
+
+
+def _load_vectors(db):
+    import sqlite_vec
+    db.enable_load_extension(True)
+    try:
+        sqlite_vec.load(db)
+    finally:
+        db.enable_load_extension(False)
+
+
+def merge_seed(path, payload):
+    """Update the managed subset on release, under the caller's release lock."""
+    if path.parent.name not in ("tools", "checklists"):
+        return False
+    header = b"SQLite format 3\0"
+    with path.open("rb") as existing:
+        if existing.read(len(header)) != header:
+            return False
+    with closing(sqlite3.connect(":memory:")) as source:
+        source.deserialize(payload)
+        _load_vectors(source)
+        raw, = source.execute("SELECT identity FROM state").fetchone()
+        _, collection, identity, dimensions = json.loads(raw)
+        index = VectorIndex(path.parent.parent, collection, identity, dimensions)
+        if (not identity or identity[0] != collection or path != index.path or raw != index.identity):
+            raise ValueError(f"Release vector identity differs from {path.name}")
+        managed = dict(source.execute("SELECT c.digest,v.embedding FROM content c LEFT JOIN vectors v ON v.rowid=c.id"))
+        if not managed or any(not data for data in managed.values()):
+            raise ValueError(f"Incomplete release vector seed {path.name}")
+    with closing(sqlite3.connect(path.absolute().as_uri() + "?mode=ro", uri=True)) as db:
+        if (not db.execute("PRAGMA user_version").fetchone()[0]
+                or not db.execute("SELECT 1 FROM pragma_table_info('state') WHERE name='identity'").fetchone()
+                or db.execute("SELECT identity FROM state").fetchall() != [(index.identity,)]):
+            return False
+    index.existing = True
+    with index, index.db:
+        index.db.execute("BEGIN IMMEDIATE")
+        index.merge_managed(managed)
+    return True
+
+
+@contextmanager
+def _memory_write(path):
+    """Serialize a late page with deletion across local workers and storage RPCs."""
+    with _doclock.locked(path.resolve()), _xlock.lock_file(str(path) + ".lock"):
+        yield
+
+
+def _knowledge_dir(root, project):
+    if not isinstance(project, str) or not project:
+        raise ValueError(module_text("agent_common/store", "knowledge_identity"))
+    relative = "knowledge/" + sha256(project.encode()).hexdigest()
+    path = root / relative
+    if path.resolve() != root.resolve() / relative:
+        raise ValueError(module_text("agent_common/store", "knowledge_identity"))
+    return path
+
+
+def _knowledge_revision(value):
+    if not isinstance(value, str) or not re.fullmatch("[a-f0-9]{64}", value):
+        raise ValueError(module_text("agent_common/store", "knowledge_identity"))
+    return value
+
+
+def prune_knowledge(root, project, keep_revision):
+    """Retire only this project's index files while the caller owns its claim."""
+    directory = _knowledge_dir(root, project)
+    if keep_revision is not None:
+        _knowledge_revision(keep_revision)
+    if not directory.parent.exists():
+        return
+    with _memory_write(directory):
+        if directory.exists():
+            _retire_knowledge_revisions(directory, keep_revision)
+
+
+def _retire_knowledge_revisions(directory, keep_revision):
+    for path in directory.iterdir():
+        match = re.fullmatch(r"([a-f0-9]{64})\.sqlite3(?:-shm|-wal|-journal)?", path.name)
+        if not match or not path.is_file() or path.is_symlink():
+            raise ValueError(module_text("agent_common/store", "knowledge_identity"))
+        if match[1] != keep_revision:
+            path.unlink()
+    if not any(directory.iterdir()):
+        directory.rmdir()
 
 
 class VectorIndex:
     def __init__(self, root, collection, identity, dimensions):
-        if collection not in ("memory", "tools", "checklists"):
+        if collection not in ("memory", "tools", "checklists", "knowledge"):
             raise ValueError(module_text("agent_common/store", "unknown_collection"))
         if type(dimensions) is not int or dimensions < 1:
             raise ValueError(module_text("agent_common/store", "vector_dimension"))
         self.dimensions = dimensions
+        self.collection = collection
         self.identity = json.dumps([1, collection, identity, dimensions], separators=(",", ":"))
         self.path = root / collection / (sha256(self.identity.encode()).hexdigest() + ".sqlite3")
+        if collection == "knowledge" and identity is not None:
+            if (not isinstance(identity, (list, tuple)) or not identity or identity[0] != collection
+                    or not isinstance(identity[-1], (list, tuple)) or len(identity[-1]) != 2):
+                raise ValueError(module_text("agent_common/store", "knowledge_identity"))
+            project, revision = identity[-1]
+            # One published model per revision. Retain the full provider identity
+            # in SQLite while keeping the filename inside Windows SQLite limits.
+            directory = _knowledge_dir(root, project)
+            self.path = directory / (_knowledge_revision(revision) + ".sqlite3")
+            if self.path.resolve() != directory.resolve() / self.path.name:
+                raise ValueError(module_text("agent_common/store", "knowledge_identity"))
         self.transient = identity is None
         self.private = False
+        self.existing = False
 
     def detached(self):
         self.private = True
         return self
 
     def __enter__(self):
-        import sqlite_vec
-        in_memory = self.transient or self.private
-        if not in_memory:
-            self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.db = sqlite3.connect(":memory:" if in_memory else self.path, timeout=policy.storage.sqlite_seconds)
+        self._locks = ExitStack()
         try:
-            self.db.enable_load_extension(True)
-            try:
-                sqlite_vec.load(self.db)
-            finally:
-                self.db.enable_load_extension(False)
+            if self.collection == "knowledge" and not self.transient and not self.private:
+                group = self.path.parent
+                if not self.existing:
+                    group.parent.mkdir(parents=True, exist_ok=True)
+                self._locks.enter_context(_memory_write(group))
+            return self._open()
+        except BaseException:
+            self._locks.close()
+            raise
+
+    def _open(self):
+        in_memory = self.transient or self.private
+        if not in_memory and not self.existing:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+        path = self.path.absolute().as_uri() + "?mode=rw" if self.existing else self.path
+        self.db = sqlite3.connect(":memory:" if in_memory else path, timeout=policy.storage.sqlite_seconds,
+                                  uri=self.existing)
+        try:
+            _load_vectors(self.db)
             if self.private and not self.transient and self.path.is_file():
-                source = sqlite3.connect(self.path.absolute().as_uri() + "?mode=ro", uri=True)
+                uri = self.path.absolute().as_uri() + "?mode=ro"
                 try:
-                    source.backup(self.db)
-                finally:
-                    source.close()
+                    with closing(sqlite3.connect(uri, uri=True)) as source:
+                        if (self.collection != "knowledge" or
+                                source.execute("SELECT identity FROM state").fetchone() == (self.identity,)):
+                            source.backup(self.db)
+                except sqlite3.Error:
+                    if self.collection != "knowledge":
+                        raise
+                    # The snapshot may outlive the revision's on-disk index.
+                    self.db.close()
+                    self.db = sqlite3.connect(":memory:", timeout=policy.storage.sqlite_seconds)
+                    _load_vectors(self.db)
             self.db.execute(f"PRAGMA mmap_size={policy.storage.mmap_bytes}")
             if not self.db.execute("PRAGMA user_version").fetchone()[0]:
                 self._create()
@@ -58,7 +182,10 @@ class VectorIndex:
             raise
 
     def __exit__(self, *exc):
-        self.db.close()
+        try:
+            self.db.close()
+        finally:
+            self._locks.close()
 
     def _create(self):
         with self.db:
@@ -67,6 +194,8 @@ class VectorIndex:
                 return
             self.db.execute("CREATE TABLE state(identity TEXT PRIMARY KEY, cursor INTEGER NOT NULL)")
             self.db.execute("INSERT INTO state VALUES(?,0)", (self.identity,))
+            if self.collection == "memory":
+                self.db.execute("ALTER TABLE state ADD COLUMN pending TEXT")
             self.db.execute("CREATE TABLE content(id INTEGER PRIMARY KEY, digest TEXT UNIQUE NOT NULL)")
             self.db.execute(f"CREATE VIRTUAL TABLE vectors USING vec0(embedding float[{self.dimensions}] "
                             "distance_metric=cosine, shard INTEGER PARTITION KEY)")
@@ -77,6 +206,38 @@ class VectorIndex:
 
     def cursor(self):
         return self.db.execute("SELECT cursor FROM state").fetchone()[0]
+
+    def progress(self, *, include_failure=False):
+        """One snapshot for both the journal revision and its unfinished owners."""
+        cursor = self.db.cursor()
+        cursor.row_factory = sqlite3.Row
+        row = dict(cursor.execute("SELECT * FROM state").fetchone())
+        progress = row["cursor"], json.loads(row["pending"]) if row["pending"] else {}
+        return (*progress, row.get("range_failure")) if include_failure else progress
+
+    @contextmanager
+    def _reopen(self):
+        """Workers may use an existing index but never recreate a deleted ticket."""
+        index = copy(self)
+        index.existing = True
+        with _memory_write(index.path), index as db:
+            yield db
+
+    def existing_known(self, digests):
+        with self._reopen() as db:
+            return db.known(digests)
+
+    def range_failed(self):
+        """Persist the incident in this index only. Older databases acquire the column on first use."""
+        with self._reopen() as db, db.db:
+            db.db.execute("BEGIN IMMEDIATE")
+            if not any(col[1] == "range_failure" for col in db.db.execute("PRAGMA table_info(state)")):
+                db.db.execute("ALTER TABLE state ADD COLUMN range_failure TEXT")
+            db.db.execute("UPDATE state SET range_failure=?", (uuid.uuid4().hex,))
+
+    def resume(self, vectors, **options):
+        with self._reopen() as db:
+            db.update(vectors, **options)
 
     @staticmethod
     def content_key(text):
@@ -95,19 +256,50 @@ class VectorIndex:
         return {key: self.db.execute("SELECT embedding FROM vectors WHERE rowid=?", (rowid,)).fetchone()[0]
                 for key, rowid in self.known(digests).items()}
 
-    def update(self, vectors, *, expected=None, revision=None, owners=(), passages=()):
+    def _insert(self, digest, packed):
+        row = self.db.execute("INSERT OR IGNORE INTO content(digest) VALUES(?)", (digest,))
+        if row.rowcount:
+            idx = row.lastrowid
+            self.db.execute("INSERT INTO vectors(rowid,embedding,shard) VALUES(?,?,?)",
+                            (idx, packed, (idx - 1) // PARTITION))
+
+    def merge_managed(self, managed):
+        known = self.known(managed)
+        previous = self.embeddings(known)
+        changed = False
+        for digest, data in managed.items():
+            if digest not in known:
+                self._insert(digest, data)
+            elif previous[digest] != data:
+                self.db.execute("UPDATE vectors SET embedding=? WHERE rowid=?", (data, known[digest]))
+                if not digest.startswith(CENTROID):
+                    changed = True
+        # Derived group keys encode member digests, not their vector bytes.
+        # Custom groups are recomputed on demand from the retained label rows.
+        if changed and self.collection == "tools":
+            groups = self.db.execute("SELECT id,digest FROM content WHERE digest LIKE ?", (CENTROID + "%",))
+            stale = [(i,) for i, digest in groups if digest not in managed]
+            self.db.executemany("DELETE FROM vectors WHERE rowid=?", stale)
+            self.db.executemany("DELETE FROM content WHERE id=?", stale)
+
+    def update(self, vectors, *, expected=None, revision=None, owners=(), passages=(),
+               expected_pending=None, pending=None, observe_progress=False, seen_failure=None):
+        if ((expected is None) != (revision is None)
+                or revision is not None and (type(expected) is not int or type(revision) is not int)):
+            raise ValueError(module_text("agent_common/store", "cursor_pair"))
         if not vectors and revision is None:
             return
         with self.db:
             self.db.execute("BEGIN IMMEDIATE")
             if expected is not None and self.cursor() != expected:
                 raise ValueError(module_text("agent_common/store", "cursor_race"))
+            if expected_pending is not None and (current := self.progress()[1]) != expected_pending:
+                if (observe_progress and all(0 < n <= expected_pending.get(k, 0) for k, n in current.items())
+                        and sum(current.values()) < sum(expected_pending.values())):
+                    return dict(advanced=current)
+                raise ValueError(module_text("agent_common/store", "cursor_race"))
             for digest, vector in vectors.items():
-                row = self.db.execute("INSERT OR IGNORE INTO content(digest) VALUES(?)", (digest,))
-                if row.rowcount:
-                    idx = row.lastrowid
-                    self.db.execute("INSERT INTO vectors(rowid,embedding,shard) VALUES(?,?,?)",
-                                    (idx, self._pack(vector), (idx - 1) // PARTITION))
+                self._insert(digest, self._pack(vector))
             if revision is None:
                 return
             if revision < expected:
@@ -118,6 +310,10 @@ class VectorIndex:
                                 ((name, owner, ids[digest], side, eligible, json.dumps(ops), json.dumps(origin))
                                  for name, owner, digest, side, eligible, ops, origin in passages))
             self.db.execute("UPDATE state SET cursor=?", (revision,))
+            if seen_failure:
+                self.db.execute("UPDATE state SET range_failure=NULL WHERE range_failure=?", (seen_failure,))
+            if pending is not None:
+                self.db.execute("UPDATE state SET pending=?", (json.dumps(pending) if pending else None,))
 
     def centroids(self, groups):
         members = {}
@@ -126,7 +322,7 @@ class VectorIndex:
             parts = sorted(set(digests))
             if len(parts) < 2:
                 continue
-            key = "centroid:" + self.content_key(json.dumps(parts))
+            key = CENTROID + self.content_key(json.dumps(parts))
             members[key] = parts
             keys[name] = key
         missing = members.keys() - self.known(members).keys()
@@ -134,8 +330,12 @@ class VectorIndex:
             ids = self.known({part for k in missing for part in members[k]})
             new = {}
             for k in missing:
+                if any(d not in ids for d in members[k]):
+                    raise ValueError(module_text("agent_common/store", "cursor_race"))
                 rows = [self.db.execute("SELECT embedding FROM vectors WHERE rowid=?", (ids[d],)).fetchone()
                         for d in members[k]]
+                if any(row is None for row in rows):
+                    raise ValueError(module_text("agent_common/store", "cursor_race"))
                 vectors = [struct.unpack(f"<{self.dimensions}f", row[0]) for row in rows]
                 total = list(map(sum, zip(*vectors)))
                 norm = math.hypot(*total)
@@ -205,7 +405,6 @@ class VectorIndex:
 
 def inventory(root, collections, owner):
     """Read counters without loading extensions, exposing paths or returning another ticket's rows."""
-    from contextlib import closing
     rows = []
     for collection in ("tools", "checklists", "memory"):
         if collection not in collections or (collection == "memory" and not owner):
@@ -234,10 +433,13 @@ def inventory(root, collections, owner):
 def remove_memory(root, owner):
     from contextlib import closing
     for path in root.glob("*.sqlite3"):
-        with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as db:
-            row = db.execute("SELECT identity FROM state").fetchone()
-        if row:
-            _, kind, identity, _ = json.loads(row[0])
-            if kind == "memory" and identity and identity[0] == owner:
-                for suffix in ("-shm", "-wal", "-journal", ""):
-                    path.with_name(path.name + suffix).unlink(missing_ok=True)
+        with _memory_write(path):
+            if not path.is_file():
+                continue
+            with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as db:
+                row = db.execute("SELECT identity FROM state").fetchone()
+            if row:
+                _, kind, identity, _ = json.loads(row[0])
+                if kind == "memory" and identity and identity[0] == owner:
+                    for suffix in ("-shm", "-wal", "-journal", ""):
+                        path.with_name(path.name + suffix).unlink(missing_ok=True)

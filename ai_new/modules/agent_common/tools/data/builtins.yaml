@@ -5,26 +5,23 @@ exec:
     truncated: Process output was cut before archiving. dropped_chars counts removed characters per stream.
     host: Check the executable path or omit cwd to use the default workspace.
     interrupted: The process was interrupted. Partial effects are possible; inspect the workspace before retrying.
-  desc: Run one program directly in the workspace; shell operators are not parsed. Installed clients may access the web if
-    the host permits. Returns exit status, stdout and stderr.
+  desc: Run programs, scripts or permitted web clients. Returns status, stdout and stderr.
   params:
   - name: argv
     minItems: 1
     type: list
     items:
       type: string
-    desc: 'One program per call: executable first, then one argument string per item. Shell syntax is not parsed, so arguments
-      such as >, | and && are passed literally. For pipelines, run an installed shell with -c or use a script. To fetch a
-      public URL, use fetch_url or ["curl","-fsSL","--","<URL>"].'
+    desc: 'Program then arguments. >, | and && are literal without a shell.'
     required: true
   - name: cwd
     type: string
-    desc: Defaults to the workspace root. An explicit directory must already exist.
+    desc: Existing directory, default workspace root.
     required: false
   - name: max_out_chars
     type: integer
     required: false
-    desc: Characters retained per stream before paging. Omit or set zero to retain the full stream.
+    desc: Per stream. Omit or use zero for all.
   - name: timeout
     type: number
     desc: Timeout in seconds. Defaults to {command.timeout_seconds}.
@@ -76,6 +73,7 @@ project_tool:
         - revision
         - scope
         - workspace_files
+        - requires_args
       remove:
         required:
         - name
@@ -93,6 +91,9 @@ project_tool:
     type: boolean
     desc: Set true when the command creates workspace files and reports their relative paths. Successful calls then offer
       publish to deliver a file to Ticket Files.
+  - name: requires_args
+    type: boolean
+    desc: Set true if each call needs a nonempty argv after the fixed prefix. Omit or set false to allow calls with no extra arguments.
   - name: name
     type: string
     pattern: ^[A-Za-z0-9_-]{1,{command.name_chars}}$

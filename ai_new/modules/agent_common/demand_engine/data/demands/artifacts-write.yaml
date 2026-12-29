@@ -20,6 +20,9 @@ what:
     Reserve configured ticket directories for ticket writes, including case aliases.
     Reject project writes there before planning effects. Never replace another
     owner's indexed file at the same path.
+    Reject malformed Base64 before planning writes. Report invalid_base64 with HTTP 400.
+    Serialize root workspace copies by destination. Compare the current stored text
+    under that lock and report superseded copies without writing stale bytes.
     Apply each publication to the current index under the storage node's writer lock.
     Serialize the file and entry together. Preserve unrelated publications and removals.
     When requested by publication, keep immutable ticket copies under their private

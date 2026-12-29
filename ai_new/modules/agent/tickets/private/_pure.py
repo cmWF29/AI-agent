@@ -7,38 +7,32 @@ from hive_policy import FREEZE_REASON, can_wake, module_text, policy
 
 
 def _glob_one(text, pattern):
-    """`*` `?` 通配，纯字符比较，不借标准库。"""
-    if not pattern:
-        return text == ""
-    head, rest = pattern[0], pattern[1:]
-    if head == "*":
-        if not rest:
-            return True
-        for i in range(len(text) + 1):
-            if _glob_one(text[i:], rest):
-                return True
-        return False
-    if head == "?":
-        return bool(text) and _glob_one(text[1:], rest)
-    return bool(text) and text[0] == head and _glob_one(text[1:], rest)
+    return _wildcard(text, pattern, "*", lambda char, token: token == "?" or char == token)
+
+
+def _wildcard(values, tokens, star, matches):
+    """Only the latest star can still expand. Keep one cursor instead of recursive branches."""
+    value = token = 0
+    retry = None
+    while value < len(values):
+        if token < len(tokens) and tokens[token] == star:
+            token += 1
+            retry, start = token, value
+        elif token < len(tokens) and matches(values[value], tokens[token]):
+            value += 1
+            token += 1
+        elif retry is not None:
+            start += 1
+            value, token = start, retry
+        else:
+            return False
+    return all(t == star for t in tokens[token:])
 
 
 def _glob(path, pattern):
     parts = [p for p in pattern.split("/") if p not in ("", ".")]
     segs = [s for s in path.split("/") if s not in ("", ".")]
-    return _glob_path(segs, parts)
-
-
-def _glob_path(segs, parts):
-    if not parts:
-        return not segs
-    head, rest = parts[0], parts[1:]
-    if head == "**":
-        for i in range(len(segs) + 1):
-            if _glob_path(segs[i:], rest):
-                return True
-        return False
-    return bool(segs) and _glob_one(segs[0], head) and _glob_path(segs[1:], rest)
+    return _wildcard(segs, parts, "**", _glob_one)
 
 
 def newid(p):
@@ -143,8 +137,6 @@ def request_input(rec, task):
 
 
 def canonical_options(options):
-    if options.get("note_responses") is None:
-        options = dict(options, note_responses=policy.tickets.note_responses)
     if "before_done" in options:
         return dict(options, before_done=list(dict.fromkeys(s.strip() for s in options["before_done"])))
     return dict(options)
@@ -242,9 +234,7 @@ def present(p):
         return err({"code": "not_found", "status": 404,
                     "message": tpl.format(id=tid) if tpl else ""})
     metadata = rec.get("meta") or {}
-    if type(metadata.get("note_responses")) is not bool:
-        return _bad("invalid_ticket", 409, module_text("agent/tickets", "invalid_options"))
-    options = {k: metadata[k] for k in ("llm_profile", "tool_access", "before_done", "note_responses", "limits")
+    options = {k: metadata[k] for k in ("llm_profile", "tool_access", "before_done", "limits")
                if k in metadata}
     return dict(view({"rec": rec}), options=options)
 
@@ -312,7 +302,7 @@ def apply_freeze(p):
     """Apply the requested transition to the record just read by store.update."""
     rec = p["rec"]
     session = p.get("session")
-    if not rec or rec.get("id") != (session or p["ticket"]):
+    if not rec or rec.get("id") != (session or p["ticket"]) or rec.get("project") != p["project"]:
         return {"ok": False, "code": "freeze_identity_changed"}
     fn = freezep if p["frozen"] else unfreezep
     text = p.get("text", "")
@@ -387,6 +377,9 @@ def files_filter(p):
     ticket = p.get("ticket") or ""
     items = (p.get("items") or []) if ticket else []
     pattern = p.get("pattern") or "**/*"
+    if len(pattern) > policy.tickets.pattern_chars:
+        return dict(_bad("invalid_pattern", 400, module_text("agent/tickets", "pattern_length",
+                    limit=policy.tickets.pattern_chars)), scope="ticket")
     if pattern.startswith(("/", "\\")) or (pattern[:1].isalpha() and pattern[1:2] == ":"):
         return dict(_bad("invalid_pattern", 400, module_text("agent/tickets", "invalid_pattern")),
                     scope="ticket", pattern=pattern)

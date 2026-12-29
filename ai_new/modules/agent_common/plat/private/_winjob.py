@@ -9,8 +9,6 @@ Linux 用 bwrap mount namespace；Windows 没有等价 namespace，用 Job Objec
 """
 from __future__ import annotations
 
-from hive_policy import module_text, policy
-
 import os
 import subprocess
 import sys
@@ -40,6 +38,7 @@ class JobError(Exception):
 
 def _kernel32():
     if PLATFORM != "nt":
+        from hive_policy import module_text
         raise JobError("unsupported_platform", module_text("agent_common/plat", "platform"))
     import ctypes
     from ctypes import wintypes
@@ -92,6 +91,7 @@ class Job:
     """一个 Job Object 生命周期；close 时 kill-on-close 收掉整棵进程树。"""
 
     def __init__(self, memory_mb=None, active_processes=None):
+        from hive_policy import module_text
         self._handle = None
         if PLATFORM != "nt":
             return
@@ -200,8 +200,9 @@ class Job:
 
 def probe():
     """真起一次短进程并 assign；成功才算支持。结果进程内缓存。"""
+    from hive_policy import policy
     global _STATE
-    if _STATE is not None:
+    if _STATE is not None and _STATE.get("verified"):
         return dict(_STATE)
     if PLATFORM != "nt":
         _STATE = {"supported": False, "verified": False,
@@ -209,11 +210,17 @@ def probe():
         return dict(_STATE)
     try:
         with Job(active_processes=policy.command.probe_processes) as job:
-            proc = subprocess.Popen([sys.executable, "-c", "pass"],
-                                    stdout=subprocess.DEVNULL,
-                                    stderr=subprocess.DEVNULL)
-            assigned = job.assign(proc.pid)
-            proc.wait(timeout=policy.command.probe_wait)
+            proc = subprocess.Popen([sys.executable, "-I", "-S", "-c", "pass"],
+                                    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                    stderr=subprocess.DEVNULL, **job.launch_options())
+            try:
+                assigned = job.start(proc.pid)
+                if assigned:
+                    assigned = proc.wait(timeout=policy.command.probe_wait) == 0
+            finally:
+                if proc.poll() is None:
+                    proc.kill()
+                    proc.wait(timeout=policy.command.probe_wait)
         _STATE = {"supported": True, "verified": bool(assigned),
                   "code": "" if assigned else "assign_failed",
                   "engine": "job-object"}

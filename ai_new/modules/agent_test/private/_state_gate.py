@@ -31,7 +31,7 @@ CALLERS = {
 }
 
 # Independent generations never advance a ticket or interpret a Todo response.
-INDEPENDENT_CHAT = {"_compare.sample", "_rerank.choose_batch", "_skill.preview", "_summary.request"}
+INDEPENDENT_CHAT = {"_compare.sample", "_rerank.choose_batch", "_skill.preview"}
 
 
 def execution_issues(sources):

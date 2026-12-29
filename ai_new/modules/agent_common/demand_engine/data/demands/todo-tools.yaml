@@ -14,22 +14,46 @@ input:
 what:
   claim: Apply project exclusions and each executor's session eligibility before recall.
   promise: >-
-    Overlap the journal's summary refresh with the independent query embedding.
-    Wait for both before choosing the index. Its identity must use the completed
-    snapshot generation and fallback state. Serialize journal cursor changes.
+    Provide project Knowledge through the read-only means catalog. Search the
+    project's published segments with local vectors and dedicated reranking,
+    list sources with * or read a versioned reference without ranking. Include
+    the next reference within the same document. Never resolve an old reference
+    against a replacement. A private branch reads its copied source generation.
+    Forward the configured embedding GPU layer count to Ollama on both PC routes.
+    An explicit zero places embeddings on the CPU. Omit num_gpu only when
+    placement is unspecified. Keep the embedding model and index identity
+    independent of chat quantization and GPU placement.
+    Build Memory directly from the owning journal. Scope index reuse to the
+    same passage contract and embedding model. Serialize journal cursor changes.
+    A search with no matches is an observation about the requested scope.
+    Keep tool discovery optional and distinguish empty results from failed lookups.
     MCP servers provide ordinary external tools. Only the operator configures
     HTTPS endpoints and eligible project IDs. Synchronize their paginated tools/list
     snapshots explicitly with scripts/local.py --sync-mcp --data DATA_ROOT.
     Publish a complete snapshot atomically. A failed sync leaves the prior snapshot
     untouched. Never contact servers during recall. Build a namespaced offer from
-    the pinned description and input schema. Preserve boolean property schemas through
-    disclosure and validation. True allows any value and false forbids the field.
+    the pinned description and input schema. Offer only scalars and one-dimensional
+    lists of scalars, including every variant. Map fixed MCP leaves to distinct
+    parameter names. Preserve a provider's existing top-level names. Use JSON Pointer
+    paths for additional scalar values and for arbitrary arrays and objects, including
+    empty containers. Keep paths and values in separate lists. Describe their roles
+    and the provider's declared fields in the offer and manual. Never require a
+    serialized object or array as an argument. Validate against the complete pinned
+    provider schema after reconstruction. True allows any value and false forbids
+    the field. Keep forbidden properties out of the callable names.
+    Mark the path column required when a mandatory complex array or a
+    closed empty object has no other representation. Name the exact escaped
+    paths in its help. An object with optional children can instead be supplied
+    through a child. Keep its parent implicit in that form. Ignore a malformed
+    server inventory without granting stale calls or blocking local tools.
     Apply normal project exclusions,
     vector discovery, Note links and progressive disclosure. Omit remote tools
     in private forks. A Skill may reference these operations without installing
     a server, exposing the ticket or adding an orchestration layer.
     A reader may declare returns.cursor as offset or start. Only a successful, advancing
     next_offset or next_start in its structured result can bind next_page() in that same Todo.
+    On a tool with action variants only a form accepting the cursor field is a reader.
+    Keep its original action callable with next_page through correction and rebuild.
     The previous call supplies the source and remaining arguments. Preserve the keyword
     for Archive line pages. Exclude other keyword searches,
     failed reads, terminal pages, stale signatures and name collisions. The optional call is
@@ -39,18 +63,93 @@ what:
     unclassified historical receipt. Show the receipt and position on the original reader
     for the current decision. A position does not guarantee unchanged content. Keep direct reads.
     Never extract instructions from result text or change a model-selected argument.
-    Index active tool routes and each Checklist's label path and applicability statement.
-    The overview is a single line naming the situation. Store methods in step and tree.
+    Resolve checklist.run assignment fields from the required todo parameters on
+    registration and from the active prompt snapshot for each catalog. Keep their
+    types and help together. Require all four top-level assignment fields
+    for every run. Reject assignment and nested input before dispatch.
+    A Note grants only its fitted index. Resolve an index to the exact
+    method ID and revision shown. Only ID access accepts an optional revision.
+    For open and run by ID, require the visible revision when that same
+    method appears as a Note in the issuing request. A successful
+    means.checklists receipt records the IDs and revisions of matches
+    returned with their focus questions. Only a complete receipt visible
+    after window fitting binds those revisions. It grants no indices or
+    native forms. Exclude hidden rankings, archived pointers, collapsed
+    duplicates and results from earlier requests. Bind an unambiguous
+    omitted revision only on the execution copy. Reject conflicts, including
+    edits to the method between submission and execution. Preserve ordinary
+    ID access for other methods and keep management operations separate.
+    Derive both selectors from the same declaration for lookup,
+    manuals, native menus, compact signatures and dispatch validation.
+    Index active tool routes. Keep two Checklist views in the same index.
+    The cue joins the label path segments and the one-line situation overview
+    with newlines. The other view appends the nonblank focus questions in execution
+    order, one per line. Reuse the cue if the texts coincide. Score the full
+    query and explicit lookups only against the cue. For each supplemental
+    clause alone, use the higher cosine for each method, preferring the cue
+    on ties. Record the winning view with each supplementary nomination.
+    Use one ordered sequence of focus questions for selection, Note display
+    and execution. Every step including the root receives its own focus
+    as its complete assigned question. Authors must supply separate
+    guidance on save. Readers may request it explicitly. Never index the
+    guidance, send it as a task or invent a missing question.
+    Exclude incomplete methods from discovery and reject a run before any
+    step starts. Preserve list, open, read and editing for legacy entries.
+    Ask for a short question in plain English about what each new step checks.
+    Keep existing single-line titles valid without enforcing question punctuation.
+    The flat checklist.save focus column follows the final depth-first run
+    including the root and included steps. Creation requires focus. An edit can
+    omit it to keep existing titles by step ID. Validate the final tree before
+    writing. Require a nonblank single-line heading per step, allow repeated
+    text and reject clearing or missing titles. Keep headings attached during
+    inclusion, reordering and moves. Bind title edits
+    to the method revision, stale reference checks and next lookup. Reuse
+    each unchanged view. Editing only a heading changes the extended view alone.
+    Return questions with their corresponding guidance on open, read and save and
+    as a positional list in search. Preserve branch isolation.
+    checklist.list returns exact IDs mapped to complete label paths in path then ID order.
+    Include total, zero-based offset, count and next_offset, null at the end.
+    Pack whole entries within recall.page_chars. A larger entry gets its own page.
+    Keep every method reachable without ranking, previews or a second ID index.
+    Open by ID for the current overview, questions, optional guidance and revision. Opening a method leaves
+    the local list cursor available.
+    Store methods internally
+    in focus, step and tree. Offer step for the root guidance, step_ids and steps for additional
+    nodes, optional parent_ids and paired receive_from and receive_to links.
+    Use empty strings for root references. Omitting both step lists retains the
+    tree. Supplying two empty lists clears it. Check supplied step columns before
+    title counts. Report missing arrays separately from empty ones and show the
+    sizes of the supplied columns and all detected alignment problems in one
+    correction. Count one focus question for the root plus each extra step.
+    When an edit keeps its tree or includes more methods, check the exact title
+    count only against the composed tree. Never fabricate an ID, title or link.
+    Offer path_segments and path_lengths
+    for multiple tool routes and preserve each submitted label as one segment.
     Reject multiline saves with guidance on where to put the procedure. Do not classify prose.
-    Use the assignment and model output for automatic discovery. A failed call or repeated
-    receipt can also retrieve methods by event and tool name. Never embed a tool return body
-    as an automatic query. Neither a match nor a score executes an operation. Keep ticket
-    memories out of the shared seeds.
+    Use the primary work query defined in todo-prompt for automatic discovery
+    and selection. A failed call or repeated receipt can also retrieve methods by
+    event and tool name. Keep raw receipts and successful output bodies out of automatic
+    vector queries. Keep directory paging metadata in the original receipts.
+    Share the current work and bounded public evidence with the dedicated reranker.
+    Neither a match nor a score executes an operation. Keep ticket memories out of
+    the shared seeds.
     Identify shared or branch-private Checklist writes in the tool description. New and
     revised entries participate in the next lookup. Only the model chooses the method,
     label path, applicability and operation. Do not infer a lesson from a tool status.
-    A delivery Note describes a destination. Declare source readers on methods which
-    actually use them. When a verified inventory has no files, omit candidates that
+    A delivery Note describes a destination. Give source readers matching label paths
+    only for methods that use them. Distinguish a teaching outline, an approved slide sequence,
+    full presentation production, review of an existing file and attachment of prepared bytes.
+    For reusable methods, describe the situation in the overview. Keep reader settings,
+    examples, source checks and delivery choices inside the steps. Pass the source map and
+    prepared result explicitly to the reviewer. Bind tools by their current full label paths.
+    For engineering work, distinguish the observed failure or design decision from a generic
+    development workflow. Verify the resulting behavior through a reproducible comparison.
+    For research, learning, data, planning and retrospective work, identify source coverage,
+    assumptions and a check appropriate to the proposed result. Keep short decisions in a
+    single step when a separate return adds no information. Preserve attribution on adaptations.
+    Keep ticket-specific facts out of shared instructions. Evaluate overlap by starting evidence
+    and intended output before introducing another method. Changing a title alone adds no skill.
+    When a verified inventory has no files, omit candidates that
     require existing Ticket Files from automatic ranking only. Unknown inventory does
     not mean empty. Keep explicit discovery, receipt readers and reverse links intact.
     A missing read states its scope and absence without presuming another source.
@@ -58,31 +157,85 @@ what:
     form and on correction. Identify the exact source field returned by context.list.
     A match uses a saved search source. Report unknown or inapplicable references
     with the discovery operation. Never infer a source or read a substitute.
-    Each Checklist may declare tools by exact name. Include those links in the method
-    revision, list, open and save receipts. Preserve omitted links on edit. An explicit
-    empty list clears them. Copy included methods' links when composing their steps.
-    Links do not change the embedding text or turn a name into an executable definition.
-    On fresh receipts and Todo returns, treat reverse links in the same Checklist snapshot
-    as eligible candidates in the same vector ranking. Do not reserve slots by origin.
-    Explicit lookup does not depend on the selector. Show each selected Note once
-    with its origins. Unselected links must not expand the set of offered tools.
-    Shortlist up to recall.candidates eligible vector matches per collection.
-    A separate local model chooses which Tools, Checklist Notes and Memory to include
-    from their respective numbered descriptions. Honor its order and empty choices.
+    Use the complete nonempty Checklist label path and active tool routes for both
+    directions of association. Compare every segment in order, including case.
+    A single label forms a one-segment route. Ignore prefixes, names, descriptions,
+    stale signatures and retired Checklist tool lists. Save no second association.
+    Sign the registered definition before adding request-local parameters.
+    When session_recall itself is loaded, limit its indexed speaker selection
+    to earlier user messages still quoted in the fitted request. Keep the same
+    base signature for Label lookup, edits and paging with or without a quote.
+    A route or method edit takes effect on the next lookup in the same library.
+    In a private fork, use that fork's catalogs. A selected Note that fits the
+    request references eligible matching tools even outside their vector shortlist.
+    Mark registered matches blocked by project, access or completion rules unavailable.
+    For this check only, validate signatures of excluded builtins, shared commands,
+    this project's commands and its configured MCP registrations. Disabling exec
+    also blocks the commands it would run. Never read another project's routes
+    into the lookup. Keep executable bindings outside the Note and Library preview.
+    Never expand permissions. Show each method's Note once as optional context.
+    Require no acknowledgment, explanation or call in response to a Note.
+    For fresh tool receipts and Todo returns, nominate methods sharing an active
+    path alongside the primary and event rankings, using their actual vector
+    scores within the candidate budget. Record which receipts nominated a method.
+    The local selector may skip every candidate. Unselected and omitted Notes add
+    no links or forms. Explicit lookup remains independent of the selector.
+    Keep up to recall.candidates primary matches per collection, in their original order.
+    For one complete authored assignment within recall.clause_trigger_chars, nominate
+    further Tools and Notes from up to recall.clause_count distinct literal clauses
+    delimited by punctuation or line breaks. Use only clauses of recall.clause_min_chars
+    through recall.clause_max_chars. A window excerpt keeps its original search
+    alone, even when its joined edges fit these bounds. Batch complete clause
+    embeddings and interleave distinct
+    unseen matches from each clause's first recall.candidates in source order
+    up to recall.clause_candidates. Keep source
+    offsets and both ranks in the diagnostics. Clause failure leaves primary hits intact.
+    Do not split explicit searches, Memory, replies, rejections, tool results or history.
+    A separate local model matches the numbered Tools, Checklist Notes and Memory
+    descriptions to the same current fragments by meaning. Honor its order and empty choices.
+    Apply recall.automatic_tools, recall.automatic_notes and recall.automatic_memory across all pages of
+    each automatic selection. A valid selection can include the last candidate.
+    Keep direct and explicitly requested operations and selected Note links outside these limits.
     A disabled or unavailable selector, invalid response or failed window check
     supplies no automatic matches. Record the cause in each lookup's rerank trace,
     separate from the original ranking and the visible result. Keep raw provider
     failures out of the main request. Keep explicit lookups independent, including
     their own recall.tools and recall.checklists result counts.
-    Preserve the fixed tool prefix and the relative order of definitions still offered
+    Preserve the fixed action prefix and the relative order of definitions still offered
     from current sources. Ordering and validation fingerprints confer no visibility.
     Append new definitions before volatile ones. Ranking belongs to the matches, not schema order.
-    Use request-local index for open and run, and zero-based step_index for read.
+    Bind only the request-local index forms for open and run from visible Notes.
+    On a successful indexed open, show the inspected method at its original
+    position on the receiving decision if its revision and access still match.
+    Reserve that position against reuse by a different method. Record the
+    inspection independently of automatic choices and consider other methods
+    for selection. Rebuild from this Todo's own returning batch. A new batch,
+    sibling or child cannot inherit the inspection. Only an explicit run starts steps.
+    Discovery hints grant no management forms. A Checklist step by itself binds only
+    indexed open and run when Notes fit. Without visible Notes it offers the
+    step_actions for known IDs. A successful call with a result_reader_actions
+    entry binds only the indicated action of its declared reader for both
+    direct and delegated returns. Keep independent Note, explicit search,
+    required and correction bindings. Show the short method reader help only
+    on an implicit reader. Never execute a read or a nested run on disclosure.
+    Add ID and browsing forms on an explicit lookup or other independent binding.
+    Use zero-based step_index for read. For the registered Checklist step reader
+    only, a successful result with a next step on the same ID and revision binds
+    its read action for the receiving decision. Verify the submitted position,
+    count and exact next call. A terminal page adds no form. Never grant arbitrary
+    operations from result fields. Specific receipt actions replace the generic
+    entry forms for that receipt. A preview therefore adds only the save action.
+    An invalid Note index alone requests no additional ID or path form.
     Require nonblank Checklist IDs and revisions when supplied. Keep browsing,
     creation and visible-index forms available without those identifiers.
     Archive accepts the current Memory index or a saved Memory search and its index.
-    Offer only visible automatic index values. Resolve the source before dispatch, preserving
-    original arguments in replay and binding pagination to the resolved practice number.
+    Offer only visible automatic index values. Keep compact parameter descriptions
+    specific to the offered forms. A visible index and a saved search with its index
+    both default to the matched side and original part. An explicit view can select
+    the other side or the full exchange. Reject an unbound quote instead of widening its scope.
+    Resolve the source before dispatch. Replay the submitted arguments without inferred fields.
+    Keep the practice and view fixed across pages. Offer the cursor for a still-eligible
+    reader with the same signature even when the current shortlist omits it.
     Retain direct practice numbers for durable reads. Index resolution never runs inference.
     Inspecting a practice search exposes its numbered sources without storage identities.
     Project ranking reviews must never copy ticket-private Memory records.
@@ -93,59 +246,161 @@ what:
     resulting enum for tool disclosure, validation, completion options and
     execution on live and rebuilt requests. The Checklists collection requires
     access to its tool. An unavailable collection cannot run or grant credit.
-    Disclose other eligible controls through
-    ranked matches, linked Notes, current frame bindings and explicit discovery, with
-    exact lookup through means even without embeddings. A past suggestion or Note does
-    not keep a definition in later requests. Remember only a fingerprint of a stable,
+    Automatically quoted Memory binds a single Archive reader to the visible
+    indices. Receipt IDs enable the number, view and part form. Show stable
+    user turn numbers for conversation lookup without opening a second reader.
+    Keep descriptions and current enums when flattening a single native form.
+    Explicit lookup discloses the full reader.
+    Project each eligible name once after fitting. Begin with direct_tools.
+    Offer the entry forms of tools selected by the independent Tools selector
+    in the same native request, without a second lookup or automatic execution.
+    Apply automatic_entry_actions, falling back to the entry_actions of a tool search hit.
+    Offer remaining eligible variants to the Tools selector in the same numbered
+    candidate. Add only its selected operations to the automatic entry forms.
+    Project them through the ordinary qualified action schema and record each
+    fitted operation with its selected candidate. Window eviction removes the
+    automatic operations together with their entry. Rebuild this choice for every
+    decision including correction, recovery and forks. Preserve independently
+    granted operations, including explicit search hits and result readers.
+    Selection alone never populates a later Todo or the recent lookup list.
+    Other current bindings include an owner requirement, an explicit search,
+    a current tool receipt, a receipt reader, a file or delivery, a step, a registered
+    revision, a visible index, overflow or correction. Use short references
+    for Note links without an independent binding and the related
+    controls in model_input.receipt_references. Merge concurrent reasons into
+    the native form or single reference. A fitted search result already showing
+    the reference needs no second entry in system guidance. Keep the small
+    deferred_tools directory available under the same eligibility checks.
+    Add default history_tools references for Archive and Memory only after an
+    earlier practice exists. Add the default conversation reference only when
+    the root has an earlier user turn. Explicit requests, linked tools, independent
+    selections and real bindings remain available regardless of these defaults.
+    Keep terminal names out of discovery while completion is pending.
+    Scope the final ticket operation to root inputs, including follow-ups and
+    interruptions. Exclude it before ranking, Note links, exact and wildcard
+    search, manuals, correction and contract reuse in every other frame.
+    Retain ordinary returns, direct user delivery, notes and publication.
+    A reference grants no invocation or authority. A past suggestion or Note
+    cannot keep a definition in a later request. Remember only a fingerprint of a stable,
     fully disclosed native tool in the issuing frame at native validation time. A
     prepared Note must not populate that cache. If a native call explicitly names it,
     recheck the live eligible contract and validate every argument before dispatch.
-    Never extend the JSON correction grammar or infer a call from prose. Changed, unknown,
+    Never infer a call from prose. Changed, unknown,
     request-bound and partially disclosed definitions require fresh disclosure.
     Do not transfer fingerprints to another Todo. Report reuse separately from this turn's
     visible tools. A rejected submission runs nothing and receives the requested forms.
-    Passive ranking alone does not
-    load a management schema unless that tool itself ranks or is linked by a Note.
-    For multi-action tools disclose the entry operations in execution.yaml first.
-    List remaining operation names without their parameter trees. Resolve an exact
-    tool.action through means in the eligible catalog before vector lookup. Exact
-    registered tool names take precedence. Loading an operation never executes it.
-    Combine the forms requested in a batch. Keep them through correction.
+    On ordinary action correction preserve direct tools, explicit lookups, receipt grants, registered
+    revisions, completion requirements and eligible operations named by the rejected
+    batch. Keep their relative order. An earlier offer alone cannot grant a tool or
+    remove it from the current search. Recompute Note links and request-local controls
+    from the current fitted input. If correction preparation fails or the worker
+    stops while waiting for that correction, use the same rejected submission
+    on recovery and rebuild. Keep expired suggestions and Note links out of the
+    restored grants. An explicitly released transport failure with no answer
+    restores current bindings and orders them from its recorded menu. Select
+    automatic forms afresh. Recheck eligibility and honor explicit requests
+    without accumulating earlier corrections.
+    A means.tools capability search and an exact name lookup both load entry forms
+    for the tools in their returned shortlist. Keep every eligible grant in the
+    current batch through correction. Recheck the local call, returned names and
+    registered signatures on correction, recovery and rebuild. A changed entry
+    loses its prior lookup grant. Honor an independent request in the rejected
+    batch with the current eligible definition. The wildcard lists names and actions only.
+    Keep up to recall.tools recent stable references in the same Todo. Merge
+    successive searches in invocation order, refreshing the position of a tool
+    on lookup or use. Prefer earlier ranks within a single lookup. Skip fixed
+    tools and variable_schemas. Recheck access and signature on each decision.
+    After the receiving decision, a prior lookup or use alone contributes only
+    a short reference with the exact name and purpose. Keep these tools in the
+    automatic candidate pool. An independent selection, exact lookup or correction
+    still grants the appropriate parameters. A matching successful local use can
+    renew its entry for the immediate return. A Note association remains a reference
+    unless an independent grant supplies the form. Rebuild all grants from current
+    evidence and keep the same-name validation of previously disclosed full contracts.
+    Shed the oldest recent references first under window pressure. If the request
+    still exceeds the window without optional Memory quotes, replace selected
+    entry forms with references from the end of the selector's order. Preserve
+    independently bound forms and refit Memory against the actual menu. An evicted
+    tool can still use its independently validated full-contract fingerprint.
+    A qualified lookup narrows its tool to the requested operations.
+    For multi-action tools a tool search hit loads the entry operations in
+    execution.yaml. An exact tool.action loads that operation alone. Combine
+    independent bindings. When the fitted menu offers means.tools, name each
+    remaining eligible action of a partially disclosed tool once as an exact
+    lookup query. Derive this list from the action variants and final forms
+    on every path, including Note indices, steps, receipts and corrections.
+    Omit callable actions, unavailable actions and all deferred parameters.
+    Without means.tools, omit the lookup hint.
+    A step, receipt or renewed local entry must not exclude an eligible tool from
+    automatic discovery while variants remain undisclosed. Preserve explicit
+    lookup narrowing. Only a fitted selector choice adds missing automatic entries
+    and selected variants alongside the bound action. If the choice is removed to
+    fit the window, keep the bound action without crediting an automatic grant.
+    Resolve exact names before vector lookup, including when embeddings
+    are unavailable. Registered names take precedence over qualified actions.
+    Loading an operation never executes it.
+    Combine the forms requested in a batch. A rejected submission supplies forms
+    only for its next correction. Replace these temporary requests on each rejection,
+    retaining a form if the latest submission requests it again. Keep explicit
+    lookup and receipt grants separate until the receiving decision is accepted.
     Consecutive lookup-only decisions naming actions on the same tool retain
     the union of those explicit selections. Recheck eligibility each time.
     End this sequence on another tool, a non-action lookup or any non-lookup
     decision. Do not retain failure or suggestion grants this way.
     A failed receipt offers the same tool and action for the receiving decision
-    if still eligible. Use the current contract. Never replay a call. Expire
+    if still eligible. For a confirmed local failure also offer the ordinary
+    automatic entry actions present as direct actions in that call's actual
+    fitted request. Record them before adding index-only variants. Keep only
+    the submitted tools' entries with their batch and intersect them with the
+    current eligible entry policy. Record the issuing receipt and each additional action.
+    Preserve these grants through correction and rebuild. Never restore another
+    Todo's grants, historical actions, indexed bindings or an entire old menu.
+    Use the current contract. Never replay a call. Expire
     temporary offers on acceptance unless fresh evidence supplies them again.
     Preserve request-local Note indices.
     Validate supplied arguments against the disclosed forms before any dispatch.
     A direct attempt at a deferred operation must name the missing form in its
     diagnostic and disclose it for correction without executing the failed batch.
     Preserve the complete contract for manual inspection, routing and tool identity.
-    Explicit discovery, command receipts and registered tools offer their related controls
-    for the receiving decision and its correction. Consume those offers on acceptance
-    except for consecutive action lookups on the same tool.
-    Rebuild further offers from fresh results, not the accumulated set of prior lookups.
-    Only evidence actually returned from another Todo can grant a receipt reader.
+    Keep explicit lookup grants and receipt bindings through correction. Consume
+    temporary grants on acceptance except for consecutive action lookups on the same tool.
+    Recheck the original query when a recorded lookup includes multiple offers.
+    On receipt, correction and rebuild a list without registered signatures grants
+    no ranked forms or implicit managers. Preserve the explicit query's own binding.
+    Bind explicit lookups, receipt actions, command revisions and failed-call retries
+    only to the Todo that issued those calls. Keep its own results when a batch
+    also includes delegated work. Preserve returned child and Checklist evidence
+    and the readers for its arguments, results and files. Never transfer the
+    child's temporary tool grants to its caller or a sibling.
     Record each disclosure reason at its binding, including explicit discovery,
     successful publications, result readers, registration, failures, unconfirmed results, correction,
-    automatic selection and links from visible Notes. Project the recorded sources
-    onto the final tool definitions after window fitting. These diagnostics grant
+    automatic selection and links from visible Notes. Record tool_sources for
+    native forms and tool_references for discovery separately. Save the selector's
+    ordered choices, referenced names and actual offers separately after fitting. These diagnostics grant
     no access and are never part of a model request.
     A Checklist step can access the Checklist it is running. A saved command's receipt
-    carries its revision so the recipient can see the current usage record for that binding.
-    Exclude fixed, explicitly granted and receipt-bound tools from automatic candidate slots.
+    carries its revision so the issuing Todo can see the current usage record for that binding.
+    Exclude fixed, explicitly loaded and fully bound tools from automatic candidate slots.
     Rank eligible deferred tools and controls together. Each definition appears once. Describe program and URL access through exec with its actual argv syntax.
     Program availability, connectivity and retrieved contents require runtime evidence.
-    Preserve the automatic search ID for later inspection. Offer tool_labels with explicit
-    search receipts when eligible. An exact lookup preserves the previous ranking by ID.
+    Preserve the automatic search ID for later inspection. Reference eligible
+    ranking readers with search receipts. An exact lookup preserves the previous ranking by ID.
+    Keep the ranking kind independent of its display label. Record the kind in the
+    saved search. Select guidance, match formatting and page size from structured
+    search facts even when exact, vector and listing labels are identical.
+    A saved match without a recorded kind stays readable with generic guidance.
+    Only when inspect is callable, include references to the saved automatic tool
+    searches of this decision and its predecessor in the same Todo. Bind actual
+    stored IDs to the inspector description. Neither a new decision number nor a
+    suggestion rank identifies a search. Never repeat a ranking in system guidance.
     Inspect returns every tool rank with the same candidate fields as lookup. Keep complete
     definitions, labels and diagnostics available with full=true from the same saved search.
     Expose project reviews by positive integer index. Allocate indices once when saving,
     rejecting stored records with a missing, duplicate or invalid index. Preserve existing
     numbers across filtering and edits. Keep digests internal for deduplication, enforce the version on revision and
     commit index, history and origin together. Never select a different review on conflict.
+    Rebase independent edits on a confirmed CAS conflict within nodes.cas_retries.
+    Reject a changed target or unreadable origin and history without modifying the record.
     A route inspection or a revision conflict shares the same snapshot of the exact tool
     name and label revision. Include the underlying definition only on explicit full inspection.
     Return eligible names on an unknown tool. Never guess the intended name or rebind an edit.
@@ -153,7 +408,18 @@ what:
     infer a label change from execution counts. A command edit conflict returns the same current
     definition and per-revision activity as show. Do not retry with a substituted revision.
     For current show/save receipts, derive the invocation from the active command schema.
+    The optional boolean requires_args on project_tool.save applies to extra
+    arguments only. Store true in the binding before computing its revision.
+    Omission and false keep the original optional argv contract and revision.
+    When true, derive the required string array and its minimum size from the
+    registered exec argv field. Use it in manuals, compact menus, native grammar,
+    validation and dispatch. Reject missing, short or malformed extra arguments
+    before appending the saved prefix, launching a process or recording activity.
+    Never infer an argument requirement from the command text or previous calls.
     A saved command is a callable Hive tool. It installs no host executable.
+    Keep the native description to scope, quoted purpose and how to append literal
+    argv values. Show parameters once. Keep revision activity in the manual and show
+    receipts and exclude it from the native menu, including after rebuild.
     On this node resolve shared commands and this project's commands through one catalog for
     discovery, Note links, show and execution. Bind the working directory to the calling ticket.
     A shared command has one definition, revision, label route and activity record across projects.
@@ -166,7 +432,10 @@ what:
     Never follow redirects or fall back to an external provider. Return the workspace path
     of each complete image. Generating a file does not publish it to a ticket.
     A saved command may declare workspace file output. On a successful call expose the
-    eligible publish control with the receipt. Carry this declaration with the receipt,
+    eligible publish control with the receipt. Only when publish is available,
+    explain that this call attached nothing and that publish(path) copies an
+    existing workspace file to Ticket Files. Make no claim about file creation,
+    other attachments or whether publication is needed. Carry this declaration with the receipt,
     including when a child returns evidence. Never infer a file from stdout, auto-publish
     it or count an unpublished workspace path as a ticket attachment.
     A definition change resets activity. Keep prior routes visible as stale until explicitly
@@ -179,11 +448,12 @@ what:
     A change of generation model alone preserves shared vectors. Recompute missing or changed entries
     against the configured embedding model. Build practice memory within the owning ticket only.
     Ship the shared vector seeds with the matching tool definitions, label routes and Checklist cues.
-    Verify every declared Checklist tool link separately, since links do not alter the cue text.
+    Verify the intersection of active paths with Checklist paths and both recall directions.
     Describe both direct text downloads and workspace file copies when publish is deferred.
     Archive reads page the original source within the active model window. A limit is an upper
     bound. Preserve exact text, source offsets, keyword locations and explicit continuation.
-    Archive accepts query as a declared spelling of keyword before validation. Keep the
+    Expose keyword in Archive's native form and help. Accept query as a compatibility
+    alias before validation. Keep the
     original call, record the rename, reject both spellings together and never change
     the value, selected operation, practice number or view. Validate the canonical
     call against the offered schema for both native submissions and corrections.
@@ -194,7 +464,7 @@ what:
     Page at line boundaries under window pressure or an explicit limit. Split only a line
     that exceeds a page on its own. Resume at the first unread source character of a
     matching line. Distinguish a complete search, no matches and more matching text.
-    Without a number, Archive reads or searches only the active Todo's original input.
+    Without a number or Memory reference, Archive reads or searches only the active Todo's original input.
     With number, read the specified practice. Never infer another source after a failed read.
     Report the source practice status separately from the read receipt.
     Never require reading a newly archived wrapper to retrieve a requested oversized page.
@@ -206,11 +476,11 @@ what:
     Bind a saved route to the entire declared parameter form. Do not bind it to
     a temporary request-local subset. A route never authorizes execution.
     Omit automatic recommendations requiring prior practice while the journal is empty.
-    Keep manual lookup, receipt readers and explicit Note links available.
+    Keep manual lookup, receipt readers and associations from visible Notes available.
     An exact name wins without embedding, including publish when exec is available.
-    In a tools lookup, one or more literal eligible tool.action identifiers select
-    those forms for the next decision even alongside search words. Match whole
-    identifiers only. Do not infer actions from prose or dispatch them. Report
+    Only a complete eligible name or tool.action bypasses ranking. Text containing
+    an identifier remains a capability query and loads its returned entry forms.
+    Do not infer actions from prose or dispatch them. Report
     unknown forms of named eligible tools and keep manual and method lookup separate.
     Capability search ranks both sets. Use the configured embedding model's retrieval
     instruction for tool and method queries. Preserve the original query and record the
@@ -218,14 +488,19 @@ what:
     Share identical capability queries, never reuse their vectors as Memory queries.
     Do not add direct controls to automatic suggestions
     or make an unavailable operation callable. Keep Checklist searches separate.
-    Show the same winning label when present in automatic and explicit tool matches.
+    Keep the winning label in the search record. Return ranked names and short
+    purposes in a capability search. Keep parameters and full descriptions in the
+    loaded form and manual. Avoid a second ranking in the automatic prompt.
     If a manual query uses an exact active label instead of a tool name, list all matching
     eligible names. Do not open a manual or invoke a tool on the caller's behalf.
     For a manual, accept an exact tool name, tool.action or the earlier space-separated
     variant. An exact registered name wins. Limit that synopsis and option list to
     the requested action and offer its form beside the manual. Keep the submitted
     query on its own call. Never execute an operation from a lookup.
-    List qualified deferred actions and the loading syntax for matched tools.
+    Manuals describe possible results. Use returns.manual when returns.summary
+    describes a completed event. Otherwise share the neutral summary. Keep
+    action-specific receipt guidance for the actual operation.
+    List qualified deferred actions on partial forms and show loading syntax once.
     Only an explicit wildcard lookup lists all eligible action names at once.
     Let a tool describe its own failure environment through returns.failure. Preserve the
     original diagnostic and any partial effects. Give specific interruption, host and conflict
@@ -237,7 +512,7 @@ what:
     Describe Checklist writes as changes to a method library. The path names categories.
     Opening a method exposes its steps. Saving one neither executes the steps nor creates
     a workspace file or a delivery. Accept user-authored method text and labels
-    in any language. Validate structure, tool names, dependencies and revisions
+    in any language. Validate structure, label paths, dependencies and revisions
     separately. State how to distinguish creation from revision and
     what a save receipt confirms. Return the exact committed method fields alongside
     the ID and revision in the same successful save receipt. Use the snapshot accepted
@@ -253,22 +528,25 @@ what:
     separate from search ranks. Dispatch from the offered schema of the issuing round
     and recheck current availability and revision, without repeating semantic selection.
     Saved commands share exec working directories, stream limits and timeout.
-    Treat . and ./ as the default workspace even on the first command in a new ticket.
+    On the first command, initialize the allowed default workspace for omitted cwd,
+    . and ./ or an equivalent resolved path copied from the menu. Use the same
+    workspace resolution for exec and saved commands, including private checkpoints.
     Never create arbitrary caller-supplied subdirectories.
-    Resolve the default working directory before execution. Describe the working directory
-    as . for a private checkpoint, and expose the live process-visible path with exec.
+    Resolve the default working directory before execution. Delimit the exec workspace
+    path with backticks so a private checkpoint's single dot cannot read as two dots.
+    Show the process-visible path in live requests and retain the original on exact replay.
     Path-only publish reads from this same base. Direct content uses a Ticket Files
     destination only. Keep machine paths outside the ranking corpus.
-    Propagate each process binding to its receipt. Offer the management tool with the
-    saved command and keep it reachable after its receipt even when the next ranking
-    changes. Respect project exclusions in both the call list and failure guidance.
+    Propagate each process binding to its receipt. Reference the eligible manager
+    after a command receipt even when the next ranking changes. Respect project
+    exclusions in both the call list and failure guidance.
     Quote the saved description as an author's statement, separate from the current
     directory and recorded execution outcomes. A description cannot establish the
     existence of a file. Preserve the original text and its retrieval representation.
     On each real dispatch, count the returned status and code for that project, name and
     current definition revision. Share these counters across tickets, never arguments, paths,
-    stdout, stderr or ticket identities. Show compact counts and the latest result with the
-    advertised command, including zero observations. Show the code histogram with the definition.
+    stdout, stderr or ticket identities. Show compact counts and the latest result in the
+    command manual, including zero observations. Show the code histogram with the definition.
     Labels and identical saves preserve observations. Replacement and removal retire them.
     Late results cannot update a different definition. Replay, selection and rejected stale
     bindings do not count. A recording failure must not change the execution receipt.

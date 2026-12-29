@@ -1,6 +1,7 @@
 """Assemble the runtime from the module dependency graph and run startup demands."""
 from __future__ import annotations
 
+from contextlib import ExitStack
 import importlib
 import threading
 import yaml
@@ -58,7 +59,37 @@ def _plan(module_dirs=None):
     dirs = module_dirs or _profile()
     return _scan(dirs, data_dir=_demands_dir())
 
+def _shutdown(ctx):
+    """A partially assembled node must also release its listener and worker pools."""
+    with ExitStack() as cleanup:
+        api = getattr(ctx, "api", None)
+        if hasattr(api, "shutdown"):
+            cleanup.callback(api.shutdown)
+        cluster = getattr(ctx, "cluster", None)
+        if cluster is not None and cluster._started:
+            cleanup.callback(cluster.shutdown)
+        elif getattr(ctx, "runtime", None) is not None:
+            cleanup.callback(ctx.runtime.shutdown)
+        server = getattr(ctx, "http", None)
+        if server is not None:
+            cleanup.callback(server.server_close)
+            thread = getattr(server, "_serving_thread", None)
+            if thread is not None and thread.is_alive():
+                cleanup.callback(server.shutdown)
+
+
 def _build(ctx, module_dirs=None, start_phase=True):
+    try:
+        return _assemble(ctx, module_dirs, start_phase)
+    except BaseException:
+        try:
+            _shutdown(ctx)
+        except Exception:
+            traceback.print_exc()
+        raise
+
+
+def _assemble(ctx, module_dirs=None, start_phase=True):
     """按扫描出来的顺序装配所有模块，返回已装配模块名列表。
 
     ``start_phase=False`` 只跑 setup 段：不起常驻服务、不拉后台线程/定时器/
@@ -149,15 +180,8 @@ def _await_serve(ctx):
         stopped.set()
 
     ctx.request_restart = request_restart
-    ctx.install_stop_handler(_stop)
-    stopped.wait()
     try:
-        server.shutdown()
+        ctx.install_stop_handler(_stop)
+        stopped.wait()
     finally:
-        server.server_close()
-        cluster = getattr(ctx, "cluster", None)
-        if cluster is not None and hasattr(cluster, "shutdown"):
-            try:
-                cluster.shutdown()
-            except Exception:  # noqa: BLE001 - process shutdown must not hang on membership cleanup
-                traceback.print_exc()
+        _shutdown(ctx)

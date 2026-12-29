@@ -40,6 +40,9 @@ def _origins(rec, detail, turn):
             continue
         ref = history[i-user-1] if i-user-1 < len(history) else {}
         pieces = mapping.get("message_parts", {}).get(f"messages.{i}.{message['role']}")
+        if pieces and message["role"] == "user":
+            origins.append(dict(**ref, parts=pieces))
+            continue
         if pieces:
             result = next((p for p in pieces if p["kind"] == "result"), None)
             reply = next((p for p in pieces if p["kind"] == "done"), None)
@@ -55,6 +58,7 @@ def _origins(rec, detail, turn):
     note_at = number if turn.get("note_matches") else None
     return dict(parts=mapping.get("parts"), system_ends=mapping.get("system_ends"),
                 system_order=mapping.get("system_order"), system_split=mapping.get("system_split"), messages=origins, tools=tool_sources(turn),
+                references=turn.get("tool_references", {}),
                 modules=mapping.get("modules", {}), state=mapping.get("state"), first=first, entry=entry.get("entry_origin"),
                 caller=entry.get("caller"), task=entry.get("task"), evidence_start=entry.get("evidence_start"),
                 shortened=mapping.get("short_input"), checklist_read=mapping.get("checklist_read"),
@@ -83,13 +87,13 @@ def wires(ctx, turn, sid, issues):
 _INPUT_FIELDS = (
     "practice_id", "input_kind", "page_from", "previous_in_frame", "caller", "task", "window", "retrieval_ms",
     "file_count", "file_error", "note_matches", "note_omitted", "notes_outside_window", "count_probes",
-    "note_response_indices", "note_questions", "guidance_omitted", "retrieval", "offered", "with_results",
-    "note_error", "decision_mode", "retry_after_repetition", "note_lookup", "memory_lookup", "tool_lookup",
-    "operation_names", "inserted_note", "tool_sources", "matched_documents", "destination", "dependencies", "todo",
+    "guidance_omitted", "retrieval", "offered", "with_results",
+    "note_error", "decision_mode", "retry_after_repetition", "note_lookup", "memory_lookup", "knowledge_lookup", "tool_lookup",
+    "operation_names", "inserted_note", "tool_sources", "tool_references", "matched_documents", "destination", "dependencies", "todo",
 )
 _DETAIL_FIELDS = _INPUT_FIELDS + (
-    "status", "operation", "error", "dispatch", "return_to", "delivery", "usage", "timings_ms", "note_responses",
-    "messages", "reused_contracts", "provider_error", "repeated_suffix", "paged", "action", "transitions",
+    "status", "operation", "error", "dispatch", "return_to", "delivery", "usage", "timings_ms",
+    "messages", "reused_contracts", "provider_error", "repeated_suffix", "repeated_rejection", "paged", "action", "transitions",
     "copied_receipt", "closure_transitions", "observations", "format_changes", "format_repairs",
 )
 
@@ -145,9 +149,12 @@ def _archive(ctx, turn, rec, *, input_only=False, pair=False):
             else:
                 detail["delivery"] = dict(delivery, output=output)
         raw_input = detail.get("input") or {}
-        kept = {k: raw_input[k] for k in ("messages", "tools", "response_format") if k in raw_input}
+        kept = {k: raw_input[k] for k in ("messages", "tools", "native_prefix_chars", "response_format")
+                if k in raw_input}
         kept["messages"] = raw_input.get("messages", [])
         detail["input"] = kept
+        if "observations" in detail:
+            detail["observations"] = {key: dict(receipt) for key, receipt in detail["observations"].items()}
         for receipt in detail.get("observations", {}).values():
             if receipt.get("ref"):
                 try:
@@ -167,6 +174,14 @@ def bound_session(ctx, payload, *, inspection=False):
     if number is not None and (type(number) is not int or number < 1):
         raise ctx.ApiError("Expected a positive practice number.", code="invalid_number", status=400)
     return window.call(ctx, "tickets.journal", ticket_id=payload["id"], inspection=inspection)
+
+
+def collection_round(operation, issued, through):
+    """A local call can be collected after several child returns."""
+    collected = operation.get("collected_after")
+    if (type(collected) is int and type(issued) is int and type(through) is int
+            and issued <= collected <= through):
+        return collected
 
 
 class Deliveries:
@@ -217,9 +232,8 @@ class Deliveries:
             # A child can be assigned a tool before its first model decision.
             if practice != caller and not start <= practice <= number:
                 return None
-            # A delayed local call can be collected after several child returns.
-            collected = operation.get("collected_after")
-            if type(collected) is not int or not practice <= collected <= number:
+            collected = collection_round(operation, practice, number)
+            if collected is None:
                 return None
             while first < end and self.rejections[first] < collected:
                 events.append(dict(practice=self.rejections[first], state="rejected"))

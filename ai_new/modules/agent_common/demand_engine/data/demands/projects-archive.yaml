@@ -14,6 +14,11 @@ input:
 what:
   claim: Archive or restore a project
   promise: Preserve the workspace, tickets and project ID. Pause or finish active work first. Restoring does not resume tickets.
+    Exclude message, pause, resume, verdict, history note and metadata commits
+    throughout inspection and archive. Recheck the project identity and active
+    state at the storage writer while holding project admission and the project
+    document lock, before ticket and owner mutations. Apply the same rule on
+    local and remote storage. Never dispatch from a rejected update.
 how:
   do:
   - call: tickets.record_path

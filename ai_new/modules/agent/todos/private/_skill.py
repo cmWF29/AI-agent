@@ -1,26 +1,37 @@
 """One read-only Skill preview shared by the console and the Checklist tool."""
 
 from . import _contract as contract
-from . import _label_tree, _tool_labels
+from . import _content, _label_tree, _recall, _tool_labels
 
 
-def request(markdown, tools):
+async def suggestions(ctx, markdown, tools, stored):
+    """Query the same complete path vectors used by explicit tool search."""
+    active = _tool_labels.active(ctx, tools.values(), stored)
+    documents = {tuple(path): dict(text=_content.join(path), origin={})
+                 for row in active.values() for path in _tool_labels.routes(row) if path}
+    trace = {}
+    await _recall.ranked(ctx, markdown, documents, "tools", trace)
+    return trace["selected"]
+
+
+def request(markdown, paths):
     options = contract.skill_options()
     string = dict(type="string", pattern=r"\S")
     strings = dict(type="array", items=string)
-    fields = dict(path=strings, overview=string, steps=strings, prerequisites=strings,
-                  tools=dict(type="array", items=dict(type="string", enum=sorted(tools))))
+    fields = dict(path=strings, overview=string, steps=strings, focus=strings, prerequisites=strings)
     schema = dict(type="object", properties=fields, required=list(fields), additionalProperties=False)
-    catalog = {name: tools[name].get("desc", "") for name in sorted(tools)}
-    text = contract.text("skill", "source", tools=contract.codec().dumps(catalog, ensure_ascii=False),
-                         markdown=markdown)
-    return dict(local_only=True, llm_profile=options["profile"],
-                messages=[dict(role="user", content=contract.text("skill", "system") + "\n\n" + text)],
+    parts = [contract.text("skill", "system")]
+    if paths:
+        rendered = contract.codec().dumps(paths, ensure_ascii=False, separators=(",", ":"))
+        parts.append(contract.text("skill", "paths", paths=rendered))
+    parts.append(contract.text("skill", "source", markdown=markdown))
+    return dict(local_only=True, llm_profile=options["profile"], local_think=options["think"],
+                messages=[dict(role="user", content="\n\n".join(parts))],
                 response_format=dict(type="json_schema",
                                      json_schema=dict(name="skill_preview", strict=True, schema=schema)))
 
 
-def parse(ctx, response, tools, schema):
+def parse(ctx, response, schema):
     codec = contract.codec()
     try:
         doc = codec.loads(response, object_pairs_hook=codec.distinct_fields)
@@ -29,35 +40,45 @@ def parse(ctx, response, tools, schema):
     if (not isinstance(doc, dict) or doc.keys() != schema["properties"].keys()
             or not isinstance(doc["overview"], str)
             or any(not isinstance(doc[k], list) or any(not isinstance(v, str) or not v.strip() for v in doc[k])
-                   for k in ("steps", "path", "tools", "prerequisites"))
-            or not doc["steps"]):
+                   for k in ("steps", "focus", "path", "prerequisites"))
+            or not doc["steps"] or len(doc["steps"]) != len(doc["focus"])
+            or any(title.splitlines() != [title] for title in doc["focus"])):
         raise ValueError(contract.text("skill", "invalid"))
-    missing = set(doc["tools"]) - tools.keys()
-    if missing:
-        raise ValueError(contract.text("skill", "tools", names=", ".join(sorted(missing))))
     root, *steps = doc["steps"]
     tree = []
     for step in steps:
         tree.append(dict(id=str(len(tree) + 1), parent="", step=step, receive=[tree[-1]["id"] if tree else ""]))
-    proposal = dict(path=doc["path"], overview=doc["overview"], step=root, tree=tree, tools=doc["tools"])
+    proposal = dict(path=_label_tree.prefix(doc["path"]), overview=doc["overview"], step=root, tree=tree,
+                    **_label_tree.assign_focus(doc, {}, tree))
     _label_tree.save(ctx, {}, proposal, None)
     return dict(ok=True, proposal=proposal, prerequisites=doc["prerequisites"], saved=False)
 
 
-async def preview(ctx, markdown, tools):
-    if not isinstance(markdown, str) or not markdown.strip():
-        raise ValueError(contract.text("skill", "missing"))
-    payload = request(markdown, tools)
+async def fits(ctx, payload):
     size = await ctx.api.acall("llm.input_size", payload, caller=None)
     used, capacity = size.get("input_tokens"), size.get("capacity")
     if not size.get("ok") or type(used) is not int or type(capacity) is not int or min(used, capacity) <= 0:
         raise ValueError(contract.text("skill", "unavailable", reason=size.get("code") or "llm.input_size"))
-    if used > capacity - contract.output_reserve(capacity):
+    return used <= capacity - contract.output_reserve(capacity)
+
+
+async def preview(ctx, markdown, tools, stored):
+    if not isinstance(markdown, str) or not markdown.strip():
+        raise ValueError(contract.text("skill", "missing"))
+    payload = request(markdown, [])
+    if not await fits(ctx, payload):
         raise ValueError(contract.text("skill", "capacity"))
-    result = await ctx.api.acall("llm.chat", dict(payload, local_think=contract.skill_options()["think"]), caller=None)
+    paths = await suggestions(ctx, markdown, tools, stored)
+    kept = []
+    for path in paths:
+        candidate = request(markdown, [*kept, path])
+        if await fits(ctx, candidate):
+            kept.append(path)
+            payload = candidate
+    result = await ctx.api.acall("llm.chat", payload, caller=None)
     if result.get("ok") is False or result.get("finish") != "stop" or result.get("tool_calls"):
         raise ValueError(contract.text("skill", "unavailable", reason=result.get("code") or result.get("finish")))
-    return parse(ctx, result.get("content"), tools, payload["response_format"]["json_schema"]["schema"])
+    return parse(ctx, result.get("content"), payload["response_format"]["json_schema"]["schema"])
 
 
 async def operate(ctx, args, session=None):
@@ -66,6 +87,7 @@ async def operate(ctx, args, session=None):
     try:
         if set(args) - {"action", "markdown"}:
             raise ValueError(contract.text("skill", "missing"))
-        return await preview(ctx, args.get("markdown"), _tool_labels.eligible(session or dict(catalog={})))
+        return await preview(ctx, args.get("markdown"), _tool_labels.eligible(session or dict(catalog={})),
+                             _tool_labels.read(ctx))
     except ValueError as exc:
         return dict(ok=False, code="skill_preview", error=str(exc), saved=False)

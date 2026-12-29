@@ -6,6 +6,7 @@ O12 freezes third-party dependencies to reproducible versions.
 """
 from __future__ import annotations
 
+import ast
 import io
 import re
 import sys
@@ -78,6 +79,35 @@ class RequirementsLockTest(unittest.TestCase):
         scripts = ROOT / "scripts"
         self.assert_pins((scripts / "requirements.txt").read_text(encoding="utf-8"),
                          (scripts / "requirements.lock").read_text(encoding="utf-8"))
+
+    def test_direct_runtime_imports_have_requirements_and_release_pins(self):
+        scripts = ROOT / "scripts"
+        modules = ROOT / "ai_new/modules"
+        core = (scripts / "requirements.txt").read_text(encoding="utf8")
+        optional = (scripts / "requirements-optional.txt").read_text(encoding="utf8")
+        declared = self._pins("runtime", core + "\n" + optional, locked=False)
+        self.assert_pins(core + "\n" + optional, (scripts / "requirements.lock").read_text(encoding="utf8"))
+        files = [*ROOT.glob("*.py"), *scripts.rglob("*.py"), *modules.joinpath("agent").rglob("*.py"),
+                 *modules.joinpath("agent_common").rglob("*.py")]
+        imports = {}
+        for path in files:
+            for node in ast.walk(ast.parse(path.read_text(encoding="utf-8-sig"))):
+                if isinstance(node, ast.Import):
+                    names = [alias.name for alias in node.names]
+                elif isinstance(node, ast.ImportFrom) and not node.level and node.module:
+                    names = [node.module]
+                else:
+                    continue
+                for name in names:
+                    root = name.split(".")[0]
+                    if root in sys.stdlib_module_names or any(
+                            (base / (root + ".py")).is_file() or (base / root).is_dir()
+                            for base in (ROOT, path.parent)):
+                        continue
+                    package = "pyyaml" if root == "yaml" else root.replace("_", "-").lower()
+                    imports.setdefault(package, set()).add(str(path.relative_to(ROOT)))
+        self.assertEqual({key: refs for key, refs in imports.items() if key not in declared}, {},
+                         "Direct runtime imports missing from dependency declarations")
 
     def test_rejects_ambiguous_pins_and_conflicting_core_versions(self):
         self.assert_pins("# Core\nPyYaml\nTree_Sitter == 1.0rc1",

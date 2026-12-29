@@ -65,6 +65,13 @@ class Registry:
                         max_workers=self._cfg_int("api_workers", policy.defaults.runtime.api_workers), thread_name_prefix="api")
         return self._sync_pool
 
+    def shutdown(self):
+        with self._loop_lock:
+            if self._loop is not None and not self._loop.is_closed():
+                self._loop.call_soon_threadsafe(self._loop.stop)
+            if self._sync_pool is not None:
+                self._sync_pool.shutdown(wait=False, cancel_futures=True)
+
     def _ensure_loop(self):
         """进程级事件循环：惰性建在专属守护线程上，供同步壳桥接异步路由。
 
@@ -77,7 +84,13 @@ class Registry:
                 if self._loop is None:
                     loop = asyncio.new_event_loop()
                     loop.set_default_executor(pool)
-                    t = threading.Thread(target=loop.run_forever, daemon=True,
+                    def serve():
+                        try:
+                            loop.run_forever()
+                        finally:
+                            loop.close()
+
+                    t = threading.Thread(target=serve, daemon=True,
                                          name="api-loop")
                     t.start()
                     self._loop = loop

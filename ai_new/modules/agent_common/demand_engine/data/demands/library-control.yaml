@@ -12,10 +12,28 @@ input:
 what:
   claim: Offer explicit owner edits to the same catalogs used by ticket execution.
   promise: >-
+    Offer a project Knowledge tab. Import named UTF-8 text or Markdown, replace
+    by exact name, delete, search or read a reference. Bind changes to the current
+    project and library revision. Keep published sources usable until every new
+    segment has been embedded under one local model identity. Reuse unchanged
+    name and text embeddings within that project and identity. Remove superseded
+    indexes on commit. Keep raw text, version, segment boundaries and names
+    separate from private practice and shared methods. Preview with the same
+    local vector and reranking path as explicit Knowledge search. An archived
+    project allows listing, reading and searching without edits. Use the same
+    revision for the owner's library view and its preview. Previously validated
+    decoded books are reusable only while the current stored content matches.
+    The browser marks Knowledge imports for the dedicated HTTP body allowance.
     Include the answered rounds that actually showed each Memory record, matching
-    its source practice and side within this ticket. Use the final fitted selection.
+    its source practice, side, part, offset and length within this ticket. Use the final fitted selection.
     A candidate, a selection outside the window or a prepared request is insufficient.
-    Read the current data root. Inspect without inference. Bind each edit to a confirmed
+    Sync and search previews the same primary and supplementary assignment nominations
+    as automatic Tool and Note discovery. Report clause locations and ranking sources.
+    Prime both Checklist views even for a single query with no additional clauses.
+    Count indexed texts separately from methods. Show one row per method and name
+    the matching view for supplementary nominations.
+    No selector or task runs during this preview. Read the current data root.
+    Inspect without inference. Bind each edit to a confirmed
     revision, reject stale submissions and preserve unrelated fields. Allow tab changes,
     reload and close during reads. Only the latest read of the open dialog may update
     the view or report an error. Confirm before discarding edits and disable navigation
@@ -24,15 +42,48 @@ what:
     Follow the selected destination when accepted. Request the browser's unload warning
     while edits or operations are pending. Install one reviewed Checklist at a time
     from structured data. Preserve the language of user-authored
-    methods and tool labels in storage, loading and retrieval. Validate the same
+    methods and tool labels in storage, loading and retrieval. Require provenance
+    to match LibrarySource before accepting any install or edit. Validate the same
     references and revisions in every language. Adapt raw SKILL.md only on explicit
     request through the same local preview as checklist.adapt. Return the proposed
-    situation, steps, links and prerequisites for review. Keep the original source
+    situation, label path, steps and prerequisites for review. Require the preview
+    to pair a single-line focus with each proposed step, including the first.
+    Reject missing or misaligned headings before presenting a draft. Keep each
+    heading editable through review and confirmed installation. Use the complete
+    Markdown as the local query for distinct current label paths of eligible
+    tools. Apply the explicit tool search limit to optional suggestions. Fit
+    whole paths within the remaining budget and allow preview without hints
+    if retrieval fails or none fit. Preserve all source text and the output
+    reserve. Reject an oversized source before generation. Use the preview's local
+    thinking setting for both prompt sizing and generation. Method inputs, imports and
+    exports carry no tool-name list. Keep the structured
+    editor tree and route lists. The tool interface presents the same values in
+    ordered columns, with the same storage and revision checks. Keep the original source
     visible in the editor. Preview never installs packages, executes steps or writes
     a method. Require a separate confirmed install against the original revision.
     Keep provenance outside the model input.
-    Start with a read-only method view. Show the situation, provenance, linked tool
-    availability and ordered steps. Separate import and editing from browsing. On phones,
+    Require an author-supplied nonblank single-line focus on the root and each
+    following step before installation or replacement. Each focus is the
+    complete question shown in the Note and assigned on run. Invite authors
+    to use plain English. Accept existing single-line titles as authored.
+    Require separate guidance for every step when saving. Readers may
+    consult it on explicit preview or read.
+    Explain the distinction during preview, import, editing and installation.
+    Keep these questions
+    editable in new, imported and existing methods. Moving a step carries its
+    heading with it. Export the saved version and restore it on draft discard.
+    On edit preserve an omitted heading for the same step ID. Trim surrounding spaces. Reject
+    missing, empty, blank-only or multiline titles before committing and preserve
+    the full text through storage, revision checks and index refresh. Use the
+    current headings in execution order for the selector and the displayed
+    Note and the same questions for execution. A missing focus leaves
+    a legacy method available to inspect and repair but ineligible for recall or run.
+    Start with a read-only method view. Show the situation, provenance, ordered steps
+    and tools sharing the complete label path, including unavailable registered matches.
+    Use the active routes and matching signatures used by ticket recall. Preview the
+    matches while editing a method path. A method edit never rewrites tool labels.
+    Edit routes under Tools, one full path per line. Preserve segment boundaries,
+    including escaped literal slashes in a label. Separate import and editing from browsing. On phones,
     give the selected view the full available height and preserve the search on return.
     Pick a parent and preceding results by step in the editor. Generate internal step
     names for new rows, preserve imported identities, and reject changes that would
@@ -43,15 +94,23 @@ what:
     On mobile, opening a source or receiving round must close the drawer and leave
     the inspector controls directly operable for the current ticket and other tickets.
     Provision and upgrade only the files declared by the bootstrap release list.
+    Ship the reviewed operations, workplace, product management and thinking
+    methods under their existing Library IDs. Preserve their situations, ordered
+    steps, dependencies, focus questions and source notices. Exclude ticket metadata,
+    site-specific commands and local source paths from these adaptations.
     At startup compare each Checklist ID with the last recorded release and the
     current library under the same lock used by library edits. Add new IDs and
     update or retire unmodified seeds. Preserve runtime methods, local edits and
     local deletions, including when a release drops and later reuses a deleted ID.
+    When comparing an installed Checklist to its release digest, treat null and
+    absent ticket and updated_by fields as equivalent. Preserve non-null values
+    and compare every other field exactly, including local wording changes.
     Without a recorded baseline, preserve existing methods and add missing seeds.
     Read the release baseline per Checklist ID. Reject malformed manifests before
     changing the installed library.
     During a release, scripts/local.py --install-skill NAME selects a reviewed
-    built-in method by its unique final path label. Use the same library-control
+    built-in method by its unique final path label. Include the root heading
+    alongside the titles in the tree. Use the same library-control
     revision and install operation in an existing data root. Never replace an
     operator edit. Repeating an unchanged install is a no-op. Refresh the
     Checklist vector index after installation without altering model weights.
@@ -63,16 +122,31 @@ what:
     Use the same active policy as ticket admission and dispatch, including declared
     action variants and qualified choices. A tool exclusion affects its own project.
     Only allow command registration, replacement and removal with server authentication
-    enabled and both exec and project_tool available. Use the same revision and name
-    checks as project_tool. An imported method cannot define or change a command.
-    Expose the Tools and Memory selector prompt, the Note selector prompt and
-    their shared excerpt, activity and practice record templates in Library.
+    enabled and both exec and project_tool available. Accept the optional boolean
+    requires_args on registration and replacement. Return its effective setting
+    with the public parameters while keeping the fixed prefix private. Use the
+    same revision and name checks as project_tool. An imported method cannot
+    define or change a command.
+    In the Tools view show whether each registered command needs additional
+    arguments. Offer an unchecked requires_args option when registering a command.
+    Explain that checking it requires additional arguments in argv beyond the fixed prefix
+    on every call. Otherwise argv may be omitted. Reflect the saved choice when
+    replacing a command and allow the owner to turn it off independently of file output.
+    Expose each collection's matching criterion and separate selector prompt in
+    Library, along with the extra operation, Note source ID and citation templates.
+    Identify a missing recall template by its full key and prompt file on read or edit.
     Preserve each template variable and its count on edits. Reject malformed templates,
     stale revisions and writes from archived projects. Use saved templates on the next
     selection without changing vector queries or the main Todo prompt.
     Validate system template bindings before updating prompts. Show Memory only for the
     selected project's bound ticket. Retain the journal as evidence. Index updates use
     the configured local embedding service on explicit request and do not train weights.
+    Rank only the current Checklist catalog. Reuse embeddings for unchanged paths and
+    overviews even when a method's headings or procedure change. Bind each indexed operation to
+    the revision shown in its issuing request. An edited or deleted method cannot
+    supply new steps to that operation. A valid empty catalog returns an empty
+    ranking and zero indexed or reused records without requesting an embedding.
+    Preserve errors from catalog access, validation and nonempty index updates.
 how:
   do:
   - call: store.read

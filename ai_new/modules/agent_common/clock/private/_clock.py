@@ -4,24 +4,6 @@ from __future__ import annotations
 import datetime
 import time
 
-try:
-    from zoneinfo import ZoneInfo
-except ModuleNotFoundError:  # Python 3.8 及更早没有标准库 zoneinfo
-    try:
-        from backports.zoneinfo import ZoneInfo
-    except ModuleNotFoundError:
-        ZoneInfo = None
-
-# 无 zoneinfo 时按固定偏移兜底（无夏令时的常用区域）；有夏令时的区域仍要求 zoneinfo。
-_FIXED_OFFSET_HOURS = {
-    "UTC": 0, "GMT": 0, "Etc/UTC": 0,
-    "Asia/Shanghai": 8, "Asia/Chongqing": 8, "Asia/Hong_Kong": 8,
-    "Asia/Taipei": 8, "Asia/Singapore": 8, "Asia/Macau": 8,
-    "Asia/Tokyo": 9, "Asia/Seoul": 9,
-    "Asia/Kolkata": 5.5, "Asia/Dubai": 4,
-    "Europe/London": 0, "Europe/Moscow": 3,
-}
-
 
 def now():
     ts = time.time()
@@ -78,6 +60,4 @@ def monotonic():
 
 def setup(ctx):
     ctx.api.register("clock.now", lambda c, p: now(), "现在（epoch 秒 + ISO）", module="clock")
-    ctx.api.register("clock.sleep", lambda c, p: sleep(p.get("seconds")),
-                     "等一会儿（秒）", module="clock")
     return True

@@ -15,7 +15,8 @@ what:
   promise: Keep Unicode display names. Encode non-ASCII names as stable ASCII identifiers.
     Use the same normalized identifier for the project claim, path and saved record.
     On the storage node, hold the project claim while checking the current record and
-    creating it under the document lock. Reject a busy claim or existing project with
+    creating it under the document lock. A remaining deletion intent reserves the
+    name until recovery removes it. Reject that conflict, a busy claim or an existing project with
     HTTP 409. Never replace an existing root or replay an unconfirmed write.
 how:
   do:

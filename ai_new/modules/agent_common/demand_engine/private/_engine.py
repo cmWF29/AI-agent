@@ -107,7 +107,7 @@ class Engine:
     def bind_internal(self):
         """Pin enabled private demands during one run. Do not rescan the tree on each model call."""
         bound = Engine(self.ctx)
-        bound._bound = tuple(row for row in self._load() if row.get("internal"))
+        bound._bound = tuple(row for row in self._load() if row.get("internal") or row.get("load_error"))
         return bound
 
     def _load(self):
@@ -152,7 +152,10 @@ class Engine:
             key = (base, name, md.stat_size(rel), md.stat_mtime(rel))
             hit = _PARSE_CACHE.get(key)
             if hit is None:
-                hit = md.yaml_read(rel, {}) or {}
+                hit = md.yaml_read(rel, None)
+                if not isinstance(hit, dict) or not hit:
+                    items.append(dict(id=name[:-5], enabled=False, do=[], load_error=rel))
+                    continue
                 if len(_PARSE_CACHE) >= policy.engine.parse_cache:
                     _PARSE_CACHE.clear()
                 _PARSE_CACHE[key] = hit
@@ -184,6 +187,9 @@ class Engine:
         for rec in self._load():
             if rec["id"] != name:
                 continue
+            if rec.get("load_error"):
+                raise self.ctx.ApiError(module_text("agent_common/demand_engine", "invalid_file", path=rec["load_error"]),
+                                        code="invalid_demand_file", status=503)
             if not rec.get("enabled", True):
                 return None
             if rec.get("internal") and self._bound is None:
@@ -217,7 +223,7 @@ class Engine:
             return dict(ok=False, demand=name, code=code, error=module_text("agent_common/demand_engine", "invalid_demand", name=name, code=code))
         last = rows[-1]
         response = dict(ok=last["ok"], demand=name, result=last.get("result"),
-                        calls=[row["call"] for row in rows])
+                        calls=[row["call"] for row in rows if row["call"]])
         outputs, effects = self._assemble_outputs(rows)
         if outputs:
             response["outputs"] = outputs

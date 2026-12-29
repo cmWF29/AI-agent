@@ -70,6 +70,7 @@ def recover(rec):
                 and not rec.get("pending_tool") and execute.unanswered(active)):
             journal.restore_grants(rec["stack"][-1], rec.preparation)
             frames.transition(rec["stack"][-1], "resume_request", practice=active["practice_id"])
+            meta.pop("resume_request", None)
         else:
             meta["recovery"] = active["error"]
         rec.preparation = None
@@ -99,7 +100,7 @@ async def model(ctx, rec, policy, live, step):
     begin = contract.now()
     turn = rec.get("in_flight") or execute.new_turn(rec, frame)
     number = turn["practice_id"]
-    session = await execute.environment(ctx, rec, policy, number)
+    session = await execute.environment(ctx, rec, policy, number, frame)
     if rec.get("in_flight"):
         request = step.request
     else:
@@ -108,8 +109,7 @@ async def model(ctx, rec, policy, live, step):
         saved = journal.stage_preparation(rec, frame)
         try:
             with journal.record_recall(turn):
-                request = await execute.prepare(ctx, rec, turn, frame, session,
-                                                note_responses=meta["note_responses"], **options)
+                request = await execute.prepare(ctx, rec, turn, frame, session, **options)
         except Exception:
             journal.reset_preparation(rec, frame, saved)
             rec.preparation = None
@@ -122,6 +122,7 @@ async def model(ctx, rec, policy, live, step):
         if not await live.admitted(rec):
             return False
         request["cancel"] = dict(id=rec["id"], since=live.started)
+        await execute.recall.stage_input(ctx, rec, turn)
     submitted = contract.now()
     times = turn["timings_ms"]
     times["prepare"] = round(1000 * (submitted - begin)) - times.get("recall", 0)
@@ -201,7 +202,8 @@ async def run(ctx, rec, policy, ticket_path, *, live=None, step=None):
                         await live.save(rec)
                     return "returned"
             else:
-                completed = await model(ctx, rec, policy, live, step)
+                with ctx.resident_counts():
+                    completed = await model(ctx, rec, policy, live, step)
                 decided = decided or completed
         except journal.WriteError:
             raise
@@ -216,6 +218,8 @@ async def run(ctx, rec, policy, ticket_path, *, live=None, step=None):
         if live and completed:
             live.record(rec)
     frames.block(rec)
+    # An explicit release which could not match an unanswered wait is now visibly blocked again.
+    meta.pop("resume_request", None)
     meta.update(role_state="blocked", blocked=dict(reason="practice_interrupted", missing=[meta["recovery"]]))
     rec["status"] = "idle"
     if live:

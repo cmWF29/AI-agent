@@ -55,19 +55,21 @@ class NoteLongTextTest(unittest.TestCase):
         self.assertEqual(out["status"], 400)
 
     def test_note_limit_is_not_a_message_limit(self):
-        from ai_new.modules.agent_test.private._prompt_fixture import DEMANDS, MODULES, load
-        step = load(DEMANDS / "ticket-note.yaml")["how"]["do"][0]
-        limit = step["with"]["limit"]
-        self.assertEqual(limit, 20000)
+        from ai_new.modules.agent_test.private._prompt_fixture import DEMANDS, MODULES, load, registered_tools
+        limit = load(DEMANDS / "platform-contract.yaml")["settings"]["tickets"]["history_note_chars"]
         spec = load(MODULES / "agent/tickets/data/builtins.yaml")["ticket_note"]
-        self.assertIn(str(limit), next(p["desc"] for p in spec["params"] if p["name"] == "text"))
+        template = next(p["desc"] for p in spec["params"] if p["name"] == "text")
+        self.assertEqual(template.count("{tickets.history_note_chars}"), 1)
+        note = next(t for t in registered_tools("agent/tickets", {}) if t["name"] == "ticket_note")
+        self.assertEqual(next(p["desc"] for p in note["params"] if p["name"] == "text"),
+                         template.replace("{tickets.history_note_chars}", str(limit)))
         text = "a" * (limit + 1)
         tpl = load(MODULES / "agent/tickets/data/messages.yaml")
         out = _pure.validate_text(dict(text=text, limit=limit, tpl=tpl))
         self.assertFalse(out["ok"])
         self.assertEqual(out["code"], "bad_text_long")
         self.assertEqual(out["status"], 400)
-        self.assertIn(str(limit), out["error"])
+        self.assertEqual(out["error"], tpl["bad_text_long"].format(limit=limit))
         self.assertEqual(_pure.validate_text(dict(text=text))["text"], text)
         self.assertEqual(_pure.validate_text(dict(text=text[:limit], limit=limit))["text"], text[:limit])
 

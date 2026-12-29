@@ -1,6 +1,6 @@
 """Bind one serial ticket to its demand snapshot, data and platform capabilities."""
 
-from hive_policy import bind_messages, data_text, policy
+from hive_policy import bind_messages, data_text, policy, policy_minimum
 from contextlib import contextmanager
 from contextvars import ContextVar
 from string import Template
@@ -142,7 +142,7 @@ def input_block(origin, text):
 
 def compose(ctx, payload):
     """Resolve literal fragments once. Substituted values never become templates."""
-    groups, fragments = {"guidance": []}, []
+    groups, fragments = {"tools": [], "state": [], "guidance": []}, []
     for part in payload["parts"]:
         name, template = part["section"], part["template"]
         if not isinstance(template, str) or not template.strip():
@@ -175,7 +175,7 @@ def offline_commands():
 
 
 def recall_object(result, schema, trace, invalid):
-    """Decode a complete summary or selection before applying its field constraints."""
+    """Decode a complete selection before applying its field constraints."""
     if not isinstance(result, dict) or type(result.get("ok")) is not bool:
         trace["reason"] = "invalid_provider_response"
         return None
@@ -192,10 +192,16 @@ def recall_object(result, schema, trace, invalid):
     except (ValueError, RecursionError):
         trace["reason"] = "invalid_json"
         return None
-    if not isinstance(record, dict) or record.keys() != schema["properties"].keys():
+    if (not isinstance(record, dict) or not set(schema["required"]) <= record.keys()
+            or record.keys() - schema["properties"].keys()):
         trace["reason"] = invalid
         return None
     return record
+
+
+def fingerprint(value):
+    service = codec()
+    return service.digest(service.dumps(value, sort_keys=True, ensure_ascii=False, separators=(",", ":")))["hex"]
 
 
 def public_recall_text(value):
@@ -228,6 +234,21 @@ def direct_tools(catalog):
     return [name for name in _active.get()[2]["direct_tools"] if name in catalog]
 
 
+def tool_reference(spec):
+    """One short, literal capability reference for the prompt and search receipts."""
+    name = spec["name"]
+    purpose = (section("deferred_tools").get(name) or section("history_tools").get(name)
+               or section("directory")["briefs"].get(name))
+    if not purpose and (description := spec.get("binding", {}).get("desc") or spec.get("desc")):
+        # Keep an author's description quoted and use its first line only.
+        line = description.strip().partition("\n")[0].partition(". ")[0]
+        purpose = " ".join(line.split())
+        if len(purpose) > policy.recall.inline_chars:
+            purpose = text("directory", "shortened", text=purpose[:policy.recall.inline_chars])
+        purpose = codec().dumps(purpose, ensure_ascii=False)
+    return text("directory", "item", name=name, purpose=purpose) if purpose else name
+
+
 def transitions():
     return _active.get()[2]["transitions"]
 
@@ -238,16 +259,12 @@ def completion_policy():
 
 
 def input_policy():
-    return _active.get()[2]["model_input"]
+    active = _active.get(None)
+    return (active[2] if active is not None else data_text("agent/todos", "execution.yaml"))["model_input"]
 
 
 def skill_options():
     return _active.get()[2]["skill_preview"]
-
-
-def note_choices():
-    choices = input_policy()["note_response_fields"]["applies_to_current_practice"]["enum"]
-    return ", ".join(codec().dumps(choice) for choice in choices)
 
 
 class Applied(dict):
@@ -271,4 +288,37 @@ async def run(name, inputs):
 
 
 def output_reserve(capacity):
-    return min(policy.context.output_reserve, capacity // policy.context.reserve_divisor)
+    if not capacity:
+        return 0
+    floor = policy_minimum("context.output_reserve")
+    return min(policy.context.output_reserve, max(floor, capacity // policy.context.reserve_divisor))
+
+
+async def measure(ctx, payload, *, budget=None, counts=None):
+    """Verify a pressured resident estimate before changing the proposed input."""
+    size = await ctx.api.acall("llm.input_size", payload, caller=None)
+    key = size.get("local_count_key")
+    if not key or size.get("exact"):
+        return size
+    if counts and key in counts:
+        return counts[key]
+    if budget is None:
+        budget = size["capacity"] - output_reserve(size["capacity"])
+    if size["input_tokens"] <= budget:
+        return size
+    return await verify_count(ctx, payload, size, counts=counts)
+
+
+async def verify_count(ctx, payload, size, *, counts=None):
+    """Use the same local verification for pressured candidates and the final decision."""
+    key = size.get("local_count_key")
+    if not key or size.get("exact") or counts and counts.get("tokenizer_unavailable"):
+        return size
+    checked = await ctx.api.acall("llm.input_size", dict(payload, verify_local_count=key), caller=None)
+    if checked.get("exact") and checked.get("local_count_key") == key:
+        if counts is not None:
+            counts[key] = checked
+        return checked
+    if counts is not None:
+        counts["tokenizer_unavailable"] = True
+    return size

@@ -10,6 +10,12 @@ from .private import _files, _panel
 cas_lock = _panel.cas_lock
 
 
+def merge_vector_seed(path, payload):
+    """Apply verified shared embeddings without replacing an existing database."""
+    from .private import _vectors
+    return _vectors.merge_seed(path, payload)
+
+
 def deployment_path(module, relative):
     """Resolve a local deployment check through the runtime document guard."""
     from .private import _docpath

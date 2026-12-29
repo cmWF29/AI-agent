@@ -6,7 +6,7 @@ from hive_policy import project_record_path
 
 from . import _contract, _execute, _frames, _journal, _label_tree, _recall, _replay, _tool_labels
 from ._context import call
-from . import _skill
+from . import _flat, _knowledge, _skill
 
 SOURCE_FIELDS = ("source", "version", "adaptation", "license_url", "license")
 
@@ -54,8 +54,9 @@ def catalog(ctx, project, execution):
             scope = "shared" if binding["project"] == "*" else "project"
         rows.append(dict(name=name, read=name in catalogs["read"][0], scope=scope, description=item.get("desc", ""),
                          available_in=[m["label"] for m in modes if name in catalogs[m["catalog"]][0]],
-                         params=item.get("params", []), returns=item.get("returns"),
+                         params=_flat.catalog_params(item), returns=item.get("returns"),
                          workspace_files=(binding or {}).get("workspace_files"),
+                         requires_args=binding.get("requires_args", False) if binding else None,
                          paths=_tool_labels.routes(_tool_labels.route(item, stored) or {}), stale=name in stale))
     return tools, stored, rows, catalogs
 
@@ -95,29 +96,37 @@ def update_tool(ctx, project, tools, stored, disabled, change):
         overrides = dict(project.get("overrides") or {}, tools=wanted)
         commit(ctx, "agent/projects", project_record_path(ctx.cfg, project["id"]), project, dict(project, overrides=overrides))
         return
-    if name not in tools or action != "labels" or not isinstance(change.get("paths"), list):
+    if (name not in tools or action != "labels" or not isinstance(change.get("paths"), list)
+            or any(not isinstance(path, list) for path in change["paths"])):
         raise ValueError("Select a tool and provide label paths.")
     previous = _tool_labels.route(tools[name], stored)
-    args = dict(name=name, action="save" if change["paths"] else "remove", paths=change["paths"],
+    args = dict(name=name, action="save" if change["paths"] else "remove",
+                path_segments=[label for path in change["paths"] for label in path],
+                path_lengths=[len(path) for path in change["paths"]],
                 revision=_tool_labels.revision(ctx, previous))
     reply = _tool_labels.operate(ctx, args, session=dict(catalog=tools))
     if not reply.get("ok"):
         raise ValueError(reply["error"])
 
 
-def methods(ctx, project, tools, visible, change):
+async def methods(ctx, project, tools, stored, visible, change):
     old, rows = _label_tree.snapshot(ctx)
     keys = list(rows)
-    revision = check(ctx, change, [project, keys, old, visible])
+    links = _tool_labels.associations(ctx, tools, stored, project=project)
+    routes = [dict(path=list(path), available=[n for n in names if n in tools],
+                   unavailable=[n for n in names if n not in tools]) for path, names in links.items()]
+    revision = check(ctx, change, [project, keys, old, visible, routes])
     if change is None:
         items = []
         for row in rows.values():
             source = row.get("provenance") or {}
-            items.append(dict(path=row["path"], overview=row["overview"], step=row["step"],
-                              tree=row.get("tree", []), tools=row.get("tools", []),
+            items.append(dict(path=row["path"], overview=row["overview"], **_label_tree.focus_field(row), step=row["step"],
+                              tree=row.get("tree", []),
                               provenance={k: source[k] for k in SOURCE_FIELDS if isinstance(source.get(k), str)}))
-        return dict(revision=revision, methods=items, tools=visible)
+        return dict(revision=revision, methods=items, tools=visible, routes=routes)
     action = change["action"]
+    if action == "adapt":
+        return dict(revision=revision, result=await _skill.preview(ctx, change.get("text"), tools, stored))
     position = change.get("position")
     if action == "install" and position is None:
         key = None
@@ -132,9 +141,6 @@ def methods(ctx, project, tools, visible, change):
         if key is not None:
             item.update(checklist_id=key, revision=_label_tree.revision(ctx, rows[key]))
         prior = rows.get(key, {})
-        unavailable = set(item.get("tools", ())) - tools.keys() - set(prior.get("tools", ()))
-        if unavailable:
-            raise ValueError("Unavailable in this project: " + ", ".join(sorted(unavailable)))
         target = _label_tree.save(ctx, rows, item, None)
         if key is None and target in old["checklists"]:
             raise ValueError("This method already exists. Open it to review changes.")
@@ -156,10 +162,15 @@ def methods(ctx, project, tools, visible, change):
 
 def prompts(ctx, data, execution, change):
     system = data["system"]
-    groups = dict(system, summary=data["summary"], skill=data["skill"],
-                  recall={k: data["recall"][k] for k in ("note", "method_link", "note_question", "selector", "selector_notes",
-                                                        "selector_excerpt", "selector_context", "selector_evidence",
-                                                        "linked", "unavailable")},
+    keys = ("note", "focus", "method_link", "selector", "selector_operations",
+            "selector_notes", "selector_memory", "selector_source", "selector_source_id", "ranked", "opened", "unavailable")
+    recall = {}
+    for key in keys:
+        if key not in data.get("recall", {}):
+            raise ValueError(f"Missing recall.{key} in agent/todos/prompts.yaml. Stage the matching templates.")
+        recall[key] = data["recall"][key]
+    groups = dict(system, skill=data["skill"],
+                  selector_collections=data["selector_collections"], recall=recall,
                   controls={row["name"]: row["desc"] for row in data["controls"]})
     revision = check(ctx, change, data)
     if change is None:
@@ -202,23 +213,25 @@ def memory(ctx, project, ticket, change):
         rec["practices"] = _journal.Practices(log, ref)
     shown = {}
 
+    def passage_key(row):
+        # Rebuilding with different boundaries can change a passage at the same offset.
+        return row["number"], row["view"], row.get("part"), row.get("offset"), row.get("limit")
+
     def practices():
         for turn in rec.get("practices", []):
             if turn.get("main_status") == "answered":
                 for hit in turn.get("memory_lookup", {}).get("shown", ()):
-                    shown.setdefault((hit["number"], hit["view"]), set()).add(turn["practice_id"])
+                    shown.setdefault(passage_key(hit), set()).add(turn["practice_id"])
             yield turn
 
     docs = _recall.memory_documents(ctx, rec, practices(), "exchange", {}, snapshot=True)
     records = []
     for row in docs.values():
         origin = row["origin"]
-        fields = ("number", "view", "status", "origin", "operation", "summarized_at", "summary_profile")
+        fields = ("number", "view", "status", "origin", "operation", "part", "offset", "limit", "chars")
         details = {k: origin[k] for k in fields if k in origin}
         text = row["text"]
-        if origin.get("tool_record"):
-            text = origin["tool_record"] + "\n" + text
-        rounds = shown.get((origin["number"], origin["view"]), ())
+        rounds = shown.get(passage_key(origin), ())
         records.append(dict(details, text=text, shown_in=sorted(rounds)))
     indexes = ctx.storage.vector_inventory("agent/logs", ["memory"], owner)
     return dict(revision=check(ctx, None, owner), records=records, indexes=indexes)
@@ -235,16 +248,28 @@ async def indexes(ctx, project, tools, visible, change):
         if change["action"] != "sync" or name not in collections or not query or not query.strip():
             raise ValueError("Choose Tools or Checklists and enter a search query.")
         turn = {}
-        await _recall.candidates(ctx, list(tools.values()), query, turn, name, automatic=True)
+        with _recall.query_batch([dict(origin="assignment", query=query)]):
+            await _recall.candidates(ctx, list(tools.values()), query, turn, name, automatic=True)
         trace = turn["retrieval"]
         cache = trace.get("cache", {})
+        empty = name == "checklists" and trace.get("population") == 0
         if (trace.get("vector_error") or trace.get("catalog_error") or trace.get("label_error")
-                or not cache.get("model_digest")):
+                or not empty and not cache.get("model_digest")):
             raise ValueError("Index sync incomplete. Check the local embedding service, model digest and catalog.")
-        ranking = [dict(rank=row["rank"], score=row["cosine"],
-                        label=" / ".join(row["path"]) if name == "checklists" else row["candidate"])
-                   for row in trace["ranking"]]
-        result = dict(indexed=cache["indexed"], reused=cache["hits"], ranking=ranking)
+        ranking = []
+        for row in trace["ranking"]:
+            label = " / ".join(row["path"]) if name == "checklists" else row["candidate"]
+            match = dict(rank=row["rank"], score=row["cosine"], label=label)
+            if "clause_rank" in row:
+                match.update(clause=query[row["start"]:row["end"]], clause_rank=row["clause_rank"],
+                             full_rank=row["full_rank"])
+                if "matched_view" in row:
+                    match["matched_view"] = row["matched_view"]
+            ranking.append(match)
+        result = dict(indexed=0 if empty else cache["indexed"], reused=0 if empty else cache["hits"],
+                      ranking=ranking)
+        if trace.get("clause_error"):
+            result["clause_error"] = trace["clause_error"]
     return dict(revision=revision, model=model, result=result,
                 indexes=ctx.storage.vector_inventory("agent/logs", collections))
 
@@ -255,12 +280,15 @@ async def manage(ctx, payload):
     try:
         with _contract.bind(data, ctx.demand_engine, execution, ctx.codec, ctx.clock):
             rec = project_record(ctx, project)
-            if change is not None and rec.get("archived"):
+            if change is not None and rec.get("archived") and not (
+                    section == "knowledge" and change["action"] == "search"):
                 raise ValueError("Archived projects are read only.")
             if section == "memory":
                 return memory(ctx, project, payload.get("ticket"), change)
             if payload.get("ticket") is not None:
                 raise ValueError("Only Memory accepts a ticket.")
+            if section == "knowledge":
+                return await _knowledge.manage(ctx, rec, change, check)
             if section == "prompts":
                 return prompts(ctx, data, execution, change)
             modes = execution["tool_access"]
@@ -268,11 +296,7 @@ async def manage(ctx, payload):
                 return dict(revision=_tool_labels.revision(ctx, modes), access_modes=modes)
             tools, stored, visible, catalogs = catalog(ctx, project, execution)
             if section == "methods":
-                if change and change["action"] == "adapt":
-                    old, rows = _label_tree.snapshot(ctx)
-                    revision = check(ctx, change, [project, list(rows), old, visible])
-                    return dict(revision=revision, result=await _skill.preview(ctx, change.get("text"), tools))
-                return methods(ctx, project, tools, visible, change)
+                return await methods(ctx, project, tools, stored, visible, change)
             if section == "indexes":
                 return await indexes(ctx, project, tools, visible, change)
             if section != "tools":

@@ -1,9 +1,8 @@
 ticket_close:
   returns:
     summary: A successful close ends the entire ticket.
-  desc: Close this ticket permanently after its required operations are complete and acceptance criteria are checked. A successful
-    close ends the entire ticket, including nested work; no further turn follows. To return an answer and keep the ticket
-    open, use done instead.
+  desc: Close this ticket permanently with a verdict. Only the root Todo can close it, as the last call in a batch.
+    A successful close ends all work on this ticket. done returns an answer and leaves the ticket open.
   params:
   - name: summary
     type: string
@@ -75,11 +74,10 @@ ticket_read_doc:
 ticket_note:
   returns:
     summary: note and history_count describe the appended history entry.
-  desc: Append one note to this open ticket's history only. This sends no message to the user and leaves deliverables
-    unchanged. Check ok, ticket, note and history_count in the receipt. On failure, verify the ticket state before retrying.
+  desc: Append a note to this open ticket's history only. This sends no message, publishes no file and saves no shared method.
   params:
   - name: text
     type: string
-    desc: Nonblank note of up to 20000 characters. Record each conclusion once.
+    desc: Nonblank text, up to {tickets.history_note_chars} characters before trimming.
     required: true
   demand: ticket-note

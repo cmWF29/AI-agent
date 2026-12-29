@@ -16,7 +16,9 @@ input:
 what:
   claim: Permanently delete a confirmed project
   promise: Match the project ID and exact ticket owners before removing private records,
-    including journal-owned summaries and Memory indexes. Preserve the external workspace.
+    including journal-owned caches and Memory indexes. Preserve the external workspace.
+    Remove all creation reservations bound to the project, including any still
+    pending before their first ticket write. Delayed plans require the original reservation.
     Hold the same storage claim as ticket creation through confirmation and the last
     removal. Reject a busy project before mutation. Recheck every held remote claim
     at the storage node before applying a mutation. Apply one project-scoped
@@ -25,6 +27,10 @@ what:
     project files and ticket files. Preserve public, unowned and other projects'
     entries. Reject deletion before any mutation if a retained entry lies in
     a configured project or ticket directory selected for removal.
+    Retain the confirmed ownership set through command cleanup and final project removal.
+    Remove only this project's knowledge document and all its vector revisions before
+    releasing its project name. Preserve the knowledge of other projects and shared methods.
+    Accept missing members only on a matching retry and reject added or replaced tickets.
 how:
   do:
   - call: projects.remove
@@ -75,6 +81,7 @@ effects:
     - remove
     agent/tickets:
     - remove_dir
+    - remove
     agent/projects:
     - remove
   require:

@@ -53,12 +53,14 @@ local_messages: Send one independent user message with an optional preceding sys
 unknown_profile: Unknown ticket model profile.
 local_replay: Local selection cannot replay another request.
 local_grammar: Local selection requires an output grammar.
-local_think: local_think applies only to local_only calls.
+local_think: Set local_think to a boolean only on local_only calls.
 missing_credential: Configure the DeepSeek credential for this profile.
-multiple_formats: A structured decision cannot also send native tools. Offer operations in the decision schema only.
+multiple_formats: A request with native tools cannot set an output grammar. Use JSON Schema for tool arguments only.
 invalid_batch: Ollama num_batch must be a positive integer.
-context_exceeded: Input including tools is estimated at $used tokens in a $limit-token window. No generation requested.
-  Use a smaller input or a saved source by range.
+context_exact: exact
+context_estimated: estimated
+context_exceeded: The $basis input size is $used tokens including tools. The window holds $limit tokens. No generation requested.
+  Shorten the input or read a range from a saved source.
 invalid_context: Set llm.context_length to a positive token count.
 usage_missing: DeepSeek usage is missing or exceeds the window. No tool call was accepted.
 unfinished_tool: The provider did not complete the tool response. No operation ran.
@@ -66,5 +68,84 @@ missing_id: Cannot assign local tool call IDs. No operation ran.
 id_collision: Local tool ID collision. No operation ran.
 settings_changed: The current PC model or settings differ from this recording. No request sent.
 stream_error: Hive could not process the response stream. $detail
-pc_unavailable: PC model request failed. Check that the PC is awake, Ollama is running and HivePCModel is connected.
+pc_unavailable: PC model request failed. Check that the PC is awake and the configured inference service and relay are connected.
   No fallback was used. $detail
+native_schema: 'Cannot compile the offered native tool parameters. No inference ran. $detail'
+native_prefix: The fitted tool menu boundary is outside the leading system message.
+native_mismatch: The resident decoder and the request disagree on the profile, window, sampling or tool grammar. Restart the matching services.
+native_incomplete: The native stream ended without the requested sampling constraints. No operation ran.
+native_prompt_mismatch: The resident did not confirm the same rendered tool prompt. No operation ran. Restart HiveNode and HiveResident together using the same release and message catalog.
+native_parse: 'error parsing tool call: incomplete or malformed native tool channel. No operation ran.'
+native_thought: 'error parsing tool call: reasoning ended without closing its channel. Finish reasoning before submitting a native call or a reply. No operation ran.'
+native_unavailable: 'The resident decoder is unavailable. $detail'
+# Qwen3 ChatML. The installed model profile owns both call boundaries.
+qwen_system: system
+qwen_receipt_role: user
+qwen_message: "<|im_start|>${role}\n${body}<|im_end|>\n"
+qwen_generate: "<|im_start|>assistant\n"
+qwen_think_start: '<think>'
+qwen_think_end: '</think>'
+qwen_thinking_off: "${opening}\n\n${closing}\n\n"
+qwen_receipt: "<tool_response>\n${body}\n</tool_response>"
+qwen_call: "${start}\n${body}\n${end}"
+qwen_tools: |-
+  Tools (one form per call, key order fixed, ? optional, text = nonblank string):
+  <tools>
+  ${definitions}
+  </tools>
+  Wrap each JSON call in these tags:
+  ${example}
+qwen_example: '{"name": <function-name>, "arguments": <args-json-object>}'
+qwen_parameter: '$key: $detail'
+qwen_argument: '$field  $detail'
+# Names whose meaning is already given by the signature and tool purpose.
+# The complete parameter text remains in the native schema and manual.
+qwen_signature_only: means.collection done.input exec.cwd
+qwen_described_patterns: fetch_url.url
+qwen_array: '[$item]'
+qwen_integer: int
+qwen_boolean: bool
+qwen_string: str
+qwen_minimum: '>=$value'
+qwen_min_length: ' len>=$value'
+qwen_max_length: ' len<=$value'
+qwen_nonempty: 'nonempty $kind'
+qwen_pattern: ' pattern=$value'
+qwen_nonblank: 'text'
+qwen_shared_mark: '…$index'
+qwen_shared_fields: '$mark = flat keys here: $fields'
+provider_forms: 'Forms (? optional) $calls'
+qwen_grammar_invalid: 'Unsupported or invalid native parameter constraint: $field.'
+qwen_grammar_item: '(separator $item)'
+qwen_grammar_optional_line: 'line?'
+qwen_grammar_separator: ' separator '
+qwen_grammar_field: '$key colon $value'
+qwen_grammar_call: 'head $name args $fields tail'
+qwen_grammar_repeat: 'ordinary (between ordinary)*'
+qwen_grammar_delegates: 'first (between delegate)*'
+qwen_grammar_mixed: 'first (between (ordinary | delegate))*'
+qwen_grammar_prefix: '(ordinary (between ordinary)* between)? $delegates'
+qwen_grammar_tail: '($body) (between final)?'
+qwen_grammar_pattern_atom: '(\[(?:[^\]\\]|\\(?:x[\da-fA-F]{2}|u[\da-fA-F]{4}))+\]|[\w:/-])([?+*]|\{\d+(?:,\d*)?\})?'
+# Qwen wraps each JSON object separately. Only a native start token activates
+# this grammar. Keep whitespace and ink disjoint in nonblank argument strings.
+qwen_grammar: |
+  root ::= $start batch $end
+  between ::= $end ws $start
+  head ::= ws "{" ws "\"name\"" colon
+  args ::= separator "\"arguments\"" colon "{"
+  tail ::= "}" ws "}" ws
+  colon ::= ":" ws
+  separator ::= "," ws
+  ws ::= [ \t\r\n]?
+  char ::= [^"\\\x00-\x1f] | "\\" ["\\/bfnrt] | "\\" "u00" [01] [0-9A-Fa-f]
+  blank ::= [\x20\x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000] | "\\" [fnrt] | "\\" "u00" ("0" [9a-dA-D] | "1" [c-fC-F])
+  ink ::= [^"\\\x00-\x1f\x20\x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000] | "\\" ["\\/b] | "\\" "u00" ("0" [0-8e-fE-F] | "1" [0-9a-bA-B])
+  nonblank ::= blank* ink char*
+  line ::= ([^"\\\x00-\x1f] | "\\" ["\\/bft] | "\\" "u00" ("0" [0-9bBcCeEfF] | "1" [0-9a-fA-F]))+
+  positive ::= [1-9] [0-9]*
+  natural ::= "0" | positive
+  integer ::= "-"? natural
+  number ::= integer ("." [0-9]+)? ([eE] [+-]? [0-9]+)?
+  boolean ::= "true" | "false"
+  $rules

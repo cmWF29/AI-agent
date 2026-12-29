@@ -43,9 +43,40 @@ model_input:
   # Confirmed public booleans qualify the result of a successful operation.
   receipt_flags:
     ticket_read_doc: [exists, matched]
+    means: [matched]
+    archive: [matched]
+    memory: [matched]
+    session_recall: [matched]
+    context: [matched]
     project_tool: [changed]
     tool_labels: [changed]
     checklist: [saved]
+  # Match the field that opens this Todo. Keep handoff background in the main request.
+  recall_assignment_fields: {root: input, child: goal, step: step, reflection: overview}
+  recall_clause_boundary: '[,;!?\u3002\uff01\uff1f\uff1b\uff0c\uff1a\r\n]+|[.:](?=\s|$)|\Z'
+  # In preference order, keep the separator with the preceding Memory passage.
+  memory_passage_boundaries:
+    - '\n(?:[^\S\r\n]*\r?\n)+'
+    - '[\r\n]'
+    - '(?:[\u3002\uff01\uff1f]["''\u201d\u2019\u300d\u300f\uff09\u3011]*|[.!?]["''\u201d\u2019)\]]*(?=\s))[^\S\r\n]*'
+    - '\s+'
+  # Public, authored call fields that can explain the current action in a search.
+  recall_event_arguments: [query, goal, keyword, argv, path, url, text]
+  recall_omitted_arguments:
+    checklist: [context, constraints, expected_output]
+  # Only the process runner owns these timing fields. All other result fields participate.
+  process_timing_fields: [seconds]
+  # Only public return fields and recorded call parameters are eligible for excerpts.
+  receipt_preview:
+    result_fields: [matched, matches, exists, observation, text, result, output, content, message, items, files, size, line_breaks, literal_backslash_n, total, count, status, name, path, truncated, has_more]
+    list_fields: [name, path, size, text]
+    private_arguments: [password, secret, token, api_key, authorization, cookie, headers, credentials, env, input_schema, parameters]
+    omitted_arguments:
+      publish: [text, lines]
+    methods:
+      checklist:
+        body_arguments: [step, steps, tree, markdown]
+        result_fields: [count, step_index, child_steps, ids, change]
   requires_ticket_files:
     notes: [tools.ticket_read_doc, practice.transform]
     tools: [ticket_read_doc]
@@ -56,8 +87,18 @@ model_input:
     checklist: [list, open, run]
     tool_labels: [inspect]
     project_tool: [list, show]
+  automatic_entry_actions:
+    context: [status, list]
+  # Related controls are references. A declared result or argument reader
+  # has its own binding to the returned source.
+  receipt_references: [search_reader, search_inspection, command_labels, manager]
   receipt_actions:
     checklist.adapt: [checklist.save]
+  # A completed method exposes a reader, including at a delegated return.
+  result_reader_actions:
+    checklist.run: checklist.open
+  step_actions: [open, run]
+  step_reader: checklist.read
   preparing:
     assembled: ready
     collected: batch_return
@@ -74,28 +115,14 @@ model_input:
     step: child
     reflection: reflection
   system: [base, rules, tools, notes, state, guidance]
+  native_prefix: [base, rules]
   split_system_after: {}
-  variable_schemas: [checklist, done, next_page, session_recall, archive]
-  note_response_fields:
-    applies_to_current_practice: &note_choice {type: string, enum: ["yes", "no", "undecided"]}
-    use_checklist: *note_choice
-    how: {anyOf: [{type: string, minLength: 1}, {type: "null"}]}
-  signature_help:
-    todo: [input.constraints, input.expected_output, receive]
-    means: [query]
-    context: [source]
-    fetch_url: [url]
-    exec: [argv, cwd, timeout, max_out_chars]
-    session_recall: [turns, start, indexed, query]
-    checklist: [checklist_id, input.expected_output, markdown, overview, tree]
-  # Tool definitions and the JSON decision grammar are mutually exclusive on the
-# provider wire. A schema-first or corrected decision may replay paired calls and
-# receipts as messages; the schema grammar constrains the next decision.
+  variable_schemas: [todo, checklist, done, next_page, session_recall, archive]
   messages:
-    user: [memory_quote, input, received, pointer, result, assignment, evidence, done, return_guide, diagnostic]
+    user: [memory_quote, knowledge_quote, input, received, pointer, result, assignment, evidence, done, return_guide, diagnostic, ticket_paths, checklist_notes]
     assistant: [submission]
     tool: [result, evidence, done, pointer, return_guide]
-  channels: [native, json_schema]
+  channels: [native]
 
 tool_access:
   - {catalog: all, value: null, label: All eligible tools}

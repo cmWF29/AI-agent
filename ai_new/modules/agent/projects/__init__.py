@@ -1,7 +1,7 @@
 """Manage project profiles with pure functions. Demands retrieve and persist data."""
 from __future__ import annotations
 
-from hive_policy import TicketRecords, module_text, policy, project_record_path, scope_directory
+from hive_policy import TicketRecords, deletion_path, module_text, policy, project_record_path, scope_directory
 
 from .private import _pure
 
@@ -172,6 +172,11 @@ def _route_remove(ctx, payload):
     # 彻底删除不受归档限制：归档是"只读封存"，不是"防删除"；删掉归档项目是合法收尾。
     ticket_effects, ticket_ids = _purge_tickets(ctx, pid.get("id"))
     selected = payload.get("owners")
+    intent = dict(module="agent/tickets", path=deletion_path(pid["id"]))
+    pending = ctx.api.call("store.read", intent, caller=None).get("value")
+    if (pending and pending.get("purge") and pending.get("owners") == selected
+            and isinstance(selected, dict) and set(ticket_ids) <= set(selected)):
+        ticket_ids = list(selected)
     if (payload.get("id") != pid["id"] or payload.get("confirm") != pid["id"]
             or row["value"].get("id") != pid["id"] or not isinstance(selected, dict)
             or set(selected) != set(ticket_ids)):
@@ -197,6 +202,7 @@ def _route_remove(ctx, payload):
     effects = ticket_effects
     effects.append({"kind": "remove", "module": "agent/projects",
                     "path": project_record_path(ctx.cfg, pid.get("id"))})
+    effects.append(dict(kind="remove", **intent))
     out = _pure.deleted({"id": pid.get("id")})
     out["effects"] = effects
     return out

@@ -5,8 +5,3 @@ routes:
     out:
       iso: str
       ts: number
-  clock.sleep:
-    in:
-      seconds: number
-    out:
-      slept: number

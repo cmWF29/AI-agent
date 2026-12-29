@@ -9,11 +9,135 @@ The net module sends requests, codec parses JSON and config reads configuration.
 """
 from __future__ import annotations
 
-from hive_policy import module_text, policy
+from hive_policy import (module_text, native_model, native_port, periodic_suffix, policy, provider_tools,
+                         resident_options, resident_sampling)
 
+from contextlib import contextmanager
+from contextvars import ContextVar
 from functools import lru_cache
+from itertools import groupby
 
-from .private import _client
+from .private import _client, _tool_grammar
+
+
+_counts = ContextVar("resident_counts", default=None)
+
+
+@contextmanager
+def _resident_counts():
+    """Keep verified counts private to preparation and submission of one decision."""
+    token = _counts.set({})
+    try:
+        yield
+    finally:
+        _counts.reset(token)
+
+
+def thinking_markers():
+    return (module_text("agent_common/llm", "qwen_think_start"),
+            module_text("agent_common/llm", "qwen_think_end"))
+
+
+def _native_prefix(request):
+    boundary = request.get("native_prefix_chars")
+    if boundary is not None:
+        messages = request.get("messages")
+        if (type(boundary) is not int or not request.get("tools") or not messages
+                or messages[0]["role"] != "system" or not 0 < boundary < len(messages[0]["content"])):
+            raise ValueError(module_text("agent_common/llm", "native_prefix"))
+    return boundary
+
+
+def native_prompt(request, markers, codec):
+    """Render the same Qwen3 ChatML for budgeting and for the resident sampler."""
+    def serialize(value):
+        return codec.dumps(value, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
+
+    def wrap(body):
+        return module_text("agent_common/llm", "qwen_call", start=markers["start"], end=markers["end"], body=body)
+
+    def turn(role, body):
+        return module_text("agent_common/llm", "qwen_message", role=role, body=body)
+
+    messages = list(request["messages"])
+    boundary = _native_prefix(request)
+    header = []
+    if boundary:
+        header.append(messages[0]["content"][:boundary])
+    if request.get("tools"):
+        header.append(module_text("agent_common/llm", "qwen_tools",
+                                  definitions=_tool_grammar.menu(request["tools"], serialize),
+                                  example=wrap(module_text("agent_common/llm", "qwen_example"))))
+    if messages and messages[0]["role"] == "system":
+        system = messages.pop(0)["content"]
+        if boundary:
+            header[-1] += system[boundary:]
+        else:
+            header.append(system)
+    parts = []
+    if header:
+        parts.append(turn(module_text("agent_common/llm", "qwen_system"), "\n\n".join(header)))
+    for role, group in groupby(messages, key=lambda message: message["role"]):
+        if role == "tool":
+            receipts = [module_text("agent_common/llm", "qwen_receipt", body=item.get("content") or "")
+                        for item in group]
+            parts.append(turn(module_text("agent_common/llm", "qwen_receipt_role"), "\n".join(receipts)))
+            continue
+        for item in group:
+            body = item.get("content") or ""
+            if role == "assistant" and item.get("tool_calls"):
+                lines = [body] if body else []
+                for call in item["tool_calls"]:
+                    fn = call["function"]
+                    args = fn.get("arguments", {})
+                    if isinstance(args, str):
+                        args = codec.loads(args)
+                    lines.append(wrap(serialize(dict(name=fn["name"], arguments=args))))
+                body = "\n".join(lines)
+            parts.append(turn(role, body))
+    parts.append(module_text("agent_common/llm", "qwen_generate"))
+    if request.get("think") is False:
+        opening, closing = thinking_markers()
+        parts.append(module_text("agent_common/llm", "qwen_thinking_off", opening=opening, closing=closing))
+    return "".join(parts)
+
+
+def native_sampling(tools, markers, think, decoder, temperature):
+    """One fitted schema contract for the sender and the resident sampler."""
+    preserved = []
+    if think:
+        preserved.extend(thinking_markers())
+    sampling = {}
+    if tools:
+        start, end = markers["start"], markers["end"]
+        preserved.extend([start, end])
+        sampling.update(grammar=_tool_grammar.compile_grammar(tools, start, end),
+                        grammar_lazy=True, grammar_triggers=[dict(
+                            type=decoder.grammar_trigger_type, value=start)])
+    return dict(sampling, preserved_tokens=preserved, **resident_sampling(decoder, tools, think, temperature))
+
+
+def verified_native(requested, observed, token=None):
+    """A JSON-shaped reply alone cannot demonstrate constrained decoding."""
+    if "grammar" not in requested:
+        return True
+    if not isinstance(observed, dict) or not isinstance(observed.get("grammar_triggers"), list):
+        return False
+    triggers = observed["grammar_triggers"]
+    if len(triggers) != 1 or not isinstance(triggers[0], dict):
+        return False
+    trigger = triggers[0]
+    preserved = observed.get("preserved_tokens")
+    expected = requested["grammar_triggers"][0]
+    # llama.cpp resolves a word trigger to a token trigger before sampling.
+    return (requested.get("grammar_lazy") is True and observed.get("grammar_lazy") is True
+            and observed.get("grammar") == requested["grammar"]
+            and expected["type"] == policy.pc.decoder.grammar_trigger_type
+            and type(trigger.get("type")) is int and trigger["type"] == policy.pc.decoder.resolved_trigger_type
+            and trigger.get("value") == expected["value"] and type(trigger.get("token")) is int
+            and isinstance(preserved, list) and all(type(t) is int and t >= 0 for t in preserved)
+            and len(set(preserved)) == len(set(requested["preserved_tokens"]))
+            and trigger["token"] in preserved and (token is None or type(token) is int and trigger["token"] == token))
 
 
 def _profile(ctx, payload):
@@ -46,13 +170,8 @@ def _local_error(ctx, payload, cfg):
     return None
 
 
-def _ollama_grammar(ctx, payload):
-    return dict(format=_client.ollama_grammar(payload["schema"]))
-
-
 def setup(ctx):
-    ctx.api.register("llm.ollama_grammar", _ollama_grammar, "Project a recorded PC grammar without generation.",
-                     module="llm", internal=True)
+    ctx.resident_counts = _resident_counts
     ctx.api.register("llm.input_size", _input_size, "Measure a prompt including tool schemas without generation.", module="llm", internal=True)
     ctx.api.register("llm.chat", _route_chat, "对话闭环：HTTP 直连 → SSE 解码", module="llm")
     return True
@@ -117,11 +236,27 @@ def _limit(ctx, payload):
     return (_profile(ctx, payload) or {}).get("timeout")
 
 
+def _contract_error(payload):
+    if (payload.get("local_think") is not None
+            and (not payload.get("local_only") or type(payload["local_think"]) is not bool)):
+        return dict(ok=False, code="llm_bad_payload", error=module_text("agent_common/llm", "local_think"))
+    if payload.get("tools") and payload.get("response_format") is not None:
+        return dict(ok=False, code="llm_bad_payload",
+                    error=module_text("agent_common/llm", "multiple_formats"))
+
+
+def _managed_decoder(ctx, cfg):
+    return (cfg.get("model") and cfg["model"] == native_model(ctx.cfg)
+            and _client.is_ollama(cfg.get("base_url"), ctx.cfg["llm"].get("ollama_ports", ())))
+
+
 def _encode_call(ctx, payload, stream):
     # 配置是缺省值，调用方显式给的优先；明文只在能力内部流转，不经 config.get 的脱敏面
     cfg = _profile(ctx, payload)
     if cfg is None:
         return dict(ok=False, code="llm_bad_profile", error=module_text("agent_common/llm", "unknown_profile"))
+    if error := _contract_error(payload):
+        return error
     if payload.get("local_only"):
         if error := _local_error(ctx, payload, cfg):
             return error
@@ -132,8 +267,6 @@ def _encode_call(ctx, payload, stream):
         if (response.get("type") != "json_schema" or not isinstance(grammar, dict)
                 or not isinstance(grammar.get("schema"), dict) or not grammar["schema"]):
             return dict(ok=False, code="llm_bad_payload", error=module_text("agent_common/llm", "local_grammar"))
-    elif payload.get("local_think") is not None:
-        return dict(ok=False, code="llm_bad_payload", error=module_text("agent_common/llm", "local_think"))
     return _encode_request(ctx, payload, stream, cfg, local_think=payload.get("local_think"))
 
 
@@ -149,12 +282,14 @@ def _encode_request(ctx, payload, stream, cfg, *, local_think=None):
         if not cfgv["api_key"]:
             return dict(ok=False, code="llm_not_configured", error=module_text("agent_common/llm", "missing_credential"))
     structured = payload.get("response_format")
+    managed = _managed_decoder(ctx, cfgv)
+    tools = payload.get("tools")
     enc = _route_encode(ctx, {
         "base_url": cfgv.get("base_url"),
         "api_key": cfgv.get("api_key"),
         "model": cfgv.get("model"),
         "messages": payload.get("messages") or [],
-        "tools": payload.get("tools"),
+        "tools": tools if managed else provider_tools(tools, ctx.codec),
         "tool_choice": payload.get("tool_choice"),
         "temperature": payload.get("temperature"),
         "stream": stream,
@@ -162,23 +297,29 @@ def _encode_request(ctx, payload, stream, cfg, *, local_think=None):
     if not enc.get("ok"):
         return enc
     local = _client.is_ollama(cfgv.get("base_url"), ctx.cfg["llm"].get("ollama_ports", ()))
-    if structured and payload.get("tools"):
-        return dict(ok=False, code="llm_bad_payload",
-                    error=module_text("agent_common/llm", "multiple_formats"))
     if structured and cfg.get("wire_schema") is True and not local and enc["url"].endswith("/chat/completions"):
         grammar = structured["json_schema"]
         enc["payload"]["response_format"] = dict(structured, json_schema=dict(
             grammar, schema=_client.ollama_grammar(grammar["schema"])))
-    if local and (structured or payload.get("tools")):
+    if local and (structured or payload.get("tools") or managed):
         data = enc["payload"]
         capacity = cfgv.get("context_length", ctx.cfg["llm"].get("context_length"))
         enc["url"] = enc["url"].split("/v1/")[0] + "/api/chat"
+        if managed and (port := native_port(ctx.cfg, cfgv["model"])) is not None:
+            host, _, _ = enc["url"].rpartition(":")
+            enc["url"] = f"{host}:{port}/api/chat"
         options = dict(num_ctx=capacity)
         batch = cfgv.get("num_batch")
         if batch is not None:
             if type(batch) is not int or batch <= 0:
                 return dict(ok=False, code="llm_bad_profile", error=module_text("agent_common/llm", "invalid_batch"))
             options["num_batch"] = batch
+        if managed:
+            physical = resident_options(ctx.cfg["llm"]["profiles"]["pc"])
+            if (type(capacity) is not int or not 0 < capacity <= physical["num_ctx"]
+                    or batch != physical["num_batch"]):
+                return dict(ok=False, code="llm_bad_profile", error=module_text("agent_common/llm", "native_mismatch"))
+            options = physical
         if payload.get("output_tokens") is not None:
             options["num_predict"] = payload["output_tokens"]
         if "temperature" in data:
@@ -187,15 +328,25 @@ def _encode_request(ctx, payload, stream, cfg, *, local_think=None):
                               stream=stream, options=options)
         if payload.get("tools"):
             enc["payload"]["tools"] = data["tools"]
-        else:
+        elif structured:
             enc["payload"]["format"] = _client.ollama_grammar(structured["json_schema"]["schema"])
-        if cfgv.get("keep_alive") is not None:
+        if not managed and cfgv.get("keep_alive") is not None:
             enc["payload"]["keep_alive"] = cfgv["keep_alive"]
         effort = data.get("reasoning_effort")
         if local_think is not None:
             effort = local_think
         if effort is not None:
             enc["payload"]["think"] = False if effort == "none" else effort
+        if managed:
+            try:
+                if boundary := _native_prefix(payload):
+                    enc["payload"]["native_prefix_chars"] = boundary
+                enc["payload"]["native"] = native_sampling(
+                    data.get("tools"), cfgv.get("tool_delimiters") or {}, enc["payload"].get("think"),
+                    policy.pc.decoder, options.get("temperature"))
+            except (ValueError, KeyError, TypeError, AttributeError) as exc:
+                return dict(ok=False, code="llm_bad_payload",
+                            error=module_text("agent_common/llm", "native_schema", detail=str(exc)))
     if enc.get("ok") and payload.get("output_tokens") is not None and not enc["url"].endswith("/api/chat"):
         enc["payload"]["max_tokens"] = payload["output_tokens"]
     return enc
@@ -220,25 +371,84 @@ def _oss_size(cfg, payload, vocabulary, definitions, codec):
                 method="o200k_base+framing" if vocabulary is not None else "utf8-bound+framing")
 
 
+async def _local_count(ctx, port, prompt):
+    """Use the resident vocabulary without opening an inference stream."""
+    request = dict(url=f"http://127.0.0.1:{port}/tokenize", method="POST",
+                   headers={"Content-Type": "application/json"}, timeout=policy.pc.resident.probe_timeout,
+                   body=ctx.codec.dumps(dict(content=prompt, add_special=True, parse_special=True), ensure_ascii=False))
+    reply = await ctx.api.acall("net.request", request, caller=None)
+    if not reply.get("ok") or reply.get("status") != 200:
+        return None
+    try:
+        body = ctx.codec.loads(reply.get("text"))
+    except (TypeError, ValueError):
+        return None
+    tokens = body.get("tokens") if isinstance(body, dict) else None
+    if isinstance(tokens, list) and tokens and all(type(t) is int and t >= 0 for t in tokens):
+        return len(tokens)
+
+
 async def _input_size(ctx, payload):
+    return await _measure_input(ctx, payload, verify_local_count=payload.get("verify_local_count"))
+
+
+async def _measure_input(ctx, payload, *, verify_local_count=None):
+    """Share typed prompt fields while keeping the verification key local to sizing."""
     cfg = _profile(ctx, payload)
     if cfg is None:
         return dict(ok=False, code="llm_bad_profile", error=module_text("agent_common/llm", "unknown_profile"))
+    if error := _contract_error(payload):
+        return error
+    if payload.get("local_only") and (error := _local_error(ctx, payload, cfg)):
+        return error
+    if _managed_decoder(ctx, cfg):
+        think = payload.get("local_think")
+        if think is None:
+            think = ctx.cfg["llm"].get("ollama_reasoning_effort", {}).get(cfg["model"])
+            if think == "none":
+                think = False
+        try:
+            prompt = native_prompt(dict(payload, think=think), cfg["tool_delimiters"], ctx.codec)
+        except (ValueError, KeyError, TypeError, AttributeError) as exc:
+            return dict(ok=False, code="llm_bad_payload",
+                        error=module_text("agent_common/llm", "native_schema", detail=str(exc)))
+        vocabulary = ctx.oss_encoding() if hasattr(ctx, "oss_encoding") else None
+        size = dict(ok=True, exact=False, capacity=cfg["context_length"],
+                    input_tokens=len(vocabulary.encode_ordinary(prompt)) if vocabulary else len(prompt.encode()),
+                    method=module_text("agent_common/llm", "proxy_estimate") if vocabulary else "utf8-bound")
+        port = ctx.cfg["llm"].get("decoder_port")
+        if (ctx.cfg.get("pc_route") == "local" and type(port) is int and not cfg.get("api_key")
+                and cfg["base_url"] == ctx.cfg["llm"]["profiles"]["pc"]["base_url"]
+                and not cfg["model"].lower().endswith((":cloud", "-cloud"))
+                and not any(payload.get(k) for k in ("base_url", "model", "api_key"))):
+            identity = ctx.codec.dumps([port, cfg["model"], cfg["context_length"], prompt], ensure_ascii=False)
+            key = size["local_count_key"] = ctx.codec.digest(identity)["hex"]
+            if verify_local_count is not None and verify_local_count != key:
+                return size
+            counts = _counts.get() if payload.get("tools") else None
+            count = counts.get(key) if counts is not None else None
+            if count is None and verify_local_count == key:
+                count = await _local_count(ctx, port, prompt)
+                if counts is not None and count:
+                    counts[key] = count
+            if count:
+                size.update(input_tokens=count, exact=True, method="llama.cpp/tokenize")
+        return size
     if payload.get("local_only"):
-        if error := _local_error(ctx, payload, cfg):
-            return error
         vocabulary = ctx.oss_encoding() if hasattr(ctx, "oss_encoding") else None
         return _oss_size(cfg, payload, vocabulary, None, ctx.codec)
     if cfg.get("input_estimator") == "o200k_base":
         vocabulary = ctx.oss_encoding() if hasattr(ctx, "oss_encoding") else None
         if vocabulary is not None:
-            definitions = ctx.codec.dumps(payload.get("tools") or [], ensure_ascii=False, separators=(",", ":"))
+            tools = provider_tools(payload.get("tools"), ctx.codec)
+            definitions = ctx.codec.dumps(tools or [], ensure_ascii=False, separators=(",", ":"))
             estimate = _oss_size(cfg, payload, vocabulary, definitions, ctx.codec)
             estimate["method"] = module_text("agent_common/llm", "proxy_estimate")
             return estimate
         return dict(ok=True, exact=False, method=module_text("agent_common/llm", "character_estimate"))
     if cfg.get("input_tokenizer") == "o200k_base":
-        definitions = ctx.api.call("codec.json_encode", {"value": payload["tools"]}, caller=None)["text"] if payload.get("tools") else ""
+        tools = provider_tools(payload.get("tools"), ctx.codec)
+        definitions = ctx.api.call("codec.json_encode", {"value": tools}, caller=None)["text"] if tools else ""
         vocab = ctx.oss_encoding() if hasattr(ctx, "oss_encoding") else None
         return _oss_size(cfg, payload, vocab, definitions, ctx.codec)
     if str(cfg.get("base_url") or "").rstrip("/") != _client.DEEPSEEK:
@@ -251,16 +461,32 @@ async def _input_size(ctx, payload):
 
 async def _prepare_call(ctx, payload):
     enc = _encode_call(ctx, payload, True)
-    if not enc.get("ok") or enc["url"] != _client.DEEPSEEK + "/v1/messages":
+    if not enc.get("ok"):
         return enc
-    measured = _measure(ctx, enc, payload)
+    wire = enc["payload"]
+    if "native" in wire and _profile(ctx, payload)["context_length"] < wire["options"]["num_ctx"]:
+        # A smaller logical budget shares the resident's physical slot.
+        measured = await _measure_input(ctx, payload)
+        if (key := measured.get("local_count_key")) and (
+                measured["input_tokens"] + (payload.get("output_tokens") or 1) > measured["capacity"]):
+            measured = await _measure_input(ctx, payload, verify_local_count=key)
+    elif enc["url"] == _client.DEEPSEEK + "/v1/messages":
+        measured = _measure(ctx, enc, payload)
+    else:
+        return enc
     if not measured.get("ok"):
         return measured
     limit, used = measured["capacity"], measured["input_tokens"]
     if used >= limit:
+        basis = (module_text("agent_common/llm", "context_exact") if measured["exact"]
+                 else module_text("agent_common/llm", "context_estimated"))
         return dict(ok=False, code="context_length_exceeded",
-                    error=module_text("agent_common/llm", "context_exceeded", used=used, limit=limit))
-    enc["payload"]["max_tokens"] = min(limit - used, payload.get("output_tokens") or limit - used)
+                    error=module_text("agent_common/llm", "context_exceeded", basis=basis, used=used, limit=limit))
+    available = min(limit - used, payload.get("output_tokens") or limit - used)
+    if "native" in wire:
+        wire["options"]["num_predict"] = available
+        return enc
+    wire["max_tokens"] = available
     enc["budget"] = dict(capacity=limit, input_tokens=used, count_ms=measured["count_ms"],
                          method=measured["method"], exact=False)
     return enc
@@ -366,6 +592,20 @@ def _wire(ctx, enc, resp, body, stream):
     return wire
 
 
+def _parser_digest(codec, items):
+    """Identify the rejected Ollama submission without exposing partial calls to dispatch."""
+    content, functions, raw_error = [], [], None
+    for event in items:
+        if event.get("error"):
+            raw_error = event["error"]
+            break
+        message = event["message"]
+        content.append(message["content"])
+        functions.extend(call.get("function", call) for call in message.get("tool_calls") or [])
+    evidence = ("".join(content), functions, raw_error)
+    return codec.digest(codec.dumps(evidence, sort_keys=True))["hex"]
+
+
 def _result(ctx, out, wire):
     if isinstance(out, dict):
         budget = wire.get("budget")
@@ -400,6 +640,54 @@ def _result(ctx, out, wire):
     return out
 
 
+class _ReasoningStream:
+    """Observe generated token IDs only. A channel boundary ends the current run."""
+
+    def __init__(self, codec):
+        self.codec = codec
+        self.tokens = []
+        self.start = 0
+        self.minimum = policy.context.repeated_reasoning_tokens
+        self.copies = policy.context.repetition_count
+        self.next_check = self.minimum
+        self.interrupted = False
+        self.complete_ids = True
+
+    def digest(self):
+        return self.codec.digest(self.codec.dumps(self.tokens, separators=(",", ":")))["hex"]
+
+    def __call__(self, event):
+        decoder = event.get("decoder_event")
+        tokens = decoder.get("tokens") if isinstance(decoder, dict) else None
+        valid = (isinstance(tokens, list) and bool(tokens)
+                 and all(type(token) is int and token >= 0 for token in tokens))
+        if valid:
+            self.tokens.extend(tokens)
+        elif not (isinstance(decoder, dict) and decoder.get("stop") and not decoder.get("content")):
+            self.complete_ids = False
+        message = event.get("message")
+        if (not valid or event.get("done") is not False or event.get("error")
+                or decoder.get("stop") or decoder.get("error") or "tool_start_token" in event
+                or not isinstance(message, dict) or message.get("content") or message.get("tool_calls")
+                or not isinstance(message.get("thinking"), str)):
+            self.start = len(self.tokens)
+            self.next_check = self.start + self.minimum
+            return None
+        if len(self.tokens) < self.next_check:
+            return None
+        self.next_check = len(self.tokens) + max(1, self.minimum // self.copies)
+        repeated = periodic_suffix(self.tokens[self.start:], self.copies)
+        if repeated:
+            period, copies = repeated
+            if period * copies >= self.minimum:
+                self.interrupted = True
+                event = dict(kind="reasoning_repetition", period_tokens=period, copies=copies,
+                             generated_tokens=len(self.tokens))
+                if self.complete_ids:
+                    event["digest"] = self.digest()
+                return event
+
+
 async def _route_chat(ctx, payload):
     enc = await _prepare_call(ctx, payload)
     if payload.get("replay_request") is not None and (
@@ -417,6 +705,11 @@ async def _route_chat(ctx, payload):
         "timeout": _limit(ctx, payload)}
     if callable(payload.get("stop_when")) and enc["url"].endswith("/api/chat"):
         request["stop_when"] = payload["stop_when"]
+    guard = None
+    data = enc["payload"]
+    if (data.get("native") and data.get("think") and not payload.get("local_only")
+            and "format" not in data and enc["url"].endswith("/api/chat")):
+        request["stop_event"] = guard = _ReasoningStream(ctx.codec)
     track = getattr(getattr(ctx, "runtime", None), "model_call", None)
     if track:
         track(call_id, 1)
@@ -435,6 +728,11 @@ async def _route_chat(ctx, payload):
         out["wire"] = wire
         return out
     if resp.get("interruption"):
+        if guard and guard.interrupted:
+            count = len(guard.tokens)
+            wire.setdefault("inference", {})["generated_tokens"] = count
+            return dict(ok=True, finish="intercepted", interruption=resp["interruption"],
+                        usage=dict(completion_tokens=count), content="", wire=wire)
         content = "".join((item.get("message") or {}).get("content") or "" for item in resp["items"])
         return dict(ok=True, finish="intercepted", interruption=resp["interruption"], content=content, wire=wire)
     items = resp.get("items") or []
@@ -444,6 +742,25 @@ async def _route_chat(ctx, payload):
         if enc["payload"].get("tools") and profile.get("model") == enc["payload"]["model"]:
             delimiters = profile.get("tool_delimiters")
         out = _client._ollama(items, delimiters)
+        native = enc["payload"].get("native")
+        if out.get("ok") and native and "grammar" in native:
+            last = items[-1].get("decoder_event")
+            triggers = [item["tool_start_token"] for item in items if "tool_start_token" in item]
+            if (not isinstance(last, dict) or last.get("stop") is not True
+                    or len(triggers) > 1 or (triggers and type(triggers[0]) is not int)
+                    or bool(out.get("tool_calls")) and not triggers
+                    or not verified_native(native, last.get("generation_settings"), triggers[0] if triggers else None)):
+                return dict(ok=False, wire=wire, code="unverified_sampler", usage=out.get("usage"),
+                            error=module_text("agent_common/llm", "native_incomplete"))
+            decoder = items[0].get("decoder_request")
+            if (not isinstance(decoder, dict)
+                    or decoder.get("prompt") != native_prompt(enc["payload"], profile["tool_delimiters"], ctx.codec)):
+                return dict(ok=False, wire=wire, code="native_prompt_mismatch", usage=out.get("usage"),
+                            error=module_text("agent_common/llm", "native_prompt_mismatch"))
+        if out.get("code") == "ollama_tool_parse":
+            out["parser_digest"] = _parser_digest(ctx.codec, items)
+        if guard and guard.tokens and guard.complete_ids and out.get("finish") == "length" and not out.get("content"):
+            out["generation_digest"] = guard.digest()
     else:
         out = _route_decode_sse(ctx, {"items": items})
     return _result(ctx, out, wire)

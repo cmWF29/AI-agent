@@ -14,7 +14,7 @@ for path in (HERE.parents[3], HERE):
     if str(path) not in sys.path:
         sys.path.insert(0, str(path))
 
-from ai_new.modules.agent_test import DEMANDS, checks, coverage_issues, iter_tests, repository_issues
+from ai_new.modules.agent_test import DEMANDS, bind_cases, checks, coverage_issues, iter_tests, repository_issues
 from ai_new.modules.agent_test.private._gate_feedback import runner_issue
 
 
@@ -35,9 +35,14 @@ def _declarations(parent, scope):
             yield from _declarations(node, scope)
 
 
-def _discovery_issues(path, source, module):
+def _discovery_issues(path, source, module, row=None):
     discovered = set()
     suite = unittest.TestLoader().loadTestsFromModule(module)
+    if row is not None:
+        try:
+            bind_cases(row, [case.id() for case in iter_tests(suite)])
+        except ValueError as exc:
+            yield f"{path.name} {exc}"
     for case in iter_tests(suite):
         key = case.id()
         if problem := runner_issue(case):
@@ -120,9 +125,8 @@ class TestDiscoveryStructure(unittest.TestCase):
             if Path(module.__file__).resolve() != path:
                 hidden.append(f"{path.name} loaded {module.__file__}. Correct the module in checks.yaml.")
                 continue
-            hidden.extend(_discovery_issues(path, path.read_text(encoding="utf-8"), module))
-        if hidden:
-            self.fail("\n".join(hidden))
+            hidden.extend(_discovery_issues(path, path.read_text(encoding="utf-8"), module, row))
+        self.assertEqual(hidden, [], "\n".join(hidden))
 
     def test_omitted_and_shadowed_declarations_are_reported(self):
         visible = "class Visible(TestCase):\n    def test_value(self): pass\n"

@@ -1,12 +1,14 @@
 """One frame per executing Todo. Siblings share a caller, never a conversation."""
 
-from hive_policy import policy
+from copy import deepcopy
+
+from hive_policy import native_batch, policy
 
 from . import _context as window
-from . import _contract as contract, _schema
+from . import _contract as contract, _label_tree, _schema
 from . import _graph as graph
 from . import _format as formatting
-from ._summary import fingerprint
+from ._contract import fingerprint
 from . import _tool_labels as tool_labels
 
 
@@ -151,10 +153,71 @@ def duplicate_call(seen, item, location, note=None, codec=None, template=None):
         return message + "\n" + (note or contract.text("diagnostics", "repeat"))
 
 
+def _failure_binding(spec):
+    return fingerprint([tool_labels.signature_data(spec), spec.get("input_schema")])
+
+
+def retry_field(spec):
+    field = contract.section("retry_confirmation")["name"]
+    names = {p["name"] for p in spec.get("params", ())}
+    names.update(spec.get("input_schema", {}).get("properties", {}))
+    while field in names:
+        field += "_"
+    return field
+
+
+def retry_offer(frame, session):
+    retry = frame.get("diagnostic", {}).get("confirm_retry")
+    if retry and session:
+        spec = tool_labels.eligible(session).get(retry["tool"])
+        if spec and _failure_binding(spec) == retry["binding"]:
+            return retry
+
+
+def failure_run(frame, owner, spec, value):
+    """Connect only immediately consecutive, fully observed, single-call failures in this frame."""
+    receipt = frame["results"][-1]
+    if (contract.outcome(receipt) is not False or not spec or receipt.get("dropped_chars")
+            or isinstance(value, dict) and value.get("truncated")
+            or receipt.get("submission_index") != 0 or len(owner.get("tool_calls", ())) != 1
+            or receipt.get("continued_from") or "after_children" in receipt):
+        return
+    if receipt.get("process") and isinstance(value, dict):
+        timing = contract.input_policy()["process_timing_fields"]
+        value = {k: v for k, v in value.items() if k not in timing}
+    binding = _failure_binding(spec)
+    key = fingerprint([receipt["operation"], receipt["call_fingerprint"], binding, value])
+    run = receipt["failure_run"] = dict(key=key, binding=binding, origin=receipt["invocation"])
+    if len(frame["results"]) > 1:
+        previous = frame["results"][-2]
+        prior = previous.get("failure_run")
+        if (prior and prior["key"] == key and (previous["number"] == owner.get("previous_in_frame")
+                                               or previous["invocation"] == owner.get("retry_of"))):
+            run.update(origin=prior["origin"], previous=previous["invocation"])
+
+
+def repeat_confirmation(frame, item, spec):
+    """A correction grants one explicit retry of the same bound operation only."""
+    if not spec or not frame.get("results"):
+        return
+    last = frame["results"][-1]
+    run = last.get("failure_run")
+    if not run or not run.get("previous") or last["call_fingerprint"] != fingerprint(item):
+        return
+    previous = frame.get("diagnostic", {}).get("confirm_retry", {})
+    if last["number"] != frame.get("previous") and last["invocation"] != previous.get("last"):
+        return
+    if run["binding"] != _failure_binding(spec) or last["operation"] != operation(item, spec):
+        return
+    return dict(tool=last["name"], first=run["previous"], last=last["invocation"], field=retry_field(spec),
+                origin=run["origin"], binding=run["binding"])
+
+
 def validate(children):
+    refs_key = native_batch().earlier_siblings
     for i, args in enumerate(children, 1):
         label = contract.text("decision_text", "todo", position=i)
-        refs = args.get("receive", [])
+        refs = args.get(refs_key, [])
         if not isinstance(refs, list):
             raise graph.Gap(contract.text("validate", "receive", label=label))
         for k in refs:
@@ -169,21 +232,22 @@ def validate(children):
 
 def schedule(items):
     """Group consecutive calls by the number of preceding delegates."""
+    roles = native_batch()
     children = []
     groups = [[]]
     seen = {}
     for i, item in enumerate(items, 1):
         args = item["arguments"]
-        if item["name"] == "ticket_close" and i != len(items):
+        if item["name"] == roles.final and i != len(items):
             raise graph.Gap(contract.text("validate", "close_last"))
-        if item["name"] == "done":
+        if item["name"] == roles.exclusive:
             if len(items) != 1:
                 raise graph.Gap(contract.text("validate", "exclusive"))
             if not args["input"].strip():
                 raise graph.Gap(contract.text("validate", "invalid_done"))
             return args, [], []
-        if item["name"] == "todo":
-            children.append(dict(args))
+        if item["name"] == roles.delegate:
+            children.append(args)
             groups.append([])
             seen.clear()
         else:
@@ -192,7 +256,8 @@ def schedule(items):
                 raise graph.Gap(reason)
             groups[-1].append(item)
     if children:
-        validate(formatting.handoffs(children))
+        children = formatting.handoffs(children)
+        validate(children)
     return None, children, groups
 
 
@@ -205,32 +270,45 @@ def create(args, caller=None, path="", previous=None):
                 destination=(previous or {}).get("waiting"))
 
 
+def checklist_title(snapshot):
+    # A running method stays bound to its snapshot even after a library edit.
+    return " / ".join(snapshot["path"]) if snapshot.get("path") else contract.text("checklist_run", "recorded")
+
+
 def checklist_batch(parent, item, snapshot, session, started):
     method = snapshot["checklist_id"]
     version = snapshot["revision"]
+    title = checklist_title(snapshot)
     steps = snapshot["steps"]
     positions = {step["id"]: i for i, step in enumerate(steps, 1)}
-    batch = formatting.handoffs([dict(input=item["arguments"]["input"],
-                                      receive=[positions[key] for key in step.get("receive", [])])
-                                 for step in steps], shared=True)
+    assignment, = formatting.handoffs([item["arguments"]], shared=True)
+    # An explicit method run adds its own questions, even if the submitted background matches.
+    mark_repeated_brief(parent, assignment)
+    refs_key = native_batch().earlier_siblings
+    batch = [{**assignment, refs_key: [positions[key] for key in step.get("receive", [])]}
+             for step in steps]
     validate(batch)
+    owner = tool_owner(parent)
+    quoted, [background] = contract.annotated(
+        "checklist_run", "scope", {"background"}, caller=owner, background=assignment["input"])
+    shared = quoted + "\n\n"
     labels = []
     for i, (args, step) in enumerate(zip(batch, steps), 1):
-        label = step["id"] or contract.text("checklist_run", "root")
-        labels.append(label)
-        header = contract.text("checklist_run", "scope", caller=tool_owner(parent)) + "\n"
-        shared = header + args["input"] + "\n\n"
+        question = step["focus"]
+        label = step["id"]
+        labels.append(label or question)
+        detail = (contract.text("checklist_run", "detail", value=label)
+                  if label and label != question else "")
         instruction, spans = contract.annotated(
-            "checklist_run", "assignment", {"step"}, method=method, revision=version, position=i,
-            count=len(batch), label=label, step=step["step"])
+            "checklist_run", "assignment", {"step"}, position=i, count=len(batch),
+            method=title, label=detail, step=question)
         args["input"] = shared + instruction
-        args["authored"] = [dict(p, start=p["start"] + len(header)) for p in args["authored"]]
+        args["authored"] = [dict(p, start=p["start"] + background["start"]) for p in args["authored"]]
         args["authored"].extend(dict(p, start=p["start"] + len(shared)) for p in spans)
-    owner = tool_owner(parent)
     path = parent["path"] + "/run/" + str(len(parent["results"]))
     frame = create(dict(input=""), owner, path, parent)
     frame.update(owner=owner, batch=batch, returns=[], checklist_run=dict(
-        checklist_id=method, revision=version, step_ids=labels, started=started,
+        checklist_id=method, revision=version, path=snapshot["path"], step_ids=labels, started=started,
         context_reader="context" in session["catalog"],
         guidance=session["catalog"]["checklist"]["returns"]["run"]),
         todo_id=parent.get("todo_id", f"todo-{owner}") + f"/run-{owner}-{len(parent['results'])}",
@@ -243,8 +321,7 @@ def checklist_output(ctx, frame):
     run = frame["checklist_run"]
     if len(frame["returns"]) != len(frame["batch"]):
         raise graph.Gap(contract.text("complete", "incomplete"))
-    parts = [contract.text("checklist_run", "result", method=run["checklist_id"],
-                           revision=run["revision"], count=len(frame["returns"]))]
+    parts = [contract.text("checklist_run", "result", method=checklist_title(run), count=len(frame["returns"]))]
     for i, (label, reply) in enumerate(zip(run["step_ids"], frame["returns"], strict=True), 1):
         parts.append(contract.text("checklist_run", "reply", position=i, label=label, number=reply["number"]))
         parts.append(window.resolve(ctx, reply["ref"]))
@@ -297,19 +374,45 @@ def receive(ctx, frame, invocation, name, value, number, ok=True, *, closed=Fals
     frame["results"].append(receipt)
 
 
+def _step_continuation(receipt, spec, frame, value):
+    """Only the registered step reader can bind its own next step."""
+    operation = contract.input_policy()["step_reader"]
+    if (receipt.get("operation") != operation or contract.outcome(receipt) is not True
+            or not spec or spec.get("module") != "todos"
+            or not isinstance(value, dict) or value.get("ok") is not True):
+        return
+    item = frame["tools"][len(frame["results"])-1]
+    args = item["arguments"]
+    index, count = args.get("step_index"), value.get("count")
+    if (type(index) is not int or type(count) is not int or not 0 <= index < count - 1
+            or type(value.get("step_index")) is not int
+            or not args.get("checklist_id") or not args.get("revision")
+            or any(value.get(key) != args.get(key) for key in ("checklist_id", "revision", "step_index"))):
+        return
+    target = _label_tree.read_call(args["checklist_id"], args["revision"], index + 1)
+    if (value.get("next") == target and type(value["next"]["arguments"]["step_index"]) is int
+            and spec["name"] == receipt["name"] == item["name"] == target["name"]
+            and args["action"] == target["arguments"]["action"]):
+        receipt["disclosed_action"] = dict(name=item["name"], action=args["action"])
+
+
 def receipt_state(ctx, frame, spec, value):
     receipt = frame["results"][-1]
     if attributes := contract.result_attributes(receipt, value):
         receipt["attributes"] = attributes
     if receipt["ok"] and (spec or {}).get("binding", {}).get("workspace_files"):
         receipt["workspace_files"] = True
+    _step_continuation(receipt, spec, frame, value)
     for prior in reversed(frame["results"][:-1]):
         if (prior["name"] == receipt["name"] and prior["ok"] == receipt["ok"]
                 and prior["ref"].get("digest") and prior["ref"]["digest"] == receipt["ref"].get("digest")):
             receipt["repeat_of"] = prior["invocation"]
             break
     key = ((spec or {}).get("returns") or {}).get("cursor")
-    receipt["page_reader"] = key in ("offset", "start")
+    variants = _schema.actions(spec or {}) if key else {}
+    action = receipt.get("operation", "").partition(".")[2]
+    receipt["page_reader"] = key in ("offset", "start") and (
+        not variants or key in _schema.form_fields(variants.get(action, {})))
     if not receipt["page_reader"] or not receipt["ok"] or not isinstance(value, dict):
         return
     if not any(p["name"] == key and p["type"] == "integer" for p in spec["params"]):
@@ -372,7 +475,7 @@ def bind_page(items, turn, frame, tools):
     call = dict(function=dict(name=source["name"], arguments=args))
     resolved = formatting.parse_native([call], tools, {})[0]
     resolved["continued_from"] = receipt["invocation"]
-    return [resolved if item["name"] == "next_page" else item for item in items]
+    return [deepcopy(resolved) if item["name"] == "next_page" else item for item in items]
 
 
 def receipt_notice(frame, turn):
@@ -410,14 +513,17 @@ def child(frame):
     frame["waiting"] = invocation
     args = frame["batch"][index]
     recipient = create(args, frame["owner"], path, frame)
+    if args.get("assignment_source"):
+        recipient.update(assignment_source=args["assignment_source"], waiting_callers=args.get("waiting_callers", 1))
     if "checklist_run" in frame:
         recipient["step_method"] = frame["checklist_run"]["checklist_id"]
         recipient.update(todo_id=frame.get("todo_id", f"todo-{frame['owner']}") + "/step-" + str(index + 1),
                          todo_parent=frame.get("todo_parent"), todo_role="step",
                          todo_goal=frame["checklist_run"]["step_ids"][index], todo_index=index + 1)
     else:
+        mark_repeated_brief(frame, recipient)
         parent_id = frame.get("todo_id", f"todo-{frame['owner']}")
-        goal = args["input"].get("goal") if isinstance(args.get("input"), dict) else None
+        goal = None
         for span in args.get("authored") or ():
             if span["field"] == "goal":
                 start = span["start"]
@@ -425,8 +531,46 @@ def child(frame):
                 break
         recipient.update(todo_id=parent_id + f"/{frame['owner']}-{index + 1}", todo_parent=parent_id,
                          todo_role="child", todo_goal=goal, todo_index=index + 1)
-    recipient["received"] = [dict(frame["returns"][k-1], slot=k-1) for k in args.get("receive", [])]
+    recipient["received"] = [dict(frame["returns"][k-1], slot=k-1)
+                             for k in args.get(native_batch().earlier_siblings, [])]
     return recipient
+
+
+def same_brief(frame, assignment):
+    """Compare only the submitted fields, independently of their rendered labels or a step instruction."""
+    if not frame.get("destination") or not frame.get("authored") or not assignment.get("authored"):
+        return False
+    def values(source):
+        fields = {}
+        for span in source["authored"]:
+            start = span["start"]
+            fields.setdefault(span["field"], []).append(source["input"][start:start + span["length"]])
+        return fields
+
+    fields = values(frame)
+    return all(fields.get(name) == submitted for name, submitted in values(assignment).items())
+
+
+def mark_repeated_brief(frame, assignment):
+    """Record source identity for matching authored fields without copying any content."""
+    if same_brief(frame, assignment):
+        assignment.update(assignment_source=frame.get("assignment_source", frame["destination"]),
+                          waiting_callers=frame.get("waiting_callers", 0) + 1)
+
+
+def unchanged_handoffs(stack, children):
+    """Only a validated sibling dependency adds new input to a verbatim assignment."""
+    receive = native_batch().earlier_siblings
+    pending = {i: child for i, child in enumerate(children, 1) if not child.get(receive)}
+    repeated = []
+    for owner in reversed(stack):
+        matches = [i for i, child in pending.items() if same_brief(owner, child)]
+        for i in matches:
+            del pending[i]
+        repeated.extend(matches)
+        if not pending:
+            break
+    return sorted(repeated)
 
 
 def dependencies(frame):
@@ -578,9 +722,6 @@ def collect(ctx, parent, destination, number, ref, child_frame=None, *, authored
     if child_frame:
         row["evidence"] = evidence(child_frame)
         row["delivered"] = bool(child_frame.get("delivered"))
-        for receipt in row["evidence"]:
-            for name in receipt.get("offered", []):
-                parent["available"].setdefault(name, receipt["number"])
     parent["returns"].append(row)
     return dict(caller=parent["owner"], slot=index, path=parent["path"], invocation=destination)
 
@@ -640,10 +781,19 @@ def assemble(ctx, frame, *, detached=False):
     parts = [dict(kind="input", number=frame["caller"], length=len(text[0]), prefix=0)]
     if frame.get("authored"):
         parts[0]["authored"] = frame["authored"]
+    if frame.get("assignment_source"):
+        parts[0]["assignment_source"] = frame["assignment_source"]
 
     def append(kind, value, **origin):
         text.append(value)
         parts.append(dict(kind=kind, length=len(value), **origin))
+
+    def step_sources(receipt):
+        steps = receipt.get("step_returns")
+        sources = dict(step_practices=[step["number"] for step in steps]) if steps else {}
+        if run := receipt.get("failure_run"):
+            sources["failure_origin"] = run["origin"]
+        return sources
 
     def append_evidence(index, reply, *, checklist_call=None):
         for item in reply.get("evidence", []):
@@ -657,13 +807,11 @@ def assemble(ctx, frame, *, detached=False):
                 origin["checklist_call"] = checklist_call
                 step = contract.text("checklist_run", "evidence", position=index+1, number=reply["number"])
                 heading = "\n\n" + step + heading
-            if item.get("offered"):
-                heading += contract.text("user", "discovered", names=", ".join(item["offered"])) + "\n"
             body = window.resolve(ctx, item["ref"])
             append("evidence", heading + body, number=item["number"], prefix=len(heading),
                    name=item["name"], invocation=item["invocation"], slot=index, **contract.result_fields(item),
                    continued_from=item.get("continued_from"), arguments=item.get("visible_args", {}), argument_ref=item.get("argument_ref"),
-                   offered=item.get("offered", []), **origin)
+                   offered=item.get("offered", []), **origin, **step_sources(item))
 
     for receipt in frame.get("received", []):
         slot = receipt["slot"]
@@ -688,7 +836,7 @@ def assemble(ctx, frame, *, detached=False):
         heading = "\n\n" + header + "\n"
         append("result", heading + body, prefix=len(heading),
                name=name, number=receipt["number"], slot=index, invocation=receipt["invocation"],
-               **contract.result_fields(receipt),
+               **contract.result_fields(receipt), **step_sources(receipt),
                continued_from=receipt.get("continued_from"), arguments=receipt.get("visible_args", {}), offered=receipt.get("offered", []))
 
     for index, receipt, group in _timeline(frame):
@@ -715,13 +863,17 @@ def assemble(ctx, frame, *, detached=False):
                    authored_chars=receipt.get("authored_chars"))
     if "diagnostic" in frame:
         diagnostic = frame["diagnostic"]
-        reason_key = "provider_rejection" if "provider_input" in diagnostic else "rejection"
+        reason_key = "provider_rejection" if "provider_input" in diagnostic or diagnostic.get("intercepted") else "rejection"
         append("diagnostic", "\n\n" + contract.text("user", reason_key, reason=diagnostic["text"],
                                                      number=diagnostic["number"]),
                number=diagnostic["number"])
-        if diagnostic.get("submitted", "").strip():
-            append("diagnostic", "\n" + contract.text("user", "submitted", calls=diagnostic["submitted"]),
-                   number=diagnostic["number"], submitted=True)
+        if retry := diagnostic.get("confirm_retry"):
+            parts[-1]["failure_origin"] = retry["origin"]
+        # Keep text imitations in the cited original. Only native calls carry
+        # submitted arguments back into the next decision for field correction.
+        if not diagnostic.get("submitted_text") and diagnostic.get("submitted", "").strip():
+            block = contract.text("user", "submitted", submission=diagnostic["submitted"])
+            append("diagnostic", "\n" + block, number=diagnostic["number"], submitted=True)
         elif "provider_input" in diagnostic:
             append("diagnostic", "\n" + contract.text("user", "provider_input", error=diagnostic["provider_input"]),
                    number=diagnostic["number"], submitted=True)

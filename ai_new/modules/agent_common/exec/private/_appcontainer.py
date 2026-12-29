@@ -1,6 +1,7 @@
 """Launch one Windows fork command in a capability-free AppContainer inside the runner's job."""
 import ctypes as c
 from ctypes import wintypes as w
+import errno
 import hashlib
 import os
 from pathlib import Path
@@ -46,6 +47,17 @@ def grant(path, sid, rights):
         c.WinDLL("kernel32").LocalFree(string)
 
 
+def _publish_directory(staged, destination):
+    try:
+        staged.rename(destination)
+    except OSError as exc:
+        if exc.errno not in (errno.EEXIST, errno.ENOTEMPTY):
+            raise
+        # Another fork can finish its complete directory first.
+        if not destination.is_dir() or destination.is_symlink() or destination.is_junction():
+            raise ValueError(module_text("agent_common/exec", "staging_failed")) from None
+
+
 def runtime(root, executable, sid):
     """Keep local Python libraries readable without granting access to the host installation."""
     source = Path(executable)
@@ -64,7 +76,7 @@ def runtime(root, executable, sid):
                     shutil.copytree(part, target / part.name, ignore=ignore_links)
                 elif part.suffix.lower() in (".exe", ".dll", ".zip"):
                     shutil.copyfile(part, target / part.name)
-            target.rename(directory)
+            _publish_directory(target, directory)
     grant(directory, sid, "RX")
     return directory / source.name
 
@@ -102,7 +114,7 @@ def checkpoint_program(root, name, settings):
                 raise ValueError(module_text("agent_common/exec", "hash_mismatch"))
             for cmd in set(commands):
                 (staged / (cmd + ".exe")).write_bytes(payload)
-            staged.rename(target)
+            _publish_directory(staged, target)
     executable = target / (key + ".exe")
     if hashlib.sha256(executable.read_bytes()).hexdigest() != digest:
         raise ValueError(module_text("agent_common/exec", "staged_hash_mismatch"))

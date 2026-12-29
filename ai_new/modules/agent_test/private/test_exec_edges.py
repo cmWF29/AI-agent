@@ -8,6 +8,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
 
+from hive_policy import policy
 from ai_new.modules.agent_common.exec import _route_run, setup
 from ai_new.modules.agent_common.exec.private import _runner as r
 
@@ -166,12 +167,92 @@ class RouteTest(unittest.TestCase):
 
     def test_partial_read_failure_does_not_become_a_successful_receipt(self):
         proc = Proc(out=[b"partial\n"], read_exc=OSError("pipe error"))
-        with mock.patch.object(asyncio, "create_subprocess_exec", return_value=proc):
+        with mock.patch.object(asyncio, "create_subprocess_exec", return_value=proc), \
+                mock.patch.object(r.plat, "job_ready", return_value=False):
             result = asyncio.run(_route_run(Ctx(), dict(argv=[sys.executable])))
         self.assertFalse(result["ok"])
         self.assertEqual(result["code"], 0)
         self.assertEqual(result["out"], "partial\n")
         self.assertIn("pipe error", result["error"])
+
+    def test_pipe_deadline_after_direct_exit_and_task_cancellation(self):
+        async def run(mode):
+            ctx = Ctx()
+            ready = asyncio.Event()
+            stopped = asyncio.Event()
+            proc = Proc()
+            proc._transport = mock.Mock()
+
+            async def blocked(_):
+                ready.set()
+                try:
+                    await asyncio.Event().wait()
+                finally:
+                    stopped.set()
+
+            proc.stdout.read = blocked
+            options = dict(argv=[sys.executable], cancel=dict(id="fixture"), timeout=0.05 if mode == "timeout" else 5)
+            settings = mock.Mock()
+            settings.command.timeout_seconds = 5
+            settings.command.poll_seconds = 0.01
+            settings.command.cleanup_seconds = 0.02
+            with mock.patch.object(asyncio, "create_subprocess_exec", return_value=proc), \
+                    mock.patch.object(r.plat, "job_ready", return_value=False), \
+                    mock.patch.object(r.os, "killpg", create=True) as group, mock.patch.object(r, "policy", settings):
+                task = asyncio.create_task(_route_run(ctx, options))
+                await asyncio.wait_for(ready.wait(), policy.acceptance.join_seconds)
+                if mode == "task":
+                    task.cancel()
+                    with self.assertRaises(asyncio.CancelledError):
+                        await task
+                else:
+                    ctx.runtime._cancel = mode == "cancelled"
+                    result = await asyncio.wait_for(task, policy.acceptance.join_seconds)
+                    self.assertFalse(result["ok"])
+                    self.assertEqual((result["killed"], result["code"]), (mode, 0))
+                self.assertTrue(stopped.is_set())
+                proc._transport.close.assert_called_once()
+                if r.os.name == "posix":
+                    group.assert_called_once_with(proc.pid, r.signal.SIGKILL)
+
+        for mode in ("timeout", "cancelled", "task"):
+            with self.subTest(mode=mode):
+                asyncio.run(run(mode))
+
+    def test_limits_and_child_environment(self):
+        with mock.patch.object(asyncio, "create_subprocess_exec") as launch:
+            for field, invalid in (("timeout", (-1, True, "5", float("nan"), float("inf"))),
+                                   ("max_out_chars", (-1, True, "5", 1.5))):
+                for value in invalid:
+                    reply = asyncio.run(_route_run(Ctx(), {"argv": [sys.executable], field: value}))
+                    self.assertEqual(reply["code"], "bad_request", reply)
+            launch.assert_not_called()
+        public = dict(PATH="path", HOME="home", LANG="lang", HTTPS_PROXY="http://proxy.invalid", VIRTUAL_ENV="env")
+        private = dict(AI_NEW_STORE_URL="fixture", EXAMPLE_API_KEY="fixture", EXAMPLE_TOKEN="fixture",
+                       SERVICE_PASSWORD="fixture", EXAMPLE_SECRET_ACCESS_KEY="fixture", DB_CREDENTIALS="fixture")
+        with mock.patch.dict(r.os.environ, dict(public, **private), clear=True):
+            self.assertEqual(r._child_environment(), public)
+            self.assertTrue(set(private) <= set(r.os.environ))
+
+    def test_job_probe_retries_and_binds_before_resume(self):
+        from ai_new.modules.agent_common.plat.private import _winjob
+
+        with mock.patch.object(_winjob, "_STATE", None), mock.patch.object(_winjob, "PLATFORM", "nt"), \
+                mock.patch.object(_winjob, "Job") as ctor, mock.patch.object(_winjob.subprocess, "Popen") as spawn:
+            job = ctor.return_value.__enter__.return_value
+            job.launch_options.return_value = dict(creationflags=_winjob._CREATE_SUSPENDED)
+            job.start.side_effect = [False, True]
+            proc = spawn.return_value
+            proc.poll.side_effect = [None, 0]
+            proc.wait.return_value = 0
+            self.assertFalse(_winjob.probe()["verified"])
+            proc.kill.assert_called_once()
+            self.assertTrue(_winjob.probe()["verified"])
+            self.assertTrue(_winjob.probe()["verified"])
+            self.assertEqual(spawn.call_count, 2)
+            self.assertEqual(job.start.call_count, 2)
+            for call in spawn.call_args_list:
+                self.assertEqual(call.kwargs["creationflags"], _winjob._CREATE_SUSPENDED)
 
     def test_cancelled_before_launch(self):
         with mock.patch.object(asyncio, "create_subprocess_exec") as launch:

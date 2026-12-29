@@ -4,20 +4,46 @@ A personal workspace for model-driven work. Start with [requirements](requiremen
 
 ## First run on a personal computer
 
-Use a clean Git clone, Python 3.13 with SQLite extension loading, and a running local Ollama service.
-Install the Python dependencies and the two models in [the PC profile](ai_new/modules/agent_common/config/data/pc-model.yaml).
+The default PC profile uses Windows, a CUDA-capable Ollama bundle containing
+`llama-server.exe`, and Python 3.13 with SQLite extension loading.
+With Ollama running, install the Python dependencies and the two models
+in [the PC profile](ai_new/modules/agent_common/config/data/pc-model.yaml).
+Download [Qwen3-14B-UD-IQ3_XXS.gguf](https://huggingface.co/unsloth/Qwen3-14B-GGUF/blob/main/Qwen3-14B-UD-IQ3_XXS.gguf)
+to your Downloads directory. The chat model uses a local tag. Import this exact
+file so the resident loads the intended quantization.
 
-```sh
+```powershell
 python -m pip install -r scripts/requirements.txt
-ollama pull lfm2.5:8b
+$weights = "$HOME\Downloads\Qwen3-14B-UD-IQ3_XXS.gguf"
+if ((Get-FileHash -LiteralPath $weights).Hash -ne '346f4dcf6bd85dfc6145eeb0da8efdfacae879cb9b0c8fe5cad85e0ae0ae80ce') {
+    throw 'Check the downloaded Qwen3 file.'
+}
+$recipe = New-TemporaryFile
+try {
+    'FROM "' + $weights + '"' | Set-Content -LiteralPath $recipe.FullName -Encoding UTF8
+    ollama create qwen3:14b-iq3 -f $recipe.FullName
+    if ($LASTEXITCODE) { throw 'Ollama import failed.' }
+} finally { Remove-Item -LiteralPath $recipe.FullName }
 ollama pull qwen3-embedding:0.6b
-python -B scripts/local.py
+python -B scripts/local.py --init-only
 ```
 
+Exit the desktop Ollama service and start [the managed resident](#use-a-pc-for-inference)
+in a separate PowerShell session. Replace the two installation paths with the
+ones used above. The resident must stay running. It also provisions the pinned
+Qwen3 reranker from the Hugging Face cache or downloads it on first use.
+
+```powershell
+.\scripts\resident.ps1 -Ollama (Get-Command ollama.exe).Source -Models "$HOME\.ollama\models" -LocalData "$HOME\.hive-local"
+```
+
+Run `python -B scripts/local.py` from the checkout.
 Open http://127.0.0.1:8787 on the same computer. This loopback-only setup has no login.
-It uses one Ollama listener for chat and embeddings. The first launch stages the shared
+Initial provisioning stages the shared
 tool labels, Checklist library and both vector indexes in the user's `.hive-local` directory.
-Later launches reuse the directory. Model digest or endpoint changes require fresh embeddings.
+Later launches reuse the directory. Changes to the embedding model digest or
+embedding endpoint require fresh embeddings. Changing only the chat model leaves
+the vector indexes intact.
 Private ticket Memory starts empty. Use `--data PATH` to choose another root.
 Use `--init-only` to provision without starting a service. Provisioning never overwrites an existing root.
 
@@ -28,10 +54,24 @@ the renderer with Hive. The models and renderer binaries are external dependenci
 Subsequent launches omit `--images`. Without it on first launch, image methods remain readable
 and the renderer tool is absent.
 
+## Inspect a tool decision
+
+Open a practice in the console to compare the model request with the receipts.
+The local selector can offer relevant tools with their parameters in the
+current request. The main model chooses which tools to call. A short reference
+names a capability the model can load with `means`. A capability search
+loads the returned tools' entry forms on the next decision of that Todo.
+A Checklist Note offers a choice to inspect or
+run a method, and the model can ignore it. Follow the
+[request trace](requirements/README.md#trace-a-model-request) to check which
+forms reached the model, which calls it submitted and what actually ran.
+
 ## Use a company model gateway
 
-Hive runs without Codex. The personal setup keeps Ollama for embeddings, local Note selection
-and Memory summaries even when another service handles a ticket. Install the two models above.
+Hive runs without Codex. The personal setup uses Ollama for embeddings
+and the local rank server for selection even when another service handles a ticket.
+Memory indexes earlier authored passages and public receipt evidence directly.
+Start the PC resident above.
 For local token estimates on a machine with internet access, prefetch the vocabulary once
 under the account running Hive. Without the cache Hive falls back to estimates.
 
@@ -55,18 +95,14 @@ llm:
       context_length: 16384
       timeout: 120
       input_estimator: o200k_base
-      schema_first: false
-      wire_schema: false
 ```
 
 Hive appends `/chat/completions` to the base URL. The gateway must support streamed
 Chat Completions and function calls. Set `api_key` to the bearer token if required.
 A browser chat page, an agent task API or a Responses-only endpoint needs an adapter.
-The two switches are independent. `schema_first` requests a structured decision on the first
-attempt. `wire_schema` forwards the public JSON Schema in `response_format` on structured
-requests, including corrections. Enable forwarding only if the gateway accepts Hive's
-schema, including top-level alternatives. Otherwise Hive describes the decision in the
-prompt and validates the result locally. A provider may reject an unsupported schema.
+Every Todo decision uses native tool calls or a text reply when allowed.
+JSON Schema describes the tool parameters. Hive validates the submitted batch
+before dispatch.
 
 Start Hive with `python -B scripts/local.py` or restart the node. Select **company** in
 the ticket composer. **Settings → Profile → New profile** adds another model on a deployed
@@ -80,6 +116,50 @@ Use Python 3.13 or later. Install dependencies with `python -m pip install -r sc
 When upgrading, update the checkout and restart Hive. Startup copies release-owned module data (demands, API declarations, console assets and configuration defaults) into `AI_NEW_DATA` before loading policy. Keep `.hive-release.json` with the data root when backing up or moving it. Its digests let unmodified mutable YAML follow the release while preserving local edits. Existing vector indexes, ticket records, user files and credentials remain untouched.
 
 Startup compares each shared Checklist ID with the previous release. New IDs are installed. Unmodified seeds follow release edits and removals. Local methods, edits and deletions survive upgrades, even when a later release reintroduces a deleted ID. Without a recorded baseline, Hive preserves existing methods and installs missing seeds.
+
+## Publish one Windows console through a VPS
+
+Keep Hive, Ollama and private data on the PC. Use the VPS for the HTTPS
+reverse proxy and SSH listener only. Start with a provisioned private data root
+and an existing non-default Hive account. Set the effective server host to
+127.0.0.1, enable `server.auth.enabled`, disable local TLS and leave
+`server.token` empty. Both local and remote browsers sign in to the same Hive.
+Keep the login guard enabled. Check [attachment access](requirements/README.md#check-attachment-access)
+under the service account before and after deployment.
+
+Use the same data directory and Python environment for both commands. Start
+the console first so it can sync the release. Run the relay in a second process.
+
+```powershell
+.\scripts\windows_node.ps1 -LocalData 'D:\Hive\data' -Python 'C:\Python313\python.exe'
+& 'C:\Python313\python.exe' -B .\scripts\web_relay.py hive@vps.example.org --local-data 'D:\Hive\data' -i 'D:\Hive\private\relay_key'
+```
+
+Use `-Config` and `--config` respectively for the same optional local overlay.
+Local startup clears inherited remote store and node settings. Remote worker
+mode requires an explicit `-StoreUrl`. For Task Scheduler use absolute paths,
+the checkout as working directory, hidden PowerShell and `pythonw.exe` for
+the relay. Set both tasks to prevent parallel starts and restart on failure.
+
+Verify the VPS host key independently and enroll it in the Windows account's
+known hosts before launch. Use a dedicated SSH account and key. The client
+ignores SSH config files. Pass the actual host and optional `--ssh-port`.
+Set [GatewayPorts](https://man.openbsd.org/sshd_config.5#GatewayPorts) to
+`no` on the VPS. Limit the account to remote forwarding on the configured
+loopback port. Verify the listener there and proxy HTTPS to its HTTP backend
+with the original Host header, including any nonstandard port. Keep storage
+RPC private. Check that anonymous access to `/manage.html` redirects to
+`/login.html` on both origins. Sign in and verify the same project on both.
+
+The [platform demand](ai_new/modules/agent_common/demand_engine/data/demands/platform-contract.yaml)
+sets the VPS port in `web_relay.forwarded` and the login probe interval in
+`web_relay.probe_seconds`. The SSH connection uses `pc.relay` for timeouts,
+keepalives and backoff. Transport failures retry. An unexpected page redirect
+or anonymous API response stops forwarding. These checks run periodically.
+Stop the relay before changing the listener or credentials, and never reuse its
+local port for an open console. Stop the scheduled relay task or press Ctrl+C
+in a foreground run to close its SSH client. Check the offline contract with
+`python -B test_start.py --only web-relay`.
 
 ## Run multiple nodes
 
@@ -118,13 +198,50 @@ Run `python -B test_start.py` for the [acceptance manifest](ai_new/modules/agent
 
 Install the two Ollama models in the [PC profile](ai_new/modules/agent_common/config/data/pc-model.yaml). Deploy the same file to the config data directory on both machines. Set the top-level `pc_route: local` in the PC's private `config.yaml` and `pc_route: relay` on the remote server. Omit this field on installations without a PC profile. Remove copied PC values from the private configuration. Local mode binds the default and PC profiles together. Relay mode preserves the server's default provider.
 
-Use one Ollama server per PC. Both the Windows node and the relay use
-`pc.ports.ollama` for chat, model discovery and embeddings. Remove separate
-`chat` and `embedding` ports and the old `pc_single_server` toggle when upgrading.
-If a desktop service already manages Ollama, connect Hive to that instance and
-skip the resident launcher. Stop old split services before switching to a managed
-resident. A duplicate resident launch fails without terminating the existing service.
+Use one Ollama server per PC. The Windows resident starts Ollama for embedding
+and inventory. For the native model in the PC profile it runs the installed
+GGUF once through the bundled llama-server and a loopback chat adapter.
+Use a bundle that supports `--fit`, `--fit-ctx`, `--fit-target` and `--ubatch-size`.
+The default uses a Q4 KV cache for the native decoder and CPU embeddings.
+The [platform contract](ai_new/modules/agent_common/demand_engine/data/demands/platform-contract.yaml)
+sets the GPU memory margin, physical microbatch and parallelism. The decoder
+reserves the full context for every parallel slot and can place layers in host
+memory when the GPU cannot hold the model and cache.
+The native channel constrains tool arguments during sampling. Other models
+continue to use Ollama. The relay forwards to these same listeners. If a desktop
+service owns Ollama, stop that service before starting the resident. A duplicate
+launch fails without terminating the existing service. Select the installed
+GPU backend directory in the PC profile. Keep all local ports distinct.
 
-On Windows run `scripts/resident.ps1` at sign-in with `-Ollama` pointing to ollama.exe, `-Models` pointing to the model store and `-Python` pointing to the Hive Python interpreter. Restart resident generation, the relay and Hive after updating the profile. See [inference](ai_new/modules/agent_common/demand_engine/data/demands/todo-infer.yaml), [routes](ai_new/modules/agent_common/demand_engine/data/demands/ticket-models.yaml) and [index reuse](ai_new/modules/agent_common/demand_engine/data/demands/todo-tools.yaml).
+The resident starts the bundled llama-server for ranking first. Its default
+profile reserves CUDA memory for the full ranker and uses a quantized KV cache.
+The native decoder fits once the rank server is ready. On Windows, WDDM
+can evict the other process's CUDA allocations. The decoder margin
+(`settings.pc.resident.fit_target_mib`) leaves space for the ranker even
+when CUDA reports that space as available. Tune it against concurrent
+rank and generation throughput, checking dedicated and shared GPU memory.
+The decoder changes layer placement while retaining all configured windows.
+Choose `settings.reranker.gpu_layers: 0` in the platform contract to run
+ranking on the CPU, or use a positive layer count for partial offload.
+With GPU ranking selected, the bundled CUDA backend and CUDA0 must be available.
+Use the ranker's own KV precision. The native decoder and the reranker
+can require different cache formats. Before changing the bundled runner,
+ranker, or launch options, [verify the returned scores](requirements/README.md#check-ranker-compatibility).
+Apply ranking configuration changes to both the resident and the Hive node.
+The repository, immutable revision, filename, SHA-256 and listener settings
+live in the [platform contract](ai_new/modules/agent_common/demand_engine/data/demands/platform-contract.yaml).
+The launcher checks the standard Hugging Face Hub snapshot and blob cache under
+the Windows service account. Set `HF_HUB_CACHE` to reuse another cache.
+Set `HF_HUB_OFFLINE=1` to require an existing file. A digest mismatch stops
+startup. Check the named file and restore the pinned weights before restarting.
+The resident probes each listener and stops its own children together on a failure.
+Restart the same resident after correcting the problem.
+
+The ranking endpoint stays on the PC. Forwarding the Hive web console leaves
+ranking local. The separate inference relay below does not forward ranking.
+On a relay-only worker explicitly choose **Settings → Recall selector → chat**
+for Tools, Notes and Memory. Ranked project Knowledge requires the local route.
+
+On Windows run `scripts/resident.ps1` at sign-in with `-Ollama` pointing to ollama.exe, `-Models` pointing to the model store, `-Python` pointing to the Hive Python interpreter and `-LocalData` set to the same private data directory as the Windows node. Restart resident generation, the relay and Hive after updating the profile. See [inference](ai_new/modules/agent_common/demand_engine/data/demands/todo-infer.yaml), [routes](ai_new/modules/agent_common/demand_engine/data/demands/ticket-models.yaml) and [index reuse](ai_new/modules/agent_common/demand_engine/data/demands/todo-tools.yaml).
 
 Run `python -B scripts/pc_model.py USER@HOST` on the PC with a trusted SSH host key and key-based login. The Windows task HivePCModel starts the relay on sign-in. The PC must stay awake. The remote console selects the PC profile when available. Files and program execution stay on the ticket server. Existing tickets retain their profile name. Rebinding a profile changes the model used for future requests without rewriting earlier turns.

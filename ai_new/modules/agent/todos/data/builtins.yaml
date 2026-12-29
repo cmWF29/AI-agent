@@ -56,7 +56,7 @@ tool_labels:
     the current definition and revision; pending lists unmerged routes; save replaces routes. Use revision from show for edits
     or removal. find searches exact names, labels and paths on active routes. inspect reads a saved search by number; evaluate
     records your judgment for a candidate; reviews lists those records; revise appends a correction. No action here runs the
-    target tool.
+    target tool. A complete route matching a Checklist path associates that tool with its optional Note.
   params:
   - name: action
     type: string
@@ -103,7 +103,8 @@ tool_labels:
         optional:
         - labels
         - path
-        - paths
+        - path_segments
+        - path_lengths
         - revision
   - name: search
     type: integer
@@ -133,24 +134,35 @@ tool_labels:
     type: list
     items:
       type: string
-    desc: Independent single-label routes. Use labels, path, paths or any combination.
+    desc: Independent single-label routes. Combine with path or path_segments and path_lengths as needed.
   - name: path
     type: list
     items:
       type: string
     desc: For open, a prefix to browse the label tree. For save, one label path as an array of strings.
-  - name: paths
+  - name: path_segments
     type: list
     items:
-      type: array
-      items:
-        type: string
-    desc: Independent label paths, each an array of strings. Use open with a path to browse the tool index.
+      type: string
+      pattern: \S
+    desc: For multiple routes, list all their labels in order and supply path_lengths. Each label stays intact.
+  - name: path_lengths
+    type: list
+    items:
+      type: integer
+      minimum: 1
+    desc: One positive label count per route, in order. Counts must cover path_segments exactly.
   - name: query
     type: string
     desc: Intent to recall for find.
 checklist:
   returns:
+    cursor: offset
+    manual: List returns total, offset, count, checklists keyed by exact ID and next_offset (null at the end). Open by checklist_id for steps and revision.
+      Only run starts steps. Supply goal, context, constraints and expected_output for every run.
+      Each focus question becomes one Todo. Run returns replies and tool receipts.
+      To save, supply guidance in step for the root and in steps for each additional step you submit.
+      Reading guidance via open or read is optional. A successful save returns the committed method, ID and revision.
     summary: This receipt concerns the method library only. No steps ran.
     adapt: Draft only. Review prerequisites separately. To persist the method, submit the reviewed proposal to checklist.save.
     run: All steps returned. Step replies are model claims; tool receipts show what actually ran and returned.
@@ -160,24 +172,23 @@ checklist:
     next: next reads the next step. {X} stands for the chosen subject.
     conflict: Open the current entry to get its revision before editing.
   result_reader: checklist
-  desc: Run a saved method with input. Each step runs as a Todo in its own context and returns here in order. open only inspects;
-    read returns one step; list browses saved methods. adapt converts SKILL.md into a proposed method and prerequisites.
-    save returns the committed method. Path groups methods. Omit ID and revision to create, supply both to edit.
+  desc: run gives each focus question to a separate Todo with the four task fields you supply.
+    It returns their replies and tool receipts in order. open and read preview questions and optional guidance.
+    list pages through method IDs and label paths. adapt converts SKILL.md into a proposed method and prerequisites.
+    save returns the committed method. Supply both ID and revision to edit.
     move and remove edit the method library.
   params:
   - name: action
     type: string
     required: true
     variants:
-      list: {}
+      list:
+        optional: [offset]
       adapt:
         required: [markdown]
       run:
-        required:
-        - checklist_id
-        - input
-        optional:
-        - revision
+        required: [checklist_id, goal, context, constraints, expected_output]
+        optional: [revision]
       open:
         optional:
         - path
@@ -193,13 +204,17 @@ checklist:
         - path
         - overview
         - step
+        alternatives:
+        - [focus]
+        - [checklist_id, revision]
+        - [checklist_id, revision, focus]
         optional:
-        - tools
-        - tree
+        - step_ids
+        - steps
+        - parent_ids
+        - receive_from
+        - receive_to
         - include
-        - checklist_id
-        - revision
-        together: [checklist_id, revision]
       move:
         required:
         - path
@@ -209,6 +224,10 @@ checklist:
         required:
         - checklist_id
         - revision
+  - name: offset
+    type: integer
+    minimum: 0
+    desc: Zero-based list position. Omit for the first page or use next_offset from a previous page.
   - name: markdown
     type: string
     desc: Complete SKILL.md text from a source you inspected. The local model proposes steps. Nothing is installed or run.
@@ -216,44 +235,16 @@ checklist:
     type: list
     items:
       type: string
-    desc: Ordered topic labels from broad to specific. Each array element is one category. This is not a filesystem path or
-      a method ID.
+    desc: Ordered Checklist labels from broad to specific.
   - name: checklist_id
     type: string
     minLength: 1
     pattern: \S
     desc: Exact ID from list or search. For open or run, a visible Note index can replace this ID.
-  - name: input
-    type: object
-    fields:
-    - goal
-    - context
-    - constraints
-    - expected_output
-    additionalProperties: false
-    properties:
-      goal:
-        type: string
-        minLength: 1
-        pattern: \S
-        description: The outcome assigned to this Todo.
-      context:
-        type: string
-        minLength: 1
-        pattern: \S
-        description: Background and source references for the recipient.
-      constraints:
-        type: string
-        minLength: 1
-        pattern: \S
-        description: Limits that apply to this assignment. If none, write "none".
-      expected_output:
-        type: string
-        minLength: 1
-        pattern: \S
-        description: Describe what information or deliverable to return, leaving the actual outcome open.
-    desc: For run only. Every step receives this common Todo assignment, its own instruction and selected earlier outputs.
-      Include the context it needs.
+  - {name: goal, from_control: todo}
+  - {name: context, from_control: todo}
+  - {name: constraints, from_control: todo}
+  - {name: expected_output, from_control: todo}
   - name: step_index
     type: integer
     minimum: 0
@@ -262,7 +253,7 @@ checklist:
     type: string
     minLength: 1
     pattern: \S
-    desc: Omit for a new method. Required for read, edit or removal. Optional with open or run by ID. Only move uses branch_revision.
+    desc: Version of the selected method or branch.
   - name: destination
     type: list
     items:
@@ -271,38 +262,46 @@ checklist:
   - name: overview
     type: string
     pattern: ^[^\r\n]+$
-    desc: One line for future decisions describing only when the Checklist applies. Put all actions, examples, questions and
-      techniques in step or tree.
+    desc: When this method applies, on one line.
+  - name: focus
+    type: list
+    minItems: 1
+    items:
+      type: string
+      pattern: ^[^\r\n]+$
+    desc: One short question in plain English per step, each on one line. These are the tasks run in order,
+      root first, then extra and included steps in depth-first order. Omit on edits retaining all questions by ID.
   - name: step
     type: string
-    desc: First executable step. Store each additional step separately in tree. Keep the current deliverable out of the library.
-  - name: tools
+    desc: Guidance for readers of the first question. Exclude it from steps. Only focus is used as the task.
+  - name: step_ids
     type: list
     items:
       type: string
-      pattern: ^[A-Za-z0-9_-]{1,{command.name_chars}}$
-    desc: Exact names. A visible Note offers eligible tools. Their new receipts make the Note eligible for selection. Links never run calls. Omit
-      to retain, [] to clear. Includes inherit links.
-  - name: tree
+      pattern: \S
+    desc: One distinct ID per entry in steps. Omit both lists to keep an existing tree. Two empty lists clear it.
+  - name: steps
     type: list
     items:
-      type: object
-      required:
-      - id
-      - step
-      properties:
-        id:
-          type: string
-        parent:
-          type: string
-        receive:
-          type: array
-          items:
-            type: string
-        step:
-          type: string
-    desc: Ordered steps with id, step and optional parent ID. Run visits parents before children, depth first. Optional receive
-      lists earlier step IDs (empty string for root) whose outputs this step needs. Omit tree to retain, [] to clear.
+      type: string
+      pattern: \S
+    desc: Guidance for readers of the extra questions, matching step_ids in order and count.
+  - name: parent_ids
+    type: list
+    items:
+      type: string
+    desc: Omit for all root children. Otherwise match step_ids in order and count. An empty string means root.
+  - name: receive_from
+    type: list
+    items:
+      type: string
+    desc: Earlier step IDs whose outputs to pass on, one per link. An empty string selects the root output. Pair with receive_to.
+  - name: receive_to
+    type: list
+    items:
+      type: string
+      pattern: \S
+    desc: Recipient step ID for each receive_from entry. Repeat an ID to receive several distinct outputs in order.
   - name: include
     type: list
     items:

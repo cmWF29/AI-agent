@@ -2,11 +2,13 @@
 from __future__ import annotations
 
 
-from hive_policy import TicketRecords, data_text, module_text, policy, project_record_path, scope_directory
+from hive_policy import (NamedRecords, TicketRecords, creation_digest, deletion_path, ticket_owner, knowledge_path, knowledge_revision,
+                         data_text, module_text, policy, project_record_path, scope_directory, valid_execution_lease)
 
 from contextlib import contextmanager
+from contextvars import ContextVar
+from copy import deepcopy
 import hashlib
-import uuid
 
 import os
 import stat
@@ -14,12 +16,12 @@ import stat
 from pathlib import Path
 
 
-from . import _files
+from . import _changes, _files
 from . import _isolate
 from . import _docpath
 from . import _doclock
 from . import _xlock
-from . import _archive_read, _branch
+from . import _archive_read, _branch, _log_codec
 
 
 def module_dir(anchor):
@@ -101,7 +103,7 @@ class ModuleData:
         lock_dir = self.root / ".locks"
         lock_dir.mkdir(parents=True, exist_ok=True)
         return lock_dir / (_files.safe_id(rel) + ".lock")
-    def write_text_locked(self, rel, text, *, expected=...):
+    def write_text_locked(self, rel, text, *, expected=..., archive=False):
         """Compare optional prior text under both locks before atomic replacement."""
         target = self.root / rel
         real = target.resolve(strict=False)
@@ -116,10 +118,45 @@ class ModuleData:
                 if expected is not ...:
                     if real.is_symlink() or (_files.read_text(real) if real.exists() else None) != expected:
                         return False
-                _files.write_text_atomic(real, text)
+                body = _log_codec.pack(text) if archive else text
+                if isinstance(body, bytes):
+                    _files.write_bytes_atomic(real, body)
+                else:
+                    _files.write_text_atomic(real, body)
                 return True
 
     # ---- 删除 ----
+
+
+_EXECUTION = ContextVar("storage_execution", default=None)
+
+
+@contextmanager
+def execution(binding):
+    token = _EXECUTION.set(binding)
+    try:
+        yield
+    finally:
+        _EXECUTION.reset(token)
+
+
+@contextmanager
+def _commit(ctx):
+    """Serialize execution writes against replacement and release of that exact lease."""
+    active = _EXECUTION.get()
+    if not active or _branch.active.get():
+        yield
+        return
+    _guard(ctx, "agent/nodes", active["path"])
+    path = _p("agent/nodes", active["path"], ctx.data_root)
+    with cas_lock(path):
+        row = ctx.codec.yaml_decode(_files.read_text(path)).get("value") if path.exists() else None
+        now = ctx.api.call("clock.now", {}, caller=None)["ts"]
+        if (not valid_execution_lease(row) or row["state"] != "held"
+                or any(row.get(k) != active[k] for k in ("owner", "token", "node", "epoch"))
+                or row["expires_at"] <= now):
+            raise RuntimeError(module_text("agent_common/store", "stale_execution"))
+        yield
 
 
 class Storage:
@@ -127,6 +164,7 @@ class Storage:
     def __init__(self, ctx):
 
         self.ctx = ctx
+        self.listings = _changes.Listings()
 
     def message_catalog(self, module):
         return _route_read(self.ctx, dict(module=module, path="messages.yaml"))["value"]
@@ -143,6 +181,22 @@ class Storage:
         index = VectorIndex(root, collection, identity, dimensions)
         return index.detached() if _branch.active.get() else index
 
+    def prune_knowledge(self, project, keep_revision=None):
+        if _branch.active.get():
+            return
+        from ._vectors import prune_knowledge
+        _guard(self.ctx, "agent/logs", "vectors")
+        root = _source_dir("agent/logs", self.ctx.data_root) / "vectors"
+        record = dict(module="agent/projects", path=knowledge_path(project))
+        _guard(self.ctx, record["module"], record["path"])
+        with cas_lock(_p(**record, root=self.ctx.data_root)):
+            row = _route_read(self.ctx, record)
+            value = row.get("value")
+            current = value["revision"] if value and value["sources"] else None
+            if row.get("bad") or current != keep_revision:
+                raise ValueError(module_text("agent_common/store", "knowledge_identity"))
+            prune_knowledge(root, project, keep_revision)
+
     def history_inventory(self, owners, rows, detached):
         import json
         import sqlite3
@@ -153,23 +207,10 @@ class Storage:
         retained = [r for r in rows if r["id"] not in detached]
         sessions = {r["id"] for r in retained} | set(owners)
         plan = {}
-        summaries = [path for path in (root / "summaries").glob("*.yaml") if path.is_file()]
-        plan["summaries"] = []
-        for path in summaries:
-            if path.stem in journals or (root / "journals" / (path.stem + ".sqlite3")).exists():
-                continue
-            try:
-                uid = str(uuid.UUID(path.stem))
-            except ValueError:
-                continue
-            if path.name == uid + ".yaml" and not path.is_symlink():
-                plan["summaries"].append(path.name)
-        plan["summaries"].sort()
         for parent in ("wire", "sessions/archive"):
             plan[parent] = sorted(f.name for f in (root / parent).glob("*")
                                   if f.is_dir() and f.name not in sessions)
         counts = dict(memory_indexes=0, memory_passages=0, orphan_memory=0, unreadable_indexes=0,
-                      summaries=len(summaries), orphan_summaries=len(plan["summaries"]),
                       orphan_journals=sum(path.stem not in journals for path in (root / "journals").glob("*.sqlite3")),
                       orphan_archives=sum(f.is_dir() and f.name not in journals for f in (root / "context").glob("*")),
                       orphan_wire=len(plan["wire"]), detached_archives=len(plan["sessions/archive"]))
@@ -188,40 +229,86 @@ class Storage:
                 counts["unreadable_indexes"] += 1
         return counts, plan
 
+    def _protected_history(self):
+        """Recompute protected names on the storage host before applying a cleanup plan."""
+        cfg = self.ctx.cfg
+        layout = NamedRecords(cfg["logs"]["paths"]["session"])
+        sessions = set()
+        for module, pattern in (("agent/tickets", TicketRecords(cfg).path("*", "*")),
+                                ("agent/logs", layout.path("*"))):
+            base = _dir_of(module, self.ctx.data_root)
+            for item in base.glob(pattern):
+                if not _listed(module, base, item):
+                    raise ValueError("History inventory changed. Review storage again.")
+                decoded = self.ctx.codec.yaml_decode(_files.read_text(item))
+                row = decoded.get("value")
+                if not decoded.get("ok") or not isinstance(row, dict):
+                    raise ValueError("History ownership is unknown. Review storage again.")
+                if module == "agent/logs":
+                    sessions.add(layout.identity(item.relative_to(base).as_posix()))
+                    sessions.add(row.get("id"))
+                else:
+                    sessions.add(row.get("pm"))
+                    sessions.update(role.get("session") for role in row.get("roles") or [])
+        return sessions
+
     def remove_unowned_history(self, plan):
         import shutil
         root = _dir_of("agent/logs", self.ctx.data_root).resolve(strict=True)
-        targets = []
-        for parent in ("wire", "sessions/archive", "summaries"):
+        sessions = self._protected_history()
+        targets = set()
+        for parent in ("wire", "sessions/archive"):
             base = root / parent
             for name in plan.get(parent, ()):
                 path = base / name
-                if parent == "summaries" and (
-                        name != str(uuid.UUID(path.stem)) + ".yaml"
-                        or (root / "journals" / (path.stem + ".sqlite3")).exists()):
-                    raise ValueError("Summary ownership changed. Review storage again.")
+                if not path.exists() and not path.is_symlink():
+                    continue
+                if name in sessions:
+                    raise ValueError("Session ownership changed. Review storage again.")
                 if (not name or name in (".", "..") or path.name != name or path.parent != base
                         or not path.is_relative_to(root) or path.is_symlink() or path.is_junction()
-                        or path.resolve(strict=True) != path or path.is_file() != (parent == "summaries")):
+                        or path.resolve(strict=True) != path or not path.is_dir()):
                     raise ValueError("History location changed. Review storage again.")
-                targets.append(path)
+                targets.add(path)
         for path in targets:
-            if path.is_file():
-                path.unlink()
-                if path.parent == root / "summaries":
-                    path.with_name(path.name + ".cas.lock").unlink(missing_ok=True)
-            else:
+            try:
                 shutil.rmtree(path)
+            except FileNotFoundError:
+                if path.exists():
+                    raise
+
+    def _retire_archive_locks(self, root, relative):
+        # Older writers left one empty lock per file. Derive each name from
+        # an existing owned file. A flattened prefix is not proof of ownership.
+        base = root / relative
+        if not base.is_dir():
+            return
+        for path in base.iterdir():
+            name = path.relative_to(root).as_posix()
+            if not _log_codec.archive("agent/logs", name) or not _listed("agent/logs", root, path):
+                continue
+            marker = root / ".locks" / (_files.safe_id(name) + ".lock")
+            if marker.is_file() and marker.resolve() == marker and marker.stat().st_nlink == 1:
+                with _xlock.lock_file(marker, timeout=policy.storage.claim_wait_seconds):
+                    pass
 
     def erase_session_indexes(self, project, ticket, sid, ref):
         from ._vectors import remove_memory
         root = _dir_of("agent/logs", self.ctx.data_root)
+        if not sid or Path(sid).name != sid or sid in (".", ".."):
+            raise ValueError(module_text("agent_common/store", "invalid_record_name"))
+        self._retire_archive_locks(root, "wire/" + sid)
+        if ref:
+            self._retire_archive_locks(root, "context/" + self.journal("agent/logs", ref).path.stem)
         remove_memory(root / "vectors" / "memory", [project, ticket, sid])
         if ref:
             import shutil
             path = self.journal("agent/logs", ref).path
-            for suffix in (".yaml", ".yaml.cas.lock"):
-                (root / "summaries" / (path.stem + suffix)).unlink(missing_ok=True)
+            # Delete any private cache left by older versions with its owning journal.
+            summary = root / "summaries" / (path.stem + ".yaml")
+            if summary.exists() or Path(str(summary) + ".cas.lock").exists():
+                with cas_lock(summary):
+                    summary.unlink(missing_ok=True)
             directory = root / "context" / path.stem
             if directory.exists():
                 shutil.rmtree(directory)
@@ -240,35 +327,30 @@ class Storage:
     def fork_workspace(self, ticket, inventory=None, *, sources=()):
         space = _branch.Workspace(ticket, inventory, storage=self)
         try:
-            for module, pattern in sources:
-                _guard(self.ctx, module, "")
-                base = _dir_of(module, self.ctx.data_root)
-                for path in base.glob(_guard_pattern(self.ctx, pattern)):
-                    if path.is_file() and path.resolve().is_relative_to(base.resolve()):
-                        copy = space.data / module / path.relative_to(base)
-                        copy.parent.mkdir(parents=True, exist_ok=True)
-                        copy.write_bytes(path.read_bytes())
+            for module, relative, raw in source_files(self.ctx, sources):
+                copy = space.data / module / relative
+                copy.parent.mkdir(parents=True, exist_ok=True)
+                copy.write_bytes(raw)
             return space
         except BaseException:
             space.close()
             raise
 
+    execution = staticmethod(execution)
+
     def publish(self, module, path, journal, expected, head, changes):
         _guard(self.ctx, module, path)
         target = _p(module, path, self.ctx.data_root)
         _files.ensure_dir(target.parent)
-        return journal.publish(self.ctx, target, expected, head, changes)
+        with _commit(self.ctx):
+            return journal.publish(self.ctx, target, expected, head, changes)
 
     def check_claims(self):
         """Local claims remain valid while their OS handles are held."""
 
     def claim(self, module, key, *, inspecting=False, queue=None):
         """Scope ownership to the storage root shared by readers and writers."""
-        _guard(self.ctx, module, "claims")
-        directory = _dir_of(module, self.ctx.data_root) / ".locks" / "claims"
-        directory.mkdir(parents=True, exist_ok=True)
-        name = hashlib.sha256(key.encode("utf-8")).hexdigest()
-        return _xlock.claim(directory / name, inspecting=inspecting, queue=queue)
+        return _xlock.claim(_claim_path(self.ctx, module, key), inspecting=inspecting, queue=queue)
 
 
     def next_seq(self, bucket, baseline):
@@ -302,6 +384,13 @@ class Storage:
 
 
 # ---------------------------------------------------------------- 按模块定位的数据路由
+def _claim_path(ctx, module, key):
+    _guard(ctx, module, "claims")
+    directory = _dir_of(module, ctx.data_root) / ".locks" / "claims"
+    directory.mkdir(parents=True, exist_ok=True)
+    return directory / hashlib.sha256(key.encode("utf-8")).hexdigest()
+
+
 def _dir_of(module, root=None):
     space = _branch.active.get()
     return _source_dir(module, space.data if space else root)
@@ -313,9 +402,9 @@ def _source_dir(module, root=None):
     源码树里数据在 `<module>/data/`；外部镜像根（AI_NEW_DATA）按
     `<root>/<group>/<module>/...` 平铺，不再多一层 data。
     """
-    module = (module or "").strip("/").replace("\\", "/")
+    parts = _docpath.module_parts(module)
     external = str(root) if root is not None else os.environ.get("AI_NEW_DATA")
-    rel = Path(*module.split("/")) if module else Path()
+    rel = Path(*parts)
     if external:
         return Path(external) / rel
     return _files.modules_root() / rel / "data"
@@ -327,10 +416,35 @@ def _p(module, path, root=None):
 
 def _guard(ctx, module, rel):
     """路径边界闸：越界/注入片段直接抛结构化 ApiError，不放行进文件 IO。"""
-    g = _docpath.guard(module, rel)
+    g = _docpath.guard(module, rel, ctx.data_root)
     if not g["ok"]:
         raise ctx.ApiError(g["error"], code=g["code"], status=400)
+    if module == "agent/artifacts" and _archive_read.private_path(Path(str(rel or "").replace("\\", "/"))):
+        raise ctx.ApiError(module_text("agent_common/store", "invalid_attachment"),
+                           code="invalid_attachment", status=400)
     return g
+
+
+def _listed(module, root, item):
+    if module == "agent/artifacts" and _archive_read.private_path(item.relative_to(root)):
+        return False
+    return item.is_file() and item.resolve() == root.resolve() / item.relative_to(root)
+
+
+def source_files(ctx, sources):
+    remaining = policy.storage.whole_file_bytes
+    for module, pattern in sources:
+        _guard(ctx, module, "")
+        base = _dir_of(module, ctx.data_root)
+        for path in base.glob(_guard_pattern(ctx, pattern)):
+            if _listed(module, base, path):
+                rel = path.relative_to(base).as_posix()
+                remaining -= len(rel.encode()) + len(module.encode())
+                if remaining < 0:
+                    raise ValueError(module_text("agent_common/store", "whole_file_limit"))
+                raw = _archive_read.bounded_bytes(path, remaining)
+                remaining -= len(raw)
+                yield module, rel, raw
 
 
 def _guard_pattern(ctx, pattern):
@@ -371,6 +485,17 @@ def _record_error(ctx, module, relative, value):
     """Check ownership before exposing a record or applying a mutation under its document lock."""
     if module == "agent/projects":
         path = Path(relative).as_posix()
+        if path.startswith("knowledge/"):
+            if isinstance(value, dict):
+                project, version = value.get("project"), value.get("version")
+                sources, width = value.get("sources"), value.get("width")
+                if (isinstance(project, str) and project and _files.safe_id(project) == project
+                        and path == knowledge_path(project) and isinstance(sources, list)
+                        and type(version) is int and type(width) is int and version > 0 and width > 0
+                        and value.get("revision") == knowledge_revision(project, version, sources, width)):
+                    return None
+            return dict(ok=False, code="knowledge_identity", status=409,
+                        error=module_text("agent_common/store", "knowledge_identity"))
         project = value.get("id") if isinstance(value, dict) else None
         # The default project filename pattern also matches the released module catalogs.
         if f"{module}/{path}" in data_text("agent_common/boot", "profiles.yaml")["release"]["files"]:
@@ -388,16 +513,32 @@ def _record_error(ctx, module, relative, value):
                     error=module_text("agent_common/store", "ticket_identity_missing"))
 
 
+def _document_text(ctx, module, relative, *, source=False):
+    root = _source_dir if source else _dir_of
+    path = root(module, ctx.data_root) / relative
+    if _log_codec.archive(module, relative):
+        raw = _archive_read.read_bytes_resolved(ctx, path, bounded=True)
+        return None if raw is None else _log_codec.unpack(raw)
+    return _archive_read.read_text_resolved(ctx, path)
+
+
 def _route_read(ctx, payload):
     _guard(ctx, payload.get("module"), payload.get("path"))
-    path = _p(payload.get("module"), payload.get("path"), ctx.data_root)
     fallback = payload.get("fallback")
-    text = _archive_read.read_text_resolved(ctx, path)
+    text = _document_text(ctx, payload["module"], payload["path"])
     if text is None:
         if payload.get("required"):
             return dict(ok=False, exists=False, code="missing_data",
                         error=module_text("agent_common/store", "missing_data", module=payload["module"], path=payload["path"]))
         return {"value": fallback, "exists": False}
+    # Keep the last verified manifest with its storage owner. A full text
+    # comparison detects replacements even with equal sizes and timestamps.
+    cache = None
+    if payload["module"] == "agent/projects" and payload["path"].startswith("knowledge/"):
+        cache = _branch.active.get() or ctx.storage
+        saved = getattr(cache, "_verified_knowledge", None)
+        if saved and saved[0] == payload["path"] and saved[1] == text:
+            return {"value": deepcopy(saved[2]), "exists": True}
     out = ctx.codec.yaml_decode(text)
     if not out.get("ok") or (payload.get("required") and out.get("value") is None):
         if payload.get("required"):
@@ -406,6 +547,8 @@ def _route_read(ctx, payload):
         return {"value": fallback, "exists": True, "bad": True}
     if error := _record_error(ctx, payload["module"], payload["path"], out["value"]):
         return dict(error, value=None, exists=True, bad=True)
+    if cache is not None:
+        cache._verified_knowledge = (payload["path"], text, deepcopy(out["value"]))
     return {"value": out["value"], "exists": True}
 
 
@@ -415,18 +558,22 @@ def _route_read_heads(ctx, payload):
     items = []
     for request in payload["requests"]:
         record = _route_read(ctx, dict(module=module, path=request["path"]))["value"]
-        fields = {}
+        fields, invalid = {}, []
         for key in payload["fields"]:
             value = record
             for part in key.split("."):
                 value = value.get(part) if isinstance(value, dict) else None
             if isinstance(value, (str, bool, int, float)):
                 fields[key] = value
+            elif value is not None:
+                invalid.append(key)
         busy = False
         if request.get("claim"):
             with ctx.storage.claim(module, request["claim"], inspecting=True) as available:
                 busy = not available
         items.append(dict(fields=fields, busy=busy))
+        if invalid:
+            items[-1]["invalid"] = invalid
     return dict(items=items)
 
 
@@ -439,19 +586,15 @@ def cas_lock(path):
 
 
 def _route_cas(ctx, payload):
-    """比较并交换 JSON/YAML 记录：跨进程锁内比对当前值，只有仍等于 expected 才落盘。
-
-    ``expected`` 缺省表示无条件写；传 ``None`` 表示"期望文件不存在"。冲突返回
-    ``conflict=True`` 与当前值，调用方重读后重算，不静默覆盖。这是协调状态
-    （节点注册表/租约）的原子提交原语，不承载业务字段。
-    """
+    """Require a prior value or explicit null for a first creation."""
+    if "expected" not in payload:
+        raise ctx.ApiError(module_text("agent_common/store", "cas_expected"), code="cas_expected", status=400)
     _guard(ctx, payload.get("module"), payload.get("path"))
     path = _p(payload.get("module"), payload.get("path"), ctx.data_root)
-    expected_provided = "expected" in payload
     expected = payload.get("expected")
     if error := _record_error(ctx, payload["module"], payload["path"], payload.get("value")):
         return error
-    with cas_lock(path):
+    with _commit(ctx), cas_lock(path):
         old_text = _files.read_text(path) if path.exists() else None
         if old_text is None:
             old = None
@@ -463,8 +606,7 @@ def _route_cas(ctx, payload):
             old = dec.get("value")
             if error := _record_error(ctx, payload["module"], payload["path"], old):
                 return error
-        if (expected_provided and old != expected
-                and not (old is None and payload.get("create"))):
+        if old != expected:
             return {"ok": False, "code": "conflict", "conflict": True,
                     "current": old}
         enc = ctx.codec.yaml_encode(payload.get("value"))
@@ -494,8 +636,50 @@ def _merge_lists(old, new, fields):
     return merged
 
 
+def _reserved_write(ctx, payload):
+    """A previous creation plan can only fill its original missing ticket or journal."""
+    reservation = payload["reservation"]
+    marker = dict(module="agent/tickets", path=reservation["path"])
+    _guard(ctx, marker["module"], marker["path"])
+    index = _p(**marker, root=ctx.data_root)
+    conflict = dict(ok=False, status=409, code="request_conflict",
+                    error=module_text("agent/tickets", "request_conflict"))
+    with cas_lock(index):
+        current = _route_read(ctx, marker).get("value")
+        if not current or current != reservation["expected"] or not current.get("pending"):
+            return conflict
+        pending, tid = current["pending"], current["ticket"]
+        ticket = dict(module="agent/tickets", path=TicketRecords(ctx.cfg).path(current["project"], tid))
+        journal = dict(module="agent/logs", path=NamedRecords(ctx.cfg["logs"]["paths"]["session"]).path(ticket_owner(tid)))
+        address = dict(module=payload["module"], path=payload["path"])
+        if address not in (ticket, journal):
+            return conflict
+        finish = address == journal
+        if (creation_digest(payload["value"]) != pending["journal" if finish else "ticket"]
+                or finish and creation_digest(_route_read(ctx, ticket).get("value")) != pending["ticket"]):
+            return conflict
+        target = _p(**address, root=ctx.data_root)
+        with cas_lock(target):
+            if target.exists():
+                return conflict
+            result = _write_document(ctx, payload)
+            if finish and result.get("written"):
+                committed = {k: v for k, v in current.items() if k != "pending"}
+                encoded = ctx.codec.yaml_encode(committed)
+                if not encoded.get("ok"):
+                    raise ValueError(module_text("agent_common/store", "encode_failed", error=encoded.get("error")))
+                _files.write_text_atomic(index, encoded["text"])
+            return result
+
+
 def _route_write(ctx, payload):
     _guard(ctx, payload.get("module"), payload.get("path"))
+    if payload.get("reservation"):
+        return _reserved_write(ctx, payload)
+    return _write_document(ctx, payload)
+
+
+def _write_document(ctx, payload):
     path = _p(payload.get("module"), payload.get("path"), ctx.data_root)
     fields = [str(x) for x in (payload.get("merge_lists") or []) if x]
     value = payload.get("value")
@@ -546,6 +730,8 @@ def _write_indexed(ctx, payload, index, encoded):
             revision, saved = _archive_read.retained_copy(root, path, rel, raw)
             if not saved.exists():
                 created = saved
+    if space and module == "agent/artifacts":
+        space.check_capture(raw)
     old = path.read_bytes() if path.is_file() else None
     try:
         if created is not None:
@@ -568,7 +754,67 @@ def _write_indexed(ctx, payload, index, encoded):
     return revision
 
 
+_UPDATES = {
+    "agent/projects": {"projects.create_record"},
+    "agent/logs": {"tickets.append", "tickets.apply_freeze"},
+    "agent/tickets": {"tickets.record_event", "tickets.edit_record", "tickets.apply_freeze"},
+    "agent/artifacts": {"artifacts.index_change"},
+}
+
+
+def _ticket_update(ctx, payload):
+    """Pin project admission before any ticket, owner or document lock."""
+    args = payload["args"]
+    pid = args["project"]
+    project = dict(module="agent/projects", path=project_record_path(ctx.cfg, pid))
+    _guard(ctx, project["module"], project["path"])
+    claim = _claim_path(ctx, "agent/projects", _files.safe_id(pid))
+    with _xlock.admit_during(claim, "ticket-due") as available:
+        if not available:
+            return dict(ok=False, code="scope_busy", status=409,
+                        error=module_text("agent_common/store", "claim_busy"))
+        with cas_lock(_p(**project, root=ctx.data_root)):
+            current = _route_read(ctx, project).get("value")
+            if not isinstance(current, dict) or current.get("id") != pid or current.get("archived"):
+                return dict(ok=False, code="project_archived", status=409,
+                            error=module_text("agent/tickets", "project_archived"))
+            if payload["fn"] == "tickets.append":
+                return _append_message(ctx, payload)
+            return _claimed_update(ctx, payload)
+
+
+def _append_message(ctx, payload):
+    """Both scheduled and manual input must still match an open ticket."""
+    args = payload["args"]
+    pid, tid = args["project"], args["ticket"]
+    ticket = dict(module="agent/tickets", path=TicketRecords(ctx.cfg).path(pid, tid))
+    _guard(ctx, ticket["module"], ticket["path"])
+    target = _p(**ticket, root=ctx.data_root)
+    if not target.is_file():
+        return dict(ok=False, code="journal_changed", status=409,
+                    error=module_text("agent/tickets", "ownership_changed"))
+    with cas_lock(target):
+        row = _route_read(ctx, ticket).get("value")
+        if (not isinstance(row, dict) or row.get("project") != pid or row.get("id") != tid
+                or row.get("pm") != args["owner"]):
+            return dict(ok=False, code="journal_changed", status=409,
+                        error=module_text("agent/tickets", "ownership_changed"))
+        if row.get("status") == "closed":
+            return dict(ok=False, code="ticket_closed", status=409,
+                        error=module_text("agent/tickets", "ticket_closed"))
+        if row.get("frozen"):
+            return dict(ok=False, code="ticket_frozen", status=409,
+                        error=module_text("agent/tickets", "message_paused"))
+        return _claimed_update(ctx, payload)
+
+
 def _route_update(ctx, payload):
+    if payload.get("fn") in _UPDATES.get(payload["module"], ()) and payload["module"] in ("agent/tickets", "agent/logs"):
+        return _ticket_update(ctx, payload)
+    return _claimed_update(ctx, payload)
+
+
+def _claimed_update(ctx, payload):
     """Acquire any short ownership claim at the writer before the document lock."""
     if payload.get("claim"):
         with ctx.storage.claim(payload["module"], payload["claim"], inspecting=True) as available:
@@ -587,11 +833,12 @@ def _update_document(ctx, payload):
     """
     _guard(ctx, payload.get("module"), payload.get("path"))
     fn = str(payload.get("fn") or "")
-    if not fn:
-        return {"ok": False, "code": "missing_fn"}
+    if fn not in _UPDATES.get(payload["module"], ()):
+        raise ctx.ApiError(module_text("agent_common/store", "unsupported_update"),
+                           code="unsupported_update", status=400)
     path = _p(payload.get("module"), payload.get("path"), ctx.data_root)
     revision = None
-    with cas_lock(path):
+    with _commit(ctx), cas_lock(path):
         old_text = _files.read_text(path) if path.exists() else None
         if old_text is None and not payload.get("create"):
             return {"ok": False, "code": "not_found"}
@@ -607,6 +854,13 @@ def _update_document(ctx, payload):
             return result
         if error := _record_error(ctx, payload["module"], payload["path"], result):
             return error
+        if fn == "projects.create_record":
+            # A purge can lose its last write after removing the old project.
+            # Keep this name unavailable until recovery consumes that intent.
+            pending = dict(module="agent/tickets", path=deletion_path(result["id"]))
+            if _route_exists(ctx, pending)["exists"]:
+                return dict(ok=False, code="scope_busy", status=409,
+                            error=module_text("agent_common/store", "claim_busy"))
         out = ctx.codec.yaml_encode(result)
         if not out.get("ok"):
             raise ValueError(module_text("agent_common/store", "encode_failed", error=out.get("error")))
@@ -621,6 +875,16 @@ def _update_document(ctx, payload):
         receipt["value"] = result
     return receipt
 
+def _remove_project_knowledge(ctx, project):
+    """Remove the manifest before retiring its indexes. Deletion can resume after either step."""
+    record = dict(module="agent/projects", path=knowledge_path(project))
+    row = _route_read(ctx, record)
+    if row.get("exists"):
+        if row.get("bad") or not _route_remove(ctx, dict(record, expected=row["value"])).get("removed"):
+            raise ValueError(module_text("agent_common/store", "knowledge_identity"))
+    ctx.storage.prune_knowledge(project)
+
+
 def _route_remove(ctx, payload):
     _guard(ctx, payload.get("module"), payload.get("path"))
     path = _p(payload.get("module"), payload.get("path"), ctx.data_root)
@@ -633,26 +897,39 @@ def _route_remove(ctx, payload):
                 return dict(removed=False, conflict=True)
             if error := _record_error(ctx, payload["module"], payload["path"], current.get("value")):
                 return error
+            if (payload["module"] == "agent/projects" and (project := (current.get("value") or {}).get("id"))
+                    and project_record_path(ctx.cfg, project) == payload["path"]):
+                _remove_project_knowledge(ctx, project)
             path.unlink()
+            if payload["module"] == "agent/projects" and payload["path"].startswith("knowledge/"):
+                cache = _branch.active.get() or ctx.storage
+                cache._verified_knowledge = None
             return dict(removed=True, conflict=False)
     if path.is_file():
-        path.unlink()
+        with cas_lock(path):
+            path.unlink(missing_ok=True)
         return {"removed": True}
     return {"removed": False}
 
 
 def _route_glob(ctx, payload):
-    _guard(ctx, payload.get("module"), payload.get("root"))
     base = _p(payload.get("module"), payload.get("root"), ctx.data_root)
+    pattern = _guard_pattern(ctx, payload.get("pattern") or "*")
+    if payload.get("if_revision") is not None and not _branch.active.get():
+        parent = pattern.rpartition("/")[0]
+        if (payload["module"] in ("agent/logs", "agent/tickets") and not payload.get("root")
+                and not any(char in parent for char in "*?[\\") and "**" not in pattern):
+            _guard(ctx, payload["module"], parent)
+            return ctx.storage.listings.snapshot(payload["module"], base, pattern, payload["if_revision"])
+    _guard(ctx, payload.get("module"), payload.get("root"))
     if not base.is_dir():
         return {"items": []}
-    pattern = _guard_pattern(ctx, payload.get("pattern") or "*")
     # pathlib 的 `**` 只跨目录段、不返回叶子文件；以 `**` 结尾的递归模式补一层文件通配，
     # 否则 `projects/**` 这类断言/清理会漏掉目录下的文件。
     if pattern == "**" or pattern.endswith("/**"):
         pattern = pattern + "/*"
     rows = sorted((i.relative_to(base).as_posix(), i.stat().st_size)
-                  for i in base.glob(pattern) if i.is_file())
+                  for i in base.glob(pattern) if _listed(payload["module"], _dir_of(payload["module"], ctx.data_root), i))
     items = [r[0] for r in rows]
     # 契约同时声明 items/paths/sizes：老消费方读 items，知识列表读 paths 与 sizes。
     return {"items": items, "paths": items, "sizes": dict(rows)}
@@ -668,9 +945,11 @@ def _route_walk(ctx, payload):
     pattern = _guard_pattern(ctx, payload.get("pattern") or "*/**/*")
     walk = base.glob if payload.get("recursive") is False else base.rglob
     for item in sorted(walk(pattern)):
-        if not item.is_file():
+        if not _listed(payload["module"], root, item):
             continue
-        out = ctx.codec.yaml_decode(item.read_text(encoding="utf-8"))
+        text = (_log_codec.unpack(_archive_read.bounded_bytes(item)) if _log_codec.archive(payload["module"], item.relative_to(root))
+                else item.read_text(encoding="utf-8"))
+        out = ctx.codec.yaml_decode(text)
         if out.get("ok") and not _record_error(ctx, payload["module"], item.relative_to(root), out["value"]):
             rows.append(out["value"])
     return {"rows": rows}
@@ -683,16 +962,18 @@ def _route_walk_text(ctx, payload):
     _guard(ctx, payload.get("module"), payload.get("root"))
     base = _p(payload.get("module"), payload.get("root"), ctx.data_root)
     pattern = _guard_pattern(ctx, payload.get("pattern") or "**/*.md")
+    root = _dir_of(payload["module"], ctx.data_root)
     rows = []
     for item in sorted(base.rglob(pattern)):
-        if not item.is_file():
+        if not _listed(payload["module"], root, item):
             continue
         if payload.get("metadata_only"):
             if item.resolve().is_relative_to(base.resolve()) and not item.is_symlink():
                 rows.append({"path": item.relative_to(base).as_posix(), "size": item.stat().st_size})
             continue
-        rows.append({"path": item.relative_to(base).as_posix(),
-                     "text": item.read_text(encoding="utf-8", errors="replace")})
+        text = (_log_codec.unpack(_archive_read.bounded_bytes(item)) if _log_codec.archive(payload["module"], item.relative_to(root))
+                else item.read_text(encoding="utf-8", errors="replace"))
+        rows.append({"path": item.relative_to(base).as_posix(), "text": text})
     space = _branch.active.get()
     if space and payload.get("metadata_only") and payload["module"] == "agent/artifacts":
         rows = space.listing(rows)
@@ -701,11 +982,10 @@ def _route_walk_text(ctx, payload):
 
 def _route_read_text(ctx, payload):
     _guard(ctx, payload.get("module"), payload.get("path"))
-    path = _p(payload.get("module"), payload.get("path"), ctx.data_root)
-    text = _archive_read.read_text_resolved(ctx, path)
+    text = _document_text(ctx, payload["module"], payload["path"])
     if (text is None and _branch.active.get() and payload["module"] == "agent/logs"
             and not hasattr(ctx.storage, "rpc")):
-        text = _archive_read.read_text_resolved(ctx, _source_dir(payload["module"], ctx.data_root) / payload["path"])
+        text = _document_text(ctx, payload["module"], payload["path"], source=True)
     if text is None:
         return {"value": payload.get("fallback") or "", "exists": False}
     return {"value": text, "exists": True}
@@ -714,12 +994,15 @@ def _route_read_text(ctx, payload):
 def _route_write_text(ctx, payload):
     _guard(ctx, payload.get("module"), payload.get("path"))
     md = ModuleData(_dir_of(payload.get("module"), ctx.data_root), ctx)
-    md.write_text_locked(payload.get("path"), str(payload.get("text") or ""))
+    md.write_text_locked(payload["path"], str(payload.get("text") or ""),
+                         archive=_log_codec.archive(payload["module"], payload["path"]))
     return {"written": True, "path": str(_p(payload.get("module"), payload.get("path"), ctx.data_root))}
 
 
 def _route_write_workspace_text(ctx, payload):
     """Mirror scoped text to its workspace location and to the file store."""
+    if payload.get("module", "agent/artifacts") != "agent/artifacts":
+        return dict(ok=False, code="missing_scope")
     pid = str(payload.get("project") or "").strip()
     tid = str(payload.get("ticket") or "").strip()
     rel = str(payload.get("path") or "").replace("\\", "/").lstrip("/")
@@ -750,9 +1033,14 @@ def _route_write_workspace_text(ctx, payload):
     except ValueError:
         return {"ok": False, "code": "escape"}
     _files.ensure_dir(target.parent)
-    _files.write_text_atomic(target, text)
-    if not indexed:
-        ctx.api.call("store.write_text", mirror, caller=None)
+    with cas_lock(target):
+        if indexed:
+            current = ctx.api.call("store.read_text", dict(module="agent/artifacts", path=mp), caller=None)
+            if not current.get("exists") or current.get("value") != text:
+                return dict(ok=True, written=False, superseded=True, path=str(target))
+        _files.write_text_atomic(target, text)
+        if not indexed:
+            ctx.api.call("store.write_text", mirror, caller=None)
     return {"ok": True, "written": True, "path": str(target)}
 
 
@@ -878,7 +1166,8 @@ def _route_read_page(ctx, payload):
     try:
         return _archive_read.read_page(path, payload.get("offset") or 0, payload.get("limit"),
                                        payload["max_bytes"], payload.get("keyword"),
-                                       origin=payload["path"], revision=payload.get("revision"))
+                                       origin=payload["path"], revision=payload.get("revision"),
+                                       archive=_log_codec.archive(payload["module"], payload["path"]))
     except ValueError as exc:
         raise ctx.ApiError(str(exc), code="invalid_page", status=400) from exc
     except OSError as exc:
@@ -888,7 +1177,10 @@ def _route_read_page(ctx, payload):
 def _route_read_bytes(ctx, payload):
     import base64
     path = _read_location(ctx, payload)
-    raw = _archive_read.read_bytes_resolved(ctx, path, origin=payload["path"], revision=payload.get("revision"))
+    raw = _archive_read.read_bytes_resolved(ctx, path, origin=payload["path"], revision=payload.get("revision"),
+                                            bounded=True)
+    if raw is not None and _log_codec.archive(payload["module"], payload["path"]):
+        raw = _log_codec.unpack(raw).encode()
     if raw is None:
         return {"value": "", "hex": "", "size": 0, "exists": False}
     return {"value": base64.b64encode(raw).decode(), "hex": raw.hex(),
@@ -904,8 +1196,10 @@ def _route_write_bytes(ctx, payload):
         raw = bytes.fromhex(str(payload.get("hex") or ""))
     else:
         raw = base64.b64decode(str(payload.get("value") or ""))
-    _files.write_bytes_atomic(path, raw)
     space = _branch.active.get()
+    if space and payload["module"] == "agent/artifacts":
+        space.check_capture(raw)
+    _files.write_bytes_atomic(path, raw)
     if space and payload["module"] == "agent/artifacts":
         space.capture(payload["path"], raw)
     return {"written": True, "path": str(path), "bytes": len(raw)}

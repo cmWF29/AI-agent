@@ -44,3 +44,5 @@ identity_failure: 'Cannot create the fork identity: $code'
 start_failure: 'Could not start the private command: $error'
 stdin_error: 'stdin: $error'
 cancelled: Command cancelled.
+invalid_limits: Use a finite nonnegative timeout in seconds and a nonnegative integer for max_out_chars.
+staging_failed: Could not establish the private runtime directory.

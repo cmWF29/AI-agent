@@ -15,6 +15,11 @@ what:
     journal headers and decision metadata. Use the same structures on recovery and retry.
     Return a raised API error with its code, numeric status and message on both
     synchronous and asynchronous demand paths. Unexpected exceptions use call_error.
+    Distinguish an unexpected lost reply after dispatch from a preparation error.
+    Stop at the first invalid statement or expression. Preserve prior receipts
+    without inventing a route for a failed branch. A missing or malformed YAML
+    body in a listed demand disables that entry and identifies its file on use.
+    Require direct imports to have declared distributions and exact release pins.
     Local and remote journals use the same identifier, revision and change cursor
     checks. Only a successful publication advances to the proposed next revision.
     A numbered journal read returns the selected fields from the latest visible
@@ -34,19 +39,70 @@ what:
     allowing structural arithmetic. Keep protocol codes, unit conversions,
     indexes and test examples separate from configurable behavior. Verify changes
     with numeric-policy, including previously unconfigured defaults and model switches.
+    For known context capacity, apply the configured output reserve range minimum
+    to the divided capacity before capping it at context.output_reserve.
+    Use the same reserve for measurement, live fitting, replay and diagnostics.
+    For native local main decisions only, interrupt an open reasoning stream
+    when a consecutive run contains at least context.repetition_count exact
+    copies of a token block and spans at least context.repeated_reasoning_tokens.
+    Check at the threshold and at intervals of one copy's share of that threshold.
+    Neither setting caps generation. Restart the run on any gap in token evidence
+    or change of channel. Never apply it to replies, arguments or local selectors.
+    Preserve the observed wire, timings, decoder token count and ordered token digest.
+    Treat an interrupted stream as incomplete, never as a stop, length or valid call.
     Require a positive integer attempt count before replacing a file. Only
     Windows retries a busy destination. Propagate the final permission error.
-    Use recall.candidates for each automatic Tools, Checklist Notes and Memory
-    shortlist on local and relay routes. Keep the selector profile, enabled and
+    Share recall.query_chars between the current work and new evidence
+    in each automatic primary query. Explicit searches keep their original text.
+    Use recall.candidates for each primary automatic Tools, Checklist Notes and Memory
+    shortlist on local and relay routes. Tools and Notes may append up to
+    recall.clause_candidates extra nominations for one compound assignment.
+    Apply recall.automatic_tools,
+    recall.automatic_notes and recall.automatic_memory only to the local model's automatic selections.
+    Explicit lookup counts and tool links derived from shared Label paths are independent.
+    Use the configured second stage only. The Windows resident verifies the pinned
+    reranker weights before starting its dedicated loopback listener, independently
+    of chat and embedding. A missing local reranker is an explicit failure.
+    Reserve ranking memory first. Bind CUDA explicitly for nonzero ranking
+    offload and require the configured backend. Only zero opts into CPU ranking.
+    Apply the pinned ranker's GPU cache compatibility list before launching it.
+    The chat decoder configures its own cache independently.
+    Wait for readiness before fitting the decoder with its full context per slot.
+    The chat selector remains an explicit deployment choice, never a silent fallback.
+    Keep the selector profile, enabled and
     think in pc-model.yaml. Require the complete selector on managed routes,
     including when explicitly disabled. Reject unknown managed Todo settings.
     Without a PC route, report unavailable automatic selection. Never route
     selection to a remote provider.
   protocol_values: >-
+    Bind project knowledge to one document with a digest over the project,
+    version, ordered sources and chunk width. Reject mismatched records on
+    read or write. Reuse a verified decoded manifest only while its path and
+    full stored text match. Return independent copies. Partition indexes by
+    project and digest. Existing-only
+    lookups cannot recreate a retired revision. Under the project claim,
+    retain the committed revision after replacement or a rejected update.
+    Storage serializes owners and waiters before opening a lock descriptor.
+    Use one bounded wait for process and filesystem admission. Retire empty
+    locks on release. A waiter must retry a detached file before entering.
+    A probe does not own a lease. Only a timely confirmed renewal extends ownership.
+    A lease expiry must be a finite number. A boolean, string or missing value
+    is not an expired lease. Preserve invalid claims and execution records and
+    reject takeover or publication until ownership can be verified.
+    Reads of compacted log files expose the original text, pages and bytes.
+    Bound bulk source copies, whole-file downloads, expanded records and total
+    captured bytes by storage.whole_file_bytes. Limit checkpoint publications
+    by storage.capture_files. Keep retained attachments private. Require explicit
+    CAS expectations and only the owning module's approved record transformations.
     A queued claim probes the OS lock without waiting. Its timeout is zero
     even if unqueued claims allow a wait. In an exec tool request, omitting
     max_out_chars or supplying zero requests both full streams. Pass zero
     explicitly to exec.run because its own omitted field uses command.output_chars.
+    The timeout defaults when omitted or zero. Reject negative, nonfinite and
+    mistyped limits before launch. Keep the deadline and cancellation active
+    until exit and pipe collection finish. Bound cleanup by command.cleanup_seconds.
+    Keep ordinary programs and networking available while withholding Hive
+    deployment variables and credential-bearing environment keys.
     A missing or malformed stored lifetime grants zero seconds of validity.
     Login uses the configured default for a missing, malformed or nonpositive
     lifetime. Never reserve tokens when the context capacity is unknown.
@@ -62,20 +118,81 @@ what:
     Return success only after these local checks pass. Report a diagnostic code
     and corrective action for failed or inconclusive checks, including root
     privileges and remote storage. Ordinary startup remains independent.
+  service: >-
+    Serialize release writers across static files, mutable baselines and catalog
+    publication. Recover prior committed baselines before the next merge. Validate
+    packaged demands before replacing any file. Close partial startup resources.
+    Ignore inherited deployment targets on local commands and honor explicit node configuration.
+    Bound simultaneous HTTP workers and client socket waits. Reject ambiguous lengths
+    and close responses with unread input. TLS requires both certificate and key.
+    Require same-site console requests using YAML or JSON for every operation.
+    A verified session must match its durable record. Keep node RPC independent.
+    Build one Host and body length from validated HTTP(S) request inputs.
+    Report HTTP failures with their status and body. Retry transient transport
+    and server errors within one ordinary request deadline. Stream reads keep
+    their inactivity timeout and never retry partial output.
+  web_relay: >-
+    A single Windows host can own the authenticated console and local storage.
+    Require an explicit data root, a loopback HTTP listener, enabled login and no
+    storage RPC token. Both the guarded console and the forwarder must reject
+    empty or default passwords on every startup, even with a changed username.
+    Only an explicit remote worker launch can select a remote store.
+    Before forwarding, verify the anonymous page redirect and private API denial.
+    Recheck during forwarding. Stop on an open endpoint and reconnect transport
+    failures only. Keep the SSH listener on VPS loopback, check the host key and
+    close the owned link on shutdown. Never replay a console operation.
+  offline_acceptance: >-
+    In checks.yaml register each test module once. Bind each discovered unittest
+    to one case with a unique test selector, distinct nonempty demand links
+    from its suite and a stated observable expectation in asserts. Suite tags
+    alone cannot cover a demand. For each console operation trace a web caller
+    and a static path from a bound test declaring that demand through called
+    helpers to the demand engine. Verify execution separately.
+    Check the full selected module before applying
+    a case filter. Reject missing, repeated and ambiguous bindings. A selected
+    method must complete a unittest assertion during its body, exercise every
+    declared source-state event and pass. Keep inspection read-only and report
+    the observed failure, expectation, repair guidance and command to rerun it.
+    Record smoke and browser outcomes separately from unittest results.
+    Offline simulations establish execution mechanics. Assess model decisions
+    separately using the evidence from live tickets.
   benchmark_acceptance: >-
     Keep live browser benchmarks separate from offline checks. Require an explicit
-    console origin, project ID, profile, external cases and result file. Verify
+    console origin, dedicated project ID, profile, cases and private result file. Verify
     every UTF-8 prompt digest before opening the console. Submit each original
-    prompt alone through New ticket with the selected profile. Accept only prompt,
-    sha256 and answers in a case. Reject supplied tickets before opening the browser.
-    Keep expected answers out of the browser. Start cases concurrently with isolated
+    prompt alone through New ticket with the selected profile. Each request has
+    prompt and sha256, optional answers for review and optional expect with
+    reply_contains and files (path, optional contains, sha256 or pptx). A case can add
+    a private marker from its input and ordered followups on the same ticket.
+    Send each follow-up only after the preceding root returned. Reject supplied
+    tickets, extra options and ambiguous markers before opening the browser.
+    Keep expectations out of the browser. Start cases concurrently with isolated
     login sessions and drafts. Record the submitted request ID before forwarding it.
     Bind each acknowledged ticket to its origin, project, profile, prompt digest
-    and request ID in this batch's results. Resume only from these receipts.
+    and request ID in this batch's results. Bind follow-ups to their predecessors.
+    Resume only from these receipts and check the full Conversation input prefix.
     Report an unacknowledged submission and never repeat it.
     Wait for a completed root or a stopped ticket
-    without a round or execution time limit. Retain the raw Conversation reply
-    and expectations separately. Report interruptions without claiming success.
+    without a round or execution time limit. Retain the raw Conversation replies
+    separately from expectations. Wait for each preview outcome and download
+    its original even if the preview is unsupported. Require the same ticket,
+    path and revision for preview and download. Keep each delivery position,
+    filename, preview outcome, original bytes, size and digest. Bind these and
+    the ordered partial and root replies to this request's acknowledgement with
+    a capture digest. Before reopening any ticket, validate every returned
+    capture including its bytes. Recollect an interrupted download from the
+    acknowledged ticket without resubmitting the request.
+    Only an explicit expect.files entry with pptx requests a nonempty Open XML
+    presentation. Its object can specify a positive integer slides for an exact
+    count or min_slides for a lower bound. Reject unknown or combined options
+    before admission. Verify the package, presentation and linked slide parts in
+    the original downloaded bytes. Count the presentation's slide list, excluding
+    unreferenced parts. Report the observed count or failed structure by revision
+    and delivery. Require all checks for an entry to match the same download.
+    Never infer a format or count from a filename, request or model reply.
+    Report literal matches, missing files, byte mismatches and foreign marker
+    locations separately from return status and human review. Never infer meaning,
+    task success, runtime overlap or internal isolation from visible deliveries.
   forbidden:
   - Continuing after a failed call or effect.
   - Running a retrieved suggestion without a model decision.
@@ -88,8 +205,12 @@ what:
     Do not replay the write. Validate the stored state before another operation.
     Transport vector rows in the index's little-endian float32 representation
     encoded as Base64. Preserve row identifiers and reject malformed vector payloads.
-    Apply the storage server's max_body_bytes to
-    each complete request. Report the received byte count and effective limit on
+    Apply the server's max_body_bytes to each complete request. Only an
+    authenticated node or an authorized console declaring the Knowledge transfer
+    header can use the larger http.knowledge_transfer_bytes allowance. Verify
+    the decoded JSON targets a Knowledge import, Knowledge document CAS or
+    its vector transfer before dispatch. Keep unrelated requests on the
+    ordinary limit. Report the received byte count and effective limit on
     HTTP 413. Never split a revision or apply a partial update.
 how:
   do: []
@@ -98,6 +219,13 @@ how:
       input: {}
     calls: []
     payload: {}
+reranker_model:
+  gpu_kv_formats: [&rank_cache q8_0, f16]
+  repository: Voodisss/Qwen3-Reranker-0.6B-GGUF-llama_cpp
+  revision: eb9ad47d4e53c2a6abd6158b505f1539d1c5650c
+  filename: Qwen3-Reranker-0.6B.Q8_0.gguf
+  sha256: 6ddab39a36c6c87fdb76f0e5f05657012d5dbc97034c0983c157f17ef9f34d55
+  path: /v1/rerank
 settings:
   console:
     project_suffix_chars: 12
@@ -147,13 +275,40 @@ settings:
     request_id_words: 4
   tickets:
     pricing_unit_tokens: 1000000
-    note_responses: false
     id_chars: 128
+    pattern_chars: 4096
     title_chars: 200
     note_chars: 4000
+    history_note_chars: 20000
     model_probe_seconds: 2
+  reranker:
+    backend: reranker
+    threshold: 0.5
+    timeout_seconds: 120
+    download_timeout_seconds: 300
+    context_tokens: 4096
+    template_tokens: 96
+    request_pair_bytes: 8192
+    batch_tokens: 2048
+    ubatch_tokens: 512
+    parallel: 1
+    gpu_layers: all
+    flash_attention: true
+    kv_cache: *rank_cache
+    threads: 4
   recall:
     candidates: 10
+    clause_candidates: 15
+    clause_count: 4
+    clause_min_chars: 1
+    clause_max_chars: 256
+    clause_trigger_chars: 2048
+    query_chars: 1024
+    automatic_tools: 3
+    automatic_notes: 3
+    automatic_memory: 3
+    automatic_knowledge: 3
+    knowledge_chars: 700
     tools: 3
     checklists: 3
     archive: 3
@@ -164,12 +319,12 @@ settings:
     source_list: 20
     dialogue_page: 8
     digest_chars: 480
-    summary_chars: 260
-    summary_material: 2400
-    summary_receipt_chars: 400
-    summary_attempts: 4
+    receipt_preview_chars: 512
+    batch_preview_chars: 2048
+    receipt_source_chars: 2400
     index_page: 128
     embedding_batch: 8
+    background_embedding_batch: 2
     score_decimals: 6
   context:
     assignment_edge_chars: 256
@@ -178,6 +333,7 @@ settings:
     reader_divisor: 8
     archive_divisor: 2
     repetition_count: 3
+    repeated_reasoning_tokens: 1024
     action_overhead: 32
     inline_margin: 144
     ascii_per_token: 3
@@ -196,6 +352,7 @@ settings:
     heartbeat_seconds: 2
     ttl_seconds: 8
     lease_ttl_seconds: 12
+    invalid_record_retry_seconds: 60
     poll_seconds: 2
     cas_retries: 8
     event_limit: 20
@@ -229,7 +386,11 @@ settings:
     probe_seconds: 5
     probe_processes: 4
     probe_wait: 10
+    cleanup_seconds: 2
   http:
+    knowledge_transfer_bytes: 67108864
+    worker_limit: 128
+    read_timeout_seconds: 120
     discard_bytes: 8388608
     discard_seconds: 0.25
     discard_buffer: 65536
@@ -248,6 +409,10 @@ settings:
     workspace_snapshot_entries: 128
     workspace_snapshot_digest_bytes: 1048576
     journal_workers: 1
+    whole_file_bytes: 67108864
+    capture_files: 1024
+    log_gzip_min_bytes: 1024
+    log_gzip_level: 3
     claim_wait_seconds: 0
     lock_seconds: 30.0
     lock_poll: 0.01
@@ -264,9 +429,13 @@ settings:
     vector_partition: 4096
     sqlite_seconds: 30
     mmap_bytes: 268435456
+  web_relay:
+    forwarded: 18787
+    probe_seconds: 3
   renderer:
     port: 18368
     timeout: 290
+    shutdown_seconds: 5
     max_vram: 1.05
     render:
       width: 768
@@ -328,14 +497,39 @@ settings:
   pc:
     ports:
       ollama: 11434
+      native: 11435
+      decoder: 11436
+      reranker: 19836
       relay: 11439
       forwarded: 11434
+    decoder:
+      temperature: 0.2
+      top_k: 80
+      # Qwen3 thinking recommendations for main Todo decisions.
+      # https://huggingface.co/Qwen/Qwen3-14B#best-practices
+      thinking:
+        temperature: 0.6
+        top_p: 0.95
+        top_k: 20
+        min_p: 0
+      repeat_penalty: 1.05
+      grammar_trigger_type: 1
+      resolved_trigger_type: 0
+      cache_prompt: true
     resident:
-      parallel: 2
+      # Tickets can overlap while the decoder queues requests for its KV slot.
+      parallel: 1
+      # Nonzero keeps longest-prefix selection enabled across long inputs.
+      slot_prompt_similarity: 0.001
+      # WDDM can report a process budget that includes the resident ranker's
+      # working set. Leave room for that allocation when fitting chat layers.
+      fit_target_mib: 896
+      ubatch_size: 128
       startup_attempts: 60
       startup_interval_ms: 500
       probe_timeout: 2
     relay:
+      request_bytes: 16777216
       connect_timeout: 3
       ssh_timeout: 10
       alive_interval: 15
@@ -352,4 +546,4 @@ settings:
           timeout: 300
     todos:
       embedding_keep_alive: -1
-      embedding_gpu_layers: 12
+      embedding_gpu_layers: 0

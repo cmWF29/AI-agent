@@ -54,7 +54,8 @@ def render(root, config, prompt):
             raise ValueError(module_text("agent_common/tools", "renderer_http", status=response.status, detail=raw[:policy.net.renderer_error_chars].decode(errors='replace')))
     finally:
         conn.close()
-    outputs = json.loads(raw).get("images")
+    result = json.loads(raw)
+    outputs = result.get("images") if isinstance(result, dict) else None
     if not isinstance(outputs, list) or not outputs:
         raise ValueError(module_text("agent_common/tools", "renderer_empty"))
     paths = []

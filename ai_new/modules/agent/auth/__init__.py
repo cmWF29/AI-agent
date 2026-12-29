@@ -136,7 +136,8 @@ def setup(ctx):
         except Exception:  # noqa: BLE001 — 越界/坏记录统一按未登录，不把异常抛到 HTTP 闸
             return {"allow": False, "mode": "session", "reason": "unauthorized"}
         record = row.get("value") if row.get("exists") else None
-        if not record or not record.get("token"):
+        if (not isinstance(record, dict) or not isinstance(record.get("token"), str)
+                or not hmac.compare_digest(record["token"].encode("utf-8"), token.encode("utf-8"))):
             return {"allow": False, "mode": "session", "reason": "unauthorized"}
         now = ctx.clock.now()["ts"]
         check = _pure.session_valid({"record": record, "now": now})

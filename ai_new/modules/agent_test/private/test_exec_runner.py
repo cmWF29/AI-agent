@@ -3,19 +3,29 @@ import hashlib
 import os
 from pathlib import Path
 import sys
-import unittest
 from unittest.mock import patch
 from _public_contract import PublicApiCase
+from hive_policy import policy
 
 
 class TestExecRunnerTest(PublicApiCase):
-    @unittest.skipUnless(os.name == "nt", "Windows checkpoint execution")
     def test_checkpoint_uses_only_verified_runtime_for_configured_names(self):
+        work = self.ctx.storage.fork_workspace("test", sources=[("agent_common/exec", "messages.yaml")])
+        self.addCleanup(work.close)
+        if os.name != "nt":
+            from ai_new.modules.agent_common.exec.private import _runner
+
+            with work.activate(), patch.object(_runner.shutil, "which", return_value=None) as locate, \
+                    patch.object(_runner.asyncio, "create_subprocess_exec") as launch:
+                denied = self.call("exec.run", dict(argv=[sys.executable, "-V"]))
+            self.assertFalse(denied["ok"])
+            self.assertEqual((denied["code"], denied["executable"]), ("sandbox_unavailable", sys.executable))
+            locate.assert_called_once_with("bwrap")
+            launch.assert_not_called()
+            return
         program = Path(os.environ["SystemRoot"]) / "System32/cmd.exe"
         runtime = dict(path=str(program), sha256=hashlib.sha256(program.read_bytes()).hexdigest(),
                        commands=["hivecmd"])
-        work = self.ctx.storage.fork_workspace("test", sources=[("agent_common/exec", "messages.yaml")])
-        self.addCleanup(work.close)
         args = dict(argv=["HiveCmd.exe", "/d", "/c", "echo sample>sample.txt"])
         with work.activate(), patch.dict(self.ctx.cfg["exec"], windows_checkpoint_runtime=runtime):
             missing = "missing tool ./input.txt"
@@ -71,6 +81,33 @@ class TestExecRunnerTest(PublicApiCase):
         declared = self.call("tools.execute", dict(name="declared", args={}, defer=True))
         self.assertEqual(declared, dict(ok=True, deferred=True, demand="example", input={}))
 
+    def test_concurrent_checkpoint_directory_publication(self):
+        from concurrent.futures import ThreadPoolExecutor
+        import tempfile
+        import threading
+        from ai_new.modules.agent_common.exec.private import _appcontainer
+
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            source = folder / "fixture"
+            source.write_bytes(b"local fixture")
+            runtime = dict(path=str(source), sha256=hashlib.sha256(source.read_bytes()).hexdigest(),
+                           commands=["example"])
+            barrier = threading.Barrier(2)
+            publish = _appcontainer._publish_directory
+
+            def simultaneous(stage, dest):
+                barrier.wait(timeout=policy.acceptance.join_seconds)
+                return publish(stage, dest)
+
+            with patch.object(_appcontainer, "_publish_directory", side_effect=simultaneous), \
+                    ThreadPoolExecutor(max_workers=2) as pool:
+                futures = [pool.submit(_appcontainer.checkpoint_program, folder / name, "example", runtime)
+                           for name in ("one", "two")]
+                paths = [future.result() for future in futures]
+            self.assertEqual(paths[0], paths[1])
+            self.assertEqual(paths[0].read_bytes(), source.read_bytes())
+
     def test_timeout_includes_blocked_stdin(self):
         result = self.call("exec.run", dict(argv=[sys.executable, "-c", "import time; time.sleep(1.5)"],
                                             stdin="x" * 1_000_000, timeout=0.15))
@@ -85,6 +122,7 @@ class TestExecRunnerTest(PublicApiCase):
         self.assertTrue(success["ok"])
         self.assertEqual(success["code"], 0)
         self.assertIn("ready", success["out"])
+        self.assertEqual(success["process_scope"], "windows_job" if os.name == "nt" else "process_group")
         argv = [sys.executable, "-c", "import sys; sys.stdout.write('output'); sys.stderr.write('errors')"]
         with patch.object(_runner, "DEFAULT_OUT_CHARS", 2):
             internal = self.call("exec.run", dict(argv=argv))

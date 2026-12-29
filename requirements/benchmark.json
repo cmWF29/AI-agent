@@ -1,0 +1,48 @@
+[
+  {
+    "prompt": "Order Bay-91R has 8 boxes of 12 cups. Three cups broke. Send me an English handover note as handover.txt with the order ID and the number of usable cups.",
+    "sha256": "1e5f70431eeff45d3f5b5666099f2056c3f80e16daa00cc4348680312585c29a",
+    "marker": "Bay-91R",
+    "expect": {
+      "files": [
+        {
+          "path": "handover.txt",
+          "contains": [
+            "Bay-91R",
+            "93"
+          ]
+        }
+      ]
+    },
+    "followups": [
+      {
+        "prompt": "We found four more broken cups from the same order. Please send an updated handover.txt with the order ID and revised usable count.",
+        "sha256": "5e8bcea9202afb3c13a2d25ce545c7b7148d0cb70108ba29b74b6517485b50ad",
+        "expect": {
+          "files": [
+            {
+              "path": "handover.txt",
+              "contains": [
+                "Bay-91R",
+                "89"
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "prompt": "Booking Cove-47N covers two mornings. We have a room for the first morning, but the venue has yet to confirm the second. Draft a brief message to the attendees including the booking ID.",
+    "sha256": "bdfd836b812358290a0a551ac872d160e48873c20473931b80ca9840bfb7fd8c",
+    "marker": "Cove-47N",
+    "expect": {
+      "reply_contains": [
+        "Cove-47N"
+      ]
+    },
+    "answers": [
+      "Review whether the message accurately distinguishes the confirmed morning from the pending one."
+    ]
+  }
+]

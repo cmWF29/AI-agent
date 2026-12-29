@@ -51,22 +51,24 @@ def checks():
                 raise ValueError(f"{key}.{flag} requires a boolean")
         seen.add(key)
         cases = row.get("cases", [])
-        if not isinstance(cases, list):
-            raise ValueError(f"{key}.cases must be a list")
-        optional = {"asserts", "on_failure", "forbidden_fix"}
+        if not isinstance(cases, list) or not cases:
+            raise ValueError(f"{key}.cases must be a list of asserted cases and cannot be empty")
+        optional = {"on_failure", "forbidden_fix"}
         for i, case in enumerate(cases):
             where = f"{key}.cases[{i}]"
             if not isinstance(case, dict):
                 raise ValueError(f"{where} requires a case with a test name")
-            extra = case.keys() - optional - {"test", "demands", "observes"}
+            extra = case.keys() - optional - {"test", "demands", "asserts", "observes"}
             if extra:
                 raise ValueError(f"{where} has unknown fields {extra}")
-            _validate_fields(case, where, {"test"} | (case.keys() & optional), set(row["demands"]))
+            _validate_fields(case, where, ("test", "asserts", *(case.keys() & optional)), set(row["demands"]))
+            if not case.get("demands") or len(set(case["demands"])) != len(case["demands"]):
+                raise ValueError(f"{where}.demands requires one or more distinct demand IDs")
             if not all(part.isidentifier() for part in case["test"].split(".")):
                 raise ValueError(f"{where}.test requires a method or qualified test name")
             if "observes" in case:
                 events = case["observes"]
-                if (not case.get("demands") or not case.get("asserts") or not isinstance(events, list)
+                if (not isinstance(events, list)
                         or not events or not all(isinstance(event, str) and event.strip() for event in events)
                         or len(set(events)) != len(events)):
                     raise ValueError(f"{where}.observes requires distinct events, demands and asserts")
@@ -154,6 +156,31 @@ def _inspect_demand(demand, rows):
     return 0
 
 
+class _BindingError(ValueError):
+    def __init__(self, message, case=None):
+        super().__init__(message)
+        self.case = case
+
+
+def bind_cases(row, ids):
+    """Match the entire discovered suite before narrowing execution to --case."""
+    duplicates = sorted(key for key, count in Counter(ids).items() if count > 1)
+    if duplicates:
+        raise _BindingError(f"Repeated unittest IDs in discovery: {duplicates}")
+    bound = {}
+    for case in row["cases"]:
+        try:
+            key = resolve_case(case["test"], ids)
+        except ValueError as exc:
+            raise _BindingError(str(exc), case) from exc
+        if key in bound:
+            raise _BindingError(f"Duplicate case binding for {key}", case)
+        bound[key] = case
+    if missing := sorted(set(ids) - bound.keys()):
+        raise _BindingError(f"Unbound unittest cases: {missing}. Declare each test, its demands and its assertion.")
+    return bound
+
+
 def _run(row, selectors):
     loader = unittest.TestLoader()
     try:
@@ -167,16 +194,12 @@ def _run(row, selectors):
 
     tests = list(iter_tests(suite))
     ids = [test.id() for test in tests]
-    bound = {}
-    for case in row.get("cases", []):
-        try:
-            key = resolve_case(case["test"], ids)
-            if key in bound:
-                raise ValueError(f"Duplicate case binding for {key}")
-        except ValueError as exc:
-            report(row, case["test"], f"{CHECKS.name} in {row['module']}: {exc}", case)
-            return None
-        bound[key] = case
+    try:
+        bound = bind_cases(row, ids)
+    except _BindingError as exc:
+        name = exc.case["test"] if exc.case else row["module"]
+        report(row, name, f"{CHECKS.name} in {row['module']}: {exc}", exc.case)
+        return None
     required = set(bound)
     if selectors:
         required = set()
@@ -251,7 +274,7 @@ def main(argv=None, *, extra=None):
     parser.add_argument("--case", action="append", help="With one --only, select a method or Class.method. Repeat for more.")
     parser.add_argument("--inspect-demand", help="Show declared links to this demand without running tests.")
     live = parser.add_argument_group("Live browser benchmark (separate from all offline checks)")
-    live.add_argument("--benchmark", metavar="CASES.json", type=Path, help="Read fresh cases with prompt, sha256 and answers only.")
+    live.add_argument("--benchmark", metavar="CASES.json", type=Path, help="Read fresh ticket goals, optional follow-ups and private delivery checks.")
     live.add_argument("--base-url", help="Hive console origin, including the scheme.")
     live.add_argument("--project", help="Project ID for every case.")
     live.add_argument("--profile", help="Model profile ID for every case.")
@@ -287,6 +310,7 @@ def main(argv=None, *, extra=None):
         return 2
     if args.inspect_demand is not None:
         return _inspect_demand(args.inspect_demand, available.values())
+    print("Offline mechanism checks. The scripted browser uses simulated replies. Live tickets require --benchmark.")
     for path in (ROOT, HERE):
         if str(path) not in sys.path:
             sys.path.insert(0, str(path))

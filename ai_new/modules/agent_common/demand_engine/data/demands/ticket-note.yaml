@@ -13,10 +13,14 @@ input:
 what:
   claim: Append one nonblank note without replacing concurrently recorded history.
   promise: >-
-    The note limit applies only to ticket history. It does not limit user messages or Todo input.
-    Check the owner and open state under the record lock. On success the model sees the ticket,
+    Recheck the active project under project admission at the history write.
+    Use tickets.history_note_chars from platform-contract for both tool help and validation.
+    Count the original characters before trimming. Reject blank or oversized text with a diagnostic.
+    Workspace notes, user messages and Todo input have separate contracts.
+    Hold the ticket claim against deletion and check the owner and open state under the record lock. On success the model sees the ticket,
     project, saved note and history count without implementation paths or effect instructions.
-    Appending to ticket history sends no message to the user. A private checkpoint
+    Appending to ticket history sends no message, publishes no file and saves no shared method.
+    The model decides whether and what to record. A private checkpoint
     writes only to its own history and returns the count from that copy.
   inputs: [Ticket ID, note text]
   observable: [Ticket ID, saved note, history count]
@@ -26,7 +30,6 @@ how:
   do:
   - call: tickets.note_write
     with:
-      limit: 20000
       id:
         get: input.id
       text:

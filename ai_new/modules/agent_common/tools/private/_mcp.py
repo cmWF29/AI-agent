@@ -1,4 +1,6 @@
 """Project a synchronized, project-scoped MCP catalog into Hive's ordinary tool menu."""
+import logging
+
 from hive_policy import module_text
 
 
@@ -11,10 +13,18 @@ def contracts(ctx, project):
     row = ctx.api.call("store.read", dict(module="agent_common/tools", path="mcp-catalog.yaml"), caller=None)
     catalog = row.get("value") or {}
     for server, cfg in active.items():
-        snapshot = catalog.get(server, {})
-        if snapshot.get("url") != cfg["url"]:
+        snapshot = catalog.get(server) if isinstance(catalog, dict) else None
+        if snapshot is None or isinstance(snapshot, dict) and snapshot.get("url") != cfg["url"]:
+            continue
+        if not isinstance(snapshot, dict) or not isinstance(snapshot.get("tools"), dict):
+            logging.getLogger(__name__).warning("Invalid MCP catalog for %s. Refresh the snapshot.", server)
             continue
         for remote, spec in snapshot["tools"].items():
+            if (not isinstance(remote, str) or not isinstance(spec, dict)
+                    or not isinstance(spec.get("description"), str)
+                    or not isinstance(spec.get("schema"), dict) or spec["schema"].get("type") != "object"):
+                logging.getLogger(__name__).warning("Invalid MCP tool in %s. Refresh the snapshot.", server)
+                continue
             name = f"mcp_{server}_{remote}"
             text = ctx.codec.dumps([cfg["url"], remote, spec], sort_keys=True, ensure_ascii=False)
             revision = ctx.api.call("codec.digest", dict(text=text), caller=None)["hex"]

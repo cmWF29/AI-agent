@@ -278,7 +278,7 @@ GRAMMAR_KEYS = {
 
 
 def ollama_grammar(schema):
-    """Keep constraints and explicitly public field descriptions. Strip internal annotations."""
+    """Project the output constraints for independent requests without private annotations."""
     if not isinstance(schema, dict):
         return schema
     result = {}
@@ -286,12 +286,7 @@ def ollama_grammar(schema):
         if key not in GRAMMAR_KEYS:
             continue
         if key == "properties":
-            fields = {name: ollama_grammar(field) for name, field in value.items()}
-            if schema.get("x-hive-public-descriptions") is True:
-                for name, field in value.items():
-                    if isinstance(field, dict) and isinstance(field.get("description"), str):
-                        fields[name]["description"] = field["description"]
-            value = fields
+            value = {name: ollama_grammar(field) for name, field in value.items()}
         elif key == "items":
             value = ollama_grammar(value)
         else:
@@ -300,6 +295,20 @@ def ollama_grammar(schema):
                     value = [ollama_grammar(branch) for branch in value]
         result[key] = value
     return result
+
+
+def _unpaired_tool_delimiter(parts, delimiters):
+    """Match reserved content fragments in order, leaving inline quotations intact."""
+    pending = 0
+    for index, part in enumerate(parts):
+        if part == delimiters["start"]:
+            pending += 1
+        elif part == delimiters["end"]:
+            if pending:
+                pending -= 1
+            elif index == len(parts) - 1:
+                return True
+    return pending != 0
 
 
 def _ollama(items, delimiters=None):
@@ -326,8 +335,7 @@ def _ollama(items, delimiters=None):
     parts = [obj["message"]["content"] for obj in items if obj["message"]["content"]]
     content = "".join(parts)
     finish = last.get("done_reason")
-    if (delimiters and finish == "stop" and parts and parts[-1] == delimiters["end"]
-            and delimiters["start"] not in content):
+    if delimiters and finish == "stop" and _unpaired_tool_delimiter(parts, delimiters):
         return dict(ok=False, code="ollama_tool_parse", error=delimiters["error"],
                     content=content, finish=finish, usage=usage_norm(usage))
     return dict(ok=True, content=content, tool_calls=calls or None, finish=finish, usage=usage_norm(usage))
@@ -467,7 +475,11 @@ def wire(p):
         low = str(key).lower()
         if "key" in low or "auth" in low or "token" in low:
             headers[key] = "***"
-    return {"url": p.get("url") or "", "method": p.get("method") or "POST",
+    url = (p.get("url") or "").partition("?")[0].partition("#")[0]
+    scheme, marker, route = url.partition("://")
+    authority, slash, path = route.partition("/")
+    redacted = scheme + marker + authority.rsplit("@", 1)[-1] + slash + path if marker else ""
+    return {"url": redacted, "method": p.get("method") or "POST",
             "headers": headers, "model": p.get("model") or "",
             "request": p.get("request") or "",
             "status": p.get("status"), "response": p.get("response") or "",

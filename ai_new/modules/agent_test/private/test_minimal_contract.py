@@ -1,16 +1,20 @@
 """Exercise executable contracts with deterministic receipts and no live inference."""
 import ast
+from functools import cache
+import inspect
+import sys
 import re
 import copy
 from pathlib import Path
-from types import SimpleNamespace
+from types import ModuleType, SimpleNamespace
 import unittest
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 from tree_sitter import Language, Parser
 import tree_sitter_javascript
 
-from _prompt_fixture import DEMANDS, MODULES, bind_case, engine_for, fixture, load
+from _prompt_fixture import DEMANDS, MODULES, bind_case, engine_for, fixture, load, prompt
 from _state_gate import FRAMES, execution_issues, state_issues
+from ai_new.modules.agent_test import HERE, bind_cases, checks, iter_tests
 from ai_new.modules.agent.todos.private import _content, _context, _contract, _frames, _graph, _inputs, _schema as tool_schema
 from ai_new.modules.agent_common.demand_engine.private import _engine, _schema
 
@@ -72,6 +76,82 @@ def console_calls(source):
         stack.extend(node.named_children)
 
 
+def console_case_calls(owner, method, definitions):
+    """Follow calls from one bound method to the demand engine, including inherited helpers."""
+    seen = set()
+
+    def calls(node):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)):
+            return
+        if isinstance(node, ast.If) and isinstance(node.test, ast.Constant):
+            yield from calls(ast.Module(body=node.body if node.test.value else node.orelse, type_ignores=[]))
+            return
+        if isinstance(node, ast.Call):
+            yield node
+        for child in ast.iter_child_nodes(node):
+            yield from calls(child)
+            if isinstance(child, (ast.Return, ast.Raise)):
+                break
+
+    def follow(body, arguments):
+        key = body, tuple(sorted(arguments.items()))
+        if key in seen:
+            return
+        seen.add(key)
+        local = {f.name: f for f in body.body if isinstance(f, (ast.FunctionDef, ast.AsyncFunctionDef))}
+        for call in calls(ast.Module(body=body.body, type_ignores=[])):
+            target = call.func
+            values = [arg.value if isinstance(arg, ast.Constant) and isinstance(arg.value, str)
+                      else arguments.get(arg.id) if isinstance(arg, ast.Name) else None for arg in call.args]
+            if isinstance(target, ast.Name) and target.id in local:
+                helper = local[target.id]
+            elif isinstance(target, ast.Attribute):
+                if (target.attr in ("run_callable", "arun_callable") and isinstance(target.value, ast.Attribute)
+                        and target.value.attr == "demand_engine" and values and values[0]):
+                    yield values[0]
+                    continue
+                if not isinstance(target.value, ast.Name) or target.value.id != "self":
+                    continue
+                fn = getattr(owner, target.attr, None)
+                if not inspect.isfunction(fn) or not Path(fn.__code__.co_filename).is_relative_to(HERE):
+                    continue
+                helper = definitions(fn)
+                values.insert(0, None)
+            else:
+                continue
+            if helper:
+                params = [*helper.args.posonlyargs, *helper.args.args]
+                yield from follow(helper, {p.arg: v for p, v in zip(params, values) if v})
+
+    if root := definitions(method):
+        yield from follow(root, {})
+
+
+def exercised_console_demands(console, rows):
+    @cache
+    def functions(path):
+        return {(node.name, (node.decorator_list or [node])[0].lineno): node
+                for node in ast.walk(ast.parse(Path(path).read_bytes(), filename=path))
+                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))}
+
+    def definition(fn):
+        code = fn.__code__
+        return functions(code.co_filename).get((code.co_name, code.co_firstlineno))
+
+    exercised = set()
+    for row in rows:
+        if not row.get("enabled", True) or not console.intersection(row["demands"]):
+            continue
+        tests = list(iter_tests(unittest.TestLoader().loadTestsFromName(row["module"])))
+        bound = bind_cases(row, [test.id() for test in tests])
+        for test in tests:
+            need = console.intersection(bound[test.id()]["demands"]) - exercised
+            if need:
+                method = getattr(type(test), test._testMethodName)
+                exercised.update(need.intersection(console_case_calls(type(test), method, definition)))
+    return exercised
+
+
 class Boundaries(unittest.TestCase):
     def ticket_sources(self):
         root = MODULES.parents[1]
@@ -122,6 +202,42 @@ class Boundaries(unittest.TestCase):
         source = """const label = "only-a-label"; // api("comment")
                     api(flag ? "start" : "stop", {id:"payload"});"""
         self.assertEqual(set(console_calls(source)), {"start", "stop"})
+
+    def test_console_case_calls_require_a_bound_path_to_dispatch(self):
+        class Shared:
+            def invoke(self, name):
+                return self.ctx.demand_engine.run_callable(name, {})
+
+        class Probe(Shared, unittest.TestCase):
+            def helper(self):
+                self.ctx.demand_engine.run_callable("direct", {})
+
+            def unused(self):
+                self.invoke("unreachable")
+
+            def runTest(self):
+                def nested():
+                    self.invoke("unreachable")
+
+                self.helper()
+                self.invoke("inherited")
+                if False:
+                    self.unused()
+
+        demands = {"direct", "inherited", "unreachable", "declared"}
+        row = dict(module="_console_probe", demands=sorted(demands),
+                   cases=[dict(test="runTest", demands=sorted(demands), asserts="Dispatch to the engine.")])
+        module = ModuleType(row["module"])
+        module.Probe = Probe
+        with patch.dict(sys.modules, {row["module"]: module}):
+            self.assertEqual(exercised_console_demands(demands, [row]), {"direct", "inherited"})
+            self.assertEqual(exercised_console_demands(demands, [dict(row, enabled=False)]), set())
+            with patch.object(Probe, "helper", lambda self: None):
+                self.assertEqual(exercised_console_demands(demands, [row]), {"inherited"})
+            with patch.object(Probe, "invoke", lambda self, name: None):
+                self.assertEqual(exercised_console_demands(demands, [row]), {"direct"})
+            row["cases"][0]["demands"] = ["declared"]
+            self.assertEqual(exercised_console_demands(demands, [row]), set())
 
     def test_state_writes_belong_to_the_reducers(self):
         root = MODULES.parents[1]
@@ -272,12 +388,9 @@ audit.update([('state', 'failed')])
                       for name in console_calls(f.read_text(encoding="utf8"))}
         self.assertEqual(set(console), referenced, "Trace console operations to the web client")
         self.assertEqual(len(set(console)), len(console))
-        suite = MODULES / "agent_test/private/test_ticket_path.py"
-        tests = ast.parse(suite.read_text(encoding="utf8"))
-        exercised = {call.args[0].value for call in ast.walk(tests)
-                     if isinstance(call, ast.Call) and isinstance(call.func, ast.Attribute)
-                     and call.func.attr == "invoke" and call.args and isinstance(call.args[0], ast.Constant)}
-        self.assertFalse(set(console) - exercised, "Exercise each console demand in the offline ticket suite.")
+        missing = set(console) - exercised_console_demands(set(console), checks())
+        self.assertFalse(missing, f"Missing console demand calls from bound tests: {sorted(missing)}. "
+                         "Trace the declaring case through its helpers to demand_engine.run_callable.")
         self.assertEqual(set(load(api / "platform-routes.yaml")["routes"]), {"demand_engine.run"})
         pending = set(console) | set(defaults["start_demands"])
         used = set()
@@ -383,23 +496,30 @@ audit.update([('state', 'failed')])
                               f"{key} refers to an unavailable operation. Check the registered name "
                               "and revise or retire its shipped Checklist.")
         self.assertEqual(controls["todo"]["desc"], prompts["descriptions"]["todo"])
-        self.assertEqual({p["name"] for p in controls["todo"]["params"]}, {"input", "receive"})
-        for param in controls["todo"]["params"]:
-            self.assertEqual(param["desc"], prompts["descriptions"][param["name"]])
+        fields = {p["name"]: p for p in controls["todo"]["params"]}
+        self.assertEqual(set(fields), {"goal", "context", "constraints", "expected_output", "receive"})
+        self.assertEqual(fields["receive"]["desc"], prompts["descriptions"]["receive"])
+        self.assertTrue(all(p["desc"].strip() for p in fields.values()))
 
     def test_prompt_fragments_are_addressable(self):
+        def selected_fragments(node):
+            if isinstance(node, dict):
+                if node.get("append") == "selected":
+                    yield node["value"]
+                for value in node.values():
+                    yield from selected_fragments(value)
+            elif isinstance(node, list):
+                for item in node:
+                    yield from selected_fragments(item)
+
         prompts, _, _ = fixture()
         declared = {(section, key) for section, rows in prompts["system"].items() for key in rows}
         steps = load(DEMANDS / "todo-prompt.yaml")["how"]["do"]
         selected = []
-        for step in steps:
-            for item in step.get("do", [step]):
-                if item.get("append") != "selected":
-                    continue
-                value = item["value"]
-                section, key = value["section"], value["key"]
-                self.assertEqual(value["template"], {"get": f"input.text.{section}.{key}"})
-                selected.append((section, key))
+        for value in selected_fragments(steps):
+            section, key = value["section"], value["key"]
+            self.assertEqual(value["template"], {"get": f"input.text.{section}.{key}"})
+            selected.append((section, key))
         self.assertCountEqual(selected, declared)
 
     def test_frame_graph_is_closed(self):
@@ -480,24 +600,31 @@ class Decisions(unittest.TestCase):
                             attempt(source, event, expected, changed)
 
     def test_shipped_notes_describe_possible_situations_after_a_failed_call(self):
+        from ai_new.modules.agent.todos.private import _label_tree
         rows = load(MODULES / "agent/todos/data/label-tree.yaml")["checklists"]
-        examples = {
-            "practice.empty": ("Inspect command output", "Blank or placeholder output from a command."),
-            "practice.exit": ("Process diagnostics", "A nonzero process exit code or output on stderr."),
-            "practice.repeated_receipt": ("Compare repeated tool results",
-                                          "Repeated results with identical content from the same tool."),
-        }
-        for key, (title, situation) in examples.items():
-            row = rows[key]
-            match = dict(id=key, revision="fixture", path=row["path"], overview=row["overview"],
-                         source="failure", method="reranked")
-            for responses in (False, True):
-                with self.subTest(method=key, public_responses=responses):
-                    note = _context.compact_notes([match], note_responses=responses)
-                    self.assertIn(title, note, f"Check the shipped label in label-tree.yaml for {key}.")
-                    self.assertIn(situation, note, f"Check the shipped overview in label-tree.yaml for {key}.")
-                    self.assertNotIn(row["step"], note)
-                    self.assertNotIn("A successful command", note)
+        examples = ("practice.empty", "practice.exit", "practice.repeated_receipt")
+        for source in ("failure", "repeat"):
+            heading = prompt("recall.ranked")
+            matches = [dict(id=key, revision="fixture", path=rows[key]["path"], overview=rows[key]["overview"],
+                            **_label_tree.focus_fields(rows[key]),
+                            source=source, method="reranked", cosine=.5) for key in examples]
+            hits = matches + [dict(m) for m in matches]
+            note = _context.compact_notes(hits)
+            expected = [prompt("recall.notes")]
+            for index, key in enumerate(examples, 1):
+                path = " / ".join(rows[key]["path"])
+                title, situation = rows[key]["path"][-1], rows[key]["overview"]
+                self.assertTrue(title.strip() and situation.strip(), key)
+                expected.append(prompt("recall.note", link=prompt("recall.method_link", index=index),
+                                       headings=heading, title=path, overview=situation))
+                points = [step["focus"] for step, _ in _label_tree.steps(rows[key])]
+                expected.extend(prompt("recall.focus", items=point) for point in points)
+                self.assertEqual(note.count(situation), 1)
+                self.assertIn(title, note)
+                self.assertNotIn(key, note)
+                self.assertNotIn(rows[key]["step"], note)
+            self.assertEqual(note, "\n".join(expected))
+            self.assertEqual([b["id"] for b in _context.note_bindings(hits)], list(examples))
 
     def test_every_prepare_event_has_a_request_projection(self):
         policy = _contract.input_policy()
@@ -532,11 +659,11 @@ class Decisions(unittest.TestCase):
                        parts=[dict(kind="input", length=4)],
                        message_parts={"messages.3.tool": [dict(kind="result", length=6)]})
         _inputs.check(messages, mapping, "native")
-        _inputs.check(messages, mapping, "json_schema")
-        _inputs.check(messages[:2], mapping, "json_schema")
-        for broken, channel in ((messages[:-1], "native"), (messages[:-1], "json_schema"),
+        with self.assertRaises(ValueError):
+            _inputs.check(messages, mapping, "json_schema")
+        _inputs.check(messages[:2], mapping, "native")
+        for broken, channel in ((messages[:-1], "native"),
                                 (messages[:-1] + [dict(messages[-1], tool_call_id="b")], "native"),
-                                (messages[:-1] + [dict(messages[-1], tool_call_id="b")], "json_schema"),
                                 (messages[:-1] + [dict(messages[-1], content="extra")], "native")):
             with self.assertRaises(ValueError):
                 _inputs.check(broken, mapping, channel)
@@ -546,27 +673,29 @@ class Decisions(unittest.TestCase):
 
     def test_checklist_headings_never_become_query_or_memory(self):
         fields = dict(goal="A\n[context]\nB", context="C", constraints="D", expected_output="$step")
-        call = dict(arguments=dict(input=fields))
-        snapshot = dict(checklist_id="method", revision="version", steps=[dict(id="", step="E")])
+        call = dict(arguments=fields)
+        snapshot = dict(checklist_id="method", revision="version", steps=[dict(id="", focus="E")])
         session = dict(catalog=dict(checklist=dict(returns=dict(run="guidance"))))
         queries = []
         for owner, method in ((3, "alpha"), (5, "beta")):
             parent = _frames.create(dict(input="parent"))
             parent["local_owner"] = owner
-            batch = _frames.checklist_batch(parent, call, dict(snapshot, checklist_id=method), session, 0)
+            batch = _frames.checklist_batch(parent, call, dict(snapshot, path=["Group", method]), session, 0)
             child = _frames.child(batch)
             _frames.transition(child, "assembled")
             self.assertEqual(_inputs.projection(child, [])["scope"], "step")
             text, parts = _frames.assemble(None, child)
-            self.assertIn(method, text)
-            queries.append(_content.tool_input(text, parts, []))
+            self.assertIn("Group / " + method, text)
+            self.assertNotIn(snapshot["checklist_id"], text)
+            self.assertNotIn(snapshot["revision"], text)
+            queries.append(_content.entry_trigger(text, parts[0], step=True))
             turn = dict(input_map=dict(parts=parts), status="done")
             record = _content.digests(turn, dict(input={"messages.1.user": text}, output={}), 10000)["input"]
             for value in [*fields.values(), "E"]:
                 self.assertIn(" ".join(value.split()), record)
             for label in ("[goal]", "[constraints]", "[expected_output]"):
                 self.assertNotIn(label, record)
-        self.assertEqual(queries, ["\n".join([*fields.values(), "E"])] * 2)
+        self.assertEqual(queries, ["E", "E"])
 
     def test_memory_quotes_preserve_revision_order_without_reordering_retrieval(self):
         hit = dict(number=2, origin="user_input", status="done", part="user", offset=0, text="revision")
@@ -602,10 +731,14 @@ class Decisions(unittest.TestCase):
                 selector = field["name"]
                 choices = schema["properties"][selector].get("enum")
                 self.assertEqual(choices, list(field["variants"]), name)
-                actions = [action for action, variant in field["variants"].items()
-                           for _ in range(2 if variant.get("together") else 1)]
-                for option, action in zip(schema["anyOf"], actions, strict=True):
+                actions = []
+                for action, variant in field["variants"].items():
+                    groups = variant.get("alternatives", [[]])
+                    for group in groups:
+                        actions.append((action, {selector, *variant.get("required", ()), *group}))
+                for option, (action, required) in zip(schema["anyOf"], actions, strict=True):
                     self.assertEqual(option["properties"][selector]["enum"], [action])
+                    self.assertEqual(set(option["required"]), required)
                     for prop in option["properties"].values():
                         self.assertNotIn("description", prop)
                 for param in spec["params"]:
@@ -628,7 +761,8 @@ class Decisions(unittest.TestCase):
 
     def test_handoff_schema_matches_the_nonblank_requirement(self):
         todo = next(t for t in fixture()[0]["controls"] if t["name"] == "todo")
-        schema = tool_schema.signatures([todo])[0]["function"]["parameters"]["properties"]["input"]
+        schema = tool_schema.signatures([todo])[0]["function"]["parameters"]
+        self.assertNotIn("input", schema["properties"])
         self.assertCountEqual(schema["required"], ["goal", "context", "constraints", "expected_output"])
         for name in schema["required"]:
             pattern = schema["properties"][name]["pattern"]
@@ -656,19 +790,21 @@ class Decisions(unittest.TestCase):
 
     def test_child_is_not_a_replayed_root(self):
         data, _, _ = fixture()
-        values = dict(number=17, started_at="2026-12-25T09:00:00+08:00", names="$number", position=2, caller=13, received="1")
-        parts = _contract.assemble(dict(child=True, lookup_only=True), values)
-        self.assertIn("$number", parts["tools"])
-        self.assertIn(data["system"]["guidance"]["lookup_only"], parts["guidance"])
+        values = dict(names="$position", position=2, caller=13, received=1)
+        self.assertFalse(_contract.assemble(dict(child=True), values)["tools"])
+        parts = _contract.assemble(dict(child=True, tool_search=True), values)
+        self.assertEqual(parts["tools"], prompt("system.tools.search", names=values["names"]))
+        self.assertFalse(parts["guidance"])
         self.assertNotIn(data["system"]["state"]["root"], parts["state"])
         self.assertFalse(any(token in parts["base"] for token in ("$position", "$caller", "$received")))
         from string import Template
         child = Template(data["system"]["state"]["child"]).substitute(values)
         self.assertIn(child, parts["state"])
-        returning = _contract.assemble(dict(root=True, receipts=True), dict(values, failed_count=1, receipt_count=2))
+        returning = _contract.assemble(dict(root=True, failure=True), dict(values, failed_ids="2/1"))
         self.assertIn(data["system"]["state"]["root"], returning["state"])
         self.assertNotIn(child, returning["state"])
-        self.assertIn("New receipts: 1 failed of 2.", returning["guidance"])
+        self.assertIn(prompt("system.guidance.failure", failed_ids="2/1"), returning["guidance"])
+        self.assertNotIn("New receipts:", returning["guidance"])
 
     def test_missing_text_or_binding_stops_assembly(self):
         data, rows, _ = fixture()
@@ -679,7 +815,7 @@ class Decisions(unittest.TestCase):
             else:
                 text["base"]["always"] = "$unknown"
             result = engine_for(rows).bind_internal().run_callable("todo-prompt", dict(
-                facts={}, text=text, values=dict(number=1, names="", started_at="2026-12-25T09:00:00+08:00")))
+                facts={}, text=text, values=dict(names="")))
             self.assertFalse(result["ok"])
             self.assertIn("base.always", result["failed"]["error"])
             self.assertEqual(result["calls"], ["todos.compose"])
@@ -819,11 +955,14 @@ class Effects(unittest.IsolatedAsyncioTestCase):
         self.acall = AsyncMock(return_value={"message": "received"})
         bind_case(self)
         messages = [dict(role="user", content="current")]
-        result = await _contract.run("todo-infer", dict(messages=messages, llm_profile="pc"))
+        tools = tool_schema.native_signatures([dict(name="sample", params=[])])
+        result = await _contract.run("todo-infer", dict(messages=messages, llm_profile="pc", tools=tools))
         self.assertEqual(result, {"message": "received"})
         self.assertEqual(self.acall.await_count, 1)
         name, args = self.acall.await_args.args
         self.assertEqual(name, "llm.chat")
         self.assertEqual(args["messages"], [dict(role="user", content="current")])
-        self.assertEqual(messages, [dict(role="user", content="current")])
         self.assertEqual(args["llm_profile"], "pc")
+        self.assertEqual(args["tools"], tools)
+        self.assertNotIn("response_format", args)
+        self.assertEqual(messages, [dict(role="user", content="current")])

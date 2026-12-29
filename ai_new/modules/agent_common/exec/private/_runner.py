@@ -7,7 +7,10 @@ from __future__ import annotations
 from hive_policy import module_text, policy
 
 import asyncio
+import math
 import os
+import re
+import signal
 import posixpath
 import shutil
 import sys
@@ -177,15 +180,31 @@ def _bwrap_command(payload, cwd):
     return args, None
 
 
+_PRIVATE_ENV = re.compile(
+    r"^AI_NEW_|(?:^|_)(?:TOKEN|KEY|APIKEY|SECRET|PASSWORD|PGPASSWORD|PASSWD|CREDENTIALS?|AUTH|COOKIES?|"
+    r"CONNECTION_STRING|DATABASE_URL|DB_URL|DSN)(?:_|$)", re.IGNORECASE)
+
+
 def _child_environment():
-    private = ("ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "DEEPSEEK_API_KEY",
-               "AI_NEW_LLM_API_KEY", "OLLAMA_API_KEY")
-    return {k: v for k, v in os.environ.items() if k.upper() not in private}
+    return {k: v for k, v in os.environ.items() if not _PRIVATE_ENV.search(k)}
+
+
+def _valid_limits(payload):
+    timeout = payload.get("timeout")
+    cap = payload.get("max_out_chars")
+    if cap is not None and (type(cap) is not int or cap < 0):
+        return False
+    try:
+        return timeout is None or (type(timeout) in (float, int) and timeout >= 0 and math.isfinite(timeout))
+    except OverflowError:
+        return False
 
 
 async def run(ctx, payload):
     sandbox = (payload or {}).get("sandbox") or {}
-    if sandbox.get("engine") == "checkpoint":
+    if not _valid_limits(payload or {}):
+        result = dict(ok=False, code="bad_request", error=module_text("agent_common/exec", "invalid_limits"))
+    elif sandbox.get("engine") == "checkpoint":
         try:
             result = await _checkpoint(ctx, payload, sandbox)
         except (OSError, ValueError, RuntimeError) as exc:
@@ -237,6 +256,8 @@ async def _checkpoint(ctx, payload, sandbox):
         result = await _run_process(ctx, dict(payload, argv=command, cwd=str(root.parent),
                                               sandbox=dict(engine="winjob")))
         result["cwd"] = str(cwd)
+        if "process_scope" in result:
+            result["process_scope"] = "appcontainer_job"
         # The outer process is the private launcher. Its host alias is not the chosen program.
         result.pop("hint", None)
         if result.get("code") in ("command_not_found", "spawn_failed"):
@@ -250,6 +271,19 @@ async def _checkpoint(ctx, payload, sandbox):
         return result
     finally:
         await asyncio.to_thread(manager.__exit__, None, None, None)
+
+
+async def _finish(proc, tasks):
+    """Reap the process without depending on EOF from every inherited pipe."""
+    _, pending = await asyncio.wait(tasks, timeout=policy.command.cleanup_seconds)
+    if pending:
+        for task in pending:
+            task.cancel()
+        # Process has no public close method for stdout and stderr transports.
+        transport = getattr(proc, "_transport", None)
+        if transport is not None:
+            transport.close()
+    await asyncio.gather(*tasks, return_exceptions=True)
 
 
 async def _run_process(ctx, payload):
@@ -297,11 +331,17 @@ async def _run_process(ctx, payload):
     command = prefix + argv
 
     job = None
-    if sandbox.get("engine") == "winjob":
-        if not plat.job_ready():
+    limits = {}
+    scope = "bwrap" if prefix else "process_group"
+    explicit_job = sandbox.get("engine") == "winjob"
+    if os.name == "nt" or explicit_job:
+        available = plat.job_ready()
+        if not available and explicit_job:
             return {"ok": False, "code": "sandbox_unavailable",
                     "error": module_text("agent_common/exec", "probe_failed")}
-        limits = sandbox.get("limits") or {}
+        scope = "windows_job" if available else "host_process"
+    if scope == "windows_job":
+        limits = (sandbox.get("limits") or {}) if explicit_job else {}
         try:
             job = plat.Job(
                 memory_mb=limits.get("memory_mb"),
@@ -309,6 +349,7 @@ async def _run_process(ctx, payload):
         except plat.JobError as exc:
             return {"ok": False, "code": "sandbox_unavailable", "error": str(exc)}
 
+    options = job.launch_options() if job is not None else {"start_new_session": os.name != "nt"}
     try:
         proc = await asyncio.create_subprocess_exec(
             *command,
@@ -317,11 +358,13 @@ async def _run_process(ctx, payload):
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
             cwd=(cwd or None),
-            **(job.launch_options() if job is not None else {}),
+            **options,
         )
-    except OSError as exc:
+    except BaseException as exc:
         if job is not None:
             job.close()
+        if not isinstance(exc, (OSError, ValueError)):
+            raise
         return {"ok": False, "code": "spawn_failed", "error": str(exc)}
 
     if job is not None:
@@ -337,7 +380,7 @@ async def _run_process(ctx, payload):
                 pass
             finally:
                 job.close()
-            await proc.wait()
+            await _finish(proc, {asyncio.create_task(proc.wait())})
             return {"ok": False, "code": "sandbox_assign_failed",
                     "error": module_text("agent_common/exec", "launch_failed")}
 
@@ -386,36 +429,42 @@ async def _run_process(ctx, payload):
     start = time.monotonic()
     streams = asyncio.gather(feed(), pump(proc.stdout, "out"), pump(proc.stderr, "err"))
     killed = None
-    while proc.returncode is None:
-        remaining = limit - (time.monotonic() - start)
-        if remaining <= 0:
-            killed = "timeout"
-        elif cancel and runtime is not None and runtime.cancelled(cancel.get("key") or cancel.get("id"), cancel.get("since")):
-            killed = "cancelled"
-        if killed:
-            if job is not None:
-                job.close()
+    pending = {streams, asyncio.create_task(proc.wait())}
+    try:
+        while pending:
+            remaining = limit - (time.monotonic() - start)
+            if remaining <= 0:
+                killed = "timeout"
+                break
+            if cancel and runtime is not None and runtime.cancelled(cancel.get("key") or cancel.get("id"), cancel.get("since")):
+                killed = "cancelled"
+                break
+            done, pending = await asyncio.wait(pending, timeout=min(remaining, policy.command.poll_seconds),
+                                               return_when=asyncio.FIRST_COMPLETED)
+            for task in done:
+                task.result()
+    finally:
+        if job is not None:
+            job.close()
+        if pending:
             try:
-                proc.kill()
+                if os.name == "posix":
+                    os.killpg(proc.pid, signal.SIGKILL)
+                elif proc.returncode is None:
+                    proc.kill()
             except ProcessLookupError:
-                killed = None
-            await proc.wait()
-            break
-        try:
-            await asyncio.wait_for(proc.wait(), timeout=min(remaining, policy.command.poll_seconds))
-        except asyncio.TimeoutError:
-            pass
-    if job is not None:
-        job.close()
-    await streams
+                pass
+            finally:
+                await _finish(proc, pending)
 
     out = "".join(buf["out"])
     err = "".join(buf["err"])
-    code = proc.returncode
+    code = proc.returncode if proc.returncode is not None else "cleanup_pending"
     ok = (code == 0 and killed is None and not io_errors)
     result = {"ok": ok, "code": code, "out": out, "err": err,
               "seconds": round(time.monotonic() - start, 2)}
     result["cwd"] = visible
+    result["process_scope"] = scope
     if dropped["out"] or dropped["err"]:
         # Expose incomplete output so callers can narrow their query.
         result["truncated"] = True
@@ -423,7 +472,7 @@ async def _run_process(ctx, payload):
     if killed:
         result["killed"] = killed
     if not ok:
-        if job is not None:
+        if limits:
             result["job_limits"] = limits
         if candidate is not None:
             result["path_lookup"] = candidate

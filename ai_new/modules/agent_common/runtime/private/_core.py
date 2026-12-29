@@ -8,6 +8,8 @@ from hive_policy import module_text, policy
 
 import asyncio
 import concurrent.futures
+from contextlib import contextmanager
+import logging
 import threading
 
 STORE_ROUTES = {
@@ -28,6 +30,11 @@ class Runtime:
         self._runs = {}      # key -> concurrent.futures.Future（后台会话任务）
         self._cancel = {}
         self._queued_sessions = {}
+        self._indexing = {}
+        self._index_busy = {}
+        self._foreground = {}
+        self._stopping_indexes = {}
+        self._stopping = False
         self._lock = threading.Lock()
         self._session_pool = concurrent.futures.ThreadPoolExecutor(
             max_workers=self._cfg_int("session_workers", policy.defaults.runtime.session_workers),
@@ -57,9 +64,32 @@ class Runtime:
             self._cancel[key] = self._now()
             fut = self._runs.get(key)
             self._queued_sessions.pop(key, None)
+            index = self._drop_index(key)
             if fut is not None:
                 fut.cancel()
-            return fut
+            return fut or index
+
+    def shutdown(self):
+        """Close admission, cancel queued futures and wait once for cooperative workers."""
+        with self._lock:
+            self._stopping = True
+            keys = list(self._runs)
+            for key in list(self._indexing):
+                self._drop_index(key)
+            indexing = list(self._stopping_indexes)
+        pending = [f for key in keys if (f := self.signal_stop(key)) is not None and not f.done()]
+        pending.extend(f for f in indexing if f and not f.done())
+        self._session_pool.shutdown(wait=False, cancel_futures=True)
+        if pending:
+            _, waiting = concurrent.futures.wait(
+                pending, timeout=self._cfg_int("runtime.future_timeout", policy.defaults.runtime.future_timeout))
+            if waiting:
+                logging.getLogger(__name__).warning("Session workers still stopping: %d", len(waiting))
+        with self._lock:
+            for key in keys:
+                if key not in self._runs or self._runs[key].done():
+                    self._runs.pop(key, None)
+                    self._cancel.pop(key, None)
 
     def stop(self, key):
         """Wait for a worker to finish before a destructive effect."""
@@ -67,22 +97,20 @@ class Runtime:
         if not key:
             return {"ok": False, "code": "no_key"}
         fut = self.signal_stop(key)
-        if fut is not None and not fut.done():
-            self._await_future(fut)
         with self._lock:
-            if fut is not None and not fut.done():
+            pending = {f for f, owner in self._stopping_indexes.items() if owner == key and not f.done()}
+        if fut is not None and not fut.done():
+            pending.add(fut)
+        if pending:
+            concurrent.futures.wait(
+                pending, timeout=self._cfg_int("runtime.future_timeout", policy.defaults.runtime.future_timeout))
+        with self._lock:
+            if any(not f.done() for f in pending):
                 return {"ok": False, "code": "stop_pending", "key": key}
-            if self._runs.get(key) is fut:
+            if key not in self._runs or self._runs.get(key) is fut:
                 self._runs.pop(key, None)
                 self._cancel.pop(key, None)
         return {"ok": True, "key": key}
-
-    def _await_future(self, fut):
-        """等后台任务收尾；等待失败不掀翻删除链路。"""
-        try:
-            fut.result(timeout=self._cfg_int("runtime.future_timeout", policy.defaults.runtime.future_timeout))
-        except Exception:  # noqa: BLE001
-            pass
 
     def model_call(self, key, delta):
         with self._lock:
@@ -95,6 +123,146 @@ class Runtime:
     def embedding_call(self, delta):
         with self._lock:
             self._embeddings += delta
+
+    @contextmanager
+    def foreground_embedding(self, endpoint):
+        """Foreground work proceeds immediately. Resume a waiting page on release."""
+        token = object()
+        with self._lock:
+            active = self._foreground.setdefault(endpoint, set())
+            active.add(token)
+            # The worker pool may still be saturated with sessions. A queued
+            # first attempt can yield once, but a turn already granted after
+            # waiting cannot be displaced by an endless chain of later arrivals.
+            job = self._index_busy.get(endpoint)
+            if job and not job["granted"] and job["future"].cancel():
+                del job["future"], self._index_busy[endpoint]
+                job["wait"] = active.copy()
+        try:
+            yield
+        finally:
+            with self._lock:
+                active = self._foreground[endpoint]
+                active.remove(token)
+                if not active:
+                    del self._foreground[endpoint]
+                self._submit_index(endpoint)
+
+    def _drop_index(self, key):
+        job = self._indexing.pop(key, None)
+        if job:
+            job["stop"].set()
+            endpoint = job["endpoint"]
+            future = job.get("future")
+            if future:
+                if future.cancel():
+                    del self._index_busy[endpoint]
+                elif not future.done():
+                    self._stopping_indexes[future] = key
+            self._submit_index(endpoint)
+            return future
+
+    def cancel_index(self, key):
+        """Fence an unsuccessful owner before releasing its session claim."""
+        with self._lock:
+            self._drop_index(key)
+
+    def _index_idle(self, lane, key):
+        with self.ctx.storage.claim("agent/logs", lane + "/" + key, inspecting=True) as available:
+            return available
+
+    @contextmanager
+    def index_purge(self, key):
+        """While session admission is excluded, drain local and remote pages before removal."""
+        with self.ctx.storage.claim("agent/logs", "index-purge/" + key) as acquired:
+            deadline = self.ctx.clock.monotonic()["ts"] + self._cfg_int(
+                "runtime.future_timeout", policy.defaults.runtime.future_timeout)
+            if not acquired or key in self.active_keys() or not self.stop(key)["ok"]:
+                yield False
+                return
+            while not self._index_idle("index-page", key):
+                remaining = deadline - self.ctx.clock.monotonic()["ts"]
+                if remaining <= 0:
+                    yield False
+                    return
+                self.ctx.clock.sleep(min(remaining, policy.nodes.poll_seconds))
+            yield True
+
+    def defer_index(self, key, page, *, identity=None, staging=False, endpoint=None):
+        """Keep one running page per session. A lookup replaces its next snapshot, never its in-flight batch."""
+        with self._lock:
+            if self._stopping or key in self._cancel:
+                return
+            if page is None:
+                self._drop_index(key)
+                return
+            job = self._indexing.get(key)
+            if job and (job["identity"] != identity or job["endpoint"] != endpoint):
+                self._drop_index(key)
+                job = None
+            if not job:
+                job = self._indexing[key] = dict(pages={}, identity=identity, endpoint=endpoint, stop=threading.Event())
+            if not staging:
+                job["pages"].clear()
+            job["pages"][staging] = page
+            self._submit_index(endpoint)
+
+    def _submit_index(self, endpoint):
+        """One page per endpoint. Keep waiting sessions out of the worker pool."""
+        if self._stopping or endpoint in self._index_busy:
+            return
+        key = next((k for k, job in self._indexing.items() if job["endpoint"] == endpoint), None)
+        if key is None:
+            return
+        job = self._indexing[key]
+        active = self._foreground.get(endpoint)
+        # Only the current head owns this snapshot. Cancelling it lets its
+        # successor take a fresh snapshot without extending any surviving wait.
+        if active and job.setdefault("wait", active.copy()).intersection(active):
+            return
+        self._index_busy[endpoint] = job
+        job["granted"] = bool(job.pop("wait", None))
+        staging, page = next(iter(job["pages"].items()))
+        job["future"] = self._session_pool.submit(self._index_page, key, job, staging, page)
+
+    def _index_page(self, key, job, staging, page):
+        more = False
+        try:
+            stop = job["stop"]
+            deadline = None
+            while not stop.is_set():
+                # Hold only the page claim during embedding. Session claims stay free
+                # for normal input, recovery and ownership transfer on any node.
+                with self.ctx.storage.claim("agent/logs", "index-page/" + key) as acquired:
+                    if not self._index_idle("index-purge", key):
+                        break
+                    if acquired:
+                        more = asyncio.run(page(stop.is_set))
+                        break
+                now = self.ctx.clock.monotonic()["ts"]
+                if deadline is None:
+                    deadline = now + self._cfg_int("runtime.future_timeout", policy.defaults.runtime.future_timeout)
+                if now >= deadline:
+                    break
+                stop.wait(min(deadline - now, policy.nodes.poll_seconds))
+        except Exception as exc:
+            logging.getLogger(__name__).warning("Memory indexing paused for %s (%s)", key, type(exc).__name__)
+        finally:
+            with self._lock:
+                self._stopping_indexes.pop(job.pop("future"), None)
+                endpoint = job["endpoint"]
+                del self._index_busy[endpoint]
+                if self._indexing.get(key) is job:
+                    pages = job["pages"]
+                    if pages.get(staging) is page:
+                        del pages[staging]
+                        if more:
+                            pages[staging] = page
+                    # Reinsert at the tail even if a newer snapshot arrived mid-page.
+                    del self._indexing[key]
+                    if pages and not self._stopping:
+                        self._indexing[key] = job
+                self._submit_index(endpoint)
 
     def model_activity(self, owners):
         with self._lock:
@@ -177,7 +345,7 @@ class Runtime:
             # 整份索引/台账塞回模型会让回执膨胀到几十 KB 并被截断，模型误判写失败；
             # 但 dispatch 这类小 effect 是编排契约，必须完整回带。
             echo["effects"] = [
-                {k: v for k, v in e.items() if k not in ("text", "hex", "content", "data", "bytes", "value", "expected")}
+                {k: v for k, v in e.items() if k not in ("text", "hex", "content", "data", "bytes", "value", "expected", "reservation")}
                 for e in items if isinstance(e, dict)]
             echo["applied"] = applied
             # 上游已判失败时不能被“没有落盘失败”洗成成功。
@@ -202,7 +370,7 @@ class Runtime:
         sid = effect["key"]
         if sid in self.active_keys():
             return {"ok": True, "skipped": "session_active"}
-        with self.ctx.storage.claim("agent/logs", sid, inspecting=True) as available:
+        with self.ctx.storage.claim("agent/logs", sid) as available:
             if not available:
                 return {"ok": True, "skipped": "session_active"}
             saved = self.ctx.api.call("store.cas", {
@@ -265,6 +433,8 @@ class Runtime:
                 return {"ok": True, "key": key, "status": "deferred",
                         "interrupted": False, "deferred": "node_not_accepting"}
         with self._lock:
+            if self._stopping:
+                return dict(ok=False, code="runtime_stopping", key=key)
             prev = self._runs.get(key)
             active = bool(prev and not prev.done())
             if active:
@@ -287,14 +457,22 @@ class Runtime:
                 with self._lock:
                     if self._runs.get(key) is not slot.get("t"):
                         return
-                self._run_demand(demand, data)
+                failure = None
+                try:
+                    self._run_demand(demand, data)
+                except Exception as exc:
+                    failure = exc
+                    logging.getLogger(__name__).error("Session demand failed for %s (%s)", key, type(exc).__name__)
                 with self._lock:
                     if self._runs.get(key) is not slot.get("t"):
                         return
                     follow = self._queued_sessions.pop(key, None)
-                    if not follow:
+                    if not follow or self._stopping:
                         self._runs.pop(key, None)
                         self._cancel.pop(key, None)
+                        if failure is not None:
+                            self._drop_index(key)
+                            raise failure
                         return
                     self._cancel.pop(key, None)
                     demand, data = follow

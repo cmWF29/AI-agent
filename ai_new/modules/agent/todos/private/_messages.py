@@ -25,8 +25,10 @@ def bind(focus):
             item = focus["calls"][part["slot"]]
             args = item["arguments"]
             if "memory_reference" in item:
-                args = dict(args, **item["memory_reference"])
-                del args["number"]
+                # Keep the bound practice and default view out of the model's original call.
+                args = {k: v for k, v in args.items() if k not in ("number", "view", "part")} | item["memory_reference"]
+            if retry := submission.get("retry_fields", {}).get(str(position)):
+                args = args | retry
             function = (dict(name="next_page", arguments={}) if item.get("continued_from")
                         else dict(name=item["name"], arguments=args))
         action = dict(function=function, id=ids[position] if position < len(ids) else "",
@@ -76,9 +78,16 @@ def input_origin(focus):
     return origin
 
 
+def append_notes(messages, sections, suffix):
+    """Keep optional guidance outside native receipts, including on layout changes."""
+    if messages[-1]["role"] != "user":
+        messages.append(dict(role="user", content=""))
+        sections[f"messages.{len(messages)-1}.user"] = []
+    messages[-1]["content"] += suffix
+    sections[f"messages.{len(messages)-1}.user"].append(dict(kind="checklist_notes", length=len(suffix)))
+
+
 def compose(focus, system):
-    if focus.get("response_format") and focus.get("actions") and not focus.get("schema_replay"):
-        raise ValueError(contract.text("input_errors", "replay"))
     messages = [dict(role="system", content=system)]
     sections, origins, used = {}, [], set()
     batch = None

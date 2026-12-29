@@ -4,27 +4,44 @@ tags: [ticket, write]
 enabled: true
 callable: true
 inherit: [platform-contract]
-input: {}
+input:
+  poll: bool?
 what:
   claim: Check saved schedules at startup and on the node polling interval.
   promise: >-
+    Check all schedules at startup. On node polls check the storage directory
+    generation with the same change detection as recovery and check the
+    earliest outstanding deadline. Revisit changed records,
+    elapsed deadlines and outstanding attempts. Report invalid dates and bindings.
+    Retry invalid, unavailable, frozen, archived, busy and conflicting attempts
+    after nodes.invalid_record_retry_seconds or sooner on a schedule edit.
+    An error recorded under the delivery claims is not a new operator edit.
+    Preserve concurrent edits to other schedules. Never lose a repeat deadline.
+    Explicit full checks bypass these polling hints.
+    Log the issue count without submissions. Recheck the current schedule
+    under its claims before delivery. A restart discards all polling hints.
     Only an admitting node can deliver. Skip paused, busy, blocked, closed,
     deleted, unbound or archived tickets. Wait for an eligible ticket without
     building a backlog. After a late delivery, move to the next future interval
     on the original schedule. Check a private occurrence ID against the journal
     before retrying. A committed message counts once even across a lost reply,
     concurrent poll or restart. Use ticket-message unchanged for text and
-    profile selection. Never substitute another model. Report the ticket IDs
+    profile selection. Scheduled and manual appends require the same project
+    admission. An idle-only request can narrow eligibility but never bypass
+    admission. Never substitute another model. Report the ticket IDs
     separately from errors without copying message text to service logs.
 how:
   do:
   - call: tickets.due
-    with: {}
+    with:
+      poll: {get: input.poll}
     as: out
   expect:
     given:
       input: {}
     calls: [tickets.due]
-    payload: {}
+    payload:
+      tickets.due:
+        poll: {get: input.poll}
 effects:
   demands: [ticket-message]

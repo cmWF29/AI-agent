@@ -4,7 +4,15 @@ from collections import deque
 
 from . import _contract as contract
 from . import _dialogue
-from . import _schema
+
+
+def scope_of(frame):
+    return ("step" if frame.get("step_method") else "child" if frame.get("caller") else
+            "reflection" if frame.get("reflection") else frame.get("entry", "initial"))
+
+
+def is_root(frame):
+    return contract.input_policy()["scopes"][scope_of(frame)] == "root"
 
 
 def projection(frame, fresh):
@@ -14,8 +22,7 @@ def projection(frame, fresh):
         event = frame["events"][-1]["event"] if frame["events"] else "reject" if frame.get("diagnostic") else "assembled"
     if frame["state"] != "preparing" or event not in policy["preparing"]:
         raise ValueError(contract.text("input_errors", "unmapped", state=frame['state'], event=event))
-    scope = ("step" if frame.get("step_method") else "child" if frame.get("caller") else
-             "reflection" if frame.get("reflection") else frame.get("entry", "initial"))
+    scope = scope_of(frame)
     origin = policy["scopes"][scope]
     return dict(event=event, phase=policy["preparing"][event], scope=scope, origin=origin,
                 caller=frame.get("caller"), previous=frame.get("previous"),
@@ -44,6 +51,14 @@ def system(focus, prefix, notes, hint):
     return body
 
 
+def native_prefix(mapping):
+    """Locate the leading rules from their spans, before conditional guidance."""
+    if mapping and not mapping.get("system_split"):
+        stable = contract.input_policy()["native_prefix"]
+        if stable and mapping["system_order"][:len(stable)] == stable:
+            return mapping["system_ends"][len(stable) - 1]
+
+
 def split_system(messages, focus, profile):
     mapping = focus.get("system_map")
     section = contract.input_policy()["split_system_after"].get(profile)
@@ -64,7 +79,7 @@ def split_system(messages, focus, profile):
         focus["message_map"]["message_parts"] = shifted
 
 
-def check(messages, mapping, channel):
+def check(messages, mapping, channel, *, recorded=None):
     """Only check representation. A failed operation is still a complete receipt."""
     policy = contract.input_policy()
     split = mapping.get("system_split")
@@ -77,7 +92,32 @@ def check(messages, mapping, channel):
         raise ValueError(contract.text("input_errors", "bounds"))
     if split and ends[mapping["system_order"].index(split)] != len(messages[0]["content"]):
         raise ValueError(contract.text("input_errors", "bounds"))
-    pending, seen = deque(), set()
+    expected_notes = bool(mapping.get("state", {}).get("checklist_choices"))
+    exact_replay = recorded is not None and messages == recorded["messages"]
+    for index, message, parts, _ in paired_messages(messages, mapping, channel):
+        key = f"messages.{index}.{message['role']}"
+        for part in parts:
+            if part["kind"] == "checklist_notes":
+                # Only an unchanged archived request retains its recorded message order.
+                if (not expected_notes or not part["length"] or part is not parts[-1]
+                        or index != len(messages)-1 and not (exact_replay and index == user)):
+                    raise ValueError(contract.text("input_errors", "checklist"))
+                expected_notes = False
+            limit = part["length"] - part.get("prefix", 0) - part.get("suffix", 0)
+            offset = 0
+            for span in part.get("authored", ()):
+                if span["start"] < offset or span["length"] < 0 or span["start"] + span["length"] > limit:
+                    raise ValueError(contract.text("input_errors", "range", field_name=key, field=span['field']))
+                offset = span["start"] + span["length"]
+    if expected_notes:
+        raise ValueError(contract.text("input_errors", "checklist"))
+
+
+def paired_messages(messages, mapping, channel):
+    """Bind each receipt to the exact submitted function in native call order."""
+    policy = contract.input_policy()
+    user = 2 if mapping.get("system_split") else 1
+    pending, functions = deque(), {}
     for index, message in enumerate(messages[user:], user):
         role = message["role"]
         key = f"messages.{index}.{role}"
@@ -91,9 +131,9 @@ def check(messages, mapping, channel):
                 raise ValueError(contract.text("input_errors", "missing_submission", field_name=key))
             for call in calls:
                 token = call["id"]
-                if not token or token in seen:
+                if not token or token in functions:
                     raise ValueError(contract.text("input_errors", "duplicate_call", field_name=key))
-                seen.add(token)
+                functions[token] = call["function"]
                 pending.append((token, call["function"]["name"]))
             continue
         if role == "tool":
@@ -105,84 +145,44 @@ def check(messages, mapping, channel):
             raise ValueError(contract.text("input_errors", "unknown_source", field_name=key))
         if sum(p["length"] for p in parts) != len(message["content"]):
             raise ValueError(contract.text("input_errors", "spans", field_name=key))
-        for part in parts:
-            limit = part["length"] - part.get("prefix", 0) - part.get("suffix", 0)
-            offset = 0
-            for span in part.get("authored", ()):
-                if span["start"] < offset or span["length"] < 0 or span["start"] + span["length"] > limit:
-                    raise ValueError(contract.text("input_errors", "range", field_name=key, field=span['field']))
-                offset = span["start"] + span["length"]
+        yield index, message, parts, functions[message["tool_call_id"]] if role == "tool" else None
     if pending:
         raise ValueError(contract.text("input_errors", "pending", pending=pending))
 
 
-def _check_note_contract(turn, messages, correction, indices):
-    variants = (correction or {}).get("json_schema", {}).get("schema", {}).get("anyOf", [])
-    questions = turn.get("note_questions", {})
-    expected = _schema.note_response_schema(indices, questions) if indices else None
-    shapes = {("note_responses", "calls")}
-    if not turn["input_map"].get("state", {}).get("pending_operations"):
-        shapes.add(("note_responses", "reply"))
-    if (turn["note_response_indices"] != indices
-            or (indices and {tuple(form["properties"]) for form in variants} != shapes)
-            or (not indices and questions)
-            or any(form["properties"].get("note_responses") != expected
-                   or ("note_responses" in form["required"]) != bool(indices) for form in variants)):
-        raise ValueError(contract.text("input_errors", "note_choice"))
-    if not indices:
-        return
-    mapping = turn["input_map"]
-    slot = mapping["system_order"].index("notes")
-    bounds = [0, *mapping["system_ends"]]
-    system = "".join(message["content"] for message in messages if message["role"] == "system")
-    notes = "\n" + system[bounds[slot]:bounds[slot + 1]] + "\n"
-    offset = 0
-    for index in indices:
-        question = questions[str(index)]
-        start = notes.find("\n" + question + "\n", offset)
-        if start < 0:
-            raise ValueError(contract.text("input_errors", "note_question"))
-        offset = start + len(question) + 1
-
-
 def has_ledger(hit):
-    return hit.get("origin") == "model_summary" or "matched_origin" in hit
+    return hit.get("origin") == "tool_receipt"
+
+
+def memory_origin(hit):
+    origin = hit["origin"]
+    if origin == "tool_receipt":
+        source = contract.text("recall", "memory_receipt")
+    elif origin == "model_output":
+        source = contract.text("recall", "memory_decision")
+    elif origin == "user_input" and hit.get("user_turn"):
+        source = contract.text("recall", "memory_user", turn=hit["user_turn"])
+    else:
+        labels = contract.section("recall")["memory_origins"]
+        source = labels.get(origin, labels["input"])
+    return source
 
 
 def memory_header(index, hit):
-    source = hit["origin"]
-    status = ""
-    summary = source == "model_summary"
-    unknown = contract.text("memory_labels", "unknown")
-    if summary:
-        source = contract.text("recall", "memory_summary", profile=hit.get("summary_profile") or unknown,
-                               source=hit.get("source_origin") or unknown)
-    elif source == "tool_receipt":
-        source = contract.text("recall", "memory_receipt")
-    elif has_ledger(hit):
-        source = contract.text("recall", "memory_decision")
-    else:
-        if source == "user_input" and hit.get("user_turn"):
-            source = contract.text("recall", "memory_user", turn=hit["user_turn"])
-        status = contract.text("recall", "memory_turn", status=hit.get("status") or unknown)
-    time = hit.get("observed_at") or contract.text("recall", "memory_time_unknown")
-    if hit.get("observed_at") and "elapsed_seconds" in hit:
-        time = contract.text("recall", "memory_elapsed", at=time, seconds=hit["elapsed_seconds"])
-    header = contract.text("recall", "memory_row", index=index, number=hit["number"], time=time,
-                           scope=hit.get("scope", contract.text("recall", "memory_unknown")),
-                           origin=source, status=status)
+    """Show the source and its address. Clocks stay in the audit."""
+    origin = hit["origin"]
+    source = memory_origin(hit)
+    scope = hit.get("scope")
+    qualifier = (contract.text("recall", "memory_scope", scope=scope)
+                 if scope and not hit.get("root_scope") else "")
+    header = contract.text("recall", "memory_row", index=index, number=hit["number"],
+                           scope=qualifier, origin=source)
     if has_ledger(hit):
         record = hit.get("tool_record") or contract.text("recall", "memory_unavailable")
-        if hit["origin"] == "tool_receipt":
-            record = "\n".join(contract.text("recall", "memory_line", line=line) for line in record.splitlines())
-            for item in hit.get("summary_excerpts", ()):
-                excerpt = contract.text("recall", "memory_result_excerpt", invocation=item["invocation"],
-                                        profile=hit["summary_profile"],
-                                        text=contract.codec().dumps(item["text"], ensure_ascii=False))
-                record += "\n" + contract.text("recall", "memory_line", line=excerpt)
-        header += "\n" + record
+        header += "\n" + "\n".join(contract.text("recall", "memory_line", line=line) for line in record.splitlines())
     if hit.get("excerpt"):
-        header += "\n" + contract.text("recall", "memory_excerpt", index=index, view=hit["view"])
+        label = "user_excerpt" if hit.get("part") == "user_input" else "memory_range"
+        header += "\n" + contract.text("recall", label, offset=hit["offset"], chars=hit["chars"])
     return header
 
 
@@ -207,9 +207,25 @@ def check_memory_records(shown, messages, mapping, *, recorded=None):
         header = "\n" + memory_header(hit["index"], hit) + "\n"
         start = quote.find(header, offset)
         if start < 0 or (has_ledger(hit) and not hit.get("tool_record")):
-            raise ValueError(contract.text("input_errors", "memory_summary"))
+            raise ValueError(contract.text("input_errors", "memory_record"))
         # A receipt-only record ends at its header. The next header shares that newline.
         offset = start + len(header) - 1
+
+
+def _same_memory_range(candidate, shown):
+    """Fitting may shorten a passage, never change its source, start or recorded length."""
+    fields = ("number", "view", "rank", "part", "offset", "chars", "invocation")
+    if any(shown.get(key) != candidate[key] for key in fields if key in candidate):
+        return False
+    if "part" in candidate and candidate.get("origin") != shown.get("origin"):
+        return False
+    if "invocation" in candidate and shown.get("observations") != [candidate["invocation"]]:
+        return False
+    if "limit" not in candidate:
+        return True
+    length = shown.get("limit")
+    return (type(length) is int and 0 < length <= candidate["limit"]
+            and (length == candidate["limit"] or shown.get("excerpt") is True))
 
 
 def check_memory_selection(audit, definitions):
@@ -223,20 +239,20 @@ def check_memory_selection(audit, definitions):
                    if t["function"]["name"] == "session_recall"), {})
     indexed = "indexed" in reader.get("properties", {})
     if (len(displayed) != len(shown) or set(expected) != displayed or not displayed <= candidates.keys()
-            or any((r["number"], r["view"]) != (candidates[r["position"]]["number"], candidates[r["position"]]["view"])
-                   for r in shown)
-            or indexed != bool(_dialogue.indexed(shown))):
+            or any(not _same_memory_range(candidates[r["position"]], r) for r in shown)
+            or indexed != bool(reader and _dialogue.indexed(shown))):
         raise ValueError(contract.text("input_errors", "memory_selection"))
 
 
 def check_request(turn, request, *, recorded=None):
     mapping = turn["input_map"]
     messages = request["messages"]
-    correction = request.get("response_format")
-    if bool(correction) == ("tools" in request):
+    if "native_prefix_chars" in request and request["native_prefix_chars"] != native_prefix(mapping):
+        raise ValueError(contract.text("input_errors", "bounds"))
+    if "tools" not in request or "response_format" in request:
         raise ValueError(contract.text("input_errors", "grammar"))
-    channel = "json_schema" if correction else "native"
-    definitions = _schema.request_tools(request)
+    channel = "native"
+    definitions = request["tools"]
     names = [tool["function"]["name"] for tool in definitions]
     choices = mapping["state"].get("checklist_choices", [])
     indices = [b["index"] for b in choices]
@@ -244,16 +260,17 @@ def check_request(turn, request, *, recorded=None):
     enum = schema.get("properties", {}).get("index", {}).get("enum", [])
     if enum != indices or len(indices) != len(set(indices)):
         raise ValueError(contract.text("input_errors", "checklist"))
-    if "note_response_indices" in turn:
-        _check_note_contract(turn, messages, correction, indices)
-    if correction:
-        grammar = correction["json_schema"]["schema"]
-        if "x-hive-tools" in grammar:
-            expected = _schema.decision_grammar(definitions, turn.get("note_response_indices", ()),
-                                                turn.get("note_questions"), not mapping["state"].get("pending_operations"))
-            expected["x-hive-tools"] = definitions
-            if grammar != expected:
-                raise ValueError(contract.text("input_errors", "grammar"))
+    pending = mapping["state"].get("pending_operations")
+    references = turn.get("tool_references", {})
+    if pending and (set(names) | references.keys()).intersection(contract.completion_policy()["terminal"]):
+        raise ValueError(contract.text("input_errors", "grammar"))
+    if "tool_directory" in mapping["state"]:
+        directory = mapping["state"]["tool_directory"]
+        if (references.keys() & set(names) or len(directory) != len(set(directory))
+                or set(directory) - references.keys() or set(turn.get("tool_sources", {})) != set(names)
+                or any(not any(r["kind"] == "lookup_reference" for r in references[name])
+                       for name in references.keys() - set(directory))):
+            raise ValueError(contract.text("input_errors", "directory"))
     audit = turn.get("memory_lookup", {})
     shown = audit.get("shown", [])
     check_memory_selection(audit, definitions)
@@ -262,10 +279,10 @@ def check_request(turn, request, *, recorded=None):
         slots = [hit.get("index") for hit in shown]
         archive = next((t["function"]["parameters"] for t in definitions
                         if t["function"]["name"] == "archive"), {})
-        menus = [f["properties"]["index"].get("enum") for f in archive.get("anyOf", [])
+        menus = [f["properties"]["index"].get("enum") for f in archive.get("anyOf", [archive])
                  if f.get("required") == ["index"]]
         if slots != list(range(1, len(shown) + 1)) or menus != [slots]:
             raise ValueError(contract.text("input_errors", "archive"))
     if mapping["state"]["channel"] != channel or names != turn["offered"] or len(names) != len(set(names)):
         raise ValueError(contract.text("input_errors", "definitions", channel=channel))
-    check(messages, mapping, channel)
+    check(messages, mapping, channel, recorded=recorded)

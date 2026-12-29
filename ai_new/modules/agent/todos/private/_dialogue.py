@@ -91,8 +91,8 @@ def mark_repeats(page, rows):
 
 def indexed(memories):
     """Only earlier user messages visible in the issuing Memory qualify."""
-    return [hit["user_turn"] for hit in memories if hit.get("user_turn")
-            and hit["view"] == "input" and hit["origin"] == "user_input"]
+    return list(dict.fromkeys(hit["user_turn"] for hit in memories if hit.get("user_turn")
+                              and hit["view"] == "input" and hit["origin"] == "user_input"))
 
 
 def read_index(rec, memories, args):
@@ -171,7 +171,7 @@ def present(text, parts):
                 name = "partial_record" if r["partial"] else "user_record"
                 if r.get("same_as_current"):
                     name = "repeat_record"
-                records.setdefault((1, r["turn"], r["practice"]), (name, r["user"], part, {}))
+                records.setdefault((r["turn"], False, r["practice"]), (name, r["user"], part, {}))
         if page.get("unfiltered"):
             summary += "\n" + contract.text("conversation", "browse", call=encode(page["unfiltered"]))
         if page.get("related_error"):
@@ -182,18 +182,19 @@ def present(text, parts):
             name = "current_record" if turn == page["current_turn"] else "user_record"
             if row.get("same_as_current"):
                 name = "repeat_record"
-            key = (1, turn, row["practice"])
+            key = (turn, False, row["practice"])
             if "user" in row and (key not in records or records[key][0] == "partial_record" or row.get("same_as_current")):
                 records[key] = (name, row["user"], part, {})
             for reply in row["replies"]:
                 details = {k: reply[k] for k in ("files", "operations") if reply.get(k)}
-                key = (0, turn, reply["practice"])
+                key = (turn, True, reply["practice"])
                 records.setdefault(key, ("assistant_record", reply["text"], part, details))
     if records:
         add("\n\n" + contract.text("conversation", "records", current=current))
-    for (role, turn, practice), (name, words, part, details) in sorted(records.items()):
+    # Keep each user message beside its actual replies across overlapping pages.
+    for (turn, is_reply, practice), (name, words, part, details) in sorted(records.items()):
         label = "\n" + contract.text("conversation", name, turn=turn, practice=practice) + " "
-        add(label + words, dict(part, prefix=len(label), speaker="user" if role else "assistant",
+        add(label + words, dict(part, prefix=len(label), speaker="assistant" if is_reply else "user",
                                 source_practice=practice, source_turn=turn))
         if details:
             add("\n" + contract.text("conversation", "attachments", details=encode(details)))

@@ -32,8 +32,6 @@ def _exec_cwd(ctx, raw, session):
     project = session.get("project") or ""
     if not project:
         return {"ok": True, "cwd": raw or "", "ensure": False}
-    if raw in (".", "./"):
-        raw = ""
     ws = ctx.api.call("projects.workspace", {
         "id": project, "ticket": session.get("ticket") or "",
         "cwd": raw or ""}, caller=None)
@@ -43,13 +41,10 @@ def _exec_cwd(ctx, raw, session):
     if not ws.get("cwd"):
         return {"ok": True, "cwd": raw or "", "ensure": False,
                 "sandbox": {"engine": "path"}}
-    if not raw:
-        return {"ok": True, "cwd": ws.get("cwd") or "", "ensure": True,
-                "sandbox": ws.get("sandbox") or {"engine": "path"}}
     if not ws.get("cwd_allowed") or ws.get("cwd_other_ticket"):
         return {"ok": False, "code": "cwd_outside",
                 "error": module_text("agent_common/tools", "cwd_outside", path=raw)}
-    return {"ok": True, "cwd": ws.get("cwd") or raw, "ensure": False,
+    return {"ok": True, "cwd": ws["cwd"], "ensure": ws.get("cwd_default") is True,
             "sandbox": ws.get("sandbox") or {"engine": "path"}}
 
 
@@ -200,6 +195,11 @@ async def _route_execute(ctx, payload):
         extra = args.get("argv", [])
         if not isinstance(extra, list) or not all(isinstance(x, str) for x in extra):
             return _argv_shape_error(ctx, args)
+        if current.get("requires_args"):
+            limit = ctx.tools.parameter("exec", "argv")["minItems"]
+            if len(extra) < limit:
+                return dict(ok=False, code="bad_request",
+                            error=module_text("agent_common/tools", "missing_extra_arguments", limit=limit))
         args["argv"] = current["argv"] + extra
         result = await ctx.tools.execute("exec", args, session=session)
         try:

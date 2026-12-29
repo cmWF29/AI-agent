@@ -7,12 +7,27 @@ tags:
 - write
 inherit:
 - platform-contract
-input: {}
+input:
+  poll: bool?
 what:
   claim: Recover interrupted tickets
   promise: >-
+    Retry pending confirmed deletions through their original demands before scanning.
+    Skip their owners while cleanup is pending. Preserve replacements and surface conflicts.
     Derive the journal scan from logs.paths.session, including any filename prefix.
-    Scan journals independently at startup and on the configured interval. Report unreadable records,
+    Scan all journals independently at startup and on the configured local reconciliation interval.
+    On node polls, check the storage directory generation first and revisit changed records.
+    On Windows observe atomic replacements as well as directory metadata.
+    On other hosts confirm each changed directory after a node polling interval.
+    Keep pending, active and locked candidates eligible on every poll even without a write.
+    Skip reading a local active owner's journal by its configured path on node polls.
+    Probe a competing claim before loading the checkpoint. Neither skip settles the path.
+    Revisit invalid bindings and unreadable records after nodes.invalid_record_retry_seconds
+    or immediately on a new revision. A full scan bypasses this delay. Disabling resume_on_boot
+    leaves persisted inputs available for explicit dispatch and disables automatic journal recovery.
+    Skip unchanged inactive, closed and blocked journals. A pause recorded only
+    on the ticket must still be checked when its journal can wake.
+    Rebuild these hints after a restart. Report unreadable records,
     leave them unchanged and continue scanning. Report missing checkpoints for started sessions and inline
     history as invalid journal headers. Check the same published revision, ticket, owner,
     project, stack depth, last practice, preparation, inbox, ticket snapshot
@@ -28,7 +43,8 @@ what:
 how:
   do:
   - call: tickets.recover
-    with: {}
+    with:
+      poll: {get: input.poll}
     as: out
   - call: runtime.apply
     with:
@@ -43,7 +59,9 @@ how:
     calls:
     - tickets.recover
     - runtime.apply
-    payload: {}
+    payload:
+      tickets.recover:
+        poll: {get: input.poll}
 effects:
   modules:
     agent/logs:

@@ -16,16 +16,19 @@ what:
     Require the console access policy. Accept only typed settings in the catalog below.
     Never accept a destination, file name, credential, command, template or executable.
     A new profile inherits a deployed provider and credential binding by reference.
-    Offer explicit wire schema forwarding only for Chat Completions. The host
+    Ticket decisions and corrections always use native tools. The host
     supplies the gateway and its credentials. Keep model aliases editable on copied profiles.
     On the managed relay, every profile copied from PC must use the PC chat model.
     Keep its model name read-only and reject conflicting changes even in a route
     switch. Show any preexisting local choice as inactive until local mode returns
-    or the owner resets it. Continue to allow independent timeouts and batch sizes.
+    or the owner resets it. Allow independent timeouts and Ollama batches.
+    Copies sharing the active PC decoder inherit its startup batch. Allow
+    a smaller input and output budget within the physical PC slot. Expose
+    inactive saved overrides, allow reset and restore them on eligible models.
+    Native residency follows the PC service lifetime.
     Restrict profile removal to names created by this console. Keep deployment-owned
     keys and the environment authoritative. Stage one validated revision atomically
     in the active configuration directory. Use it only after a fresh startup.
-    Report ordinary Note responses separately from the optional rebuilt fork contract.
     Restart only this console process after acknowledging an explicit request with the current
     settings revision. Reject mixed edits and busy workers. Do not restart peers.
     Provider temperature is request-specific. Report DeepSeek prices as cost estimates only.
@@ -61,6 +64,10 @@ controls:
     env: Environment binding
     relay: Follows PC relay
     inactive: Follows PC relay (local override inactive)
+    resident: Managed by the PC resident
+    resident_inactive: Managed by the PC resident (saved override inactive)
+  resident_window: {against: profile.pc.context_length, strict: false}
+  inactive_override: "Your saved value ({value}) is inactive for this configuration. Reset it or switch to a compatible configuration."
   status:
     - server.host
     - server.port
@@ -103,24 +110,21 @@ controls:
       fields:
         profile.provider: {label: "Model provider", description: "Identifies the service bound to this profile. The address stays on the host."}
         profile.model: {label: "Model name", description: "A model identifier from this provider. Profiles with an unset model are unavailable in the ticket picker. PC relay copies follow the resident model."}
-        profile.context_length: {label: "Model context window", description: "Sets the token budget for input and generated output combined.", unit: "tokens"}
+        profile.context_length: {label: "Model context window", description: "Sets the combined input and output budget. Copies sharing the PC decoder can use a smaller budget within its per-slot window.", unit: "tokens"}
         profile.timeout: {label: "Model response timeout", description: "Default read timeout for a model request. An explicit request timeout takes precedence.", unit: "seconds"}
         profile.think: {label: "Model thinking", description: "Use the reasoning option for this Ollama model. Profiles using the same model share this choice."}
     - section: Provider protocol
       advanced: true
       fields:
         profile.credential: {label: "Provider credential", description: "Shows whether the host supplies credentials. Credential values stay on the host."}
-        profile.schema_first: {label: "Structured first decision", description: "Start with a response schema where supported. Otherwise use native tool calls."}
-        profile.schema_retry: {label: "Retry with a structured decision", description: "Request a structured decision after a response format error or an Ollama tool parsing error. Sending the schema to the provider depends on the adapter."}
-        profile.wire_schema: {label: "Send JSON Schema to gateway", description: "Forward the decision schema only to gateways that accept it."}
-        profile.num_batch: {label: "Prompt processing batch", description: "Tokens processed together by the local model. Larger batches can need more memory.", unit: "tokens"}
-        profile.keep_alive: {label: "Model idle residency", description: "How long Ollama keeps the model loaded after use. A negative value keeps it loaded and zero unloads it immediately.", unit: "seconds"}
+        profile.num_batch: {label: "Prompt processing batch", description: "Tokens processed together by the local model. All profiles sharing the PC decoder use the PC batch set at startup.", unit: "tokens"}
+        profile.keep_alive: {label: "Model idle residency", description: "Ollama only. A negative value keeps the model loaded and zero unloads it immediately. The native PC decoder stays loaded while its resident service runs.", unit: "seconds"}
     - section: Connection and identity
       advanced: false
       fields:
         pc_route: {label: "PC model route", description: "Local makes the PC profile the default. Relay reaches the resident PC through its forwarded connection."}
         nodes.name: {label: "Node display name", description: "Identifies this node in the cluster. Changing the label leaves its permanent ID intact."}
-        server.max_body_bytes: {label: "Maximum HTTP request body", description: "Limits the request body accepted by this node, including encoded storage transfers. Headers are separate.", unit: "bytes"}
+        server.max_body_bytes: {label: "Maximum HTTP request body", description: "Default request limit including encoded storage transfers. Knowledge transfers have a separate allowance.", unit: "bytes"}
         nodes.id: {label: "Node ID", description: "Identifies the worker and its leases across restarts."}
         nodes.endpoint: {label: "Node endpoint", description: "Indicates whether this node has a configured network endpoint."}
         server.host: {label: "Listening interface", description: "The interface this process is configured to bind on startup."}
@@ -162,18 +166,30 @@ controls:
     - section: Tools and Notes
       advanced: false
       fields:
-        policy.recall.tools: {label: "Tool search results", description: "Number of matches in an explicit tool lookup.", unit: "tools"}
+        policy.recall.tools: {label: "Tool search results", description: "Matches per capability search and recent stable tools retained per Todo.", unit: "tools"}
         policy.recall.checklists: {label: "Checklist search results", description: "Number of matches in an explicit Checklist lookup.", unit: "methods"}
-        policy.tickets.note_responses: {label: "Require Note responses on new tickets", description: "Ask for a response to each visible Note by default. Existing tickets keep their saved choice."}
-        todos.recall_selector.enabled: {label: "Automatic recall", description: "The PC model selects relevant Tools, Notes and Memory. Turning this off leaves explicit lookups and fixed entries available."}
-        todos.recall_selector.think: {label: "Recall selector thinking", description: "Enable reasoning for independent PC selection requests."}
-        policy.recall.candidates: {label: "Candidates per collection", description: "Maximum vector matches sent to the PC for each of Tools, Notes and Memory. It may select any number, including zero.", unit: "candidates"}
-        selector: {label: "Recall selector profile", description: "The local profile that selects Tools, Notes and Memory."}
-    - section: Memory and summaries
+        todos.recall_selector.enabled: {label: "Automatic recall", description: "The PC model matches Tools, Notes and Memory to the input, returns or rejection that opened this decision. Turning this off leaves explicit lookups and fixed entries available."}
+        todos.recall_selector.think: {label: "Chat selector thinking", description: "Enable reasoning for the chat selector only. The dedicated reranker has no thinking channel."}
+        policy.reranker.backend: {label: "Recall selector", description: "Select Tools, Notes and Memory with the local reranker or the PC chat model. No automatic fallback. Project Knowledge always uses the local reranker."}
+        policy.reranker.threshold: {label: "Reranker cutoff", description: "Minimum relevance score for automatic selections. The score measures a match to the current input, not correctness.", unit: "score"}
+        policy.reranker.timeout_seconds: {label: "Reranker request timeout", description: "Wait for one ranking batch after acquiring a local scoring slot.", unit: "seconds"}
+        policy.reranker.request_pair_bytes: {label: "Reranker batch budget", description: "Total UTF-8 bytes per request. Each pair includes the query, document and ranking template allowance. Larger inputs use multiple requests.", unit: "bytes"}
+        policy.recall.candidates: {label: "Primary candidates per collection", description: "Primary query matches for each of Tools, Notes and Memory. The PC may select none.", unit: "candidates"}
+        policy.recall.clause_candidates: {label: "Additional assignment matches", description: "Extra Tool or Note candidates from literal clauses, only in spare selector space. Zero disables these matches.", unit: "candidates"}
+        policy.recall.clause_count: {label: "Assignment clauses", description: "Maximum distinct clauses considered alongside the entire current assignment.", unit: "clauses"}
+        policy.recall.clause_min_chars: {label: "Shortest clause", description: "Ignore shorter pieces for extra matches. The full assignment still participates.", unit: "characters"}
+        policy.recall.clause_max_chars: {label: "Longest clause", description: "Ignore longer pieces for extra matches. No clause is truncated.", unit: "characters"}
+        policy.recall.clause_trigger_chars: {label: "Assignment length for clause matching", description: "Longer assignments use only their primary query.", unit: "characters"}
+        policy.recall.query_chars: {label: "Automatic query length", description: "Maximum text shared by the current assignment and new evidence for vector retrieval and reranking. Explicit searches keep their original text.", unit: "characters"}
+        policy.recall.automatic_tools: {label: "Automatic tool selections", description: "Maximum extra tools selected per decision. Direct tools, Note links and explicit lookups are independent.", unit: "tools"}
+        policy.recall.automatic_notes: {label: "Automatic Note selections", description: "Maximum methods selected per decision. Eligible tools linked to visible Notes remain available.", unit: "methods"}
+        policy.recall.automatic_memory: {label: "Automatic memory selections", description: "Maximum past records selected per decision. Explicit searches keep their own page size.", unit: "records"}
+        policy.recall.automatic_knowledge: {label: "Project excerpts per Todo", description: "Maximum whole Knowledge excerpts shown on entry after local reranking.", unit: "excerpts"}
+        policy.recall.knowledge_chars: {label: "Knowledge segment length", description: "Maximum characters per original excerpt. Applies when importing or replacing a project document.", unit: "characters"}
+        selector: {label: "Chat selector profile", description: "The PC profile used when chat is selected for automatic recall."}
+    - section: Memory
       advanced: false
       fields:
-        todos.summary_profile: {label: "Memory summary profile", description: "Select a configured service to summarize retrieved records. Disabled skips model summaries."}
-        todos.summary_think: {label: "PC summary thinking", description: "Use the PC model’s reasoning option when the managed PC summarizes records."}
         policy.recall.archive: {label: "Memory search results", description: "Limits ranked passages returned by an explicit Memory search. Automatic Memory retrieval has its own limit.", unit: "matches"}
         policy.recall.prior_turns: {label: "Related user turns", description: "Limits the prior user inputs offered as related matches from conversation search.", unit: "turns"}
     - section: Embedding service
@@ -187,20 +203,20 @@ controls:
         todos.embedding_url: {label: "Embedding endpoint", description: "Indicates whether the deployment has bound a vector service."}
         policy.recall.index_page: {label: "Retrieval index page size", description: "Number of entries processed together while indexing.", unit: "entries"}
         policy.recall.embedding_batch: {label: "Embedding batch size", description: "Documents sent together to the embedding service.", unit: "documents"}
+        policy.recall.background_embedding_batch: {label: "Background range batch size", description: "Long input ranges sent in one background turn, capped by the embedding batch size.", unit: "ranges"}
         policy.recall.score_decimals: {label: "Match score precision", description: "Number of decimal places used for retrieval scores.", unit: "decimal places"}
-    - section: Recall pages and summaries
+    - section: Recall pages
       advanced: true
       fields:
         policy.recall.memory_list: {label: "Memory browsing page", description: "Target record count when browsing without a query. The newest complete round stays together even when it exceeds this target.", unit: "records"}
-        policy.recall.page_chars: {label: "Recall text page size", description: "Default amount of recalled source text on each page.", unit: "characters"}
+        policy.recall.page_chars: {label: "Recall text page size", description: "Default page size for recalled text and Checklist directory entries. A longer entry stays whole.", unit: "characters"}
         policy.recall.inline_chars: {label: "Inline recall preview", description: "Length of a source excerpt included directly in a list.", unit: "characters"}
         policy.recall.source_list: {label: "Source list length", description: "Default number of source records on each list page.", unit: "sources"}
         policy.recall.dialogue_page: {label: "Conversation recall page", description: "Default number of matching user turns per page. Each turn includes its replies.", unit: "turns"}
-        policy.recall.digest_chars: {label: "Recall digest length", description: "Amount of text retained in a compact digest.", unit: "characters"}
-        policy.recall.summary_chars: {label: "Memory summary field length", description: "Limits the task, the outcome and the combined text of selected receipt excerpts separately.", unit: "characters"}
-        policy.recall.summary_material: {label: "Summary source length", description: "Source material available for generating each summary.", unit: "characters"}
-        policy.recall.summary_receipt_chars: {label: "Summary receipt length", description: "Text from a tool receipt available to the summarizer.", unit: "characters"}
-        policy.recall.summary_attempts: {label: "Summary save attempts", description: "Limits attempts to save an existing summary when concurrent writes conflict. No extra generation is requested.", unit: "attempts"}
+        policy.recall.digest_chars: {label: "Memory passage length", description: "Maximum length of a passage from an earlier assignment, reply or long receipt field. Memory prefers natural text boundaries.", unit: "characters"}
+        policy.recall.receipt_preview_chars: {label: "Receipt preview", description: "Space per call for argument and public result excerpts in Memory. Current matching uses permitted arguments and failure previews.", unit: "characters"}
+        policy.recall.batch_preview_chars: {label: "Batch previews", description: "Space shared by public receipt previews from a practice in Memory. Status labels remain separate.", unit: "characters"}
+        policy.recall.receipt_source_chars: {label: "Receipt source limit", description: "Memory can index public fields of a larger result only after a model answered a request containing its full body. Authored arguments remain separate.", unit: "characters"}
     - section: Model behavior
       advanced: false
       fields:
@@ -211,12 +227,13 @@ controls:
     - section: Context budgeting
       advanced: true
       fields:
-        policy.context.assignment_edge_chars: {label: "Long assignment excerpts", description: "Characters kept at each end of a shortened assignment or field, including spaces and line breaks.", unit: "characters"}
+        policy.context.assignment_edge_chars: {label: "Long text excerpts", description: "Characters kept at each end of a shortened assignment field or authored return, including spaces and line breaks. Matching measures each fragment separately.", unit: "characters"}
         policy.context.output_reserve: {label: "Generation reserve", description: "Maximum number of context tokens reserved for model output.", unit: "tokens"}
         policy.context.reserve_divisor: {label: "Generation reserve divisor", description: "Divide the model window by this value to cap the generation reserve.", unit: "divisor"}
         policy.context.reader_divisor: {label: "Document reader divisor", description: "Divide the remaining token budget to set the default document read limit.", unit: "divisor"}
         policy.context.archive_divisor: {label: "Archive budget divisor", description: "Divide the remaining context budget to limit recalled archive material.", unit: "divisor"}
-        policy.context.repetition_count: {label: "Repeated suffix threshold", description: "Minimum exact repetitions to report at the end of a truncated model response.", unit: "repetitions"}
+        policy.context.repetition_count: {label: "Repeated block threshold", description: "Minimum consecutive identical copies for the native reasoning guard and truncated reply diagnostics.", unit: "repetitions"}
+        policy.context.repeated_reasoning_tokens: {label: "Repeated reasoning span", description: "Minimum span of identical repeated token blocks before interrupting a local native decision. Ordinary reasoning has no limit from this setting.", unit: "tokens"}
         policy.context.action_overhead: {label: "Action formatting allowance", description: "Extra characters counted when deciding whether a reference would shorten an action and its result.", unit: "characters"}
         policy.context.inline_margin: {label: "Inline text size check", description: "Margin added to the UTF-8 byte count for a quick fit check. Larger blocks require a token estimate.", unit: "bytes"}
         policy.context.ascii_per_token: {label: "ASCII token estimate", description: "ASCII characters counted as one token when estimating length.", unit: "characters per token"}
@@ -257,6 +274,8 @@ controls:
       advanced: true
       fields:
         policy.storage.journal_workers: {label: "Journal writers", description: "Number of workers used for journal persistence.", unit: "workers"}
+        policy.storage.log_gzip_min_bytes: {label: "Log compression threshold", description: "Minimum UTF-8 size for compressing new journal rows, wire records and context sources. Existing history stays unchanged.", unit: "bytes"}
+        policy.storage.log_gzip_level: {label: "Log compression level", description: "Higher gzip levels can save storage space at the cost of more CPU time. The writer keeps plain text when it is smaller.", unit: "level"}
         policy.storage.workspace_snapshot_entries: {label: "Workspace entries per reply", description: "Stop inspecting private workspace entries at this count. Larger inventories are labeled partial.", unit: "entries"}
         policy.storage.workspace_snapshot_digest_bytes: {label: "Workspace checksum budget", description: "Total bytes available to checksum regular files for one reply. Larger files can still be listed by path and size.", unit: "bytes"}
         policy.storage.lock_seconds: {label: "File lock timeout", description: "Maximum wait to acquire a storage lock.", unit: "seconds"}
@@ -274,7 +293,7 @@ controls:
       advanced: false
       fields:
         policy.tickets.title_chars: {label: "Ticket title limit", description: "Longest title allowed when creating or editing a ticket.", unit: "characters"}
-        policy.tickets.note_chars: {label: "Ticket note limit", description: "Longest note allowed in ticket details.", unit: "characters"}
+        policy.tickets.note_chars: {label: "Workspace note limit", description: "Maximum length of the Workspace note in ticket details. Ticket history has a separate limit.", unit: "characters"}
         policy.console.title_preview_chars: {label: "Automatic ticket title length", description: "Amount of the request used as a title, within the ticket title limit.", unit: "characters"}
         policy.console.composer_rows: {label: "Message box height", description: "Initial number of visible text rows in the composer.", unit: "rows"}
         policy.console.file_page_items: {label: "Ticket files per page", description: "Default number of file names shown on the Files tab.", unit: "files"}
@@ -286,6 +305,7 @@ controls:
         web.gzip_min_bytes: {label: "Compression threshold", description: "Minimum response size for HTTP compression.", unit: "bytes"}
         policy.http.gzip_level: {label: "HTTP compression level", description: "Higher settings trade more CPU time for smaller compressed responses.", unit: "level"}
         policy.http.queue_size: {label: "HTTP request queue", description: "Number of incoming connections the HTTP server can queue.", unit: "connections"}
+        policy.http.knowledge_transfer_bytes: {label: "Knowledge transfer allowance", description: "Extra capacity for a complete Knowledge import or its encoded storage transfer. The larger of this value and the ordinary request limit applies.", unit: "bytes"}
     - section: Long text and forms
       advanced: true
       fields:
@@ -367,16 +387,17 @@ controls:
     window: [512, 2147483647]
     retries: [0, 1000]
     fraction: [0.001, 86400]
+    score: [0, 1]
     precision: [1, 15]
     split: [2, 1000000]
   choices:
     route: [local, relay]
     deepseek: [enabled, disabled]
+    selector_backend: [reranker, chat]
   profile:
     model: model
     context_length: window
     timeout: timeout
-    schema_retry: bool
   local:
     num_batch: count
     keep_alive: residency
@@ -386,14 +407,12 @@ controls:
       pc_route: route
       server.max_body_bytes: body
       nodes.name: name
-    Recall and summaries:
+    Recall:
       todos.embedding_model: model
       todos.embedding_context_length: window
       todos.embedding_timeout: timeout
       todos.embedding_keep_alive: residency
       todos.embedding_gpu_layers: layers
-      todos.summary_profile: summary
-      todos.summary_think: bool
       todos.recall_selector.enabled: bool
       todos.recall_selector.think: bool
     Recovery:
@@ -412,25 +431,39 @@ controls:
     Inference:
       llm.deepseek_thinking: deepseek
   policy:
-    Recall and summaries:
+    Recall:
+      reranker.backend: selector_backend
+      reranker.threshold: score
+      reranker.timeout_seconds: timeout
+      reranker.request_pair_bytes: size
       recall.tools: count
-      tickets.note_responses: bool
       recall.checklists: count
       recall.archive: count
       recall.prior_turns: count
       recall.candidates: count
+      recall.clause_candidates: padding
+      recall.clause_count: count
+      recall.clause_min_chars: size
+      recall.clause_max_chars: size
+      recall.clause_trigger_chars: size
+      recall.query_chars: size
+      recall.automatic_tools: count
+      recall.automatic_notes: count
+      recall.automatic_memory: count
+      recall.automatic_knowledge: count
+      recall.knowledge_chars: count
       recall.memory_list: count
       recall.page_chars: size
       recall.inline_chars: size
       recall.source_list: count
       recall.dialogue_page: count
       recall.digest_chars: size
-      recall.summary_chars: size
-      recall.summary_material: size
-      recall.summary_receipt_chars: size
-      recall.summary_attempts: count
+      recall.receipt_preview_chars: size
+      recall.batch_preview_chars: size
+      recall.receipt_source_chars: size
       recall.index_page: count
       recall.embedding_batch: count
+      recall.background_embedding_batch: count
       recall.score_decimals: precision
     Inference:
       context.assignment_edge_chars: size
@@ -439,6 +472,7 @@ controls:
       context.reader_divisor: count
       context.archive_divisor: count
       context.repetition_count: split
+      context.repeated_reasoning_tokens: size
       context.action_overhead: size
       context.inline_margin: size
       context.ascii_per_token: count
@@ -476,6 +510,8 @@ controls:
       command.probe_processes: workers
       command.probe_wait: timeout
       storage.journal_workers: workers
+      storage.log_gzip_min_bytes: size
+      storage.log_gzip_level: compression
       storage.workspace_snapshot_entries: count
       storage.workspace_snapshot_digest_bytes: size
       storage.lock_seconds: fraction
@@ -492,6 +528,7 @@ controls:
     Display and transfer:
       http.gzip_level: compression
       http.queue_size: count
+      http.knowledge_transfer_bytes: body
       tickets.title_chars: size
       tickets.note_chars: size
       console.call_fold_chars: size

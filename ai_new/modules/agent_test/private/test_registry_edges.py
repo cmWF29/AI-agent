@@ -180,16 +180,20 @@ class RegistryTest(unittest.TestCase):
         routes = yaml.safe_load((modules / "agent/tickets/data/api.yaml").read_bytes())["routes"]
         schema = Structures(yaml.safe_load((modules / "agent_common/api/data/structures.yaml").read_bytes()), routes)
         ticket = dict(id="T", project="P", pm="S", status="running", title="Work",
-                      created=1, updated=1, history=[], meta=dict(note_responses=False))
+                      created=1, updated=1, history=[], meta={})
         journal = dict(id="S", ticket="T", project="P", kind="ticket", status="queued", messages=[],
-                       meta=dict(todo_owner=True, request="Work", llm_profile="default", note_responses=False))
+                       meta=dict(todo_owner=True, request="Work", llm_profile="default"))
         for record in (ticket, journal):
             route = "tickets.apply_freeze"
-            request = dict(ticket="T", rec=record, frozen=True, now="now")
+            request = dict(project=ticket["project"], ticket=ticket["id"], rec=record, frozen=True, now="now")
+            if record is journal:
+                request["session"] = journal["id"]
+            with self.assertRaisesRegex(ApiError, "tickets.apply_freeze.in.project"):
+                schema.request(route, {k: v for k, v in request.items() if k != "project"})
             self.assertEqual(schema.request(route, request)["rec"], record)
             self.assertEqual(schema.response(route, request, record), record)
             for bad in (dict(record, unexpected="secret"), dict(record, meta=dict(record["meta"], unexpected="secret")),
-                        dict(record, meta=dict(record["meta"], note_responses=1)), dict(record, meta={})):
+                        dict(record, meta=dict(record["meta"], llm_profile=1)), dict(record, meta={"before_done": 1})):
                 with self.subTest(owner=record["id"], field=list(bad["meta"])):
                     with self.assertRaisesRegex(ApiError, "tickets.apply_freeze.in.rec") as caught:
                         schema.request(route, dict(request, rec=bad))

@@ -128,16 +128,20 @@
 <div class="line" id="compareModes"><button id="singleMode" aria-pressed="true">Single decision</button><button id="forkMode" aria-pressed="false">Fork checkpoint</button></div>
 <section id="forkPanel" hidden>
 <p>Each branch runs in its own workspace. Files, commands, call history and Checklist edits stay private. The original ticket is unchanged.</p>
-<label>Run <select id="forkStudy"><option value="control">Recorded input</option><option value="rebuild">Current prompts and recall</option><option value="responses">Compare responses to Notes</option><option value="selector">PC selector thinking · off / on</option><option value="layout">Tool receipt layout</option><option value="learn">Practice, reflect and repeat</option></select></label>
-<p id="forkSelector" hidden>Rebuild twice with local PC selector thinking off and on. Main model and summary settings stay unchanged. Candidates can change as each branch runs. Positions refer only to that round’s shortlist.</p>
+<label>Run <select id="forkStudy"><option value="control">Recorded input</option><option value="rebuild">Current prompts and recall</option><option value="selector">PC chat selector thinking · off / on</option><option value="layout">Tool receipt layout</option><option value="learn">Practice, reflect and repeat</option></select></label>
+<p id="forkSelector" hidden>Both branches use the PC chat selector for Tools, Notes and Memory, once with thinking off and once with it on. Main model settings stay unchanged. Candidates can change between rounds. Compare positions within the same shortlist.</p>
 <p id="forkLearning" hidden>Run the task, apply the reflection Checklist, then repeat from the same checkpoint. Only private Checklist changes carry over. No new files, messages or Memory carry over.</p>
-<p id="forkResponsesInfo" hidden>Both branches rebuild the same checkpoint without edits. The second asks whether each visible Note applies, whether the model would use the Checklist and how. Choices can be undecided. Receipts show which tools ran.</p>
 <div id="forkText"><p id="forkSource"></p>
 <details id="forkEdits"><summary>Compare prompt or Note changes</summary>
 <p>Each filled field adds one branch to compare with the unedited input. The change applies at every decision.</p>
 <div class="comparison">
 <label>Prompt only · add to response rules<textarea id="forkPrompt" spellcheck="false" dir="auto"></textarea></label>
 <label>Note only · add after retrieved Notes<textarea id="forkNote" spellcheck="false" dir="auto"></textarea></label>
+</div>
+<div id="forkCriterionEdit" hidden>
+<label>Note selection only · relevance criterion<textarea id="forkNoteCriterion" spellcheck="false" dir="auto"></textarea></label>
+<p>The dedicated reranker receives this text before the current Note query. With the chat selector, this replaces the Note criterion. Both branches retain the configured backend.</p>
+<p>This separate branch changes how the local selector judges relevance. The control uses the current criterion. Shared prompts stay unchanged.</p>
 </div>
 </details>
 </div>

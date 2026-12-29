@@ -10,7 +10,8 @@ what:
   promise: >-
     Read shared node heartbeats and leases. Report liveness, operator desired state,
     load and active tickets without mutating membership. Show heartbeat age and expiry,
-    the latest membership event and its recorded reason.
+    the latest membership event and its recorded reason. If a lease is invalid,
+    report the ownership error instead of presenting an incomplete list.
 how:
   do:
   - call: nodes.list

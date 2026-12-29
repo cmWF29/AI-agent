@@ -28,7 +28,7 @@ window.openSettings=async function(){
     const body=$("ssBody"),status=$("ssStatus"),search=$("ssFind"),selector=$("ssChoose");
     const changes=new Map(),errors=new Map(),descriptions={
         "Host and routing":"Managed PC routes use the local listener or the deployed relay. Restart each affected service. Network addresses, authentication and certificates stay with deployment.",
-        "Recall and summaries":"New tickets can override the Note response default. Existing tickets keep their choice. Rebuilt forks have a separate option. The PC model selects Tools, Notes and Memory independently. A selection executes no action. Changing embeddings may require new indexes.",
+        "Recall":"The configured selector evaluates Tools, Notes and Memory independently. A selection executes no action. Changing embeddings may require new indexes.",
         "Inference":"Model settings apply to new requests after restart. Replay keeps recorded parameters. DeepSeek thinking applies only to its Messages adapter.",
         "Recovery":"Automatic recovery checks eligible tickets at startup. Periodic checks also require automatic recovery to be on.",
         "Execution and files":"Output limits affect future receipts and file reads. Changing a limit does not rewrite history.",
@@ -141,7 +141,7 @@ window.openSettings=async function(){
         const manage=!query&&name?`
             <details class="ss-new"><summary>Connect a company gateway</summary>
             <p>Register a Chat Completions service under llm.profiles in the host’s private config.yaml. Supply the API base URL, model and credentials there. Restart the node, then select the profile when creating a ticket.</p>
-            <p>Enable Send JSON Schema only if your gateway accepts Hive’s decision schema. The PC still handles embeddings, Note selection and local summaries. A PC relay copy follows its resident model.</p></details>
+            <p>Ticket decisions use native tools. The PC handles embeddings and automatic selections. A PC relay copy follows its resident model.</p></details>
             <details class="ss-new"><summary>New profile</summary>
             ${data.sources.length?`<p>Use an existing provider. Credentials stay on the host. Start with a letter and use letters, digits, dashes or underscores.</p>
                 <div><input id="ssName" aria-label="Profile name" placeholder="Profile name" required pattern="[A-Za-z][A-Za-z0-9_\\-]*">

@@ -1,18 +1,14 @@
 param(
     [Parameter(Mandatory)] [string]$Ollama,
     [Parameter(Mandatory)] [string]$Models,
-    [string]$Python = 'python'
+    [string]$Python = 'python',
+    [string]$LocalData
 )
 $ErrorActionPreference = 'Stop'
-$settings = & $Python -B (Join-Path $PSScriptRoot 'pc_model.py') --settings
-if ($LASTEXITCODE -ne 0) { throw 'Could not read the PC inference profile.' }
-$profileData = $settings | ConvertFrom-Json
-$ports = $profileData.ports
-$resident = $profileData.resident
-$body = $profileData.warmup | ConvertTo-Json -Depth 5
 $guard = [System.Threading.Mutex]::new($false, 'Global\HiveOllamaResident')
 $locked = $false
-$server = $null
+$children = [System.Collections.Generic.List[System.Diagnostics.Process]]::new()
+$handles = [System.Collections.Generic.List[System.Threading.WaitHandle]]::new()
 try {
     try {
         $locked = $guard.WaitOne(0)
@@ -26,8 +22,54 @@ try {
     if ($services.Count) {
         throw "An Ollama server already exists (PID $($services.ProcessId -join ', ')). Use the running service instead of starting another."
     }
-    if (Get-NetTCPConnection -LocalPort $ports.ollama -State Listen -ErrorAction SilentlyContinue) {
-        throw "The configured Ollama port $($ports.ollama) is already occupied."
+    if ($LocalData) {
+        if (-not (Test-Path -LiteralPath $LocalData -PathType Container)) {
+            throw 'Specify the existing private Hive data directory.'
+        }
+        $env:AI_NEW_DATA = (Resolve-Path -LiteralPath $LocalData).ProviderPath
+    }
+    $settings = & $Python -B (Join-Path $PSScriptRoot 'pc_model.py') --resident $Ollama $Models
+    if ($LASTEXITCODE -ne 0) { throw 'Check the resident configuration, chat manifest and pinned reranker weights.' }
+    $profileData = $settings | ConvertFrom-Json
+    $ports = $profileData.ports
+    $resident = $profileData.resident
+    $listeners = @($ports.ollama, $ports.reranker)
+    if ($profileData.native) { $listeners += $ports.native, $ports.decoder }
+    $conflict = Get-NetTCPConnection -LocalPort $listeners -State Listen -ErrorAction SilentlyContinue
+    if ($conflict) { throw "A PC inference port is occupied: $($conflict.LocalPort)." }
+
+    function Start-HiveResidentChild([string]$Executable, [string]$Arguments, [int]$Port, [string]$Probe) {
+        $child = Start-Process -FilePath $Executable -ArgumentList $Arguments -WindowStyle Hidden -PassThru
+        $children.Add($child)
+        $wait = [System.Threading.ManualResetEvent]::new($false)
+        $wait.SafeWaitHandle = [Microsoft.Win32.SafeHandles.SafeWaitHandle]::new($child.Handle, $false)
+        $handles.Add($wait)
+        $ready = $false
+        for ($attempt = 0; $attempt -lt $resident.startup_attempts; $attempt++) {
+            if ($child.HasExited) { throw "The resident process for port $Port exited during startup." }
+            try {
+                $null = Invoke-RestMethod "http://127.0.0.1:$Port/$Probe" -TimeoutSec $resident.probe_timeout
+                $ready = $true
+                break
+            } catch { Start-Sleep -Milliseconds $resident.startup_interval_ms }
+        }
+        if (-not $ready -or -not (Get-NetTCPConnection -LocalPort $Port -State Listen -OwningProcess $child.Id -ErrorAction SilentlyContinue)) {
+            throw "The new resident process did not acquire port $Port."
+        }
+    }
+    function Start-HiveModelServer($Server, [int]$Port) {
+        $savedPath = $env:PATH
+        $savedBackend = $env:GGML_BACKEND_PATH
+        try {
+            if ($Server.backend) {
+                $env:PATH = $Server.accelerator + ';' + (Split-Path -Parent $Server.binary) + ';' + $savedPath
+                $env:GGML_BACKEND_PATH = $Server.backend
+            }
+            Start-HiveResidentChild $Server.binary $Server.arguments $Port 'health'
+        } finally {
+            $env:PATH = $savedPath
+            $env:GGML_BACKEND_PATH = $savedBackend
+        }
     }
     $env:OLLAMA_MODELS = $Models
     $env:OLLAMA_HOST = "127.0.0.1:$($ports.ollama)"
@@ -36,25 +78,35 @@ try {
     $env:OLLAMA_KEEP_ALIVE = [string]$profileData.warmup.keep_alive
     $env:OLLAMA_NUM_PARALLEL = [string]$resident.parallel
     $env:OLLAMA_CONTEXT_LENGTH = [string]$profileData.warmup.options.num_ctx
-    $base = 'http://' + $env:OLLAMA_HOST
-    $server = Start-Process -FilePath $Ollama -ArgumentList 'serve' -WindowStyle Hidden -PassThru
-    $ready = $false
-    for ($attempt = 0; $attempt -lt $resident.startup_attempts; $attempt++) {
-        if ($server.HasExited) { throw 'Ollama failed to start.' }
-        try {
-            $null = Invoke-RestMethod "$base/api/version" -TimeoutSec $resident.probe_timeout
-            $ready = $true
-            break
-        } catch { Start-Sleep -Milliseconds $resident.startup_interval_ms }
+    # Wait for ranking allocations before the larger decoder measures free VRAM.
+    Start-HiveModelServer $profileData.rank_server $ports.reranker
+    Start-HiveResidentChild $Ollama 'serve' $ports.ollama 'api/version'
+    if ($profileData.native) {
+        Start-HiveModelServer $profileData.decoder $ports.decoder
+        $adapter = Join-Path $PSScriptRoot 'native_chat.py'
+        Start-HiveResidentChild $Python ('-B "' + $adapter + '"') $ports.native 'health'
+    } else {
+        $body = $profileData.warmup | ConvertTo-Json
+        $null = Invoke-RestMethod "http://$env:OLLAMA_HOST/api/generate" -Method Post -ContentType application/json -Body $body -TimeoutSec $profileData.timeout
     }
-    if (-not $ready -or -not (Get-NetTCPConnection -LocalPort $ports.ollama -State Listen -OwningProcess $server.Id -ErrorAction SilentlyContinue)) {
-        throw 'The new Ollama process did not acquire the configured listener.'
-    }
-    $null = Invoke-RestMethod "$base/api/generate" -Method Post -ContentType application/json -Body $body -TimeoutSec $profileData.timeout
-    $server.WaitForExit()
-    exit 1
+    $first = [System.Threading.WaitHandle]::WaitAny($handles.ToArray())
+    throw "Resident process $($children[$first].Id) exited. Restart HiveResident."
 } finally {
-    if ($server -and -not $server.HasExited) { $server.Kill() }
-    if ($locked) { $guard.ReleaseMutex() }
-    $guard.Dispose()
+    foreach ($handle in $handles) {
+        try { $handle.Dispose() } catch { Write-Warning $_.Exception.Message }
+    }
+    foreach ($child in $children) {
+        try {
+            if (-not $child.HasExited) {
+                $child.Kill()
+                $child.WaitForExit()
+            }
+        } catch { Write-Warning $_.Exception.Message }
+        try { $child.Dispose() } catch { Write-Warning $_.Exception.Message }
+    }
+    try {
+        if ($locked) { $guard.ReleaseMutex() }
+    } finally {
+        $guard.Dispose()
+    }
 }

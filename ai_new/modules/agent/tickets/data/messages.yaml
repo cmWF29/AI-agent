@@ -1,5 +1,6 @@
 invalid_record_path: tickets.paths.record requires a project directory and a private {id}/filename.
 invalid_limits: Use positive limits and whole numbers for rounds, tool calls and tokens. Leave unused fields blank.
+pattern_length: Limit file patterns to $limit characters.
 invalid_pattern: Use a relative glob without a drive or leading slash.
 close_accepted: Accepted
 close_verdict_required: Set verdict to accepted or rejected in the structured request. A conclusion in the message alone does
@@ -18,7 +19,9 @@ bad_project_type: Expected a string for project. No change was made.
 bad_meta: Expected an object for meta. No change was made.
 bad_text_type: Expected a string for text. No note was written.
 bad_text_long: The note exceeds {limit} characters. No note was written.
-frozen: Automatic work paused. Unfreeze or send a direct message to continue.
+empty_note: Note text must contain a non-whitespace character. No note was written.
+frozen: Automatic work paused. Resume the ticket to continue.
+message_paused: Resume the paused ticket before sending new input.
 unfrozen: Automatic work may resume.
 ambiguous: Ticket $ticket is listed in multiple projects ($owners). Resolve its project before retrying.
 select_profile: Select a configured model before sending.
@@ -28,6 +31,7 @@ invalid_meta: Ticket meta must be an object.
 profile_required: Select a configured llm_profile or omit it for default.
 invalid_request_id: Supply a nonblank request_id or omit it.
 request_unavailable: Cannot inspect this request ID.
+deletion_pending: This project has an unfinished deletion. Wait for storage recovery or retry its confirmed deletion.
 index_failed: The artifact index could not be updated. Check the index before retrying deletion.
 request_incomplete: The ticket or saved journal revision for $ticket could not be verified. Check the original ticket before retrying.
 request_conflict: Request ID conflict. Check the original inputs before retrying.
@@ -36,7 +40,6 @@ missing_verdict: Supply a verdict to close the ticket.
 unknown_profile: Select a configured profile.
 inactive_project: Choose an active project.
 ticket_changed: The ticket changed. Refresh before saving.
-invalid_options: The ticket does not have a recorded Note response mode.
 invalid_journal: The ticket needs its recorded settings and a valid journal checkpoint after execution starts.
 invalid_before_done: meta.before_done expects a list of operation names.
 invalid_page: Use a nonnegative offset and a positive file count.

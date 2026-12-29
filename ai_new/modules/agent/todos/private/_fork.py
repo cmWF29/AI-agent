@@ -1,13 +1,13 @@
 """Step a private copy of the stack at a recorded pre-inference revision."""
 
-from hive_policy import policy, project_record_path
+from hive_policy import knowledge_path, policy, project_record_path
 import asyncio
 from collections import Counter
 from copy import deepcopy
 from threading import Lock, Timer
 
 from . import _compare, _completion, _context, _contract, _execute, _frames, _journal
-from . import _checkpoint, _graph, _inputs, _label_tree, _recall, _replay, _runner
+from . import _checkpoint, _graph, _inputs, _label_tree, _messages, _recall, _replay, _runner
 
 
 def restore(ctx, payload):
@@ -21,7 +21,10 @@ def restore(ctx, payload):
     archived = ctx.codec.loads(_context.resolve(ctx, turn["input_ref"]))
     if not isinstance(archived, dict) or not archived.get("messages"):
         raise ValueError("The selected decision has no readable archived input.")
-    request = _compare._request(ctx, dict(wire=wires, exchange=payload["exchange"], edits=[], recorded=archived))
+    request = _compare._request(ctx, dict(wire=wires, exchange=payload["exchange"], edits=[], recorded=archived,
+                                         target_profile=payload.get("target_profile"),
+                                         operation_names=turn.get("operation_names")),
+                                rebuild=bool(payload.get("rebuild")))
     return dict(revision=rec.log.revision, rec=rec, first=turn, request=request, recorded=archived,
                 ticket_path=bound["ticket_path"], ticket=rec.ticket)
 
@@ -49,6 +52,9 @@ def amend(request, turn, prompt, note):
             systems[0]["content"], systems[1]["content"] = body[:boundary], body[boundary:]
         else:
             systems[0]["content"] = body
+            if "native_prefix_chars" in request:
+                request["native_prefix_chars"] = _inputs.native_prefix(mapping)
+                request["replay_request"]["native_prefix_chars"] = request["native_prefix_chars"]
 
 
 async def receipt_layout(ctx, request, turn, frame, layout):
@@ -62,29 +68,51 @@ async def receipt_layout(ctx, request, turn, frame, layout):
     if mapping.get("message_parts") and any(m["role"] == "tool" for m in messages):
         if layout == "native":
             return None
-        if request.get("response_format"):
-            return "This input corrects an earlier submission."
+        if any(m["role"] == "assistant" and (m.get("content") or "").strip() for m in messages):
+            return "The assistant also sent text."
         merged, sections = [], []
-        for index, message in enumerate(messages[user:], user):
+        suffix, notes = "", []
+        for index, message, records, function in _inputs.paired_messages(messages, mapping, "native"):
             role = message["role"]
-            if role == "assistant":
-                if message.get("content"):
-                    return "The assistant also sent text."
-                continue
-            records = mapping["message_parts"].get(f"messages.{index}.{role}") or []
-            if not records or any(p["kind"] not in ("input", "result", "return_guide", "memory_quote") for p in records):
+            if any(p["kind"] not in ("input", "result", "return_guide", "memory_quote", "knowledge_quote", "checklist_notes")
+                   for p in records):
                 return "The recorded history includes a delegation or a paged result."
-            merged.append(message["content"])
+            content = message["content"]
+            if function is not None:
+                part = records[0]
+                if part["kind"] != "result" or not part.get("invocation") or "arguments" not in function:
+                    return "The recorded result has no matching submission."
+                call = ctx.codec.dumps(function, ensure_ascii=False, separators=(",", ":"))
+                line = "\n" + _contract.text("receipt", "submitted", id=part["invocation"], call=call) + "\n"
+                end = part["prefix"]
+                content = content[:end] + line + content[end:]
+                records = [dict(part, prefix=end+len(line), length=part["length"]+len(line),
+                                submitted_chars=len(line)), *records[1:]]
+            if records[-1]["kind"] == "checklist_notes":
+                if role != "user" or notes or index not in (user, len(messages)-1):
+                    return "The recorded Note has no matching task."
+                notes = records[-1:]
+                records = records[:-1]
+                boundary = len(content) - notes[0]["length"]
+                content, suffix = content[:boundary], content[boundary:]
+            merged.append(content)
             sections.extend(records)
-        messages[user:] = [dict(role="user", content="".join(merged))]
+        candidate = [*messages[:user], dict(role="user", content="".join(merged) + suffix)]
+        if reason := await _compare.layout_budget(ctx, request, turn, candidate):
+            return reason
+        messages[:] = candidate
         mapping.pop("message_parts")
-        mapping.update(parts=sections, history=[])
+        mapping.update(parts=sections + notes, history=[])
         return None
+    notes = parts[-1:] if parts and parts[-1]["kind"] == "checklist_notes" else []
+    if notes:
+        parts = parts[:-1]
     if (len(messages) != user + 1 or messages[user]["role"] != "user" or len(parts) < 3
-            or [p["kind"] for p in parts[-2:]] != ["return_guide", "input"]
-            or request.get("response_format")):
+            or [p["kind"] for p in parts[-2:]] != ["return_guide", "input"]):
         return "No separate local results to move."
-    text = messages[user]["content"]
+    content = messages[user]["content"]
+    text = content[:-notes[0]["length"]] if notes else content
+    suffix = content[len(text):]
     pages, start = [], 0
     for section in parts[:-2]:
         part = section.get("original", section)
@@ -114,8 +142,11 @@ async def receipt_layout(ctx, request, turn, frame, layout):
         return "The recorded input has different section boundaries."
     task_map = [dict(parts[-2], length=parts[-2]["length"]-2), parts[-1]]
     if layout == "task_first":
-        messages[user]["content"] = task[2:] + text[:start]
-        mapping["parts"] = task_map + parts[:-2]
+        candidate = [*messages[:user], dict(messages[user], content=task[2:] + text[:start] + suffix)]
+        if reason := await _compare.layout_budget(ctx, request, turn, candidate):
+            return reason
+        messages[:] = candidate
+        mapping["parts"] = task_map + parts[:-2] + notes
         return None
     additions, sources = [], {}
     for section, part, item, page in pages:
@@ -130,41 +161,33 @@ async def receipt_layout(ctx, request, turn, frame, layout):
             del section["submitted_chars"]
         additions.append(dict(role="assistant", content="", tool_calls=[call]))
         sources[f"messages.{len(messages)+len(additions)}.tool"] = section
-        additions.append(dict(role="tool", tool_call_id=part["invocation"], tool_name=item["name"], content=page))
+        additions.append(dict(role="tool", tool_call_id=part["invocation"], tool_name=function["name"], content=page))
     candidate = [*messages[:user], dict(messages[user], content=task[2:]), *additions]
-    measure = dict(messages=candidate, tools=request["tools"], llm_profile=request.get("llm_profile", "pc"))
-    size = await ctx.api.acall("llm.input_size", measure, caller=None)
-    window = turn.get("window") or {}
-    capacity = size.get("capacity") or window.get("capacity") or request.get("replay_request", {}).get("options", {}).get("num_ctx")
-    if not size.get("ok") or not capacity:
-        return "The local context budget is unavailable."
-    used = size.get("input_tokens")
-    if used is None:
-        used = _context.estimate(ctx.codec.dumps(measure, ensure_ascii=False))
-    reserve = window.get("reserved") or _contract.output_reserve(capacity)
-    if capacity - used < max(1, reserve):
-        return "The native call would use the reply reserve."
-    turn["window"] = dict(window, capacity=capacity, input_tokens=used, exact=False)
-    if "output_tokens" in request:
-        request["output_tokens"] = min(request["output_tokens"], capacity-used)
-        turn["window"]["output_tokens"] = request["output_tokens"]
-        if "replay_request" in request:
-            request["replay_request"]["options"]["num_predict"] = request["output_tokens"]
+    sections = {f"messages.{user}.user": task_map, **{k: [p] for k, p in sources.items()}}
+    if notes:
+        _messages.append_notes(candidate, sections, suffix)
+    if reason := await _compare.layout_budget(ctx, request, turn, candidate):
+        return reason
     messages[:] = candidate
-    mapping.update(parts=task_map, tool_parts=sources, message_parts={k: [p] for k, p in sources.items()})
+    mapping.update(parts=task_map, tool_parts=sources, message_parts=sections)
     return None
 
 
 def recorded_files(turns):
-    for turn in reversed(turns):
-        if any(r["ok"] and r["name"] == "publish" for r in turn.get("observations", {}).values()):
-            return None
-        if turn.get("input_kind") == "user":
-            if turn.get("file_error"):
+    snapshot = next((t for t in reversed(turns)
+                     if t.get("input_kind") == "user" or "file_count" in t or "file_error" in t), None)
+    if snapshot is None or (items := _context.recorded_file_listing(snapshot)) is None:
+        return None
+    # A parent's receipt stays on the issuing turn even if a child took a newer snapshot.
+    start = snapshot.get("practice_id")
+    for turn in turns:
+        for receipt in turn.get("observations", {}).values():
+            if receipt["name"] != "publish" or _contract.outcome(receipt) is False:
+                continue
+            collected = _replay.collection_round(receipt, turn.get("practice_id"), turns[-1].get("practice_id"))
+            if collected is None or type(start) is not int or collected >= start:
                 return None
-            items = turn.get("file_listing", [])
-            return items if turn.get("file_count") == len(items) else None
-    return None
+    return items
 
 
 class Branch:
@@ -175,8 +198,15 @@ class Branch:
         self.request, self.recorded = checkpoint["request"], checkpoint["recorded"]
         self.ticket_path, record = checkpoint["ticket_path"], checkpoint["ticket"]
         self.source = (payload["id"], payload["number"], payload["exchange"])
+        self.discard_from = None
+        self.discard_after_step = False
         self.policy = payload["execution"]
         self.prompts = payload["prompts"]
+        self.note_criterion = payload.get("note_criterion")
+        if (criterion := self.note_criterion) is not None:
+            # The operator supplies literal text, not a template with bindings.
+            collections = dict(self.prompts["selector_collections"], notes=criterion.replace("$", "$$"))
+            self.prompts = dict(self.prompts, selector_collections=collections)
         self.prompt = payload.get("prompt") or ""
         self.note = payload.get("note") or ""
         self.texts = {}
@@ -186,20 +216,11 @@ class Branch:
         _compare.target(ctx, payload, self.request)
         self.profile = self.request["llm_profile"]
         self.rec["meta"]["llm_profile"] = self.first["model_profile"] = self.profile
-        self.model = self.request.get("replay_request", {}).get("model") or _context.model_config(ctx, self.request).get("model")
+        self.model = (self.request.get("model") or self.request.get("replay_request", {}).get("model")
+                      or _context.model_config(ctx, self.request).get("model"))
         self.layout = payload.get("layout") or ""
         self.rebuild = bool(payload.get("rebuild"))
         self.selector_think = payload.get("selector_think")
-        self.note_responses = payload.get("note_responses")
-        if self.note_responses and not self.rebuild:
-            raise ValueError("Note responses require a checkpoint rebuild.")
-        if self.rec["meta"]["note_responses"]:
-            if self.note_responses is False and not self.rebuild:
-                raise ValueError("Changing the recorded Note response contract requires a rebuild.")
-            if self.note_responses is None:
-                self.note_responses = True
-        if self.note_responses is not None:
-            self.rec["meta"]["note_responses"] = self.note_responses
         self.phase = "practice" if payload.get("learn") else None
         if self.phase and (not self.rebuild or self.layout or self.note or self.prompt):
             raise ValueError("Learning requires an unedited checkpoint rebuild.")
@@ -214,11 +235,17 @@ class Branch:
         if project_row.get("id") != project:
             raise ValueError("The checkpoint project is missing.")
         sources = ((module, path) for module, paths in self.policy["checkpoint_sources"].items() for path in paths)
+        knowledge = dict(module="agent/projects", path=knowledge_path(project))
+        document = _execute.call(ctx, "store.read", **knowledge)
+        if document.get("bad") or document.get("ok") is False:
+            raise ValueError("The checkpoint project's knowledge document is unreadable.")
         self.space = ctx.storage.fork_workspace(ticket, inventory, sources=sources)
         try:
             with self.space.activate():
                 _execute.call(ctx, "store.write", module="agent/projects", path=project_path,
                               value=dict(project_row, root="", archived=False))
+                if document["exists"]:
+                    _execute.call(ctx, "store.write", **knowledge, value=document["value"])
                 _execute.call(ctx, "store.write", module="agent/tickets", path=self.ticket_path, value=record)
         except BaseException:
             self.space.close()
@@ -239,7 +266,7 @@ class Branch:
                               failed={name: n for (name, ok), n in receipts.items() if ok is False},
                               unconfirmed={name: n for (name, ok), n in receipts.items() if ok is None},
                               overview=method["overview"],
-                              steps="\n".join("  " * depth + item["step"] for item, depth in _label_tree.steps(method)))
+                              steps="\n".join(_label_tree.focus_fields(method)["focus"]))
         self.rec["meta"]["before_done"] = []
         _completion.reset(self.rec["meta"])
         frame = _frames.create(dict(input=text, tools=[], authored=spans))
@@ -263,10 +290,16 @@ class Branch:
         return dict(prompt=self.prompt, extra_note=self.note, recorded_inventory=self.inventory)
 
     async def edit(self, ctx, turn, request, frame):
+        amended = self.step == 0 and not self.rebuild and (self.prompt or self.note or "replay_request" not in request)
+        before = list(request["messages"]) if amended else None
         self.reason = await receipt_layout(ctx, request, turn, frame, self.layout) if self.layout else None
         self.applied = bool(self.layout) and not self.reason
         if self.applied or (self.step == 0 and not self.rebuild):
             _inputs.check_request(turn, request, recorded=self.recorded if not self.rebuild else None)
+            # An applied reordering already measured the amended input. A no-op or
+            # rejected layout still leaves the prompt or Note edit to be sized.
+            if amended and request["messages"] == before:
+                await _compare.edit_budget(ctx, request, turn)
             _recall.record(ctx, turn, request)
         self.recorded = self.request = self.first = None
 
@@ -286,13 +319,7 @@ class Branch:
             row["prepared_at"] = turn["started_at"]
         if self.inventory is not None:
             row["rebuilt"] = True
-        if self.note_responses is not None:
-            row["note_responses_enabled"] = self.note_responses
-        if self.note_responses:
-            row["note_response_indices"] = list(turn.get("note_response_indices", ()))
-            if turn.get("note_questions"):
-                row["note_questions"] = dict(turn["note_questions"])
-        for key in ("memory_lookup", "note_lookup", "tool_lookup"):
+        for key in ("memory_lookup", "note_lookup", "knowledge_lookup", "tool_lookup", "tool_references"):
             if key in turn:
                 row[key] = turn[key]
         candidates = list(turn.get("note_matches", []))
@@ -300,8 +327,9 @@ class Branch:
             visible = _context.visible_notes(turn)
             row["notes"] = [dict(id=m["id"], revision=m["revision"], source=m["source"],
                                  **{k: m[k] for k in ("tools", "unavailable_tools", "via_tools", "candidate_number") if k in m},
-                                 **(dict(index=m["index"], overview=_label_tree.situation(m["overview"]))
-                                    if (self.note_responses is not None or self.selector_think is not None) and m in visible else {}),
+                                 **(dict(index=m["index"], overview=_label_tree.situation(m["overview"]),
+                                         **(dict(focus=m["focus"]) if m.get("focus") else {}))
+                                    if m in visible else {}),
                                  shown=m in visible)
                             for m in candidates]
         if self.layout:
@@ -317,8 +345,6 @@ class Branch:
 
     def answered(self, turn):
         rec, row = self.rec, self.row
-        if self.note_responses and "note_responses" in turn:
-            row["note_responses"] = deepcopy(turn["note_responses"])
         if turn.get("reused_contracts"):
             row["reused_contracts"] = turn["reused_contracts"]
         if turn.get("delivery"):
@@ -334,7 +360,7 @@ class Branch:
         if published := _contract.publish_path(receipt):
             attachment, = self.space.publications
             row.setdefault("files", []).append(dict(attachment, path=published))
-        facts = {k: receipt[k] for k in ("continued_from", "repeat_of", "cursor") if k in receipt}
+        facts = {k: receipt[k] for k in ("continued_from", "repeat_of", "cursor", "submission_index") if k in receipt}
         row["receipts"].append(dict(name=item["name"], invocation=invocation, arguments=item["arguments"],
                                     **_contract.evidence_fields(receipt),
                                     text=_context.resolve(ctx, receipt["ref"]), header=receipt["header"], **facts))
@@ -348,6 +374,7 @@ class Forks:
     """A single-use continuation token claims one private stack for exactly one decision."""
     def __init__(self):
         self.waiting = {}
+        self.running = {}
         self.lock = Lock()
 
     def expire(self, key):
@@ -359,33 +386,50 @@ class Forks:
 
     async def run(self, ctx, payload):
         branch = None
+        active = None
         try:
             with _contract.bind(payload["prompts"], ctx.demand_engine, payload["execution"], ctx.codec, ctx.clock):
                 with self.lock:
                     cursor = payload.get("cursor")
-                    edits = ("prompt", "note", "layout", "learn", "note_responses")
-                    if payload.get("selector_think") is not None and (
-                            payload.get("rebuild") is not True or payload.get("discard")
-                            or any(payload.get(k) is not None for k in edits)):
-                        raise ValueError("Selector thinking requires an unedited checkpoint rebuild.")
+                    edits = ("prompt", "note", "layout", "learn")
+                    selector = ("selector_think", "note_criterion")
+                    selected = [key for key in selector if payload.get(key) is not None]
+                    if selected and (len(selected) != 1 or payload.get("rebuild") is not True
+                                     or payload.get("discard") or any(payload.get(k) is not None for k in edits)):
+                        raise ValueError("Compare one selector change at a time on a fresh checkpoint rebuild.")
+                    if payload.get("note_criterion") is not None and not payload["note_criterion"].strip():
+                        raise ValueError("Enter a Note relevance criterion or leave the field empty.")
                     if cursor:
-                        claimed = self.waiting.get(cursor)
-                        if (not claimed or claimed[0] <= _contract.now()
-                                or claimed[1].source != (payload["id"], payload["number"], payload["exchange"])):
+                        key = cursor
+                        running = None
+                        if payload.get("discard") and cursor not in self.waiting:
+                            # A lost response may have left only the previous cursor in the browser.
+                            running = self.running.get(cursor)
+                            if running is None:
+                                key = next((k for k, (_, pending, _) in self.waiting.items()
+                                            if pending.discard_from == cursor), None)
+                        claimed = self.waiting.get(key)
+                        owner = running or (claimed[1] if claimed and claimed[0] > _contract.now() else None)
+                        if not owner or owner.source != (payload["id"], payload["number"], payload["exchange"]):
                             raise ValueError("Expired, mismatched or already used fork. Start at the checkpoint again.")
-                        if payload.get("target_profile") and claimed[1].profile != payload["target_profile"]:
+                        if payload.get("target_profile") and owner.profile != payload["target_profile"]:
                             raise ValueError("A continuation must keep the starting model profile.")
-                        if any(payload.get(k) is not None for k in (*edits, "rebuild", "selector_think")):
+                        if any(payload.get(k) is not None for k in (*edits, "rebuild", *selector)):
                             raise ValueError("Edits belong to the starting checkpoint only.")
-                        _, branch, timer = self.waiting.pop(cursor)
+                        if running is not None:
+                            running.discard_after_step = True
+                            return dict(state="discarded")
+                        _, branch, timer = self.waiting.pop(key)
                         timer.cancel()
+                        if not payload.get("discard"):
+                            active = self.running[cursor] = branch
                 if payload.get("discard"):
                     return dict(state="discarded")
                 if not cursor:
                     branch = Branch(ctx, payload)
             events = []
             with _contract.bind(branch.prompts, ctx.demand_engine, branch.policy, ctx.codec, ctx.clock), \
-                    _recall.branch_queries(branch.selector_think), \
+                    _recall.branch_queries(branch.selector_think, branch.note_criterion), \
                     _journal.private_archive(branch.texts, archive_id=branch.archive_id, vectors=branch.vectors,
                                              recall_events=events):
                 with branch.space.activate():
@@ -404,8 +448,7 @@ class Forks:
                         with previous.space.activate():
                             library = _label_tree.read(ctx, _label_tree.STORE)
                         branch = Branch(ctx, dict(payload, rebuild=True, target_profile=previous.profile,
-                                                  prompts=previous.prompts, execution=previous.policy,
-                                                  note_responses=previous.note_responses))
+                                                  prompts=previous.prompts, execution=previous.policy))
                         await asyncio.to_thread(previous.space.close)
                         if branch.revision != previous.revision or branch.model != previous.model:
                             raise ValueError("The checkpoint or selected model changed during the experiment.")
@@ -418,13 +461,23 @@ class Forks:
                     timer = Timer(idle_seconds(), self.expire, args=(key,))
                     timer.daemon = True
                     with self.lock:
-                        self.waiting[key] = (_contract.now() + timer.interval, branch, timer)
+                        if active is not None:
+                            self.running.pop(cursor)
+                            if active.discard_after_step:
+                                return dict(state="discarded")
+                            active = None
+                        branch.discard_from = cursor
+                        deadline = _contract.now() + timer.interval
                         timer.start()
+                        self.waiting[key] = (deadline, branch, timer)
                     row["cursor"] = key
                     branch = None
                 return row
         except (ValueError, KeyError, IndexError, TypeError, _graph.Gap) as exc:
             raise ctx.ApiError(f"Cannot step this checkpoint. {exc}", code="invalid_fork", status=409) from exc
         finally:
+            if active is not None:
+                with self.lock:
+                    self.running.pop(cursor, None)
             if branch is not None:
                 await asyncio.to_thread(branch.space.close)

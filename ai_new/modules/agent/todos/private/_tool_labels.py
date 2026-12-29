@@ -4,6 +4,8 @@ from hive_policy import policy
 
 from . import _context as window
 from . import _contract as contract
+from . import _flat
+from . import _journal
 
 
 def canonical(value):
@@ -17,7 +19,7 @@ def canonical(value):
 STORE = dict(module="agent/todos", path="tool-labels.yaml")
 
 
-def signature(ctx, tool):
+def signature_data(tool):
     spec = {k: tool.get(k) for k in ("name", "module", "desc", "params")}
     if tool.get("mcp"):
         spec["mcp"] = tool["mcp"]
@@ -27,7 +29,11 @@ def signature(ctx, tool):
         spec["result_reader"] = tool["result_reader"]
     if "binding" in tool:
         spec["binding"] = tool["binding"]
-    text = ctx.api.call("codec.json_encode", {"value": canonical(spec)}, caller=None)["text"]
+    return canonical(spec)
+
+
+def signature(ctx, tool):
+    text = ctx.api.call("codec.json_encode", {"value": signature_data(tool)}, caller=None)["text"]
     return ctx.api.call("codec.digest", {"text": text}, caller=None)["hex"]
 
 
@@ -92,6 +98,22 @@ def routes(row):
     return paths
 
 
+def associations(ctx, catalog, stored, *, project=None):
+    """Index complete active paths. Excluded registrations can be named but never granted."""
+    specs = dict(catalog)
+    if project or (stored or {}).get("tools", {}).keys() - specs.keys():
+        for tool in ctx.tools.label_references(project, include_mcp=not _journal.is_private()):
+            specs.setdefault(tool["name"], tool)
+    index = {}
+    for name, row in sorted(active(ctx, specs.values(), stored).items()):
+        for path in routes(row):
+            if isinstance(path, list) and path and all(isinstance(s, str) and s.strip() for s in path):
+                names = index.setdefault(tuple(path), [])
+                if name not in names:
+                    names.append(name)
+    return index
+
+
 def children(rows, prefix):
     branches, leaves = {}, []
     for name, row in rows.items():
@@ -125,7 +147,8 @@ def coverage(ctx, catalog, stored):
 
 def ranked_entries(rows):
     fields = ("candidate", "rank", "vector_rank", "cosine", "number", "tool", "exact", "path", "revision",
-              "overview", "checklist_id", "request", "status", "task", "matched_label", "matched_centroid", "query_source")
+              "overview", "focus", "checklist_id", "request", "status", "task",
+              "matched_label", "matched_centroid", "query_source")
     return [{k: hit[k] for k in fields if k in hit} for hit in rows]
 
 
@@ -134,6 +157,9 @@ def record_search(ctx, session, trace, number, invocation):
         raise ValueError(contract.text("search_guidance", "invalid_id"))
     trace.update(search=number, invocation=invocation, project=session["project"],
                  ticket=session["ticket"], session=session["id"])
+    kind = trace["ranking_kind"]
+    trace["method"] = (contract.text("routes", "exact") if trace["collection"] == "routes"
+                       else contract.text("ranking_labels", kind))
     key = "search/" + str(number)
     # A saved search is itself readable by the model. Keep provider diagnostics on the turn.
     if "vector_error" in trace:
@@ -142,7 +168,7 @@ def record_search(ctx, session, trace, number, invocation):
     session["search_source"] = key
     ranking = trace["ranking"]
     if trace["collection"] == "practices":
-        shown = ranking if trace.get("method") == contract.text("ranking_labels", "listing") else ranking[:policy.recall.archive]
+        shown = ranking if kind == "listing" else ranking[:policy.recall.archive]
     else:
         shown = ranking if trace["collection"] == "routes" else ranking[:policy.recall.checklists if trace["collection"] == "checklists" else policy.recall.tools]
     info = dict(search=number, collection=trace["collection"], population=trace["population"],
@@ -153,8 +179,7 @@ def record_search(ctx, session, trace, number, invocation):
         info["matches"] = [dict(window.candidate(ctx, hit, trace, record=record), index=index)
                            for index, hit in enumerate(shown, 1)]
     if shown and trace["collection"] in ("practices", "checklists", "tools"):
-        info["guidance"] = (contract.text("search_guidance", "listing") if trace.get("method") == contract.text("ranking_labels", "listing")
-                            else window.search_guidance(trace["collection"], trace["method"]))
+        info["guidance"] = window.search_guidance(trace["collection"], kind)
     elif not shown:
         key_name = "empty_" + trace["collection"]
         if key_name not in contract.section("search_guidance"):
@@ -205,6 +230,21 @@ def review_record(row, *, latest=False):
     return result
 
 
+def _checked_reviews(old):
+    if old is not None and not isinstance(old, dict):
+        raise ValueError(contract.text("routes", "review_read"))
+    rows = dict(old or {})
+    numbers = review_numbers(rows)
+    for key, row in rows.items():
+        history, origin = row.get("history"), row.get("origin")
+        if (not isinstance(key, str) or not isinstance(origin, dict) or "candidate" not in origin
+                or not isinstance(history, list) or not history
+                or any(not isinstance(event, dict) or not isinstance(event.get("assessment"), str)
+                       for event in history)):
+            raise ValueError(contract.text("routes", "review_read"))
+    return rows, numbers
+
+
 def reviews(ctx, session, args):
     project = session.get("project")
     if not project or not session.get("ticket") or not session.get("practice_id"):
@@ -214,9 +254,10 @@ def reviews(ctx, session, args):
     if data.get("bad"):
         raise ValueError(contract.text("routes", "review_read"))
     old = data.get("value")
-    rows = dict(old or {})
+    if old is None and data.get("exists"):
+        raise ValueError(contract.text("routes", "review_read"))
+    rows, numbers = _checked_reviews(old)
     action, candidate = args["action"], args.get("candidate")
-    numbers = review_numbers(rows)
     index = args.get("review")
     key = numbers.get(index) if type(index) is int else None
     if action == "reviews":
@@ -246,18 +287,30 @@ def reviews(ctx, session, args):
         origin["selected"] = candidate in trace["selected"]
         if "offered" in trace:
             origin["offered"] = trace["offered"]
-        rows[key] = dict(origin=dict(origin, **hit), history=[], index=max(numbers, default=0) + 1)
+        origin = dict(origin, **hit)
     elif not isinstance(key, str) or key not in rows or type(args.get("version")) is not int or (
             args["version"] != len(rows[key]["history"])):
         raise ValueError(contract.text("routes", "review_revision"))
     event = dict(ticket=session["ticket"], session=session["id"], practice=session["practice_id"],
                  invocation=session.get("invocation_id"), assessment=assessment, at=window.call(ctx, "clock.now")["ts"])
-    history = rows[key]["history"] + [event]
-    rows[key] = dict(rows[key], history=history)
-    result = ctx.api.call("store.cas", dict(store, expected=old, value=rows), caller=None)
-    if not result.get("ok"):
-        raise ValueError(contract.text("routes", "review_conflict"))
-    return dict(ok=True, review=rows[key]["index"], version=len(history))
+    original = rows.get(key)
+    for _ in range(policy.nodes.cas_retries):
+        if action == "evaluate":
+            if key in rows:
+                raise ValueError(contract.text("routes", "evaluated", review=rows[key]["index"]))
+            rows[key] = dict(origin=origin, history=[], index=max(numbers, default=0) + 1)
+        elif numbers.get(index) != key or rows.get(key) != original:
+            raise ValueError(contract.text("routes", "review_revision"))
+        history = rows[key]["history"] + [event]
+        rows[key] = dict(rows[key], history=history)
+        result = ctx.api.call("store.cas", dict(store, expected=old, value=rows), caller=None)
+        if result.get("ok"):
+            return dict(ok=True, review=rows[key]["index"], version=len(history))
+        if not result.get("conflict") or not isinstance(result.get("current"), dict):
+            break
+        old = result["current"]
+        rows, numbers = _checked_reviews(old)
+    raise ValueError(contract.text("routes", "review_conflict"))
 
 
 def update_command_route(ctx, tool, previous, entry):
@@ -334,7 +387,7 @@ def operate(ctx, args, session=None):
             if trace["collection"] == "practices":
                 fields = ("rank", "number", "origin", "view", "part", "status", "observed_at")
                 if args.get("full"):
-                    fields += ("offset", "limit", "chars", "cosine", "exact", "vector_rank", "summarized_at")
+                    fields += ("offset", "limit", "chars", "cosine", "exact", "vector_rank")
                 matches = [dict({k: hit[k] for k in fields if k in hit}, index=hit["rank"])
                            for hit in trace["ranking"]]
                 return dict(ok=True, search=trace["search"], query=trace.get("query", ""),
@@ -364,7 +417,7 @@ def operate(ctx, args, session=None):
                                 paths=routes(rows[hit["id"]]), signature=rows[hit["id"]]["signature"])
                            for i, hit in enumerate(hits, 1)]
                 trace = dict(collection="routes", query=query, population=len(rows), ranking=ranking,
-                             selected=[h["id"] for h in hits], method=contract.text("routes", "exact"))
+                             selected=[h["id"] for h in hits], ranking_kind="exact")
                 out.update(record_search(ctx, session, trace, session.get("search_id", session["practice_id"]), session["invocation_id"]))
             return out
         missing = [key for key in ("action", "name") if not args.get(key)]
@@ -377,7 +430,9 @@ def operate(ctx, args, session=None):
         if action == "show":
             snapshot = route_snapshot(ctx, tool, old)
             if args.get("full"):
-                snapshot["tool"] = tool
+                snapshot["tool"] = (dict(tool, params=_flat.catalog_params(tool),
+                                         input_schema=_flat.parameters(tool["input_schema"]))
+                                    if tool.get("mcp") else tool)
             return dict(ok=True, **snapshot)
         if action == "remove":
             return update(ctx, old, tool, None, args.get("revision"))
@@ -385,10 +440,9 @@ def operate(ctx, args, session=None):
             raise ValueError(contract.text("routes", "action"))
         labels = strings(args.get("labels", []))
         path = strings(args.get("path", []))
-        paths = args.get("paths", [])
-        if not isinstance(paths, list):
-            raise ValueError(contract.text("routes", "paths"))
-        paths = [strings(route) for route in paths]
+        if "paths" in args:
+            raise ValueError(contract.text("flat", "routes"))
+        paths = [strings(route) for route in _flat.routes(args)]
         if not (labels or path or paths) or any(not route for route in paths):
             raise ValueError(contract.text("routes", "missing"))
         entry = dict(signature=signature(ctx, tool), labels=list(dict.fromkeys(labels)), path=path, paths=paths,

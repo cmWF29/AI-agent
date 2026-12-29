@@ -110,6 +110,7 @@ class Snapshot:
         self.cfg.setdefault("server", {})
         _loader._apply_env(self.cfg)
         self.fields = {}
+        self.resident_fields = set()
         self.custom = {k.removeprefix("source."): v for k, v in values.items() if k.startswith("source.")}
         self._profiles()
         # The managed local mirror can replace the default URL. Environment bindings win last.
@@ -130,7 +131,7 @@ class Snapshot:
             return "platform-contract.yaml"
         return "Unset"
 
-    def _field(self, key, group, current, source, rule="read", *, options=None, pinned=False):
+    def _field(self, key, group, current, source, rule="read", *, pinned=False):
         name = "profile." + key.rsplit(".", 1)[1] if key.startswith("profile.") else key
         field = dict(self.catalog[name], key=key, group=group,
                      next=current, source=source, kind=rule, override=key in self.values)
@@ -142,9 +143,9 @@ class Snapshot:
             field["upper_bound"] = relation
         if rule in self.rules["ranges"]:
             low, high = self.rules["ranges"][rule]
-            field.update(kind="number" if rule == "fraction" else "int", min=low, max=high)
-        elif options is not None or rule in self.rules["choices"]:
-            field.update(kind="choice", options=options if options is not None else self.rules["choices"][rule])
+            field.update(kind="number" if rule in ("fraction", "score") else "int", min=low, max=high)
+        elif rule in self.rules["choices"]:
+            field.update(kind="choice", options=self.rules["choices"][rule])
         if key in self.values and not pinned:
             if source == "Node override" or key in self.env:
                 field.update(kind="read", source=source + " (overrides console)")
@@ -186,23 +187,16 @@ class Snapshot:
             self._field(prefix + "provider", group, provider, source)
             self._field(prefix + "credential", group, "Configured" if row.get("api_key") else
                         self.rules["providers"]["env"] if row.get("use_deepseek_env") else "None", "Deployment")
-            self._field(prefix + "schema_first", group, bool(row.get("schema_first", True)),
-                        "Decision contract")
             if local and name == "default":
                 continue
             rules = dict(self.rules["profile"])
             previous_model = row.get("model")
-            if provider == self.rules["providers"]["chat"]:
-                rules["wire_schema"] = "bool"
-                row.setdefault("wire_schema", False)
             if provider == "Ollama":
                 rules.update(self.rules["local"])
             for key, rule in rules.items():
                 if managed and key == "think" and row["model"] != previous_model:
                     efforts.setdefault(row["model"], efforts.get(previous_model))
                 value = efforts.get(row.get("model")) if key == "think" else row.get(key)
-                if key == "schema_retry":
-                    value = bool(value)
                 origin = self._source(path + key)
                 if managed:
                     origin = ("pc-model.yaml" if key == "think" or key in self.pc["llm"]["profiles"]["pc"]
@@ -222,7 +216,25 @@ class Snapshot:
                     binding = "inactive" if prefix + key in self.values else "relay"
                     self._field(prefix + key, group, value, self.rules["providers"][binding], pinned=True)
                     continue
+                resident = (provider == "Ollama" and row.get("model")
+                            and row["model"] == boot.native_model(self.cfg))
+                shared = resident and self.custom.get(name) == "pc"
+                if (resident and key == "keep_alive") or (shared and key == "num_batch"):
+                    # The copy already holds the resolved PC value. Preserve any
+                    # saved Ollama setting for a later switch away from the decoder.
+                    self.resident_fields.add(prefix + key)
+                    self._field(prefix + key, group, value, self.rules["providers"]["resident"], pinned=True)
+                    if prefix + key in self.values:
+                        self._inactive(self.fields[prefix + key])
+                    continue
                 requested = self._field(prefix + key, group, value, origin, rule)
+                if shared and key == "context_length":
+                    field = self.fields[prefix + key]
+                    field["upper_bound"] = self.rules["resident_window"]
+                    if requested > value:
+                        requested = value
+                        field["next"] = value
+                        self._inactive(field)
                 if prefix + key in self.values and rule != "read":
                     if key == "think":
                         efforts[row["model"]] = requested
@@ -230,8 +242,10 @@ class Snapshot:
                         row[key] = requested
             if managed and local:
                 config.update(row)
-        self.summary = [""] + [name for name, row in {"default": config, **profiles}.items()
-                               if row.get("base_url") and row.get("model")]
+
+    def _inactive(self, field):
+        field["source"] = self.rules["providers"]["resident_inactive"]
+        field["description"] += " " + self.rules["inactive_override"].format(value=self.values[field["key"]])
 
     def _fields(self):
         for group, rules in self.rules["policy"].items():
@@ -251,8 +265,7 @@ class Snapshot:
                         or key.startswith("todos.recall_selector.") and not self.cfg.get("pc_route")
                         or key.startswith("pc_") and not self.pc):
                     rule = "read"
-                requested = self._field(key, group, value, origin, rule,
-                                        options=self.summary if rule == "summary" else None)
+                requested = self._field(key, group, value, origin, rule)
                 if key in self.values and rule != "read":
                     _set(self.cfg, key, requested)
 
@@ -271,7 +284,7 @@ class Snapshot:
             self._field(module + ".paths", "Deployment", len(cfg.get(module, {}).get("paths", {})),
                         "Deployment")
         notes = self.rules["explanation"]
-        self._field("selector", "Recall and summaries", _loader._nested_get(cfg, "todos.recall_selector.profile"),
+        self._field("selector", "Recall", _loader._nested_get(cfg, "todos.recall_selector.profile"),
                     "pc-model.yaml")
         self._field("temperature", "Inference", notes["temperature"], "Provider contract")
         self._field("pricing", "Inference", notes["pricing" if cfg["llm"].get("pricing") else "no_pricing"],
@@ -306,7 +319,7 @@ class Snapshot:
         for item in payload.get("changes") or ():
             key = item["key"]
             field = self.fields.get(key)
-            if not field or (field["kind"] == "read" and not item.get("reset")) or key in changed:
+            if not field or key in changed:
                 raise Invalid("Select a writable setting once.")
             changed.add(key)
             if item.get("reset"):
@@ -314,7 +327,10 @@ class Snapshot:
                     raise Invalid("Reset an existing override without supplying a value.")
                 values.pop(key)
             else:
-                _check(field, item.get("value"))
+                # In one save a model switch may release a resident-owned field.
+                # Validate it against the proposed profile before committing.
+                if key not in self.resident_fields:
+                    _check(field, item.get("value"))
                 values[key] = item["value"]
         return values
 
@@ -356,10 +372,12 @@ class Snapshot:
                 values = staged._change(payload)
                 proposed = self._snapshot(ctx, values)
                 for item in payload.get("changes") or ():
-                    if not item.get("reset") and proposed.fields[item["key"]]["kind"] == "read":
-                        raise Invalid("The selected route controls this field. Save the route separately.")
-                if payload.get("remove") and payload.get("remove") == proposed.cfg["todos"].get("summary_profile"):
-                    raise Invalid("Select another summary profile before removing this one.")
+                    if not item.get("reset"):
+                        field = proposed.fields[item["key"]]
+                        if field["kind"] == "read":
+                            raise Invalid("The selected service controls this field. Check the PC profile.")
+                        if field["next"] != item["value"]:
+                            raise Invalid("The profile's token budget exceeds the PC decoder window.")
                 data = yaml.safe_dump(values, allow_unicode=True, sort_keys=True)
                 store = ctx.storage.own(__file__)
                 if (store.root.resolve() == path.parent.resolve() and self._revision(text) == revision

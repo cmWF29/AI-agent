@@ -48,7 +48,16 @@ def _resolved_path(path):
     return type(path)(drive + "\\", *path.parts[1:])
 
 
-def guard(module, rel):
+def module_parts(module):
+    name = str(module or "").replace("\\", "/")
+    parts = name.split("/")
+    if any(not s or s in (".", "..") or ":" in s or "\x00" in s or s.rstrip(" .") != s
+           for s in parts):
+        raise ValueError(module_text("agent_common/store", "module_parent"))
+    return parts
+
+
+def guard(module, rel, data_root=None):
     """集中越界/注入校验。
 
     返回 ``{ok, rel, real, root}``；失败 ``{ok: False, code, error}``。
@@ -61,7 +70,7 @@ def guard(module, rel):
         return {"ok": False, "code": "path_too_long", "error": module_text("agent_common/store", "path_length")}
 
     decoded = _decode_twice(raw)
-    if decoded.startswith("/") or decoded.startswith("\\\\") or _ABS_RE.match(decoded):
+    if decoded.startswith(("/", "\\")) or ":" in decoded:
         return {"ok": False, "code": "abs_path",
                 "error": module_text("agent_common/store", "absolute")}
 
@@ -76,11 +85,12 @@ def guard(module, rel):
             return {"ok": False, "code": "reserved_name",
                     "error": module_text("agent_common/store", "reserved")}
 
-    module_parts = _segments(str(module or ""))
-    if any(s == ".." for s in module_parts):
+    try:
+        module_parts(module)
+    except ValueError:
         return {"ok": False, "code": "traversal", "error": module_text("agent_common/store", "module_parent")}
 
-    root_real = _panel._dir_of(module).resolve(strict=False)
+    root_real = _panel._dir_of(module, data_root).resolve(strict=False)
     real = (root_real / decoded).resolve(strict=False)
     if not _resolved_path(real).is_relative_to(_resolved_path(root_real)):
         return {"ok": False, "code": "escape", "error": module_text("agent_common/store", "outside")}
@@ -110,7 +120,7 @@ def guard_pattern(pattern):
     if len(raw) > MAX_PATH_LEN:
         return {"ok": False, "code": "path_too_long", "error": module_text("agent_common/store", "pattern_length")}
     decoded = _decode_twice(raw)
-    if decoded.startswith("/") or decoded.startswith("\\\\") or _ABS_RE.match(decoded):
+    if decoded.startswith(("/", "\\")) or ":" in decoded:
         return {"ok": False, "code": "abs_path",
                 "error": module_text("agent_common/store", "pattern_absolute")}
     parts = _segments(decoded)

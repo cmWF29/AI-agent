@@ -14,6 +14,11 @@ input:
 what:
   claim: Pause a ticket
   promise: >-
+    Bind both ticket and journal updates to their project and recheck that
+    it is active under project admission at each storage commit.
+    Report stop_pending when another owner still holds the session or the local worker
+    has not stopped. A peer checks the stored state on renewal and signals cancellation.
+    An in-flight external effect may already have taken place.
     Stop only the matching owner and mark its unfinished work as paused. Allow an
     optional pause reason and show the stored reason in ticket details. Preserve
     an existing block on an uncertain invocation across repeated pauses.

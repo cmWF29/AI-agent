@@ -13,6 +13,10 @@ what:
   promise: >-
     Resolve the session through its ticket and never rerun a model or tool during playback.
     Read committed practices and source references exclusively from the ticket's journal.
+    Report a background range failure in the next matching automatic Memory
+    lookup, even when the retry succeeds. Keep private diagnostics out of
+    model messages and unrelated tickets.
+    Expand paired receipt bodies on copies, leaving stored observations unchanged.
     Provide a delivery's branch evidence directly beside its original reply. Count
     confirmed successful, failed and unconfirmed operations by distinct invocation.
     Count rejected submissions once per issuing practice, even if they contained
@@ -77,32 +81,42 @@ what:
     Show the pause reason and each renewed allowance beside Resume in Conversation,
     Activity and Files. Use the configured usage precision for fractional limits and totals.
     In Activity, keep Token usage collapsed until opened. Separate the main model, Tools,
-    Notes and Memory selectors and Memory summaries. For each source show recorded calls,
+    Notes and Memory selectors. For each source show recorded calls,
     failures and reported input and output with their coverage. Divide cached tokens only
     by prompt tokens of calls with consistent cache measurements and show how many calls
     were measured. Preserve zero and distinguish missing counters and unavailable records.
     Show recorded usage only. Do not claim complete totals, prices or combined cache rates.
     Keep the existing main model allowance and context accounting unchanged.
-    Record actual generation attempts at dispatch, including each batch, errors and
-    summaries triggered by explicit searches. Keep selector reuse separate. Sizing,
-    candidate preparation, shared summary snapshots and cached answers add no calls.
+    Record actual generation attempts at dispatch, including each batch and errors.
+    Keep selector reuse separate. Sizing, candidate preparation and cached answers add no calls.
     Use compact per-round journal entries with the main response usage already present.
     Replace the same timeline row when a receipt arrives. Reload, recovery and private
     branches must not charge a saved request again. Never scan historical requests for
     this view or put usage diagnostics into model input.
     Round details show document vector hits and insertions for Tools, Checklist and Memory
-    separately from Memory summary calls, reuse, inference time and reported token usage.
-    Include each summary's independent llm.chat request and accepted public response
-    in the issuing round's private diagnostics. Identify summaries from explicit
-    searches by invocation. Keep these details out of the saved search. On rejection retain the
-    request, failure category and reported usage only. Never copy reasoning channels.
+    separately from selector calls, reuse, inference time and reported token usage.
+    Never copy reasoning channels into retrieval diagnostics.
     In Diagnostics, show separate Tools, Notes and Memory selections with elapsed time, the
-    actual independent request text, the selector's public description of the
-    requested capability and the candidate numbers it chose. For a Note selection
+    actual independent request text and the candidate numbers chosen.
+    For query_mode combined show one primary vector query, its recorded embedding
+    prefix if present and its ordered sources with origin and invocation.
+    Show the actual reranking query per batch. Keep supplemental failure and
+    repeat queries separate. For historical per-trigger searches show the
+    recorded queries and candidate trigger positions separately. Preserve a
+    single saved query as a whole when sources are absent. Never split
+    multiline text to infer triggers. For a Note selection
     show cited sources with their type, literal text and candidate numbers.
+    Distinguish preliminary pages from a final comparison. Attribute visible
+    choices to the final selection, keeping page responses separately inspectable.
     Report unresolved references separately. Distinguish a selection
     from an empty choice and unavailable selection with its recorded
-    cause. Candidate numbers refer only to this ranking request.
+    cause. Include a failed batch's recorded template key beside the reason in
+    replay and checkpoint details. Candidate numbers refer only to this ranking request.
+    Show current offers and visible Note positions from the recorded selections
+    for this decision. Keep Notes retained by indexed open visible in the input
+    and separate from automatic choices. Attribute Notes and Memory only to
+    final candidate positions that survived fitting, using their visible indices.
+    Use the same recorded lookup sources in private checkpoint comparisons.
     Never display hidden reasoning or the candidate and reservation storage keys.
     Show a read-only dependency graph from recorded delegation, sibling receipt, continuation and return links.
     A new user input has no implicit predecessor. Preserve triggering and receiving round IDs and show
@@ -114,8 +128,15 @@ what:
     Show the last recorded request's thinking setting with its round number, when available.
     Show measured model timing separately from transport time. Missing measurements stay unknown.
     In the round inspector, show the recorded model and the tool links of the Notes actually
-    visible in that request. Distinguish offered tools from missing links and from execution.
+    visible in that request. Distinguish native tools, references, missing links and execution.
     Return origins.tools as a mapping from each offered tool name to its list of reasons.
+    Return origins.references for names visible only in the fitted directory or search receipts.
+    Record selector choices separately from both and preserve historical requests.
+    In replay and checkpoint details, attribute native tools, actions and references
+    to automatic selection only when their fitted sources record selected. A tool
+    retained for a failed call alone stays visible without that attribution.
+    Keep unresolved action positions and reasons by batch even when a later batch
+    or comparison fails before dispatch. A failed selection grants nothing.
     Each reason has a kind and, when relevant, the source round number, invocation,
     operation, search number, candidate position, visible Note index or action.
     Show every recorded reason in this request, including concurrent selection and links.
@@ -135,26 +156,38 @@ what:
     Never fill a missing reason by scanning earlier offers. Keep historical matches
     distinct from Notes and searches in this request.
     Start with the ordered model input, output and observed effects. Keep the reason each
-    tool was offered in a collapsed disclosure. Identify the actual wire channel separately
+    tool was offered in a collapsed disclosure. For managed native requests show the
+    exact decoder_request.prompt from the first response event of that exchange.
+    Identify a missing recording without reconstructing it. Keep adapter messages and
+    machine-readable tool schemas separate from the prompt. Identify the actual wire channel separately
     from local validation. Distinguish request-local Memory and Note indices from practice
     numbers. Keep internal fingerprints out of the navigation and cache counters. Keep
     the full request and response available as recorded, including malformed decisions.
     Show the actual tool names, matching subset, optional Notes and source rounds for
     visible Memory before unfolding technical details. Label library paths as console
-    metadata outside the exact Note text. Show whether each recorded response schema
-    requires Note responses. Report Checklist requests and observed open or run
-    receipts separately, including failures and missing results. Distinguish a local
-    Note response requirement from an actual provider grammar. Show the saved
-    questions and validated responses separately from the raw output.
+    metadata alongside each optional Note. Retain its recorded title, situation,
+    and ordered focus titles without substituting later edits.
+    Label the recorded ticket_paths span as Ticket Files at request start, separately
+    from authored input, rejection and Memory. Display the recorded checklist_notes span once at its message position,
+    including after a tool result. Show system notices once in the system prompt.
+    Visible Checklist choices cannot identify system text as a Note.
+    Preserve the raw call list and match receipts to original call positions.
+    Report Checklist requests and observed open or run receipts separately,
+    including failures and missing results.
+    Keep historical whole-response grammars and archived answers readable as recorded.
     Preserve message order. Show a
     provider's separate system instructions before conversation blocks. Keep tool
     results associated with the issuing call even in a user-role envelope. Read typed
     response blocks and their streamed deltas in order. Show the observed effect and
     next round before diagnostics. Keep a missing result distinct from a failed call.
+    Under current-prompt checkpoint rebuild edits, offer a private Note
+    relevance criterion alongside the prompt and Note fields. A filled criterion
+    creates its own branch and leaves the current control untouched. Show each
+    branch's selector inputs and answers and retain them in the export.
+    Never apply a hidden field in another study.
     In Checkpoint experiments, offer a separate comparison of local PC selector
     thinking off and on. Rebuild the same initial exchange twice with the same
-    target profile. Override only selector_think. Leave the main model, summaries,
-    Note response contract and global settings unchanged. Preserve the branch
+    target profile. Override only selector_think. Leave the main model and global settings unchanged. Preserve the branch
     settings on continuation through the active branch cursor.
     In each decision show eligible counts, selected positions, timing and reported
     token usage separately for Tools, Notes and Memory. Distinguish a fresh request,
@@ -164,13 +197,7 @@ what:
     input and each selector batch's request, response constraints and validated
     public answer. Keep private reasoning and internal identifiers out of the
     comparison. Start these details collapsed.
-    Offer a Note response comparison only when rebuilding a checkpoint. Compare the unedited control with one branch requiring
-    a public response to every visible Note in the same decision as calls or a
-    reply. Never add prompt or Note edits to this pair. On continuation preserve
-    the original branch mode. Show the requested response indices, the visible
-    Note at each index, the recorded response or its absence, the selected action
-    and the separate execution receipts. A response does not establish adoption
-    or execution. Preserve the original output when a decision is rejected.
+    Preserve the original output when a decision is rejected.
     Never use another project's tool registry as evidence of availability here.
     For a reply with recorded tool calls, show the count of distinct Ticket Files published by its branch
     separately from reply text and from the current ticket inventory. Never derive publication from prose.

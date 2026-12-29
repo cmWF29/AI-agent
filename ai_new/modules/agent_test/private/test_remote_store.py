@@ -1,6 +1,9 @@
 """Remote storage RPC: shared state over HTTP for nodes without a shared filesystem."""
+from contextlib import closing
+import gzip
 import json
 import os
+import sqlite3
 from concurrent.futures import Future, ThreadPoolExecutor
 import tempfile
 import threading
@@ -14,12 +17,12 @@ from types import SimpleNamespace
 from unittest.mock import patch
 import yaml
 
-from hive_policy import bind_messages, module_text, policy
+from hive_policy import bind_messages, demand_directory, load_policy, module_text, policy
 from ai_new.modules.agent_common.api.private._registry import Registry
 from ai_new.modules.agent_common.boot.private._boot import Context, _build
 from ai_new.modules.agent_common.codec.private import _codec
 from ai_new.modules.agent_common.http.private import _server
-from ai_new.modules.agent_common.store.private import _panel, _remote, _xlock
+from ai_new.modules.agent_common.store.private import _log_codec, _panel, _remote, _xlock
 from ai_new.modules.agent_test.private.test_ticket_path import TicketFixture, scripted_tools
 
 
@@ -136,17 +139,133 @@ class RemoteStoreTest(unittest.TestCase):
 
     def test_cas_recreates_a_removed_idle_lock_before_checking_the_revision(self):
         source = dict(module="agent/demo", path="c.yaml")
+        with self.assertRaises(_remote.RpcError):
+            self.storage.rpc("store.cas", dict(source, value={"v": 1}))
+        self.assertFalse(self.storage.rpc("store.read", source)["exists"])
+        stale = self.storage.rpc("store.cas", dict(source, expected={"v": 0}, create=True, value={"v": 1}))
+        self.assertTrue(stale["conflict"])
         first = self.storage.rpc("store.cas", dict(source, expected=None, create=True, value={"v": 1}))
         self.assertTrue(first["ok"])
         lock = self.ctx.data_root / source["module"] / "c.yaml.cas.lock"
-        lock.unlink()
+        self.assertFalse(lock.exists())
         conflict = self.storage.rpc("store.cas", dict(source, expected=None, create=True, value={"v": 2}))
         self.assertTrue(conflict["conflict"])
         self.assertEqual(conflict["current"], {"v": 1})
-        self.assertTrue(lock.is_file())
+        self.assertFalse(lock.exists())
         changed = self.storage.rpc("store.cas", dict(source, expected={"v": 1}, value={"v": 2}))
         self.assertTrue(changed["ok"])
         self.assertEqual(self.storage.rpc("store.read", source)["value"], {"v": 2})
+
+    def test_idle_probe_and_lock_waiter_leave_no_private_markers(self):
+        from ai_new.modules.agent_common.store.private import _doclock
+        root = self.ctx.data_root
+        key = "reviewed"
+        probe = self.storage.claim("agent/logs", key, inspecting=True)
+        requests = _Handler.requests
+        with probe as available:
+            self.assertIsNone(probe._thread)
+            self.assertTrue(available)
+            self.assertEqual(list(root.rglob("*.lease")), [])
+            with _panel.Storage(self.ctx).claim("agent/logs", key) as granted:
+                self.assertTrue(granted)
+        self.assertEqual(_Handler.requests, requests + 1)
+        path = root / "owner.lock"
+
+        def contender():
+            with _xlock.lock_file(path, timeout=0):
+                self.fail("A second thread entered a held file")
+
+        with _xlock.lock_file(path) as owner, ThreadPoolExecutor() as pool:
+            with self.assertRaises(_xlock.plat.LockError) as failure:
+                pool.submit(contender).result(timeout=policy.acceptance.join_seconds)
+            self.assertEqual(failure.exception.code, "lock_timeout")
+            self.assertTrue(owner.handle and _xlock.plat.lock_held(path))
+            self.assertTrue(path.exists())
+        self.assertFalse(path.exists())
+        self.assertFalse(_xlock.plat.lock_held(path))
+        with _doclock.locked(path):
+            self.assertIs(_doclock.lock_for(path), _doclock.lock_for(path))
+        self.assertNotIn(os.path.normcase(str(path)), _doclock._locks)
+        self.assertEqual([p for p in root.rglob("*") if p.is_file()], [])
+
+    def test_invalid_remote_expiry_never_releases_a_claim(self):
+        args = dict(module="agent/logs", key="reviewed", token="current")
+        lease = Path(_xlock._lease_file(_panel._claim_path(self.ctx, args["module"], args["key"])))
+        for expires in (True, "1", None, float("inf"), float("nan")):
+            data = json.dumps(dict(token=args["token"], expires=expires)).encode()
+            lease.write_bytes(data)
+            with self.subTest(expires=expires):
+                with self.assertRaisesRegex(ValueError, "lease_corrupt", msg="Malformed expiry granted a local claim"):
+                    with _panel.Storage(self.ctx).claim(args["module"], args["key"]):
+                        pass
+                for operation in ("acquire", "renew", "release"):
+                    with self.assertRaisesRegex(_remote.RpcError, "lease_corrupt"):
+                        self.storage.rpc("cluster.store.claim." + operation, args)
+                    self.assertEqual(lease.read_bytes(), data)
+        lease.write_text(json.dumps(dict(token=args["token"], expires=1)), encoding="utf-8")
+        with self.storage.claim(args["module"], args["key"]) as granted:
+            self.assertTrue(granted)
+        self.assertFalse(lease.exists())
+
+    def test_remote_history_rechecks_current_bindings_and_missing_targets(self):
+        call = self.storage.rpc
+        module = "agent/logs"
+        root = self.ctx.data_root / module
+        for name in ("retained", "unowned"):
+            call("store.write_text", dict(module=module, path=f"wire/{name}/practice-1.jsonl", text=name))
+        plan = dict(wire=["unowned", "retained"])
+        call("store.write", dict(module=module, path="sessions/retained.yaml", value=dict(id="retained")))
+        with self.assertRaises(_remote.RpcError):
+            self.storage.remove_unowned_history(plan)
+        self.assertTrue((root / "wire/unowned").exists())
+        for _ in range(2):
+            self.storage.remove_unowned_history(dict(wire=["unowned"]))
+        self.assertFalse((root / "wire/unowned").exists())
+        self.assertTrue((root / "wire/retained").exists())
+
+    def test_compacted_text_and_binary_routes_obey_storage_limits(self):
+        from ai_new.modules.agent_common.store.private import _archive_read, _branch
+        source = dict(module="agent/logs", path="wire/owner/practice-1.jsonl")
+        text = "first second " * policy.storage.log_gzip_min_bytes
+        self.storage.rpc("store.write_text", dict(source, text=text))
+        packed = (self.ctx.data_root / source["module"] / source["path"]).read_bytes()
+        self.assertEqual(gzip.decompress(packed), text.encode())
+        self.assertEqual(self.storage.rpc("store.read_bytes", source)["hex"], text.encode().hex())
+        page = self.storage.rpc("store.read_page", dict(source, max_bytes=len("second"), keyword="second"))
+        self.assertEqual((page["text"], page["offset"], page["total"]), ("second", text.index("second"), len(text)))
+        directory = Path(self.directory.name) / "limits"
+        directory.mkdir()
+        source = demand_directory()
+        (directory / "ticket-fork.yaml").write_bytes((source / "ticket-fork.yaml").read_bytes())
+        settings = yaml.safe_load((source / "platform-contract.yaml").read_bytes())
+
+        def limits(limit):
+            settings["settings"]["storage"].update(whole_file_bytes=limit, capture_files=1)
+            (directory / "platform-contract.yaml").write_text(yaml.safe_dump(settings), encoding="utf-8")
+            return load_policy(directory)
+
+        small = limits(len(packed))
+        with patch.object(_log_codec, "policy", small):
+            with self.assertRaises(ValueError):
+                _log_codec.unpack(packed)
+        self.assertEqual(_log_codec.unpack(packed + packed), text + text)
+        small = limits(len(text))
+        with patch.object(_log_codec, "policy", small):
+            with self.assertRaises(ValueError):
+                _log_codec.unpack(packed + packed)
+        small = limits(len(packed))
+        with patch.object(_archive_read, "policy", small):
+            whole = dict(module="agent/demo", path="note.txt")
+            self.storage.rpc("store.write_text", dict(whole, text=text))
+            with self.assertRaises(_remote.RpcError):
+                self.storage.rpc("store.read_bytes", whole)
+        with patch.object(_branch, "policy", small):
+            space = _branch.Workspace("ticket")
+            self.addCleanup(space.close)
+            space.capture("small", b"ok")
+            with self.assertRaises(ValueError):
+                space.capture("more", b"no")
+            self.assertEqual(len(space.publications), 1)
 
     def test_local_and_remote_claims_see_each_other(self):
         client = _remote.Client(self.ctx, f"http://127.0.0.1:{self.httpd.server_port}", "secret")
@@ -189,7 +308,7 @@ class RemoteStoreTest(unittest.TestCase):
         self.assertEqual(self.storage.vector_inventory("agent/logs", ["memory"]), [])
 
     def test_vector_index_round_trip(self):
-        index = self.storage.vectors("agent/logs", "memory", ["p", "t", "s"], 3)
+        index = self.storage.vectors("agent/logs", "memory", [["p", "t", "s"], "local", "model"], 3)
         with index as db:
             self.assertEqual(db.cursor(), 0)
             vector = [1.0, 0.0, 0.0]
@@ -202,6 +321,45 @@ class RemoteStoreTest(unittest.TestCase):
             total, hits = db.ranking(vector, "user", {}, exact="alpha", revision=1)
             self.assertEqual(total, 1)
             self.assertEqual(hits[0][0], "alpha")
+            self.assertEqual(tuple(db.progress()), (1, {}))
+            db.update({}, expected=1, revision=2, expected_pending={}, pending={"1": 1})
+            other = db.content_key("beta")
+            page = [("beta", 1, other, "input", 1, [], {"origin": "user_input"})]
+        index.resume({other: vector})
+        self.assertIn(other, index.existing_known([other]))
+        index.range_failed()
+        old = index.progress(include_failure=True)[2]
+        index.range_failed()
+        newer = index.progress(include_failure=True)[2]
+        self.assertTrue(old and newer and old != newer)
+        index.update({}, expected=2, revision=2, seen_failure=old)
+        self.assertEqual(index.progress(include_failure=True)[2], newer)
+        index.update({}, expected=2, revision=2, seen_failure=newer)
+        self.assertIsNone(index.progress(include_failure=True)[2])
+        self.assertEqual(tuple(index.progress()), (2, {"1": 1}))
+        self.assertEqual(index.ranking(vector, "input", {}, revision=2)[0], 0)
+        index.resume({}, expected=2, revision=2, expected_pending={"1": 1}, pending={}, passages=page)
+        with self.assertRaises(_remote.RpcError):
+            index.resume({"stale": vector}, expected=2, revision=2, expected_pending={"1": 1}, pending={})
+        with index as db:
+            self.assertEqual(tuple(db.progress()), (2, {}))
+            self.assertNotIn("stale", db.known(["stale"]))
+            self.assertEqual(db.ranking(vector, "input", {}, revision=2)[0], 1)
+            progress = db.update({}, expected=2, revision=3, expected_pending={"1": 1}, pending={},
+                                 owners=[1], observe_progress=True)
+            self.assertEqual(progress, {"advanced": {}})
+            self.assertEqual(tuple(db.progress()), (2, {}))
+            self.assertEqual(db.ranking(vector, "input", {}, revision=2)[0], 1)
+        _Handler.server_ctx.storage.erase_session_indexes("p", "t", "s", None)
+        root = Path(self.directory.name, "agent/logs/vectors/memory")
+        self.assertEqual(list(root.iterdir()), [])
+        with self.assertRaises(_remote.RpcError):
+            index.existing_known([other])
+        with self.assertRaises(_remote.RpcError):
+            index.range_failed()
+        with self.assertRaises(_remote.RpcError):
+            index.resume({other: vector}, expected=2, revision=2, expected_pending={}, pending={}, passages=page)
+        self.assertEqual(list(root.iterdir()), [])
 
     def test_bad_token_is_rejected(self):
         bad = _remote.Client(self.ctx, self.client.url, uuid.uuid4().hex)
@@ -333,6 +491,91 @@ class StorageNodeTest(unittest.TestCase):
         latest = self.storage.journal("agent/logs", conflict["current"]["journal"])
         self.assertEqual(latest.reference(), local.reference())
 
+    def test_mixed_journal_revisions_preserve_checkpoints_and_frame_identity(self):
+        module = "agent/logs"
+        remote = self.storage.journal(module)
+        original = dict(practice_id=1, messages=["\u524d \r\n" * policy.storage.log_gzip_min_bytes])
+        revised = dict(original, result="completed")
+        frame = dict(task=original["messages"][0])
+
+        def publish(before, record):
+            head = dict(id="S", project="P", ticket="T", journal=dict(remote.reference(), last=1, depth=1))
+            changes = [("practice", 1, record), ("timeline", 1, dict(practice_id=1)), ("frame", 0, frame)]
+            self.assertTrue(self.storage.publish(module, "sessions/S.yaml", remote, before, head, changes)["ok"])
+            return head
+
+        source = Path(__file__).resolve().parents[2] / "agent_common/demand_engine/data/demands"
+        directory = self.host.data_root / "agent_common/demand_engine/demands"
+        directory.mkdir(parents=True, exist_ok=True)
+        (directory / "ticket-fork.yaml").write_bytes((source / "ticket-fork.yaml").read_bytes())
+        settings = yaml.safe_load((source / "platform-contract.yaml").read_bytes())
+        settings["settings"]["storage"]["log_gzip_min_bytes"] = len(json.dumps(original).encode()) + 1
+        (directory / "platform-contract.yaml").write_text(yaml.safe_dump(settings), encoding="utf-8")
+        with patch.object(_log_codec, "policy", load_policy(directory)):
+            first = publish(None, original)
+        second = publish(first, revised)
+        frame["task"] += " changed"
+        third = publish(second, revised)
+        last = publish(third, revised)
+        local = self.host.storage.journal(module, last["journal"])
+        for storage in (self.host.storage, self.storage):
+            prior = storage.journal(module, first["journal"])
+            self.assertEqual(prior.read("practice", 1), {"1": original})
+            current = storage.journal(module, last["journal"])
+            self.assertEqual(current.read("practice"), {"1": revised})
+            self.assertEqual(current.changes("practice", 1), {"1": revised})
+            self.assertEqual(current.numbered("practice", 1, 1, ["result"]), {"1": {"result": "completed"}})
+            self.assertEqual(current.changes("frame", 3), {})
+        inspection = dict(module=module, owner="S", ticket="T", project="P", human_count=0, inspection=True)
+        for head in (first, second, third, last):
+            check = dict(inspection, ref=head["journal"])
+            self.assertTrue(self.worker.api.call("store.checkpoint_available", check)["available"])
+        with closing(sqlite3.connect(local.path)) as db:
+            kinds = db.execute("SELECT rev,typeof(body) FROM rows WHERE bucket='frame' ORDER BY rev").fetchall()
+            self.assertEqual(kinds, [(1, "text"), (3, "blob")])
+            packed = db.execute("SELECT body FROM rows WHERE bucket='practice' AND rev=4").fetchone()[0]
+            self.assertIsInstance(packed, bytes)
+            self.assertLess(len(packed), len(original["messages"][0].encode()))
+            self.assertEqual(json.loads(gzip.decompress(packed)), revised)
+            db.execute("UPDATE rows SET body=? WHERE bucket='practice' AND rev=4", (packed[:-1],))
+            db.commit()
+        self.assertFalse(self.worker.api.call("store.checkpoint_available", check)["available"])
+        with self.assertRaises(ValueError):
+            local.read("practice", 1)
+        self.assertEqual(self.storage.journal(module, third["journal"]).read("practice"), {"1": revised})
+
+    def test_wire_and_context_keep_exact_text_across_storage_and_private_reads(self):
+        owner = str(uuid.uuid4())
+        text = json.dumps({"text": "\u6587\u5b57\r\n" * policy.storage.log_gzip_min_bytes}, ensure_ascii=False) + "\n"
+        call = self.worker.api.call
+        for relative in (f"context/{owner}/entry.json", "wire/S/practice-1.jsonl"):
+            address = dict(module="agent/logs", path=relative)
+            path = self.host.data_root / address["module"] / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(text.encode())
+            self.assertEqual(call("store.read_text", address)["value"], text)
+            self.assertEqual(path.read_bytes(), text.encode())
+            self.assertTrue(call("store.write_text", dict(address, text=text))["written"])
+            packed = path.read_bytes()
+            self.assertLess(len(packed), len(text.encode()))
+            self.assertEqual(gzip.decompress(packed), text.encode())
+            self.assertEqual(call("store.read", address)["value"], json.loads(text))
+            rows = call("store.walk_text", dict(module=address["module"], root=relative.split("/")[0], pattern="*"))
+            self.assertEqual([r["text"] for r in rows["rows"]], [text])
+            with self.branch("T"):
+                self.assertEqual(call("store.read_text", address)["value"], text)
+                private = text.replace("text", "private")
+                self.assertTrue(call("store.write_text", dict(address, text=private))["written"])
+                self.assertEqual(call("store.read_text", address)["value"], private)
+            self.assertEqual(path.read_bytes(), packed)
+            self.assertEqual(call("store.read_text", address)["value"], text)
+            path.write_bytes(packed[:-1])
+            with self.assertRaises(ValueError):
+                self.host.api.call("store.read_text", address)
+        for module, relative in (("agent/logs", "sessions/S.yaml"), ("agent/artifacts", "wire/S/practice-1.jsonl")):
+            call("store.write_text", dict(module=module, path=relative, text=text))
+            self.assertEqual((self.host.data_root / module / relative).read_bytes(), text.encode())
+
     def test_completion_reads_only_the_current_root_in_one_rpc(self):
         from ai_new.modules.agent.todos.private import _completion, _journal
         from ai_new.modules.agent_test.private._prompt_fixture import bind_case
@@ -429,10 +672,10 @@ class StorageNodeTest(unittest.TestCase):
         self.assertFalse(call("store.exists", key)["exists"])
         self.assertEqual(call("store.next_seq", dict(bucket="day"))["seq"], 1)
 
-    def test_remote_summary_cleanup_preserves_other_journals_and_index_owners(self):
-        uid, kept, orphan = [str(uuid.uuid4()) for _ in range(3)]
+    def test_remote_purge_preserves_other_journals_and_index_owners(self):
+        uid, kept = [str(uuid.uuid4()) for _ in range(2)]
         head = dict(id="S", ticket="T", project="P", journal=dict(id=uid, revision=0))
-        for name in (uid, kept, orphan):
+        for name in (uid, kept):
             self.worker.api.call("store.cas", dict(module="agent/logs", path=f"summaries/{name}.yaml",
                                                   expected=None, value={"rows": {}}))
         rows = [head, dict(id="retained", ticket="other", project="P", journal=dict(id=kept, revision=0))]
@@ -453,12 +696,12 @@ class StorageNodeTest(unittest.TestCase):
         self.assertEqual(counts["memory_indexes"], 2)
         self.assertEqual(counts["orphan_memory"], 0)
         self.assertEqual(counts["unreadable_indexes"], 0)
-        self.assertEqual(plan["summaries"], [orphan + ".yaml"])
+        self.assertNotIn("summaries", plan)
         self.storage.remove_unowned_history(plan)
         self.storage.erase_session_indexes("P", "T", "S", head["journal"])
         self.assertFalse((root / "context" / uid).exists())
         self.assertEqual((root / "context" / kept / "ref.json").read_text("utf8"), "shared text")
-        self.assertEqual(sorted(p.name for p in (root / "summaries").glob("*")), [kept + ".yaml", kept + ".yaml.cas.lock"])
+        self.assertEqual(sorted(p.name for p in (root / "summaries").glob("*")), [kept + ".yaml"])
         self.assertEqual(set(indexes.glob("*.sqlite3")), preserved)
         self.assertEqual(self.storage.vector_inventory("agent/logs", ["memory"], identity[0]), [])
         with self.storage.vectors("agent/logs", "memory", retained, 2) as db:
@@ -513,6 +756,49 @@ class DispatchOwnershipTest(TicketFixture):
         self.assertFalse(routes.intersection({"store.write", "store.update", "store.remove", "cluster.store.publish",
                                               "cluster.store.claim.acquire"}), routes)
         self.assertEqual(self.invoke("ticket-get", id=tid), before)
+
+    def test_remote_owner_rechecks_shared_pause_and_close_with_skewed_clock(self):
+        from ai_new.modules.agent.todos.private import _journal
+
+        self.invoke("projects-create", name="demo")
+        worker = self.remote_worker()
+        start = worker.storage.server_time()
+        local = start + policy.nodes.lease_ttl_seconds * 2
+        worker.api.substitute("clock.now", lambda c, p: dict(ts=local, iso=c.clock.iso(local)))
+        for action in ("ticket-freeze", "ticket-close"):
+            ticket = self.invoke("ticket-create", project="demo", goal=action)
+            tid, owner = ticket["id"], ticket["pm"]
+            claim = worker.storage.claim("agent/logs", owner)
+            with claim as available:
+                self.assertTrue(available)
+                lease = worker.cluster.acquire(owner, ticket=tid, project="demo")
+                self.assertTrue(lease["ok"])
+                self.assertLess(lease["expires_at"], local)
+                self.assertTrue(worker.cluster.owns(owner, lease["token"]))
+                self.assertFalse(self.ctx.cluster.acquire(owner, ticket=tid, project="demo")["ok"])
+                self.invoke("ticket-message", id=tid, text="Queued while owned")
+                self.assertEqual(self.invoke("ticket-recover")["resumed"], [])
+                self.assertTrue(worker.cluster.heartbeat_once())
+                self.assertTrue(worker.cluster.owns(owner, lease["token"]))
+                row = self.ctx.api.call("tickets.journal", dict(id=owner))["value"]
+                self.assertEqual(row["messages"][-1]["content"], "Queued while owned")
+                address = dict(module="agent/logs", path=worker.cfg["logs"]["paths"]["session"].format(id=owner))
+                with _journal.ownership(worker.cluster, owner, lease, claim):
+                    self.assertTrue(worker.storage.rpc("store.cas", dict(address, expected=row, value=row))["ok"])
+                fields = dict(verdict="accepted") if action == "ticket-close" else {}
+                result = self.invoke(action, id=tid, **fields)
+                self.assertTrue(result["stop_pending"], result)
+                self.assertTrue(worker.cluster.heartbeat_once())
+                self.assertTrue(worker.runtime.cancelled(owner, None))
+                self.assertFalse(worker.cluster.owns(owner, lease["token"]))
+                with worker.cluster.execution(owner, lease), self.assertRaises(_remote.RpcError):
+                    worker.storage.rpc("store.cas", dict(address, expected=row, value=row))
+
+        unclaimed = self.invoke("ticket-create", project="demo", goal="Explicit recovery")
+        self.ctx.cfg["sessions"]["context"]["resume_on_boot"] = False
+        self.assertEqual(self.invoke("ticket-recover")["resumed"], [])
+        self.ctx.cfg["sessions"]["context"]["resume_on_boot"] = True
+        self.assertEqual(self.invoke("ticket-recover")["resumed"], [unclaimed["pm"]])
 
     def test_dispatch_requires_confirmed_ownership_after_journal_commit(self):
         worker = self.remote_worker()

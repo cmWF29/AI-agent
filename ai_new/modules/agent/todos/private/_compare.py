@@ -1,7 +1,9 @@
 """Re-sample one immutable model request without entering the ticket execution loop."""
 from copy import deepcopy
 
-from . import _context, _contract, _format, _frames, _graph
+from hive_policy import policy, provider_tools, resident_sampling
+
+from . import _context, _contract, _format, _frames, _graph, _schema
 
 
 def _field(body, edit, request=None):
@@ -14,8 +16,6 @@ def _field(body, edit, request=None):
             raise ValueError("Only system and user message text can change.")
         return message, "content"
     tools = (request or body).get("tools", [])
-    if not tools and request and request.get("response_format"):
-        tools = request["response_format"]["json_schema"]["schema"].get("x-hive-tools", [])
     matches = [t["function"] for t in tools if t["function"]["name"] == edit.get("tool")]
     if len(matches) != 1:
         raise ValueError("Select a tool offered in this recording.")
@@ -27,7 +27,22 @@ def _field(body, edit, request=None):
     return field, "description"
 
 
-def _request(ctx, payload):
+def _check_sampling(codec, wire, body):
+    expected = resident_sampling(policy.pc.decoder, body["tools"], body.get("think"),
+                                 body["options"].get("temperature"))
+    try:
+        event = codec.loads(wire["response"].partition("\n")[0])
+        decoder = event["decoder_request"]
+    except (AttributeError, KeyError, TypeError, ValueError):
+        decoder = None
+    for source in (body["native"], decoder):
+        if (not isinstance(source, dict) or any(type(source.get(key)) not in (int, float)
+                                                or source[key] != value for key, value in expected.items())):
+            raise ValueError("Recorded sampling settings are missing or differ from the current PC settings. "
+                             "Rebuild the checkpoint or select a different target profile.")
+
+
+def _request(ctx, payload, *, rebuild=False):
     wires = payload.get("wire") or []
     index = payload["exchange"]
     if not 0 <= index < len(wires):
@@ -46,33 +61,47 @@ def _request(ctx, payload):
         request["output_tokens"] = options["num_predict"]
     if "temperature" in options:
         request["temperature"] = options["temperature"]
-    if body.get("tools") and "format" not in body and body["tools"] == recorded.get("tools"):
-        request["tools"] = deepcopy(recorded["tools"])
-    elif body.get("format") and "tools" not in body and recorded.get("response_format"):
-        request["response_format"] = deepcopy(recorded["response_format"])
-        schema = request["response_format"]["json_schema"]["schema"]
-        for root in (schema, body["format"]):
-            if (not isinstance(root, dict) or not isinstance(root.get("anyOf"), list)
-                    or not root["anyOf"] or any(not isinstance(b, dict) for b in root["anyOf"])):
-                raise ValueError("The recorded decision grammar is unsupported.")
-            for branch in root["anyOf"]:
-                notes = branch.get("properties", {}).get("note_responses")
-                if notes and any(field.get("type") != "object" for field in notes["properties"].values()):
-                    raise ValueError("Recorded Note responses must use structured choices.")
-        projected = ctx.api.call("llm.ollama_grammar", dict(schema=schema), caller=None)
-        if projected["format"] != body["format"]:
-            raise ValueError("The recorded PC grammar does not match the archived decision schema.")
-    else:
-        raise ValueError("This recording has no matching decision contract.")
+    if body.get("format") and recorded.get("response_format") and "tools" not in body and "tools" not in recorded:
+        if rebuild:
+            # A retired recording can anchor a fresh preparation, never a model submission.
+            return dict(llm_profile="pc", model=body["model"])
+        raise ValueError("This recording predates native tool decisions. Rebuild the checkpoint.")
+    def wire_tools(tools):
+        # The archive precedes provider formatting. Check the original PC
+        # encoding even when the sample will run on a different profile.
+        return tools if "native" in body else provider_tools(tools, ctx.codec)
+
+    if (not body.get("tools") or "format" in body or "response_format" in body
+            or "response_format" in recorded or body["tools"] != wire_tools(recorded.get("tools"))):
+        raise ValueError("The recorded native tool definitions do not match the archived request.")
+    boundary = recorded.get("native_prefix_chars") if "native" in body else None
+    if body.get("native_prefix_chars") != boundary:
+        raise ValueError("The recorded tool menu boundary does not match the archived request.")
+    if rebuild:
+        # Only the model anchors a rebuild. The fitted request supplies fresh tools and syntax.
+        return dict(llm_profile="pc", model=body.get("model"))
+    if "native" in body and (payload.get("target_profile") or "pc") == "pc":
+        _check_sampling(ctx.codec, wires[index], body)
+    request["tools"] = deepcopy(recorded["tools"])
+    names = payload.get("operation_names")
+    if names is not None and names != [tool["function"]["name"] for tool in request["tools"]]:
+        raise ValueError("This recording contains a retired control. Rebuild the checkpoint.")
+    _schema.check_parameters(request["tools"])
     seen = set()
     for edit in payload["edits"]:
         field, key = _field(body, edit, request)
         if (id(field), key) in seen or field.get(key, "") != edit["original"]:
             raise ValueError("Prompt text changed or the same field was edited twice. Reopen the round.")
         seen.add((id(field), key))
+        if edit["text"] == edit["original"]:
+            continue
+        if field is body["messages"][0]:
+            # A free-form system replacement has no archived section spans.
+            body.pop("native_prefix_chars", None)
         field[key] = edit["text"]
-    if request.get("tools"):
-        body["tools"] = request["tools"]
+    if "native_prefix_chars" in body:
+        request["native_prefix_chars"] = body["native_prefix_chars"]
+    body["tools"] = wire_tools(request["tools"])
     request["replay_request"] = body
     return request
 
@@ -81,16 +110,65 @@ def target(ctx, payload, request):
     profile = payload.get("target_profile") or "pc"
     if profile == "pc":
         return
-    if not (request.get("tools") or request.get("response_format")):
-        raise ValueError("This recording has no recorded decision contract.")
     config = _context.model_config(ctx, dict(llm_profile=profile))
     if not config.get("model") or not config.get("base_url"):
         raise ValueError("The selected model profile is not configured.")
-    # Retain the messages and native contracts, not the source provider's sampling options.
+    # The target provider supplies its own sampling options.
+    request.pop("model", None)
     request.pop("replay_request", None)
+    request.pop("native_prefix_chars", None)
     request.pop("output_tokens", None)
     request.pop("temperature", None)
     request["llm_profile"] = profile
+
+
+async def layout_budget(ctx, request, turn, candidate=None):
+    """Check the proposed rendering before committing a replay edit or a receipt layout."""
+    profile = request.get("llm_profile", "pc")
+    measure = dict(messages=request["messages"] if candidate is None else candidate,
+                   tools=request["tools"], llm_profile=profile)
+    if "native_prefix_chars" in request:
+        measure["native_prefix_chars"] = request["native_prefix_chars"]
+    size = await ctx.api.acall("llm.input_size", measure, caller=None)
+    # A different provider supplies its own options. Only the sizing route
+    # can identify a target sharing the managed local decoder.
+    local = bool(size.get("local_count_key"))
+    if candidate is None and not local and "replay_request" not in request:
+        return None
+    size = await _contract.verify_count(ctx, measure, size)
+    window = (turn or {}).get("window") or {}
+    capacity = size.get("capacity")
+    if not capacity and profile == "pc":
+        capacity = window.get("capacity") or request.get("replay_request", {}).get("options", {}).get("num_ctx")
+    if not capacity:
+        capacity = _context.model_config(ctx, measure).get("context_length")
+    if not size.get("ok") or not capacity:
+        return _contract.text("fit", "measure")
+    used = size.get("input_tokens")
+    if used is None:
+        used = _context.estimate(ctx.codec.dumps(measure, ensure_ascii=False))
+    reserve = _contract.output_reserve(capacity)
+    if capacity - used < reserve:
+        return _contract.text("fit", "replay_reserve", used=used, capacity=capacity, reserve=reserve)
+    available = capacity - used
+    if local or "output_tokens" in request or "replay_request" in request:
+        available = request["output_tokens"] = min(request.get("output_tokens", available), available)
+        if "replay_request" in request:
+            request["replay_request"]["options"]["num_predict"] = available
+    if turn is not None:
+        turn["window"] = dict(window, capacity=capacity, reserved=reserve, input_tokens=used,
+                              output_tokens=available, exact=size.get("exact", False))
+        if size.get("method"):
+            turn["window"]["method"] = size["method"]
+        else:
+            turn["window"].pop("method", None)
+    return None
+
+
+async def edit_budget(ctx, request, turn=None):
+    """An edited PC replay must fit without dropping any of the selected changes."""
+    if reason := await layout_budget(ctx, request, turn):
+        raise ValueError(reason)
 
 
 def _preview(result, request, pending_operations=()):
@@ -104,27 +182,31 @@ def _preview(result, request, pending_operations=()):
     turn = {}
     try:
         operations, reply = _format.decision(result, request, turn)
-        if "note_responses" in turn:
-            display["note_responses"] = turn["note_responses"]
-        if not operations:
+        if operations:
+            done, _, _ = _frames.schedule(operations)
+            if done:
+                _frames.check_completion(pending_operations)
+            display.update(verdict="Proposed", calls=operations)
+        else:
             _frames.check_completion(pending_operations)
-            return dict(display, verdict="Reply", text=reply, repairs=turn.get("format_repairs", []))
-        done, _, _ = _frames.schedule(operations)
-        if done:
-            _frames.check_completion(pending_operations)
-        display.update(calls=operations, repairs=turn.get("format_repairs", []))
-        return dict(display, verdict="Proposed")
+            display.update(verdict="Reply", text=reply)
     except _graph.Gap as exc:
-        return dict(display, verdict="Rejected", diagnostic=str(exc))
+        display.update(verdict="Rejected", diagnostic=str(exc))
+    display["repairs"] = turn.get("format_repairs", [])
+    return display
 
 
 async def sample(ctx, payload):
-    try:
-        request = _request(ctx, payload)
-        target(ctx, payload, request)
-    except (KeyError, TypeError, ValueError, IndexError, _graph.Gap) as exc:
-        raise ctx.ApiError(f"Cannot replay this prompt. {exc}", code="bad_replay", status=400) from exc
-    result = await ctx.api.acall("llm.chat", request, caller=None)
+    with ctx.resident_counts():
+        try:
+            with _contract.bind(payload["prompts"], ctx.demand_engine, payload["execution"], ctx.codec, ctx.clock):
+                request = _request(ctx, payload)
+                target(ctx, payload, request)
+                if "replay_request" not in request or any(edit["text"] != edit["original"] for edit in payload["edits"]):
+                    await edit_budget(ctx, request)
+        except (KeyError, TypeError, ValueError, IndexError, _graph.Gap) as exc:
+            raise ctx.ApiError(f"Cannot replay this prompt. {exc}", code="bad_replay", status=400) from exc
+        result = await ctx.api.acall("llm.chat", request, caller=None)
     with _contract.bind(payload["prompts"], ctx.demand_engine, payload["execution"], ctx.codec, ctx.clock):
         sample = _preview(result, request, payload.get("pending_operations"))
         sample["target_profile"] = request["llm_profile"]

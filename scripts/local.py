@@ -16,9 +16,27 @@ ROOT = Path(__file__).resolve().parents[1]
 if __package__ in (None, ""):
     sys.path.insert(0, str(ROOT))
 
-from hive_policy import policy
-from scripts.local_image import server_command
-from ai_new.modules.agent_common.codec.private import _codec
+@contextmanager
+def local_environment():
+    """Keep local commands independent of inherited worker deployments."""
+    names = ("AI_NEW_STORE_URL", "AI_NEW_STORE_TOKEN", "AI_NEW_STORE_TLS_SHA256",
+             "AI_NEW_NODE_CONFIG", "AI_NEW_NODE_TOKEN", "AI_NEW_NODE_ID", "AI_NEW_NODE_NAME",
+             "AI_NEW_NODE_ENDPOINT", "AI_NEW_PORT", "AI_NEW_WEB_RELAY", "AI_NEW_LLM_BASE_URL")
+    saved = {key: os.environ.pop(key, None) for key in (*names, "AI_NEW_DATA")}
+    try:
+        yield
+    finally:
+        for key, value in saved.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
+
+
+with local_environment():
+    from hive_policy import policy
+    from scripts.local_image import server_command
+    from ai_new.modules.agent_common.codec.private import _codec
 
 
 def write_yaml(path, data):
@@ -44,19 +62,26 @@ def sync_mcp(root):
         print(name, *entry["tools"])
 
 
+@local_environment()
 def install_skills(root, names):
     """Provision selected release methods without replacing a deployment's library."""
     if not (root / "agent_common/config/config.yaml").is_file():
         raise ValueError(f"Missing Hive configuration in {root}")
     source = ROOT / "ai_new/modules/agent/todos/data/label-tree.yaml"
     rows = yaml.safe_load(source.read_bytes())["checklists"]
+    from ai_new.modules.agent.todos.private import _label_tree
+
+    def normalized(row):
+        return dict(row, tree=_label_tree.ordered_tree(row.get("tree", [])))
+
     requested = []
     for name in dict.fromkeys(names):
         matches = [v for v in rows.values() if v["path"][-1] == name]
         if len(matches) != 1:
             raise ValueError(f"Expected one built-in Skill named {name}")
-        requested.append({k: matches[0].get(k, []) for k in ("path", "overview", "step", "tree", "tools")})
-        requested[-1]["provenance"] = matches[0].get("provenance", {})
+        row = normalized(matches[0])
+        requested.append({k: row[k] for k in ("path", "overview", "focus", "step", "tree")})
+        requested[-1]["provenance"] = row.get("provenance", {})
     os.environ["AI_NEW_DATA"] = str(root)
     from ai_new.modules.agent_common.boot.private._boot import Context, _build
 
@@ -71,13 +96,13 @@ def install_skills(root, names):
 
         for method in requested:
             state = library("methods")
-            existing = [m for m in state["methods"] if m["path"] == method["path"]]
+            existing = [normalized(m) for m in state["methods"] if m["path"] == method["path"]]
             if existing and existing != [method]:
                 raise ValueError(f"Existing method differs: {method['path']}")
             if not existing:
                 library("methods", change=dict(action="install", confirm=True,
                                                revision=state["revision"], method=method))
-            if method not in library("methods")["methods"]:
+            if not any(m["path"] == method["path"] and normalized(m) == method for m in library("methods")["methods"]):
                 raise RuntimeError(f"Method could not be verified: {method['path']}")
             result = library("indexes", change=dict(action="sync", name="checklists", confirm=True,
                              revision=library("indexes")["revision"], query=method["overview"]))["result"]
@@ -89,12 +114,17 @@ def install_skills(root, names):
 
 def refresh_seed(collection):
     """Build release data through the console's Library operation, without live user data."""
+    if os.environ.get("AI_NEW_DATA"):
+        raise ValueError("Run the release build outside a live data root.")
+    with local_environment():
+        return _refresh_seed(collection)
+
+
+def _refresh_seed(collection):
     from ai_new.modules.agent_common.boot.private._boot import Context, _build
     from ai_new.modules.agent_common.boot.private import _release
     from ai_new.modules.agent_common.tools.private import _commands
 
-    if os.environ.get("AI_NEW_DATA"):
-        raise ValueError("Run the release build outside a live data root.")
     with tempfile.TemporaryDirectory() as work:
         root = Path(work) / "release"
         provision(root)
@@ -111,22 +141,23 @@ def refresh_seed(collection):
             ctx = Context(ROOT)
             _build(ctx, start_phase=False)
             try:
+                def library(section, **kwargs):
+                    result = ctx.demand_engine.run_callable("library-control", dict(section=section, **kwargs))
+                    if not result["ok"]:
+                        raise RuntimeError(result)
+                    return result["result"]
+
                 if collection == "tools":
                     # Index the optional public contract in this offline registry only.
                     # No handler, executable binding or renderer files are installed.
                     image = build["installation"]["image"]
                     runner = next(tool for tool in ctx.tools.list_tools() if tool["name"] == "exec")
                     ctx.tools.register(image["name"], image["description"], _commands.parameters(runner), fn=None)
-
-                def indexes(**kwargs):
-                    result = ctx.demand_engine.run_callable("library-control", dict(section="indexes", **kwargs))
-                    if not result["ok"]:
-                        raise RuntimeError(result)
-                    return result["result"]
-
-                change = dict(action="sync", confirm=True, revision=indexes()["revision"],
+                    library("tools", change=dict(action="labels", name=image["name"], paths=image["paths"],
+                                                 confirm=True, revision=library("tools")["revision"]))
+                change = dict(action="sync", confirm=True, revision=library("indexes")["revision"],
                               name=collection, query=collection)
-                stats = indexes(change=change)["result"]
+                stats = library("indexes", change=change)["result"]
             finally:
                 ctx.http.server_close()
         finally:
@@ -138,6 +169,10 @@ def refresh_seed(collection):
 
 
 def bind_renderer(stage, destination, images, spec):
+    from hive_policy import tool_parameters
+    from ai_new.modules.agent_common.tools.private import _commands
+    from ai_new.modules.agent.todos.private import _tool_labels
+
     images = images.resolve()
     server = images / spec["server"]
     weights = {flag: images / name for flag, name in spec["weights"].items()}
@@ -156,6 +191,11 @@ def bind_renderer(stage, destination, images, spec):
             str(destination / "renderer/service.yaml")]
     command = dict(project="*", name=spec["name"], desc=spec["description"], argv=argv, workspace_files=True)
     command["revision"] = _codec.digest(_codec.json_encode(command)["text"])["hex"]
+    runner = yaml.safe_load((stage / "agent_common/tools/builtins.yaml").read_bytes())["exec"]
+    runner["params"] = tool_parameters(runner["params"])
+    tool = _commands.public_tool(spec["name"], command, runner)
+    signature = _codec.digest(_codec.json_encode(_tool_labels.signature_data(tool))["text"])["hex"]
+    command["route"] = dict(signature=signature, paths=spec["paths"], labels=[], path=[])
     path = stage / "agent_common/tools/project-commands.yaml"
     commands = yaml.safe_load(path.read_bytes()) or {}
     commands.setdefault("*", {})[command["name"]] = command
@@ -218,7 +258,11 @@ def renderer(root):
         finally:
             if process.poll() is None:
                 process.terminate()
-            process.wait()
+            try:
+                process.wait(timeout=policy.renderer.shutdown_seconds)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait(timeout=policy.renderer.shutdown_seconds)
 
 
 def main():
@@ -233,6 +277,11 @@ def main():
     options = args.parse_args()
     if options.refresh_seed:
         return refresh_seed(options.refresh_seed)
+    with local_environment():
+        return _local(options)
+
+
+def _local(options):
     from ai_new.modules.agent_common.boot.private._release import checked_path
     root = checked_path(options.data).resolve()
     if options.install_skill:

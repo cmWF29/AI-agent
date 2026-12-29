@@ -12,6 +12,7 @@ private_demand: Private demand requires a bound runner.
 not_callable: Demand $name is not callable.
 unknown_demand: Unknown demand $name.
 invalid_demand: Demand $name is $code.
+invalid_file: Cannot load $path. Supply a nonempty YAML mapping.
 invalid_id: Demand ID must be a nonempty string.
 invalid_input: Demand input must be an object.
 deep_expression: The expression exceeds the configured nesting depth.

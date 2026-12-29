@@ -6,11 +6,66 @@ from pathlib import Path
 from string import Template
 from types import MappingProxyType
 import math
+import hashlib
+import json
 import os
+import re
+import zlib
 
 import yaml
 
 _MODULES = Path(__file__).resolve().parent / "ai_new/modules"
+DEFAULT_PASSWORD = "123456"
+
+
+def periodic_suffix(sequence, minimum_copies):
+    """Return the period and copy count of the longest exact repeated suffix."""
+    suffix = sequence[::-1]
+    prefix = [0] * len(suffix)
+    found = None
+    for pos in range(1, len(suffix)):
+        n = prefix[pos - 1]
+        while n and suffix[n] != suffix[pos]:
+            n = prefix[n - 1]
+        prefix[pos] = n + int(suffix[n] == suffix[pos])
+        length = pos + 1
+        period = length - prefix[pos]
+        if length >= minimum_copies * period and length % period == 0:
+            found = (period, length // period)
+    return found
+
+
+def ticket_owner(ticket_id):
+    return "run-" + ticket_id
+
+
+def node_record_key(value):
+    text = re.sub(r"[^\w.-]", "-", str(value or "").strip())
+    return text.strip(".-") or "node"
+
+
+def execution_lease_path(owner):
+    return f"leases/l-{node_record_key(owner)}.yaml"
+
+
+def valid_lease_expiry(value):
+    """Never turn an unverifiable lease into an expired claim by coercion."""
+    try:
+        return type(value) in (int, float) and math.isfinite(value)
+    except OverflowError:
+        return False
+
+
+def valid_execution_lease(row):
+    return (isinstance(row, dict) and row.get("state") in ("held", "released")
+            and all(isinstance(row.get(k), str) and row[k] for k in ("owner", "node", "token"))
+            and type(row.get("epoch")) is int and row["epoch"] > 0
+            and valid_lease_expiry(row.get("expires_at")))
+
+
+def creation_digest(record):
+    """Bind a pending ticket creation to its exact initial documents across RPC."""
+    return hashlib.sha256(json.dumps(record, ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()
 
 
 def journal_bound(ticket, rec):
@@ -55,7 +110,7 @@ def check_decision(ref, number, prepared_revision, state):
             or not isinstance(turn, dict) or type(turn.get("prepared_revision")) is not int
             or turn["prepared_revision"] != prepared_revision or type(turn.get("practice_id")) is not int
             or turn["practice_id"] != number or not isinstance(meta, dict) or type(meta.get("practice_seq")) is not int
-            or meta["practice_seq"] != number or type(meta.get("note_responses")) is not bool
+            or meta["practice_seq"] != number
             or meta.get("todo_owner") is not True or not isinstance(meta.get("llm_profile"), str)):
         raise checkpoint_error("decision_mismatch", revision)
     preparation = state.get("preparation")
@@ -73,7 +128,7 @@ def check_ticket_snapshot(rec, state, revision):
     ticket = state["record"]
     if (not journal_bound(ticket, rec) or ticket.get("status") != "running" or ticket.get("frozen")
             or type(state.get("count")) is not int or state["count"] < 1
-            or not isinstance(ticket.get("meta"), dict) or type(ticket["meta"].get("note_responses")) is not bool):
+            or not isinstance(ticket.get("meta"), dict)):
         raise checkpoint_error("ticket_snapshot_mismatch", revision)
 
 
@@ -182,8 +237,42 @@ class NamedRecords:
         return owner
 
 
+def deletion_path(project):
+    """One outstanding confirmed deletion per project under its exclusive claim."""
+    return f"deletions/{project}.yaml"
+
+
 def project_record_path(cfg, project):
     return NamedRecords(cfg["projects"]["paths"]["record"]).path(project)
+
+
+def knowledge_path(project):
+    if not isinstance(project, str) or not project or "/" in project:
+        raise ValueError(module_text("agent_common/store", "invalid_record_path"))
+    return _relative_template(f"knowledge/{project}.yaml")
+
+
+def knowledge_revision(project, version, sources, width):
+    record = dict(project=project, version=version, sources=sources, width=width)
+    return hashlib.sha256(json.dumps(record, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
+
+
+def knowledge_transfer(route, args, *, node):
+    """Identify the document transfers that can exceed the standard RPC envelope."""
+    if not isinstance(args, dict):
+        return False
+    if not node:
+        change = args.get("change")
+        return (route == "library-control" and args.get("section") == "knowledge"
+                and isinstance(change, dict) and change.get("action") == "save")
+    if route == "store.cas":
+        value = args.get("value")
+        return (args.get("module") == "agent/projects" and isinstance(value, dict)
+                and isinstance(value.get("project"), str) and value["project"]
+                and args.get("path") == knowledge_path(value["project"]))
+    return (route in (
+        "cluster.store.vector.known", "cluster.store.vector.lookup",
+        "cluster.store.vector.update", "cluster.store.vector.scores") and args.get("collection") == "knowledge")
 
 
 def scope_directory(paths, project, ticket=None):
@@ -254,12 +343,67 @@ class Settings:
 
 
 def pc_ports(ports):
-    if set(ports) != {"ollama", "relay", "forwarded"}:
-        raise ValueError("Use one Ollama port for chat and embeddings. Remove separate chat and embedding ports.")
+    local = {"ollama", "relay", "native", "decoder", "reranker"}
+    if set(ports) != local | {"forwarded"}:
+        raise ValueError("Use the managed Ollama, relay, native, decoder and reranker ports defined by platform-contract.")
     if (any(type(port) is not int or not 1 <= port <= 65535 for port in ports.values())
-            or ports["ollama"] == ports["relay"]):
-        raise ValueError("Set valid TCP ports and keep the local relay separate from Ollama.")
+            or len({ports[key] for key in local}) != len(local)):
+        raise ValueError("Set valid TCP ports and keep all local inference listeners separate.")
     return ports
+
+
+def provider_tools(tools, codec):
+    """Some external templates display top-level fields without anyOf branches."""
+    def annotate(tool):
+        fn = tool.get("function", {})
+        params = fn.get("parameters") or {}
+        forms = params.get("anyOf")
+        if not forms or not params.get("properties"):
+            return tool
+        calls = []
+        for form in forms:
+            if not isinstance(form, dict) or "properties" not in form:
+                return tool
+            required = set(params.get("required", ())) | set(form.get("required", ()))
+            args = []
+            for name, detail in form["properties"].items():
+                label = name if name in required else name + "?"
+                if isinstance(detail, dict) and detail.get("enum"):
+                    label += "=" + "|".join(codec.dumps(v, ensure_ascii=False) for v in detail["enum"])
+                args.append(label)
+            calls.append(fn["name"] + "(" + ", ".join(args) + ")")
+        forms = module_text("agent_common/llm", "provider_forms", calls=" | ".join(calls))
+        return dict(tool, function=dict(fn, description=" ".join(filter(None, (fn.get("description"), forms)))))
+
+    return [annotate(tool) for tool in tools] if tools else tools
+
+
+def native_model(cfg):
+    """The resident launches the decoder only for the selected PC model."""
+    config = cfg["llm"]
+    installed = config.get("native_model")
+    if cfg.get("pc_route") in ("local", "relay") and installed == config.get("profiles", {}).get("pc", {}).get("model"):
+        return installed
+
+
+def resident_options(pc):
+    """Map PC startup settings to the options verified by the resident."""
+    return dict(num_ctx=pc["context_length"], num_batch=pc["num_batch"])
+
+
+def resident_sampling(decoder, tools, think, temperature):
+    """Bind effective sampling to the native wire while keeping explicit temperature separate."""
+    values = (decoder.thinking.values() if tools and think is True
+              else dict(temperature=decoder.temperature, top_k=decoder.top_k))
+    if temperature is not None:
+        values["temperature"] = temperature
+    return dict(values, repeat_penalty=decoder.repeat_penalty)
+
+
+def native_port(cfg, model):
+    """Use the same local PC listener for inference and generation residency checks."""
+    if cfg.get("pc_route") == "local" and model and model == native_model(cfg):
+        return cfg["llm"]["native_port"]
 
 
 def demand_directory():
@@ -267,6 +411,20 @@ def demand_directory():
     if external:
         return Path(external) / "agent_common/demand_engine/demands"
     return _MODULES / "agent_common/demand_engine/data/demands"
+
+
+def native_batch():
+    """Use the same call roles for sampling, dispatch and sibling dependencies."""
+    return _batch_roles(demand_directory() / "todo-infer.yaml")
+
+
+@cache
+def _batch_roles(path):
+    roles = Settings(yaml.safe_load(path.read_bytes())["batch"])
+    names = {roles.delegate, roles.exclusive, roles.final}
+    if len(names) != 3 or not all(isinstance(k, str) and k for k in (*names, roles.earlier_siblings)):
+        raise ValueError(path)
+    return roles
 
 
 def data_text(module, filename):
@@ -326,27 +484,51 @@ def module_text(module, key, /, **fields):
 
 
 def _validate(values, prefix=""):
+    if prefix == "pc.decoder.":
+        thinking = values.get("thinking")
+        if (not isinstance(thinking, dict) or set(thinking) != {"temperature", "top_p", "top_k", "min_p"}
+                or any(isinstance(value, dict) for value in thinking.values())):
+            raise ValueError("pc.decoder.thinking requires temperature, top_p, top_k and min_p")
     for name, value in values.items():
         key = prefix + name
         if isinstance(value, dict):
             _validate(value, key + ".")
-        elif key in {"fork.until_return", "tickets.note_responses"}:
+        elif key == "reranker.backend":
+            if value not in ("reranker", "chat"):
+                raise ValueError("Choose reranker or chat for reranker.backend.")
+        elif key == "reranker.gpu_layers" and value == "all":
+            continue
+        elif key == "reranker.kv_cache":
+            if value not in ("f16", "q8_0", "q4_0"):
+                raise ValueError("Use f16, q8_0 or q4_0 for reranker.kv_cache.")
+        elif key in {"fork.until_return", "pc.decoder.cache_prompt", "reranker.flash_attention"}:
             if type(value) is not bool:
                 raise ValueError(f"{key} requires a boolean")
         else:
             fractional = key in {"renderer.max_vram", "renderer.render.cfg_scale", "defaults.llm.temperature", "http.discard_seconds", "command.poll_seconds",
-                                 "net.retry_initial", "net.retry_ceiling", "storage.lock_seconds", "storage.claim_wait_seconds",
+                                 "pc.decoder.temperature", "pc.decoder.repeat_penalty", "pc.resident.slot_prompt_similarity",
+                                 "pc.decoder.thinking.temperature", "pc.decoder.thinking.top_p", "pc.decoder.thinking.min_p",
+                                 "reranker.threshold", "net.retry_initial", "net.retry_ceiling", "storage.lock_seconds", "storage.claim_wait_seconds",
                                  "storage.lock_poll", "storage.retry_initial", "storage.retry_ceiling",
                                  "acceptance.probe_interval"} or key.startswith("defaults.llm.pricing.")
             if type(value) not in ((int, float) if fractional else (int,)) or not math.isfinite(value):
                 raise ValueError(f"Invalid numeric type for {key}")
             if (key.endswith("keep_alive") or key == "renderer.render.seed") and value >= -1:
                 continue
-            if key in {"defaults.llm.temperature", "net.retries", "storage.claim_wait_seconds",
-                       "context.schema_padding_percent", "pc.todos.embedding_gpu_layers"} and value == 0:
+            if key in {"defaults.llm.temperature", "pc.decoder.temperature", "net.retries", "storage.claim_wait_seconds",
+                       "recall.clause_candidates", "reranker.threshold", "reranker.gpu_layers",
+                       "pc.decoder.thinking.min_p",
+                       "context.schema_padding_percent", "pc.todos.embedding_gpu_layers",
+                       "pc.decoder.resolved_trigger_type"} and value == 0:
                 continue
             if value <= 0:
                 raise ValueError(f"{key} must be positive")
+            if key in {"pc.decoder.thinking.top_p", "pc.decoder.thinking.min_p", "reranker.threshold"} and value > 1:
+                raise ValueError(f"{key} cannot exceed one")
+            if key == "pc.resident.slot_prompt_similarity" and value >= 1:
+                raise ValueError(f"{key} must be below one")
+            if key == "storage.log_gzip_level" and value > zlib.Z_BEST_COMPRESSION:
+                raise ValueError(f"{key} exceeds the maximum gzip compression level")
 
 
 def settings_path(directory):
@@ -376,17 +558,29 @@ def controls(directory):
     return yaml.safe_load((directory / "settings-control.yaml").read_bytes())["controls"]
 
 
+@cache
+def policy_minimum(field):
+    """Read a runtime floor from the same range as its settings control."""
+    spec = controls(_startup_directory)
+    rule, = [group[field] for group in spec["policy"].values() if field in group]
+    return spec["ranges"][rule][0]
+
+
 def load_policy(directory, overrides=None):
     def read(name):
         path = directory / (name + ".yaml")
         doc = yaml.safe_load(path.read_bytes())
         if doc.get("id") != name or not isinstance(doc.get("settings"), dict):
             raise ValueError(f"Missing settings in {path}. Stage matching demand YAML before starting Hive.")
-        return doc["settings"]
+        return doc
 
-    groups = read("platform-contract")
-    groups["fork"] = read("ticket-fork")
-    for group, key in (("tickets", "note_responses"), ("console", "file_page_items"), ("recall", "candidates")):
+    platform = read("platform-contract")
+    groups = platform["settings"]
+    groups["fork"] = read("ticket-fork")["settings"]
+    for group, key in (("tickets", "title_chars"), ("tickets", "note_chars"), ("tickets", "history_note_chars"),
+                       ("storage", "log_gzip_min_bytes"), ("storage", "log_gzip_level"),
+                       ("console", "file_page_items"), ("recall", "candidates"), ("recall", "query_chars"),
+                       ("reranker", "backend"), ("context", "repeated_reasoning_tokens")):
         if key not in groups.get(group, {}):
             raise ValueError(f"Missing {group}.{key} in {directory}/platform-contract.yaml. "
                              "Stage matching demand YAML and console assets before starting Hive.")
@@ -407,8 +601,18 @@ def load_policy(directory, overrides=None):
                     raise ValueError("Unknown policy field.")
                 parent[leaf] = value
     _validate(groups)
+    groups["reranker_model"] = platform["reranker_model"]
     result = Settings(groups)
+    rank = result.reranker
+    if rank.gpu_layers and not rank.flash_attention and rank.kv_cache != "f16":
+        raise ValueError("Quantized ranking value caches require flash attention.")
+    if rank.template_tokens >= rank.context_tokens or rank.ubatch_tokens > rank.batch_tokens:
+        raise ValueError("Reserve reranker context beyond its template and fit each microbatch in its batch.")
+    if rank.request_pair_bytes < rank.context_tokens:
+        raise ValueError("Set reranker.request_pair_bytes high enough for one complete ranking window.")
     recall = result.recall
+    if recall.clause_min_chars > recall.clause_max_chars:
+        raise ValueError("recall.clause_min_chars must not exceed recall.clause_max_chars.")
     if result.context.reserve_divisor <= 1 or result.context.repetition_count <= 1:
         raise ValueError("Reserve part of the window and require repeated output before interception.")
     if not result.session.nonce_floor <= result.fork.cursor_bytes <= result.session.nonce_ceiling:
@@ -427,7 +631,6 @@ def load_policy(directory, overrides=None):
 
 def console_settings(settings):
     return dict(settings.console.values(), title_chars=settings.tickets.title_chars,
-                note_responses=settings.tickets.note_responses,
                 note_chars=settings.tickets.note_chars, until_return=settings.fork.until_return,
                 sample_decisions=settings.fork.sample_decisions, comparison_pairs=settings.fork.comparison_pairs,
                 idle_minutes=settings.fork.idle_minutes)
@@ -443,15 +646,26 @@ def startup_settings(directory):
     return dict(_startup_settings) if directory == _startup_directory else read_settings(directory)
 
 
-def tool_parameters(params):
-    """Resolve only configuration references in shipped parameter help."""
+def tool_parameters(params, *, controls=None):
+    """Resolve configuration and references to fields shared with a native control."""
     names = {"{recall.dialogue_page}": policy.recall.dialogue_page,
              "{recall.page_chars}": policy.recall.page_chars,
+             "{tickets.history_note_chars}": policy.tickets.history_note_chars,
              "{command.timeout_seconds}": policy.command.timeout_seconds,
              "{command.name_chars}": policy.command.name_chars}
 
     def render(value):
         if isinstance(value, dict):
+            if "from_control" in value:
+                source = value["from_control"]
+                catalog = controls if controls is not None else data_text("agent/todos", "prompts.yaml")["controls"]
+                fields = [field for tool in catalog if tool["name"] == source for field in tool["params"]
+                          if field["name"] == value["name"] and field.get("required")]
+                if len(fields) != 1 or "from_control" in fields[0]:
+                    raise ValueError(f"Invalid shared parameter {source}.{value['name']}")
+                # The receiving action decides when the field is required.
+                value = dict(fields[0], from_control=source)
+                value.pop("required")
             return {key: render(v) for key, v in value.items()}
         if isinstance(value, list):
             return [render(v) for v in value]

@@ -9,6 +9,8 @@ from hive_policy import module_text, policy
 
 import asyncio
 from functools import cache
+import math
+import re
 import ssl
 from time import perf_counter
 from urllib.parse import urlparse
@@ -38,10 +40,16 @@ def _backoff(attempt):
 
 
 def _split_url(url):
-    pr = urlparse(str(url))
-    host = pr.hostname or ""
+    if not isinstance(url, str) or any(ch.isspace() or not ch.isprintable() for ch in url):
+        raise ValueError
+    pr = urlparse(url)
+    if pr.scheme not in ("http", "https") or not pr.hostname or pr.port == 0:
+        raise ValueError
+    host = pr.hostname.encode("idna").decode("ascii")
     port = pr.port or (443 if pr.scheme == "https" else 80)
     path = pr.path or "/"
+    if pr.params:
+        path += ";" + pr.params
     if pr.query:
         path = path + "?" + pr.query
     return pr.scheme, host, port, path
@@ -56,8 +64,21 @@ def _raw_body(body):
     return str(body).encode("utf-8")
 
 
+_TOKEN = re.compile(r"[!#$%&'*+.^_`|~0-9a-zA-Z-]+")
+
+
 def _build_request(method, host, path, headers, body):
-    hdrs = dict(headers or {})
+    if not _TOKEN.fullmatch(method):
+        raise ValueError
+    hdrs = {}
+    for name, value in dict(headers or {}).items():
+        value = str(value)
+        if not _TOKEN.fullmatch(name) or any(not ch.isprintable() and ch != "\t" for ch in value):
+            raise ValueError
+        if name.lower() == "transfer-encoding":
+            raise ValueError
+        if name.lower() not in ("host", "content-length"):
+            hdrs[name] = value
     hdrs["Host"] = host
     raw = _raw_body(body)
     if body is not None:
@@ -174,48 +195,71 @@ async def _read_body(reader, headers):
     return await reader.read()
 
 
-async def arequest(ctx, url, method="GET", headers=None, body=None, timeout=None, retries=policy.net.retries):
+def _prepare(url, method, headers, body, timeout):
     if not url:
         return {"ok": False, "error": module_text("agent_common/net", "no_url"), "code": "bad_request"}
     if body is not None and not isinstance(body, (str, bytes, bytearray)):
         return {"ok": False, "error": module_text("agent_common/net", "bad_body"),
                 "code": "bad_body"}
-    scheme, host, port, path = _split_url(url)
-    if not host:
-        return {"ok": False, "error": module_text("agent_common/net", "no_url"), "code": "bad_request"}
-    limit = float(timeout or policy.net.timeout_seconds)
-    payload = _build_request(method, host, path, headers, body)
-    last = None
-    attempt = 0
-    while True:
-        reader = writer = None
+    try:
+        scheme, host, port, path = _split_url(url)
+        authority = "[" + host + "]" if ":" in host else host
+        if port != (443 if scheme == "https" else 80):
+            authority += ":" + str(port)
+        payload = _build_request(method, authority, path, headers, body)
+        limit = float(timeout or policy.net.timeout_seconds)
+        if not math.isfinite(limit) or limit <= 0:
+            raise ValueError
+        return scheme, host, port, path, payload, limit
+    except (TypeError, ValueError, OverflowError):
+        return {"ok": False, "error": module_text("agent_common/net", "bad_request"), "code": "bad_request"}
+
+
+async def _close(writer, limit):
+    if writer is not None:
         try:
+            writer.close()
+            if not asyncio.current_task().cancelling():
+                await asyncio.wait_for(writer.wait_closed(), timeout=limit)
+        except Exception:
+            pass
+
+
+async def arequest(ctx, url, method="GET", headers=None, body=None, timeout=None, retries=policy.net.retries):
+    prepared = _prepare(url, method, headers, body, timeout)
+    if isinstance(prepared, dict):
+        return prepared
+    scheme, host, port, path, payload, limit = prepared
+    try:
+        async with asyncio.timeout(limit):
             key = _relay_key(ctx, scheme, host, port, path, headers)
-            reader, writer = await _connect(key, scheme, host, port, limit)
-            writer.write(payload)
-            await writer.drain()
-            # 状态行/头也必须受总时限约束：只给 body 加 wait_for 时，上游半开连或只连不答会永久挂住。
-            status, resp_headers = await asyncio.wait_for(_read_status(reader), timeout=limit)
-            raw = await asyncio.wait_for(_read_body(reader, resp_headers), timeout=limit)
-            if _reuse(key, resp_headers, reader, writer):
+            attempt = 0
+            while True:
                 writer = None
-            return {"ok": True, "status": status,
-                    "headers": resp_headers,
-                    "text": raw.decode("utf-8", "replace"), "body": raw}
-        except Exception as exc:  # noqa: BLE001 —— 能力层不外抛
-            code = "unreachable" if isinstance(exc, (IOError, OSError, asyncio.TimeoutError)) else "net_error"
-            last = {"ok": False, "status": 0, "error": _err_text(exc), "code": code}
-            if not _retryable(code, 0) or attempt >= retries:
-                return last
-        finally:
-            if writer is not None:
                 try:
-                    writer.close()
-                    await writer.wait_closed()
-                except Exception:  # noqa: BLE001
-                    pass
-        await _backoff(attempt)
-        attempt += 1
+                    reader, writer = await _connect(key, scheme, host, port, limit)
+                    writer.write(payload)
+                    await writer.drain()
+                    status, response = await _read_status(reader)
+                    raw = b"" if method == "HEAD" else await _read_body(reader, response)
+                    if _reuse(key, response, reader, writer):
+                        writer = None
+                    text = raw.decode("utf-8", "replace")
+                    result = dict(ok=status < 400, status=status, headers=response, text=text, body=raw)
+                    if result["ok"]:
+                        return result
+                    result.update(error=text, code="http_%d" % status)
+                except Exception as exc:
+                    code = "unreachable" if isinstance(exc, OSError) else "net_error"
+                    result = dict(ok=False, status=0, error=_err_text(exc), code=code)
+                finally:
+                    await _close(writer, limit)
+                if attempt >= retries or not _retryable(result["code"], result["status"]):
+                    return result
+                await _backoff(attempt)
+                attempt += 1
+    except TimeoutError as exc:
+        return dict(ok=False, status=0, error=_err_text(exc), code="unreachable")
 
 
 async def _iter_stream_lines(reader, headers, timeout):
@@ -257,18 +301,12 @@ async def _iter_stream_lines(reader, headers, timeout):
 
 
 async def arequest_stream(ctx, url, method="POST", headers=None, body=None, timeout=None,
-                          retries=policy.net.retries, stop_when=None):
-    """Collect wire events and pass each fragment to the optional stop predicate."""
-    if not url:
-        return {"ok": False, "error": module_text("agent_common/net", "no_url"), "code": "bad_request"}
-    if body is not None and not isinstance(body, (str, bytes, bytearray)):
-        return {"ok": False, "error": module_text("agent_common/net", "bad_body"),
-                "code": "bad_body"}
-    scheme, host, port, path = _split_url(url)
-    if not host:
-        return {"ok": False, "error": module_text("agent_common/net", "no_url"), "code": "bad_request"}
-    payload = _build_request(method, host, path, headers, body)
-    limit = float(timeout or policy.net.timeout_seconds)
+                          retries=policy.net.retries, stop_when=None, stop_event=None):
+    """Record each event before checking the native event or visible text predicate."""
+    prepared = _prepare(url, method, headers, body, timeout)
+    if isinstance(prepared, dict):
+        return prepared
+    scheme, host, port, path, payload, limit = prepared
     items = []
     raw_lines = []
     last = None
@@ -285,7 +323,7 @@ async def arequest_stream(ctx, url, method="POST", headers=None, body=None, time
             reader, writer = await _connect(key, scheme, host, port, limit)
             opened = perf_counter()
             writer.write(payload)
-            await writer.drain()
+            await asyncio.wait_for(writer.drain(), timeout=limit)
             status, resp_headers = await asyncio.wait_for(_read_status(reader), timeout=limit)
             received = perf_counter()
             connected = True
@@ -322,6 +360,10 @@ async def arequest_stream(ctx, url, method="POST", headers=None, body=None, time
                         first = perf_counter()
                     items.append(obj)
                     raw_lines.append(line)
+                    if native and callable(stop_event):
+                        interruption = stop_event(obj)
+                        if interruption:
+                            break
                     delta = (obj.get("choices") or [{}])[0].get("delta") or {}
                     piece = (obj.get("message") or delta).get("content")
                     if callable(stop_when) and isinstance(piece, str) and piece and not obj.get("error"):
@@ -352,12 +394,7 @@ async def arequest_stream(ctx, url, method="POST", headers=None, body=None, time
             if connected or attempt >= retries or not _retryable(code, 0):
                 return last
         finally:
-            if writer is not None:
-                try:
-                    writer.close()
-                    await writer.wait_closed()
-                except Exception:  # noqa: BLE001
-                    pass
+            await _close(writer, limit)
             if timing is not None:
                 timing["close"] = round((perf_counter() - ended) * 1000, 3)
         await _backoff(attempt)

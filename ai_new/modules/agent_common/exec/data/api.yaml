@@ -21,6 +21,7 @@ routes:
       dropped_chars: map?
       killed: str?
       job_limits: map?
+      process_scope: str?
       path_lookup: str?
       executable: str?
       hint: str?

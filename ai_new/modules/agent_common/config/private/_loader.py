@@ -8,7 +8,7 @@ create a dependency cycle because store needs ctx first.
 """
 from __future__ import annotations
 
-from hive_policy import pc_ports, policy
+from hive_policy import DEFAULT_PASSWORD, pc_ports, policy
 
 import copy
 from functools import cache
@@ -60,10 +60,6 @@ def _oss_encoding():
 def resolve(base, overlay, profile, *, node_overlay=False, settings=policy):
     """Bind the node role to a shared deployment profile before any module starts."""
     cfg = _deep_merge(_deep_merge(settings.defaults.values(), base), overlay)
-    llm = cfg.get("llm", {})
-    for provider in (llm, *llm.get("profiles", {}).values()):
-        if (provider.get("base_url") or "").rstrip("/") in llm.get("native_tool_endpoints", ()):
-            provider.setdefault("schema_first", False)
     if profile:
         profile = _deep_merge(settings.pc.values(), profile)
     route = cfg.get("pc_route")
@@ -78,6 +74,9 @@ def resolve(base, overlay, profile, *, node_overlay=False, settings=policy):
         raise ValueError("Split Ollama services are unsupported. Remove pc_single_server from config.yaml.")
     llm = cfg.setdefault("llm", {})
     llm["ollama_ports"] = sorted({ports["ollama"], ports["forwarded"]})
+    llm["native_port"] = ports["native"]
+    llm["decoder_port"] = ports["decoder"]
+    llm["native_model"] = profile["resident"]["native_model"]
     todos = cfg.setdefault("todos", {})
     if route is None:
         todos.setdefault("embedding_url", f"http://127.0.0.1:{ports['ollama']}/api/embed")
@@ -96,14 +95,17 @@ def resolve(base, overlay, profile, *, node_overlay=False, settings=policy):
     pc["base_url"] = f"http://127.0.0.1:{port}/v1"
     managed = profile.get("todos")
     allowed = {"embedding_model", "embedding_keep_alive", "embedding_gpu_layers", "embedding_context_length",
-               "embedding_timeout", "summary_profile", "summary_think", "recall_selector"}
+               "embedding_timeout", "recall_selector"}
     selector = managed.get("recall_selector") if isinstance(managed, dict) else None
     if (not isinstance(selector, dict) or set(managed) - allowed or set(selector) != {"enabled", "think", "profile"}
             or type(selector["enabled"]) is not bool or type(selector["think"]) is not bool
             or selector["profile"] != "pc"):
         raise ValueError("Set todos.recall_selector.enabled, think and profile pc in pc-model.yaml. "
                          "Remove unknown todos settings. Set the shared candidate count in platform-contract.yaml.")
-    vectors = dict(managed, embedding_url=f"http://127.0.0.1:{port}/api/embed")
+    vectors = dict(managed, embedding_url=f"http://127.0.0.1:{port}/api/embed",
+                   recall_selector=dict(selector, backend=settings.reranker.backend))
+    if not remote:
+        vectors["reranker_url"] = f"http://127.0.0.1:{ports['reranker']}{settings.reranker_model.path}"
     profiles = llm.setdefault("profiles", {})
     efforts = llm.setdefault("ollama_reasoning_effort", {})
     if (not node_overlay and ("pc" in profiles or pc["model"] in efforts or
@@ -137,10 +139,34 @@ def _node_overlay():
     return value
 
 
+def web_relay_port(cfg):
+    """Require the local console deployment before binding or forwarding its port."""
+    server = cfg["server"]
+    auth = server.get("auth") or {}
+    port = server.get("port")
+    if (not os.getenv("AI_NEW_DATA") or os.getenv("AI_NEW_STORE_URL") or server.get("token")
+            or server.get("host") != "127.0.0.1" or (server.get("tls") or {}).get("enabled")
+            or type(port) is not int or not 1 <= port <= 65535):
+        raise ValueError("Web relay requires local storage, loopback HTTP and no server token.")
+    digest = auth.get("password_hash")
+    prefix = str(auth.get("salt") or "") + ":"
+    empty = sha256(prefix.encode()).hexdigest()
+    if (auth.get("enabled") is not True or not str(auth.get("username") or "").strip()
+            or not isinstance(digest, str) or len(digest) != len(empty) or digest == empty
+            or any(char not in "0123456789abcdef" for char in digest)):
+        raise ValueError("Web relay requires console login and a configured password.")
+    if digest == sha256((prefix + DEFAULT_PASSWORD).encode()).hexdigest():
+        raise ValueError("Change the default console password before forwarding.")
+    return port
+
+
 def setup(ctx):
     from . import _settings
     ctx.oss_encoding = _oss_encoding
-    active = _settings.startup(ctx)
+    guarded = bool(os.getenv("AI_NEW_WEB_RELAY"))
+    active = _settings.startup(ctx, strict=guarded)
+    if guarded:
+        web_relay_port(active.cfg)
     ctx.cfg = active.cfg
     ctx.api.register("config.settings", active.handle, module="config", internal=True)
     ctx.api.register("config.get", _route_get, "读取脱敏配置", module="config", internal=True)

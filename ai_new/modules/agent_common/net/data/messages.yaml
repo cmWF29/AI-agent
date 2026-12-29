@@ -11,6 +11,7 @@ timeout: Read or write timeout.
 connection_closed: Connection closed.
 bad_trailers: Incomplete HTTP trailers
 bad_header: Incomplete HTTP chunk header
+bad_request: Provide a valid HTTP or HTTPS address, method, headers and timeout.
 no_url: Missing URL.
 bad_body: The request body must be text or bytes.
 invalid_utf8: Invalid UTF-8 in model stream.

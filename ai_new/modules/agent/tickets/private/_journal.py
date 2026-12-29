@@ -3,7 +3,7 @@ import logging
 import re
 import threading
 
-from hive_policy import (InvalidCheckpoint, NamedRecords, can_wake, check_human_prefix, interrupt_allowed,
+from hive_policy import (ticket_owner, deletion_path, project_record_path, InvalidCheckpoint, NamedRecords, can_wake, check_human_prefix, interrupt_allowed,
                          journal_bound as bound, journal_idle as idle, module_text,
                          pending_messages as pending, policy, resume_requested)
 
@@ -23,7 +23,7 @@ def path(ctx, owner):
 
 
 def create(ctx, ticket, request):
-    owner = "run-" + ticket["id"]
+    owner = ticket_owner(ticket["id"])
     # pm is the durable owner key in ticket records and replay URLs.
     ticket.update(pm=owner, status="running")
     meta = ticket.get("meta") or {}
@@ -31,8 +31,7 @@ def create(ctx, ticket, request):
                    kind="ticket", status="queued", created=ticket["created"],
                    updated=ticket["created"], messages=[], summary="",
                    meta=dict(todo_owner=True, request=request, llm_profile=meta.get("llm_profile", "default"),
-                             tool_access=meta.get("tool_access"), before_done=meta.get("before_done", []),
-                             note_responses=meta["note_responses"]))
+                             tool_access=meta.get("tool_access"), before_done=meta.get("before_done", [])))
     if meta.get("limits"):
         journal["meta"]["limits"] = dict(meta["limits"])
     return dict(kind="write", module="agent/logs", path=path(ctx, owner), value=journal)
@@ -43,7 +42,7 @@ def current_header(rec):
     meta = rec.get("meta")
     if (rec.get("kind") != "ticket" or rec.get("status") not in ("queued", "running", "idle")
             or not isinstance(meta, dict) or meta.get("todo_owner") is not True
-            or type(meta.get("note_responses")) is not bool or {"practices", "stack", "sources"} & rec.keys()
+            or {"practices", "stack", "sources"} & rec.keys()
             or not isinstance(meta.get("request"), str) or not isinstance(meta.get("llm_profile"), str)
             or not isinstance(rec.get("messages"), list)):
         return False
@@ -192,49 +191,106 @@ def append(ctx, payload):
     return rec
 
 
-def recover(ctx, payload):
-    if not ctx.cfg["sessions"]["context"]["resume_on_boot"]:
-        return dict(effects=[], resumed=[])
-    pattern = path(ctx, "*")
-    active = set(ctx.runtime.active_keys())
-    effects, issues = [], []
-    for rel in ctx.api.call("store.glob", dict(module="agent/logs", pattern=pattern), caller=None)["items"]:
+def _resume_deletions(ctx):
+    """Re-enter the confirmed demand. Never replay a list of file operations."""
+    issues, blocked = [], set()
+    module = "agent/tickets"
+    for rel in ctx.api.call("store.glob", dict(module=module, pattern="deletions/*.yaml"), caller=None)["items"]:
+        address = dict(module=module, path=rel)
         try:
-            effect = _candidate(ctx, rel, active)
+            plan = ctx.api.call("store.read", address, caller=None).get("value")
+            if not plan:
+                continue
+            project, owners = plan["project"], plan["owners"]
+            blocked.update(owners.values())
+            if deletion_path(project) != rel or not isinstance(plan["purge"], bool):
+                raise ValueError("Deletion record does not match the project.")
+            current = ctx.api.call("store.read", dict(module="agent/projects",
+                                   path=project_record_path(ctx.cfg, project)), caller=None)
+            if not current.get("exists") and plan["purge"]:
+                ctx.api.call("store.remove", dict(address, expected=plan), caller=None)
+                continue
+            if (current.get("value") or {}).get("created") != plan["created"]:
+                raise ValueError("The selected project was replaced.")
+            if plan["purge"]:
+                result = ctx.demand_engine.run_callable("projects-delete",
+                         dict(id=project, confirm=project, owners=owners, purge=True))
+            else:
+                result = ctx.demand_engine.run_callable("ticket-delete",
+                         dict(project=project, ids=list(owners), owners=owners, permanent=True))
+            if not result.get("ok"):
+                issues.append(dict(path=rel, reason=(result.get("result") or {}).get("code") or "delete_conflict"))
+        except Exception as exc:
+            issues.append(dict(path=rel, reason=str(exc) or type(exc).__name__))
+    return issues, blocked
+
+
+def recover(ctx, payload):
+    issues, blocked = _resume_deletions(ctx)
+    if not ctx.cfg["sessions"]["context"]["resume_on_boot"]:
+        return dict(effects=[], resumed=[], issues=issues)
+    poll = ctx.ticket_polls["ticket-recover"] if payload.get("poll") else None
+    active = set(ctx.runtime.active_keys()) | blocked
+    if poll:
+        # Filter this snapshot only. An owner can exit without writing anything.
+        records = sessions(ctx)
+        paths = sorted(poll.pending.difference(records.path(sid) for sid in active))
+    else:
+        paths = ctx.api.call("store.glob", dict(module="agent/logs", pattern=path(ctx, "*")), caller=None)["items"]
+    effects = []
+    for rel in paths:
+        try:
+            effect = _candidate(ctx, rel, active, poll)
             if effect:
                 effects.append(effect)
         except Exception as exc:
             issues.append(dict(path=rel, reason=str(exc) or type(exc).__name__))
-            logging.getLogger(__name__).warning("Recovery skipped %s: %s", rel, exc)
+            if poll:
+                poll.retry(ctx, rel)
+            logging.getLogger(__name__).warning("Recovery skipped %s (%s)", rel, type(exc).__name__)
     return dict(effects=effects, resumed=[e["key"] for e in effects], issues=issues)
 
 
-def _candidate(ctx, rel, active):
+def _candidate(ctx, rel, active, poll):
     snapshot = ctx.api.call("store.read", dict(module="agent/logs", path=rel), caller=None)
     rec = snapshot.get("value")
     if snapshot.get("bad") or (snapshot.get("exists") and not isinstance(rec, dict)):
         raise ValueError("Unreadable ticket journal")
     if not rec or not rec.get("id") or not rec.get("ticket") or not rec.get("project"):
+        if poll and snapshot.get("exists"):
+            poll.settle(rel)
         return
     meta = rec.get("meta") or {}
     sid = rec["id"]
-    if not meta.get("todo_owner") or sid in active or path(ctx, sid) != rel:
-        return
-    if (rec.get("status") not in ("queued", "running") and meta.get("role_state") != "working"
+    if (not meta.get("todo_owner") or path(ctx, sid) != rel
+            or rec.get("status") not in ("queued", "running") and meta.get("role_state") != "working"
             and not resume_requested(rec)):
+        if poll:
+            poll.settle(rel)
+        return
+    if sid in active:
         return
     address = ctx.api.call("tickets.record_path", dict(project=rec["project"], id=rec["ticket"]), caller=None)
     ticket = ctx.api.call("store.read", dict(module="agent/tickets", path=address["path"]), caller=None).get("value")
-    if not ticket or not bound(ticket, rec) or ticket.get("status") == "closed" or ticket.get("frozen"):
-        return
-    issues = []
-    if not reusable(ctx, rec, issues, ticket=ticket):
-        raise ValueError(issues[0] if issues else module_text("agent/tickets", "invalid_journal"))
-    if not can_wake(rec):
+    if not ticket or not bound(ticket, rec):
+        raise ValueError(module_text("agent/tickets", "ownership_changed"))
+    if ticket.get("status") == "closed" or ticket.get("frozen"):
+        # A manual journal block must be removed before the worker can wake.
+        # A crash between the ticket and journal writes can leave just the
+        # ticket frozen. Keep checking that binding until both agree.
+        if poll and (ticket.get("status") == "closed" or not can_wake(rec)):
+            poll.settle(rel)
         return
     with ctx.storage.claim("agent/logs", sid, inspecting=True) as available:
         if not available:
             return
+    issues = []
+    if not reusable(ctx, rec, issues, ticket=ticket):
+        raise ValueError(issues[0] if issues else module_text("agent/tickets", "invalid_journal"))
+    if not can_wake(rec):
+        if poll:
+            poll.settle(rel)
+        return
     fresh = dict(rec, status="queued", meta=dict(meta, resumed=meta.get("resumed", 0) + 1))
     return dict(kind="session_recover", module="agent/logs", path=rel, expected=rec,
                         key=sid, value=fresh, id="ticket-run")
@@ -247,8 +303,9 @@ def start(ctx):
         return
 
     def reconcile():
-        while True:
-            ctx.api.call("clock.sleep", dict(seconds=cfg["interval_s"]), caller=None)
+        while not ctx.cluster.wait_for_stop(cfg["interval_s"]):
+            if not ctx.cluster.admit():
+                continue
             try:
                 result = ctx.demand_engine.run_callable("ticket-recover", {})
                 if not result.get("ok"):

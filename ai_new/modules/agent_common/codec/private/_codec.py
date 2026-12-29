@@ -142,6 +142,6 @@ def nonce(length=policy.session.nonce_bytes):
 
 def hex_from_base64(text):
     try:
-        return {"ok": True, "hex": base64.b64decode(str(text or "")).hex()}
+        return {"ok": True, "hex": base64.b64decode(str(text or ""), validate=True).hex()}
     except (TypeError, ValueError) as exc:
         return {"ok": False, "error": str(exc), "code": "decode_failed"}

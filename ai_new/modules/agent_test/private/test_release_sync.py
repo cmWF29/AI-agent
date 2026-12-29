@@ -56,6 +56,12 @@ class ArtifactPreflightTest(unittest.TestCase):
         return code, output.getvalue()
 
     def test_publication_check_uses_the_effective_root_before_release_sync(self):
+        # Preflight must be able to inspect the previous release before
+        # resident startup publishes the new model-specific cache contract.
+        relative = "agent_common/demand_engine/demands/platform-contract.yaml"
+        previous = yaml.safe_load((self.root / relative).read_bytes())
+        previous["reranker_model"].pop("gpu_kv_formats")
+        put(self.root, relative, previous)
         _fixtures.write_config(self.root, dict(artifacts=dict(paths=dict(index="shared.yaml",
                                ticket="output/{project}/{ticket}"))))
         put(self.artifacts, "index.yaml", "invalid")
@@ -155,7 +161,7 @@ class ArtifactPreflightTest(unittest.TestCase):
 class ChecklistReleaseTest(unittest.TestCase):
     source = "ai_new/modules/agent/todos/data/label-tree.yaml"
     catalog = "agent/todos/label-tree.yaml"
-    seed = dict(path=["Shared"], overview="when needed", step="original")
+    seed = dict(path=["Shared"], overview="when needed", step="original", focus="What changed?")
 
     def setUp(self):
         work = tempfile.TemporaryDirectory()
@@ -181,13 +187,22 @@ class ChecklistReleaseTest(unittest.TestCase):
         self.assertEqual(yaml.safe_load(self.target.read_bytes())["metadata"], {"keep": True})
 
     def test_updates_and_retires_only_matching_seeds(self):
-        before = {"old": self.seed, "edited": self.seed}
+        before = dict(old=self.seed, ticket=self.seed, both=self.seed, retired=self.seed,
+                      omitted=dict(self.seed, ticket=None, updated_by=None),
+                      partial=dict(self.seed, updated_by=None), removed=dict(self.seed, ticket="source"),
+                      edited=self.seed, attributed=self.seed, author=self.seed, other=self.seed)
         self.assertEqual(self.sync(before), before)
         updated = dict(self.seed, step="release edit")
-        edited = dict(self.seed, ticket=None)
-        local = {"edited": edited, "runtime": dict(self.seed, step="learned")}
-        put(self.root, self.catalog, dict(checklists=dict(local, old=self.seed)))
-        self.assertEqual(self.sync(dict(old=updated, edited=updated)), dict(local, old=updated))
+        saved = dict(self.seed, ticket=None, updated_by=None)
+        local = dict(edited=dict(saved, focus="Local wording"), attributed=dict(saved, ticket="record"),
+                     author=dict(saved, updated_by="editor"), other=dict(saved, provenance=None),
+                     removed=dict(self.seed, ticket=None), runtime=dict(self.seed, step="learned"))
+        installed = dict(local, old=self.seed, ticket=dict(self.seed, ticket=None),
+                         both=saved, retired=saved, omitted=self.seed, partial=dict(self.seed, ticket=None))
+        put(self.root, self.catalog, dict(checklists=installed))
+        upgrade = {key: updated for key in before if key != "retired"}
+        self.assertEqual(self.sync(upgrade), dict(upgrade, **local),
+                         "Only null ticket metadata may vary when matching the release baseline")
         self.assertEqual(self.sync({}), local)
         self.assertEqual(self.sync(dict(old=self.seed, edited=updated)), dict(local, old=self.seed))
 
@@ -262,6 +277,51 @@ class ReleaseSyncTest(unittest.TestCase):
         self.base = Path(work.name)
         self.checkout = self.base / "package"
         self.root = self.base / "site"
+
+    def test_release_lock_and_partial_file_recovery(self):
+        demand = "ai_new/modules/agent_common/demand_engine/data/demands/ticket-run.yaml"
+        prompts = "ai_new/modules/agent/todos/data/prompts.yaml"
+        target = self.root / "agent/todos/prompts.yaml"
+        put(self.checkout, demand, dict(id="ticket-run"))
+        put(self.checkout, prompts, dict(generation=1))
+        writes = []
+        original = _release._atomic_write
+
+        def record(path, data):
+            self.assertTrue(plat.lock_held(str(self.root / _release.STATE) + ".cas.lock"))
+            writes.append(path.name)
+            return original(path, data)
+
+        with patch.object(_release, "_atomic_write", side_effect=record), \
+                patch.object(_release, "_commit", side_effect=OSError("interrupted")), self.assertRaises(OSError):
+            _release.sync_root(self.root, self.checkout)
+        self.assertIn("ticket-run.yaml", writes)
+        self.assertIn(target.name, writes)
+        self.assertTrue((self.root / _release.PENDING_FILES).exists())
+        put(self.checkout, prompts, dict(generation=2))
+        _release.sync_root(self.root, self.checkout)
+        self.assertEqual(yaml.safe_load(target.read_bytes()), dict(generation=2))
+        self.assertFalse((self.root / _release.PENDING_FILES).exists())
+        put(self.checkout, demand, dict(id="unrelated"))
+        with patch.object(_release, "_atomic_write") as write, self.assertRaises(ValueError):
+            _release.sync_root(self.root, self.checkout)
+        write.assert_not_called()
+
+    def test_local_commands_scope_deployment_settings(self):
+        stale = dict(AI_NEW_STORE_URL="fixture", AI_NEW_PORT="fixture", AI_NEW_NODE_CONFIG="fixture",
+                     AI_NEW_NODE_ID="fixture", AI_NEW_LLM_BASE_URL="fixture")
+        with patch.dict(os.environ, stale, clear=True), patch.object(Path, "home", return_value=self.base):
+            def check(*_):
+                self.assertTrue(stale.keys().isdisjoint(os.environ))
+
+            with patch.object(local, "_refresh_seed", side_effect=check) as refresh:
+                local.refresh_seed("tools")
+                refresh.assert_called_once()
+            self.assertEqual(dict(os.environ), stale)
+            with patch.object(local, "_local", side_effect=check) as launch, patch.object(sys, "argv", ["local.py"]):
+                local.main()
+                launch.assert_called_once()
+            self.assertEqual(dict(os.environ), stale)
 
     def test_checkout_runtime_data_cannot_enter_a_new_or_existing_data_root(self):
         files = dict((relative, source) for source, relative in _release.release_files())
@@ -441,9 +501,9 @@ class ReleaseSyncTest(unittest.TestCase):
             root = base / "data"
             rel = "ai_new/modules/agent/todos/data/label-tree.yaml"
             target = "agent/todos/label-tree.yaml"
-            shared = dict(path=["Shared"], overview="old", step="old step")
-            runtime = dict(path=["Runtime"], overview="learned", step="local step")
-            released = dict(path=["Release"], overview="new", step="new step")
+            shared = dict(path=["Shared"], overview="old", step="old step", focus="What changed?")
+            runtime = dict(path=["Runtime"], overview="learned", step="local step", focus="What is local?")
+            released = dict(path=["Release"], overview="new", step="new step", focus="What is new?")
             put(checkout, rel, dict(checklists={"shared": shared}))
             put(root, target, dict(checklists={"shared": shared}))
             _release.sync_root(root, checkout)
@@ -461,6 +521,76 @@ class ReleaseSyncTest(unittest.TestCase):
             self.assertEqual(merged["runtime"], runtime)
             self.assertEqual(merged["released"], released)
             self.assertEqual(merged["shared"]["step"], "runtime edit")
+
+    def test_shared_seed_refresh_keeps_local_content_and_rebinds_derived_vectors(self):
+        from ai_new.modules.agent_common.store.private import _vectors
+        from contextlib import closing
+        import sqlite3
+
+        memory = put(self.root, "agent/logs/vectors/memory/custom.sqlite3", b"ticket")
+        for kind in ("tools", "checklists"):
+            name, = [n for n in _release.SEEDS if f"/vectors/{kind}/" in n]
+            source = _release.source_path(_release.CHECKOUT, name)
+            installed = put(self.checkout, source.relative_to(_release.CHECKOUT), source.read_bytes())
+            with closing(sqlite3.connect(installed.as_uri() + "?mode=ro", uri=True)) as db:
+                _, _, profile, size = json.loads(db.execute("SELECT identity FROM state").fetchone()[0])
+            with _vectors.VectorIndex(installed.parent.parent, kind, profile, size) as seed:
+                keys = [row[0] for row in seed.db.execute("SELECT digest FROM content")]
+                expected = seed.embeddings(keys)
+            target = _vectors.VectorIndex(self.root / "agent/logs/vectors", kind, profile, size)
+            managed = next(k for k in keys if not k.startswith("centroid:"))
+            local = target.content_key("local document")
+            with target:
+                target.update({local: [1.] + [0.] * (size-1), managed: [0., 1.] + [0.] * (size-2)})
+                before = target.known([managed, local])
+                owner = target.embeddings([local])
+                if kind == "tools":
+                    groups = {"custom": [local, managed]}
+                    derived = target.centroids(groups)["custom"]
+                    old = target.embeddings([derived])
+            self.assertEqual(target.path, self.root / name)
+            self.assertNotEqual(target.path.read_bytes(), installed.read_bytes())
+            merge = _vectors.VectorIndex.merge_managed
+
+            def interrupt(index, rows):
+                merge(index, rows)
+                raise RuntimeError("Interrupted before commit")
+
+            with patch.object(_vectors.VectorIndex, "merge_managed", interrupt):
+                with self.assertRaisesRegex(RuntimeError, "before commit"):
+                    _release.sync_root(self.root, self.checkout)
+            with target:
+                self.assertEqual(target.known(keys), {managed: before[managed]})
+                self.assertNotEqual(target.embeddings([managed])[managed], expected[managed])
+                if kind == "tools":
+                    self.assertEqual(target.embeddings([derived]), old)
+            _release.sync_root(self.root, self.checkout)
+            with target:
+                self.assertEqual(target.known(before), before)
+                self.assertEqual(target.embeddings([local]), owner)
+                self.assertFalse([k for k, v in target.embeddings(keys).items() if expected[k] != v])
+                self.assertEqual(set(target.known(keys)), set(keys))
+                if kind == "tools":
+                    self.assertFalse(target.known([derived]))
+                    self.assertEqual(target.centroids(groups)["custom"], derived)
+                    self.assertNotEqual(target.embeddings([derived]), old)
+            with patch.object(_vectors, "merge_seed", side_effect=AssertionError("Repeated seed import")):
+                _release.sync_root(self.root, self.checkout)
+            self.assertEqual(memory.read_bytes(), b"ticket")
+
+    def test_vector_seed_ignores_a_different_identity_at_the_managed_path(self):
+        from ai_new.modules.agent_common.store.private._vectors import VectorIndex
+        name, = [n for n in _release.SEEDS if "/vectors/checklists/" in n]
+        source = _release.source_path(_release.CHECKOUT, name)
+        put(self.checkout, source.relative_to(_release.CHECKOUT), source.read_bytes())
+        with VectorIndex(self.root / "agent/logs/vectors", "checklists", ["checklists", "other"], 2) as other:
+            other.update({"local": [1., 0.]})
+        data = other.path.read_bytes()
+        target = put(self.root, name, data)
+        _release.sync_root(self.root, self.checkout)
+        self.assertEqual(target.read_bytes(), data)
+        self.assertEqual(other.path.read_bytes(), data)
+        self.assertNotIn(name, json.loads((self.root / _release.STATE).read_bytes())["files"])
 
     def test_vector_seed_restores_missing_index_but_preserves_existing(self):
         with tempfile.TemporaryDirectory() as work:

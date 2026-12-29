@@ -18,6 +18,8 @@ what:
     Filter before paging. Returned paths can be passed unchanged to ticket-file.
     Identify the ticket scope even for empty pages. Reject a nonrelative pattern
     without silently removing its root. Preserve the request on failure.
+    Match stars and questions within segments and double-star across directories
+    without recursive backtracking. Bound patterns by tickets.pattern_chars.
     Expose a glob pattern, offset and page size in Files. Keep preview paging independent.
     Prioritize names, sizes, previews and downloads. Group filters behind an optional
     control and show paging when available. Restore the query and selected file from a link.

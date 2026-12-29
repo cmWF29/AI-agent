@@ -11,32 +11,76 @@ what:
   promise: >-
     Resolve pc_route from the node configuration. For local, use the resident profile as both
     the default and pc. For relay, expose pc via the tunnel and keep the node default unchanged.
-    Use config/pc-model.yaml for model names and thinking settings. Read ports and numeric
-    settings from platform-contract. Use one local Ollama listener for chat, embeddings
-    and model discovery, including the PC end of the relay. The forwarded port belongs
-    to the other host. Reject split listener definitions and a disabled single-server mode.
+    Use config/pc-model.yaml for model names, decoder installation and thinking settings.
+    Read ports and numeric settings from platform-contract. Keep one Ollama service
+    for embeddings, model discovery and models without a dedicated decoder.
+    For project Knowledge, always start the rank server on the Windows PC, even
+    when chat selection is configured. Check its readiness before starting
+    the chat decoder or warming a model. Scope each CUDA child to its bundled
+    backend and restore the launcher environment on exit or failure.
+    Keep its listener on loopback and out
+    of the inference relay. Reuse only the exact Hub snapshot or content blob.
+    On a cache miss provision the pinned revision unless offline. Reject any
+    SHA-256 mismatch before publishing a download or starting any child.
+    Apply the same startup ownership, health, supervision and cleanup to ranking.
+    On the configured native profile load its model exactly once in the bundled
+    llama-server using the installed Ollama manifest. Prefer the selected tag in
+    manifests-v2/ollama.com/library. Read manifests/registry.ollama.ai/library
+    only when that tag is absent in v2. Require a matching model blob. Stop
+    on a malformed manifest or incomplete blob, even if an older copy exists.
+    Fit the model across available GPU and host memory. Set the per-device
+    headroom in MiB from pc.resident.fit_target_mib and bound the physical
+    microbatch by both pc.resident.ubatch_size and the effective prompt batch.
+    Use resident.kv_cache for both keys and values. Keep the decoder's
+    minimum and requested context equal to the per-slot window times the
+    number of parallel slots. Do not trim the window to fit GPU memory.
+    Use the same decoder for tool calls, ordinary replies and structured local work.
+    Probe the native adapter for generation residency and Ollama for embedding inventory.
+    Select that adapter only while the active PC profile runs its installed
+    native model. When PC switches away, local copies still using the former
+    model generate and probe through Ollama. Share decoder startup options
+    across copies and publish each copy's own effective context budget.
+    Forward the corresponding requests to these same services on the PC end of the relay.
+    Keep every local service on its own loopback port. The forwarded port belongs to
+    the other host. Reject duplicate ports and a disabled single-server mode.
     Serialize Windows resident launches across checkouts and user sessions. Refuse a
     second launch if a resident holds the lock, another Ollama service is running or
-    the port is occupied. Never terminate another service on a failed launch.
-    A Hive node connects to the existing listener without launching Ollama.
+    a required port is occupied. Never terminate another service on a failed launch.
+    Start the native adapter only after its decoder is healthy. Shut down the
+    related processes together when one fails. Isolate child cleanup failures
+    and release launch ownership even when another child has already exited.
+    Bound request reads on both inference adapters by pc.relay.request_bytes.
+    Require one valid length and reject incomplete bodies before forwarding.
+    A Hive node connects to the
+    existing listeners without launching inference services.
     First launch and startup upgrades share the release list in boot/data/profiles.yaml.
     Verify that list against tracked module data in a Git checkout. A packaged release
     uses the same explicit list without Git. Reject links and paths outside the roots.
     Include only verified command and MCP defaults and the two named shared vector seeds.
-    Preserve existing indexes and site-specific configuration. Never copy ticket Memory,
+    On changed vector releases merge verified Tools and Checklist embeddings by
+    exact index identity and digest. Use one transaction per existing index under
+    the release lock. Keep row IDs, local documents and unlisted indexes. Refresh
+    managed centroids and invalidate other derived group caches only when member
+    bytes change. Recompute these on demand. Skip unchanged releases. Retain
+    local configuration and existing command and MCP seeds. Never copy ticket Memory,
     projects, sessions, journals, overrides, credentials or machine-specific commands.
     Never provision over a populated data directory.
     Refresh release vectors through the Library index operation with repository
     inputs only. Bind no public listener, start no worker and read no ticket.
     Build the selected collection from an empty temporary index so removed text
     leaves no vectors in the seed. Include the optional renderer's search text
-    and command parameters without installing the renderer or an executable binding.
+    and command parameters with the same label paths as a new installation, without
+    installing the renderer or an executable binding.
     Replace only the selected seed and only if its embedding identity matches.
     For a fresh Windows installation, detect the pinned standalone checkpoint runtime
     on PATH or accept its explicit file. Verify its digest before staging it outside
     the writable workspaces. Do not modify host command resolution.
     Only register the local renderer when its dependencies are provided. Resolve
     its command on the destination and keep its credential in the private data root.
+    Reject non-object renderer replies and missing images through the same error
+    channel. Bound each shutdown wait by renderer.shutdown_seconds and escalate
+    to process termination when the first wait expires.
+    Sign its initial label paths against the installed command. Preserve later owner edits.
     A node may set pc_timeout for its request deadline. Reject conflicting copies of a managed
     profile before startup.
     Probe local chat and embedding inventories without sending a prompt, including from a remote-model ticket.
@@ -49,7 +93,7 @@ what:
     choice if it disappears or changes. Warn about shared inputs and provider charges.
     Include the configured reasoning effort when defined for the model. Listing profiles is offline. On explicit request check generation residency and embedding inventory
     independently on configured loopback services. Do not load models, send a prompt or return addresses,
-    credentials or private provider responses. Use the same inventory source for both local models.
+    credentials or private provider responses.
     Reconnect the PC link with bounded backoff after launch or transport failures. Never replay requests in the
     relay or emit a successful stream terminator after a short upstream read.
   errors: [Keep the other observation on partial failure. Never switch models automatically.]
@@ -64,6 +108,9 @@ installation:
     pc_route: local
   image:
     name: generate_image
+    paths:
+      - [Art direction, Illustration, velvet-noir]
+      - [Illustration, Storyboards, Wordless comic page]
     description: >-
       Generate a new PNG from a text prompt with the local image model on this PC.
       Pass the entire prompt as one string in argv. Returns workspace paths in images[].path.

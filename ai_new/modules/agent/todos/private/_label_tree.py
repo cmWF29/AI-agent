@@ -1,8 +1,9 @@
 """The checklist tool manages experience under editable label paths."""
 
 from hive_policy import policy
-import re
+
 from . import _contract as contract
+from . import _flat, _schema
 
 MODULE = "agent/todos"
 STORE = "label-tree.yaml"
@@ -29,12 +30,22 @@ def prefix(value, field="path"):
     return [s.strip() for s in value]
 
 
-def ordered_tree(items):
+def focus_field(row):
+    if "focus" not in row or row["focus"] == "":
+        return {}
+    value = row["focus"]
+    if not isinstance(value, str) or not value.strip() or value.splitlines() != [value]:
+        raise ValueError(contract.text("library", "invalid_focus"))
+    return dict(focus=value.strip())
+
+
+def ordered_tree(items, *, prior=()):
     if not isinstance(items, list):
         raise ValueError(contract.text("library", "invalid_tree"))
+    previous = {node["id"]: node for node in prior}
     children, keys = {}, set()
     for index, item in enumerate(items):
-        if not isinstance(item, dict) or set(item) - {"id", "parent", "step", "receive"}:
+        if not isinstance(item, dict) or set(item) - {"id", "parent", "step", "receive", "focus"}:
             raise ValueError(contract.text("library", "node_fields", index=index))
         key, step, parent = item.get("id"), item.get("step"), item.get("parent", "")
         for name, value in (("id", key), ("step", step)):
@@ -45,7 +56,8 @@ def ordered_tree(items):
         if not isinstance(parent, str):
             raise ValueError(contract.text("library", "node_parent", index=index))
         keys.add(key)
-        node = dict(id=key, parent=parent, step=step)
+        node = dict(id=key, parent=parent, step=step,
+                    **focus_field(item if "focus" in item else previous.get(key, {})))
         refs = item.get("receive", [])
         if not isinstance(refs, list) or not all(isinstance(ref, str) for ref in refs) or len(set(refs)) != len(refs):
             raise ValueError(contract.text("library", "receive_ids", index=index))
@@ -75,7 +87,8 @@ def walk(children):
 
 
 def compose(rows, item, key):
-    tree = ordered_tree(item.get("tree", rows.get(key, {}).get("tree", [])))
+    prior = rows.get(key, {}).get("tree", [])
+    tree = ordered_tree(item.get("tree", prior), prior=prior)
     ids = item.get("include", [])
     if not isinstance(ids, list) or any(not isinstance(k, str) or k not in rows for k in ids):
         raise ValueError(contract.text("library", "invalid_include"))
@@ -85,27 +98,18 @@ def compose(rows, item, key):
         raise ValueError(contract.text("library", "include_duplicates"))
     for source in ids:
         entry = rows[source]
-        tree.append(dict(id=source, parent="", step=entry["step"]))
+        tree.append(dict(id=source, parent="", step=entry["step"], **focus_field(entry)))
         for step in ordered_tree(entry.get("tree", [])):
             parent = source + "/" + step["parent"] if step["parent"] else source
-            tree.append(dict(id=source + "/" + step["id"], parent=parent, step=step["step"],
+            tree.append(dict(step, id=source + "/" + step["id"], parent=parent,
                              receive=[source + "/" + ref if ref else source for ref in step.get("receive", [])]))
     return ordered_tree(tree)
 
 
-def tool_names(names):
-    if not isinstance(names, list) or any(
-            not isinstance(name, str) or not re.fullmatch(rf"[A-Za-z0-9_-]{{1,{policy.command.name_chars}}}", name)
-            for name in names):
-        raise ValueError(contract.text("library", "invalid_tools"))
-    return list(dict.fromkeys(names))
-
-
 def revision(ctx, row):
-    body = [row["path"], row["step"], ordered_tree(row.get("tree", []))]
-    body.append(row["overview"])
-    if row.get("tools"):
-        body.append(dict(tools=tool_names(row["tools"])))
+    body = [row["path"], row["step"], ordered_tree(row.get("tree", [])), row["overview"]]
+    if title := focus_field(row):
+        body.append(title)
     return call(ctx, "codec.digest", text=encode(ctx, body))["hex"][:16]
 
 
@@ -125,6 +129,59 @@ def situation(overview):
     return overview.strip()
 
 
+def runnable(rows, audit):
+    """Legacy entries remain available for inspection and repair, never partial runs."""
+    ready = {}
+    for key, row in rows.items():
+        if all(focus_field(part) for part in (row, *row.get("tree", ()))):
+            ready[key] = row
+        else:
+            audit.setdefault("missing_focus", []).append(key)
+    return ready
+
+
+def execution_steps(row):
+    """Project the same ordered assignments for a Note and for dispatch."""
+    plan = []
+    for position, (part, _) in enumerate(steps(row), 1):
+        if not part.get("focus"):
+            raise ValueError(contract.text("library", "missing_focus", position=position))
+        plan.append({key: part[key] for key in ("id", "parent", "focus", "receive") if key in part})
+    return plan
+
+
+def focus_fields(row):
+    return dict(focus=[part["focus"] for part in execution_steps(row)])
+
+
+def step_text(part):
+    return (contract.text("library", "focus_step", focus=part["focus"], step=part["step"])
+            if part.get("focus") else contract.text("library", "unassigned_step", step=part["step"]))
+
+
+def note_fields(row):
+    return dict(overview=situation(row["overview"]), **focus_fields(row))
+
+
+def assign_focus(item, previous, tree):
+    """Library fields bind to nodes. A flat save binds its column in execution order."""
+    if not isinstance(item.get("focus"), list):
+        return focus_field(item if "focus" in item else previous)
+    titles = item["focus"]
+    if len(titles) != len(tree) + 1:
+        raise ValueError(contract.text("flat", "final_titles", total=len(tree)+1, count=len(titles)))
+    for node, title in zip(execution_order(tree), titles[1:], strict=True):
+        node.pop("focus", None)
+        node.update(focus_field(dict(focus=title)))
+    return focus_field(dict(focus=titles[0]))
+
+
+def require_focus(root, tree):
+    for position, part in enumerate((root, *execution_order(tree)), 1):
+        if not part.get("focus"):
+            raise ValueError(contract.text("library", "missing_focus", position=position))
+
+
 def save(ctx, rows, item, ticket):
     path = prefix(item.get("path", []))
     step = item.get("step")
@@ -134,6 +191,7 @@ def save(ctx, rows, item, ticket):
         raise ValueError(contract.text("library", "unknown_id"))
     if key is None and "revision" in item:
         raise ValueError(contract.text("library", "revision_without_id"))
+    previous = rows.get(key, {})
     issues = []
     if not path:
         issues.append(contract.text("library", "missing_path"))
@@ -145,39 +203,37 @@ def save(ctx, rows, item, ticket):
         issues.append(contract.text("library", "missing_step"))
     try:
         tree = compose(rows, item, key)
+        title = assign_focus(item, previous, tree)
+        require_focus(title, tree)
     except ValueError as exc:
         issues.append(str(exc))
     if issues:
         raise ValueError(" ".join(issues) + contract.text("library", "not_saved"))
-    previous = rows.get(key, {})
-    links = tool_names(item.get("tools", previous.get("tools", [])))
-    for source in item.get("include", []):
-        links.extend(tool_names(rows[source].get("tools", [])))
-    links = list(dict.fromkeys(links))
     step = step.strip()
+
+    def identical(existing):
+        return (existing["path"] == path and existing["step"] == step
+                and existing.get("tree", []) == tree and existing.get("overview") == overview
+                and focus_field(existing) == title)
+
     if key is not None:
         existing = rows[key]
-        if (existing["path"] == path and existing["step"] == step
-                    and existing.get("tree", []) == tree and existing.get("overview") == overview
-                    and existing.get("tools", []) == links):
+        if identical(existing):
             if item.get("revision") != revision(ctx, existing):
                 raise ValueError(contract.text("library", "stale_identical"))
+            return key
         check_revision(item, revision(ctx, existing))
     if not key:
         key = call(ctx, "codec.digest", text=encode(ctx, [path, step]))["hex"][:16]
         if key in rows:
             existing = rows[key]
-            if (existing["path"] == path and existing["step"] == step
-                    and existing.get("tree", []) == tree and existing.get("overview") == overview
-                    and existing.get("tools", []) == links):
+            if identical(existing):
                 return key
             raise ValueError(contract.text("library", "already_present", item=key))
     rows[key] = dict(previous, path=path, overview=overview, step=step, tree=tree,
                      ticket=previous.get("ticket", ticket))
-    if links:
-        rows[key]["tools"] = links
-    else:
-        rows[key].pop("tools", None)
+    rows[key].pop("focus", None)
+    rows[key].update(title)
     if previous:
         rows[key]["updated_by"] = ticket
     return key
@@ -187,13 +243,18 @@ def snapshot(ctx):
     old = read(ctx, STORE)
     if not isinstance(old, dict) or set(old) != {"checklists"} or not isinstance(old["checklists"], dict):
         raise ValueError(contract.text("library", "invalid_catalog"))
-    rows = old["checklists"]
-    fields = {"path", "overview", "step", "tree", "tools", "provenance", "ticket", "author", "updated_by"}
-    for row in rows.values():
-        if not isinstance(row, dict) or set(row) - fields or not {"path", "step"} <= row.keys():
+    # Preserve the original for compare-and-swap. Never consult or persist retired name lists.
+    rows = {}
+    fields = {"path", "overview", "focus", "step", "tree", "provenance", "ticket", "author", "updated_by"}
+    for key, row in old["checklists"].items():
+        if not isinstance(row, dict) or set(row) - fields - {"tools"} or not {"path", "step"} <= row.keys():
             raise ValueError(contract.text("library", "invalid_catalog"))
+        prefix(row["path"])
         situation(row.get("overview"))
-    return old, dict(rows)
+        focus_field(row)
+        ordered_tree(row.get("tree", []))
+        rows[key] = {k: v for k, v in row.items() if k in fields}
+    return old, rows
 
 
 def commit(ctx, old, rows):
@@ -216,13 +277,17 @@ def branch(rows, path):
     return children, leaves
 
 
-def steps(row):
+def execution_order(tree):
     children = {}
-    for item in ordered_tree(row.get("tree", [])):
+    for item in tree:
         children.setdefault(item["parent"], []).append(item)
-    yield dict(id="", parent=None, step=row["step"]), 0
+    return walk(children)
+
+
+def steps(row):
+    yield dict(id="", parent=None, step=row["step"], **focus_field(row)), 0
     depths = {"": 0}
-    for item in walk(children):
+    for item in execution_order(ordered_tree(row.get("tree", []))):
         depths[item["id"]] = depths[item["parent"]] + 1
         yield item, depths[item["id"]]
 
@@ -246,7 +311,7 @@ def read_step(ctx, rows, args):
         if position == index:
             return dict(ok=True, checklist_id=key, revision=version, step_index=index, count=count,
                         step_id=item["id"], parent=item["parent"], depth=depth, text=item["step"],
-                        receive=item.get("receive", []),
+                        receive=item.get("receive", []), **focus_field(item),
                         next=read_call(key, version, index + 1) if index + 1 < count else None)
     raise ValueError(contract.text("library", "step_missing"))
 
@@ -282,8 +347,6 @@ def open_branch(ctx, rows, path, key=None, version=None):
     for entry, root in leaves.items():
         row = rows[entry]
         lines.extend(["", contract.text("library", "method", entry=entry, revision=revision(ctx, row))])
-        if row.get("tools"):
-            lines.append(contract.text("library", "linked", tools=", ".join(row["tools"])))
         lines.append(row["overview"])
         if any("{X}" in step for step in (root, *(item["step"] for item in row.get("tree", [])))):
             lines.append(contract.text("library", "placeholder"))
@@ -294,8 +357,28 @@ def open_branch(ctx, rows, path, key=None, version=None):
                 if part.get("receive"):
                     prefix_text += " receive=" + encode(ctx, part["receive"])
                 prefix_text += "] "
-            lines.append(prefix_text + part["step"])
+            lines.append(prefix_text + step_text(part))
     return dict(ok=True, text="\n".join(lines), read_revisions={k: revision(ctx, rows[k]) for k in leaves})
+
+
+def list_page(ctx, rows, args):
+    """Page whole addresses in label order. Even an oversized address must advance."""
+    field = ctx.tools.parameter("checklist", "offset")
+    offset = args.get(field["name"], field["minimum"])
+    if type(offset) is not int or offset < field["minimum"]:
+        raise ValueError(contract.text("number", "integer", item_key=field["name"], minimum=field["minimum"]))
+    page = {}
+    remaining = policy.recall.page_chars
+    for key in sorted(rows, key=lambda k: (rows[k]["path"], k))[offset:]:
+        entry = dict(path=rows[key]["path"])
+        size = len(encode(ctx, {key: entry}))
+        if page and size > remaining:
+            break
+        page[key] = entry
+        remaining -= size
+    end = offset + len(page)
+    return dict(ok=True, total=len(rows), offset=offset, count=len(page), checklists=page,
+                next_offset=end if end < len(rows) else None)
 
 
 def operate(ctx, args, session=None):
@@ -309,7 +392,7 @@ def operate(ctx, args, session=None):
                                              ("session", "id"), ("role", "role"))
                     if bound.get(source) and args.get(key) == bound[source]}
         spec = variants[action]
-        fields = set(spec.get("required", []) + spec.get("optional", []))
+        fields = _schema.form_fields(spec)
         extra = set(args) - supplied - {"action"} - fields
         if extra:
             hint = contract.text("library", "save_hint") if "checklist_id" in extra else ""
@@ -317,8 +400,7 @@ def operate(ctx, args, session=None):
         path = prefix(args.get("path", []))
         old, rows = snapshot(ctx)
         if action == "list":
-            return dict(ok=True, checklists={k: dict(path=v["path"], overview=v["overview"], tools=v.get("tools", [])) for k, v in rows.items()},
-                        revisions={k: revision(ctx, v) for k, v in rows.items()})
+            return list_page(ctx, rows, args)
         key = args.get("checklist_id")
         if action == "run" or (action == "open" and "path" not in args and "checklist_id" in args):
             if not isinstance(key, str) or key not in rows:
@@ -329,8 +411,10 @@ def operate(ctx, args, session=None):
             version = revision(ctx, row)
             if args.get("revision", version) != version:
                 raise ValueError(contract.text("library", "run_stale"))
+            if any(not isinstance(args.get(k), str) or not args[k].strip() for k in spec["required"]):
+                raise ValueError(contract.text("repair", "run_assignment"))
             return dict(ok=True, checklist_id=key, revision=version, path=row["path"],
-                        steps=[part for part, _ in steps(row)])
+                        steps=execution_steps(row))
         if action == "open":
             if "path" not in args and isinstance(key, str) and key in rows:
                 path = rows[key]["path"]
@@ -339,7 +423,7 @@ def operate(ctx, args, session=None):
             return read_step(ctx, rows, args)
         if action == "save":
             previous = dict(rows)
-            keys = [save(ctx, rows, args, (session or {}).get("ticket"))]
+            keys = [save(ctx, rows, _flat.checklist(args), (session or {}).get("ticket"))]
         elif action == "move":
             dest = prefix(args.get("destination"), "destination")
             keys = [k for k, v in rows.items() if v["path"][:len(path)] == path]
@@ -347,6 +431,7 @@ def operate(ctx, args, session=None):
                 raise ValueError(contract.text("library", "move_path"))
             check_revision(args, branch_revision(ctx, rows, path))
             for key in keys:
+                require_focus(rows[key], ordered_tree(rows[key].get("tree", [])))
                 rows[key] = dict(rows[key], path=dest + rows[key]["path"][len(path):])
         elif action == "remove":
             key = args.get("checklist_id")
@@ -364,8 +449,9 @@ def operate(ctx, args, session=None):
             prior = previous.get(keys[0])
             change = "created" if prior is None else "unchanged" if prior == saved else "updated"
             return dict(ok=True, change=change, ids=keys, revision=revision(ctx, saved),
-                        path=saved["path"], tools=saved.get("tools", []), child_steps=len(saved.get("tree", [])),
-                        overview=saved["overview"], step=saved["step"], tree=saved.get("tree", []))
+                        path=saved["path"], child_steps=len(saved.get("tree", [])),
+                        overview=saved["overview"], step=saved["step"], tree=saved.get("tree", []),
+                        **focus_field(saved))
         return dict(ok=True, ids=keys)
     except ValueError as exc:
         return dict(ok=False, code="label_tree", error=str(exc))

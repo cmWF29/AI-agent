@@ -15,7 +15,7 @@ what:
     Match both the project and ticket in each record to its configured path before
     exposing it to a reader, a mutation or an artifact publication. Reject misplaced
     records. Resolve a unique ticket and expose its state and history. Show only the public
-    creation options from saved metadata. Require the recorded Note response mode.
+    creation options from saved metadata. Expose only current options.
 how:
   do:
   - call: tickets.record_path

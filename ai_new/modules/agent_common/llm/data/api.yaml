@@ -1,13 +1,10 @@
 module: llm
 routes:
-  llm.ollama_grammar:
-    in:
-      schema: map
-    out:
-      format: map
   llm.input_size:
     in:
+      verify_local_count: str?
       local_only: bool?
+      local_think: bool?
       base_url: str?
       api_key: str?
       model: str?
@@ -15,6 +12,7 @@ routes:
       output_tokens: int?
       llm_profile: str?
       messages: Message[]
+      native_prefix_chars: int?
       tools: map[]?
       tool_choice: str|map?
       response_format: map?
@@ -25,6 +23,7 @@ routes:
       input_tokens: int?
       count_ms: number?
       method: str?
+      local_count_key: str?
   llm.chat:
     in:
       local_only: bool?
@@ -40,6 +39,7 @@ routes:
       cancel: map?
       timeout: number?
       messages: Message[]
+      native_prefix_chars: int?
       temperature: number?
       tool_choice: str|map?
       tools: map[]?
@@ -50,4 +50,6 @@ routes:
       finish: str?
       usage: TokenUsage?
       tool_calls: map[]?
+      parser_digest: str?
+      generation_digest: str?
       interruption: value?

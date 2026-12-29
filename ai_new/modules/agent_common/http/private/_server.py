@@ -1,7 +1,7 @@
 """Implement HTTP service with the standard library's ThreadingHTTPServer."""
 from __future__ import annotations
 
-from hive_policy import policy
+from hive_policy import knowledge_transfer, policy
 
 import gzip
 import select
@@ -26,7 +26,28 @@ class _Server(ThreadingHTTPServer):
     request_queue_size = policy.http.queue_size
     tls_ctx = None
 
+    def __init__(self, *args, **kwargs):
+        self.slots = threading.BoundedSemaphore(policy.http.worker_limit)
+        super().__init__(*args, **kwargs)
+
+    def process_request(self, request, client_address):
+        if not self.slots.acquire(blocking=False):
+            self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request, client_address)
+        except BaseException:
+            self.slots.release()
+            raise
+
     def process_request_thread(self, request, client_address):
+        try:
+            request.settimeout(policy.http.read_timeout_seconds)
+            self._serve_client(request, client_address)
+        finally:
+            self.slots.release()
+
+    def _serve_client(self, request, client_address):
         """TLS 握手放进工作线程：半开连接只能占住自己，不能卡死整个 accept 队列。"""
         if self.tls_ctx is not None:
             try:
@@ -53,16 +74,19 @@ def setup(ctx):
         raise RuntimeError(
             "server.auth.enabled=false 且监听地址 %r 不是回环：这会把全部数据面匿名开放。"
             "对外提供服务前请置 server.auth.enabled=true 并设置强口令摘要。" % host)
-    server = _Server((host, port), _make_handler(ctx))
     tls = ctx.cfg.get("server", {}).get("tls") or {}
-    if tls.get("enabled") and tls.get("cert") and tls.get("key"):
+    tls_ctx = None
+    if tls.get("enabled"):
+        if not tls.get("cert") or not tls.get("key"):
+            raise ValueError("TLS requires both the configured certificate and key.")
         cert = str(ctx.storage.path("server.tls.cert", tls["cert"]))
         key = str(ctx.storage.path("server.tls.key", tls["key"]))
         # 3.12 起 ssl.wrap_socket 已移除，只能自建上下文再包 socket（协议版本显式给 TLS）。
         tls_ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         tls_ctx.load_cert_chain(cert, key)
         # 监听 socket 保持明文；每个连接在 worker 里单独握手（见 process_request_thread）。
-        server.tls_ctx = tls_ctx
+    server = _Server((host, port), _make_handler(ctx))
+    server.tls_ctx = tls_ctx
     return server
 
 
@@ -72,8 +96,41 @@ def start(ctx, server):
     daemon 线程：常驻模式靠 ``_await_serve`` 的主线程等待信号保活；装配即返回的
     进程（单测/烟测/嵌入方）不应被 serve_forever 拖住解释器退出。
     """
-    threading.Thread(target=server.serve_forever, daemon=True, name="http-serve").start()
+    server._serving_thread = threading.Thread(target=server.serve_forever, daemon=True, name="http-serve")
+    server._serving_thread.start()
     return server
+
+
+def _content_length(headers):
+    lengths = headers.get_all("Content-Length", [])
+    if headers.get_all("Transfer-Encoding") or len(lengths) > 1:
+        raise ValueError
+    length = lengths[0].strip() if lengths else "0"
+    if not length.isascii() or not length.isdecimal():
+        raise ValueError
+    return int(length)
+
+
+def _console_origin(headers, peer, mode):
+    host = headers.get("Host", "")
+    origin = headers.get("Origin")
+    if (len(headers.get_all("Host", [])) != 1 or len(headers.get_all("Origin", [])) > 1
+            or headers.get_content_type() not in ("application/yaml", "application/json")
+            or headers.get("Sec-Fetch-Site", "same-origin") != "same-origin"
+            or origin is not None and origin not in ("http://" + host, "https://" + host)):
+        return False
+    if mode in ("session", "login"):
+        return True
+    try:
+        parsed = urllib.parse.urlsplit("//" + host)
+        return (mode == "open" and _is_loopback(peer) and _is_loopback(parsed.hostname)
+                and not parsed.username and not parsed.password)
+    except ValueError:
+        return False
+
+
+def _logout_matches(args, session, mode):
+    return mode == "session" and bool(session) and args.get("token", session) == session
 
 
 def _make_handler(ctx):
@@ -82,6 +139,7 @@ def _make_handler(ctx):
     class _Handler(BaseHTTPRequestHandler):
         server_version = "AI_NEW/0.1"
         _reading_body = False
+        _unread = False
         # HTTP/1.1：连接可复用。默认的 HTTP/1.0 每条响应就关连接，一个页面十来个资源
         # 就是十几次 TLS 握手；跨公网时每一次握手两个 RTT，手感就是"处处都慢半秒"。
         # 所有响应都带 Content-Length，满足 1.1 复用条件。
@@ -95,6 +153,9 @@ def _make_handler(ctx):
         def send_response(self, code, message=None):
             """所有响应统一带安全头：不嗅探类型、不嵌第三方框、不把带令牌的 URL 送出去。"""
             super().send_response(code, message)
+            if self._unread:
+                self.close_connection = True
+                self.send_header("Connection", "close")
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("X-Frame-Options", "DENY")
             self.send_header("Referrer-Policy", "no-referrer")
@@ -120,9 +181,15 @@ def _make_handler(ctx):
             self._route("POST")
 
         def _route(self, method):
-            parsed = urllib.parse.urlparse(self.path)
-            path = parsed.path
+            self._unread = True
             try:
+                try:
+                    self._length = _content_length(self.headers)
+                except ValueError:
+                    raise ctx.ApiError("Invalid request framing.", code="bad_framing", status=400) from None
+                self._unread = bool(self._length)
+                parsed = urllib.parse.urlparse(self.path)
+                path = parsed.path
                 if path.startswith("/api/"):
                     self._api(method, path, parsed)
                 else:
@@ -159,7 +226,7 @@ def _make_handler(ctx):
                 given = str(self.headers.get("X-Auth-Token") or "")
                 if not expected or not hmac.compare_digest(given, expected):
                     raise ctx.ApiError("Node authentication failed.", code="unauthorized", status=401)
-                body = self._read_json_body()
+                body = self._read_json_body(node=True)
                 if body is None:
                     return
                 route = body.get("route")
@@ -190,23 +257,19 @@ def _make_handler(ctx):
             args = body.get("input", {})
             if not isinstance(args, dict):
                 raise ctx.ApiError("Expected an input object.", code="bad_input", status=400)
+            session = _extract_token(self)
             if name == "auth-login":
                 args["peer"] = str(self.client_address[0] or "")
+                mode = "login"
             else:
-                verdict = ctx.api.call("auth.verify", {"token": _extract_token(self)}, direct=True)
-                if not verdict.get("allow"):
-                    raise ctx.ApiError("Sign in again.", code="unauthorized", status=401)
-            if name in ("settings-control", "library-control", "ticket-schedule"):
-                host = self.headers.get("Host", "")
-                origin = self.headers.get("Origin")
-                local = (verdict.get("mode") == "open" and _is_loopback(self.client_address[0])
-                         and _is_loopback(urllib.parse.urlsplit("//" + host).hostname))
-                if (self.headers.get_content_type() not in ("application/yaml", "application/json")
-                        or self.headers.get("Sec-Fetch-Site", "same-origin") != "same-origin"
-                        or origin and origin not in ("http://" + host, "https://" + host)
-                        or verdict.get("mode") != "session" and not local):
-                    raise ctx.ApiError("Use the signed-in console or local development host.",
-                                       code="console_access", status=403)
+                mode = self._verified_mode(session)
+            if not _console_origin(self.headers, self.client_address[0], mode):
+                raise ctx.ApiError("Use the signed-in console or local development host.",
+                                   code="console_access", status=403)
+            if name == "auth-logout":
+                if not _logout_matches(args, session, mode):
+                    raise ctx.ApiError("Use the current console session.", code="console_access", status=403)
+                args = {"token": session}
             connected = ctx.demand_engine.client_connected
             token = connected.set(self._connected)
             try:
@@ -236,42 +299,49 @@ def _make_handler(ctx):
                 self.wfile.flush()
                 ctx.request_restart()
 
-        def _read_json_body(self):
+        def _verified_mode(self, session):
+            verdict = ctx.api.call("auth.verify", {"token": session}, direct=True)
+            if not verdict.get("allow"):
+                raise ctx.ApiError("Sign in again.", code="unauthorized", status=401)
+            return verdict.get("mode")
+
+        def _read_json_body(self, *, node=False):
             # 只处理读请求阶段的 413，业务层也可能返回相同状态。
             self._reading_body = True
             try:
-                return self._parse_json_body()
+                return self._parse_json_body(node)
             finally:
                 self._reading_body = False
 
-        def _parse_json_body(self):
-            # 不支持 chunked：不读会留下未消费字节，被当成下一条请求解析（请求走私）。
-            if self.headers.get("Transfer-Encoding"):
-                self._json_error(ctx.ApiError("不支持分块传输", code="bad_framing", status=400))
-                self.close_connection = True
-                return None
-            raw_len = self.headers.get("Content-Length") or "0"
-            try:
-                length = int(raw_len)
-            except (TypeError, ValueError):
-                self._json_error(ctx.ApiError("Content-Length 非法", code="bad_framing", status=400))
-                self.close_connection = True
-                return None
-            if length < 0:
-                self._json_error(ctx.ApiError("Content-Length 非法", code="bad_framing", status=400))
-                self.close_connection = True
-                return None
+        def _too_large(self, key, limit):
+            message = f"Request body {self._length} bytes exceeds {key}={limit}. No operation executed."
+            self._json_error(ctx.ApiError(message, code="payload_too_large", status=413))
+            self.close_connection = True
+
+        def _parse_json_body(self, node):
+            length = self._length
             if length <= 0:
                 return {}
             limit = int((ctx.cfg.get("server") or {}).get("max_body_bytes")
                         or _DEFAULT_BODY_LIMIT)
-            if length > limit:
-                message = f"Request body {length} bytes exceeds server.max_body_bytes={limit}. No operation executed."
-                self._json_error(ctx.ApiError(message, code="payload_too_large", status=413))
-                self.close_connection = True
-                return None
+            large = length > limit
+            if large:
+                if self.headers.get("X-Hive-Transfer") != "knowledge":
+                    return self._too_large("server.max_body_bytes", limit)
+                if length > policy.http.knowledge_transfer_bytes:
+                    return self._too_large("http.knowledge_transfer_bytes", policy.http.knowledge_transfer_bytes)
+                # Node requests are already authenticated. Verify the console
+                # before reading extra bytes and recheck its session at dispatch.
+                if not node:
+                    mode = self._verified_mode(_extract_token(self))
+                    if not _console_origin(self.headers, self.client_address[0], mode):
+                        raise ctx.ApiError("Use the signed-in console or local development host.",
+                                           code="console_access", status=403)
             raw = self.rfile.read(length)
-            out = ctx.codec.yaml_decode(raw.decode("utf-8"))
+            if len(raw) != length:
+                raise ctx.ApiError("Incomplete request body.", code="bad_framing", status=400)
+            self._unread = False
+            out = (ctx.codec.json_decode if large else ctx.codec.yaml_decode)(raw.decode("utf-8"))
             if not out.get("ok"):
                 self._json_error(ctx.ApiError("请求体不是合法 YAML",
                                               code="bad_json", status=400))
@@ -284,6 +354,9 @@ def _make_handler(ctx):
                 self._json_error(ctx.ApiError("请求体必须是对象",
                                               code="bad_body", status=400))
                 return None
+            if large and not knowledge_transfer(body.get("route" if node else "id"),
+                                                body.get("payload" if node else "input"), node=node):
+                return self._too_large("server.max_body_bytes", limit)
             return body
 
         def _static(self, path):
@@ -374,7 +447,7 @@ def _make_handler(ctx):
             data = out["text"].encode("utf-8")
             self.send_response(status)
             oversize = self._reading_body and status == 413
-            if oversize:
+            if oversize and not self._unread:
                 self.send_header("Connection", "close")
             self.send_header("Content-Type", "application/yaml; charset=utf-8")
             self.send_header("Content-Length", str(len(data)))

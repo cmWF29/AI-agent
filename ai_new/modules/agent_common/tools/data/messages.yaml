@@ -22,6 +22,7 @@ record_failed: Could not record the command outcome.
 missing_description: Supply a nonblank description of the tool and its inputs. No command saved.
 missing_prefix: Supply argv as a list of strings starting with an executable. No command saved.
 invalid_workspace_files: workspace_files must be true or false. No command saved.
+invalid_requires_args: requires_args must be true or false. No command saved.
 invalid_name: Use a tool name of 1 to $limit letters, digits, hyphens or underscores. No command saved.
 unknown_action: Choose list, show, save or remove. No change made.
 reserved_name: That name is reserved or unavailable in this project. Choose another name. No command saved.
@@ -31,6 +32,8 @@ shared_conflict: A project already owns this name. Choose an unused shared name.
 revision_mismatch: Revision mismatch. No change was saved. Compare the current definition with your proposed edit.
 save_failed: The project tool change was not committed.
 extra_arguments: Extra arguments in order, passed literally to the saved executable. Omit for none.
+required_extra_arguments: Extra arguments in order. Supply a nonempty array of strings without repeating the saved command prefix.
+missing_extra_arguments: 'Supply argv as an array of extra strings after the saved prefix. Minimum number of arguments: $limit. No command ran.'
 invalid_action: Choose action from $actions
 invalid_fields: $name.$action requires $required and accepts only $allowed.
 bound_fields: Omit fields supplied by the current session.

@@ -1,6 +1,7 @@
 pyyaml
 mcp==1.30.0
 fastjsonschema
+jsonschema
 sqlite-vec==0.1.9
 tiktoken==0.14.0
 tree-sitter==0.27.0

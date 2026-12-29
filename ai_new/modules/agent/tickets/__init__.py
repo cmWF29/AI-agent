@@ -1,12 +1,17 @@
 """Compute ticket records. The ticket-* demands orchestrate the lifecycle."""
 from __future__ import annotations
 
-from hive_policy import TicketRecords, module_text, policy, project_record_path, scope_directory
+from hive_policy import (TicketRecords, creation_digest, ticket_owner, deletion_path, execution_lease_path, module_text,
+                         native_port, policy, project_record_path, scope_directory, valid_execution_lease)
 
-from .private import _journal, _pure, _schedule
+from .private import _journal, _poll, _pure, _schedule
 
 
 def setup(ctx):
+    ctx.ticket_polls = {
+        "ticket-recover": _poll.Poll("agent/logs", _journal.path(ctx, "*")),
+        "ticket-due": _poll.Poll("agent/tickets", _schedule.PATTERN),
+    }
     ctx.api.register("tickets.journal", _journal.read, module="tickets", internal=True)
     ctx.api.register("tickets.append", _journal.append, module="tickets", internal=True)
     ctx.api.register("tickets.recover", _journal.recover, module="tickets", internal=True)
@@ -126,8 +131,23 @@ def _route_send(ctx, payload):
     if rec is None:
         return _err(ctx, "not_found", 404, tpl.get("missing") or "")
     guard = _pure.guard_open({"rec": rec, "tpl": tpl})
+    if payload.get("request_id") is not None and rec.get("pm"):
+        saved = _journal.read(ctx, dict(id=rec["pm"]), ticket=rec)
+        owner = saved["value"]
+        if not _journal.bound(rec, owner):
+            return _err(ctx, "journal_owner", 409, module_text("agent/tickets", "ownership_changed"))
+        previous = _journal.retry(owner, payload)
+        if previous is owner and (_journal.idle(owner, rec["project"]) or rec.get("status") == "closed"
+                                  or rec.get("frozen")):
+            return dict(_as_handler(_pure.view)(ctx, {"rec": rec}), effects=[])
+        if previous is not None and previous is not owner:
+            return previous
+    else:
+        saved = None
     if guard.get("ok") is False:
         return _err(ctx, guard.get("code"), guard.get("status"), guard.get("error"))
+    if rec.get("frozen"):
+        return _err(ctx, "ticket_frozen", 409, module_text("agent/tickets", "message_paused"))
     proj = _project_state(ctx, rec.get("project"))
     if proj.get("archived"):
         return _err(ctx, "project_archived", 409, tpl.get("project_archived") or "")
@@ -135,7 +155,7 @@ def _route_send(ctx, payload):
     if not sid:
         return _err(ctx, "no_session", 409, tpl.get("pm_started") or "")
     # Verify the committed revision before the pure append enters the record lock.
-    journal = _journal.read(ctx, dict(id=sid), ticket=rec)
+    journal = saved or _journal.read(ctx, dict(id=sid), ticket=rec)
     if not _journal.bound(rec, journal["value"]):
         return _err(ctx, "journal_owner", 409, module_text("agent/tickets", "ownership_changed"))
     view = _as_handler(_pure.view)(ctx, {"rec": rec})
@@ -146,10 +166,6 @@ def _route_send(ctx, payload):
                 or rec.get("id") != tid or rec.get("project") != idle_project or not proj["exists"]
                 or rec.get("frozen") or not ctx.cluster.admit() or sid in ctx.runtime.active_keys()):
             return _err(ctx, "schedule_busy", 409, module_text("agent/tickets", "schedule_busy"))
-    owner = journal["value"]
-    if (payload.get("request_id") is not None and _journal.idle(owner, rec["project"])
-            and _journal.retry(owner, payload) is owner):
-        return dict(view, effects=[])
     view["effects"] = [
         dict(kind="update", module="agent/logs", path=journal["path"], fn="tickets.append",
              args=dict(owner=sid, ticket=tid, project=rec["project"], text=text, request_id=payload.get("request_id"), llm_profile=profile,
@@ -170,7 +186,7 @@ def _record_event(ctx, rec, tpl, **fields):
                 closed_text=tpl.get("ticket_closed") or "", **fields)
     result = ctx.api.call("store.update", dict(module="agent/tickets",
                           path=_ticket_path(ctx, rec["id"], rec["project"]),
-                          claim=rec["id"] if fields.get("verdict") else None,
+                          claim=rec["id"],
                           fn="tickets.record_event", args=args), caller=None)
     if not result.get("ok"):
         return _err(ctx, result.get("code") or "ticket_changed", result.get("status") or 409,
@@ -191,12 +207,12 @@ def _route_note_write(ctx, payload):
         return _err(ctx, guard.get("code"), guard.get("status"), guard.get("error"))
     if _project_state(ctx, rec.get("project")).get("archived"):
         return _err(ctx, "project_archived", 409, tpl.get("project_archived") or "")
-    shape = _pure.validate_text(dict(text=payload.get("text"), limit=payload.get("limit"), tpl=tpl))
+    shape = _pure.validate_text(dict(text=payload.get("text"), limit=policy.tickets.history_note_chars, tpl=tpl))
     if shape.get("ok") is False:
         return _err(ctx, shape.get("code"), shape.get("status"), shape.get("error"))
     text = (shape.get("text") or "").strip()
     if not text:
-        return _err(ctx, "empty_text", 400, "")
+        return _err(ctx, "empty_text", 400, tpl["empty_note"])
     rec2 = _record_event(ctx, rec, tpl, text=text)
     if rec2.get("ok") is False:
         return rec2
@@ -230,15 +246,32 @@ def _freeze_effects(ctx, out, sessions, now, frozen, text):
     update = dict(kind="update", fn="tickets.apply_freeze")
     effects = [dict(update, module="agent/tickets", path=_ticket_path(ctx, tid, ticket.get("project")),
                     claim=tid,
-                    args=dict(ticket=tid, frozen=frozen, now=now, text=text,
+                    args=dict(project=ticket["project"], ticket=tid, frozen=frozen, now=now, text=text,
                               reason=(ticket.get("frozen") or {}).get("reason", ""),
                               released=bool(out.get("release"))))]
     affected = set(out["locked" if frozen else "release"])
     for path, session in sessions:
         if session["id"] in affected:
             effects.append(dict(update, module="agent/logs", path=path,
-                                args=dict(ticket=tid, session=session["id"], frozen=frozen, text=text, now=now)))
+                                args=dict(project=ticket["project"], ticket=tid, session=session["id"],
+                                          frozen=frozen, text=text, now=now)))
     return effects
+
+
+def _stop_pending(ctx, sessions, origin, *, signal=True):
+    """Report a pending stop separately from the saved ticket state."""
+    pending = False
+    for _, session in sessions:
+        sid = session.get("id")
+        if not sid or sid == origin:
+            continue
+        result = ctx.runtime.stop(sid) if signal else None
+        if isinstance(result, dict) and result.get("ok") is False:
+            pending = True
+        elif hasattr(type(getattr(ctx, "storage", None)), "claim"):
+            with ctx.storage.claim("agent/logs", sid, inspecting=True) as available:
+                pending |= not available
+    return pending
 
 
 def _route_freeze(ctx, payload):
@@ -262,17 +295,11 @@ def _route_freeze(ctx, payload):
     out = _as_handler(_pure.freezep)(ctx, {
         "rec": rec, "sessions": [r for _p, r in sess_rows], "now": now.get("iso"),
         "reason": payload.get("reason"), "tpl": tpl})
-    origin = payload.get("origin")
-    for _p, s in sess_rows:
-        # The worker that hit its own limit is calling this pause; it returns as soon
-        # as the freeze is written. Waiting for it here would wait for this call.
-        if origin and s.get("id") == origin:
-            continue
-        ctx.runtime.stop(s.get("id") or "")
+    pending = _stop_pending(ctx, sess_rows, payload.get("origin"))
     effects = _freeze_effects(ctx, out, sess_rows, now["iso"], True,
                               out["rec"]["frozen"]["reason"] or tpl.get("frozen") or "")
     return {"ok": True, "ticket": out["rec"].get("id"),
-            "project": out["rec"].get("project"), "frozen": True,
+            "project": out["rec"].get("project"), "frozen": True, "stop_pending": pending,
             "locked": out.get("locked") or [], "effects": effects}
 
 
@@ -336,10 +363,11 @@ def _route_create(ctx, payload):
         view = _create(ctx, payload)
         if not view.get("rec"):
             return view
-        record = dict(project=project, ticket=view["rec"]["id"], signature=signature)
+        record = dict(project=project, ticket=view["rec"]["id"], signature=signature,
+                      pending=_initial_binding(ctx, view))
         saved = ctx.api.call("store.cas", dict(address, expected=None, value=record), caller=None)
         if saved.get("ok"):
-            return view
+            return _reserved(view, address, record)
         first = saved.get("current")
     if not isinstance(first, dict) or not isinstance(first.get("ticket"), str) or not first["ticket"]:
         return _err(ctx, "request_read", 409, module_text("agent/tickets", "request_unavailable"))
@@ -347,8 +375,56 @@ def _route_create(ctx, payload):
         return _err(ctx, "request_conflict", 409, module_text("agent/tickets", "request_conflict"))
     tid = first["ticket"]
     view = _reuse_created(ctx, tid, project)
+    if first.get("pending"):
+        if view:
+            # The journal committed before the pending marker could be cleared.
+            committed = {k: v for k, v in first.items() if k != "pending"}
+            if not ctx.api.call("store.cas", dict(address, expected=first, value=committed), caller=None).get("ok"):
+                view = None
+        else:
+            view = _resume_creation(ctx, payload, address, first)
     if not view:
         return _err(ctx, "request_incomplete", 409, module_text("agent/tickets", "request_incomplete", ticket=tid))
+    return view
+
+
+def _initial_binding(ctx, view):
+    ticket = view["rec"]
+    project = ctx.api.call("store.read", dict(module="agent/projects",
+                           path=project_record_path(ctx.cfg, ticket["project"])), caller=None)["value"]
+    return dict(created=ticket["created"], project_created=project.get("created"),
+                ticket=creation_digest(ticket), journal=creation_digest(view["effects"][1]["value"]))
+
+
+def _reserved(view, address, record):
+    ticket, journal, _dispatch = view["effects"]
+    for item in (ticket, journal):
+        item["reservation"] = dict(path=address["path"], expected=record)
+    return view
+
+
+def _resume_creation(ctx, payload, address, record):
+    """Only an explicit replay may complete a proven, still-empty initial destination."""
+    pending = record["pending"]
+    if not isinstance(pending, dict) or not isinstance(pending.get("created"), str):
+        return
+    tid, project = record["ticket"], record["project"]
+    if ctx.api.call("store.exists", dict(module="agent/tickets", path=deletion_path(project)), caller=None)["exists"]:
+        return
+    ticket = ctx.api.call("store.read", dict(module="agent/tickets",
+                          path=TicketRecords(ctx.cfg).path(project, tid)), caller=None)
+    journal = ctx.api.call("store.read", dict(module="agent/logs",
+                           path=_journal.path(ctx, ticket_owner(tid))), caller=None)
+    if journal.get("exists") is not False or ticket.get("bad") or type(ticket.get("exists")) is not bool:
+        return
+    view = _create(ctx, payload, reserved=record)
+    if not view.get("rec") or _initial_binding(ctx, view) != pending:
+        return
+    _reserved(view, address, record)
+    if ticket["exists"]:
+        if ticket.get("value") != view["rec"]:
+            return
+        view["effects"].pop(0)
     return view
 
 
@@ -383,7 +459,7 @@ def _reuse_created(ctx, ticket_id, project=None):
     return view
 
 
-def _create(ctx, payload):
+def _create(ctx, payload, *, reserved=None):
     profile = (payload.get("meta") or {}).get("llm_profile", "default")
     if profile not in _journal.available_profiles(ctx):
         return _err(ctx, "invalid_llm_profile", 400, module_text("agent/tickets", "profile_required"))
@@ -397,6 +473,9 @@ def _create(ctx, payload):
             "code": "missing_project", "status": 400,
             "message": vproj.get("error")})
     pname = payload["project"]
+    pending = ctx.api.call("store.read", dict(module="agent/tickets", path=deletion_path(pname)), caller=None)
+    if (pending.get("value") or {}).get("purge"):
+        return _err(ctx, "delete_conflict", 409, module_text("agent/tickets", "deletion_pending"))
     state = _project_state(ctx, pname)
     if not state["exists"]:
         return ctx.api.call("projects.missing", dict(id=pname, tpl=_msg_tpl(ctx)["missing_project"]), caller=None)
@@ -407,16 +486,19 @@ def _create(ctx, payload):
         return _as_handler(_pure.err)(ctx, {
             "code": cguard.get("code"), "status": cguard.get("status"),
             "message": cguard.get("error")})
-    now = ctx.api.call("clock.now", {}, caller=None)
-    day = str(now.get("iso") or "")[:10].replace("-", "")
     records = TicketRecords(ctx.cfg)
-    listed = ctx.api.call("store.glob", dict(module="agent/tickets", pattern=records.path("*", "T-*")), caller=None)
-    ids = [key[1] for path in listed["items"] if (key := records.identity(path))]
-    baseline = _pure.next_n({"ids": ids, "day": day}).get("n") - 1
-    n = ctx.api.call("store.next_seq", {
-        "bucket": "ticket:" + day, "baseline": baseline}, caller=None).get("seq")
-    fresh = _as_handler(_pure.newid)(ctx, {
-        "today": now.get("iso"), "n": n})
+    if reserved:
+        now, fresh = dict(iso=reserved["pending"]["created"]), dict(id=reserved["ticket"])
+    else:
+        now = ctx.api.call("clock.now", {}, caller=None)
+        day = str(now.get("iso") or "")[:10].replace("-", "")
+        listed = ctx.api.call("store.glob", dict(module="agent/tickets", pattern=records.path("*", "T-*")), caller=None)
+        ids = [key[1] for path in listed["items"] if (key := records.identity(path))]
+        baseline = _pure.next_n({"ids": ids, "day": day}).get("n") - 1
+        n = ctx.api.call("store.next_seq", {
+            "bucket": "ticket:" + day, "baseline": baseline}, caller=None).get("seq")
+        fresh = _as_handler(_pure.newid)(ctx, {
+            "today": now.get("iso"), "n": n})
     rec = _as_handler(_pure.build)(ctx, {
         "id": fresh.get("id"), "title": payload.get("title"),
         "goal": payload.get("goal"), "project": payload.get("project"),
@@ -424,7 +506,7 @@ def _create(ctx, payload):
         "default_title": _msg_tpl(ctx).get("default_title") or "",
         "now": now.get("iso")})
     path = records.path(rec["project"], rec["id"])
-    if ctx.api.call("store.exists", dict(module="agent/tickets", path=path), caller=None).get("exists"):
+    if not reserved and ctx.api.call("store.exists", dict(module="agent/tickets", path=path), caller=None).get("exists"):
         tpl_conflict = _msg_tpl(ctx).get("ticket_conflict") or ""
         tid = rec.get("id") or ""
         return _as_handler(_pure.err)(ctx, {
@@ -464,6 +546,8 @@ def _route_close(ctx, payload):
         view = _as_handler(_pure.view)(ctx, {"rec": rec})
         if verdict != rec.get("verdict"):
             return _err(ctx, "ticket_closed", 409, module_text("agent/tickets", "closed_verdict"))
+        if _stop_pending(ctx, _ticket_sessions(ctx, rec), payload.get("session"), signal=False):
+            view["stop_pending"] = True
         return view
     if verdict not in ("accepted", "rejected"):
         return {"ok": False, "code": "verdict_required", "status": 400,
@@ -476,10 +560,10 @@ def _route_close(ctx, payload):
     if closed.get("ok") is False:
         return closed
     _schedule.clear(ctx, closed)
-    for _, owner in sessions:
-        if owner["id"] != payload.get("session"):
-            ctx.runtime.stop(owner["id"])
-    return _as_handler(_pure.view)(ctx, {"rec": closed})
+    view = _as_handler(_pure.view)(ctx, {"rec": closed})
+    if _stop_pending(ctx, sessions, payload.get("session")):
+        view["stop_pending"] = True
+    return view
 
 
 def _ownership(ctx):
@@ -589,7 +673,13 @@ def _clean_reviewed(ctx, review):
             changed()
         retained = [r for r in current.values() if r["id"] not in selected]
         _validate_sessions(ctx, selected, retained)
-        ctx.storage.remove_unowned_history(plan)
+        for sid in sorted(selected):
+            if not held.enter_context(ctx.runtime.index_purge(sid)):
+                changed()
+        # The exact session purge below owns detached history until its binding is removed.
+        ctx.storage.remove_unowned_history({
+            key: [name for name in names if name not in selected]
+            for key, names in plan.items()})
         _purge_session_records(ctx, selected)
         for path in unbound:
             if path != _journal.path(ctx, ""):
@@ -613,6 +703,8 @@ async def _probe(ctx, url, model, generation):
     endpoints = {f"http://{host}:{port}" for host in ("localhost", "127.0.0.1") for port in ports}
     if not local.endswith(suffix) or base not in endpoints:
         return dict(state="not_probed", model=model)
+    if generation and (port := native_port(ctx.cfg, model)):
+        base = f"http://127.0.0.1:{port}"
     endpoint = base + ("/api/ps" if generation else "/api/tags")
     start = ctx.api.call("clock.now", {}, caller=None)["ts"]
     state = "unreachable"
@@ -687,7 +779,17 @@ def _delete(ctx, payload):
             or (not ids and not project_purge) or not all(valid(tid) for tid in ids) or len(set(ids)) != len(ids)):
         fail("Confirm the exact ticket selection and project.")
     records = TicketRecords(ctx.cfg)
+    intent = dict(module="agent/tickets", path=deletion_path(project))
+    previous = record(**intent)
+    project_row = record("agent/projects", project_record_path(ctx.cfg, project))
+    expected = payload.get("owners")
+    if not isinstance(expected, dict) or set(expected) != set(ids):
+        fail("Confirm each selected ticket owner.")
+    selection = dict(project=project, created=project_row.get("created"), owners=expected, purge=project_purge)
+    if previous and any(previous.get(key) != value for key, value in selection.items()):
+        fail("A different deletion is pending. Retry its original selection.")
     paths = {tid: records.path(project, tid) for tid in ids}
+    snapshots = {}
     owner = call("store.id", value=project)["id"]
     identifiers = {tid: call("store.id", value=tid)["id"] for tid in ids}
     if not owner or not all(identifiers.values()):
@@ -697,6 +799,11 @@ def _delete(ctx, payload):
     owners = {}
     for tid, path in paths.items():
         ticket = record("agent/tickets", path)
+        if previous and not ticket and not call("store.exists", module="agent/tickets", path=path)["exists"]:
+            continue
+        snapshots[tid] = ticket
+        if previous and previous["tickets"].get(tid) != ticket.get("created"):
+            fail("A ticket was replaced after deletion started.")
         if (ticket.get("id") != tid or ticket.get("project") != project
                 or records.identity(path) != (project, tid)):
             fail("Ticket selection changed. Refresh the list.")
@@ -724,13 +831,15 @@ def _delete(ctx, payload):
             fail("Conflicting session ownership. No tickets deleted.")
         sessions[sid] = (path, row)
     with ExitStack() as held:
+        for tid in sorted(ids):
+            if not held.enter_context(ctx.storage.claim("agent/tickets", tid)):
+                fail("A selected ticket is being changed. Retry after the operation finishes.")
         for sid in sorted(set(sessions) | set(owners)):
             if not valid(sid) or not held.enter_context(ctx.storage.claim(logs, sid)):
                 fail("A selected ticket is active. Pause it and wait for the current operation to stop.")
         for tid, path in paths.items():
             current = record("agent/tickets", path)
-            if (current.get("id") != tid or current.get("project") != project
-                    or current.get("pm") != payload["owners"][tid]):
+            if current != snapshots.get(tid, {}):
                 fail("Ticket binding changed. Refresh and try again.")
         for path, row in sessions.values():
             if record(logs, path) != row:
@@ -739,28 +848,62 @@ def _delete(ctx, payload):
         requests = {}
         for path in call("store.glob", module="agent/tickets", pattern="requests/*.yaml")["items"]:
             request = record("agent/tickets", path)
-            if request.get("project") == project and request.get("ticket") in ids:
+            if request.get("project") == project and (project_purge or request.get("ticket") in ids):
                 requests[path] = request
+        leases = {}
+        selected_paths = {execution_lease_path(sid): sid for sid in set(sessions) | set(owners)}
+        now = (ctx.storage.server_time() if hasattr(type(ctx.storage), "server_time")
+               else call("clock.now")["ts"])
+        for path in call("store.glob", module="agent/nodes", pattern="leases/*.yaml")["items"]:
+            lease = record("agent/nodes", path)
+            if path in selected_paths and (not valid_execution_lease(lease)
+                    or lease["owner"] != selected_paths[path] or lease.get("project") not in (None, project)):
+                fail(module_text("agent_common/store", "lease_corrupt"))
+            if not isinstance(lease, dict):
+                continue
+            if (lease.get("project") in (None, project)
+                    and (lease.get("ticket") in ids or lease.get("owner") in sessions
+                         or (project_purge and lease.get("project") == project))):
+                if not valid_execution_lease(lease):
+                    fail(module_text("agent_common/store", "lease_corrupt"))
+                if lease["state"] == "held" and lease["expires_at"] > now:
+                    fail("A selected ticket has a live execution lease. Wait for it to stop.")
+                leases[path] = lease
+        bindings = {key: [row.get("ticket"), row.get("created"), (row.get("journal") or {}).get("id")]
+                    for key, (_, row) in sessions.items()}
+        if previous and any(previous["sessions"].get(key) != parts for key, parts in bindings.items()):
+            fail("A selected journal changed while deletion was pending.")
+        for sid in sorted(set(sessions) | set(owners)):
+            if not held.enter_context(ctx.runtime.index_purge(sid)):
+                fail("A selected ticket is still indexing. Retry after the current batch stops.")
+        pending = previous or dict(selection, sessions=bindings,
+                                   tickets={key: value.get("created") for key, value in snapshots.items()})
+        if not previous and not call("store.cas", **intent, expected=None, value=pending).get("ok"):
+            fail("Another deletion started. Refresh the selection.")
         purge = call("artifacts.purge", project=owner, tickets=list(identifiers.values()), project_purge=project_purge)
         for effect in purge["effects"]:
             result = call("store.update", **{k: v for k, v in effect.items() if k != "kind"})
             if not result.get("ok"):
+                if not previous:
+                    call("store.remove", **intent, expected=pending)
                 fail(result.get("error") or module_text("agent/tickets", "index_failed"))
+        for path, lease in leases.items():
+            if call("store.remove", module="agent/nodes", path=path, expected=lease).get("conflict"):
+                fail("An execution lease changed. Refresh before retrying.")
         _purge_session_records(ctx, sessions)
         for path, request in requests.items():
-            call("store.remove", module="agent/tickets", path=path, expected=request)
+            if not call("store.remove", module="agent/tickets", path=path, expected=request).get("removed"):
+                fail("A creation request changed. Retry its confirmed deletion.")
         for tid, path in paths.items():
             folder = records.directory(project, tid)
-            _schedule.clear(ctx, record("agent/tickets", path))
+            if tid in snapshots:
+                _schedule.clear(ctx, snapshots[tid])
             for module, directory in private[tid].items():
                 call("store.remove_dir", module="agent/" + module, path=directory)
             call("store.remove_dir", module="agent/tickets", path=folder)
-        for path in call("store.glob", module="agent/nodes", pattern="leases/*.yaml")["items"]:
-            lease = record("agent/nodes", path)
-            if (lease.get("project") in (None, project)
-                    and (lease.get("ticket") in ids or lease.get("owner") in sessions
-                         or (project_purge and lease.get("project") == project))):
-                call("store.remove", module="agent/nodes", path=path)
+        if not project_purge:
+            if not call("store.remove", **intent, expected=pending).get("removed"):
+                fail("Deletion confirmation changed. Review the selection.")
     return {"deleted": ids}
 
 
@@ -772,10 +915,10 @@ def _edit(ctx, payload):
         raise ctx.ApiError(module_text("agent/tickets", "inactive_project"), code="project_read_only", status=409)
     args = dict(payload, now=ctx.api.call("clock.now", {}, caller=None)["iso"])
     result = ctx.api.call("store.update", dict(module="agent/tickets",
-                          path=_ticket_path(ctx, tid, project), fn="tickets.edit_record", args=args), caller=None)
+                          path=_ticket_path(ctx, tid, project), claim=tid, fn="tickets.edit_record", args=args), caller=None)
     if not result.get("ok"):
         raise ctx.ApiError(result.get("error") or module_text("agent/tickets", "ticket_changed"),
-                           code="edit_conflict", status=409)
+                           code=result.get("code") or "edit_conflict", status=result.get("status") or 409)
     return _pure.view({"rec": result["value"]})
 
 

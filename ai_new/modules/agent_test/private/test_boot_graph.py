@@ -20,6 +20,8 @@ sys.path.insert(0, str(ROOT))
 from ai_new.modules.agent_common.boot.private._boot import _build, _plan  # noqa: E402
 from ai_new.modules.agent_common.boot.private._context import Context  # noqa: E402
 from _fixtures import module_dir, stage, write_config  # noqa: E402
+# Bind process settings before assembled() points module data at a disposable root.
+import hive_policy  # noqa: E402
 
 MODULE_DIR = ROOT / "ai_new" / "modules"
 
@@ -80,6 +82,25 @@ class BootGraphTest(unittest.TestCase):
             self.assertIs(thread.call_args.kwargs["daemon"], True)
             thread.return_value.start.assert_called_once_with()
 
+    def test_partial_start_closes_owners(self):
+        from ai_new.modules.agent_common.boot.private import _boot
+        closed = []
+        server = SimpleNamespace(_serving_thread=SimpleNamespace(is_alive=lambda: True),
+                                 shutdown=lambda: closed.append("stop"), server_close=lambda: closed.append("close"))
+        ctx = SimpleNamespace(loaded={}, http=server, cluster=SimpleNamespace(_started=True,
+                              shutdown=lambda: closed.append("cluster")),
+                              api=SimpleNamespace(shutdown=lambda: closed.append("api")))
+
+        def fail(_):
+            raise RuntimeError("fixture")
+
+        graph = dict(cycle=[], order=["fixture"], packages={"fixture": "fixture"})
+        module = SimpleNamespace(setup=lambda _: None, start=fail)
+        with patch.object(_boot, "_plan", return_value=graph), patch.object(_boot.importlib, "import_module", return_value=module):
+            with self.assertRaisesRegex(RuntimeError, "fixture"):
+                _build(ctx)
+        self.assertEqual(closed, ["stop", "close", "cluster", "api"])
+
     def test_no_assembly_labels(self):
         """装配关系不许用模块级标签声明：谁提供 ctx.X 由赋值动作本身说明。"""
         labels = {"PROVIDES", "NEEDS", "PHASE", "ASSEMBLY_ROOT"}
@@ -135,9 +156,8 @@ class BootGraphTest(unittest.TestCase):
                 for path in MODULE_DIR.glob("agent*/*/data/builtins.yaml"):
                     declared_tools.update(yaml.safe_load(path.read_text(encoding="utf8")))
                 self.assertEqual(set(declared_tools), set(tools))
-                from hive_policy import tool_parameters
                 for name, spec in declared_tools.items():
-                    spec["params"] = tool_parameters(spec["params"])
+                    spec["params"] = hive_policy.tool_parameters(spec["params"])
                     for key in ("desc", "params"):
                         self.assertEqual(tools[name][key], spec[key], f"{name}.{key}")
                 for owner, targets in ctx.api._internal_calls().items():
@@ -164,12 +184,18 @@ class BootGraphTest(unittest.TestCase):
                     self.assertFalse(required["ok"])
                     self.assertIn("agent/todos/invalid.yaml", required["error"])
                 prompts = ctx.api.call("store.read", {"module": "agent/todos", "path": "prompts.yaml"})["value"]
-                payload = dict(text=prompts["system"], facts={"root": True},
-                               values={"number": 1, "names": "", "started_at": "2026-12-25T09:00:00+08:00"})
+                payload = dict(text=prompts["system"], facts={"root": True}, values={"names": ""})
                 actual = engine.bind_internal().run_callable("todo-prompt", payload)
                 self.assertTrue(actual["ok"], actual.get("failed"))
                 self.assertIn(prompts["system"]["base"]["always"], actual["result"]["base"])
             self.assertEqual(os.environ.get("AI_NEW_DATA"), previous)
+        directory = hive_policy.demand_directory()
+        self.assertEqual(hive_policy._startup_directory, directory,
+                         "Assembly left process settings bound to a disposable data root")
+        controls = yaml.safe_load((directory / "settings-control.yaml").read_bytes())["controls"]
+        field = "context.output_reserve"
+        rule, = [group[field] for group in controls["policy"].values() if field in group]
+        self.assertEqual(hive_policy.policy_minimum(field), controls["ranges"][rule][0])
 
 
 if __name__ == "__main__":

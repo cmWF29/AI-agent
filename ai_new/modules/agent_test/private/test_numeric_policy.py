@@ -441,11 +441,16 @@ class NumericPolicy(unittest.TestCase):
         demand = hive_policy.policy
         self.assertNotIn("recall_selector", _loader.resolve({}, {}, profile)["todos"])
         self.assertEqual(demand.recall.candidates, 10)
+        self.assertEqual((demand.recall.automatic_tools, demand.recall.automatic_notes,
+                          demand.recall.automatic_memory), (3, 3, 3))
         for route in ("local", "relay"):
             cfg = _loader.resolve({}, {"pc_route": route}, profile)
             self.assertEqual(cfg["todos"]["recall_selector"], {
-                "enabled": True, "profile": "pc", "think": False,
+                "enabled": True, "profile": "pc", "think": False, "backend": demand.reranker.backend,
             })
+            self.assertEqual(cfg["todos"].get("reranker_url"),
+                             f"http://127.0.0.1:{demand.pc.ports.reranker}{demand.reranker_model.path}"
+                             if route == "local" else None)
             self.assertIs(cfg["llm"]["ollama_reasoning_effort"][profile["llm"]["profiles"]["pc"]["model"]],
                           profile["llm"]["profiles"]["pc"]["think"])
             missing = dict(profile["todos"])
@@ -483,16 +488,27 @@ class NumericPolicy(unittest.TestCase):
             settings = platform["settings"]
             settings["context"].update(output_reserve=337)
             settings["command"].update(timeout_seconds=67)
-            settings["recall"].update(page_chars=713, checklists=5, candidates=37)
+            settings["recall"].update(page_chars=713, checklists=5, candidates=37, query_chars=617)
             settings["console"].update(poll_ms=803, file_page_items=19)
-            settings["tickets"].update(title_chars=41, note_responses=True)
+            settings["tickets"].update(title_chars=41, note_chars=43, history_note_chars=47)
             settings["defaults"]["runtime"]["session_workers"] = 11
             settings["pc"]["llm"]["profiles"]["pc"]["num_batch"] = 219
+            settings["pc"]["resident"].update(fit_target_mib=273, ubatch_size=112)
+            settings["pc"]["todos"]["embedding_gpu_layers"] = 7
+            config = directory.parent.parent / "config"
+            config.mkdir()
+            (config / "pc-model.yaml").write_bytes((ROOT / "ai_new/modules/agent_common/config/data/pc-model.yaml").read_bytes())
             for row in (platform, fork):
                 (directory / (row["id"] + ".yaml")).write_text(yaml.safe_dump(row), encoding="utf8")
+            controls = yaml.safe_load((DEMANDS / "settings-control.yaml").read_bytes())
+            spec = controls["controls"]
+            spec["ranges"]["reserve_test"] = [3, 4096]
+            spec["policy"]["Inference"]["context.output_reserve"] = "reserve_test"
+            (directory / "settings-control.yaml").write_text(yaml.safe_dump(controls), encoding="utf8")
             code = """
 import json
 from hive_policy import policy, console_settings, tool_parameters
+from scripts.pc_model import SETTINGS
 from ai_new.modules.agent.todos.private import _contract, _fork
 from ai_new.modules.agent_common.config.private import _loader
 from ai_new.modules.agent.tickets.private import _pure
@@ -505,27 +521,44 @@ pc = yaml.safe_load((config/'pc-model.yaml').read_bytes())
 cfg = _loader.resolve(base, {'pc_route':'local'}, pc)
 fields = yaml.safe_load(Path('ai_new/modules/agent_common/tools/data/builtins.yaml').read_bytes())
 arg = next(p for p in tool_parameters(fields['exec']['params']) if p['name']=='timeout')
+note = yaml.safe_load(Path('ai_new/modules/agent/tickets/data/builtins.yaml').read_bytes())['ticket_note']
+help_text = next(p['desc'] for p in tool_parameters(note['params']) if p['name']=='text')
 web = console_settings(policy)
-print(json.dumps([web['note_responses'],_pure.canonical_options({})['note_responses'],
-                  _pure.canonical_options({'note_responses':False})['note_responses'],web['file_page_items'],
+print(json.dumps([web['file_page_items'],
                   web['until_return'], web['sample_decisions'], web['idle_minutes'], web['poll_ms'],
-                  web['title_chars'], _fork.idle_seconds(), _contract.output_reserve(65536),
+                  web['title_chars'], web['note_chars'], _fork.idle_seconds(), _contract.output_reserve(65536),
                   cfg['runtime']['session_workers'], cfg['llm']['num_batch'], arg['desc'],
                   _runner.policy.command.timeout_seconds, _pure.policy.tickets.title_chars,
-                  policy.recall.candidates, policy.recall.checklists]))
+                  policy.recall.candidates, policy.recall.checklists, policy.recall.query_chars,
+                  SETTINGS["resident"]["fit_target_mib"], SETTINGS["resident"]["ubatch_size"],
+                  cfg["todos"]["embedding_gpu_layers"], help_text,
+                  _contract.output_reserve(8), _contract.output_reserve(0)]))
 """
             reply = subprocess.run([sys.executable, "-B", "-c", code], cwd=ROOT, capture_output=True,
                                    text=True, env=dict(os.environ, AI_NEW_DATA=temp, PYTHONUTF8="1"),
                                    timeout=hive_policy.policy.acceptance.startup_seconds)
             self.assertEqual(reply.returncode, 0, reply.stderr)
-            self.assertEqual(json.loads(reply.stdout), [True, True, False, 19, False, 13, 7, 803, 41, 420, 337, 11, 219,
-                                                       "Timeout in seconds. Defaults to 67.", 67, 41, 37, 5])
-            for group, field in (("tickets", "note_responses"), ("console", "file_page_items"), ("recall", "candidates")):
+            notes = yaml.safe_load((ROOT/"ai_new/modules/agent/tickets/data/builtins.yaml").read_bytes())
+            template = next(p["desc"] for p in notes["ticket_note"]["params"] if p["name"] == "text")
+            self.assertEqual(json.loads(reply.stdout), [19, False, 13, 7, 803, 41, 43, 420, 337, 11, 219,
+                                                       "Timeout in seconds. Defaults to 67.", 67, 41, 37, 5, 617, 273, 112, 7,
+                                                       template.replace("{tickets.history_note_chars}",
+                                                                        str(settings["tickets"]["history_note_chars"])), 3, 0])
+            for group, field in (("tickets", "title_chars"), ("tickets", "note_chars"),
+                                 ("tickets", "history_note_chars"),
+                                 ("storage", "log_gzip_min_bytes"), ("storage", "log_gzip_level"),
+                                 ("console", "file_page_items"), ("recall", "candidates"), ("recall", "query_chars")):
                 value = settings[group].pop(field)
                 (directory / "platform-contract.yaml").write_text(yaml.safe_dump(platform), encoding="utf8")
                 with self.assertRaisesRegex(ValueError, field):
                     hive_policy.load_policy(directory)
                 settings[group][field] = value
+            level = settings["storage"]["log_gzip_level"]
+            settings["storage"]["log_gzip_level"] = 10
+            (directory / "platform-contract.yaml").write_text(yaml.safe_dump(platform), encoding="utf8")
+            with self.assertRaisesRegex(ValueError, "log_gzip_level"):
+                hive_policy.load_policy(directory)
+            settings["storage"]["log_gzip_level"] = level
             (directory / "platform-contract.yaml").write_text(yaml.safe_dump(platform), encoding="utf8")
             for bad in (0, True, "60", -3):
                 fork["settings"]["idle_minutes"] = bad

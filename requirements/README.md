@@ -14,23 +14,75 @@ Every process sharing that root reads the override on startup. Reset removes an
 override on save. Restart affected Hive processes and reload the browser.
 Review the running column after restart. If a deployment change invalidates a profile
 reference, reconcile the override with the new deployment before starting.
+On upgrade, remove any saved `profile.<name>.schema_retry` entries from
+`console-overrides.yaml` before restarting. Unknown settings block startup.
+If you customized Memory settings, remove retired `todos.summary_profile`,
+`todos.summary_think`, `policy.recall.summary_*` and `profile.<name>.wire_schema`
+overrides. Remove the two retired Todo fields from any locally edited
+`pc-model.yaml`. Unmodified installations receive the current profile on release sync.
 
 Create profiles from configured services. Credentials and addresses stay on the host.
 The local default aliases PC. Relay keeps a separate default. Profiles copied from
 PC follow its model on the relay. A saved local model choice becomes active again
 when the route returns to local mode unless reset. Configure the PC resident
 and relay processes with the matching data root and restart them for model changes.
+The [PC resident](../scripts/resident.ps1) first waits for the local rank
+server to reserve its configured GPU memory. It starts a single Ollama service and,
+for the configured native model, the bundled decoder and the loopback chat
+adapter. A separate local rank server scores Knowledge excerpts and, by default,
+Tools, Notes and Memory. **Recall selector** changes the second stage for the
+latter three collections after Hive restarts. The server stays running for Knowledge.
+Use [resident provisioning](../README.md#use-a-pc-for-inference) for the
+cache location and recovery steps. On upgrade, check the model, tool delimiters and thinking setting
+in the installed [PC profile](../ai_new/modules/agent_common/config/data/pc-model.yaml).
+The release preserves local edits and the console's saved model selection can
+override the profile. The native Qwen3 adapter renders the tool menu and
+call envelopes at the decoder boundary. Inspect generation and embedding status independently through
+[ticket-models](../ai_new/modules/agent_common/demand_engine/data/demands/ticket-models.yaml).
 An embedding change can require new indexes. A saved setting does not prove service
-availability or rebuild any index. Ordinary tickets can override their Note response
-default when created. A rebuilt fork has its own independent choice.
+availability or rebuild any index.
+
+## Check ranker compatibility
+
+The pinned CUDA ranker defaults to Q8 KV. Switching only its KV format to
+Q4 moved two identical query and passage pairs below the selection threshold.
+The ranker's GPU compatibility list excludes Q4. The chat cache is independent.
+
+1. Check the running server arguments and weight digest. Rebuild one recorded
+   decision in the console, keeping the query, document order and batches fixed.
+2. Vary one option at a time. Compare raw scores, ordering, selected positions
+   and excerpts actually shown to the Todo before accepting a faster preset.
+3. Run fresh concurrent web tickets. Measure queue time, rank latency and
+   generation throughput. Assess relevance separately.
+
+## Add a project reference
+
+Select a project and open **Library → Knowledge**. Import a UTF-8 text or
+Markdown file. Reimport the same name to replace it. The project publishes a
+new generation only after local indexing succeeds. All its tickets can use this
+generation. Choose a source reference to read the first segment or search in
+the same tab. Removing a source retires the current index. Past ticket records
+can still contain previously disclosed excerpts.
+
+On entry to a Todo, Hive searches with its immediate assignment. A dedicated
+local reranker sees candidate file names and original passages. Only whole
+selected excerpts that fit the window reach the Todo's provider. Private
+Memory indexes authored inputs separately. The read-only means tool accepts
+collection `knowledge` and a search, `*` to list sources or a displayed
+reference to read directly. Direct reads work without ranking. Their references
+include the generation and expire on edits. A rebuilt private branch uses a
+snapshot taken when that branch opens. See the
+[library contract](../ai_new/modules/agent_common/demand_engine/data/demands/library-control.yaml).
 
 ## Adapt a Skill
 
 Open **Library → Skills & Notes** in the signed-in console. Import a Markdown file
 or paste the source, then choose **Preview with local model**. Hive uses the same
 local-only preview for the tool action `checklist.adapt`. Supply the source text in
-`markdown`. The draft contains a proposed situation, linked tools, ordered steps
-and a separate list of unverified prerequisites. Each step initially receives the
+`markdown`. The draft contains a proposed Label path, situation, ordered steps,
+a short `focus` question for each step and a separate list of unverified prerequisites.
+Review the questions together as the optional Note. Each becomes the entire
+question assigned to one Todo on a run. Each step initially receives the
 preceding output. Review those dependencies before sharing the method.
 
 Install a reviewed draft with **Install Checklist** or `checklist.save`. Check its
@@ -41,11 +93,29 @@ For a release, `python scripts/local.py --refresh-seed tools` or
 `--refresh-seed checklists` runs the same Library operation on the packaged data.
 It uses local embeddings and excludes live projects and conversations.
 Only `checklist.run` starts the declared steps. Check their actual receipts.
+Children can return work, deliver replies directly and publish attachments.
+Only the root Todo can call `ticket_close`. Operator controls remain independent.
+Delegating work inside a Checklist keeps the running step visible to descendants.
+A new run starts a nested method. A return resumes the caller.
 
 For guided practice the owner may select an action in **New ticket options →
 Required before completion**. The root receives that form until a successful receipt
 returns. A successful run records collection of all steps, including any failed tools.
 Leave this option empty when assessing independent choice.
+
+### Sources of the bundled methods
+
+The [Checklist catalog](../ai_new/modules/agent/todos/data/label-tree.yaml)
+includes reviewed adaptations for operations, workplace tasks, product management
+and reasoning. Hive groups the procedures into linked steps and adds a situation
+and a focus for each step. Each method's provenance identifies the original file,
+revision, license and changes. These methods install no commands or connectors.
+
+| Source | License |
+| --- | --- |
+| Anthropic, Knowledge Work Plugins | [Apache License 2.0](Apache-2.0.txt) |
+| Pawel Huryn, PM Skills | MIT, full notice in the catalog |
+| Aleksei Ponomar, Thinking Toolkit | MIT, full notice in the catalog |
 
 ## Review a release
 
@@ -54,7 +124,66 @@ First installation, startup sync and test staging use the same
 Add or retire module data there and run `python -B test_start.py --only release-sync`
 from a Git checkout to check tracked paths and verify seed digests. An unpacked
 release works without Git. Only verified command, MCP and shared vector seeds
-can populate missing files. Existing site data stays local.
+can populate missing files. On upgrades, an existing Tools or Checklist
+index receives new and updated embeddings only for verified release digests
+with a matching index identity. The merge preserves local records and
+rebuilds affected derived group vectors on demand. Ticket Memory stays local.
+
+Sync preserves an edited `agent/todos/prompts.yaml` as a whole file. When
+upgrading a customized copy, merge the current recall templates, including
+`selector_arguments`, `selector_argument`, `selector_failure`,
+`selector_unknown`, `selector_memory_record` and the updated selector
+event and rejection templates from the
+[current templates](../ai_new/modules/agent/todos/data/prompts.yaml) and review
+`selector_collections.memory` before startup. The Tools template
+`recall.selector` now controls Tools alone.
+For the main Todo, merge `system.tools.notes` and the current `recall.ranked`,
+`recall.opened`, `recall.method_link`, `recall.note` and `recall.focus`.
+The suggestion label takes no arguments. Each available focus uses its own
+line. Check that the Checklist tool's Label paths still apply if release
+sync kept a locally edited `tool-labels.yaml`.
+
+For Todo delegation, merge the current Todo control and its description,
+`system.state.same_brief`, `validate.unchanged_handoff` and
+`schema_errors.retired_handoff`. Remove the old handoff confirmation block
+and its validator messages. For Checklists merge the current
+`checklist_run` templates, run description, completion guide and argument
+diagnostics from `prompts.yaml`, including `schema_errors.retired_assignment`
+and `recall.conflicting_revision`.
+Update `agent/todos/builtins.yaml` and check the Checklist label signature.
+Rebuild archived inputs that offered the retired assignment option to use
+the current menu.
+
+Stage the updated `platform-contract.yaml` before startup. Its
+`tickets.history_note_chars` governs the `ticket_note` tool. The Workspace note
+in ticket details uses `tickets.note_chars`. The new `todo`, `ticket_note` and
+`ticket_close` descriptions change their tool signatures. An unedited
+`agent/todos/tool-labels.yaml` follows its tracked release. If sync preserves
+a locally edited file, check all three tools in **Library → Tools**. A changed
+contract leaves its old paths visible but inactive. Review each flagged
+tool under **Manage recall labels**, save the applicable paths with
+**Save labels**, then verify them after reload. Check **Indexes → Sync and search**
+for Tools. Changing the history limit also changes the `ticket_note` signature.
+
+For a single Windows host, keep storage and the signed-in console on that
+host. Forward only the guarded loopback listener. Preserve the browser Host
+and Origin at the proxy. The relay checks anonymous denial and stops on an
+unexpected login policy. Check the local console before resuming forwarding.
+
+Before an upgrade or restore, pause forwarding and new work, let active work
+finish, then stop the node, resident services and all other writers. Confirm
+they stay stopped, including scheduled restarts. Back up the entire quiescent
+data root together with its release manifests, SQLite databases and any WAL
+and shared-memory files, shared indexes, attachments and configured external
+workspaces. Preserve ownership and access permissions. Restore the matching
+release, settings and complete data set together while all writers remain
+stopped. Check shared resources separately before resuming tickets.
+
+Use one release at a time. Startup serializes release writers and resumes
+interrupted publication. Existing readers can see individual replacements.
+Avoid mixed-version rolling upgrades. Remote nodes have no coordinated
+version barrier or cluster-wide recovery guarantee. After an interruption
+check stored receipts and the target of each uncertain action before retrying.
 
 ### Check attachment access
 
@@ -95,6 +224,29 @@ public fields. Explicit deployment overrides belong in the node configuration.
 Run `python test_start.py --only numeric-policy` to check sources and changed settings.
 Run `python test_start.py --smoke --browser` for assembly and browser behavior.
 
+## Compact existing logs offline
+
+New journal rows and large wire and context records use gzip when it saves
+space. **Settings → Storage and locking** controls the threshold and level.
+Replay and recovery read both formats. The SQLite body can contain plain
+JSON text or a gzip BLOB. Wire and context paths keep their original names.
+Use the storage text API or check for the gzip signature before decoding
+these files directly. Older storage readers cannot decode compressed data.
+
+To compact historical records, stage the matching demand and store YAML,
+stop all readers and writers, and run as the local storage service account.
+Use the external data root and its normal environment.
+
+    python -B scripts/compact_logs.py --data-root <AI_NEW_DATA>
+    python -B scripts/compact_logs.py --data-root <AI_NEW_DATA> --apply
+
+The preview reports potential payload savings before SQLite page overhead.
+Apply verifies one temporary file at a time beside the original, replaces
+only smaller verified files and reports the actual change in file lengths.
+Check skipped files and errors. A SQLite sidecar can indicate an interrupted
+transaction. Leave it in place and investigate with the storage service stopped.
+Rerunning the command leaves compressed files unchanged.
+
 ## Trace a model request
 
 Start with [frame events and input sources](../ai_new/modules/agent/todos/data/execution.yaml)
@@ -104,34 +256,268 @@ Replay exposes the frame, trigger, caller, channel, selected fragments and incom
 in `detail.origins.state`. The [request check](../ai_new/modules/agent/todos/private/_inputs.py)
 checks spans and call bindings after window fitting. The model decides what to do.
 
+The root, each child Todo and each Checklist step own their respective
+outcomes. At each level the model manages its assignment. It can reason,
+use tools and return directly when that suffices. With `todo` it can delegate
+distinct, smaller parts. The optional `receive` field passes selected replies
+by the positions of earlier Todo calls in the same batch, starting at one.
+A child or Checklist step can return what it checked and what remains
+unresolved. An empty lookup reports the outcome of that search. The caller
+decides whether further work would help.
+The root answers the user.
+Before running a batch, Hive compares each proposed Todo's four assignment
+fields with its own and its waiting callers' assignments, including shared
+Checklist backgrounds. A verbatim copy rejects the entire batch unless the
+child receives a new reply from an earlier sibling through a valid `receive`.
+The same Todo gets the rejection and can split off a smaller task, do the
+work itself or return a result. Repeating the call never authorizes it.
+Completed assignments and similar wording do not block a new task.
+Rebuild checkpoints that used the retired confirmation field to continue
+with the current Todo schema.
+
+Memory indexes authored inputs and replies by their original passages.
+Each tool invocation keeps its recorded status, allowed arguments and
+public result or error excerpts. Search misses can retain their query and
+observed match status without copying the contents of past reads.
+Use **Library → Memory** to inspect each source and the answered rounds
+that actually showed it. Open a round to see its fitted text. Archive
+reads the original source behind a visible position.
+Automatic Memory uses dispatch identity to omit an assignment already present. It omits a reply quoted in an older input
+when that same practice already supplies the reply to the current batch.
+Independent records with equal text stay eligible.
+Long user messages are searchable by original character ranges. The current
+trigger drives retrieval. Selected ranges point back to the original message.
+After admission, the session pool can embed the ends and successive midpoints
+while the main model works. Only finished practices contribute search results.
+Live lookups use ready ranges immediately. Private forks advance one batch
+per lookup within the branch.
+Replay records the remaining count. Use `session_recall` for original messages
+or `archive` with `view="input"` and `part="user_input"` for a practice range.
+After interruption, the next lookup continues from saved progress.
+Set `recall.digest_chars` to cap the length of a Memory passage. Within the
+latter half of each window, Hive looks for the last paragraph break, then
+a line break, sentence ending or space. If none fits, it cuts at the cap.
+Each range keeps its original text and offset. Changing the passage rules
+or cap rebuilds the derived index at the next lookup. Library links a range
+to answered rounds by its source, offset and length.
+The per-call and batch preview budgets bound receipt excerpts.
+Longer fields have their own ranges.
+Above `recall.receipt_source_chars` Hive indexes a result's public body fields
+only after a model answers a request containing the full result. Recorded
+status and submitted arguments remain separate. Archive retains the originals.
+Checklist step replies already visible in a result or delegated receipt stay
+out of automatic Memory. If the window replaces the receipt with an Archive
+pointer, the step replies remain eligible.
+These instructions leave native tools and return options intact. Check
+actual `todo` calls and child returns in Replay to see which assignments ran.
+
+Every main Todo request uses the selected profile's native tools and thinking
+settings. JSON Schema describes only the tool parameters. Each argument is
+a scalar or a one-dimensional list of scalars. For every `todo` and
+`checklist.run` call, the model supplies `goal`, `context`, `constraints`
+and `expected_output` as nonblank top-level strings. A Checklist receives
+only the assignment supplied on that call. It inherits no parent task,
+sibling replies or caller receipts. This also applies to nested runs.
+Each step gets the same supplied background and its own focus question.
+Only explicit dependencies within that run pass earlier step replies
+and receipts forward. The question gives the step its own work, so the
+background may match an active Todo.
+A nested `input` object or a string encoding that object is rejected. The
+recursive Todo stack and Checklist steps keep their own internal structure.
+The main reply has no whole-response schema. Independent local chat selectors
+and Skill previews keep their own output schemas.
+
+A Note shows its number, Label path, situation and every `focus` question
+in execution order. The selector sees the same questions. Running the Note
+assigns each question verbatim to one Todo at the displayed method revision.
+The full query searches the Label path and situation. Supplemental clauses
+can also match a second view that appends the ordered questions.
+
+For a new `checklist.save`, supply one short, single-line question in plain
+English per step in `focus`, root first. Keep all required work in those
+questions. Saving requires separate guidance in `step` for the first question
+and in `steps` for each additional step ID. A reader can request this guidance
+with `open` or `read`. Hive leaves it out of the assignment. On edit, omit
+`focus` to retain questions by step ID. Every new step needs its own question.
+Older methods missing any question remain available for inspection and repair.
+They cannot be recalled or run until complete.
+
+Only receipts establish what ran. The model can ignore
+every Note and reply directly when completion is available, or call tools
+without first responding to a Note. Notes alone offer two Checklist actions.
+`open` reads the steps by visible index. Only `run` starts the steps as Todos.
+When ID access is available, `open` and `run` by the same ID also use the
+version shown in that request. This includes matches in a complete visible
+`means(collection="checklists")` receipt. Replay records their source and
+version in `origins.state.checklist_search_hits`. Hidden ranks, archived
+pointers and earlier requests do not bind versions. A conflicting revision or a later edit
+cannot replace the displayed questions. Other IDs keep their usual lookup.
+On the decision receiving an indexed `open` result, the inspected method
+keeps that number if its revision is still available. Replay records it under
+`note_lookup.opened` separately from the automatic matches. The index expires
+with this request. A fresh selection cannot take over that position on return.
+An exact lookup of `checklist` adds browsing and known-ID forms. A specific
+action such as `checklist.save` loads that action's parameters. Compare original
+call positions with actual receipts and the next request's call IDs.
+
+`checklist.list` pages through the current library in label path and ID
+order. The `checklists` keys are exact IDs. Each value holds the complete
+path. Use `checklist.open` with `checklist_id` to inspect the steps and
+revision. The zero-based `offset`, `count` and `total` identify the range.
+Use `next_page()` or pass `next_offset` to `list` until it is null.
+`recall.page_chars` sets the space for entries. An oversized entry gets
+one page and remains available through Archive if it exceeds the window.
+
+The configured [direct tools](../ai_new/modules/agent/todos/data/execution.yaml)
+are available subject to access. Current bindings, required operations,
+automatic tool selections and explicit requests can add native forms.
+Multiple forms share one set of
+parameter descriptions. Short signatures in the function description preserve
+their argument combinations when a provider's template omits `anyOf`.
+Inspect the provider request separately from the rendered prompt.
+
+Follow a `means` lookup through its receipt and the next decision.
+
+| Request | Result |
+| --- | --- |
+| `collection="tools"` and a capability description | Ranked names and short purposes, with native entry forms for the returned hits. A saved search keeps the full ranking and matched labels. A qualified name inside a sentence remains search text. |
+| `collection="tools"` and `query="*"` | Eligible names and actions. |
+| `collection="tools"` and an exact name or `tool.action` | The requested entry forms or selected action on the next decision. Exact registered names take precedence and work without embeddings. |
+| `collection="manual"` and an exact name or `tool.action` | The requested manual. A qualified action also loads that form. |
+| `collection="checklists"` | Method matches and access to the Checklist entry forms on a match. |
+
+The next decision receives all eligible hits from the batch. Within one Todo,
+`recall.tools` sets both the number of matches per capability search and the
+number of recent stable tools retained across decisions. A new search or use
+refreshes the tool's position. Older forms drop first under window pressure.
+Check the current catalog, signature and `tool_sources` before attributing a
+binding to a prior search. A new Todo starts with its own grants. A qualified
+action or request-specific index follows its own temporary binding. Use an
+exact name to load a missing form again.
+
+Loading a form executes no matched operation. To inspect further ranks,
+load `context.match` or `tool_labels.inspect` when eligible and use the saved
+search number. A rejected submission runs no prefix. Its correction can
+include the requested eligible forms. Historical receipts retain their original
+text across checkpoint rebuilds. To exercise a changed lookup, start before
+the call that produced the receipt.
+
+A tool is associated with a method when one of its current Labels matches the
+complete, nonempty Checklist path segment by segment. Edit the tool's Labels
+in the Library to change the association. The Checklist stores no tool list.
+A visible Note can reference eligible tools outside the tool shortlist. Excluded
+tools stay unavailable. A fresh receipt can nominate a matching method for
+the Note selector, which can return no choices. Neither direction runs a tool.
+
+Historical whole-response recordings and nested tool contracts remain readable.
+Rebuild their checkpoints to make fresh native requests.
+
 Automatic Tools, Checklist Notes and Memory use separate shortlists of up to
-`recall.candidates` eligible vector matches each. Change **Candidates per collection**
-in Settings. The [PC profile](../ai_new/modules/agent_common/config/data/pc-model.yaml)
-sets `todos.recall_selector.enabled` and the selector's own `think` flag. Each
-independent local request contains the assignment or excerpt, optional authored
-activity and numbered descriptions. An excerpt notice gives the original
-assignment length and Archive access. A shortened assignment keeps the first and
-last `context.assignment_edge_chars` characters of each authored field, including
-spaces and line breaks. Plain input counts as one field. The model and retrieval
-use the same ranges when the input alone exceeds the budget. Archive offsets
-refer to the original characters. Local selectors also see the current batch's
-receipt statuses and recorded process codes, or the latest rejection and whether
-any calls ran. The authored query stays separate. A failed or repeated receipt or
-a rejected submission gives Notes an additional event query. Each candidate keeps
-its best score across the current queries in a single shortlist. Each selector can
-choose any ordered subset, including none. Tools and Memory return candidate
-numbers. For each selected Note the selector cites a numbered source from the
-assignment or current practice. An unresolved citation affects only that choice.
-Unavailable selection supplies no
-automatic matches. A correction selects Notes again. Reselected revisions keep
+`recall.candidates` eligible vector matches each. **Candidates per collection**
+controls how many candidates the local model sees. **Automatic tool selections**,
+**Automatic Note selections** and **Automatic memory selections** bound what
+it can select from each list.
+These settings leave explicit search, direct tools and Note links available.
+Each eligible tool the local selector chooses appears with its native entry
+parameters in the same Todo request. The model can call it immediately.
+Multi-action tools use the [entry actions](../ai_new/modules/agent/todos/data/execution.yaml).
+For a selection alone, `automatic_entry_actions` can narrow this set. Context
+starts with status and list. The same selector can add relevant operations
+by qualified name. Each extra form also remains available through `means`.
+An explicit Context lookup or a result reader retains the full set. Saved
+commands show their purpose and how to supply extra arguments. Use the manual
+or command manager's show action for revision activity.
+Other actions remain discoverable by qualified name. An empty or failed
+selection adds no forms. A directory entry or a matching Note alone supplies
+only a short reference. When sources overlap, inspect the combined reasons on
+the single native definition. Selection alone does not keep a tool on later menus.
+Automatic entries, step bindings and result readers omit the management directory. An
+explicit tool lookup also lists hidden actions. Use `means` with collection
+`checklists` to find saved methods including installed Skills.
+By itself a Checklist step offers `open` and `run` by visible index, or by
+known ID when no Notes fit. A returned `checklist.run` supplies the `open`
+reader to its caller and to callers receiving that receipt through a child.
+Other bindings can add their own forms.
+
+`publish` copies an existing workspace file byte for byte when given only its
+path. With `text` or `lines` it writes literal UTF-8 regardless of the file
+extension. A confirmed write establishes the attachment's source and size.
+Check the downloaded bytes with a reader for the intended format.
+
+Under window pressure, Hive first removes older optional recent forms.
+If selected tools still cannot fit without optional Memory quotes, Hive
+replaces their entry forms with references starting at the end of the
+selector's list. Independent bindings such as visible Note indices still apply.
+
+The [PC profile](../ai_new/modules/agent_common/config/data/pc-model.yaml)
+sets `todos.recall_selector.enabled` and the selector's own `think` flag.
+Automatic Tools, Notes and Memory use one primary query per decision.
+The main Todo independently keeps its assignment, permitted background and
+current evidence. Knowledge uses the same work text on entry only.
+
+| Decision | Source of the work text |
+| --- | --- |
+| New root or follow-up | The new user message |
+| Delegated Todo | Its goal |
+| Checklist step | The submitted goal, then the current focus question |
+| Private reflection | The method overview |
+| Returning batch | The same work text plus new public call evidence and authored replies |
+| Correction | The same work text plus the rejection category, absence of execution and known attempted tools |
+
+The query follows recorded fields and authored spans. Code and JSON examples
+written by a user remain literal. Hive excludes other assignment fields and
+older batches. It uses the search terms and call targets declared in
+`execution.yaml`, public error details, process outcomes and repeated results.
+A catalog page alone adds no terms. Counts, offsets, invocation IDs,
+serialized call envelopes and successful process output stay outside the
+query. The full receipts remain accessible through Archive. Checklist
+returns contribute the authored portion of each reply in step order.
+
+When a source alone exceeds the model window, matching uses the first and
+last `context.assignment_edge_chars` characters of that source. The separate
+`recall.query_chars` limit shares room between current work and events.
+The dedicated reranker sees this primary text. An embedding model can add
+its configured capability instruction. Failed and repeated calls can also
+nominate Notes through event queries. Explicit searches retain their own text.
+
+In Diagnostics compare **Vector query**, **Query sources** and the actual
+**Reranker query** for each batch. Older rounds retain separately recorded
+trigger queries and candidate positions.
+
+Each local selector gets numbered candidates and the current fragments.
+Receipt identities stay in the source trace.
+The selector judges semantic matches only. Tools and Memory return ordered
+candidate numbers in `selected`, possibly none. Where a tool has additional
+operations, the Tools selector can also list relevant `tool.action` names in
+`operations`. Omit the list or leave it empty to offer only the usual entries.
+An operation can extend only its own selected tool. Compare
+`tool_lookup.rerank.operations` with the fitted `selected` action sources in
+`tool_sources`. A window omission, a later turn or a different Todo gets no
+form from that choice. Only a main model call starts an operation.
+When independent pages together select too many, one final
+selection compares just those choices. The complete comparison must fit or
+that collection reports a selection failure. The Memory selector sees the
+current fragments first. Each numbered record shows its origin, practice
+and scope before its text. Practice numbers indicate chronology. Exact times
+stay in diagnostics. The selector judges which records add evidence, including
+what changed and what still applies. Separate records can have identical text.
+For each selected Note the chat selector cites a source from the current fragments.
+An unresolved citation affects only that choice.
+Unavailable selection supplies no automatic matches. After rejection,
+Hive selects Tools, Notes and Memory again. The main correction contains the current
+assignment and full diagnostic. Its reason can include the tool menu or submitted
+arguments, so only the structured rejection above accompanies the current work. Earlier receipt bodies remain archived.
+Previous menu order only sorts surviving tools. A past automatic match or an expired Note
+link alone cannot grant a tool. Reselected revisions keep
 their visible numbers. New methods cannot take a previous method's number or an
 invalid index from the rejected submission. Explicit lookups,
 fixed entries and links from visible Notes remain independent.
 
 Compare `tool_lookup.rerank`, `note_lookup.rerank` and `memory_lookup.rerank`
-in Diagnostics with the actual request and offered schemas. The selector's
-description of the task and each Note's cited source stay in the diagnostic
-record. A citation identifies text. The model judges relevance.
+in Diagnostics with the actual request. Check `tool_references` for deferred
+names and `tool_sources` for native definitions. A search receipt can carry the
+reference in place of a directory entry. Each Note's cited
+source stays in the diagnostic record. A citation identifies text. The model judges relevance.
 Check the candidate number against the visible Note index and linked
 tools. Only a submitted call runs a tool.
 
@@ -224,17 +610,19 @@ command includes `--browser` in its rerun instructions. Without that flag
 the browser test remains unrun. The summary reports unittest counts and the
 separate smoke and browser results. A failure in any requested step fails the run.
 
-In [checks.yaml](../ai_new/modules/agent_test/data/checks.yaml), add an optional
-`cases` list under the owning check. Each entry needs `test` in the same name
-format. A listed case must run and pass. Use `demands` to select IDs from the
-check's list. Override the check's guidance with `asserts` for the observable
-expectation, `on_failure` for where to trace a discrepancy and `forbidden_fix`
-for changes that would hide it. Verify the assertion fails when the behavior
-breaks. Leave decisions to the model and verify UI behavior separately.
+In [checks.yaml](../ai_new/modules/agent_test/data/checks.yaml), bind every
+discovered unittest exactly once in the owning check's required `cases` list.
+Give each entry a unique `test` selector, one or more distinct `demands` from
+the check's list and an `asserts` description of the observable outcome.
+Use `on_failure` and `forbidden_fix` when the case needs more specific repair
+guidance. Verify that a change breaking the behavior fails the assertion.
+Leave decisions to the model and verify UI behavior separately.
 
 The runner checks module registration, demand links and all source-state/event
-links before selecting tests. A bound case with `asserts` must execute a unittest
-assertion in its body. For `observes`, the runner checks the actual transition
+links before selecting tests. It verifies the selected module's full bindings
+before applying `--case`. The `test-discovery` check verifies all modules.
+Each selected case must execute a unittest assertion in its body and pass.
+For `observes`, the runner checks the actual transition
 record, destination and return value against the active rule. These checks expose
 empty cases and missed events. Review the behavioral assertions and negative
 controls to assess the strength of the evidence.
@@ -248,36 +636,86 @@ Changes invalidate the combined result. Repeat the command after edits finish.
 
 ## Run an authorized live benchmark
 
-Install Playwright and Chromium. Supply an external UTF-8 JSON array with one
-object per case. Each object accepts only `prompt`, its lowercase `sha256` in hex and
-a nonempty `answers` array. Hash the exact UTF-8 prompt, preserving whitespace
-and using LF line endings. A new batch always creates fresh tickets.
-Keep the cases and the result file in a private directory outside the checkout.
+Use `python -B test_start.py --benchmark` for an authorized assessment of what
+Hive delivers. The offline checks, including `--browser`, exercise mechanisms
+with scripted replies. Keep their results separate.
+
+Install Playwright and Chromium, then use the deployed console to create a
+dedicated project. Copy its ID and the intended model profile. This command
+can incur charges and execute tools. The [English examples](benchmark.json)
+open two fresh tickets, including a follow-up that requests a revised file.
 
 ```text
-python -B test_start.py --benchmark cases.json --base-url https://hive.example.org --project demo --profile pc --results run.json
+python -B test_start.py --benchmark requirements/benchmark.json --base-url https://hive.example.org --project demo --profile pc --results <private-directory>/run.json
 ```
 
-Use the project ID and model profile from the intended console. For a sign-in
-page set `HIVE_BENCHMARK_USER` and `HIVE_BENCHMARK_PASSWORD` in the process
-environment. Use `--allow-self-signed` only for a trusted test endpoint. It
-disables browser certificate checks for this run.
+For a sign-in page set `HIVE_BENCHMARK_USER` and `HIVE_BENCHMARK_PASSWORD`
+in the process environment. Use `--allow-self-signed` only for a trusted test
+endpoint. It disables certificate checks for this run. Choose a private
+directory outside the checkout for owner cases and results. Save enough space
+for the original replies and downloads.
 
-This command can incur charges and execute tools. It starts a separate headless
-browser and submits the original requests concurrently through **New ticket**.
-Each case has an isolated browser context with its own login and draft.
-Only the profile is selected. The normal console generates titles and uses its
-configured defaults. The driver checks outgoing text against each case, records
-the acknowledged ticket IDs and waits in **Conversation** without a round limit.
-It downloads the root reply as Markdown and saves it alongside the expected
-answers. Exit zero means every root returned. Assess correctness separately.
+### Prepare cases
 
-After an interruption run the same command with the same file paths and case
-order. Keep the private results file intact. Each acknowledgment includes the
-batch UUID in its local digest. The UUID stays out of ticket requests. The
-driver rejects rows copied from another batch. It retains completed rows
-and resumes only this batch's acknowledgements matching the console origin,
-project, profile, prompt digest and submitted request ID. It leaves paused or
-blocked tickets untouched. An unconfirmed submission blocks automatic retries.
-Use a fresh result path only for an intentional new batch. The ordinary test
-suite uses synthetic inference and never submits to this endpoint.
+Use a UTF-8 JSON array. Each case opens a separate ticket. Each request has
+a natural user `prompt` and its lowercase UTF-8 `sha256` in hex. Preserve
+whitespace and use LF line endings. Optional case fields are a private
+`marker` present in the initial prompt and absent from every other ticket's
+prompts, and a `followups` array of requests in user order. Each request can
+carry the following local review material.
+
+| Field | Observation |
+| --- | --- |
+| `answers` | Nonempty array of references for human review. The driver does no answer grading. |
+| `expect.reply_contains` | Nonempty list of literal fragments required in the current root reply's Markdown. |
+| `expect.files` | Nonempty list of attachments. Match each relative `path` and the download's filename. Optional `contains` lists UTF-8 fragments. Optional `sha256` checks exact original bytes. All criteria for one file must match the same download. |
+
+The driver opens a separate headless browser with isolated sessions and drafts.
+It starts cases concurrently through **New ticket** with the selected profile.
+Only the original prompt goes into the composer. Keep tool choices, execution
+steps and answer keys out of that text. The driver checks each outgoing request,
+waits for the root in **Conversation** without following rounds or imposing a
+time limit, then sends the next prompt on the same ticket. The UI timeout
+comes from `acceptance.benchmark_ui_ms` in
+[platform-contract](../ai_new/modules/agent_common/demand_engine/data/demands/platform-contract.yaml).
+
+### Read and resume a batch
+
+Review `run.json.md` alongside the private `run.json`. The first request is the
+case row. Later requests are in `followups`. Each returned request retains
+the root reply, partial replies and original downloads from that request only.
+The browser waits for the preview outcome and downloads the same revision
+from its reply even when the preview fails. The `delivery` position starts at
+one and includes partial replies before the root. One revision can appear in
+both a partial reply and the root. Those entries record separate observations
+of the same published file.
+The driver keeps bytes as UTF-8 text or base64 in JSON. Attachment names never
+select local paths. An earlier attachment cannot satisfy a later request.
+
+Check `status` for submission and return, then `observations` for literal
+matches, missing fragments and foreign marker locations. Without positive
+criteria a clean scan remains `unchecked`. A literal match can occur in an
+incorrect answer. Review meaning and task completion yourself. Compare actual
+ticket records separately to establish execution overlap, internal isolation,
+tool and Skill use. Browser timing and visible markers alone cannot establish them.
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | All roots returned with no observed mismatch. Human review remains required. |
+| 1 | The run was incomplete, interrupted or invalid. Inspect errors and saved progress. |
+| 2 | The command line was invalid. |
+| 3 | All roots returned and at least one literal check differed or a foreign marker appeared. |
+
+After interruption, repeat the same command with the same paths, case order and
+contents. Keep the private results intact. The driver verifies the batch,
+origin, project, profile, request IDs, prompt digests and preceding receipts.
+Before opening a browser it verifies the bytes and `capture_sha256` of every
+completed request against the recorded acknowledgement, replies and attachment
+metadata. A missing or damaged capture blocks resumption. These local checks
+detect accidental edits. They do not authenticate the author or assess quality.
+If interrupted between downloads, the driver collects the same request again
+from its acknowledged ticket without sending another message.
+It checks the ordered Conversation inputs before continuing, leaves stopped
+tickets untouched and blocks retries of unconfirmed submissions.
+Repeating a completed batch regenerates its report without opening a browser.
+Choose a fresh result path only for an intentional new batch.

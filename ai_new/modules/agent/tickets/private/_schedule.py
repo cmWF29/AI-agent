@@ -1,10 +1,13 @@
 """One durable, opt-in message schedule per ticket. Poll only the schedule directory."""
 from contextlib import contextmanager
+import math
 import re
 
 from hive_policy import module_text, policy, project_record_path
 
 from . import _journal
+
+PATTERN = "schedules/*.yaml"
 
 
 def _call(ctx, route, **args):
@@ -62,11 +65,14 @@ def clear(ctx, ticket):
 
 
 @contextmanager
-def _lock(ctx, project, tid):
+def _lock(ctx, project, tid, *, delivering=False):
     # Project deletion and archival take this same outer claim. The ticket
     # claim excludes pausing and closing through the nested message commit.
     key = _call(ctx, "store.id", value=project)["id"]
-    with ctx.storage.claim("agent/projects", key) as acquired:
+    # Identify delivery to the writer so manual input can still win the
+    # journal race. Administrative and competing delivery claims stay exclusive.
+    queue = dict(group="ticket-due") if delivering else None
+    with ctx.storage.claim("agent/projects", key, queue=queue) as acquired:
         if not acquired:
             yield False
             return
@@ -226,9 +232,11 @@ def _progress(ctx, row, at, error, checked_at):
         return fresh
 
 
-def _check(ctx, path, project, tid):
-    with _lock(ctx, project, tid) as available:
+def _check(ctx, path, project, tid, poll):
+    with _lock(ctx, project, tid, delivering=True) as available:
         if not available or not ctx.cluster.admit():
+            if poll:
+                poll.retry(ctx, path)
             return
         address = _address(tid)
         if path != address["path"]:
@@ -236,16 +244,27 @@ def _check(ctx, path, project, tid):
         row = _call(ctx, "store.read", **address).get("value")
         now = _call(ctx, "clock.now")["ts"]
         if not row or "due" not in row or row["due"] > now:
+            if poll:
+                poll.settle(path, (row or {}).get("due"))
             return
         ticket = _ticket(ctx, tid)
         if not ticket or project != row["project"] or not _bound(row, ticket):
             return "ownership_changed"
         if ticket["status"] == "closed":
             clear(ctx, ticket)
+            if poll:
+                poll.settle(path)
             return
         at, error = _deliver(ctx, ticket, row)
-        if not _progress(ctx, row, at, error, now):
+        fresh = _progress(ctx, row, at, error, now)
+        if not fresh:
             return "schedule_changed"
+        if poll and error and fresh != row:
+            # Recording an error changes the file identity. Do not treat our
+            # own commit as an operator edit that cancels the retry delay.
+            poll.observe_write(ctx, path)
+        if poll and not error:
+            poll.settle(path, fresh.get("due"))
         return error["code"] if error else "accepted"
 
 
@@ -254,7 +273,8 @@ def due(ctx, payload):
     result = dict(accepted=accepted, issues=issues)
     if not ctx.cluster.admit():
         return result
-    paths = _call(ctx, "store.glob", module="agent/tickets", pattern="schedules/*.yaml")["items"]
+    poll = ctx.ticket_polls["ticket-due"] if payload.get("poll") else None
+    paths = sorted(poll.pending) if poll else _call(ctx, "store.glob", module="agent/tickets", pattern=PATTERN)["items"]
     if not paths:
         return result
     heads = _call(ctx, "store.read_heads", module="agent/tickets", requests=[dict(path=p) for p in paths],
@@ -263,17 +283,25 @@ def due(ctx, payload):
     for path, head in zip(paths, heads, strict=True):
         try:
             fields = head["fields"]
-            if not fields:
+            due_at = fields.get("due")
+            if (not fields.get("id") or not fields.get("project") or head.get("invalid")
+                    or "due" in fields and (type(due_at) not in (int, float) or not math.isfinite(due_at))):
                 state = "schedule_invalid"
             elif "due" not in fields or fields["due"] > now:
+                if poll:
+                    poll.settle(path, fields.get("due"))
                 continue
             else:
-                state = _check(ctx, path, fields["project"], fields["id"])
+                state = _check(ctx, path, fields["project"], fields["id"], poll)
             if state == "accepted":
                 accepted.append(fields["id"])
             elif state:
                 issues.append(dict(path=path, reason=state))
+                if poll:
+                    poll.retry(ctx, path)
         except Exception:
             # Storage and transport exceptions may contain the original submission.
             issues.append(dict(path=path, reason="schedule_failed"))
+            if poll:
+                poll.retry(ctx, path)
     return result

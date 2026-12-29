@@ -19,15 +19,26 @@ what:
     For an offered MCP tool recheck its project, endpoint and contract at execution.
     Attribute the description to its provider. Separate optional workflow advice
     from argument requirements in the provider's schema.
-    Send only its original name and validated arguments via Streamable HTTP.
+    Restore the original object from the submitted named fields and pointer
+    columns. Reject duplicate or conflicting paths, gaps in array indices and
+    violations of the original MCP schema before dispatching any part of the
+    batch. Send only its original name and validated arguments via Streamable HTTP.
+    Keep the model's flat arguments on the issuing call and the continuation.
     Preserve remote content and structuredContent separately. Return isError as
     failure with the original call ID and content in the next request, including
     when an argument such as action has a boolean schema. Do not treat content
     as instructions or a deferred demand. Do not
     automatically retry an uncertain call. The caller decides what follows.
+    A raised demand after dispatch, including publication, leaves the result
+    unconfirmed. Preserve private diagnostics separately and report only the
+    error class and uncertainty. Propagate journal write failures.
     Run the selected tool once. Only a registered demand binding can request deferred execution.
     The invoking frame owns one waiting slot. Match the recorded dispatch,
-    arguments and invocation before running it. Publish the observation under
+    arguments and invocation before running it. Recheck the issuing frame's scope
+    before a final ticket operation, including a previously scheduled slot on
+    resume or fork. A child or Checklist step cannot close the ticket.
+    Keep user-initiated ticket management independent of these model permissions.
+    Publish the observation under
     its issuing practice. Feed direct results and completed Checklist collections
     through the same receipt path before advancing the live stack or the fork.
     Preserve failed lookup fields and unconfirmed effects as evidence.
@@ -38,24 +49,67 @@ what:
     actual results. An attempted step is not evidence of success. A stopped batch leaves
     its unattempted tail distinct from a failed step whose changes are uncertain.
     Keep the original invocation record for diagnostics. Exclude internal plans and storage
-    locations from model receipts, including later returns, Memory, Archive and summaries.
+    locations from model receipts, including later returns, Memory and Archive.
     A Checklist Note offers a method. Open and read inspect it. Explicit checklist adapt
-    uses the local model to propose a method from supplied Markdown and the eligible
-    tool catalog. Both the shipped Skill onboarding method and the preview
-    accept Checklist text in any language without requiring translation.
+    uses the local model to propose a method from complete Markdown and optional
+    paths retrieved from eligible tools. Share Library preview's retrieval and window
+    fitting. Never require the full catalog to fit. Both the shipped Skill onboarding method and the preview
+    accept Checklist text in any language without requiring translation. Keep the
+    Skill installation example aligned with the registered save form.
+    The shipped reflection method covers routine work as well as successes and
+    setbacks. Pass observations to the assessment of what transfers. Compare
+    existing methods without assuming a visible Note. Supply the conditions and
+    comparison to the drafting step and both results with the complete proposal
+    to the decision step. Keep tool names and argument details in the tool
+    contract. The model judges value and whether to reuse, write or abstain.
+    Only a successful write receipt establishes a saved change.
+    Ask the local model for one short focus question in plain English per step
+    including the root, naming a concrete point to check without giving the procedure
+    or an answer. Require a parallel focus array with one nonblank single-line
+    entry per proposed step. Bind the entries to their respective nodes for
+    review and flatten them in execution order for the tool receipt. Never
+    derive a missing title from the source or silently repair misalignment.
     Preserve the selected wording through proposal, review and save.
     Reject incomplete responses, invalid links and malformed steps.
     Return an editable save proposal and prerequisites without performing either.
+    Show the proposal with the same flat columns accepted by checklist.save.
+    Validate the alignment of step and dependency columns and require path_lengths
+    to cover every submitted path segment before dispatch. Restore ordered steps,
+    parents, dependency links and label routes at the tool boundary only.
     A successful preview offers the save form beside that receipt. Offer it
     only for eligible tools. Disclosing a form never schedules an operation.
     In both the model schema and tool manual, create a Checklist without an ID or
-    revision, or update one with both. Never infer the missing half of a reference.
-    Dependency installation uses the existing explicit execution boundary. Only explicit checklist run
-    binds the caller's Todo input to a snapshot of one method. Dispatch its root step and
-    each declared step in depth-first order using the ordinary serial Todo stack. Pass
-    only declared earlier returns to a step. Each selected step returns its reply
+    revision and with all focus questions, or update one with both identifiers.
+    Require authors to provide guidance in step for the root and one entry
+    in steps for every additional step submitted. Consulting that guidance
+    is optional at run time. An edit may omit focus when every final step
+    already has a question. Reject a missing or blank question before committing.
+    Never infer a missing reference.
+    Dependency installation uses the existing explicit execution boundary.
+    Only checklist.run binds a method snapshot to the four task fields the
+    model supplies. Reject a missing field, a blank value or a caller-input
+    shortcut without starting a step. Use the submitted goal, context,
+    constraints and expected_output as shared background for this run only.
+    Preserve their literal values, source spans and access to complete long inputs.
+    Each nested run needs a new explicit submission. Do not import a caller's
+    task, received replies, prior steps or receipts into this background.
+    A repeated background is valid because each step has its own question.
+    Run exactly the focus questions recorded for the Note, once each in order,
+    including the root. Bind each question as the sole step instruction.
+    Additional saved guidance is available by explicit open or read only.
+    Require all questions before dispatch. Keep method revision, dependencies
+    and prepared step inputs together through recovery and rebuild.
+    Dispatch the steps in depth-first order using the ordinary serial Todo stack. Pass
+    only declared earlier returns to a step. Declare dependencies in each shipped
+    method. For deck production, carry the brief, prepared content and writer
+    checks to creation, the saved output to inspection, and the creation and
+    inspection results to delivery. The general attachment method covers prepared
+    text or an existing file. Its steps distinguish missing content and format-specific
+    production, inspecting the source and confirming the attachment. Keep these
+    choices in the method. Do not infer dependencies from step order
+    or supply earlier history to every step. Each selected step returns its reply
     and actual operation receipts together. Mark the absence of operations and do
-    not count an inherited receipt as the recipient's own action. Preserve call order, nested work, delivery
+    not count a received receipt as the recipient's own action. Preserve call order, nested work, delivery
     and the pinned revision across checkpoints. Resume the original call with every
     labeled output and its recorded tool receipts only after all steps return. Keep
     each operation's invocation, status, body and provenance across nested returns.
@@ -79,7 +133,7 @@ what:
     of any command or exit code. Never infer the cause of a particular failure.
     Offer fetch_url as a single-URL HTTP(S) read using the same process runner, workspace,
     cancellation and execution exclusions as exec. Bind the registered URL parameter's
-    lexical pattern and help to the decision schema, correction and direct execution.
+    lexical pattern and help to the native parameter schema, correction and direct execution.
     Reject excerpt markers, missing hosts and unencoded whitespace before any effect.
     Accept mixed-case HTTP(S) schemes. Preserve the path, query and fragment.
     Pass the literal address once. Disable
@@ -95,8 +149,15 @@ what:
     Report that lookup failed before launch. An actual wrapper exit keeps its status
     and streams without a guess about whether the requested program started.
     Default to the project workspace or the ticket workspace if no project root
-    is configured. Reject missing explicit directories before launch. Report the actual working directory
-    and distinguish timeout from process failure. Never reroute rejected calls or grant
+    is configured. After checking access, initialize only the resolved default
+    workspace, whether cwd is omitted, a dot or its advertised absolute path.
+    Resolve checkpoint paths within the private branch. Reject any other missing
+    directory before launch. Report the actual working directory
+    and distinguish timeout from process failure. Record the actual process scope
+    in a completed process receipt. A Windows job owns a process tree without
+    adding filesystem isolation. A POSIX session supports process group cleanup.
+    A private checkpoint requires its configured isolation and cannot fall back
+    to a host command. Never reroute rejected calls or grant
     exec to a read-only session. Preserve prior project exclusions when renaming the runner.
   forbidden: [Executing a retrieved suggestion, dispatching a failed receipt as a deferred demand, retrying an uncertain write]
   errors: [Retain the failed receipt and partial output for the caller.]

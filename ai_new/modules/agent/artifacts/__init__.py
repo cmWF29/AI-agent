@@ -145,6 +145,8 @@ def _route_save(ctx, payload):
     rel_path = rel.get("path") or ""
     if payload.get("encoding") == "base64":
         hx = ctx.api.call("codec.hex_from_base64", {"text": content}, caller=None)
+        if not hx.get("ok") or not isinstance(hx.get("hex"), str):
+            return dict(ok=False, code="invalid_base64", status=400, error=tpl["invalid_base64"])
         body = dict(hex=hx["hex"])
         size = len(str(hx.get("hex") or "")) // 2
     else:

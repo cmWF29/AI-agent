@@ -13,7 +13,7 @@ input:
   layout: str?
   rebuild: bool?
   selector_think: bool?
-  note_responses: bool?
+  note_criterion: str?
   learn: bool?
   prompt: str?
   note: str?
@@ -30,6 +30,21 @@ what:
     Identify prompt and Note variations by source and update the recorded boundaries
     after insertion. Validate current request mappings after layout changes. Preserve
     exact unedited provider requests. Require the archived input and its mapped sections.
+    Distinguish Checklist candidates from visible Notes in the branch trace.
+    Report visibility counts only when every candidate has a recorded shown flag.
+    Measure reordered receipts with the target model, using its configured window
+    if no capacity was measured. Never reuse PC window sizes for another target.
+    Apply the same local verification as normal fitting to the final rebuilt or
+    reordered input, including estimates below the target budget. Preserve any
+    explicit output limit, the target reply reserve and the trailing mapped
+    Checklist block. Replay an unedited request with its original generation
+    limit without a new sizing probe.
+    For an added prompt or Note on the recorded PC input, measure the amended
+    first decision just as for single-round edits. Include the new menu boundary
+    and any accepted receipt layout. Even if the layout is unchanged or rejected,
+    enforce the recorded output limit and remaining capacity. Reject an amendment
+    that would consume the reply reserve before inference. A selected profile
+    sharing the local resident uses the same count and its own logical capacity.
     Check the complete added Note block against the submitted system text, whether carried
     in a system message or a top-level system field. A mention elsewhere does not count.
     Do not mark a correctly decoded decision as repaired.
@@ -47,57 +62,93 @@ what:
     bound inbox and ticket revisions. Reject a stale snapshot even if complete.
     Validate every active caller, slot, waiting event and destination before
     dispatch. Check the human cursor against assigned and superseded inputs.
-    Compare the recorded PC grammar with the public projection of the archived
-    schema before replay, rebuilding or changing the model profile.
+    Compare all recorded PC native tools with the archived signatures in
+    the original provider's format before rebuilding a checkpoint,
+    resubmitting them or changing the model profile. Reject exact replay of a recorded
+    whole-response grammar, obsolete Todo confirmation field, inherited
+    Checklist assignment option or nested tool
+    parameter. An explicit rebuild can start from that PC checkpoint
+    after verifying its archived and recorded messages match and identifying the
+    recorded model. Prepare the new input with current native tools. Never send
+    the retired request body, even when a different target is selected.
     Reject an unsupported record before creating a workspace or dispatching a request.
     Exact replay requires the same remaining operations as the recorded request.
+    For a managed PC fork without a rebuild, check the recorded native and decoder
+    sampling parameters against current settings before opening the workspace.
+    Reject missing or differing evidence. A rebuild or a different target profile
+    uses its own current sampling settings.
     Each branch owns its notes, counts and verdict.
     By default preserve the recorded first input. On request, reassemble that decision with
     the current prompts, tools and retrieved Notes from the same frame. Keep its practice number,
     assignment and recorded ticket inventory. Never read a newer inventory to reconstruct it.
-    List Ticket Files from the root request's recorded path and size snapshot, with the same
+    List Ticket Files from the latest recorded user or correction path and size snapshot, with the same
     filters and offsets as the live reader. A recorded count of zero proves an empty list.
-    If the inventory is unknown or a later publish invalidated it, return a diagnostic.
+    Return a diagnostic for an unknown inventory. A successful or unconfirmed publish
+    invalidates a snapshot taken at or before its collection round, even when the caller
+    submitted it before a child took the snapshot. Compare collected_after with the
+    snapshot practice number. A missing or invalid collection boundary cannot establish
+    freshness. A confirmed failure leaves the snapshot intact.
     Never open a live file for a branch.
     Label the rebuilt first decision and keep the selected model. Rebuild Tools,
     Notes and Memory through the same independent selection path as live decisions.
     Export the three lookup records with the actual request and selected positions.
-    Keep explicit summary diagnostics local to the branch that issued the search.
+    Keep explicit Memory searches local to their issuing branch.
     An exact replay starts before the recorded answer's tool calls.
     Keep each validated Note citation with its literal source and candidate
     number. Report unresolved references separately. Preserve the ordered numbers in
     rerank.selected separately from the visible Note indices.
     A selector thinking comparison requires an unedited rebuild. Set selector_think
-    once on each branch. Omission keeps the configured recall_selector.think value.
+    once on each branch to explicitly use the chat selector. Omission keeps
+    the configured backend and recall_selector.think value.
     Apply the override only to independent PC selection requests for Tools, Notes
     and Memory, including split batches, later decisions, children and corrections.
-    Keep disabled selectors disabled. Preserve the main profile, summary settings,
+    Keep disabled selectors disabled. Preserve the main profile,
     ticket contract and other branches. Never reuse selections across branches.
-    Reject combinations with prompt, note, layout, learn or note_responses. Continue from
+    Reject combinations with prompt, note, layout or learn.
+    Separately, a nonblank note_criterion on a fresh rebuild prepends the
+    literal operator text and a newline to the dedicated Note ranking query.
+    On chat it replaces only selector_collections.notes for that branch.
+    Keep the ordinary selector,
+    its source labels, candidates, schemas and empty choice. Do not combine
+    this edit with other edits, selector_think or a discard. Keep the edit in
+    the branch snapshot across decisions without writing shared prompts.
+    Continue from
     the same checkpoint with only its cursor and optional unchanged target_profile.
     Reject edits before consuming the cursor.
+    Publish a waiting cursor only after its expiry timer starts. On a failed
+    start release its workspace. Keep the last cursor visible after a transport
+    error for explicit retry or discard. Never automatically repeat an uncertain
+    continuation or reopen a consumed cursor.
+    If the continuation was consumed but its response was lost, permit its
+    cursor only to discard that in-flight step's eventual workspace or its
+    immediately waiting successor. Validate the original ticket, practice,
+    exchange and selected profile. Release after active work finishes. Once
+    the successor advances, expires or closes, the predecessor has no effect.
+    Never return a successor token through cleanup or touch another branch.
+    On a definitive invalid continuation hide retry for that branch, explain
+    how to restart at the checkpoint and keep the cleanup reference for closing
+    the dialog or starting fresh. Exclude cleanup references from exports.
     Export the explicit override on each step, actual local_think in each selector
     request, measured usage and elapsed time, failures, reuse, displayed Note and
-    Memory positions and the reasons for each offered tool. Count only calls made
+    Memory positions and separate reasons for native tools and discovery references.
+    Report names of revalidated contracts reused by the submitted calls in
+    reused_contracts, separate from the definitions in this request.
+    Preserve recorded forms on exact replay. Recheck the submitted lookup on
+    rebuild even when an older receipt offered its entire ranking. Count only calls made
     during the step. A recorded selection on exact replay adds no new call.
     Keep private reasoning and unvalidated selector responses out of the export.
-    Preserve the original ticket's response contract on replay and continuation.
-    Only an explicit rebuild may override note_responses for a private comparison.
-    Preserve the chosen mode on continuations, including child decisions and retries.
-    At each decision bind the response contract to the Note positions actually visible after
-    window fitting. Export the exact displayed questions by index and show each beside
-    its public response, including questions with no validated response. Keep ordinary
-    controls free of reconstructed questions. Display applicability and intended use
-    separately, preserving undecided choices and null for no description. Record the required
-    indices and responses separately from execution receipts. A response establishes
-    no relevance, adoption or execution.
+    Show visible Note positions and preserve the situation and ordered focus
+    titles from each decision's fitted method revision. Keep unshown
+    guidance out of the visible Note list. Rebuild from the branch's own catalog.
+    Preserve native call order and bind each receipt to its original call position.
     Default to the recorded PC profile. Allow explicit selection of another configured
-    profile for the whole branch, including recorded schema decisions. Disclose the
+    profile for the whole branch. Disclose the
     data shared and possible charges. Re-encode native messages and tools for its provider.
-    Keep the input intact on the first recorded decision. Refuse incompatible recordings
-    without dispatch. Mark the profile in the trace and bind it across continuations.
+    Keep the input intact on the first recorded decision. An incompatible historical
+    contract may anchor a fresh rebuild but cannot be resubmitted. Mark the profile in the trace
+    and bind it across continuations.
     Support a single control branch without running two additional experiments.
-    On rebuild only, restore the grants, schema order, action disclosures and command
+    On rebuild only, restore the grants, recent tool signatures and order, schema order, action disclosures and command
     registrations from immediately before preparation. Remove the
     automatic search entry for this decision. Preserve earlier grants, searches and receipts
     in storage. Rebuild inputs with the live current-batch rule, including corrections.
@@ -107,9 +158,17 @@ what:
     Only a rebuild renders and validates the current Memory headings.
     Compare task-first and native tool messages at each eligible decision. Mark unchanged inputs
     for other decisions. Preserve source boundaries for Memory and reserve space for call envelopes.
+    Ignore whitespace-only assistant content when combining native messages.
+    Keep the original layout if the assistant also sent visible text.
+    Match each tool result to its call by ordered ID and
+    function name. Include the submitted function and complete arguments in the corresponding
+    receipt heading, outside the result body. Preserve each invocation, including repeated tools.
+    When restoring native pagination, pair next_page with its own tool result name and ID.
+    Keep the underlying reader and effective offset in the receipt evidence.
     A local argument archive does not prevent reordering. Verify archived arguments against
     the checkpoint before emitting a native call. Never invent or execute a missing call.
-    Preserve the response reserve and mark a skipped layout with its reason.
+    If the full submission would consume the response reserve, skip the change,
+    preserve the original messages and mappings and report the reason.
     Bind the same prompt and execution snapshot as ticket-run for the branch lifetime.
     Render Checklist lookup failures from that binding, including the missing path segment
     and available parent. Never reopen a prompt file in the private working directory.
@@ -127,6 +186,17 @@ what:
     Rebuild the original preparation event with its own dependencies. Do not project a
     service restart into a checkpoint comparison.
     Keep branch Memory and new embeddings private across steps and release them with the branch.
+    Snapshot the source project's knowledge document separately from the fixed
+    catalog bundle on branch creation. Reuse the matching immutable project's
+    embeddings through read-only access only while revision and model identity
+    agree. Rebuild missing vectors privately from the frozen document. Never
+    update, recreate or prune the live knowledge index from a branch.
+    A rebuilt checkpoint and its continuations visit the same original range
+    coordinates as live indexing. Advance one recall.embedding_batch per lookup
+    within the branch. Resolve passages only from the branch prefix.
+    Reuse completed embeddings across steps. Keep short records and already
+    indexed ranges searchable during a range outage. Never schedule a live
+    index update or write to a ticket when preparing a private lookup.
     On remote workers seed Tools and Checklist vectors from matching shared content
     through read-only lookup. Keep new vectors, centroids, journal writes, sequence
     counters and workspace text in the branch. Only the original archived inputs
@@ -192,7 +262,7 @@ how:
       layout: {get: input.layout}
       rebuild: {get: input.rebuild}
       selector_think: {get: input.selector_think}
-      note_responses: {get: input.note_responses}
+      note_criterion: {get: input.note_criterion}
       learn: {get: input.learn}
       prompt: {get: input.prompt}
       note: {get: input.note}

@@ -1,16 +1,38 @@
 "use strict";
 
 function promptFields(detail,body){
-    const fields=[], labels={base:"Hive prompt",rules:"Response rules",tools:"Available tools",
-        notes:"Checklist Notes",state:"Current state",guidance:"Turn guidance"};
+    const fields=[],o=detail.origins||{};
     const add=(title,original,address)=>fields.push({title,original,baseline:original,text:original,address});
     for(const [message,m] of body.messages.entries()){
         if(typeof m.content!=="string" || !["system","user"].includes(m.role))continue;
-        const rows=m.role==="system"?systemSections(detail.origins||{},m.content,message):[];
-        if(rows.length)rows.forEach(({key,text})=>add(labels[key]||key,text,{message}));
-        else add(m.role==="system"?"System prompt":"Task and receipts",m.content,{message});
+        if(m.role==="system"){
+            const rows=systemSections(detail,m.content,message);
+            if(rows.length)rows.forEach(({title,text})=>add(title,text,{message}));
+            else add("System prompt",m.content,{message});
+            continue;
+        }
+        const parts=message===(o.system_split?2:1)?o.parts:o.messages?.[message]?.parts;
+        const titles={ticket_paths:ticketPathsTitle,checklist_notes:checklistNoteTitle};
+        if(parts?.some(p=>titles[p.kind])&&detail.input?.messages?.[message]?.content===m.content){
+            const chars=Array.from(m.content);
+            if(parts.reduce((n,p)=>n+p.length,0)===chars.length){
+                let start=0,end=0;
+                for(const part of parts){
+                    const title=titles[part.kind];
+                    if(title&&part.length){
+                        if(start<end)add("Task and receipts",chars.slice(start,end).join(""),{message});
+                        start=end+part.length;
+                        add(title,chars.slice(end,start).join(""),{message});
+                    }
+                    end+=part.length;
+                }
+                if(start<end)add("Task and receipts",chars.slice(start).join(""),{message});
+                continue;
+            }
+        }
+        add("Task and receipts",m.content,{message});
     }
-    for(const {function:fn} of body.tools||[]){
+    for(const {function:fn} of detail.input?.tools||body.tools||[]){
         const tool=fn.name;
         add(tool+" · Description",fn.description||"",{tool});
         function parameters(schema,path){
@@ -71,8 +93,6 @@ function sampleOutput(sample){
         sample.inference?.generation_ms!=null?(sample.inference.generation_ms/1000).toFixed(2)+" s generation":""];
     let html="<small>"+esc(stats.filter(Boolean).join(" · "))+"</small>";
     if(sample.diagnostic)html+='<p class="sampleError">'+esc(sample.diagnostic)+'</p>';
-    for(const [index,response] of Object.entries(sample.note_responses||{}))
-        html+=fold("Note "+index,"Validated response",publicNoteResponse(response));
     for(const row of sample.calls){
         const op=row.function||row;
         html+=callPreview(op);
@@ -105,7 +125,7 @@ function comparePrompts(id,detail,exchange,runFork=false){
     $("compareSource").textContent=(model||"Recorded PC")+" · "+wireChannel(body)+" · "+(body.options.num_ctx??"Default")+" context · Thinking "+thinking;
     $("recordedOutput").innerHTML=saved && detail.wire.length===1?
         fold("Recorded output",detail.operation||detail.status,sampleOutput({
-            calls:saved.tool_calls||[],text:saved.content,finish:saved.finish,usage:detail.usage,note_responses:detail.note_responses,
+            calls:saved.tool_calls||[],text:saved.content,finish:saved.finish,usage:detail.usage,
             inference:detail.wire[exchange].inference,diagnostic:detail.error})):"";
     picker.replaceChildren(...fields.map((field,i)=>new Option(field.title,i)));
     const preferred=fields.findIndex(f=>f.title==="Response rules");
@@ -139,7 +159,7 @@ function comparePrompts(id,detail,exchange,runFork=false){
     }
     count.value=hiveSettings.comparison_pairs;busy(false);select();changes();
     let stopped=false;
-    const fork=checkpointFork(dialog,session,{id,number,exchange},runFork);
+    const fork=checkpointFork(dialog,session,{id,number,exchange},runFork,requiresRebuild(detail,body));
     dialog.onclose=()=>{stopped=true;dialog.comparison=null;fork.discard();};
     stop.onclick=()=>{stopped=true;stop.disabled=true;status.textContent="Stopping after this sample…";};
     once.onclick=async()=>{
@@ -194,34 +214,6 @@ function comparePrompts(id,detail,exchange,runFork=false){
     if(runFork)fork.start();
 }
 
-function publicNoteResponse(response){
-    if(response&&typeof response.applies_to_current_practice==="string"&&
-        typeof response.use_checklist==="string"&&(response.how===null||typeof response.how==="string")){
-        return '<p><b>Applies here</b> '+esc(response.applies_to_current_practice)+
-            ' · <b>Would use Checklist</b> '+esc(response.use_checklist)+'</p>'+
-            '<p dir="auto"><b>How</b> '+(response.how===null?'<i>Unspecified (null)</i>':esc(response.how))+'</p>';
-    }
-    return '<p class="absent">No validated response recorded</p>';
-}
-
-function decisionNotes(row){
-    const required=row.note_response_indices||[],responses=row.note_responses||{};
-    const shown=(row.notes||[]).filter(m=>m.shown);
-    const indices=row.note_responses_enabled?required:shown.map(m=>m.index);
-    const title=row.note_responses_enabled?"Note responses · "+required.length+" required":"Control · standard response format · Optional Notes";
-    const rows=indices.map(index=>{
-        const match=shown.find(m=>m.index===index),response=responses[index];
-        const question=row.note_responses_enabled&&row.note_questions?.[index];
-        const prompt=typeof question==="string"&&question.trim()?
-            '<p class="noteQuestion" dir="auto">'+esc(question)+'</p>':
-            '<strong>Note '+esc(String(index))+'</strong> '+esc(match?.overview||"Description unavailable");
-        const value=row.note_responses_enabled?publicNoteResponse(response):"";
-        return '<div>'+prompt+value+'</div>';
-    });
-    return '<div class="decisionNotes"><b>'+title+'</b>'+(rows.join("")||
-        '<p>No visible Notes recorded.</p>')+'</div>';
-}
-
 function selectorTrace(row){
     const events=Array.isArray(row.recall_events)?row.recall_events:null;
     function publicRequest(request){
@@ -241,17 +233,20 @@ function selectorTrace(row){
     const details=row.request?[piece("Model input","",publicRequest(row.request),"forkInput",false)]:[];
     function selection(source,label,lookup){
         const trace=lookup?.rerank, batches=trace?.batches||[trace];
-        for(const [index,batch] of batches.entries()){
+        if(trace?.backend==="reranker")details.push(fold(label+" reranker",plural(trace.document_count,"document"),rankEvidence(trace),"piece"));
+        for(const [index,batch] of (trace?.backend==="reranker"?[]:batches).entries()){
+            const stage=selectionStage(trace,batch,index);
+            const name=label+(stage.label?" · "+stage.label:"");
+            if(batch?.reason)details.push(piece(name+" · Reason","",selectionReason(batch),"bad",false));
             if(!batch?.request)continue;
-            const name=label+(trace.batches?" · Batch "+(index+1):"");
             const status=batch.reused?"Reused":batch.state==="selected"?"":"No validated answer";
             details.push(piece(name+" selector input",status,publicRequest(batch.request),"selectorInput",false));
-            details.push(citedSources(batch,name+" · ",false));
+            if(!stage.preliminary)details.push(citedSources(batch,name+" · ",false));
             if(batch.state==="selected"&&typeof batch.response==="string")
                 details.push(piece(name+" public answer",status,batch.response,"selectorAnswer",false));
         }
         const candidates=trace?.shortlisted??lookup?.shortlist?.length??
-            lookup?.candidates?.filter(c=>Number.isInteger(c.position)).length;
+            trace?.document_count??lookup?.candidates?.filter(c=>Number.isInteger(c.position)).length;
         const count=Number.isSafeInteger(candidates)?plural(candidates,"candidate"):
             lookup?.state==="no_history"?"0 candidates":"Count unavailable";
         const records=events?.filter(e=>e.source===source)||[];
@@ -266,6 +261,7 @@ function selectorTrace(row){
             trace?.reason==="disabled"||lookup.state==="disabled"?"Selection disabled":
             trace?.state==="unavailable"||lookup.state==="failed"?"Selection unavailable":"No selection";
         const activity=[];
+        if(trace?.backend)activity.push(trace.backend==="reranker"?"Dedicated reranker":"Chat selector");
         if(calls.length){
             activity.push(plural(calls.length,"request"));
             const modes=new Set(batches.filter(b=>b?.request&&!b.reused).map(b=>b.request.local_think));
@@ -284,22 +280,27 @@ function selectorTrace(row){
             '</b><small>'+esc(activity.join(" · "))+'</small>'+(calls.length?'<small>Tokens · '+measured+'</small>':'')+'</dd>';
     }
     const offered=row.tool_sources&&Object.keys(row.tool_sources), memory=row.memory_lookup?.shown;
+    const references=Object.keys(row.tool_references||{});
     const notes=row.notes?.filter(n=>n.shown);
     const visible=[offered?plural(offered.length,"tool")+" offered":"Offers not recorded",
+        references.length?plural(references.length,"reference"):"",
         notes?plural(notes.length,"Note")+" shown":"", memory?"Memory shown "+memory.length:""].filter(Boolean);
-    const candidate=n=>Number.isSafeInteger(n)?" (candidate "+n+")":"";
-    const menu=[offered?.join(", "),notes?.map(n=>"Note "+n.index+candidate(n.candidate_number)+" · "+n.overview).join("\n"),
-        memory?.map(m=>"Memory "+m.index+candidate(m.position)+" · Round "+m.number).join("\n")].filter(Boolean).join("\n");
+    const candidate=(lookup,n)=>selectedPosition(lookup,n)?" (candidate "+n+")":"";
+    const menu=[offered?.join(", "),references.length?"References · "+references.join(", "):"",
+        notes?.map(n=>"Note "+n.index+
+        (n.source==="opened"?" (opened)":candidate(row.note_lookup,n.candidate_number))+" · "+n.overview).join("\n"),
+        memory?.map(m=>"Memory "+m.index+candidate(row.memory_lookup,m.position)+" · Round "+m.number).join("\n")].filter(Boolean).join("\n");
     return '<dl class="selectorTrace" aria-label="Local PC selection">'+selection("tools","Tools",row.tool_lookup)+
         selection("notes","Notes",row.note_lookup)+selection("memory","Memory",row.memory_lookup)+
+        (row.knowledge_lookup?selection("knowledge","Knowledge",row.knowledge_lookup):"")+
         '</dl>'+fold("Visible input",visible.join(" · "),'<p class="decisionAction">Check receipts for execution.</p>'+
-            '<div class="value">'+esc(menu)+'</div>'+details.join(""));
+            '<div class="value">'+esc(menu)+'</div>'+selectorActions(row)+details.join(""));
 }
 
 function branchFiles(rows){
     return rows.reduce((total,row)=>total+(row.files?.length||0),0);
 }
-function forkTrace(row,paired=false,selector=false){
+function forkTrace(row,selector=false){
     const names=row.calls.map(c=>(c.function||c).name).join(" → ");
     const status=[row.rebuilt?"Rebuilt input":"",row.layout==="unchanged"?"Original layout":row.layout,row.layout_reason,row.note_omitted?"Note omitted":"",
         row.returned?"Child returned":"",row.delivered?"Private reply":"",
@@ -309,44 +310,46 @@ function forkTrace(row,paired=false,selector=false){
         if(r.repeat_of)status.push("Same content as "+r.repeat_of);
         if(r.cursor)status.push("Next "+r.cursor.field+" "+r.cursor.value);
     }
-    let html=selector?selectorTrace(row):piece("Model input","",row.request,"",false);
+    let html=selector?selectorTrace(row):piece("Model input","",row.request,"",false)+selectorActions(row,true);
     if(!selector&&row.memory_lookup)html+=piece("Memory · before this decision",row.memory_lookup.state,row.memory_lookup,"",false);
-    if(paired||row.note_responses_enabled){
-        if(!selector||row.note_responses_enabled)html+=decisionNotes(row);
-        const body=json(row.text),requested=Array.isArray(body?.calls)?body.calls.filter(c=>typeof c?.name==="string"):[];
-        const decision=names||requested.map(c=>c.name).join(" → ")||(row.operation==="text"?"Reply":row.operation);
+    if(selector){
+        const decision=names||(row.operation==="text"?"Reply":row.operation);
         html+='<p class="decisionAction"><b>Decision</b> '+esc(decision||"No decision recorded")+
             ' · '+esc(row.receipts.length+(row.receipts.length===1?" receipt":" receipts"))+'</p>';
-        if(typeof body?.reply==="string"&&body.reply!==row.output)html+=piece("Proposed reply","",body.reply);
-        if(!row.calls.length)for(const call of requested)html+=callPreview(call);
         for(const call of row.calls)html+=callPreview(call.function||call);
         if(row.diagnostic)html+='<p class="sampleError">'+esc(row.diagnostic)+'</p>';
     }else{
-        if(row.notes?.length)html+=piece("Checklist Notes","Matched and shown",row.notes,"",false);
+        if(row.notes?.length){
+            const visibility=row.notes.every(n=>typeof n.shown==="boolean")?
+                row.notes.filter(n=>n.shown).length+" of "+row.notes.length+" shown":"Visibility not recorded";
+            html+=piece("Checklist candidates",visibility,row.notes,"",false);
+        }
         html+=sampleOutput(row);
     }
     for(const r of row.receipts){
-        html+=fold(r.invocation+" · "+r.name,r.outcome_unknown?"Unconfirmed":r.ok?"OK":"Error",
+        const title=[r.invocation,r.name,submittedCall(r)].filter(Boolean).join(" · ");
+        html+=fold(title,r.outcome_unknown?"Unconfirmed":r.ok?"OK":"Error",
             piece("Arguments","",r.arguments)+piece("Receipt","",r.header+"\n"+r.text));
     }
     if(row.delivery){
         html+=piece("Private reply","Branch only",row.delivery.content)+
             '<div>'+evidenceSummary(row.delivery)+'</div>'+replyActions(row.delivery,"Includes activity before the checkpoint in this request.",true);
     }else if(row.output!=null)html+=piece("Root output","Private",row.output);
-    if(paired||row.note_responses_enabled){
-        html+=fold("Decision details",row.finish||"",sampleOutput({...row,calls:[],diagnostic:null,text:"",note_responses:null})+
+    if(selector){
+        html+=fold("Decision details",row.finish||"",sampleOutput({...row,calls:[],diagnostic:null,text:""})+
             (row.text?piece("Original model output","",row.text):""));
     }
     return fold((row.phase?row.phase+" · ":"")+"Round "+row.number+" · "+(names||row.operation||row.finish),
-        [row.path?"Todo "+row.path:"Root",...status].join(" · "),html,"",paired||row.state==="returned");
+        [row.path?"Todo "+row.path:"Root",...status].join(" · "),html,"",selector||row.state==="returned");
 }
 
-function checkpointFork(dialog,session,origin,runFork){
+function checkpointFork(dialog,session,origin,runFork,rebuildOnly){
     const start=$("forkNew"),stop=$("forkStop"),more=$("forkMore"),save=$("forkExport"),
         count=$("forkCount"),prompt=$("forkPrompt"),note=$("forkNote"),status=$("forkStatus"),
         results=$("forkResults"),single=$("singleMode"),fork=$("forkMode");
     const current=()=>dialog.open&&dialog.comparison===session;
     const automatic=$("forkAuto"),study=$("forkStudy"),edits=$("forkEdits"),profile=$("compareProfile");
+    const criterion=$("forkNoteCriterion"),criterionEdit=$("forkCriterionEdit");
     $("forkLifetime").textContent=hiveSettings.idle_minutes;
     automatic.checked=hiveSettings.until_return;
     automatic.onchange=()=>{count.disabled=automatic.checked;};
@@ -356,18 +359,18 @@ function checkpointFork(dialog,session,origin,runFork){
         single.setAttribute("aria-pressed",String(!on));fork.setAttribute("aria-pressed",String(on));
         $("singlePanel").hidden=on;$("forkPanel").hidden=!on;
     }
-    single.onclick=()=>mode(false);fork.onclick=()=>mode(true);mode(runFork);
-    for(const option of study.options)option.disabled=origin.exchange!==0&&["rebuild","responses","learn","selector"].includes(option.value);
-    study.value="control";
-    prompt.value=note.value=status.textContent="";
+    single.hidden=rebuildOnly;
+    single.onclick=()=>mode(false);fork.onclick=()=>mode(true);mode(runFork||rebuildOnly);
+    for(const option of study.options)option.disabled=rebuildOnly?["control","layout"].includes(option.value):
+        origin.exchange!==0&&["rebuild","learn","selector"].includes(option.value);
+    study.value=rebuildOnly?"rebuild":"control";
+    prompt.value=note.value=criterion.value=status.textContent="";
     function plan(){
         const target=profile.value==="pc"?{}:{target_profile:profile.value};
         const branch=(name,edit)=>({name,edit:{...target,...edit},rows:[]});
         switch(study.value){
-            case "selector":return [false,true].map(think=>branch("PC selector thinking "+(think?"on":"off"),
+            case "selector":return [false,true].map(think=>branch("PC chat selector thinking "+(think?"on":"off"),
                 {rebuild:true,selector_think:think}));
-            case "responses":return [branch("Control",{rebuild:true,note_responses:false}),
-                branch("Note responses",{rebuild:true,note_responses:true})];
             case "learn":return [branch("Private",{rebuild:true,learn:true})];
             case "layout":return [branch("Control",{}),branch("Task first",{layout:"task_first"}),branch("Native",{layout:"native"})];
         }
@@ -375,15 +378,17 @@ function checkpointFork(dialog,session,origin,runFork){
         const rows=[branch("Control",source)];
         if(edits.open&&prompt.value.trim())rows.push(branch("Prompt",{...source,prompt:prompt.value}));
         if(edits.open&&note.value.trim())rows.push(branch("Note",{...source,note:note.value}));
+        if(edits.open&&source.rebuild&&criterion.value.trim())
+            rows.push(branch("Note selection",{...source,note_criterion:criterion.value}));
         return rows;
     }
     function updateCount(){
         start.textContent=study.value==="learn"?"Run learning experiment":
-            ["Run one branch","Run two branches","Run three branches"][plan().length-1];
+            ["Run one branch","Run two branches","Run three branches","Run four branches"][plan().length-1];
     }
     function studyOptions(){
         edits.open=false;
-        $("forkResponsesInfo").hidden=study.value!=="responses";
+        criterionEdit.hidden=study.value!=="rebuild";
         $("forkText").hidden=!["control","rebuild"].includes(study.value);
         $("forkSelector").hidden=study.value!=="selector";
         $("forkLearning").hidden=study.value!=="learn";
@@ -393,12 +398,12 @@ function checkpointFork(dialog,session,origin,runFork){
             "Start with the recorded input. Later rounds use current retrieval and tools.";
         updateCount();
     }
-    edits.ontoggle=prompt.oninput=note.oninput=updateCount;
+    edits.ontoggle=prompt.oninput=note.oninput=criterion.oninput=updateCount;
     study.onchange=studyOptions;
     studyOptions();
     function controls(on){
         busy=on;start.hidden=on;stop.hidden=!on;stop.disabled=false;
-        profile.disabled=single.disabled=study.disabled=automatic.disabled=prompt.disabled=note.disabled=on;
+        profile.disabled=single.disabled=study.disabled=automatic.disabled=prompt.disabled=note.disabled=criterion.disabled=on;
         count.disabled=on||automatic.checked;
         save.hidden=on||!branches.some(b=>b.rows.length);
         more.hidden=on||!branches.some(b=>b.cursor);
@@ -406,9 +411,10 @@ function checkpointFork(dialog,session,origin,runFork){
     results.replaceChildren();results.classList.remove("paired");count.value=hiveSettings.sample_decisions;controls(false);
     function discard(){
         stopping=true;
-        for(const b of branches)if(b.cursor){
-            api("ticket-fork",{...origin,cursor:b.cursor,discard:true}).catch(()=>{});
-            b.cursor=null;
+        for(const b of branches){
+            const cursor=b.cursor||b.cleanup;
+            if(cursor)api("ticket-fork",{...origin,cursor,target_profile:b.edit.target_profile,discard:true}).catch(()=>{});
+            b.cursor=b.cleanup=null;
         }
     }
     function paint(b){
@@ -424,9 +430,12 @@ function checkpointFork(dialog,session,origin,runFork){
         if(fresh){
             discard();
             branches=plan();
-            results.classList.toggle("paired",["selector","responses"].includes(study.value));
+            const onlyCriterion=branches.some(b=>b.edit.note_criterion)&&!branches.some(b=>b.edit.prompt||b.edit.note);
+            results.classList.toggle("paired",study.value==="selector"||onlyCriterion);
             results.innerHTML=branches.map(()=>"<section><h2></h2></section>").join("");
             branches.forEach(paint);
+        }else{
+            for(const b of branches)if(b.cursor)b.error=null;
         }
         controls(true);stopping=false;
         try{
@@ -437,14 +446,13 @@ function checkpointFork(dialog,session,origin,runFork){
                     const dest=results.children[branches.indexOf(b)];
                     status.textContent="Running "+b.name+" · Decision "+(b.rows.length+1);
                     const args=b.cursor?{cursor:b.cursor,target_profile:b.edit.target_profile}:b.edit;
-                    b.cursor=null;
                     try{
                         const {cursor,...row}=await api("ticket-fork",{...origin,...args});
                         b.cursor=cursor;
                         if(!current()){discard();return;}
                         b.rows.push(row);
-                        dest.insertAdjacentHTML("beforeend",forkTrace(row,results.classList.contains("paired"),
-                            typeof b.edit.selector_think==="boolean"));
+                        dest.insertAdjacentHTML("beforeend",forkTrace(row,branches.some(branch=>
+                            typeof branch.edit.selector_think==="boolean"||branch.edit.note_criterion)));
                         for(const file of row.files||[]){
                             const download=document.createElement("button");
                             download.textContent="Download · "+file.path+" · "+file.size+" bytes";
@@ -462,17 +470,24 @@ function checkpointFork(dialog,session,origin,runFork){
                     }catch(error){
                         if(!current())return;
                         b.error=error.message;
+                        if(b.cursor&&error.code==="invalid_fork"){
+                            b.cleanup=b.cursor;
+                            b.cursor=null;
+                        }
                         dest.insertAdjacentHTML("beforeend",'<p class="sampleError">'+esc(b.error)+'</p>');
                     }
                     paint(b);
                 }
-                if(!branches.some(b=>b.cursor))break;
+                if(!branches.some(b=>b.cursor&&!b.error))break;
             }
         }finally{
             if(current()){
                 controls(false);
                 branches.forEach(paint);
-                status.textContent=branches.some(b=>b.cursor)?"Paused between decisions. Continue uses the original edits.":
+                status.textContent=branches.some(b=>b.cursor&&b.error)?
+                    "Continuation unconfirmed. Continue retries the same single-use cursor. A consumed or expired cursor cannot resume.":
+                    branches.some(b=>b.cleanup)?"An interrupted branch cannot resume. Start a new run from the checkpoint or close to discard it.":
+                    branches.some(b=>b.cursor)?"Paused between decisions. Continue uses the original edits.":
                     "Branches stopped. A root reply does not verify the deliverables.";
             }
         }

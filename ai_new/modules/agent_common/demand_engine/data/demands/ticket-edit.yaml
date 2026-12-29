@@ -13,7 +13,8 @@ input:
   version: int
 what:
   claim: Edit only ticket metadata, preserving the original goal and all recorded inputs.
-  promise: Reject stale edits and never dispatch a model request.
+  promise: Hold the ticket claim against deletion, reject stale edits and never dispatch a model request.
+    Recheck the active project under project admission at the metadata write.
 how:
   do:
   - call: tickets.edit

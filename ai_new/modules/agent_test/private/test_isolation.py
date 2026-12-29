@@ -44,6 +44,8 @@ class WorkspaceResolveTest(unittest.TestCase):
                 fork = branch.resolve(request)
                 self.assertEqual((live["cwd_allowed"], fork["cwd_allowed"]),
                                  (relative is not None, relative is not None))
+                self.assertEqual((live["cwd_default"], fork["cwd_default"]),
+                                 (relative == ".", relative == "."))
                 if relative is not None:
                     self.assertEqual(Path(live["cwd"]), Path(self.tmp).resolve() / relative)
                     self.assertEqual(Path(fork["cwd"]), branch.root / relative)
@@ -124,9 +126,12 @@ class ExecWorkspaceTest(unittest.TestCase):
         self.assertTrue(out["ok"], out)
         self.assertEqual(Path(out["cwd"]), root.resolve())
         self.assertTrue(out["ensure"])
+        for cwd in (".", "./", str(root.resolve())):
+            self.assertTrue(_exec_cwd(self.ctx, cwd, {"project": "p1", "ticket": "T-1"})["ensure"])
         shared = root.resolve() / "documents"
         out = _exec_cwd(self.ctx, str(shared), {"project": "p1", "ticket": "T-1"})
         self.assertTrue(out["ok"], out)
+        self.assertFalse(out["ensure"])
         self.assertEqual(Path(out["cwd"]), shared)
 
     def test_other_ticket_and_escape_rejected(self):

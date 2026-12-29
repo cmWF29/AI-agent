@@ -9,9 +9,10 @@ input:
 what:
   claim: Recheck ownership and remove only the reviewed batch while sessions are inactive.
   promise: Keep all current tickets and their journal-owned sources. Remove only reviewed
-    orphan summary files with a canonical journal ID and no journal or session owner.
+    unowned session history and detached archives.
     Derive each filename owner from logs.paths.session. Preserve unknown filenames
-    and refuse cleanup when ownership cannot be verified.
+    and refuse cleanup when ownership cannot be verified. Exclude new indexing
+    pages and drain active pages on each selected session before private removal.
 how:
   do:
   - call: tickets.cleanup

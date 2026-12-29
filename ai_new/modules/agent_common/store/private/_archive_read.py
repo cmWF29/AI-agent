@@ -24,11 +24,14 @@ def _unavailable():
     return ValueError(module_text("agent_common/store", "invalid_attachment"))
 
 
+def private_path(relative):
+    return any(part.rstrip(" .").casefold() == _REVISIONS for part in relative.parts)
+
+
 def public_path(root, path):
     """Keep the private revision namespace out of ordinary file operations."""
-    for part in path.relative_to(root).parts:
-        if part.rstrip(" .").casefold() == _REVISIONS:
-            raise _unavailable()
+    if private_path(path.relative_to(root)):
+        raise _unavailable()
     _regular_location(root, path)
 
 
@@ -123,13 +126,29 @@ def _find(stream, offsets, version, start, keyword):
     return found, None
 
 
-def read_page(path, offset, limit, cap, keyword=None, *, origin=None, revision=None):
+def read_page(path, offset, limit, cap, keyword=None, *, origin=None, revision=None, archive=False):
     if keyword is not None and (not isinstance(keyword, str) or not keyword):
         raise ValueError(module_text("agent_common/store", "empty_keyword"))
     if offset < 0 or (limit is not None and limit <= 0) or cap <= 0:
         raise ValueError(module_text("agent_common/store", "invalid_page"))
     if not path.is_file():
         return dict(exists=False, size=0, encoding="utf8", text="", total=0, offset=offset)
+    if archive:
+        from . import _log_codec
+        text = _log_codec.unpack(bounded_bytes(path))
+        result = dict(exists=True, size=len(text.encode()), encoding="utf8", total=len(text), offset=offset)
+        if keyword is not None:
+            hit = text.find(keyword, offset)
+            if hit < 0:
+                return dict(result, text="", matched=False)
+            following = text.find(keyword, hit + 1)
+            result.update(offset=hit, matched=True, next_match_offset=following if following >= 0 else None)
+            offset = hit
+        page = text[offset:offset + min(limit or cap, cap)]
+        result["text"] = page.encode()[:cap].decode(errors="ignore")
+        if page and not result["text"]:
+            raise ValueError(module_text("agent_common/store", "page_bytes", size=len(page[0].encode())))
+        return result
     with path.open("rb") as stream:
         version = _version(stream)
         _verify_revision(stream, origin, revision)
@@ -168,11 +187,20 @@ def read_page(path, offset, limit, cap, keyword=None, *, origin=None, revision=N
         return dict(exists=True, size=version[2], encoding=encoding, text=body, total=total, offset=offset, **match)
 
 
-def read_bytes_resolved(ctx, path, *, origin=None, revision=None):
+def bounded_bytes(path, remaining=None):
+    limit = policy.storage.whole_file_bytes if remaining is None else remaining
+    with path.open("rb") as stream:
+        raw = stream.read(min(limit, os.fstat(stream.fileno()).st_size) + 1)
+        if len(raw) > limit or stream.read(1):
+            raise ValueError(module_text("agent_common/store", "whole_file_limit"))
+        return raw
+
+
+def read_bytes_resolved(ctx, path, *, origin=None, revision=None, bounded=False):
     """Read an entire file for download, or return None if missing."""
     p = Path(path)
     if p.is_file():
-        raw = p.read_bytes()
+        raw = bounded_bytes(p) if bounded else p.read_bytes()
         if revision is not None:
             digest = _fingerprint(origin)
             digest.update(raw)

@@ -12,7 +12,7 @@ input:
   project: str
 what:
   claim: Delete explicitly selected inactive tickets and their private records.
-  promise: Remove each confirmed session's journal, model summary cache and Memory indexes
+  promise: Remove each confirmed session's journal, legacy private caches and Memory indexes
     on their storage node. Match leases by exact owner or ticket identity.
     Preserve project files, shared resources and other journals and leases.
     Discover session records with the same logs.paths.session template used for
@@ -25,6 +25,16 @@ what:
     entry lies inside a selected directory. Report the path and how to resolve it.
     Use the corresponding module's configured ticket directory for each removal.
     Remove all saved reply attachment revisions with the selected ticket.
+    Hold ticket and session claims through private removal. Reject live or malformed
+    execution leases bound to the selection before recording the deletion.
+    Exclude new indexing pages for each selected session before changing the
+    artifact index. Stop local work and wait for an outstanding page on storage,
+    including one held by another node after the session returned. Use the same
+    runtime.future_timeout budget. Refuse the deletion on timeout or lost exclusion.
+    Compare the complete lease at removal. Persist the selected bindings before
+    changing the index and retry interrupted work under the same claims.
+    Retire private empty lock files after use, including prior archive locks
+    derived from owned files. Preserve sequence values and unrelated locks.
 how:
   do:
   - call: tickets.delete

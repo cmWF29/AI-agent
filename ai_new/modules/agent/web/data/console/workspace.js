@@ -201,7 +201,6 @@ async function showPage(page,initialCatalog,route){
             active_sessions:"Active ticket sessions",tickets:"Tickets",sessions:"Ticket sessions",unfinished_requests:"Saved in-flight requests",
             detached_sessions:"Detached ticket sessions",memory_indexes:"Ticket Memory indexes",memory_passages:"Indexed passages",
             orphan_memory:"Unowned Memory indexes",unreadable_indexes:"Unreadable indexes",orphan_journals:"Unowned journals",
-            summaries:"Summary caches",orphan_summaries:"Unowned summary caches",
             orphan_archives:"Unowned archive directories",orphan_wire:"Unowned raw exchanges",detached_archives:"Unowned session archives",unbound:"Unbound unnamed sessions",record_notes:"Ownership notes"};
         element.innerHTML='<dl>'+Object.entries(labels).map(([key,title])=>pairRow(title,String(counts[key]))).join("")+
             '</dl><p>Snapshot of this server. Saved requests can be paused. Shared tools and checklists are separate. Reopen to refresh.</p>';
@@ -211,7 +210,7 @@ async function showPage(page,initialCatalog,route){
         button.textContent="Review history cleanup";
         button.onclick=handle(()=>{
             const affected={unbound:"Unbound unnamed sessions",detached_sessions:"Detached sessions",orphan_wire:"Unowned raw exchange directories",
-                detached_archives:"Unowned session archives",orphan_summaries:"Unowned summary caches"};
+                detached_archives:"Unowned session archives"};
             const rows=Object.entries(affected).filter(([key])=>counts[key]).map(([key,title])=>pairRow(title,String(counts[key]))).join("");
             editForm("Permanently remove unowned history?",form('<dl>'+rows+'</dl><p>Removes only this reviewed batch on this server, including private history of detached sessions. Current tickets, project files and referenced archives stay intact. This cannot be undone.</p>',"Delete permanently","cancel","Cancel",true),async()=>{
                 await api("ticket-history-cleanup",{review});
@@ -323,10 +322,8 @@ async function ticketOptions(){
         field("title","Title",old.title||"")+
         '<details'+(old.limits?' open':'')+'><summary>Resource limits</summary><p>Blank means unlimited. Hive pauses between operations. A request can exceed a limit. Tokens and estimated cost cover main model requests only, excluding recall and external tools. Resume after a limit grants the same allowance again.</p>'+
         Object.entries(limitLabels).map(([k,label])=>'<label class="field">'+label+'<input type="number" min="0" step="'+(["seconds","cny"].includes(k)?"any":"1")+'" name="'+k+'" value="'+esc(old.limits?.[k]??"")+'" placeholder="Unlimited"></label>').join("")+'</details>'+
-        '<details id="advancedTicket"'+(old.task||old.tool_access||old.before_done?.length||old.note_responses!==undefined?' open':'')+'><summary>Advanced execution settings</summary>'+
+        '<details id="advancedTicket"'+(old.task||old.tool_access||old.before_done?.length?' open':'')+'><summary>Advanced execution settings</summary>'+
         '<label class="field">Separate task<textarea name="task" rows="'+hiveSettings.note_rows+'">'+esc(old.task)+'</textarea></label>'+
-        '<label><input type="checkbox" name="note_responses" id="noteResponses">Require a response to each visible Note</label>'+
-        '<p>Hive checks each response locally. The model can decline or remain undecided. Running a Checklist stays optional.</p>'+
         '<label class="field">Tool catalog<select name="tool_access"></select></label>'+
         '<p>Todo controls remain available. This filter provides no filesystem isolation.</p>'+
         '<label class="field">Required before completion<textarea name="before_done" rows="'+hiveSettings.note_rows+'" placeholder="Operation names, one per line">'+esc(old.before_done?.join("\n"))+'</textarea></label>'+
@@ -337,10 +334,8 @@ async function ticketOptions(){
         const required=[...new Set(values.before_done.split(/[,\n]/).map(v=>v.trim()).filter(Boolean))];
         const caps=Object.fromEntries(Object.keys(limitLabels).filter(k=>values[k]).map(k=>[k,Number(values[k])]));
         if(Object.values(caps).some(v=>!Number.isFinite(v)||v<=0))throw Error("Use positive limits or leave blank.");
-        const note=!!values.note_responses;
         const options={limits:Object.keys(caps).length?caps:undefined,title:values.title.trim()||undefined,task:values.task.trim()?values.task:undefined,
-            tool_access:values.tool_access||undefined,before_done:required.length?required:undefined,
-            note_responses:note===hiveSettings.note_responses?undefined:note};
+            tool_access:values.tool_access||undefined,before_done:required.length?required:undefined};
         if(hasTicketOptions(options))draftOptions.set(key,options);
         else draftOptions.delete(key);
         $("editor").close();
@@ -350,11 +345,9 @@ async function ticketOptions(){
     const fields=$("change").elements,select=$("requiredTool");
     const access=fields.namedItem("tool_access"),required=fields.namedItem("before_done");
     renderAccess(access,old.tool_access);
-    $("noteResponses").checked=old.note_responses??hiveSettings.note_responses;
     $("resetOptions").onclick=()=>{
         for(const k of Object.keys(limitLabels))fields.namedItem(k).value="";
         fields.namedItem("title").value=fields.namedItem("task").value=required.value=access.value="";
-        $("noteResponses").checked=hiveSettings.note_responses;
         access.onchange?.();
     };
     select.onchange=()=>{
@@ -485,7 +478,6 @@ async function ticketEditor(id){
     const facts='<dl>'+pairRow("Ticket ID",id)+pairRow("Project",currentProject()?.name)+pairRow("Status",tr?phase(tr):ticketStatus(t))+
         pairRow("Tool catalog",accessLabel(detail.options?.tool_access))+
         pairRow("Required operations",detail.options?.before_done?.join(", ")||"None")+
-        pairRow("Note responses",detail.options?.note_responses?"Required for visible Notes":"Optional Notes")+
         (tr?.limits?pairRow("Resource use",resourceSummary(tr)):"")+(pausedNow?pairRow("Paused",dateLabel(detail.frozen.at))+pairRow("Pause reason",pauseReason(detail.frozen.reason)||"Manual pause"):"")+
         pairRow("Created",dateLabel(t.created))+(tr?pairRow("Model",tr.model)+pairRow("Activity",tr.turns.length+" rounds · "+tr.turns.reduce((s,r)=>s+(operationsOf(r).length||0),0)+" calls"):"")+'</dl>';
     const goal=fold(tr?"Original request":"Original goal","",'<div class="prose">'+esc(tr?.input||t.goal||t.title)+'</div>',"goal",true);
@@ -665,7 +657,7 @@ function usageStats(rows){
 }
 function usageBreakdown(turns){
     const sources={main:"Main model",tools:"Tools selector",notes:"Notes selector",
-        memory:"Memory selector",summary:"Memory summary"};
+        memory:"Memory selector"};
     const groups=Object.fromEntries(Object.keys(sources).map(k=>[k,{calls:[],reused:0}]));
     let missing=0,unresolved=0;
     for(const t of turns){
@@ -695,7 +687,7 @@ function usageBreakdown(turns){
         '<th>Input cached</th></tr></thead><tbody>'+rows.join("")+'</tbody></table>'+
         '<small>Reported tokens only. A dash means unavailable. Partial counts show reporting calls / recorded calls. '+
         'Cache rates use measured input only. Reuse adds no calls.</small>'+
-        (missing?'<small>Selector and summary records missing in '+plural(missing,"round")+'.</small>':'')+
+        (missing?'<small>Selector records missing in '+plural(missing,"round")+'.</small>':'')+
         (unresolved?'<small>Main request status unconfirmed in '+plural(unresolved,"round")+'.</small>':'');
 }
 function metrics(tr){
@@ -898,7 +890,7 @@ function runDetails(){
     const retrieval={};
     for(const t of tr.turns)for(const [source,parts] of Object.entries(t.retrieval_ms||{})){
         for(const [key,ms] of Object.entries(parts))if(Number.isFinite(ms)){
-            const label=({tools_selector:"Tools selection",notes_selector:"Notes selection",memory_selector:"Memory selection",summaries:"Memory summaries",tools:"Tools",checklists:"Checklists",memory:"Memory"})[source]||source;
+            const label=({tools_selector:"Tools selection",notes_selector:"Notes selection",memory_selector:"Memory selection",tools:"Tools",checklists:"Checklists",memory:"Memory"})[source]||source;
             const name=label+({query_ms:" · query",index_ms:" · index",inventory_ms:" · model lookup",embedding_ms:" · embedding"}[key]||"");
             retrieval[name]=(retrieval[name]||0)+ms;
         }
@@ -907,7 +899,7 @@ function runDetails(){
     const seconds=Object.entries(durations).map(([key,ms])=>pairRow(key,(ms/1000).toFixed(2)+" s")).join("");
     editor("Run details",'<dl class="runFacts">'+info.map(([key,value])=>pairRow(key,String(value??"—"))).join("")+'</dl>'+
         (seconds?'<h3>Recorded time</h3><dl class="runFacts">'+seconds+'</dl>':"")+
-        (breakdown?'<h3>Inside recall</h3><p>Query time includes model lookup and embedding. Memory can also wait for summaries. Shared requests run concurrently, so these times overlap.</p><dl class="runFacts">'+breakdown+'</dl>':"")+
+        (breakdown?'<h3>Inside recall</h3><p>Query time includes model lookup and embedding. Shared requests run concurrently, so these times overlap.</p><dl class="runFacts">'+breakdown+'</dl>':"")+
         '<button type="button" id="probeModel" class="primary">Check local model services</button><div role="status" id="nodeReport"></div>');
     const btn=$("probeModel"),report=$("nodeReport");
     btn.onclick=async()=>{

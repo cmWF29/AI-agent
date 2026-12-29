@@ -3,6 +3,7 @@ structures:
     id: str
     parent: str?
     step: str
+    focus: str?
     receive: str[]?
   LibrarySource:
     source: str?
@@ -13,10 +14,14 @@ structures:
   LibraryMethod:
     path: str[]
     overview: str
+    focus: str?
     step: str
     tree: LibraryStep[]
-    tools: str[]
     provenance: LibrarySource?
+  LibraryRoute:
+    path: str[]
+    available: str[]
+    unavailable: str[]
   LibraryChange:
     revision: str
     confirm: bool
@@ -34,6 +39,7 @@ structures:
     description: str?
     argv: str[]?
     workspace_files: bool?
+    requires_args: bool?
   RequirementOptions:
     all: str[]
     read: str[]
@@ -53,14 +59,17 @@ structures:
     paths: list
     stale: bool
     workspace_files: bool?
+    requires_args: bool?
   LibraryMemory:
     number: int
     view: str
     status: str
     origin: str
     operation: str?
-    summarized_at: str?
-    summary_profile: str?
+    part: str?
+    offset: int?
+    chars: int?
+    limit: int?
     text: str
     shown_in: int[]
   LibraryIndex:
@@ -143,6 +152,7 @@ structures:
     claim: str?
   HeadProjection:
     fields: map
+    invalid: str[]?
     busy: bool
   TicketView:
     interrupting: bool?
@@ -195,6 +205,7 @@ structures:
     search_seq: int?
   PreparationGrants:
     available: map
+    recent_tools: RecentTool[]?
     lookup_actions: ToolAction[]?
     action_requests: ToolAction[]?
     schema_order: str[]?
@@ -210,7 +221,7 @@ structures:
     llm_profile: str
     tool_access: str?
     before_done: str[]?
-    note_responses: bool
+    note_responses: bool?  # Historical journal records only.
     serial: bool?
     role_state: str?
     practice_seq: int?
@@ -226,7 +237,13 @@ structures:
   ToolAction:
     name: str
     action: str
+  RecentTool:
+    name: str
+    signature: str
+    invocation: str
+    number: int
   Frame:
+    recent_tools: RecentTool[]?
     action_requests: ToolAction[]?
     lookup_actions: ToolAction[]?
     schema_order: str[]?
@@ -235,9 +252,12 @@ structures:
     entry: str?
     prepared_by: str?
     authored: InputSpan[]?
+    assignment_source: str?
+    waiting_callers: int?
     reflection: bool?
     checklist_run: ChecklistRun?
     step_method: str?
+    step_scope: StepScope?
     submissions: FrameSubmission[]?
     local_owner: int?
     local_groups: LocalGroup[]?
@@ -271,19 +291,26 @@ structures:
     ids: str[]
     content: str
     assignments: map[]
+    retry_fields: map?
+    entry_actions: map?
   LocalGroup:
     calls: Operation[]
   MemoryReference:
     search: int?
     index: int
+    view: str?
   Operation:
     submission_index: int?
     name: str
     arguments: map
     continued_from: str?
     memory_reference: MemoryReference?
+  CreationReservation:
+    path: str
+    expected: map
   Effect:
     kind: str
+    reservation: CreationReservation?
     claim: str?
     module: str?
     path: str?
@@ -429,6 +456,7 @@ structures:
     returned: int?
     todo: map?
   ForkReceipt:
+    submission_index: int?
     attributes: ResultAttributes?
     publication: Publication?
     outcome_unknown: bool?
@@ -451,12 +479,11 @@ structures:
     selector_think: bool?
     recall_events: RecallEvent[]?
     tool_sources: map?
+    tool_references: map?
+    reused_contracts: str[]?
     tool_lookup: map?
     note_lookup: map?
-    note_responses_enabled: bool?
-    note_response_indices: int[]?
-    note_questions: map?
-    note_responses: map?
+    knowledge_lookup: map?
     prepared_at: number?
     target_profile: str?
     phase: str?
@@ -497,7 +524,6 @@ structures:
     original: str
     text: str
   PromptSample:
-    note_responses: map?
     target_profile: str?
     request: map?
     verdict: str
@@ -564,6 +590,7 @@ structures:
     dropped_chars: map?
     killed: str?
     job_limits: map?
+    process_scope: str?
     path_lookup: str?
     executable: str?
     hint: str?
@@ -627,6 +654,7 @@ structures:
     by_code: map
     last_code: int|str?
   ToolReturns:
+    manual: str?
     adapt: str?
     run: str?
     failure: str?
@@ -701,11 +729,12 @@ structures:
     capacity_tokens: int?
   ChecklistStep:
     id: str
-    step: str
+    focus: str
     parent: str?
     receive: str[]?
   ChecklistRun:
     checklist_id: str
+    path: str[]?
     revision: str
     step_ids: str[]
     context_reader: bool
@@ -714,6 +743,7 @@ structures:
   ChecklistReceipt:
     proposal: LibraryMethod?
     overview: str?
+    focus: str?
     step: str?
     tree: LibraryStep[]?
     prerequisites: str[]?
@@ -721,13 +751,15 @@ structures:
     steps: ChecklistStep[]?
     receive: str[]?
     ok: bool
-    tools: str[]?
     read_revisions: map?
     labels: list?
     text: str?
     path: list?
     trees: list?
     checklists: map?
+    total: int?
+    offset: int?
+    next_offset: int?
     matched: list?
     next: value?
     depth: int?
@@ -737,7 +769,6 @@ structures:
     revision: str?
     step_index: int?
     checklist_id: str?
-    revisions: map?
     ids: list?
     present: bool?
     changed: bool?
@@ -810,20 +841,23 @@ structures:
     llm_profile: str?
     tool_access: str?
     before_done: str[]?
-    note_responses: bool?
   TicketMeta:
     <<: *ticket_options
-    note_responses: bool
+    note_responses: bool?  # Historical ticket records only.
   Cancellation:
     id: str
     since: number
   PromptFacts:
+    organize: bool?
+    window_note: bool?
     offline_commands: bool?
     disclosed: bool?
     no_history: bool?
-    followup: bool?
     interrupt: bool?
     step: bool?
+    parent_step: bool?
+    same_brief: bool?
+    step_brief: bool?
     restored: bool?
     publication: bool?
     failure: bool?
@@ -832,10 +866,9 @@ structures:
     empty_files: bool?
     file_error: bool?
     prior_history: bool?
-    suggestions: bool?
     lookup_failed: bool?
+    tool_search: bool?
     label_error: bool?
-    scores: bool?
     notes: bool?
     note_error: bool?
     child: bool?
@@ -843,46 +876,33 @@ structures:
     reflection: bool?
     required: bool?
     requirement_results: bool?
-    receipts: bool?
     no_calls: bool?
-    lookup_only: bool?
     rejected: bool?
-    schema_retry: bool?
-    schema_decision: bool?
-    schema_signatures: bool?
-    pending_calls: bool?
-    pending_notes: bool?
     pending_native: bool?
-    note_responses: bool?
     native: bool?
   PromptFragment:
     section: str
     key: str
     length: int
   PromptValues:
+    capacity: int?
     disclosed: str?
-    started_at: str
-    method: str?
-    forms: str?
-    note_response_keys: str?
-    note_choices: str?
-    receipt_count: int?
     publish_count: int?
-    failed_count: int?
     failed_ids: str?
     unconfirmed_ids: str?
     file_count: int?
     prior_turns: int?
-    turn_scores: str?
-    number: int
     names: str
     caller: int?
     received: int?
     position: int?
+    method: str?
+    step_position: int?
+    step_count: int?
+    waiting_callers: int?
     required_forms: str?
     requirement_results: str?
     note_error: str?
-    suggestions: str?
     lookup_status: str?
   PromptText:
     base: map
@@ -900,9 +920,20 @@ structures:
     field: str
     start: int
     length: int
+  # Historical checkpoint metadata. New step assignments store only their authored spans.
+  StepScope:
+    start: int
+    length: int
+    position: int
+    count: int
+    method: str
+    label: str
   Todo:
     input: str
     authored: InputSpan[]?
+    step_scope: StepScope?
+    assignment_source: str?
+    waiting_callers: int?
     tools: Operation[]?
     receive: int[]?
   PageCursor:
@@ -927,6 +958,11 @@ structures:
     invocation: str
     number: int?
   ToolResult:
+    checklist_hits: map?
+    failure_run: map?
+    recall_preview: map?
+    lookup_contracts: map?
+    discovered: str[]?
     attributes: ResultAttributes?
     source: str?
     location: str?
@@ -971,6 +1007,8 @@ structures:
     search: int?
     received_at: int?
   TodoReturn:
+    # Accepted for journals that recorded dependencies from a caller before explicit runs.
+    inherited: bool?
     assignment_spans: InputSpan[]?
     number: int
     authored_chars: int?

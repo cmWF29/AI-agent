@@ -21,7 +21,7 @@ from ai_new.modules.agent.tickets.private import _pure  # noqa: E402
 from ai_new.modules.agent_common.api.private._errors import ApiError
 from ai_new.modules.agent_common.api.private._structures import Structures
 
-from ai_new.modules.agent_test.private._prompt_fixture import MODULES, load
+from ai_new.modules.agent_test.private._prompt_fixture import DEMANDS, MODULES, load
 
 MSGS = {
     "missing_project": "Select a project.", "missing": "缺单", "project_archived": "项目归档", "ticket_closed": "已结单",
@@ -167,7 +167,7 @@ class Ctx:
 
 def ticket(status="open", **kw):
     rec = {"id": "T-1", "project": "P", "status": status, "pm": "S-PM",
-           "created": 1, "updated": 1, "history": [], "title": "Title", "meta": {"note_responses": False}}
+           "created": 1, "updated": 1, "history": [], "title": "Title", "meta": {}}
     rec.update(kw)
     return rec
 
@@ -219,7 +219,7 @@ class SendNoteTest(unittest.TestCase):
         self.ctx.records[("agent/tickets", self.path)] = ticket()
         self.ctx.records["agent/logs", "sessions/S-PM.yaml"] = dict(
             id="S-PM", ticket="T-1", project="P", kind="ticket", status="queued", messages=[],
-            meta=dict(todo_owner=True, note_responses=False, request="initial", llm_profile="default"))
+            meta=dict(todo_owner=True, request="initial", llm_profile="default"))
         out = tickets._route_send(self.ctx, {"id": "T-1", "text": " hi ", "target": "pm"})
         self.assertEqual(out["id"], "T-1")
         self.assertEqual(out["effects"][0]["fn"], "tickets.append")
@@ -242,12 +242,15 @@ class SendNoteTest(unittest.TestCase):
         self.ctx.records[("agent/projects", "P.yaml")] = {"id": "P"}
         self.assertEqual(tickets._route_note_write(self.ctx, {"id": "T-1", "text": 1})["code"],
                          "bad_input")
-        self.assertEqual(tickets._route_note_write(self.ctx, {"id": "T-1", "text": " "})["code"],
-                         "empty_text")
-        rejected = tickets._route_note_write(self.ctx, dict(id="T-1", text="over", limit=3))
-        self.assertEqual(rejected["code"], "bad_text_long")
-        self.assertNotIn("effects", rejected)
-        out = tickets._route_note_write(self.ctx, dict(id="T-1", text=" ok ", limit=4))
+        self.ctx.messages = load(MODULES / "agent/tickets/data/messages.yaml")
+        limit = load(DEMANDS / "platform-contract.yaml")["settings"]["tickets"]["history_note_chars"]
+        for text, code, error in ((" ", "empty_text", self.ctx.messages["empty_note"]),
+                                  ("a" * limit + " ", "bad_text_long", self.ctx.messages["bad_text_long"].format(limit=limit))):
+            rejected = tickets._route_note_write(self.ctx, dict(id="T-1", text=text))
+            self.assertEqual((rejected["code"], rejected["error"]), (code, error))
+            self.assertNotIn("effects", rejected)
+            self.assertNotIn("store.update", [name for name, _ in self.ctx.calls])
+        out = tickets._route_note_write(self.ctx, dict(id="T-1", text="ok".center(limit)))
         self.assertEqual(self.ctx.calls[-1][0], "store.update")
         self.assertEqual(self.ctx.records[("agent/tickets", self.path)]["history"][-1]["text"], "ok")
         self.assertEqual(out["note"], "ok")
@@ -361,6 +364,18 @@ class CloseSplitTest(unittest.TestCase):
         self.assertEqual(tickets._route_close(self.ctx, dict(payload, verdict=" Accepted "))["verdict"], "accepted")
         self.assertEqual(self.ctx.runtime.stopped, ["S-PM"])
         self.assertEqual(tickets._route_close(self.ctx, dict(payload, verdict="rejected"))["code"], "ticket_closed")
+
+    def test_pending_worker_is_visible_after_pause_and_committed_verdict(self):
+        self.ctx.records[("agent/projects", "P.yaml")] = {"id": "P"}
+        self.ctx.records[("agent/logs", "sessions/S-PM.yaml")] = dict(id="S-PM", ticket="T-1", project="P")
+        self.ctx.runtime.stop = lambda key: dict(ok=False, key=key, code="stop_pending")
+        paused = tickets._route_freeze(self.ctx, {"id": "T-1"})
+        self.assertTrue(paused["stop_pending"])
+        self.assertTrue(paused["effects"])
+        closed = tickets._route_close(self.ctx, dict(id="T-1", verdict="accepted"))
+        self.assertTrue(closed["stop_pending"])
+        self.assertEqual(closed["status"], "closed")
+        self.assertEqual(self.ctx.records[("agent/tickets", self.path)]["verdict"], "accepted")
 
     def test_close_requires_structured_verdict(self):
         self.ctx.records[("agent/projects", "P.yaml")] = {"id": "P"}

@@ -12,13 +12,16 @@ input:
 what:
   claim: Run one bound ticket stack
   promise: >-
+    Take the storage session claim before an execution lease. Use the storage
+    owner's clock for remote leases and a conservative local deadline for cancellation.
+    Serialize journal publication, CAS and record updates with the matching live
+    node, owner, epoch and token at storage. A failed writer must stop accepting work.
+    Log worker failures and process only explicitly queued follow-ups from durable inputs.
     Resolve the ticket from tickets.paths.record. Read project tool exclusions from
     projects.paths.record using the same resolver as Library edits and checkpoint forks.
     Reject a displaced project record before exposing tools or a workspace.
     A paused, closed, missing or mismatched journal cannot start a practice.
-    Keep the ticket's recorded Note response mode on every decision, including
-    follow-ups, child work, corrections and resume. Reject a missing Note response
-    mode or inline practices, frames or sources. Read them only from the bound
+    Reject inline practices, frames or sources. Read them only from the bound
     checkpoint. A fresh queued ticket has no checkpoint until its first write.
     Require the ticket snapshot on the first write, including a pause or failure.
     If the initial read fails before capture, leave the queued owner unchanged
@@ -26,6 +29,22 @@ what:
     Atomically publish the open ticket, its history, the prepared decision, the
     active stack and the inbox cursor with the waiting_model checkpoint. Preserve
     new messages by position and update only those assigned or superseded.
+    After publishing an admitted long root input, let the bounded worker pool
+    precompute user ranges during inference. Check ownership before dispatch.
+    Do not wait for range embeddings or mutate the prepared model input.
+    A normal session wake-up preserves useful work. On explicit cancellation
+    or loss of ownership signal both workers and fence further publication.
+    On a direct claim or execution lease failure invalidate local indexing
+    before releasing the session, even when the API returns a failed result.
+    Claim only one indexing page across nodes at a time. Keep this claim
+    independent of the session, ticket and project during ordinary inference.
+    Within each runtime, share one active background page across all sessions
+    using the same embedding endpoint. Treat both supported loopback names
+    as one host. Rotate sessions after each page and leave waiting work out
+    of the worker pool. A page yields to all foreground requests active when
+    it becomes eligible. A later arrival cannot keep extending this wait.
+    Foreground work never joins a background queue.
+    Before deletion wait for both within the shared runtime.future_timeout.
     Bind the exact inbox and ticket revisions to every commit. Require consumed
     human messages to form the assigned or superseded prefix. Any new append
     must still be pending. Validate every active parent wait and slot against
@@ -96,6 +115,8 @@ what:
     including a refused command whose registered revision has changed.
     Save the pending invocation before effects and publish the result before the next effect.
     After a transport failure with no response, explicit release may retry the outstanding model call.
+    Preserve the release request until the matching recovery transition consumes
+    it or the runner reports the unsupported blocked state.
     Keep the original assignment, its completed receipts and the unexecuted part of the batch.
     Never replay an unconfirmed tool call automatically. On a blocked journal
     an ordinary follow-up waits in the inbox. Direct dispatch and restart use
@@ -107,6 +128,9 @@ what:
     Preserve the existing correction of a truncated, unanswered request when
     the recorded wait and failure match and the rejection was not repeated.
     Reject a batch that would close the ticket before later operations could run.
+    Only a root Todo can close the entire ticket. A delegated delivery still
+    returns to its caller. A historical child slot for closure returns a failure
+    receipt without changing the ticket or discarding any caller's waiting work.
     Keep one worker per owner. Signal replacement without waiting for a free worker.
     Cancelling a queued owner must not run its pending work after a worker becomes free.
     Bind the worker and its ordered journal writes to the acquired execution lease.

@@ -1,14 +1,13 @@
 """Compare credentials, build sessions and check validity using only the standard library. No disk or clock access."""
 from __future__ import annotations
 
-from hive_policy import policy
+from hive_policy import DEFAULT_PASSWORD, policy
 
 import hmac
 import re
 
 
 DEFAULT_USERNAME = "admin"
-DEFAULT_PASSWORD = "123456"
 _TOKEN_RE = re.compile(rf"^[A-Za-z0-9_-]{{1,{policy.session.token_chars}}}$")
 
 

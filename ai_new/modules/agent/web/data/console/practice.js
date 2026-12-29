@@ -8,8 +8,11 @@ function banner(message=""){
     $("banner").hidden=!message;
 }
 async function api(id,input={}){
+    const headers={"Content-Type":"application/yaml"};
+    if(id==="library-control"&&input.section==="knowledge"&&input.change?.action==="save")
+        headers["X-Hive-Transfer"]="knowledge";
     const response=await fetch("/api/rpc/demand_engine/run",{
-        method:"POST", cache:"no-store", headers:{"Content-Type":"application/yaml"},
+        method:"POST", cache:"no-store", headers,
         body:JSON.stringify({id,input})
     });
     if(response.status===401 && !$("login")) location.replace("/login.html"+location.hash);
@@ -66,7 +69,7 @@ function piece(label,path,value,style="",open=true,ref=""){
 }
 function modelText(value){
     const data=json(value);
-    if(data&&Object.keys(data).filter(k=>k!=="note_responses").length===1){
+    if(data&&Object.keys(data).length===1){
         if(typeof data.reply==="string")return piece("Reply","",data.reply,"user")+
             piece("Original model output","",value,"",false);
         if(Array.isArray(data.calls)&&data.calls.length&&data.calls.every(call=>
@@ -79,7 +82,10 @@ function modelText(value){
     return piece("Model text","",value);
 }
 const fromRound=n=>n?"Round "+n+" · ":"";
-function systemSections(o,value,index){
+const checklistNoteTitle="Checklist Notes · optional candidates";
+const ticketPathsTitle="Ticket Files · paths at request start";
+function systemSections(d,value,index){
+    const o=d.origins||{};
     const ends=o.system_ends,order=o.system_order;
     if(typeof value!=="string"||!Array.isArray(order)||ends?.length!==order.length)return [];
     const split=o.system_split?order.indexOf(o.system_split)+1:0;
@@ -87,34 +93,28 @@ function systemSections(o,value,index){
     const first=index?split:0,offset=first?ends[first-1]:0,last=!index&&split?split:order.length;
     const chars=Array.from(value);
     if(ends[last-1]-offset!==chars.length||ends.some((e,i)=>!Number.isInteger(e)||e<(ends[i-1]||0)))return [];
+    const sources={base:"How Hive works",rules:d.decision_mode==="json_schema"?"Response format and tool signatures":"Response rules",state:"Current task and workspace",
+        tools:o.parts?"Tool discovery":"Round instruction",
+        notes:"System notices",
+        guidance:"Guidance for this turn"};
+    const selected=selectedTools(d);
+    if(selected.length)sources.tools+=" · Selected "+selected.join(", ");
     return order.slice(first,last).map((key,j)=>{
         const i=j+first;
-        return {key,text:chars.slice((ends[i-1]||0)-offset,ends[i]-offset).join("")};
+        return {title:sources[key]||key,text:chars.slice((ends[i-1]||0)-offset,ends[i]-offset).join("")};
     }).filter(row=>row.text);
 }
 function systemRows(d,value,path,index=0){
-    const o=d.origins||{},rows=systemSections(o,value,index);
+    const rows=systemSections(d,value,index);
     if(!rows.length)return piece("System prompt",path,value,"",false);
-    const matches=o.state?.checklist_choices||[];
-    const sources={base:"How Hive works",rules:d.decision_mode==="json_schema"?"Response format and tool signatures":"Response rules",state:"Current task and workspace",
-        tools:o.parts?"Tool discovery":"Round instruction",
-        notes:matches.length?fromRound(o.note_at)+"Checklist Notes":"Checklist guidance",
-        guidance:"Guidance for this turn"};
-    const offered=d.retrieval?.automatic?d.retrieval.offered||[]:[];
-    if(offered.length)sources.tools+=" · Suggested "+offered.join(", ");
-    if(d.notes_outside_window)sources.notes="Checklist window notice";
-    const notes=rows.find(row=>row.key==="notes");
-    const system=rows.map(({key,text})=>
-        piece(sources[key]||key,"",text,"",false)).join("");
-    const noteTitle=matches.length?plural(matches.length,"Checklist Note"):"Checklist guidance";
-    return fold(index?"Current system context":"System prompt",path,system,"group")
-        +(notes?piece(noteTitle,"Model-visible text",notes.text,"recall noteList",false):"");
-
+    const system=rows.map(({title,text})=>piece(title,"",text,"",false)).join("");
+    return fold(index?"Current system context":"System prompt",path,system,"group");
 }
 const toolReasonLabels={
     direct:"Direct tool",selected:"Selected by the local model",note:"Linked to Note",checklist_index:"Checklist for Note",
     active_checklist:"Active Checklist step",reflection:"Private reflection",lookup:"Offered by an explicit lookup",
     lookup_action:"Action from an explicit lookup",previous_lookup:"Action kept from the previous lookup",
+    recent_tool:"Recently loaded or used in this Todo",
     failed_call:"Failed call",unconfirmed_call:"Unconfirmed result",receipt_action:"Action from a receipt",workspace_file:"Publish workspace files",
     search_reader:"Read search results",search_inspection:"Inspect search ranking",argument_reader:"Read archived arguments",
     manager:"Manage a returned tool",command_labels:"Review command labels",result_reader:"Read a tool result",
@@ -123,10 +123,10 @@ const toolReasonLabels={
     conversation_index:"Read a visible conversation index",memory_index:"Read visible Memory",window:"Read archived input",
     registered:"Bound command receipt",correction:"Kept for correction",requested:"Named in a rejected call",
     requested_action:"Requested action",rejection:"Inspect a rejection",required:"Required before completion",
-    frame:"Grant in this Todo"
+    frame:"Grant in this Todo",directory:"Discovery directory",lookup_reference:"Search result"
 };
-function toolReasons(d,name){
-    const table=d.origins?.tools;
+function toolReasons(d,name,section="tools"){
+    const table=d.origins?.[section];
     const reasons=table&&Object.hasOwn(table,name)?table[name]:null;
     if(!Array.isArray(reasons))return [];
     const valid=r=>r&&typeof r==="object"&&!Array.isArray(r)&&typeof r.kind==="string"&&
@@ -178,16 +178,20 @@ function messageRows(d,list,system,split=-1,tools=""){
         const plain=typeof m.content==="string"&&Object.keys(m).every(key=>["role","content","tool_call_id","tool_name"].includes(key));
         const text=plain?m.content:m;
         if(m.role==="system")return systemRows(d,text,path,i);
-        if(m.role==="user"&&k===user&&plain&&o.parts?.length&&text===input[k].content){
+        const spans=k===user?o.parts:src.parts;
+        if(m.role==="user"&&plain&&spans?.length&&text===input[k].content){
             const chars=Array.from(text);
             let offset=0;
-            const latest=o.parts.findLast(part=>part.kind==="result");
-            const rows=o.parts.map(part=>{
+            const latest=spans.findLast(part=>part.kind==="result");
+            const rows=spans.map(part=>{
                 const content=chars.slice(offset,offset+=part.length).join("");
                 const labels={
                     input:part.number?"Todo input":"User input",
                     evidence:part.name?"Execution receipt · "+part.name:"No operation ran",
                     memory_quote:"Memory · earlier practices",
+                    knowledge_quote:"Knowledge · project documents",
+                    checklist_notes:checklistNoteTitle,
+                    ticket_paths:ticketPathsTitle,
                     proposal:"Proposed Todo "+(part.slot+1),
                     proposed_done:"Proposed Done · pending review",
                     rejected_output:"Rejected submission · not executed",
@@ -203,6 +207,8 @@ function messageRows(d,list,system,split=-1,tools=""){
                 const label=fromRound(part.number)+(labels[part.kind]||part.kind);
                 const back=part.number&&part.number!==d.practice_id?jump(part.number,"Source"):"";
                 if(part.kind==="memory_quote")return memoryRows(d,content,label);
+                if(part.kind==="knowledge_quote")return piece(label,path,content,"recall",false);
+                if(part.kind==="checklist_notes")return piece(label,path,content,"recall noteList",false);
                 const style=part.kind==="input"?"user":part.kind==="result"&&!part.ok&&!part.outcome_unknown?"bad":part.kind==="memory_quote"||part.kind==="result"&&part.name==="memory"?"recall":"result";
                 const text='<div class="value" dir="auto">'+esc(content).replaceAll("\r","&#13;")+'</div>';
                 return fold(label,path,text+back,"piece "+style,(part.kind==="input"||part===latest)&&content.length<=hiveSettings.input_fold_chars);
@@ -245,15 +251,23 @@ function messageRows(d,list,system,split=-1,tools=""){
     if(tools)rows.splice(split,0,tools);
     return rows.join("");
 }
-function inputView(d,body){
+function inputView(d,body,response){
     const messages=body.messages||[];
     const split=messages.findIndex(m=>m.role!=="system");
     const base=body.system!=null?systemRows(d,body.system,"system"):"";
-    const native=body.tools?.length?fold("Native tool definitions","tools",body.tools.map((tool,i)=>toolRow(d,tool,i)).join(""),"group"):"";
+    const label=body.native?"Machine-readable tool schemas":"Native tool definitions";
+    const native=body.tools?.length?fold(label,"tools",body.tools.map((tool,i)=>toolRow(d,tool,i)).join(""),"group"):"";
     const tools=methodLinks(d)+native;
-    return base+messageRows(d,messages,body.system,split<0?messages.length:split,tools);
+    const rows=base+messageRows(d,messages,body.system,split<0?messages.length:split,tools);
+    if(!body.native)return rows;
+    const first=typeof response==="string"?json(response.trimStart().split("\n",1)[0]):null;
+    const prompt=first?.decoder_request?.prompt;
+    const recorded=typeof prompt==="string"&&prompt.trim()?
+        piece("Recorded decoder prompt","decoder_request.prompt",prompt,"decoderPrompt",false):
+        '<small>Decoder prompt not recorded</small>';
+    return recorded+'<div class="reading">Adapter request</div>'+rows;
 }
-function responseBlocks(frames){
+function responseBlocks(frames,structured){
     const blocks=new Map();
     for(const event of frames){
         if(Array.isArray(event?.content))event.content.forEach((item,i)=>blocks.set(i,{...item}));
@@ -266,10 +280,12 @@ function responseBlocks(frames){
             if(typeof delta[key]==="string")block[key]=(block[key]||"")+delta[key];
         }
     }
-    return [...blocks.values()].map(block=>{
-        if(block.type==="text")return modelText(block.text);
+    let calls=0;
+    return [...blocks.keys()].sort((a,b)=>a-b).map(index=>{
+        const block=blocks.get(index);
+        if(block.type==="text")return structured?modelText(block.text):piece("Assistant","",block.text);
         if(block.type==="thinking")return piece("Reasoning","",block.thinking,"",false);
-        if(block.type==="tool_use")return piece("Requested "+block.name,"",block.partial_json??block.input,"call",true,block.id);
+        if(block.type==="tool_use")return piece("Requested "+block.name,"Call "+(++calls),block.partial_json??block.input,"call",true,block.id);
         return piece("Response block","",block,"",false);
     }).join("");
 }
@@ -278,11 +294,12 @@ function outputView(d,wire){
     const raw=wire?.response;
     const lines=typeof raw==="string"?raw.split(/\r?\n/).filter(s=>s.trim()):[];
     const request=json(wire?.request);
+    const structured=request?.format||request?.response_format||d.decision_mode==="json_schema";
     const ollama=json(lines[0])?.message && request?.options?.num_ctx;
     const frames=ollama?
         lines.map(line=>json(line)).filter(item=>item?.message).map(item=>({choices:[{delta:item.message}]})):
         lines.some(s=>s.startsWith("data:"))?lines.filter(s=>s.startsWith("data:")).map(s=>json(s.slice(5).trim())):[json(raw)];
-    const blocks=responseBlocks(frames);
+    const blocks=responseBlocks(frames,structured);
     if(blocks)return blocks;
     const choices=new Map();
     for(const frame of frames){
@@ -303,7 +320,7 @@ function outputView(d,wire){
                             if(field!=="function"){item[field]=data;continue;}
                             const fn=item.function??={};
                             for(const [k,x] of Object.entries(data||{}))
-                                fn[k]=typeof x==="string"?(fn[k]||"")+x:x;
+                                fn[k]=k==="arguments"&&typeof x==="string"?(fn[k]||"")+x:x;
                         }
                     });
                 }else if(value!=null){
@@ -316,13 +333,13 @@ function outputView(d,wire){
         for(const [key,value] of Object.entries(msg)){
             if(key==="role"||value==null||value==="")continue;
             if(key==="tool_calls"&&Array.isArray(value)){
-                for(const call of value){
+                for(const [position,call] of value.entries()){
                     if(!call)continue;
                     const fn=call.function;
-                    values.push(fn?piece("Tool call · "+fn.name,"arguments",fn.arguments,"call",true,call.id):piece("Model","tool_calls",call));
+                    values.push(fn?piece("Tool call · "+fn.name,"Call "+(position+1)+" · arguments",fn.arguments,"call",true,call.id):piece("Model","tool_calls",call));
                 }
             }else if(key==="content"){
-                values.push(request?.format||request?.response_format||d.decision_mode==="json_schema"?modelText(value):piece("Assistant","",value));
+                values.push(structured?modelText(value):piece("Assistant","",value));
             }else if(key==="thinking"||key==="reasoning_content"){
                 values.push(piece("Reasoning",key,value,"",false));
             }else values.push(piece("Model",key,value));
@@ -733,7 +750,7 @@ for(const [key,draft] of drafts){
 }
 function hasTicketOptions(options){
     return !!(options&&(options.title||options.task||options.tool_access||options.limits&&Object.keys(options.limits).length||
-        options.before_done?.length||options.note_responses!==undefined&&options.note_responses!==hiveSettings.note_responses));
+        options.before_done?.length));
 }
 function rememberDraft(){
     if(state.page||!state.project)return;
@@ -772,8 +789,7 @@ function composer(){
     $("ticketOptions").hidden=!!state.id;
     $("ticketOptions").disabled=sending;
     const summary=state.id?"":[options?.title,options?.task&&"Separate task",options?.tool_access&&accessLabel(options.tool_access),
-        options?.limits?"Resource limits on":"",options?.before_done?.length?"Required · "+options.before_done.join(", "):"",
-        options&&options.note_responses!==undefined&&options.note_responses!==hiveSettings.note_responses?"Custom execution settings":""].filter(Boolean).join(" · ");
+        options?.limits?"Resource limits on":"",options?.before_done?.length?"Required · "+options.before_done.join(", "):""].filter(Boolean).join(" · ");
     $("draftOptions").textContent=summary;
     $("draftOptions").hidden=!summary||!!locked;
     $("submit").disabled=!!locked||sending||!($("message").value.trim()||options?.title||options?.task)||!project()||!picker.value;
@@ -941,30 +957,22 @@ function memoryRows(d,content,label){
 }
 function wireChannel(body){
     if((body?.format&&typeof body.format==="object")||body?.response_format?.type==="json_schema")return "JSON Schema sent";
-    if(body?.tools?.length)return "Native tools sent";
+    if(body?.tools?.length)return body.tools.every(t=>t?.function?.parameters||t?.input_schema)?
+        "Native tools sent · argument schemas":"Native tools sent";
     if(body?.response_format?.type==="json_object")return "JSON mode sent";
     return "No wire schema recorded";
+}
+function submittedCall(receipt){
+    return Number.isSafeInteger(receipt.submission_index)?"Call "+(receipt.submission_index+1):"";
 }
 function noteMatch(d,choice){
     return d.note_matches?.find(n=>n.id===choice.id&&n.revision===choice.revision&&n.index===choice.index);
 }
-function noteContract(d,body){
-    const choices=d.origins?.state?.checklist_choices;
-    if(!choices?.length)return "";
-    const schema=body.format??body.response_format?.json_schema?.schema;
-    const forms=schema?.anyOf||schema?.oneOf||(schema?.properties?[schema]:[]);
-    const required=forms.filter(form=>form?.required?.includes("note_responses"));
-    const indices=[...new Set(required.flatMap(form=>form.properties?.note_responses?.required||[]))];
-    const expected=d.note_response_indices||[];
-    const rule=expected.length?"Hive requires Note responses · "+expected.join(", "):
-        required.length?"Note responses required by provider schema":"Optional Notes · no response required";
-    const provider=required.length?(required.length===forms.length?"Provider schema requires Note responses":"Some provider formats require Note responses")+
-        (indices.length?" · "+indices.join(", "):""):forms.length?"Provider schema has no required Note responses":"No provider grammar for Note responses recorded";
-    const names=choices.map(choice=>{
-        const name=noteMatch(d,choice)?.path?.join(" / ");
-        return '<li>Note '+esc(choice.index)+' · '+esc(name||"Name unavailable")+'</li>';
-    });
-    return fold("Note requirements",rule,'<div class="noteContract"><small>'+esc(provider)+'</small><small>Library names added by the console. Expand Checklist Notes for the recorded text.</small><ul>'+names.join("")+'</ul></div>');
+function requiresRebuild(d,body){
+    if(body.format)return true;
+    const names=d.operation_names;
+    return Array.isArray(names)&&Array.isArray(body.tools)&&
+        (names.length!==body.tools.length||names.some((name,i)=>name!==body.tools[i]?.function?.name));
 }
 function checklistEvidence(d){
     const message=d.messages?.at(-1);
@@ -983,36 +991,74 @@ function checklistEvidence(d){
     const summary=proposals.length?plural(proposals.length,"Checklist request"):
         message?"No Checklist request identified":"No recorded decision";
     const receiptStatus=receipts.length?receipts.map(r=>(r.operation||r.name)+(r.outcome_unknown?" unconfirmed":r.ok===true?" succeeded":r.ok===false?" failed":" unknown")).join(", "):"No Checklist receipt recorded";
-    const responses=(d.note_response_indices||[]).map(i=>fold("Note "+i,d.note_responses?.[i]!=null?"Validated response":"No validated response",
-        (d.note_questions?.[i]?piece("Recorded question","",d.note_questions[i]):"")+publicNoteResponse(d.note_responses?.[i]),"",true)).join("");
-    return '<div class="checklistEvidence"><b>'+esc(summary)+'</b> · '+esc(receiptStatus)+'<small>This round only. Opening a Checklist reads it. Running it starts its steps.</small>'+responses+proposals.join("")+'</div>';
+    return '<div class="checklistEvidence"><b>'+esc(summary)+'</b> · '+esc(receiptStatus)+'<small>This round only. Opening a Checklist reads it. Running it starts its steps.</small>'+proposals.join("")+'</div>';
 }
 function methodLinks(d){
     const choices=d.origins?.state?.checklist_choices||[];
     const offered=new Set(d.offered||[]);
+    const references=new Set(Object.keys(d.origins?.references||{}).filter(name=>!offered.has(name)));
     const rows=[];
-    const matches=d.retrieval?.automatic?d.retrieval.offered||[]:[];
-    const ranked=matches.filter(name=>offered.has(name));
-    for(const name of offered){
-        const reasons=toolReasons(d,name).map(r=>{
+    for(const name of [...offered,...references]){
+        const reference=references.has(name);
+        const reasons=toolReasons(d,name,reference?"references":"tools").map(r=>{
             const source=Number.isInteger(r.number)&&r.number!==d.practice_id?jump(r.number,"Round"):"";
             return "<div>"+esc(toolReason(r))+(source?" "+source:"")+"</div>";
         });
-        rows.push('<li><b>'+esc(name)+'</b>'+(reasons.join("")||" Source not recorded")+'</li>');
+        const title=reference?"Reference · "+name:name;
+        rows.push('<li><b>'+esc(title)+'</b>'+(reasons.join("")||" Source not recorded")+'</li>');
     }
     for(const choice of choices){
         const note=noteMatch(d,choice);
         if(!note?.tools?.length)continue;
-        const missing=note.tools.filter(name=>!offered.has(name));
+        const missing=note.tools.filter(name=>!offered.has(name)&&!references.has(name));
+        const mentioned=note.tools.filter(name=>references.has(name));
         const available=note.tools.filter(name=>offered.has(name));
         rows.push('<li><b>Note '+esc(choice.index)+' · linked tools</b>'+
             (missing.length?'<div class="missingTool">Not offered in this round · '+esc(missing.join(", "))+'</div>':"")+
+            (mentioned.length?'<div>Reference · '+esc(mentioned.join(", "))+'</div>':"")+
             (available.length?'<div>Offered · '+esc(available.join(", "))+'</div>':"")+'</li>');
     }
     if(!rows.length)return "";
-    const explanation=ranked.length?'<div class="reading">Selected by the local model · '+esc(ranked.join(", "))+'</div>':"";
-    return fold(offered.size+" available tools",[...offered].join(", "),'<section class="methodLinks">'+explanation+'<ul>'+rows.join("")+
+    const title=offered.size+" available tools"+(references.size?" · "+plural(references.size,"reference"):"");
+    return fold(title,[...offered].join(", "),'<section class="methodLinks"><ul>'+rows.join("")+
         '</ul><small>Availability does not indicate execution.</small></section>',"inventory");
+}
+function selectionStage(trace,batch,i){
+    const final=trace?.batches?.at(-1)?.comparison;
+    const preliminary=Boolean(final&&!batch?.comparison);
+    const label=batch?.comparison?"Final choice":(preliminary?"Preliminary batch ":"Batch ")+(i+1);
+    return {label:trace?.batches?label:"",preliminary};
+}
+function selectionReason({reason,template}){
+    if(reason==="no_local_reranker")return "The dedicated reranker needs a local PC endpoint. Check the node's local model settings.";
+    if(reason==="reranker_unavailable")return "The local reranker did not return a successful response.";
+    if(reason==="invalid_ranking"||reason==="incomplete_ranking")return "The reranker response did not provide one valid score for every document.";
+    return reason&&typeof template==="string"&&template.trim()?reason+" · Template "+template:reason;
+}
+function rankEvidence(trace){
+    if(trace?.backend!=="reranker")return "";
+    const scores=(trace.scores||[]).map(({number,score})=>{
+        const item=trace.documents?.[number-1];
+        return "Document "+number+" → candidate "+(item?.number??number)+(item?.operation?" · "+item.operation:"")+" · "+score;
+    });
+    const details=[piece("Reranker relevance scores",trace.model+" · threshold "+trace.threshold,
+        scores.length?scores.join("\n"):"No validated scores","",false)];
+    if(trace.reason)details.push(piece("Reason","",selectionReason(trace),"bad",false));
+    for(const [n,batch] of (trace.batches||[]).entries()){
+        const label="Batch "+(n+1)+" · ";
+        const timings=[batch.pair_bytes+" pair bytes",batch.reused?"Reused":"",
+            Number.isFinite(batch.queued_ms)?"Queue "+batch.queued_ms+" ms":"",
+            Number.isFinite(batch.request_ms)?"Request "+batch.request_ms+" ms":""].filter(Boolean).join(" · ");
+        if(typeof batch.request?.query==="string")
+            details.push(piece(label+"Reranker query","Text in this request",batch.request.query,"",false));
+        details.push(piece(label+"Reranker input",timings,batch.request,"selectorInput",false));
+        if(batch.error)details.push(piece(label+"Transport error",batch.code||"",batch.error,"bad",false));
+        details.push(piece(label+"Source ranges","Character positions in each document",
+            {sources:trace.sources,query:batch.query_ranges,documents:batch.document_ranges},"",false));
+        if(typeof batch.response==="string")details.push(piece(label+"Reranker output",
+            "Response indices start at zero",batch.response,"selectorAnswer",false));
+    }
+    return details.join("");
 }
 function citedSources(batch,prefix="",open=true){
     let body="";
@@ -1024,50 +1070,97 @@ function citedSources(batch,prefix="",open=true){
     }
     return body;
 }
-function recallSelection(label,lookup,candidates,shown){
+function selectedReasons(reasons){
+    return Array.isArray(reasons)?reasons.filter(r=>r?.kind==="selected"):[];
+}
+function selectedPosition(lookup,position){
+    const trace=lookup?.rerank;
+    return Number.isSafeInteger(position)&&trace?.state==="selected"&&Array.isArray(trace.selected)&&trace.selected.includes(position);
+}
+function selectedTools(row){
+    if(row.tool_lookup?.rerank?.state!=="selected")return [];
+    return (row.tool_lookup?.matches||[]).flatMap(name=>
+        selectedReasons(row.tool_sources?.[name]).length?[name]:
+        selectedReasons(row.tool_references?.[name]).length?["Reference · "+name]:[]);
+}
+function selectorActions(row,includeReasons=false){
+    const trace=row.tool_lookup?.rerank;
+    if(!trace)return "";
+    const offered=new Set();
+    for(const [name,reasons] of Object.entries(row.tool_sources||{})){
+        for(const r of selectedReasons(reasons))if(r.action)offered.add(name+"."+r.action);
+    }
+    const operations=trace.state==="selected"?trace.operations||[]:[];
+    const lines=operations.map(op=>op+" · "+(offered.has(op)?"Offered by this selection":
+        row.tool_sources?"Suggested · No offer from this selection":"Source not recorded"));
+    for(const [i,batch] of (trace.batches||[trace]).entries()){
+        const stage=selectionStage(trace,batch,i);
+        const prefix=stage.label?stage.label+" · ":"";
+        if(includeReasons&&batch.reason)lines.push("Tools selection · "+prefix+selectionReason(batch));
+        for(const item of batch.unresolved_operations||[])
+            lines.push(prefix+"Unresolved action "+item.position+" · "+item.reason);
+    }
+    return lines.length?'<div class="value">'+esc(lines.join("\n"))+'</div>':"";
+}
+function recallSelection(label,lookup,candidates,shown,actions=""){
     if(!lookup)return "";
     const trace=lookup.rerank;
     const picks=trace?.state==="selected"?trace.selected:null;
-    const unresolved=(trace?.batches||[trace]).some(batch=>batch?.unresolved_sources?.length);
+    const unresolved=(trace?.batches||[trace]).some((batch,i)=>
+        !selectionStage(trace,batch,i).preliminary&&batch?.unresolved_sources?.length);
     const status=picks?(picks.length?"Selected "+picks.join(", "):unresolved?"No resolved citations":"Empty selection"):
         trace?.state==="unavailable"?"Selection unavailable":(trace?.state||lookup.state).replaceAll("_"," ");
     const timing=Number.isFinite(trace?.elapsed_ms)?" · "+trace.elapsed_ms+" ms":"";
     let body="";
-    if(lookup.query)body+=piece("Vector query","",lookup.query,"",false);
+    if(lookup.query_mode==="combined"){
+        body+=piece("Vector query","Current work and new evidence",lookup.query,"",false);
+        if(lookup.query_prefix)body+=piece("Embedding prefix","Added before the query",lookup.query_prefix,"",false);
+        if(lookup.triggers?.length>1){
+            const sources=lookup.triggers.map((row,i)=>piece("Source "+(i+1),
+                [row.origin,row.invocation,row.excerpted?"Excerpt":""].filter(Boolean).join(" · "),row.query));
+            body+=fold("Query sources",plural(sources.length,"source"),sources.join(""),"piece");
+        }
+    }else if(Array.isArray(lookup.triggers)&&lookup.triggers.length>1&&
+        lookup.triggers.every(row=>typeof row?.query==="string")){
+        const queries=lookup.triggers.map((row,i)=>piece("Trigger "+(i+1),
+            [row.origin,row.invocation].filter(Boolean).join(" · "),row.query));
+        body+=fold("Vector queries",plural(queries.length,"trigger"),queries.join(""),"piece");
+    }else if(lookup.query)body+=piece("Vector query","",lookup.query,"",false);
+    if(lookup.failure?.query)body+=piece("Failure query","",lookup.failure.query,"",false);
+    if(lookup.repeat?.query)body+=piece("Repeat query","",lookup.repeat.query,"",false);
     if(candidates.length)body+=piece("Vector candidates","Shortlist positions in retrieval order",candidates.join("\n"));
     if(trace?.oversized?.length)body+=piece("Too large to review","Candidate numbers",trace.oversized,"bad");
-    for(const [i,batch] of (trace?.batches||(trace?[trace]:[])).entries()){
-        const prefix=trace.batches?"Batch "+(i+1)+" · ":"";
-        if(batch.reason)body+=piece(prefix+"Reason","",batch.reason,"bad");
+    body+=rankEvidence(trace);
+    for(const [i,batch] of (trace?.backend==="reranker"?[]:trace?.batches||(trace?[trace]:[])).entries()){
+        const stage=selectionStage(trace,batch,i);
+        const prefix=stage.label?stage.label+" · ":"";
+        if(batch.reason)body+=piece(prefix+"Reason","",selectionReason(batch),"bad");
         if(batch.reused)body+="<p>Same request and model. Reused the previous selection in this run. No new generation.</p>";
         const message=batch.request?.messages?.[0]?.content;
         if(typeof message==="string")body+=piece(prefix+"Selection input","Independent local request",message,"",false);
-        if(typeof batch.requested_capability==="string")
-            body+=piece(prefix+"Requested capability","Selector description",batch.requested_capability);
         if(batch.selected)body+=piece(prefix+"Selected candidate numbers","Positions in this shortlist",batch.selected);
-        body+=citedSources(batch,prefix);
-        const choices=batch.state==="selected"?json(batch.response)?.selected:null;
-        if(Array.isArray(choices)&&choices.length&&choices.length===batch.selected?.length&&
-            choices.every((item,j)=>item?.number===batch.selected[j]&&typeof item?.basis==="string")){
-            body+=piece(prefix+"Earlier selector statements","No recorded source references",
-                choices.map(item=>"Candidate "+item.number+" · "+item.basis).join("\n"));
-        }
+        if(!stage.preliminary)body+=citedSources(batch,prefix);
     }
     if(lookup.error&&!trace?.reason)body+=piece("Reason","",lookup.error,"bad");
-    body+=piece("Visible in this request","From this selection only",shown.length?shown.join("\n"):"None");
+    body+=actions+piece("Visible in this request","From this selection only",shown.length?shown.join("\n"):"None");
     return fold(label+" selection",status+timing,body,"piece");
 }
 function recallSelections(d){
-    const tools=d.tool_lookup,notes=d.note_lookup,memory=d.memory_lookup;
-    const offered=new Set(d.offered||[]);
-    const visibleNotes=(d.origins?.state?.checklist_choices||[]).map(c=>noteMatch(d,c)).filter(Boolean);
-    const selectedTools=(tools?.matches||[]).filter(name=>offered.has(name));
-    const toolRows=(tools?.shortlist||[]).map((name,i)=>(i+1)+" · "+name);
-    const noteRows=(notes?.shortlist||[]).map((n,i)=>(i+1)+" · "+n.name+" · "+n.source+" · "+n.cosine);
-    const memoryRows=(memory?.candidates||[]).filter(c=>c.position).map(c=>c.position+" · Round "+c.number+" · "+c.origin+" · "+c.cosine);
-    return recallSelection("Tools",tools,toolRows,selectedTools)+
-        recallSelection("Notes",notes,noteRows,visibleNotes.map(n=>"Candidate "+n.candidate_number+" → Note "+n.index+" · "+n.path.join(" / ")))+
-        recallSelection("Memory",memory,memoryRows,(memory?.shown||[]).map(m=>"Candidate "+m.position+" → Memory "+m.index+" · Round "+m.number));
+    const tools=d.tool_lookup,notes=d.note_lookup,memory=d.memory_lookup,knowledge=d.knowledge_lookup;
+    const selectedNotes=(d.origins?.state?.checklist_choices||[]).flatMap(choice=>{
+        const match=noteMatch(d,choice);
+        if(match?.source==="opened"||!selectedPosition(notes,match?.candidate_number))return [];
+        return ["Candidate "+match.candidate_number+" → Note "+choice.index+" · "+(match.path?.join(" / ")||"Name unavailable")];
+    });
+    const selectedMemory=(memory?.shown||[]).filter(m=>selectedPosition(memory,m.position));
+    const trigger=n=>Number.isSafeInteger(n)?" · Trigger "+n:"";
+    const toolRows=(tools?.shortlist||[]).map((name,i)=>(i+1)+" · "+name+trigger(tools.shortlist_triggers?.[i]));
+    const noteRows=(notes?.shortlist||[]).map((n,i)=>(i+1)+" · "+n.name+" · "+n.source+" · "+n.cosine+trigger(n.trigger));
+    const memoryRows=(memory?.candidates||[]).filter(c=>c.position).map(c=>c.position+" · Round "+c.number+" · "+c.origin+" · "+c.cosine+trigger(c.trigger));
+    return recallSelection("Tools",tools,toolRows,selectedTools(d),selectorActions(d))+
+        recallSelection("Notes",notes,noteRows,selectedNotes)+
+        recallSelection("Memory",memory,memoryRows,selectedMemory.map(m=>"Candidate "+m.position+" → Memory "+m.index+" · Round "+m.number))+
+        recallSelection("Knowledge",knowledge,(knowledge?.candidates||[]).map((ref,i)=>(i+1)+" · "+ref),knowledge?.shown||[]);
 }
 function roundView(d,t){
     const wires=d.wire?.length?d.wire:[{}];
@@ -1098,16 +1191,19 @@ function roundView(d,t){
         html+='<h2 data-anchor="input">'+icon("down")+'Model input'+tag+'</h2><div class="modelHeader">';
         if(!i&&selections)html+='<button class="selectionJump" data-selections>Recall selections</button>';
         if(body?.model)html+='<div class="reading">'+esc(body.model)+' · '+esc(wireChannel(body))+'</div>';
-        if(body?.options && body?.messages && (body.tools || body.format)){
+        if(body?.options && body?.messages && body.tools?.length && !requiresRebuild(d,body) && !body.response_format){
             html+='<button class="compareOpen" data-compare="'+i+'">Compare prompts'+icon("forward")+'</button>';
             const recorded=body.model||wire.model,pc=state.modelItems?.find(m=>m.profile==="pc")?.model;
             const later=recorded&&pc&&pc!==recorded?" Current PC model "+esc(pc)+" differs. Continuation may be unavailable.":"";
             html+='<button class="compareOpen" data-fork="'+i+'" aria-describedby="forkNotice'+i+'">Fork checkpoint</button>'+
                 '<small class="forkNotice" id="forkNotice'+i+'">One private branch resends the recorded input to PC'+
                 (recorded?" · "+esc(recorded):"")+"."+later+' Tools run in a separate workspace. Provider charges may apply.</small>';
+        }else if(body?.options && body?.messages && requiresRebuild(d,body) && !i){
+            html+='<button class="compareOpen" data-compare="'+i+'">Rebuild checkpoint'+icon("forward")+'</button>'+
+                '<small class="forkNotice">Archived request format. Review the recording or rebuild this checkpoint with current prompts and native tools.</small>';
         }
         html+='</div>';
-        if(body?.messages)html+=inputView(d,body)+noteContract(d,body);
+        if(body?.messages)html+=inputView(d,body,wire.response);
         else if(wire.request)html+=piece("Request","",wire.request);
         else if(d.input?.messages?.length)html+=inputView(d,d.input);
         else html+='<small>Request not yet recorded</small>';
@@ -1132,7 +1228,8 @@ function roundView(d,t){
     if(d.note_error||d.note_omitted)html+=piece("Checklist notice","",d.note_error||d.note_omitted,"bad");
     for(const r of Object.values(d.observations||{})){
         const outcome=r.outcome_unknown?"Unconfirmed result for ":r.ok===true?"Executed ":r.ok===false?"Failed ":"Unknown status for ";
-        html+=piece(outcome+(r.operation||r.name),r.elapsed_ms!=null?r.elapsed_ms+" ms":"",r.output??r,
+        const detail=[submittedCall(r),r.elapsed_ms!=null?r.elapsed_ms+" ms":""].filter(Boolean).join(" · ");
+        html+=piece(outcome+(r.operation||r.name),detail,r.output??r,
             r.ok===false&&!r.outcome_unknown?"bad":"result",r.ok===false,r.invocation);
     }
     if(d.dispatch?.slots)html+=piece("Todo dispatch","",d.dispatch,"",false);
@@ -1144,14 +1241,13 @@ function roundView(d,t){
     if(d.timings_ms)diagnostics+=piece("Round timing (ms)","Model includes transport. Prepare excludes recall. Tool durations belong to the round that issued the calls.",d.timings_ms,"",false);
     if(d.retrieval_ms)diagnostics+=piece("Retrieval timing (ms)","Overlapping queries share work. Index includes new entries.",d.retrieval_ms,"",false);
     const vectors={};
-    for(const [name,lookup] of Object.entries({tools:d.tool_lookup,checklists:d.note_lookup,memory:d.memory_lookup})){
+    for(const [name,lookup] of Object.entries({tools:d.tool_lookup,checklists:d.note_lookup,memory:d.memory_lookup,knowledge:d.knowledge_lookup})){
         if(lookup?.cache){
-            const {hits,indexed,changed,backend,disabled}=lookup.cache;
-            vectors[name]={hits,indexed,changed,backend,disabled};
+            const {hits,indexed,changed,backend,disabled,pending_ranges,pending_owners,range_failure}=lookup.cache;
+            vectors[name]={hits,indexed,changed,backend,disabled,pending_ranges,pending_owners,range_failure};
         }
     }
     if(Object.keys(vectors).length)diagnostics+=piece("Vector cache","Hits count reused document vectors. Indexed counts new document vectors.",vectors,"",false);
-    if(d.memory_lookup?.summaries)diagnostics+=piece("Memory summaries","Compression for retrieval. Cached counts reused summaries.",d.memory_lookup.summaries,"",false);
     if(selections)html+=fold("Recall selections","Candidates, selections and visible input",selections,"selectionTrace");
     if(d.usage)diagnostics+=piece("Token usage","",d.usage,"",false);
     if(d.window)diagnostics+=piece("Context window","Before generation",d.window,"",false);
@@ -1271,10 +1367,10 @@ async function submit(interrupt=false){
         const profile=$("model").value;
         const acknowledge=interrupt===true?state.timeline?.uncertain:undefined;
         const options=!id&&draftOptions.get(project())||{};
-        const {title,task,tool_access,before_done,limits,note_responses=hiveSettings.note_responses}=options;
+        const {title,task,tool_access,before_done,limits}=options;
         const input=id?{id,text,llm_profile:profile,interrupt:interrupt===true,acknowledge}:
             {project:project(),goal:text.trim()?text:undefined,title:title||automaticTitle(text.trim()||task||title),
-                task,meta:{llm_profile:profile,tool_access,before_done,limits,note_responses}};
+                task,meta:{llm_profile:profile,tool_access,before_done,limits}};
         rememberDraft();
         const draft=draftKey(),saved=drafts.get(draft),signature=JSON.stringify(input);
         let request_id=saved.pending.find(item=>item.signature===signature)?.key;

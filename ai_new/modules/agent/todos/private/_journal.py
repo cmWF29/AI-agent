@@ -5,7 +5,7 @@ from hive_policy import (can_wake, check_decision, check_inbox, checkpoint_error
                          policy, resume_requested)
 import asyncio
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from contextvars import ContextVar, copy_context
 from copy import deepcopy
 
@@ -17,7 +17,7 @@ _ownership = ContextVar("ticket_ownership", default=None)
 _recall_events = ContextVar("recall_events", default=None)
 
 
-_PREPARATION_FIELDS = ("available", "lookup_actions", "action_requests", "schema_order", "registrations")
+_PREPARATION_FIELDS = ("available", "lookup_actions", "action_requests", "schema_order", "registrations", "recent_tools")
 
 
 def stage_preparation(rec, frame):
@@ -120,7 +120,9 @@ def ownership(cluster, owner, lease, claim):
     token = _ownership.set((cluster, owner, lease, claim))
     try:
         require_owner()
-        yield
+        scope = cluster.execution(owner, lease) if lease and hasattr(type(cluster), "execution") else nullcontext()
+        with scope:
+            yield
     finally:
         _ownership.reset(token)
 
@@ -176,6 +178,7 @@ class Writer:
         self.pool = ThreadPoolExecutor(max_workers=policy.storage.journal_workers, thread_name_prefix="ticket-write")
         self.texts = {}
         self.jobs = []
+        self.failure = None
         self.background = None
 
     async def __aenter__(self):
@@ -190,6 +193,8 @@ class Writer:
             self.pool.shutdown(wait=True)
 
     def submit(self, fn, *args):
+        if self.failure is not None:
+            raise self.failure
         previous = self.jobs[-1] if self.jobs else None
 
         def ordered():
@@ -212,7 +217,9 @@ class Writer:
             await last
             raise
         except Exception as exc:
-            raise WriteError(contract.text("journal_errors", "write", detail=exc)) from exc
+            self.background = None
+            self.failure = WriteError(contract.text("journal_errors", "write", detail=exc))
+            raise self.failure from exc
         finally:
             self.jobs.clear()
             self.texts.clear()
@@ -356,9 +363,11 @@ class Stack:
         return self.active[index]
 
     def load_active(self):
-        """Load the committed stack in one read without scheduling ancestor writes."""
-        saved = self.log.read("frame") if self.depth else {}
+        """Read missing owners together, preserving uncommitted frames and the pending write set."""
+        saved = self.log.read("frame") if len(self.active) < self.depth else {}
         for index in range(self.depth):
+            if index in self.active:
+                continue
             frame = saved.get(str(index))
             if not isinstance(frame, dict):
                 raise ValueError(contract.text("journal_errors", "frame", index=index, revision=self.log.revision))
@@ -377,6 +386,11 @@ class Stack:
     def published(self):
         self.pending.clear()
         self.active = {i: v for i, v in self.active.items() if i >= self.depth - policy.context.active_ancestors}
+
+
+def active_frames(stack):
+    """Inspect the caller chain on both journal-backed runs and detached checkpoints."""
+    return stack.load_active() if isinstance(stack, Stack) else stack
 
 
 class Session(dict):

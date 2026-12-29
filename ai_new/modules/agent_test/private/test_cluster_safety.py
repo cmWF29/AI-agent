@@ -5,6 +5,9 @@ import json
 import os
 import shutil
 import ssl
+import subprocess
+import sys
+import threading
 import tempfile
 import time
 import unittest
@@ -18,7 +21,7 @@ from hive_policy import demand_directory, load_policy, policy
 from ai_new.modules.agent.nodes.private import _core as nodes
 from ai_new.modules.agent.todos.private import _journal
 from ai_new.modules.agent_common.runtime.private._core import Runtime
-from ai_new.modules.agent_common.store.private import _remote
+from ai_new.modules.agent_common.store.private import _remote, _panel
 from ai_new.modules.agent_test.private.test_remote_store import _server_ctx
 from ai_new.modules.agent_test.private.test_session_ownership import cluster_context
 
@@ -150,6 +153,164 @@ class Ownership(unittest.IsolatedAsyncioTestCase):
         self.node.register()
         self.lease = self.node.acquire("owner")
         self.assertTrue(self.lease["ok"])
+
+    def test_late_acquisition_and_renewal_release_only_their_own_token(self):
+        cas = nodes._cas_doc
+        peer = cluster_context(self.ctx.data_root, "other", 9002).cluster
+        self.assertTrue(peer.register())
+
+        def delayed(ctx, path, before, value):
+            result = cas(ctx, path, before, value)
+            if result.get("ok") and value.get("state") == "held":
+                if case == "drain":
+                    self.node._sync_doc(dict(desired_state="draining"))
+                else:
+                    self.node._clock[0] += policy.nodes.lease_ttl_seconds
+            return result
+
+        for case in ("renew", "acquire", "drain"):
+            owner = "owner" if case == "renew" else case
+            with self.subTest(case=case), patch.object(nodes, "_cas_doc", side_effect=delayed):
+                if case == "renew":
+                    self.node.heartbeat_once()
+                    self.ctx.runtime.stop.assert_called_once_with(owner)
+                else:
+                    self.assertFalse(self.node.acquire(owner)["ok"])
+            record = nodes._read_doc(self.ctx, nodes._lease_path(owner))
+            self.assertEqual(record["state"], "released")
+            self.assertFalse(self.node.owns(owner, record["token"]))
+            peer._clock[0] = record["renewed_at"]
+            new = peer.acquire(owner)
+            self.assertTrue(new["ok"])
+            self.assertFalse(self.node.release(owner, record["token"])["released"])
+            self.assertTrue(peer.owns(owner, new["token"]))
+
+    def test_invalid_lease_cannot_be_replaced_renewed_or_used_to_commit(self):
+        peer = cluster_context(self.ctx.data_root, "other", 9002).cluster
+        self.assertTrue(peer.register())
+        other = self.node.acquire("unaffected")
+        path = nodes._lease_path("owner")
+        original = nodes._read_doc(self.ctx, path)
+        target = dict(module="agent/logs", path="sessions/owner.yaml", expected=None, value=dict(id="owner"))
+        for changes in (dict(expires_at=True), dict(expires_at=str(original["expires_at"])),
+                        dict(epoch=True), dict(state="unknown"), dict(token="")):
+            invalid = dict(original, **changes)
+            with self.subTest(changes=changes):
+                self.assertTrue(nodes._cas_doc(self.ctx, path, original, invalid)["ok"])
+                self.assertEqual(peer.acquire("owner").get("code"), "lease_corrupt",
+                                 "An invalid lease allowed an execution takeover")
+                self.assertEqual(peer.list_nodes()["code"], "lease_corrupt")
+                self.assertEqual(peer.control(dict(action="remove", id=self.node.id))["code"], "lease_corrupt")
+                with self.node.execution("owner", self.lease), self.assertRaises(RuntimeError):
+                    _panel._route_cas(self.ctx, target)
+                self.assertFalse(_panel._route_read(self.ctx, target)["exists"])
+                self.assertEqual(self.node.release("owner", "different")["code"], "lease_corrupt")
+                self.assertEqual(nodes._read_doc(self.ctx, path), invalid)
+                self.assertTrue(nodes._cas_doc(self.ctx, path, invalid, original)["ok"])
+        invalid = dict(original, expires_at="0")
+        self.assertTrue(nodes._cas_doc(self.ctx, path, original, invalid)["ok"])
+        with self.assertLogs(nodes.__name__, "WARNING"):
+            self.node.heartbeat_once()
+        self.ctx.runtime.stop.assert_called_once_with("owner")
+        self.assertEqual(nodes._read_doc(self.ctx, path), invalid)
+        self.assertTrue(self.node.owns("unaffected", other["token"]))
+
+    def test_stale_membership_and_shutdown_protect_lease_handoff(self):
+        peer = cluster_context(self.ctx.data_root, "peer", 9002).cluster
+        peer.register()
+        peer._clock[0] += policy.nodes.ttl_seconds + 1
+        view = next(n for n in peer.list_nodes()["nodes"] if n["id"] == self.node.id)
+        self.assertFalse(view["alive"])
+        self.assertEqual(view["active_tickets"], 1)
+        self.assertFalse(view["removable"])
+        remove = dict(id=self.node.id, action="remove")
+        self.assertFalse(peer.control(remove)["ok"])
+        self.assertFalse(peer.acquire("owner")["ok"])
+        self.node.shutdown()
+        self.ctx.runtime.stop.assert_called_once_with("owner")
+        self.assertFalse(self.node.admit())
+        self.assertTrue(peer.control(remove)["ok"])
+        self.assertTrue(peer.acquire("owner")["ok"])
+
+    def test_other_process_handoff_fences_late_publication_and_record_updates(self):
+        payload = dict(module="agent/logs", path="sessions/owner.yaml", expected=None, value=dict(id="owner"))
+        with _journal.ownership(self.node, "owner", self.lease, None):
+            self.assertTrue(_panel._route_cas(self.ctx, payload)["ok"])
+            script = """
+import sys
+from ai_new.modules.agent_test.private.test_session_ownership import cluster_context
+peer = cluster_context(sys.argv[1], 'new', 9002).cluster
+peer._clock[0] = float(sys.argv[2])
+peer.register()
+if not peer.acquire('owner')['ok']:
+    raise RuntimeError('missing takeover')
+"""
+            subprocess.run([sys.executable, "-B", "-c", script, str(self.ctx.data_root), str(self.lease["expires_at"])],
+                           cwd=Path(__file__).resolve().parents[4], check=True, timeout=policy.acceptance.api_seconds)
+            self.assertTrue(self.node.owns("owner", self.lease["token"]))
+            log = Mock()
+            with self.assertRaises(RuntimeError):
+                self.ctx.storage.publish(payload["module"], payload["path"], log, {}, {}, [])
+            log.publish.assert_not_called()
+            with self.assertRaises(RuntimeError):
+                _panel._route_cas(self.ctx, dict(payload, expected=payload["value"], value=dict(id="late")))
+            self.assertEqual(_panel._route_read(self.ctx, payload)["value"], payload["value"])
+
+    def test_remote_success_arriving_after_deadline_releases_and_cancels(self):
+        storage = SimpleNamespace(claim_ttl=_remote._claim_ttl(), ctx=self.ctx)
+        claim = _remote.RemoteClaim(storage, "agent/logs", "owner")
+        now = [time.monotonic()]
+
+        def reply(route, payload):
+            if route.endswith(".renew"):
+                if late:
+                    now[0] = claim._deadline
+                return dict(renewed=True)
+            return dict(released=True)
+
+        storage.rpc = Mock(side_effect=reply)
+        claim._deadline = now[0] + policy.nodes.renew_min_seconds
+        with patch.object(time, "monotonic", side_effect=lambda: now[0]):
+            late = False
+            claim.confirm()
+            self.assertEqual(claim._deadline, now[0] + storage.claim_ttl)
+            late = True
+            with patch.object(claim._stop, "wait", return_value=False):
+                claim._renew()
+        self.assertTrue(claim._stop.is_set())
+        self.assertEqual(storage.rpc.call_args.args, ("cluster.store.claim.release", claim.reference()))
+        self.ctx.runtime.signal_stop.assert_called_once_with("owner")
+
+    def test_failure_preserves_explicit_follow_up_and_shutdown_closes_admission(self):
+        runtime = Runtime(self.ctx)
+        self.addCleanup(runtime.shutdown)
+        entered, release, finished = threading.Event(), threading.Event(), threading.Event()
+        seen = []
+
+        def run(demand, data):
+            seen.append(data)
+            if data == first:
+                entered.set()
+                release.wait(policy.acceptance.api_seconds)
+                raise OSError("worker interrupted")
+            finished.set()
+
+        runtime._run_demand = run
+        first = dict(id="first")
+        follow = dict(id="follow")
+        request = dict(demand="test", key="task", input=first, queue=True)
+        with self.assertLogs(Runtime.__module__, "ERROR"):
+            self.assertTrue(runtime.dispatch(request)["ok"])
+            try:
+                self.assertTrue(entered.wait(policy.acceptance.api_seconds))
+                self.assertEqual(runtime.dispatch(dict(request, input=follow))["status"], "queued")
+            finally:
+                release.set()
+            self.assertTrue(finished.wait(policy.acceptance.api_seconds))
+        runtime.shutdown()
+        self.assertEqual(seen, [first, follow])
+        self.assertEqual(runtime.dispatch(request)["code"], "runtime_stopping")
+        self.assertFalse(runtime.active_keys())
 
     async def test_expiry_fences_worker_and_already_scheduled_journal_writes(self):
         effect = Mock()

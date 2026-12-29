@@ -120,26 +120,40 @@ def _record(rows, scope, demand, stmt, value):
     return ok
 
 
-def _exception(ctx, exc):
+def _exception(ctx, exc, *, dispatched=False):
     api_error = getattr(ctx, "ApiError", None)
     if isinstance(api_error, type) and isinstance(exc, api_error):
         return dict(ok=False, code=exc.code, status=exc.status, error=str(exc))
-    return dict(ok=False, code="call_error", error=module_text("agent_common/demand_engine", "call_error", kind=type(exc).__name__, error=exc))
+    kind = type(exc).__name__
+    failure = dict(ok=False, code="call_error", error=module_text("agent_common/demand_engine", "call_error", kind=kind, error=exc))
+    if dispatched:
+        failure.update(outcome_unknown=True, exception_type=kind)
+    return failure
+
+
+def _steps(stmts, scope, ctx, demand, rows):
+    """A broken branch ends the demand without inventing a dispatched route."""
+    try:
+        yield from _calls(stmts, scope)
+    except Exception as exc:
+        _record(rows, scope, demand, {"call": ""}, _exception(ctx, exc))
 
 
 def run(stmts, scope, api, ctx, demand_id="", results=None, contract=None):
     rows = [] if results is None else results
-    for stmt in _calls(stmts, scope):
+    for stmt in _steps(stmts, scope, ctx, demand_id, rows):
         route = stmt["call"]
+        dispatched = False
         try:
             payload, result = _prepare(stmt, scope, contract)
             if result is None:
+                dispatched = True
                 if route == "demand_engine.run":
                     result = ctx.demand_engine.run_callable(payload.get("id"), payload.get("input") or {})
                 else:
                     result = api.call(route, payload, caller=scope.get("caller"))
         except Exception as exc:
-            result = _exception(ctx, exc)
+            result = _exception(ctx, exc, dispatched=dispatched)
         if not _record(rows, scope, demand_id, stmt, result):
             break
     return rows
@@ -147,17 +161,19 @@ def run(stmts, scope, api, ctx, demand_id="", results=None, contract=None):
 
 async def arun(stmts, scope, api, ctx, demand_id="", results=None, contract=None):
     rows = [] if results is None else results
-    for stmt in _calls(stmts, scope):
+    for stmt in _steps(stmts, scope, ctx, demand_id, rows):
         route = stmt["call"]
+        dispatched = False
         try:
             payload, result = _prepare(stmt, scope, contract)
             if result is None:
+                dispatched = True
                 if route == "demand_engine.run":
                     result = await ctx.demand_engine.arun_callable(payload.get("id"), payload.get("input") or {})
                 else:
                     result = await api.acall(route, payload, caller=scope.get("caller"))
         except Exception as exc:
-            result = _exception(ctx, exc)
+            result = _exception(ctx, exc, dispatched=dispatched)
         if not _record(rows, scope, demand_id, stmt, result):
             break
     return rows

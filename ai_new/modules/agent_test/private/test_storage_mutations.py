@@ -12,13 +12,14 @@ import sys
 import threading
 from unittest.mock import Mock, patch
 
-from hive_policy import Settings, load_policy, policy
+from hive_policy import Settings, execution_lease_path, load_policy, policy
 
 from ai_new.modules.agent_common.boot.private._boot import Context, _build
 from ai_new.modules.agent_common.demand_engine.private import _engine, _schema
 from ai_new.modules.agent_common.http.private import _server
 from ai_new.modules.agent_common.store.private import _files, _remote, _xlock
 from ai_new.modules.agent_test.private.test_ticket_path import TicketFixture
+from ai_new.modules.agent_test.private._prompt_fixture import user_input
 
 
 class CreationRequests(TicketFixture):
@@ -320,14 +321,14 @@ class StorageMutations(TicketFixture):
 
     def test_sync_wait_keeps_the_submitted_project_and_options(self):
         self.invoke("projects-create", name="other")
-        args = dict(project="demo", request_id="stable", goal="Original", meta=dict(note_responses=True))
+        args = dict(project="demo", request_id="stable", goal="Original", meta=dict(tool_access="read"))
         with ExitStack() as held:
             owner = self.peer.storage.claim("agent/projects", "demo", queue=dict(group="ticket-create"))
             self.assertTrue(held.enter_context(owner))
 
             def release(delay):
                 args.update(project="other", request_id="changed", goal="Changed")
-                args["meta"]["note_responses"] = False
+                args["meta"]["tool_access"] = "none"
                 held.close()
 
             with patch.object(self.ctx.clock, "sleep", side_effect=release) as delay:
@@ -337,7 +338,7 @@ class StorageMutations(TicketFixture):
         created = response["result"]
         self.assertEqual((created["project"], created["goal"]), ("demo", "Original"))
         replay = self.invoke("ticket-create", project="demo", request_id="stable", goal="Original",
-                             meta=dict(note_responses=True))
+                             meta=dict(tool_access="read"))
         self.assertEqual((replay["reused"], replay["id"]), (True, created["id"]))
         self.assertEqual(self.invoke("ticket-list", project="other")["items"], [])
         self.ctx.runtime.dispatch.assert_called_once()
@@ -741,7 +742,7 @@ with _xlock.claim(sys.argv[1]) as granted:
                 self.peer.runtime.dispatch.assert_called_once()
                 if action != "cancel":
                     self.ctx.runtime._run_demand("ticket-run", {"id": owner})
-                    self.assertEqual(self.current_input(self.requests[-1]), "[User input]\n" + args["text"])
+                    self.assertEqual(self.current_input(self.requests[-1]), user_input(args["text"]))
                 edit = dict(args, revision=saved["revision"], after_seconds=2)
                 if action in ("save", "cancel"):
                     change = edit if action == "save" else dict(id=tid, action="cancel", revision=saved["revision"])
@@ -765,6 +766,92 @@ with _xlock.claim(sys.argv[1]) as granted:
                 journal = self.ctx.api.call("tickets.journal", dict(id=owner))["value"]
                 self.assertEqual([m["content"] for m in journal["messages"] if m["kind"] == "human"], [args["text"]])
             self.invoke("ticket-close", id=tid, verdict="accepted")
+
+    def test_schedule_generations_survive_other_readers_and_notification_failure(self):
+        from ai_new.modules.agent_common.store.private import _changes
+
+        tid = self.invoke("ticket-create", project="demo", goal="Initial")["id"]
+        initial = self.invoke("ticket-schedule", id=tid, action="get")
+        args = dict(id=tid, action="save", text="Future message", llm_profile="default", after_seconds=60)
+        saved = self.invoke("ticket-schedule", revision=initial["revision"], **args)
+        address = dict(module="agent/tickets", pattern="schedules/*.yaml")
+
+        def read(ctx, previous=""):
+            return ctx.api.call("store.glob", dict(address, if_revision=previous))
+
+        first = read(self.ctx)
+        self.assertEqual(first, read(self.peer))
+        self.assertTrue(read(self.peer, first["revision"])["unchanged"])
+        folder = self.directory / "agent/tickets/schedules"
+        before = folder.stat()
+        self.invoke("ticket-schedule", revision=saved["revision"], **dict(args, after_seconds=10))
+        if os.name == "nt":
+            # An atomic replacement can share the previous directory timestamp.
+            os.utime(folder, ns=(before.st_atime_ns, before.st_mtime_ns))
+        changed = read(self.ctx, first["revision"])
+        self.assertNotEqual(first["revision"], changed["revision"])
+        self.assertNotEqual(first["versions"], changed["versions"])
+        # A single atomic update can signal creation and rename separately.
+        remote = read(self.peer, first["revision"])
+        self.assertNotEqual(remote["revision"], first["revision"])
+        self.assertEqual(remote["versions"], changed["versions"])
+        with patch.object(_changes._Directory, "check", side_effect=OSError("Change notification unavailable")):
+            fallback = read(self.peer, changed["revision"])
+        self.assertFalse(fallback.get("unchanged"))
+        self.assertEqual(fallback["items"], changed["items"])
+        self.assertNotEqual(read(self.ctx)["revision"], changed["revision"])
+
+        # Exercise the timestamp-only storage path independently of the test host.
+        with patch.object(_changes, "os", Mock(name="platform", scandir=os.scandir)) as platform, \
+                patch.object(_changes, "time") as clock, \
+                patch.object(self.ctx.storage, "listings", _changes.Listings()):
+            platform.name = "posix"
+            clock.monotonic.return_value = 0
+            initial = read(self.ctx)
+            self.assertTrue(read(self.ctx, initial["revision"])["unchanged"])
+            clock.monotonic.return_value = policy.nodes.poll_seconds
+            verified = read(self.peer, initial["revision"])
+            self.assertEqual(verified["versions"], initial["versions"])
+            self.assertNotEqual(verified["revision"], initial["revision"])
+            clock.monotonic.return_value += policy.nodes.poll_seconds
+            self.assertTrue(read(self.ctx, verified["revision"])["unchanged"])
+
+    def test_manual_append_during_remote_delivery_keeps_project_exclusion(self):
+        ticket = self.invoke("ticket-create", project="demo", goal="Start")
+        tid, owner = ticket["id"], ticket["pm"]
+        self.steps = iter(["Original", "First response", "Second response"])
+        self.run_ticket(owner)
+        self.ctx.runtime.dispatch.reset_mock()
+        self.peer.cluster.id = "schedule-peer"
+        self.assertIsNotNone(self.peer.cluster.register())
+        self.peer.cfg["llm"]["model"] = "fixture"
+        now = int(self.ctx.clock.now()["ts"])
+        for node in (self.ctx, self.peer):
+            node.api.substitute("clock.now", lambda c, p: dict(ts=now, iso=c.clock.iso(now)))
+        initial = self.invoke("ticket-schedule", id=tid, action="get")
+        self.invoke("ticket-schedule", id=tid, action="save", revision=initial["revision"],
+                    text="Scheduled second", llm_profile="default", after_seconds=1)
+        now += 1
+
+        def manual(route, payload):
+            if route == "store.update" and payload.get("fn") == "tickets.append":
+                self.invoke("ticket-message", id=tid, text="Manual first")
+
+        with patch.object(self, "intercept", manual):
+            self.assertFalse(self.remote("ticket-due")["result"]["accepted"])
+        self.ctx.runtime.dispatch.assert_called_once()
+        self.peer.runtime.dispatch.assert_not_called()
+        self.assertEqual(self.invoke("ticket-replay", id=tid)["queued"], 1)
+        self.run_ticket(owner)
+        self.assertEqual(self.current_input(self.requests[-1]), user_input("Manual first"))
+        with self.ctx.storage.claim("agent/projects", "demo") as held:
+            self.assertTrue(held)
+            blocked = self.remote("ticket-message", id=tid, text="Blocked")
+            self.assertEqual(blocked["result"]["code"], "scope_busy", blocked)
+        self.assertEqual(self.remote("ticket-due")["result"]["accepted"], [tid])
+        self.peer.runtime.dispatch.assert_called_once()
+        self.run_ticket(owner)
+        self.assertEqual(self.current_input(self.requests[-1]), user_input("Scheduled second"))
 
     def test_schedule_competing_nodes_and_lost_progress_across_restart(self):
         ticket = self.invoke("ticket-create", project="demo", goal="Start")
@@ -811,7 +898,7 @@ with _xlock.claim(sys.argv[1]) as granted:
         self.peer.runtime.dispatch.assert_called_once()
         self.ctx.runtime.dispatch.assert_not_called()
         self.ctx.runtime._run_demand("ticket-run", {"id": owner})
-        self.assertEqual(self.current_input(self.requests[-1]), "[User input]\n" + args["text"])
+        self.assertEqual(self.current_input(self.requests[-1]), user_input(args["text"]))
 
         restarted = Context(Path.cwd())
         _build(restarted, start_phase=False)
@@ -828,6 +915,76 @@ with _xlock.claim(sys.argv[1]) as granted:
         self.peer.runtime.dispatch.assert_called_once()
         journal = self.ctx.api.call("tickets.journal", dict(id=owner))["value"]
         self.assertEqual([m["content"] for m in journal["messages"] if m["kind"] == "human"], [args["text"]])
+
+    def test_knowledge_revision_lifetime_across_storage_nodes(self):
+        import sqlite3
+        from hive_policy import knowledge_path
+
+        self.invoke("projects-create", name="neighbor")
+        self.peer.cfg["todos"].update(self.ctx.cfg["todos"])
+        self.peer.api.substitute("net.request", self.ctx.api.route("net.request")["fn"])
+        root = self.directory / "agent/logs/vectors/knowledge"
+
+        def save(project, text, *, failed=False):
+            request = dict(section="knowledge", project=project)
+            revision = self.invoke("library-control", **request)["revision"]
+            change = dict(confirm=True, revision=revision, action="save", name="guide.md", text=text)
+            response = self.remote("library-control", **request, change=change)
+            self.assertEqual(response["ok"], not failed, response)
+            record = self.ctx.api.call("store.read", dict(module="agent/projects",
+                                       path=knowledge_path(project)))["value"]
+            return record, next(root.rglob(record["revision"] + ".sqlite3"))
+
+        first, path = save("demo", "First")
+        other, neighbor = save("neighbor", "First")
+        self.assertNotEqual(first["revision"], other["revision"])
+        self.assertNotEqual(path.parent, neighbor.parent)
+        with sqlite3.connect(path) as reader:
+            _, kind, identity, dimensions = json.loads(reader.execute("SELECT identity FROM state").fetchone()[0])
+        reader.close()
+        self.assertEqual(identity[-1], ["demo", first["revision"]])
+        target = dict(module="agent/projects", path=knowledge_path("demo"))
+        copy = self.ctx.api.call("store.read", target)["value"]
+        copy["sources"][0]["text"] = "Changed only in the caller"
+        self.assertEqual(self.ctx.api.call("store.read", target)["value"], first)
+        with sqlite3.connect(path) as reader:
+            key, = reader.execute("SELECT digest FROM content").fetchone()
+        reader.close()
+        for node in (self.ctx, self.peer):
+            with node.storage.vectors("agent/logs", kind, identity, dimensions).detached() as private:
+                self.assertIn(key, private.known([key]))
+                private.update({"private": [0.0] * dimensions})
+            with node.storage.vectors("agent/logs", kind, identity, dimensions) as live:
+                self.assertFalse(live.known(["private"]))
+        for forged in (other, dict(first, width=first["width"] + 1), dict(first, sources=[])):
+            refused = self.peer.api.call("store.cas", dict(target, expected=first, value=forged))
+            self.assertEqual(refused.get("code"), "knowledge_identity")
+
+        def conflict(route, payload):
+            if route == "store.cas" and payload["path"] == target["path"]:
+                payload["expected"] = None
+
+        with patch.object(self, "intercept", conflict):
+            self.assertEqual(save("demo", "Unpublished", failed=True), (first, path))
+        self.assertEqual(set(root.rglob("*.sqlite3")), {path, neighbor})
+        saved, current = save("demo", "Replacement")
+        self.assertEqual(saved["sources"][0]["text"], "Replacement")
+        with self.assertRaises(ValueError):
+            self.peer.storage.prune_knowledge("demo", first["revision"])
+        for node in (self.ctx, self.peer):
+            retired = node.storage.vectors("agent/logs", kind, identity, dimensions)
+            retired.existing = True
+            with self.assertRaises(sqlite3.OperationalError), retired as db:
+                db.known(["stale"])
+            with retired.detached() as private:
+                self.assertFalse(private.known([key]))
+        self.assertEqual(set(root.rglob("*.sqlite3")), {current, neighbor})
+        deleted = self.remote("projects-delete", id="demo", confirm="demo", purge=True, owners={})
+        self.assertTrue(deleted["ok"], deleted)
+        self.assertFalse(self.ctx.api.call("store.read", target)["exists"])
+        self.assertFalse(current.parent.exists())
+        self.assertEqual(set(root.rglob("*.sqlite3")), {neighbor})
+        self.assertEqual(self.peer.api.call("store.read", dict(target, path=knowledge_path("neighbor")))["value"], other)
 
     def test_purge_holds_project_through_final_effect_and_creation_holds_it_through_dispatch(self):
         purge = dict(id="demo", confirm="demo", purge=True, owners={})
@@ -885,13 +1042,157 @@ with _xlock.claim(sys.argv[1]) as granted:
         saved = self.ctx.api.call("store.read", record)["value"]
         self.assertEqual((saved["id"], saved["name"]), ("demo-id", rename["name"]))
 
+    def test_local_and_remote_deletion_wait_for_admitted_embedding_after_return(self):
+        first = "a" * policy.recall.digest_chars
+        self.steps = iter(["Delivered", "Delivered"])
+        for remote in (False, True):
+            entered, release, inspected = threading.Event(), threading.Event(), threading.Event()
+
+            def hold(inputs):
+                if first in inputs:
+                    entered.set()
+                    release.wait(policy.defaults.runtime.future_timeout)
+
+            def observe(route, payload):
+                if route == "cluster.store.claim.acquire" and payload.get("key") == "index-page/" + sid:
+                    inspected.set()
+
+            self.embedding_error = hold
+            ticket = self.invoke("ticket-create", project="demo", goal=first + "tail")
+            tid, sid = ticket["id"], ticket["pm"]
+            request = dict(project="demo", ids=[tid], owners={tid: sid}, permanent=True)
+            with ThreadPoolExecutor() as pool:
+                try:
+                    self.run_ticket(sid)
+                    self.assertTrue(entered.wait(policy.acceptance.join_seconds))
+                    stopped = self.ctx.runtime._indexing[sid]["stop"]
+                    with patch.object(self, "intercept", observe):
+                        operation = self.remote if remote else self.invoke
+                        deleted = pool.submit(operation, "ticket-delete", **request)
+                        self.assertTrue((inspected if remote else stopped).wait(policy.acceptance.join_seconds))
+                        self.assertFalse(deleted.done(), "Removal must wait for the outstanding page")
+                        self.assertEqual(self.ctx.api.call("tickets.journal", dict(id=sid))["value"]["id"], sid)
+                finally:
+                    release.set()
+                result = deleted.result(timeout=policy.acceptance.join_seconds)
+                self.assertEqual((result["result"] if remote else result)["deleted"], [tid])
+                self.assertFalse(self.ctx.storage.vector_inventory("agent/logs", ["memory"], ["demo", tid, sid]))
+
+    def test_claimed_deletion_reclaims_verified_private_files_and_idle_locks(self):
+        ticket = self.invoke("ticket-create", project="demo", request_id="cleanup", goal="Collect one result")
+        tid, sid = ticket["id"], ticket["pm"]
+        self.steps = iter(["Collected"])
+        head = self.run_ticket(sid)
+        uid = head["journal"]["id"]
+        agent = self.directory / "agent"
+        logs = agent / "logs"
+        call = self.ctx.api.call
+        for marker in (f"context/{uid}/owned.json", f"wire/{sid}/practice-99.jsonl"):
+            call("store.write_text", dict(module="agent/logs", path=marker, text="owned"))
+            old = logs / ".locks" / (_files.safe_id(marker) + ".lock")
+            self.assertFalse(old.exists(), "A normal writer left a per-file lock")
+            old.touch()
+        unrelated = logs / ".locks" / "wire-retained-practice-1.jsonl.lock"
+        unrelated.touch()
+        lease = dict(module="agent/nodes", path="leases/test-owned.yaml")
+        value = dict(project="demo", owner=sid, ticket=tid, token="owned", node="test", epoch=1, state="held",
+                     expires_at=self.ctx.clock.now()["ts"] + policy.nodes.lease_ttl_seconds)
+        self.assertTrue(call("store.cas", dict(lease, expected=None, value=value))["ok"])
+        inputs = dict(project="demo", ids=[tid], owners={tid: sid}, permanent=True)
+        self.assertEqual(self.ctx.demand_engine.run_callable("ticket-delete", inputs)["result"]["code"], "delete_conflict")
+        self.assertEqual(call("store.read", lease)["value"], value)
+        self.assertTrue(call("store.cas", dict(lease, expected=value, value=dict(value, state="released")))["ok"])
+        canonical = dict(module="agent/nodes", path=execution_lease_path(sid))
+        original = call("store.read", canonical)["value"]
+        for damaged in (dict(value, expires_at=True), {}, ["unreadable"]):
+            self.assertTrue(call("store.cas", dict(canonical, expected=original, value=damaged))["ok"])
+            denied = self.ctx.demand_engine.run_callable("ticket-delete", inputs)["result"]
+            self.assertEqual(denied["code"], "delete_conflict")
+            self.assertIn("lease_corrupt", denied["error"])
+            self.assertEqual(call("store.read", canonical)["value"], damaged)
+            self.assertTrue(call("store.cas", dict(canonical, expected=damaged, value=original))["ok"])
+        for module, key in (("agent/tickets", tid), ("agent/logs", sid)):
+            with self.ctx.storage.claim(module, key) as granted:
+                self.assertTrue(granted)
+                self.assertEqual(self.ctx.demand_engine.run_callable("ticket-delete", inputs)["result"]["code"], "delete_conflict")
+                self.assertEqual(self.invoke("ticket-get", id=tid)["pm"], sid)
+        self.invoke("ticket-delete", **inputs)
+        self.assertTrue(unrelated.is_file())
+        for rel in ("logs/.locks", "logs/sessions", "logs/wire", "logs/context", "logs/summaries",
+                    "logs/journals", "tickets/.locks/claims", "tickets/requests", "tickets/deletions", "nodes/leases"):
+            self.assertEqual([p for p in (agent / rel).rglob("*") if p.is_file() and p != unrelated], [], rel)
+        self.assertTrue(any((agent / "tickets/.locks/sequences").iterdir()))
+
+    def test_recovery_resumes_confirmed_deletion_without_rebinding(self):
+        self.invoke("projects-create", name="kept")
+        kept = self.invoke("ticket-create", project="kept", request_id="retained")
+        for project, purge in (("demo", False), ("remove", True)):
+            if purge:
+                self.invoke("projects-create", name=project)
+            batch = [self.invoke("ticket-create", project=project, request_id=name)
+                     for name in ("first", "second")]
+            owners = {ticket["id"]: ticket["pm"] for ticket in batch}
+            active = []
+
+            def interrupt(route, payload):
+                if route == "store.remove_dir" and payload["module"] == "agent/tickets":
+                    active.append(payload["path"])
+                    if len(active) == 2:
+                        raise OSError("Interrupted while purging private directories")
+
+            self.intercept = interrupt
+            if purge:
+                result = self.remote("projects-delete", id=project, confirm=project, owners=owners, purge=True)
+            else:
+                result = self.remote("ticket-delete", project=project, ids=list(owners), owners=owners, permanent=True)
+            self.intercept = None
+            self.assertFalse(result["ok"], result)
+            self.assertEqual(len(active), 2, result)
+            pending = self.directory / "agent/tickets/deletions" / (project + ".yaml")
+            self.assertTrue(pending.exists())
+            self.assertEqual(len(self.invoke("ticket-list", project=project)["items"]), 1)
+            reply = self.invoke("ticket-recover")
+            self.assertFalse(reply.get("issues"), reply)
+            self.assertFalse(pending.exists())
+            self.assertEqual(self.invoke("ticket-list", project=project)["items"], [])
+            self.assertEqual(project in {row["id"] for row in self.invoke("projects-list")["items"]}, not purge)
+            self.assertEqual(self.invoke("ticket-get", id=kept["id"])["pm"], kept["pm"])
+            self.assertFalse(self.invoke("ticket-recover").get("issues"))
+
+    def test_recovery_releases_project_name_after_final_purge_write(self):
+        marker = self.directory / "agent/tickets/deletions/demo.yaml"
+
+        def interrupt(route, payload):
+            if route == "store.remove" and payload.get("path") == "deletions/demo.yaml":
+                raise OSError("Final intent removal interrupted")
+
+        self.intercept = interrupt
+        result = self.remote("projects-delete", id="demo", confirm="demo", owners={}, purge=True)
+        self.intercept = None
+        self.assertFalse(result["ok"], result)
+        self.assertTrue(marker.exists())
+        self.assertNotIn("demo", {row["id"] for row in self.invoke("projects-list")["items"]})
+        for denied in (self.remote("projects-create", name="demo"),
+                       self.ctx.demand_engine.run_callable("projects-create", dict(name="demo"))):
+            self.assertFalse(denied["ok"], denied)
+            self.assertEqual(denied["result"].get("code"), "scope_busy", denied)
+        self.assertFalse(self.invoke("ticket-recover").get("issues"))
+        self.assertFalse(marker.exists())
+        self.invoke("projects-create", name="demo")
+        ticket = self.invoke("ticket-create", project="demo")
+        self.assertFalse(self.invoke("ticket-recover").get("issues"))
+        self.assertEqual(self.invoke("ticket-get", id=ticket["id"])["pm"], ticket["pm"])
+
     def test_revoked_project_claim_fences_delete_inside_journal_claim(self):
         ticket = self.invoke("ticket-create", project="demo")
         revoked = []
 
         def revoke(route, payload):
             if route == "store.update" and payload["module"] == "agent/artifacts":
-                outer, = payload["_outer_claims"]
+                outer, ticket_claim, journal = payload["_outer_claims"]
+                self.assertEqual((journal["module"], journal["key"]), ("agent/logs", ticket["pm"]))
+                self.assertEqual(payload["_claim"]["key"], "index-purge/" + ticket["pm"])
+                self.assertEqual(ticket_claim["module"], "agent/tickets")
                 self.assertEqual(outer["module"], "agent/projects")
                 revoked.append(self.ctx.node_rpc("cluster.store.claim.release", outer)["released"])
 
@@ -903,7 +1204,7 @@ with _xlock.claim(sys.argv[1]) as granted:
         self.assertEqual(self.invoke("ticket-get", id=ticket["id"])["pm"], ticket["pm"])
         self.assertTrue(self.ctx.api.call("tickets.journal", dict(id=ticket["pm"]))["value"])
 
-    def test_failed_journal_write_is_never_acknowledged_on_retry(self):
+    def test_initial_write_recovery_uses_the_same_request_and_never_rebuilds_deleted_work(self):
         args = dict(project="demo", request_id="same", goal="Open")
         attempted = []
 
@@ -917,13 +1218,134 @@ with _xlock.claim(sys.argv[1]) as granted:
         self.assertFalse(result["ok"], result)
         journal, = attempted
         self.assertEqual(self.invoke("ticket-get", id=journal["ticket"])["pm"], journal["id"])
-        retry = self.ctx.demand_engine.run_callable("ticket-create", args)
-        self.assertFalse(retry["ok"], retry)
-        self.assertEqual((retry["result"]["code"], retry["result"]["status"]), ("request_incomplete", 409))
-        self.assertIn(journal["ticket"], retry["result"]["error"])
-        self.assertEqual(len(self.invoke("ticket-list", project="demo")["items"]), 1)
         self.ctx.runtime.dispatch.assert_not_called()
         self.peer.runtime.dispatch.assert_not_called()
+        conflict = self.ctx.demand_engine.run_callable("ticket-create", dict(args, goal="Different"))
+        self.assertEqual(conflict["result"]["code"], "request_conflict")
+        ticket = self.invoke("ticket-create", **args)
+        self.assertEqual((ticket["id"], ticket["pm"]), (journal["ticket"], journal["id"]))
+        self.assertEqual(self.ctx.api.call("tickets.journal", dict(id=ticket["pm"]))["value"], journal)
+        self.assertTrue(self.invoke("ticket-create", **args)["reused"])
+        self.ctx.runtime.dispatch.assert_called_once()
+        self.assertEqual(len(self.invoke("ticket-list", project="demo")["items"]), 1)
+        self.invoke("ticket-delete", project="demo", ids=[ticket["id"]], permanent=True,
+                    owners={ticket["id"]: ticket["pm"]})
+
+        def fail_ticket(route, payload):
+            if route == "store.write" and payload["module"] == "agent/tickets":
+                delayed.append(payload)
+                raise OSError("injected ticket write failure")
+
+        delayed = []
+        self.intercept = fail_ticket
+        args.update(request_id="first", goal="Recover first write")
+        self.assertFalse(self.remote("ticket-create", **args)["ok"])
+        first = self.invoke("ticket-create", **args)
+        self.assertEqual(first["id"], delayed[0]["value"]["id"])
+        self.assertTrue(self.invoke("ticket-create", **args)["reused"])
+        self.assertFalse(self.remote("ticket-create", **dict(args, request_id="abandoned"))["ok"])
+        self.invoke("projects-delete", id="demo", confirm="demo", purge=True, owners={first["id"]: first["pm"]})
+        self.invoke("projects-create", name="demo")
+        for write in delayed:
+            replay = {k: v for k, v in write.items() if not k.startswith("_")}
+            self.assertFalse(self.ctx.api.call("store.write", replay)["ok"])
+        self.invoke("ticket-recover")
+        for folder in ("tickets/requests", "tickets/deletions", "logs/sessions"):
+            self.assertFalse(list((self.directory / "agent" / folder).rglob("*")))
+        self.assertEqual(self.invoke("ticket-list", project="demo")["items"], [])
+
+    def test_ticket_writers_recheck_project_at_commit_and_do_not_resume_after_archive(self):
+        self.steps = iter(["Done"])
+        ticket = self.invoke("ticket-create", project="demo", goal="Start")
+        tid, sid = ticket["id"], ticket["pm"]
+        self.run_ticket(sid)
+        pending = self.invoke("ticket-create", project="demo", goal="Wait")
+        self.invoke("ticket-freeze", id=pending["id"])
+        self.ctx.runtime.dispatch.reset_mock()
+        for name, args in (
+            ("ticket-note", dict(id=tid, text="Late note")),
+            ("ticket-edit", dict(id=tid, project="demo", owner=sid, version=0, title="Late", note="")),
+            ("ticket-close", dict(id=tid, verdict="accepted")),
+            ("ticket-freeze", dict(id=tid)),
+            ("ticket-unfreeze", dict(id=pending["id"])),
+        ):
+            with self.subTest(action=name):
+                target = args["id"]
+                before = self.invoke("ticket-get", id=target)
+                journal = self.ctx.api.call("tickets.journal", dict(id=before["pm"]))["value"]
+                def archive(route, payload):
+                    if route == "store.update" and payload["module"] == "agent/tickets":
+                        self.invoke("projects-archive", id="demo", archived=True)
+
+                with patch.object(self, "intercept", archive):
+                    denied = self.remote(name, **args)
+                self.assertFalse(denied["ok"], denied)
+                self.assertEqual(denied["result"].get("code"), "project_archived", denied)
+                self.invoke("projects-archive", id="demo", archived=False)
+                self.assertEqual(self.invoke("ticket-get", id=target), before)
+                self.assertEqual(self.ctx.api.call("tickets.journal", dict(id=before["pm"]))["value"], journal)
+                self.ctx.runtime.dispatch.assert_not_called()
+                self.peer.runtime.dispatch.assert_not_called()
+
+    def test_idle_project_never_bypasses_project_admission(self):
+        self.peer.cluster.id = "idle-peer"
+        self.assertIsNotNone(self.peer.cluster.register())
+        self.peer.cfg["llm"]["model"] = "fixture"
+        self.steps = iter(["Done"])
+        ticket = self.invoke("ticket-create", project="demo", goal="Start")
+        tid, sid = ticket["id"], ticket["pm"]
+        self.run_ticket(sid)
+        self.ctx.runtime.dispatch.reset_mock()
+        request = dict(id=tid, text="Not a scheduled send", llm_profile="default", idle_project="demo")
+        journal = self.ctx.api.call("tickets.journal", dict(id=sid))["value"]
+        before = self.invoke("ticket-get", id=tid)
+        for holder, sender in ((self.ctx, self.peer), (self.peer, self.ctx), (self.peer, self.peer)):
+            with holder.storage.claim("agent/projects", "demo") as acquired:
+                self.assertTrue(acquired)
+                for name, payload in (("ticket-message", request), ("ticket-note", dict(id=tid, text="Late"))):
+                    result = sender.demand_engine.run_callable(name, payload)
+                    self.assertFalse(result["ok"], result)
+                    self.assertEqual(result["result"]["code"], "scope_busy", result)
+        self.assertEqual(self.ctx.api.call("tickets.journal", dict(id=sid))["value"], journal)
+        self.assertEqual(self.invoke("ticket-get", id=tid), before)
+        self.ctx.runtime.dispatch.assert_not_called()
+        self.peer.runtime.dispatch.assert_not_called()
+        self.assertTrue(self.remote("ticket-message", **request)["ok"])
+        self.peer.runtime.dispatch.assert_called_once()
+
+    def test_delayed_input_rechecks_close_pause_and_archive_before_commit(self):
+        self.steps = iter(["Done", "Consumed"] * 3)
+        for action, error in (("ticket-close", "ticket_closed"), ("ticket-freeze", "ticket_frozen"),
+                              ("projects-archive", "project_archived")):
+            with self.subTest(action=action):
+                ticket = self.invoke("ticket-create", project="demo", goal="First")
+                tid, sid = ticket["id"], ticket["pm"]
+                self.run_ticket(sid)
+                accepted = dict(id=tid, text="More", request_id="accepted")
+                self.invoke("ticket-message", **accepted)
+                self.run_ticket(sid)
+                self.ctx.runtime.dispatch.reset_mock()
+
+                def change(route, payload):
+                    if route != "store.update" or payload.get("fn") != "tickets.append":
+                        return
+                    if action == "projects-archive":
+                        self.invoke(action, id="demo", archived=True)
+                    elif action == "ticket-close":
+                        self.invoke(action, id=tid, verdict="accepted")
+                    else:
+                        self.invoke(action, id=tid)
+
+                self.intercept = change
+                delayed = self.remote("ticket-message", id=tid, text="Do not commit", request_id="late")
+                self.intercept = None
+                self.assertFalse(delayed["ok"], delayed)
+                self.assertEqual(delayed["result"]["code"], error)
+                self.assertEqual(self.invoke("ticket-message", **accepted)["effects"], [])
+                messages = self.ctx.api.call("tickets.journal", dict(id=sid))["value"]["messages"]
+                self.assertEqual([m["content"] for m in messages if m.get("kind") == "human"], ["More"])
+                self.ctx.runtime.dispatch.assert_not_called()
+                self.peer.runtime.dispatch.assert_not_called()
 
     def test_sender_profile_policy_and_accepted_retries_cross_storage_nodes(self):
         profiles = self.peer.cfg["llm"].setdefault("profiles", {})
@@ -1089,6 +1511,28 @@ with _xlock.claim(sys.argv[1]) as granted:
         conflict = self.remote("ticket-close", id=tid, verdict="rejected")
         self.assertEqual(conflict["result"].get("code"), "ticket_closed", conflict)
         self.assertEqual(self.invoke("ticket-get", id=tid)["verdict"], "accepted")
+
+    def test_root_workspace_rechecks_superseded_publication_and_invalid_base64(self):
+        root = self.directory / "workspace"
+        root.mkdir()
+        self.invoke("projects-set-root", id="demo", root=str(root))
+        ticket = self.invoke("ticket-create", project="demo")
+        args = dict(project="demo", layer="ticket", ticket=ticket["id"], path="out.txt")
+        plan = self.ctx.api.call("artifacts.save", dict(args, content="Old"))
+        first, delayed = plan["effects"]
+        self.assertTrue(self.ctx.runtime.apply(dict(effect=first))["ok"])
+        result = self.invoke("artifacts-write", **args, content="New")
+        target = root / result["workspace_path"]
+        self.assertEqual(target.read_bytes(), b"New")
+        old = self.ctx.runtime.apply(dict(effect=delayed))["applied"][0]
+        self.assertEqual((old["written"], old["superseded"]), (False, True))
+        for text in ("Q!UJD", "Q", "AA==#"):
+            failure = self.ctx.demand_engine.run_callable("artifacts-write", dict(args, encoding="base64", content=text))
+            self.assertFalse(failure["ok"])
+            self.assertEqual((failure["result"]["status"], failure["result"]["code"]), (400, "invalid_base64"))
+        self.assertEqual(target.read_bytes(), b"New")
+        download = self.invoke("ticket-download", id=ticket["id"], path=args["path"])
+        self.assertEqual(bytes.fromhex(download["hex"]), b"New")
 
     def test_publication_applies_current_index_and_rolls_back_on_index_error(self):
         first, second = [self.invoke("ticket-create", project="demo") for _ in range(2)]

@@ -11,6 +11,7 @@ routes:
     out:
       revision: str
       methods: LibraryMethod[]?
+      routes: LibraryRoute[]?
       tools: LibraryTool[]?
       requirements: RequirementOptions?
       access_modes: ToolAccessMode[]?
@@ -38,7 +39,7 @@ routes:
       layout: str?
       rebuild: bool?
       selector_think: bool?
-      note_responses: bool?
+      note_criterion: str?
       learn: bool?
       prompt: str?
       note: str?
@@ -48,8 +49,9 @@ routes:
     out: ForkStep
   todos.compare:
     in:
-      wire: Wire[]?
-      recorded: map?
+      wire: Wire[]
+      recorded: map
+      operation_names: str[]?
       pending_operations: str[]?
       exchange: int
       target_profile: str?

@@ -1,10 +1,48 @@
 tools:
   exec:
-    signature: 1756d30057bb25925edb5994bf140da6cf0b5b685738b91894cc16216df72628
-    labels:
-    - exec
+    signature: d5d615e15d7232f3ccf8dc61019b4f098cd7b2e1db10391dafad2a6284f4ec9c
+    labels: []
     path: []
     paths:
+    - ["Documents", "Repair Word heading structure"]
+    - ["Documents", "Reconnect captions and cross references"]
+    - ["Documents", "Compare two document revisions"]
+    - ["Documents", "Recover text from scanned pages"]
+    - ["Documents", "Align a bilingual edition"]
+    - ["Documents", "Design a reusable intake form"]
+    - ["Documents", "Prepare a redacted document copy"]
+    - ["Documents", "Paginate a long report"]
+    - ["Presentations", "Apply a supplied slide master"]
+    - ["Presentations", "Prepare presenter notes for a timed talk"]
+    - ["Presentations", "Update editable slide charts"]
+    - ["Presentations", "Merge presentation sections"]
+    - ["Presentations", "Make printable audience handouts"]
+    - ["Presentations", "Reconstruct editable slides from flat pages"]
+    - ["Presentations", "Create reusable presentation layouts"]
+    - ["Visuals", "Check a palette for accessibility"]
+    - ["Visuals", "Draw a process handoff diagram"]
+    - ["Visuals", "Build a photo contact sheet"]
+    - ["Visuals", "Produce crops for several aspect ratios"]
+    - ["Visuals", "Prepare artwork for print trim"]
+    - ["Visuals", "Normalize a vector icon family"]
+    - ["Visuals", "Annotate screenshots for a guide"]
+    - ["Spreadsheets", "Import mixed-format tabular data"]
+    - ["Spreadsheets", "Reconcile two transaction lists"]
+    - ["Spreadsheets", "Audit copied workbook formulas"]
+    - ["Spreadsheets", "Summarize a table by dimensions"]
+    - ["Spreadsheets", "Create a controlled data-entry workbook"]
+    - ["Spreadsheets", "Model editable scenarios"]
+    - ["Spreadsheets", "Check shift coverage and overlaps"]
+    - ["Spreadsheets", "Summarize survey responses"]
+    - ["Spreadsheets", "Rebuild inventory movements"]
+    - ["Spreadsheets", "Build a business-day timeline"]
+    - ["Office", "Compare supplier quotations"]
+    - ["Office", "Generate personalized documents from records"]
+    - ["File processing", "Package a portable project archive"]
+    - ["File processing", "Inventory exact duplicate files"]
+    - ["File processing", "Plan reversible bulk filenames"]
+    - ["File processing", "Split a document into indexed PDFs"]
+    - ["File processing", "Assemble a bookmarked PDF packet"]
     - - Inspect a local directory or actual file contents
     - - Download a remote file from a website into the workspace using a command
     - - Run a temporary script and observe exit status and stderr
@@ -16,12 +54,198 @@ tools:
       - Read a local file by path or search repository text
     - - Inspect source code, configuration and data files in the working directory
     - - Edit files and run a program in the project workspace
+    - - practice
+      - web
+    - - Delivery
+      - Assemble approved slides
+    - - Reading
+      - Long sources
+    - - Delivery
+      - Produce and verify a PowerPoint
+    - - Reading
+      - Locate the requested item
+    - - Tools
+      - Reuse
+      - Registration
+    - - Tools
+      - Reuse
+    - - Tools
+      - Automate repeated work
+    - - Learning
+      - Consult a reference
+    - - Files
+      - Write
+    - - Tools
+      - Process diagnostics
+    - - Files
+      - File paths and workspace roots
+    - - Verification
+      - Inspect command output
+    - - Tools
+      - Test a capability
+    - - Files
+      - Transform a source into deliverables
+    - - Engineering
+      - Skills
+      - Find a development Skill
+    - - Engineering
+      - Skills
+      - Install and verify dependencies
+    - - Engineering
+      - Skills
+      - Adapt and install a Skill
+    - - Engineering
+      - Frontend
+      - Accessibility audit
+    - - Engineering
+      - Backend
+      - API contract design
+    - - Engineering
+      - Testing
+      - Browser debugging
+    - - Engineering
+      - Delivery
+      - CI pipeline
+    - - Engineering
+      - Quality
+      - Code review
+    - - Engineering
+      - Quality
+      - Behavior preserving refactor
+    - - Engineering
+      - Planning
+      - Engineering constraints
+    - - Engineering
+      - Planning
+      - Prepare engineering context
+    - - Engineering
+      - Quality
+      - Root cause debugging
+    - - Engineering
+      - Backend
+      - Migration and deprecation
+    - - Engineering
+      - Planning
+      - Architecture decisions
+    - - Engineering
+      - Frontend
+      - Interface implementation
+    - - Engineering
+      - Delivery
+      - Source control workflow
+    - - Engineering
+      - Delivery
+      - Incremental development
+    - - Engineering
+      - Backend
+      - Service observability
+    - - Engineering
+      - Quality
+      - Performance investigation
+    - - Engineering
+      - Backend
+      - Defensive review
+    - - Engineering
+      - Delivery
+      - Release readiness
+    - - Engineering
+      - Quality
+      - Versioned documentation
+    - - Engineering
+      - Testing
+      - Test-driven development TDD
+    - - Practice
+      - Discovery
+      - Check the scope of a search
+    - - Skills
+      - Marketplace
+      - find-skills
+    - - Engineering
+      - Release notes
+      - changelog-generator
+    - - Skills
+      - hue-name
+    - ["Tools", "Separate command errors from wrapper errors"]
+    - ["Transfers", "Verify a received copy"]
+    - ["Delivery", "Make a reusable example portable"]
+    - ["Delivery", "Inspect a promised output"]
+    - ["Calculations", "Check a finite sequence"]
+    - ["Editing", "Preserve protected source passages"]
+    - ["Evidence", "Compare observable outcomes"]
+    - ["Recovery", "Reduce a failing operation"]
+    - ["Comparisons", "Compare rule changes by effective date"]
+    - ["Delivery", "Review a PowerPoint deck"]
+    - ["Engineering", "Frontend", "Prevent stale search results"]
+    - ["Engineering", "Frontend", "Keep scroll position in a changing list"]
+    - ["Engineering", "Frontend", "Recover unfinished form drafts"]
+    - ["Engineering", "Frontend", "Resolve server-rendered markup differences"]
+    - ["Engineering", "Frontend", "Prepare a component for localization"]
+    - ["Engineering", "Frontend", "Recover interrupted file uploads"]
+    - ["Engineering", "Frontend", "Make a web view printable"]
+    - ["Engineering", "Development", "Implement a state change across calls and retries"]
+    - ["Engineering", "Backend", "Stabilize cursor pagination"]
+    - ["Engineering", "Backend", "Make repeated writes idempotent"]
+    - ["Engineering", "Backend", "Remove per-record database reads"]
+    - ["Engineering", "Backend", "Keep committed changes and notifications aligned"]
+    - ["Engineering", "Backend", "Invalidate dependent cached views"]
+    - ["Engineering", "Backend", "Preserve local times across clock changes"]
+    - ["Engineering", "Backend", "Stream a large tabular export"]
+    - ["Engineering", "Specifications", "Specify a lifecycle as executable examples"]
+    - ["Engineering", "Specifications", "Test overlapping policy rules"]
+    - ["Engineering", "Specifications", "Develop an expiry boundary test first"]
+    - ["Engineering", "Specifications", "Test a serializer by round trip"]
+    - ["Engineering", "Specifications", "Align a service with client fixtures"]
+    - ["Engineering", "Specifications", "Review a large snapshot update"]
+    - ["Engineering", "Specifications", "Rehearse a schema backfill"]
+    - ["Engineering", "Testing", "Isolate order-dependent tests"]
+    - ["Engineering", "Testing", "Replace fragile sleeps in asynchronous tests"]
+    - ["Engineering", "Testing", "Reproduce a lost update deterministically"]
+    - ["Engineering", "Testing", "Create realistic synthetic test data"]
+    - ["Engineering", "Testing", "Review visual regression differences"]
+    - ["Engineering", "Testing", "Test parsing under different process locales"]
+    - ["Engineering", "Testing", "Verify resources close on every exit"]
+    - ["Engineering", "Delivery", "Trace a build to its deployed artifact"]
+    - ["Engineering", "Delivery", "Resolve environment configuration precedence"]
+    - ["Engineering", "Delivery", "Drain a service during shutdown"]
+    - ["Engineering", "Delivery", "Verify a backup by restoring a copy"]
+    - ["Engineering", "Delivery", "Compare supposedly reproducible builds"]
+    - ["Engineering", "Delivery", "Retire a completed feature flag"]
+    - ["Engineering", "Delivery", "Diagnose a growing job backlog"]
+    - ["Engineering", "Application debugging", "Locate an application startup stall"]
+    - ["Engineering", "Application debugging", "Distinguish retained objects from a memory spike"]
+    - ["Engineering", "Application debugging", "Diagnose a stalled background worker"]
+    - ["Engineering", "Application debugging", "Fix path behavior across operating systems"]
+    - ["Engineering", "Application debugging", "Locate text corruption between components"]
+    - ["Engineering", "Application debugging", "Investigate exhausted connection pools"]
+    - ["Engineering", "Application debugging", "Resolve conflicting offline edits"]
+    - ["Research", "Estimate a market from observable components"]
+    - ["Learning", "Plan spaced revision around a deadline"]
+    - ["Data quality", "Establish the unit of observation"]
+    - ["Data quality", "Profile missing values and their causes"]
+    - ["Data quality", "Normalize quantities with mixed units"]
+    - ["Data quality", "Link inconsistent names across datasets"]
+    - ["Data quality", "Rebuild state from change records"]
+    - ["Data quality", "Assess changes across recurring extracts"]
+    - ["Data quality", "Review unusual observations without losing provenance"]
+    - ["Analysis", "Calculate retention by starting cohort"]
+    - ["Analysis", "Locate conversion loss in a sequence"]
+    - ["Analysis", "Interpret a controlled comparison"]
+    - ["Analysis", "Separate seasonal variation from trend"]
+    - ["Analysis", "Backtest a forecast at the decision horizon"]
+    - ["Analysis", "Explain an aggregate metric change"]
+    - ["Analysis", "Assess how representative a sample is"]
+    - ["Planning", "Calculate schedule slack and dependencies"]
+    - ["Planning", "Balance demand against available capacity"]
+    - ["Planning", "Plan costs under uncertain quantities"]
+    - ["Retrospectives", "Reconstruct an incident timeline"]
+    - ["Retrospectives", "Review a log of probability forecasts"]
+    - ["Retrospectives", "Check whether corrective actions worked"]
+    - ["Retrospectives", "Review estimate accuracy by work type"]
     ticket: null
     author: teacher
   fetch_url:
     signature: 4fc85b2149cce7aac447af8537106ae4c4fbe22411fceb27315aabad82f50acc
-    labels:
-    - fetch_url
+    labels: []
     path: []
     paths:
     - - Open a web link or fetch the contents of an HTTP or HTTPS URL
@@ -29,12 +253,37 @@ tools:
     - - Read a public web page and check what the source actually says
     - - Visit a website and quote a passage from the linked document
     - - Access an external source to verify the contents of a saved summary
+    - - practice
+      - web
+    - - Reading
+      - Locate the requested item
+    - - Learning
+      - Consult a reference
+    - - Engineering
+      - Skills
+      - Find a development Skill
+    - - Engineering
+      - Skills
+      - Adapt and install a Skill
+    - - Engineering
+      - Quality
+      - Versioned documentation
+    - - Skills
+      - Marketplace
+      - find-skills
+    - ["Research", "Disambiguate a name"]
+    - ["Research", "Trace a widely repeated statistic"]
+    - ["Research", "Resolve conflicting document editions"]
+    - ["Research", "Document a reproducible literature search"]
+    - ["Research", "Compare research designs before combining findings"]
+    - ["Research", "Verify statements in a draft against references"]
+    - ["Research", "Estimate a market from observable components"]
+    - ["Research", "Compare product capabilities by documented version"]
     ticket: null
     author: teacher
   checklist:
-    signature: 92a771c437128d206d6196eee95889b439c014957b5f761f70e1dae17a9da746
-    labels:
-    - checklist
+    signature: 4c8561b575a6dade93572641577fe777f6202859e050e9e38f426fc820ac78a8
+    labels: []
     path: []
     paths:
     - - Find a saved workflow or reusable method for a task
@@ -47,9 +296,27 @@ tools:
     - - What should I consider before taking this action?
     - - List known patterns for planning, troubleshooting and reviewing work
     - - Methods
-      - Store and reuse procedures for future tasks, maintain checklists of actions
-        and reasoning steps
+      - Store and reuse procedures for future tasks, maintain checklists of actions and reasoning steps
     - - Browse saved ways of doing a task · Inspect a practice pattern by ID and revision
+    - - Practice
+      - Reflection
+      - Learn from experience
+    - - Tools
+      - Reuse
+      - Registration
+    - - Engineering
+      - Skills
+      - Find a development Skill
+    - - Engineering
+      - Skills
+      - Adapt and install a Skill
+    - - Practice
+      - Discovery
+      - Check the scope of a search
+    - - Skills
+      - Marketplace
+      - find-skills
+    - ["Library", "Test discovery from a fresh context"]
     ticket: T-20261216-0088
   context:
     labels: []
@@ -65,8 +332,20 @@ tools:
       - Inspect context size, page saved inputs or examine another search rank
     - - List saved tool observations and input source IDs for later reading
     - - How much space remains in the context window
-    - - Check the running model and token budget · Inspect further candidates from
-        an earlier search
+    - - Check the running model and token budget · Inspect further candidates from an earlier search
+    - - practice
+      - window
+    - - Reading
+      - Long sources
+    - - Tools
+      - Failed tool call
+    - - Reading
+      - Follow paged results
+    - - Search
+      - Search coverage
+    - ["Evidence", "Interpret an indirect result"]
+    - ["Search", "Bound a negative finding"]
+    - ["Review", "Resume a long document review"]
     author: teacher
     ticket: null
     signature: 26dc33cc4dd94da33973c444a38073cbeaebbdbefc243deb4480fae42afdbdb2
@@ -88,9 +367,22 @@ tools:
       - Define, inspect or remove a reusable command
     - - Keep this utility for other tasks so others can call it by name
     - - List custom commands available in this project
+    - - Tools
+      - Reuse
+      - Registration
+    - - Tools
+      - Reuse
+    - - Tools
+      - Revision
+      - Project commands
+    - - Tools
+      - Automate repeated work
+    - - Practice
+      - Discovery
+      - Check the scope of a search
     author: teacher
     ticket: null
-    signature: c325ee23a3e265f9c845839a9d9e53cc52ba7bcff6337a6715d6d88e8b222672
+    signature: 8d23615c3f88c0a85f1b87bd9cf6de592dfd0e9e7813635badf4db927e740cc5
   ticket_close:
     labels: []
     path: []
@@ -104,11 +396,10 @@ tools:
     - - Tickets
       - Close the whole work ticket permanently with a verdict
     - - Terminate the whole work order
-    - - Mark the ticket finished after acceptance · End this entire ticket with a
-        final verdict
+    - - Mark the ticket finished after acceptance · End this entire ticket with a final verdict
     author: teacher
     ticket: null
-    signature: de3529cf18ab2c9844105a686830707e70bbd458b27d952236933602054d6836
+    signature: 31eee08aca7f4fa59bff2b74e9be38e5719d9a414a93e0f6164bc462798d7399
   ticket_note:
     labels: []
     path: []
@@ -123,11 +414,12 @@ tools:
       - Append a note to the work ticket history
     - - Add an update to this ticket history
     - - Record a note on the current job without closing it
-    - - Leave a progress comment on the work order · Append a message to the ticket
-        log
+    - - Leave a progress comment on the work order · Append a message to the ticket log
+    - - Ticket updates
+      - Record progress
     author: teacher
     ticket: null
-    signature: 611a04f816d3dd3cfe6e057f333f8c5229233b36afb684177bd84706802354c6
+    signature: b2ca4e4194617c1fae056f0275f2e85bc7ee60f0a9d7d01756a4baad3e9ab4ae
   ticket_read_doc:
     labels: []
     path: []
@@ -145,6 +437,19 @@ tools:
     - - Which attachments and published deliverables are available in Ticket Files?
     - - Quote the attached input document for this request
     - - What does the supplied reference document on my ticket say
+    - - Delivery
+      - Evidence
+    - - Reading
+      - Long sources
+    - - Reading
+      - Locate the requested item
+    - - Ticket files
+      - Read a passage from an attachment
+    - - Files
+      - File paths and workspace roots
+    - - Files
+      - Transform a source into deliverables
+    - ["Delivery", "Find the recipient's version"]
     author: teacher
     ticket: null
     signature: 28ed82d92799583f26d21b14399ee9084c83c6bc4aeff9d849a8850042ce3be2
@@ -163,44 +468,151 @@ tools:
     - - Show the labels attached to a tool
     - - Update search routes for a callable capability
     - - Look up an earlier relevance assessment by its project review number
+    - - Tools
+      - Find and use a capability
+    - - Tools
+      - Reuse
+      - Registration
+    - - Tools
+      - Reuse
+    - - Tools
+      - Retrieval
+      - Labels
     author: teacher
     ticket: null
-    signature: e04a0989c22d8aafbca569c21b36cc11fd085c2657b8d0723eb3703615bf7b23
+    signature: ff21d6e5f46745828cd89fe567174e8275438b3a66125c8ab4a37145449edbb7
   publish:
-    signature: 78fd0fe2eb52798eac326eb0788d7c6a1de034c57b66391d73ae5e7ec2ffab2c
+    signature: c7eed185f547b4f1b9b0b0b5597358445aa50e5f13327e25cb26eb8d078683da
     labels: []
     path: []
     paths:
+    - ["Documents", "Repair Word heading structure"]
+    - ["Documents", "Reconnect captions and cross references"]
+    - ["Documents", "Compare two document revisions"]
+    - ["Documents", "Recover text from scanned pages"]
+    - ["Documents", "Align a bilingual edition"]
+    - ["Documents", "Design a reusable intake form"]
+    - ["Documents", "Prepare a redacted document copy"]
+    - ["Documents", "Paginate a long report"]
+    - ["Presentations", "Apply a supplied slide master"]
+    - ["Presentations", "Prepare presenter notes for a timed talk"]
+    - ["Presentations", "Update editable slide charts"]
+    - ["Presentations", "Merge presentation sections"]
+    - ["Presentations", "Make printable audience handouts"]
+    - ["Presentations", "Reconstruct editable slides from flat pages"]
+    - ["Presentations", "Create reusable presentation layouts"]
+    - ["Visuals", "Check a palette for accessibility"]
+    - ["Visuals", "Draw a process handoff diagram"]
+    - ["Visuals", "Build a photo contact sheet"]
+    - ["Visuals", "Produce crops for several aspect ratios"]
+    - ["Visuals", "Prepare artwork for print trim"]
+    - ["Visuals", "Normalize a vector icon family"]
+    - ["Visuals", "Annotate screenshots for a guide"]
+    - ["Spreadsheets", "Import mixed-format tabular data"]
+    - ["Spreadsheets", "Reconcile two transaction lists"]
+    - ["Spreadsheets", "Audit copied workbook formulas"]
+    - ["Spreadsheets", "Summarize a table by dimensions"]
+    - ["Spreadsheets", "Create a controlled data-entry workbook"]
+    - ["Spreadsheets", "Model editable scenarios"]
+    - ["Spreadsheets", "Check shift coverage and overlaps"]
+    - ["Spreadsheets", "Summarize survey responses"]
+    - ["Spreadsheets", "Rebuild inventory movements"]
+    - ["Spreadsheets", "Build a business-day timeline"]
+    - ["Office", "Turn meeting records into action minutes"]
+    - ["Office", "Map responsibilities across teams"]
+    - ["Office", "Compare supplier quotations"]
+    - ["Office", "Design a decision meeting agenda"]
+    - ["Office", "Generate personalized documents from records"]
+    - ["Office", "Write an operating procedure"]
+    - ["Office", "Prepare a project handover pack"]
+    - ["Office", "Prepare an executive decision brief"]
+    - ["File processing", "Package a portable project archive"]
+    - ["File processing", "Inventory exact duplicate files"]
+    - ["File processing", "Plan reversible bulk filenames"]
+    - ["File processing", "Split a document into indexed PDFs"]
+    - ["File processing", "Assemble a bookmarked PDF packet"]
     - - Create a downloadable file with the supplied text or lines
     - - Copy a finished file from the workspace to Ticket Files for the user
     - - Save the content as a file and deliver the attachment
-    - - Save a copy of text or data as a downloadable ticket attachment with the requested
-        name
+    - - Save a copy of text or data as a downloadable ticket attachment with the requested name
     - - Write the exact contents to a text file for download
     - - Attach a finished report, slide deck, archive, or image to a ticket reply
     - - Create a new file for the recipient using the given content and filename
     - - Deliver the supplied content verbatim as a downloadable file on this ticket
+    - - Delivery
+      - Assemble approved slides
+    - - Delivery
+      - Evidence
+    - - Delivery
+      - Produce and verify a PowerPoint
+    - - Files
+      - Write
+    - - Delivery
+      - File attachments
+    - - Files
+      - Transform a source into deliverables
+    - - Art direction
+      - Illustration
+      - velvet-noir
+    - - Illustration
+      - Storyboards
+      - Wordless comic page
+    - - Engineering
+      - Release notes
+      - changelog-generator
+    - ["Communication", "Adapt to an unfamiliar audience"]
+    - ["Research", "Document a reproducible literature search"]
+    - ["Learning", "Find the first missing prerequisite"]
+    - ["Learning", "Move from a worked example to independent practice"]
+    - ["Learning", "Distinguish easily confused concepts"]
+    - ["Learning", "Build retrieval cards from course material"]
+    - ["Learning", "Calibrate a grading rubric"]
+    - ["Learning", "Prepare a source-based seminar discussion"]
+    - ["Planning", "Prepare a project risk register"]
+    - ["Planning", "Define milestone acceptance evidence"]
+    - ["Planning", "Prepare fallback paths for a dependency"]
+    - ["Planning", "Design a limited pilot before expansion"]
+    - ["Retrospectives", "Review a completed project against its plan"]
+    - ["Retrospectives", "Audit a past decision under uncertainty"]
+    - ["Retrospectives", "Synthesize retrospective feedback"]
     ticket: null
     author: teacher
   archive:
-    signature: 2daed87f16c55711c3fdf14410808171b5740b23af3482a222becfa5406ffff2
+    signature: a97e0274fc743a6cbf806832fdb126881df0611d1e5daa22b245b455fb078e80
     labels: []
     path: []
     paths:
     - - Search the entire original input for matching lines
-    - - Read the original exchange behind a recalled Memory number
+    - - Read the original text behind a recalled Memory quote by its visible index
     - - Inspect the exact source for a match in a saved memory search
     - - Read an exact passage omitted from this task or a long result
     - - Look up values by keyword in a supplied document
+    - - practice
+      - window
+    - - Memory
+      - Recover an exact statement or past observation in the current ticket
+    - ["Collaboration", "Resolve competing edits"]
+    - ["Collaboration", "Transfer exact references"]
+    - ["Evidence", "Match an observation to a revision"]
+    - ["Delivery", "Return a prior result by reference"]
+    - ["Research", "Separate source text from interpretation"]
+    - ["Experiments", "Explain an interrupted trial"]
+    - ["Evidence", "Validate a confirmation reference"]
+    - ["Review", "Resume a long document review"]
     ticket: null
     author: teacher
   memory:
-    signature: 222cf8869a12dec193e693f79579dbff2b42ee27f29ba5873522e6028fe32b05
+    signature: 8a587a484fc68490361fcaeada6c0baebb891215a646302588d7c195920df093
     labels: []
     path: []
     paths:
     - - Recall earlier decisions and observations in this ticket
     - - Find a previous passage or a tool receipt by meaning
+    - - Memory
+      - Recall a past agreement from conversation history
+    - - Memory
+      - Recover an exact statement or past observation in the current ticket
+    - ["Delivery", "Return a prior result by reference"]
     ticket: null
     author: teacher
   session_recall:
@@ -209,29 +621,87 @@ tools:
     path: []
     paths:
     - - Read an earlier conversation or the exact words of a participant
+    - - Practice
+      - Revisions
+      - Original and revised versions
+    - - Relay
+      - Handoff
+    - - Memory
+      - Recall a past agreement from conversation history
+    - - Memory
+      - Recover an exact statement or past observation in the current ticket
+    - - Illustration
+      - Storyboards
+      - Wordless comic page
     ticket: null
     author: teacher
   done:
-    signature: ab85194091ba016c0a1e6e8b25909224bc8a344f0091066a585d97b008a33b3d
+    signature: 86461e392271bd964b75efd2f8180b4599bf9bd229242761f86345878d15735a
     labels: []
     path: []
     paths:
     - - Return a reply or deliver a result to the caller
+    - - Delivery
+      - Separate replies from children
     ticket: null
     author: teacher
   todo:
-    signature: 81657d4a097715864b9ae26e987bff64f5590c5f34ccae8b9971f8de229f0b6d
+    signature: 424a1a0fc6799573accc6f2e15e9c15685a33cac454b53f9c6f9c07792ac643e
     labels: []
     path: []
     paths:
-    - - Delegate a self-contained assignment and receive the reply
+    - - Delegate a question to investigate or a task to carry out and receive the result
+    - - practice
+      - handoff
+    - - practice
+      - window
+    - - practice
+      - handoff_gain
+    - - Practice
+      - Plan and divide work
+    - - Reading
+      - Long sources
+    - - Practice
+      - Pass a result to the next step
+    - - Delegation
+      - Giving another AI enough background to work without seeing this conversation
+    - - Dependencies
+      - Sibling dependencies
+    - - Tools
+      - Command dependencies
     ticket: null
     author: teacher
   means:
-    signature: 35884ae6647c4b9398338d4bf769f0b49c865ce9d030a450aa80bad5d272884f
+    signature: 3ad8b32109bc620ae0c9c0502348745d1ec50f4ffc5956a02fba89e88b43bc35
     labels: []
     path: []
     paths:
     - - Discover an available tool or read its manual
+    - - Tools
+      - Find and use a capability
+    - - Tools
+      - Failed tool call
+    - - Tools
+      - Reuse
+      - Registration
+    - - Tools
+      - Reuse
+    - - Tools
+      - Retrieval
+      - Labels
+    - - Learning
+      - Consult a reference
+    - - Tools
+      - Inspect a newly discovered capability
+    - - Search
+      - Search coverage
+    - - Engineering
+      - Skills
+      - Find a development Skill
+    - ["Tools", "Bind related arguments"]
+    - ["Tools", "Separate command errors from wrapper errors"]
+    - ["Learning", "Adapt a worked example"]
+    - ["Tools", "Distinguish similar capabilities"]
+    - ["Library", "Test discovery from a fresh context"]
     ticket: null
     author: teacher

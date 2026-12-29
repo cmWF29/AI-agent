@@ -7,9 +7,37 @@ inherit: [platform-contract]
 input: {}
 what:
   claim: Report server-local model calls and ticket history ownership counts.
-  promise: Report summary caches and reviewable orphan summaries by journal ID.
+  promise: Report private indexes and unowned history for review.
+    Commit ready Memory passages and unfinished owner counts atomically
+    against the observed journal cursor and prior owner counts. Staged
+    content hashes and embeddings alone never change that cursor, backlog
+    or searchable passage set. A replacement snapshot can reuse finished
+    content within the same journal, embedding model and passage format. Background
+    hash checks and writes may only reopen an existing index. A late
+    page cannot replace newer work or recreate a deleted index. Apply
+    the same constraint to a failed page marker. Keep the marker in the
+    owning Memory index across node changes and acknowledge only the exact
+    failure observed at the next live automatic update. Apply
+    the same check on the storage node and in local SQLite. If a worker
+    completes ranges while a foreground lookup embeds, reconcile only a
+    strictly smaller backlog at that cursor. Reuse the completed vectors
+    without embedding the foreground batch again or dropping ready records.
     Scope Archive sources to the owning journal. Delete them only with that
     journal. Preserve project files and shared resources.
+    Store each new journal row, wire exchange and context source independently.
+    At storage.log_gzip_min_bytes of UTF-8 or more, use gzip at storage.log_gzip_level
+    only when it saves space. Keep small records and session headers as plain text.
+    Read plain and compressed records together without rewriting history. Preserve
+    the original paths, text, source digests, revision cursors and checkpoint checks
+    on local and remote reads, replay and private forks. Compare frame text before
+    compression. Reject unreadable compressed records without substituting another
+    revision or source.
+    For explicit offline maintenance, preview the savings before changing files.
+    Restrict replacement to recognized private journal databases, wire records
+    and verified context sources. Skip linked files, SQLite sidecars and unknown
+    schemas. Check each row, key, revision and source byte before replacing a
+    smaller file atomically with the same ownership, access controls and modification
+    time. Repeated maintenance must leave compressed records unchanged.
 how:
   do:
   - call: tickets.storage_status

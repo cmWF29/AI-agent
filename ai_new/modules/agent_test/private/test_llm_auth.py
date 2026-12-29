@@ -13,39 +13,693 @@ from ai_new.modules.agent_common.llm.private import _client
 from ai_new.modules.agent import auth
 
 
-class RelayTest(unittest.TestCase):
-    def test_native_endpoint_default_respects_overrides_and_local_profiles(self):
-        import yaml
-        from ai_new.modules.agent_common.config.private import _loader
+def managed_context(route):
+    import yaml
+    from ai_new.modules.agent_common.config.private import _loader
 
-        config = Path(__file__).resolve().parents[2] / "agent_common/config/data"
-        base = yaml.safe_load((config / "config.default.yaml").read_bytes())
-        remote = dict(base_url=_client.DEEPSEEK + "/")
-        profiles = dict(explicit=dict(remote, schema_first=True), other=dict(base_url="http://localhost"))
-        selected = _loader.resolve(base, {"llm": dict(remote, profiles=profiles)}, {})["llm"]
-        self.assertFalse(selected["schema_first"])
-        self.assertTrue(selected["profiles"]["explicit"]["schema_first"])
-        self.assertNotIn("schema_first", selected["profiles"]["other"])
-        base["llm"]["native_tool_endpoints"] = []
-        self.assertNotIn("schema_first", _loader.resolve(base, {"llm": remote}, {})["llm"])
+    config = Path(__file__).resolve().parents[2] / "agent_common/config/data"
+    defaults = yaml.safe_load((config / "config.default.yaml").read_bytes())
+    profile = yaml.safe_load((config / "pc-model.yaml").read_bytes())
+    ctx = Ctx()
+    ctx.cfg = _loader.resolve(defaults, {"pc_route": route}, profile)
+    return ctx
+
+
+class RelayTest(unittest.TestCase):
+    def _registered_window(self):
+        import os
+        import tempfile
+        from ai_new.modules.agent_common.boot.private._boot import Context, _build, _shutdown
+        from ai_new.modules.agent_test.private._fixtures import stage, write_config
+
+        root = stage(self.enterContext(tempfile.TemporaryDirectory()))
+        write_config(root, dict(pc_route="local", server=dict(host="127.0.0.1", port=0),
+                                api=dict(internal_call_mode="enforce")))
+        self.enterContext(mock.patch.dict(os.environ, AI_NEW_DATA=str(root)))
+        ctx = Context(Path.cwd())
+        _build(ctx, start_phase=False)
+        self.addCleanup(_shutdown, ctx)
+        profiles = ctx.cfg["llm"]["profiles"]
+        pc = profiles["pc"]
+        limit = pc["context_length"] // 2
+        profiles["small"] = dict(pc, context_length=limit)
+        tools = [dict(type="function", function=dict(name="done", parameters=dict(type="object", properties={})))]
+        return ctx, root, limit, tools
+
+    def test_registered_chat_keeps_local_count_keys_in_the_sizing_contract(self):
+        from ai_new.modules.agent_test.private._prompt_fixture import decoder_evidence
+
+        ctx, _, limit, tools = self._registered_window()
+        pc = ctx.cfg["llm"]["profiles"]["pc"]
+        body = dict(llm_profile="small", tools=tools, output_tokens=limit,
+                    messages=[dict(role="user", content="Read.")])
+        probes, streams = [], []
+
+        async def tokenize(ctx, request):
+            probes.append((request["url"], json.loads(request["body"])))
+            return dict(ok=True, status=200, text=json.dumps(dict(tokens=[1] * (limit // 2))))
+
+        async def stream(ctx, request):
+            wire = json.loads(request["body"])
+            streams.append(wire)
+            events = [dict(message=dict(content="Reply"), done=True, done_reason="stop")]
+            decoder_evidence(wire, events)
+            return dict(ok=True, status=200, items=events, raw=json.dumps(events))
+
+        ctx.api.substitute("net.request", tokenize)
+        ctx.api.substitute("net.request_stream", stream)
+        size = ctx.api.call("llm.input_size", body, caller=None)
+        self.assertFalse(size["exact"])
+        self.assertFalse(probes)
+        keyed = dict(body, verify_local_count=size["local_count_key"])
+        with self.assertRaises(ctx.ApiError) as denied:
+            ctx.api.call("llm.chat", keyed, caller=None)
+        self.assertEqual(denied.exception.code, "bad_payload")
+        with ctx.resident_counts():
+            checked = ctx.api.call("llm.input_size", keyed, caller=None)
+            self.assertEqual((checked["exact"], checked["input_tokens"]), (True, limit // 2))
+            self.assertEqual(checked, ctx.api.call("llm.input_size", body, caller=None))
+            for edit in (dict(verify_local_count="stale"), dict(messages=[dict(role="user", content="Edit.")]),
+                         dict(tools=[]), dict(llm_profile="pc"), dict(api_key="fixture")):
+                self.assertFalse(ctx.api.call("llm.input_size", dict(keyed, **edit), caller=None)["exact"])
+            with mock.patch.dict(ctx.cfg, pc_route="relay"):
+                self.assertFalse(ctx.api.call("llm.input_size", keyed, caller=None)["exact"])
+        self.assertFalse(ctx.api.call("llm.input_size", body, caller=None)["exact"])
+        self.assertEqual(len(probes), 1)
+        self.assertFalse(streams)
+        result = ctx.demand_engine.bind_internal().run_callable("todo-infer", body)
+        self.assertTrue(result["ok"], result.get("failed"))
+        self.assertEqual(result["result"]["content"], "Reply")
+        wire, = streams
+        archived = result["result"]["wire"]["request"]
+        self.assertEqual(json.loads(archived), wire)
+        self.assertEqual(wire["tools"], tools)
+        self.assertEqual((wire["options"]["num_ctx"], wire["options"]["num_predict"]),
+                         (pc["context_length"], limit - checked["input_tokens"]))
+        for private in ("verify_local_count", "local_count_key", size["local_count_key"]):
+            self.assertNotIn(private, archived)
+        prompt = llm.native_prompt(wire, pc["tool_delimiters"], ctx.codec)
+        target = f"http://127.0.0.1:{ctx.cfg['llm']['decoder_port']}/tokenize"
+        self.assertEqual(probes, [(target, dict(content=prompt, add_special=True, parse_special=True))] * 2)
+
+    def test_full_window_reports_exact_counts_and_fallback_estimates(self):
+        from string import Template
+        from ai_new.modules.agent_test.private._prompt_fixture import load
+
+        ctx, root, limit, tools = self._registered_window()
+        messages = load(root / "agent_common/llm/messages.yaml")
+        self.assertNotEqual(messages["context_exact"], messages["context_estimated"])
+        body = dict(llm_profile="small", tools=tools, messages=[dict(role="user", content="界" * limit)])
+        probes, streams = [], []
+
+        async def tokenize(ctx, request):
+            probes.append(request["url"])
+            return dict(ok=True, status=200, text=json.dumps(dict(tokens=tokens)))
+
+        async def stream(ctx, request):
+            streams.append(request)
+            raise AssertionError("A full window must block generation.")
+
+        ctx.api.substitute("net.request", tokenize)
+        ctx.api.substitute("net.request_stream", stream)
+        engine = ctx.demand_engine.bind_internal()
+        size = ctx.api.call("llm.input_size", body, caller=None)
+        self.assertGreater(size["input_tokens"], limit)
+        for tokens, basis, used in (([1] * limit, "context_exact", limit),
+                                    ([False], "context_estimated", size["input_tokens"])):
+            with self.subTest(basis=basis):
+                result = engine.run_callable("todo-infer", body)
+                self.assertFalse(result["ok"])
+                expected = Template(messages["context_exceeded"]).substitute(
+                    basis=messages[basis], used=used, limit=limit)
+                failure = result["failed"]
+                self.assertEqual((failure["code"], failure["error"]), ("context_length_exceeded", expected))
+        self.assertEqual(probes, [f"http://127.0.0.1:{ctx.cfg['llm']['decoder_port']}/tokenize"] * 2)
+        self.assertFalse(streams)
+
+    def test_only_matching_local_native_prompts_can_verify_a_logical_window(self):
+        ctx = managed_context("local")
+        cfg = ctx.cfg["llm"]
+        pc = cfg["profiles"]["pc"]
+        limit = pc["context_length"] // 2
+        cfg["profiles"]["small"] = dict(pc, context_length=limit)
+        body = dict(llm_profile="small", messages=[dict(role="user", content="界" * limit)], output_tokens=limit // 2)
+        ctx.routes["net"] = mock.Mock(return_value=dict(ok=True, status=200,
+                                                       text=json.dumps(dict(tokens=[1] * (limit // 2)))))
+        size = asyncio.run(llm._input_size(ctx, body))
+        self.assertGreater(size["input_tokens"], limit)
+        key = size["local_count_key"]
+        for changed in (dict(messages=[dict(role="user", content="Edited")]), dict(llm_profile="pc"),
+                        dict(model="external"), dict(base_url="https://provider.invalid"), dict(api_key="fixture")):
+            probe = asyncio.run(llm._input_size(ctx, {**body, **changed, "verify_local_count": key}))
+            self.assertFalse(probe["exact"])
+        for route in ("relay", "local"):
+            other = managed_context(route)
+            other.routes["net"] = ctx.routes["net"]
+            if route == "local":
+                other.cfg["llm"]["profiles"]["pc"]["base_url"] = "https://provider.invalid"
+            probe = asyncio.run(llm._input_size(other, dict(body, llm_profile="pc", verify_local_count=key)))
+            self.assertNotIn("local_count_key", probe)
+        ctx.routes["net"].assert_not_called()
+        call = asyncio.run(llm._prepare_call(ctx, body))
+        self.assertTrue(call["ok"])
+        self.assertEqual(call["payload"]["options"]["num_predict"], body["output_tokens"])
+        ctx.routes["net"].assert_called_once()
+        self.assertEqual(ctx.routes["net"].call_args.args[0]["url"], f"http://127.0.0.1:{cfg['decoder_port']}/tokenize")
+
+    def test_pc_defaults_submit_native_tools_with_thinking_on_local_and_relay_routes(self):
+        for route, profile in (("local", "default"), ("local", "pc"), ("relay", "pc")):
+            with self.subTest(route=route, profile=profile):
+                ctx = managed_context(route)
+                provider = ctx.cfg["llm"]
+                self.assertFalse({"native_tool_endpoints", "schema_first", "schema_retry"}.intersection(provider))
+                self.assertFalse({"schema_first", "schema_retry"}.intersection(provider["profiles"]["pc"]))
+                params = dict(type="object", properties={"input": dict(type="string")}, required=["input"])
+                tools = [dict(type="function", function=dict(name="done", parameters=params))]
+                payload = dict(llm_profile=profile, tools=tools, messages=[dict(role="user", content="Read.")])
+                encoded = llm._encode_call(ctx, payload, True)
+                base = provider["profiles"]["pc"]["base_url"].removesuffix("/v1")
+                if route == "local":
+                    base = f"http://127.0.0.1:{provider['native_port']}"
+                self.assertEqual(encoded["url"], base + "/api/chat")
+                self.assertIs(encoded["payload"]["think"], True)
+                self.assertEqual(encoded["payload"]["tools"], tools)
+                bound = encoded["payload"]["native"]
+                self.assertTrue(bound["grammar_lazy"])
+                for key in ("done", "input"):
+                    self.assertIn(json.dumps(json.dumps(key)), bound["grammar"])
+                self.assertEqual(bound["grammar_triggers"][0]["value"],
+                                 provider["profiles"]["pc"]["tool_delimiters"]["start"])
+                self.assertFalse({"format", "response_format", "tool_choice"}.intersection(encoded["payload"]))
+
+    def test_native_stream_interrupts_only_exact_contiguous_reasoning(self):
+        from ai_new.modules.agent_test.private.test_net_client import Reader, Writer
+        from ai_new.modules.agent_common.net.private import _client as transport
+        from hive_policy import load_policy
+        from scripts import native_chat
+
+        ctx, root, _, tools = self._registered_window()
+        demand = ctx.demand_engine.bind_internal()
+        request = dict(llm_profile="pc", messages=[dict(role="user", content="Check.")], tools=tools)
+        opening, closing = llm.thinking_markers()
+        markers = ctx.cfg["llm"]["profiles"]["pc"]["tool_delimiters"]
+        begin, end = markers["start"], markers["end"]
+
+        def generate(pieces, *, finish="eos", **options):
+            reader = Reader([b"HTTP/1.1 200 OK\r\n", b"\r\n"])
+            writer = Writer()
+
+            async def drain():
+                wire = json.loads(writer.data.partition(b"\r\n\r\n")[2])
+                body = native_chat.completion(wire)
+                kept = body["preserved_tokens"]
+                settings = dict(grammar=body["grammar"], grammar_lazy=True,
+                                grammar_triggers=[dict(body["grammar_triggers"][0], type=0, token=kept.index(begin))],
+                                preserved_tokens=list(range(len(kept))))
+                rows = [dict(content=s, tokens=[kept.index(s)] if s in kept else tokens, stop=False)
+                        for s, tokens in pieces]
+                rows.append(dict(content="", tokens=[], stop=True, stop_type=finish, generation_settings=settings,
+                                 tokens_predicted=sum(len(row["tokens"]) for row in rows), tokens_evaluated=30))
+                reader.lines.extend((json.dumps(e) + "\n").encode() for e in native_chat.stream(body, rows))
+
+            writer.drain = drain
+            with mock.patch.object(transport, "_open", return_value=(reader, writer)) as opened:
+                outcome = demand.run_callable("todo-infer", dict(request, **options))
+            self.assertTrue(outcome["ok"], outcome.get("failed"))
+            opened.assert_awaited_once()
+            self.assertTrue(writer.closed)
+            result = outcome["result"]
+            self.assertEqual(bool(reader.lines), result["finish"] == "intercepted")
+            return result
+
+        head, tail = (opening, []), (closing, [])
+        unit = [("part", [7]), ("other", [8])]
+        loop = [head, *unit * 6, tail, ("answer", [9])]
+        self.assertEqual(generate(loop)["content"], "answer")
+        configured = load_policy(root / "agent_common/demand_engine/demands",
+                                 {"policy.context.repeated_reasoning_tokens": 6, "policy.context.repetition_count": 4})
+        with mock.patch.object(llm, "policy", configured):
+            cut = generate(loop)
+            self.assertEqual((cut["finish"], cut["content"], cut.get("tool_calls")), ("intercepted", "", None))
+            info = cut["interruption"]
+            self.assertEqual(info, dict(kind="reasoning_repetition", copies=4, period_tokens=2, generated_tokens=9,
+                                       digest=ctx.codec.digest(json.dumps([0] + [7, 8] * 4, separators=(",", ":")))["hex"]))
+            self.assertEqual(cut["usage"], dict(completion_tokens=9))
+            wire = cut["wire"]
+            self.assertEqual(wire["inference"]["generated_tokens"], 9)
+            self.assertIn("total_to_end", wire["timing_ms"])
+            raw = list(map(json.loads, wire["response"].splitlines()))
+            self.assertEqual(len(raw), 9)
+            self.assertFalse(raw[-1]["done"])
+            self.assertEqual(raw[-1]["message"]["thinking"], "other")
+            self.assertEqual(generate([head, ("prefix", [6]), *unit * 6])["interruption"]["period_tokens"], 2)
+            # Only the exact token sequence matters, not the provider's chunk boundaries.
+            joined = generate([head, ("partother", [7, 8])] + unit * 5)
+            self.assertEqual(joined["interruption"]["digest"], info["digest"])
+            for gap in [[("gap", [])], [tail, head], [("different", [10])]]:
+                result = generate([head, *unit * 3, *gap, *unit * 3, tail, ("reply", [9])])
+                self.assertEqual(result["content"], "reply")
+            long = generate([head, *[("part", [n]) for n in range(40)], tail, *unit * 6])
+            self.assertEqual(long["content"], "partother" * 6)
+            calls = generate([(begin, []), ('{"name":"done","arguments":{', [5]),
+                              *[(" ", [7])] * 12, ("}}", [6]), (end, [])])
+            self.assertEqual(calls["tool_calls"][0]["function"]["name"], "done")
+            limited = generate([head, *unit], finish="limit")
+            self.assertEqual(limited["finish"], "length")
+            self.assertNotEqual(limited["generation_digest"], info["digest"])
+            self.assertNotIn("generation_digest", generate([head, ("gap", []), *unit], finish="limit"))
+            self.assertNotIn("digest", generate([head, ("gap", []), *unit * 5])["interruption"])
+            self.assertEqual(generate([head, *unit, tail, ("visible", [9])],
+                                      stop_when=lambda text: text)["interruption"], "visible")
+
+    def test_native_thinking_sampling_follows_the_demand_only_for_main_decisions(self):
+        import tempfile
+        import yaml
+        from hive_policy import load_policy
+        from scripts import native_chat
+
+        ctx, selector = self.selection_fixture("local")
+        llm.setup(ctx)
+        handler = next(call.args[1] for call in ctx.api.register.call_args_list if call.args[0] == "llm.chat")
+        params = dict(type="object", properties=dict(text=dict(type="string")), required=["text"])
+        main = dict(llm_profile="pc", messages=[dict(role="user", content="Read.")],
+                    tools=[dict(type="function", function=dict(name="done", parameters=params))])
+
+        requests = []
+
+        def transport(request):
+            requests.append(json.loads(request["body"]))
+            body = native_chat.completion(requests[-1])
+            observed = dict(preserved_tokens=list(range(len(body["preserved_tokens"]))))
+            if "grammar" in body:
+                observed.update(grammar=body["grammar"], grammar_lazy=body["grammar_lazy"])
+                observed["grammar_triggers"] = [dict(body["grammar_triggers"][0], type=0, token=1)]
+            chunks = [dict(content="{}", stop=True, stop_type="eos", generation_settings=observed)]
+            items = list(native_chat.stream(body, chunks))
+            return dict(ok=True, status=200, items=items, raw="\n".join(map(json.dumps, items)))
+
+        ctx.routes["net"] = transport
+
+        def submitted(payload):
+            result = asyncio.run(handler(ctx, payload))
+            self.assertTrue(result["ok"], result.get("error"))
+            return json.loads(result["wire"]["response"].splitlines()[0])["decoder_request"]
+
+        demands = Path(__file__).resolve().parents[2] / "agent_common/demand_engine/data/demands"
+        platform = yaml.safe_load((demands / "platform-contract.yaml").read_bytes())
+        decoder = platform["settings"]["pc"]["decoder"]
+        sampling = decoder["thinking"]
+        baseline = submitted(main)
+        recorded = requests[0]
+        self.assertNotIn("temperature", recorded["options"])
+        self.assertEqual({k: recorded["native"][k] for k in sampling}, sampling)
+        self.assertEqual(recorded["native"]["repeat_penalty"], decoder["repeat_penalty"])
+        self.assertEqual(submitted(dict(main, replay_request=recorded)), baseline)
+        self.assertEqual({k: baseline[k] for k in sampling}, sampling)
+        self.assertEqual(baseline["repeat_penalty"], decoder["repeat_penalty"])
+        self.assertEqual(submitted(dict(main, temperature=0)), dict(baseline, temperature=0))
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "ticket-fork.yaml").write_bytes((demands / "ticket-fork.yaml").read_bytes())
+
+            def reload_policy():
+                (root / "platform-contract.yaml").write_text(yaml.safe_dump(platform), encoding="utf8")
+                return load_policy(root, {})
+
+            sampling.update(temperature=0.47, top_p=0.81, top_k=31, min_p=0.09)
+            decoder["repeat_penalty"] += 0.1
+            updated = reload_policy()
+            with mock.patch.object(native_chat, "policy", updated):
+                with self.assertRaisesRegex(ValueError, "sampling"):
+                    native_chat.completion(recorded)
+            with mock.patch.object(native_chat, "policy", updated), mock.patch.object(llm, "policy", updated):
+                with mock.patch.dict(ctx.routes, net=mock.Mock()) as routes:
+                    with self.assertRaisesRegex(ApiError, "differ"):
+                        submitted(dict(main, replay_request=recorded))
+                    routes["net"].assert_not_called()
+                self.assertEqual(submitted(main), dict(baseline, repeat_penalty=decoder["repeat_penalty"], **sampling))
+                model = ctx.cfg["llm"]["profiles"]["pc"]["model"]
+                with mock.patch.dict(ctx.cfg["llm"]["ollama_reasoning_effort"], {model: False}):
+                    ordinary = submitted(main)
+                for body in (ordinary, submitted(dict(selector, local_think=False)),
+                             submitted(dict(selector, local_think=True))):
+                    for key in ("temperature", "top_k", "repeat_penalty"):
+                        self.assertEqual(body[key], decoder[key])
+                    self.assertFalse({"top_p", "min_p"}.intersection(body))
+            for key, value in (("temperature", 0), ("top_p", 1.1), ("top_k", 1.5), ("min_p", -1),
+                               ("min_p", True), ("min_p", 2)):
+                with mock.patch.dict(sampling, {key: value}), self.assertRaisesRegex(ValueError, key):
+                    reload_policy()
+            del sampling["min_p"]
+            with self.assertRaisesRegex(ValueError, "min_p"):
+                reload_policy()
+
+    def test_native_template_matches_window_and_receipt_channels(self):
+        from string import Template
+        from scripts import native_chat
+        import yaml
+
+        catalog = yaml.safe_load((Path(__file__).resolve().parents[2] /
+                                  "agent_common/llm/data/messages.yaml").read_bytes())
+        ctx = managed_context("local")
+        config = ctx.cfg["llm"]["profiles"]["pc"]
+        markers = config["tool_delimiters"]
+        vocab = mock.Mock()
+        vocab.encode_ordinary.side_effect = list
+        ctx.oss_encoding = lambda: vocab
+        ctx.routes["net"] = mock.Mock(side_effect=AssertionError("Sizing must not call the model."))
+        system = dict(role="system", content="Fixture $text")
+        task = dict(role="user", content="Current assignment")
+        receipt = dict(role="tool", content="Evidence $body", tool_call_id="first")
+        same = dict(role="tool", content="Second", tool_call_id="second")
+        fn = dict(name="sample", arguments=dict(path="d"))
+        action = dict(role="assistant", content="Preface", tool_calls=[
+            dict(function=fn), dict(function=dict(fn, arguments=json.dumps(fn["arguments"])))])
+        def section(key, /, **values):
+            return Template(catalog[key]).substitute(values)
+
+        def turn(role, content):
+            return section("qwen_message", role=role, body=content)
+
+        def request(messages, **fields):
+            value = dict(llm_profile="pc", messages=messages, **fields)
+            encoded = llm._encode_call(ctx, value, True)["payload"]
+            body = native_chat.completion(encoded)
+            used = asyncio.run(llm._input_size(ctx, value))
+            self.assertFalse(used["exact"])
+            self.assertEqual(used["input_tokens"], len(body["prompt"]))
+            self.assertEqual(vocab.encode_ordinary.call_args, mock.call(body["prompt"]))
+            return body
+
+        prefix = turn("system", system["content"]) + turn("user", task["content"])
+        suffix = catalog["qwen_generate"]
+        record = turn("user", "\n".join(section("qwen_receipt", body=row["content"])
+                                        for row in (receipt, same)))
+        call = section("qwen_call", start=markers["start"], end=markers["end"],
+                       body=json.dumps(fn, separators=(",", ":")))
+        prior = turn("assistant", "\n".join([action["content"], call, call]))
+        for rows, expected in (([], ""), ([action], prior)):
+            body = request([system, task, *rows, receipt, same])
+            self.assertEqual(body["prompt"], prefix + expected + record + suffix)
+        from hive_policy import bind_messages
+        props = dict(extra=dict(type="array", minItems=1, items=dict(type=["number", "boolean"])),
+                     mode=dict(type="string", enum=["open", "run"], description="Use $key here."),
+                     slot=dict(type="integer", minimum=1, enum=[True, 0, 1, 3]),
+                     text=dict(type="string", minLength=1, pattern=r"\S"))
+        forms = [
+            dict(properties=dict(mode=dict(enum=["open"]), slot={}), required=["slot"], additionalProperties=False),
+            dict(properties=dict(extra={}, mode=dict(enum=["run"]), text={}),
+                 required=["text"], additionalProperties=False)]
+        schema = dict(type="object", properties=props, required=["mode"], anyOf=forms, additionalProperties=False)
+        tools = [dict(type="function", function=dict(name="example", parameters=schema, description="A $detail."))]
+        snapshot = json.dumps(tools)
+        for changed in (False, True):
+            if changed:
+                catalog.update(qwen_tools="BOUNDARY " + catalog["qwen_tools"],
+                               qwen_parameter="PARAM $key $detail", qwen_argument="ARG $field $detail",
+                               qwen_array="LIST($item)",
+                               qwen_nonblank="FILLED", qwen_boolean="FLAG", qwen_nonempty="SOME $kind")
+            with bind_messages(mock.Mock(message_catalog=lambda _: catalog)):
+                rendered = request([system, task, action, receipt], tools=tools)
+            self.assertIs(rendered["cache_prompt"], native_chat.policy.pc.decoder.cache_prompt)
+            array = section("qwen_array", item="number|" + section("qwen_boolean"))
+            array = section("qwen_nonempty", kind=array)
+            nonblank = section("qwen_nonblank")
+            notes = section("qwen_parameter", key="mode", detail=props["mode"]["description"])
+            definitions = (f'example\n(mode:"open",slot:1|3)\n(mode:"run",text:{nonblank},'
+                           f'extra?:{array})\nA $detail.\n{notes}')
+            example = section("qwen_call", start=markers["start"], end=markers["end"], body=catalog["qwen_example"])
+            menu = section("qwen_tools", definitions=definitions, example=example)
+            current = turn("system", menu + "\n\n" + system["content"]) + turn("user", task["content"])
+            evidence = turn("user", section("qwen_receipt", body=receipt["content"]))
+            self.assertEqual(rendered["prompt"], current + prior + evidence + suffix)
+            stable = system["content"]
+            for extra in ("\nCurrent state", "\nChanged state"):
+                mapped = dict(system, content=stable + extra)
+                with bind_messages(mock.Mock(message_catalog=lambda _: catalog)):
+                    fitted = request([mapped, task, action, receipt, same], tools=tools,
+                                     native_prefix_chars=len(stable))
+                leading = turn("system", stable + "\n\n" + menu + extra)
+                self.assertEqual(fitted["prompt"], leading + turn("user", task["content"]) + prior + record + suffix)
+                self.assertEqual(fitted["grammar"], rendered["grammar"])
+            self.assertEqual(json.dumps(tools), snapshot)
+            if not changed:
+                grammar = rendered["grammar"]
+            self.assertEqual(rendered["grammar"], grammar)
+            one = dict(type="function", function=dict(name="single", parameters=dict(
+                type="object", properties={"mode": props["mode"], "text": props["text"]}, required=["mode"])))
+            with bind_messages(mock.Mock(message_catalog=lambda _: catalog)):
+                mixed = request([system, task], tools=[one, *tools])
+            field = section("qwen_argument", field='mode:"open"|"run"', detail=props["mode"]["description"])
+            self.assertIn(f'single(\n {field}\n text?:{nonblank}\n)', mixed["prompt"],
+                          "Show each parameter description beside its field in a single form")
+            self.assertEqual(mixed["prompt"].count(props["mode"]["description"]), 1)
+            self.assertIn(definitions.removesuffix("\n" + notes), mixed["prompt"])
+            self.assertNotIn(notes, mixed["prompt"])
+            other_mode = dict(props["mode"], description="A different use for mode.")
+            other = dict(type="function", function=dict(name="other", parameters=dict(
+                type="object", properties={"mode": other_mode}, required=["mode"])))
+            with bind_messages(mock.Mock(message_catalog=lambda _: catalog)):
+                different = request([system, task], tools=[one, other])
+            for mode in (props["mode"], other_mode):
+                self.assertEqual(different["prompt"].count(mode["description"]), 1)
+        incomplete = dict(catalog)
+        del incomplete["qwen_argument"]
+        with bind_messages(mock.Mock(message_catalog=lambda _: incomplete)):
+            with self.assertRaisesRegex(KeyError, "qwen_argument"):
+                request([system, task], tools=[one])
+        for boundary in (False, -1, 0, len(stable), len(stable) + 1):
+            invalid = dict(llm_profile="pc", messages=[system, task], tools=tools, native_prefix_chars=boundary)
+            self.assertFalse(llm._encode_call(ctx, invalid, True)["ok"])
+            self.assertFalse(asyncio.run(llm._input_size(ctx, invalid))["ok"])
+        props["slot"]["enum"] = [7]
+        moved = request([system, task], tools=tools)
+        self.assertIn('example\n(mode:"open",slot:7)', moved["prompt"])
+        self.assertNotIn("slot:1|3", moved["prompt"])
+        self.assertNotEqual(moved["grammar"], grammar)
+        with bind_messages(mock.Mock(message_catalog=lambda _: dict(catalog, qwen_signature_only="example.mode"))):
+            compact = request([system, task], tools=tools)
+        self.assertNotIn(props["mode"]["description"], compact["prompt"])
+        self.assertIn('example\n(mode:"open",slot:7)', compact["prompt"])
+        self.assertEqual(compact["grammar"], moved["grammar"])
+        off = section("qwen_thinking_off", opening=catalog["qwen_think_start"], closing=catalog["qwen_think_end"])
+        schema = self.selection_fixture("local")[1]["response_format"]
+        selector = request([system, task], local_only=True, local_think=False, response_format=schema)
+        self.assertEqual(selector["prompt"], prefix + suffix + off)
+        self.assertEqual(selector["json_schema"], schema["json_schema"]["schema"])
+        self.assertNotIn("grammar", selector)
+        self.assertFalse(selector["preserved_tokens"])
+        ctx.routes["net"].assert_not_called()
+
+    def test_native_variants_share_only_identical_optional_fields_in_place(self):
+        from string import Template
+        from scripts import native_chat
+        from hive_policy import bind_messages
+        import yaml
+
+        catalog = yaml.safe_load((Path(__file__).resolve().parents[2] /
+                                  "agent_common/llm/data/messages.yaml").read_bytes())
+        ctx = managed_context("local")
+        props = dict(mode=dict(type="string"), start=dict(type="integer", minimum=0),
+                     flag=dict(type=["integer", "boolean"]), code=dict(type="string", minLength=2, maxLength=4),
+                     ids=dict(type="array", minItems=1, maxItems=3, items=dict(type="integer", enum=[1, 7])),
+                     key=dict(type="string", pattern="^[a-z]+$"))
+        forms = [dict(properties=dict(mode=dict(const="a"), start={}, flag=dict(enum=[True]),
+                                      code={}, ids={}, key={}), required=["key"]),
+                 dict(properties=dict(mode=dict(const="b"), key={}, start={}, flag=dict(enum=[1]), code={}, ids={}))]
+        boolean = dict(properties=dict(forms[1]["properties"], flag=dict(enum=[True])))
+        params = dict(type="object", properties=props, anyOf=[*forms, forms[0], boolean],
+                      required=["mode"], additionalProperties=False)
+        tools = [dict(type="function", function=dict(name="read", parameters=params))]
+        payload = dict(llm_profile="pc", messages=[dict(role="user", content="Read")], tools=tools)
+        snapshot = json.dumps(payload)
+        def section(name, **fields):
+            return Template(catalog["qwen_" + name]).substitute(fields)
+
+        for changed in (False, True):
+            if changed:
+                catalog.update(qwen_integer="INT", qwen_string="STR", qwen_minimum="MIN$value",
+                               qwen_min_length="LOW$value", qwen_max_length="HIGH$value",
+                               qwen_pattern="MATCH$value", qwen_shared_mark="GROUP$index",
+                               qwen_shared_fields="INSERT $mark HERE $fields")
+            with bind_messages(mock.Mock(message_catalog=lambda _: catalog)):
+                wire = llm._encode_call(ctx, payload, True)["payload"]
+                body = native_chat.completion(wire)
+            self.assertEqual(json.dumps(payload), snapshot)
+            self.assertEqual(wire["tools"], tools)
+            if not changed:
+                original = wire
+            self.assertEqual(wire, original)
+            first, second = [section("shared_mark", index=n) for n in (1, 2)]
+            key = section("string") + section("pattern", value=json.dumps(props["key"]["pattern"]))
+            start = "start?:" + section("integer") + section("minimum", value=0)
+            code = "code?:" + section("string") + section("min_length", value=2) + section("max_length", value=4)
+            ids = "ids?:" + section("array", item="1|7") + section("min_length", value=1) + section("max_length", value=3)
+            expected = (f'read\n(mode:"a",key:{key},{first},flag?:true,{second})\n'
+                        f'(mode:"b",key?:{key},{first},flag?:1,{second})\n'
+                        f'(mode:"b",key?:{key},{first},flag?:true,{second})')
+            self.assertEqual(body["prompt"].count('mode:"a"'), 1, "Display duplicate forms once")
+            for mark, fields in ((first, start), (second, code + "," + ids)):
+                expected += "\n" + section("shared_fields", mark=mark, fields=fields)
+                self.assertEqual(body["prompt"].count(fields), 1, "Shared optional fields must appear exactly once")
+            self.assertIn(expected, body["prompt"])
+
+    def test_resident_native_decoder_preserves_real_channels_and_requires_sampler_evidence(self):
+        from scripts import native_chat
+        from hive_policy import module_text
+        ctx = managed_context("local")
+        cfg = ctx.cfg["llm"]["profiles"]["pc"]
+        markers = cfg["tool_delimiters"]
+        begin, end = markers["start"], markers["end"]
+        think = module_text("agent_common/llm", "qwen_think_start")
+        closed = module_text("agent_common/llm", "qwen_think_end")
+        args = dict(type="object", properties=dict(
+            argv=dict(type="array", minItems=1, items=dict(type="string"))),
+            required=["argv"], additionalProperties=False)
+        tools = [dict(type="function", function=dict(name="exec", parameters=args))]
+        text = 'exec(argv=[])'
+        payload = dict(llm_profile="pc", messages=[dict(role="user", content=text)], tools=tools)
+        rows = [dict(argv=["echo", "a, )b " + end + begin]), dict(argv=["whoami"])]
+        first, second = ["\n" + json.dumps(dict(name="exec", arguments=row)) + "\n" for row in rows]
+        token = 1987
+        segments = [think, "private", closed, "preface", begin, first, end, "\n", begin, second, end]
+        expected = dict(segments=segments, token=token, settings={}, stop="eos")
+
+        def transport(request):
+            wire = json.loads(request["body"])
+            body = native_chat.completion(wire)
+            sample = module_text("agent_common/llm", "qwen_call", start=begin, end=end,
+                                 body=module_text("agent_common/llm", "qwen_example"))
+            item = module_text("agent_common/llm", "qwen_array", item=module_text("agent_common/llm", "qwen_string"))
+            item = module_text("agent_common/llm", "qwen_nonempty", kind=item)
+            definitions = module_text("agent_common/llm", "qwen_tools", example=sample,
+                                      definitions=f"exec(argv:{item})")
+            self.assertEqual(wire["tools"], tools)
+            self.assertIn(definitions, body["prompt"])
+            self.assertIn(text, body["prompt"])
+            self.assertNotIn(body["grammar"], body["prompt"])
+            self.assertTrue(body["grammar_lazy"])
+            self.assertFalse({"format", "json_schema"}.intersection(body))
+            chunks = [dict(content=chunk, tokens=[expected["token"] if chunk == begin else 12], stop=False)
+                      for chunk in expected["segments"]]
+            observed = dict(grammar=wire["native"]["grammar"], grammar_lazy=True,
+                            grammar_triggers=[dict(type=0, value=begin, token=token)],
+                            preserved_tokens=list(range(token, token + len(body["preserved_tokens"]))))
+            observed.update(expected["settings"])
+            chunks.append(dict(content="", stop=True, tokens_evaluated=24, tokens_predicted=len(chunks),
+                               generation_settings=observed, stop_type=expected["stop"],
+                               timings=dict(predicted_ms=34, prompt_ms=9, prompt_n=18)))
+            items = list(native_chat.stream(body, chunks))
+            self.assertEqual([row["decoder_event"] for row in items], chunks)
+            return dict(ok=True, status=200, items=items, raw="\n".join(map(json.dumps, items)))
+
+        ctx.routes["net"] = transport
+        llm.setup(ctx)
+        handler = next(call.args[1] for call in ctx.api.register.call_args_list if call.args[0] == "llm.chat")
+        def submit():
+            return asyncio.run(handler(ctx, payload))
+
+        result = submit()
+        self.assertEqual(result["content"], "preface")
+        self.assertEqual([fn["function"]["arguments"] for fn in result["tool_calls"]], rows)
+        self.assertEqual(result["usage"]["cache_hit_tokens"], 6)
+        for cached, used, visible in ((0, 24, 0), (7, None, 7), (3, 18, None)):
+            metrics = native_chat._timings(dict(tokens_evaluated=24, tokens_cached=97,
+                                         timings=dict(cache_n=cached, prompt_n=used)))
+            self.assertEqual(metrics.get("prompt_eval_cached_count"), visible)
+        with mock.patch.dict(expected, segments=[think, begin, first, end]):
+            rejected = submit()
+            self.assertIn(module_text("agent_common/llm", "native_thought"), rejected["error"])
+            self.assertFalse(rejected.get("tool_calls"))
+            with mock.patch.dict(expected, stop="limit"):
+                self.assertEqual(submit()["finish"], "length")
+        stored = [json.loads(line) for line in result["wire"]["response"].splitlines()]
+        self.assertEqual(stored[1]["message"]["thinking"], "private")
+        for stale in (None, dict(stored[0]["decoder_request"], prompt="Different resident template")):
+            altered = json.loads(json.dumps(stored))
+            altered[0]["decoder_request"] = stale
+            raw = "\n".join(map(json.dumps, altered))
+            with mock.patch.dict(ctx.routes, net=lambda _: dict(ok=True, items=altered, raw=raw)):
+                failed = submit()
+            self.assertFalse(failed["ok"], "A matching sampler cannot authorize a mismatched rendered prompt")
+            self.assertFalse(failed.get("tool_calls"))
+            self.assertEqual(failed["code"], "native_prompt_mismatch")
+            self.assertEqual(failed["error"], module_text("agent_common/llm", "native_prompt_mismatch"))
+            self.assertEqual(failed["wire"]["response"], raw)
+            self.assertEqual(failed["usage"], result["usage"])
+        emitted = next(item for item in stored if "tool_start_token" in item)
+        self.assertEqual(emitted["tool_start_token"], token)
+        for override in (None, token + 1):
+            altered = json.loads(json.dumps(stored))
+            trigger = next(item for item in altered if "tool_start_token" in item)
+            if override is None:
+                del trigger["tool_start_token"]
+            else:
+                trigger["tool_start_token"] = override
+            with mock.patch.dict(ctx.routes, net=lambda _: dict(ok=True, items=altered)):
+                self.assertEqual(submit()["code"], "unverified_sampler")
+        detail = 'error parsing tool call: unexpected "value"'
+        events = list(native_chat.stream(stored[0]["decoder_request"], [dict(error=detail)]))
+        self.assertEqual(events[0]["error"], detail)
+        with mock.patch.dict(ctx.routes, net=lambda _: dict(ok=True, items=events)):
+            rejected = submit()
+            self.assertEqual(rejected["code"], "ollama_tool_parse")
+            self.assertIn(detail, rejected["error"])
+            self.assertTrue(rejected["parser_digest"])
+        self.assertEqual(stored[0]["decoder_request"]["grammar"],
+                         json.loads(result["wire"]["request"])["native"]["grammar"])
+        for changed in (dict(settings=dict(grammar_lazy=False)), dict(settings=dict(grammar="")),
+                        dict(settings=dict(grammar_triggers=[])), dict(token=token + 1),
+                        dict(settings=dict(grammar_triggers=[dict(type=1, token=token, value=begin)])),
+                        dict(settings=dict(preserved_tokens=[token])),
+                        dict(segments=segments[:-1]), dict(segments=segments + ["extra"]),
+                        dict(segments=[begin, first, end, begin, "{}", end]),
+                        dict(segments=[begin, '{"name":"exec","arguments":{},"arguments":{}}', end]),
+                        dict(segments=[think, begin, first, end])):
+            with self.subTest(change=changed), mock.patch.dict(expected, changed):
+                rejected = submit()
+                self.assertFalse(rejected["ok"])
+                self.assertFalse(rejected.get("tool_calls"))
+        with mock.patch.dict(expected, stop="limit"):
+            truncated = submit()
+            self.assertEqual(truncated["finish"], "length")
+            self.assertFalse(truncated.get("tool_calls"))
+        for literal in ([text], [begin[:1], begin[1:], first, end[:1], end[1:]], [think, text, closed, text],
+                        [think, begin, first, end, closed, text]):
+            with mock.patch.dict(expected, segments=literal):
+                reply = submit()
+                self.assertEqual(reply["content"], text if literal[0] == think else "".join(literal))
+                self.assertIsNone(reply["tool_calls"])
+        bad = json.loads(result["wire"]["request"])
+        unverified = dict(ok=True, items=[dict(done=True, done_reason="stop", message=dict(
+            content="", tool_calls=result["tool_calls"]))])
+        with mock.patch.dict(ctx.routes, net=lambda _: unverified):
+            rejected = submit()
+            self.assertEqual(rejected["code"], "unverified_sampler")
+            self.assertFalse(rejected.get("tool_calls"))
+        bad["native"]["grammar_lazy"] = False
+        with self.assertRaises(ValueError):
+            native_chat.completion(bad)
+        args["properties"]["argv"]["uniqueItems"] = True
+        with mock.patch.dict(ctx.routes, net=lambda _: self.fail("unsupported schema reached transport")):
+            self.assertEqual(submit()["code"], "llm_bad_payload")
+            del args["properties"]["argv"]["uniqueItems"]
+            for pattern in ("[", "^[z-a]$", "^a{3,1}$"):
+                for choices in ({}, {"enum": ["ok"]}):
+                    args["properties"]["argv"]["items"] = dict(type="string", pattern=pattern, minLength=1, **choices)
+                    self.assertEqual(submit()["code"], "llm_bad_payload")
+                    with self.assertRaises(ValueError):
+                        native_chat.completion(dict(bad, tools=tools))
 
     def selection_fixture(self, route):
-        import yaml
-        from ai_new.modules.agent_common.config.private import _loader
-
-        config = Path(__file__).resolve().parents[2] / "agent_common/config/data"
-        defaults = yaml.safe_load((config / "config.default.yaml").read_bytes())
-        profile = yaml.safe_load((config / "pc-model.yaml").read_bytes())
-        profile["llm"]["profiles"]["pc"]["think"] = True
-        ctx = Ctx()
-        ctx.cfg = _loader.resolve(defaults, {"pc_route": route}, profile)
+        ctx = managed_context(route)
         ctx.routes["config.get"] = lambda _request: self.fail("A selector must never read a remote credential.")
         choices = dict(type="array", items=dict(type="integer", enum=[1, 2]), uniqueItems=True, maxItems=2)
-        schema = dict(type="object", properties=dict(requested_capability=dict(type="string"), selected=choices),
-                      required=["requested_capability", "selected"], additionalProperties=False)
+        schema = dict(type="object", properties=dict(selected=choices),
+                      required=["selected"], additionalProperties=False)
         payload = dict(local_only=True, llm_profile="pc",
                        messages=[dict(role="user", content="Selection input")],
-                       response_format=dict(type="json_schema", json_schema=dict(name="note_selection",
+                       response_format=dict(type="json_schema", json_schema=dict(name="tools_selection",
                                                                                 strict=True, schema=schema)))
         return ctx, payload
 
@@ -57,7 +711,7 @@ class RelayTest(unittest.TestCase):
                 if route == "relay":
                     ctx.cfg["llm"].update(base_url=_client.DEEPSEEK, model="remote", api_key="unused")
                 requests = []
-                selected = json.dumps(dict(requested_capability="Sample", selected=[2]))
+                selected = json.dumps(dict(selected=[2]))
 
                 def stream(data):
                     requests.append(data)
@@ -75,12 +729,15 @@ class RelayTest(unittest.TestCase):
                     reply = asyncio.run(llm._route_chat(ctx, choice))
                     self.assertEqual(reply["content"], selected)
                     data = requests[-1]
-                    self.assertEqual(data["url"], profile["base_url"].removesuffix("/v1") + "/api/chat")
+                    base = (f"http://127.0.0.1:{ctx.cfg['llm']['native_port']}" if route == "local"
+                            else profile["base_url"].removesuffix("/v1"))
+                    self.assertEqual(data["url"], base + "/api/chat")
                     self.assertNotIn("Authorization", data["headers"])
                     body = json.loads(data["body"])
                     self.assertEqual(body["messages"], request["messages"])
                     self.assertEqual(body["model"], profile["model"])
                     self.assertEqual(body["format"], request["response_format"]["json_schema"]["schema"])
+                    self.assertNotIn("grammar", body["native"])
                     self.assertIs(body["think"], value is not False)
                     self.assertNotIn("tools", body)
                 ordinary = dict(request, local_only=False)
@@ -103,6 +760,7 @@ class RelayTest(unittest.TestCase):
                 self.assertFalse(answer["ok"])
 
         for override in (dict(llm_profile="default"), dict(llm_profile="missing"),
+                         dict(local_think="false"), dict(local_only=False, local_think=False),
                          dict(tools=[{}]), dict(base_url=_client.DEEPSEEK),
                          dict(messages=[dict(role="system", content="previous")]),
                          dict(messages=request["messages"] * 2)):
@@ -126,19 +784,195 @@ class RelayTest(unittest.TestCase):
         profile = yaml.safe_load((config / "pc-model.yaml").read_bytes())
         ctx = Ctx()
         ctx.cfg = _loader.resolve(defaults, {"pc_route": "relay"}, profile)
-        tools = [dict(type="function", function=dict(name="test", parameters=dict(type="object")))]
+        tools = [dict(type="function", function=dict(name="test", parameters=dict(
+            type="object", properties={}, additionalProperties=False)))]
         request = dict(llm_profile="pc", messages=[dict(role="user", content="Probe")], tools=tools)
         wire = llm._encode_call(ctx, request, True)["payload"]
         warmup = pc_model.resident_settings()["warmup"]
-        for field in ("model", "options", "keep_alive"):
+        for field in ("model", "options"):
             self.assertEqual(warmup[field], wire[field])
         effective = ctx.cfg["llm"]["profiles"]["pc"]
         self.assertEqual(wire["options"]["num_ctx"], effective["context_length"])
-        self.assertEqual(wire["keep_alive"], effective["keep_alive"])
+        self.assertNotIn("keep_alive", wire)
         self.assertIs(wire["think"], profile["llm"]["profiles"]["pc"]["think"])
         self.assertEqual(wire["tools"], tools)
         self.assertEqual(pc_model.Inference.models, {
             "/api/chat": wire["model"], "/api/embed": profile["todos"]["embedding_model"]})
+        self.assertTrue(pc_model.SETTINGS["native"])
+        self.assertEqual(pc_model.SETTINGS["tool_delimiters"], effective["tool_delimiters"])
+
+    def test_resident_starts_matching_native_decoder_from_manifest(self):
+        import tempfile
+        import yaml
+        import hive_policy
+        from copy import deepcopy
+        from scripts import pc_model
+
+        settings = deepcopy(pc_model.SETTINGS)
+        resident = settings["resident"]
+        options = settings["warmup"]["options"]
+        contract = yaml.safe_load((hive_policy.demand_directory() / "platform-contract.yaml").read_bytes())
+        declared = contract["settings"]["pc"]["resident"]
+        self.assertEqual(resident["parallel"], declared["parallel"])
+        self.assertEqual(resident["fit_target_mib"], declared["fit_target_mib"],
+                         "Pass the configured WDDM headroom to chat fitting alongside the rank server.")
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            exe = root / "ollama.exe"
+            exe.touch()
+            server = root / resident["decoder_binary"]
+            server.parent.mkdir(parents=True)
+            server.touch()
+            backend = server.parent / resident["accelerator"] / "ggml-cuda.dll"
+            backend.parent.mkdir()
+            backend.touch()
+            name, tag = settings["warmup"]["model"].split(":")
+            manifest = root / "manifests/registry.ollama.ai/library" / name / tag
+            manifest.parent.mkdir(parents=True)
+            layer = dict(mediaType="application/vnd.ollama.image.model", digest="sha256:" + "a"*64, size=4)
+            manifest.write_text(json.dumps(dict(layers=[dict(mediaType="license"), layer])))
+            blob = root / "blobs" / layer["digest"].replace(":", "-")
+            blob.parent.mkdir()
+            with self.assertRaisesRegex(ValueError, "incomplete model"):
+                pc_model.decoder_command(exe, root, settings)
+            blob.write_bytes(b"GGUF")
+            for slots, window, batch, micro, target, kv, port in (
+                    (resident["parallel"], options["num_ctx"], options["num_batch"],
+                     resident["ubatch_size"], resident["fit_target_mib"], resident["kv_cache"],
+                     settings["ports"]["decoder"]), (3, 8192, 237, 96, 311, "f16", 23009),
+                    (1, 4096, 64, 256, 480, "q8_0", 23010)):
+                resident.update(parallel=slots, ubatch_size=micro, fit_target_mib=target, kv_cache=kv)
+                if port in (23009, 23010):
+                    resident["slot_prompt_similarity"] = 0.03
+                options.update(num_ctx=window, num_batch=batch)
+                settings["ports"]["decoder"] = port
+                command = pc_model.decoder_command(exe, root, settings)
+                self.assertEqual(command["binary"], str(server))
+                self.assertEqual(command["backend"], str(backend))
+                args = command["arguments"]
+                self.assertIn(str(blob), args)
+                for flag, value in (("ctx-size", window*slots), ("batch-size", batch),
+                                    ("ubatch-size", min(batch, micro)), ("fit-target", target),
+                                    ("fit", "on"), ("fit-ctx", window*slots),
+                                    ("slot-prompt-similarity", resident["slot_prompt_similarity"]),
+                                    ("parallel", slots), ("cache-type-k", kv), ("cache-type-v", kv),
+                                    ("host", "127.0.0.1"), ("port", port)):
+                    self.assertIn(f"--{flag} {value} ", args, "The resident and the admitted profile must agree.")
+            manifest.write_text(json.dumps(dict(layers=[layer, layer])))
+            with self.assertRaisesRegex(ValueError, "one model blob"):
+                pc_model.decoder_command(exe, root, settings)
+            manifest.write_text(json.dumps(dict(layers=[layer])))
+            current = root / "manifests-v2/ollama.com/library" / name / tag
+            current.parent.mkdir(parents=True)
+            self.assertIn(str(blob), pc_model.decoder_command(exe, root, settings)["arguments"])
+            current.write_text("{")
+            with self.assertRaises(json.JSONDecodeError):
+                pc_model.decoder_command(exe, root, settings)
+            latest = dict(layer, digest="sha256:" + "b"*64)
+            current.write_text(json.dumps(dict(layers=[latest], runner="llamacpp", format="gguf")))
+            with self.assertRaisesRegex(ValueError, "incomplete model"):
+                pc_model.decoder_command(exe, root, settings)
+            fresh = root / "blobs" / latest["digest"].replace(":", "-")
+            fresh.write_bytes(b"GGUF")
+            for v1_available in (True, False):
+                if not v1_available:
+                    manifest.unlink()
+                args = pc_model.decoder_command(exe, root, settings)["arguments"]
+                self.assertIn(str(fresh), args)
+                self.assertNotIn(str(blob), args)
+
+    def test_resident_reranker_uses_verified_snapshot_and_local_endpoint(self):
+        import hashlib
+        import io
+        import os
+        import tempfile
+        from copy import deepcopy
+        import hive_policy
+        import yaml
+        from scripts import pc_model
+
+        settings = deepcopy(pc_model.SETTINGS)
+        rank = settings["reranker"]
+        pin = settings["reranker_model"]
+        contract = yaml.safe_load((hive_policy.demand_directory() / "platform-contract.yaml").read_bytes())
+        self.assertEqual(rank, contract["settings"]["reranker"])
+        self.assertEqual(rank["kv_cache"], "q8_0",
+                         "Changing the shipped rank cache requires checking actual scores and selections. "
+                         "Follow requirements/README.md#check-ranker-compatibility before updating this baseline.")
+        self.assertEqual(pin, hive_policy.policy.reranker_model.values())
+        self.assertEqual(rank["backend"], "reranker")
+        changed = hive_policy.load_policy(hive_policy.demand_directory(), {
+            "policy.reranker.backend": "chat", "policy.reranker.threshold": 0})
+        self.assertEqual((changed.reranker.backend, changed.reranker.threshold), ("chat", 0))
+        for key, value in (("threshold", -1), ("threshold", 1.5), ("backend", "auto"), ("timeout_seconds", 0)):
+            with self.assertRaises(ValueError):
+                hive_policy.load_policy(hive_policy.demand_directory(), {"policy.reranker." + key: value})
+        with tempfile.TemporaryDirectory() as folder, mock.patch.dict(os.environ, HF_HUB_CACHE=folder, HF_HUB_OFFLINE=""), \
+                mock.patch.object(pc_model, "urlopen") as download:
+            root = Path(folder)
+            exe = root / "ollama.exe"
+            exe.touch()
+            server = root / settings["resident"]["decoder_binary"]
+            server.parent.mkdir(parents=True)
+            server.touch()
+            source = b"test weights"
+            pin["sha256"] = hashlib.sha256(source).hexdigest()
+            hub = root / ("models--" + pin["repository"].replace("/", "--"))
+            path = hub / "snapshots" / pin["revision"] / pin["filename"]
+            path.parent.mkdir(parents=True)
+            path.write_bytes(source)
+            missing = server.parent / settings["resident"]["accelerator"] / "ggml-cuda.dll"
+            self.assertEqual(rank["gpu_layers"], "all", "The shipped PC profile must offload the full rank model.")
+            with self.assertRaisesRegex(ValueError, "ggml-cuda"):
+                pc_model.reranker_command(exe, settings)
+            with self.assertRaisesRegex(ValueError, "Unsupported GPU rank cache"):
+                pc_model.reranker_command(exe, dict(settings, reranker=dict(rank, kv_cache="q4_0")))
+            cpu = pc_model.reranker_command(exe, dict(settings, reranker=dict(rank, gpu_layers=0, kv_cache="q4_0")))
+            self.assertIn("--device none -ngl 0", cpu["arguments"])
+            self.assertNotIn("backend", cpu)
+            missing.parent.mkdir()
+            missing.touch()
+            self.assertEqual(pc_model.reranker_command(exe, dict(settings, reranker=changed.reranker.values())),
+                             pc_model.reranker_command(exe, settings),
+                             "A chat selector must keep the rank server available for project Knowledge.")
+            for slots, offload, flash, cache in (
+                    (rank["parallel"], rank["gpu_layers"], rank["flash_attention"], rank["kv_cache"]),
+                    (rank["parallel"] + 1, 4, False, "f16")):
+                settings["resident"]["kv_cache"] = "q4_0"
+                rank.update(parallel=slots, gpu_layers=offload, flash_attention=flash, kv_cache=cache)
+                spec = pc_model.reranker_command(exe, settings)
+                self.assertEqual(spec["binary"], str(server))
+                self.assertEqual(spec["backend"], str(missing))
+                self.assertEqual(spec["accelerator"], str(missing.parent))
+                self.assertIn(str(path), spec["arguments"])
+                expected = {"--host": "127.0.0.1", "--port": settings["ports"]["reranker"],
+                            "--ctx-size": slots * rank["context_tokens"], "--batch-size": rank["batch_tokens"],
+                            "--ubatch-size": rank["ubatch_tokens"], "--threads": rank["threads"],
+                            "--device": "CUDA0", "--fit": "off", "--flash-attn": "on" if flash else "off",
+                            "--cache-type-k": cache, "--cache-type-v": cache,
+                            "--pooling": "rank", "--parallel": slots, "-ngl": offload}
+                for key, value in expected.items():
+                    self.assertIn(f"{key} {value} ", spec["arguments"] + " ")
+                for flag in ("--offline", "--no-webui", "--reranking", "--embedding"):
+                    self.assertIn(flag, spec["arguments"].split())
+            path.write_bytes(b"corrupt")
+            with self.assertRaisesRegex(ValueError, "SHA-256"):
+                pc_model.reranker_command(exe, settings)
+            path.unlink()
+            with mock.patch.dict(os.environ, HF_HUB_OFFLINE="1"), self.assertRaises(FileNotFoundError):
+                pc_model.reranker_command(exe, settings)
+            download.assert_not_called()
+            download.side_effect = [io.BytesIO(b"partial"), io.BytesIO(source)]
+            with self.assertRaisesRegex(ValueError, "SHA-256"):
+                pc_model.reranker_command(exe, settings)
+            self.assertFalse(list((hub / "blobs").iterdir()))
+            blob = hub / "blobs" / pin["sha256"]
+            for _ in range(2):
+                self.assertEqual(pc_model.reranker_weights(settings), blob)
+            self.assertEqual(download.call_count, 2)
+            download.assert_called_with(f"https://huggingface.co/{pin['repository']}/resolve/{pin['revision']}/{pin['filename']}",
+                                        timeout=rank["download_timeout_seconds"])
+            self.assertEqual(blob.read_bytes(), source)
 
     def test_resident_has_one_launch_and_refuses_a_concurrent_owner(self):
         import os
@@ -147,10 +981,21 @@ class RelayTest(unittest.TestCase):
         import uuid
         root = Path(__file__).resolve().parents[4]
         source = (root / "scripts/resident.ps1").read_text()
-        self.assertEqual(source.count("Start-Process"), 1)
+        self.assertEqual(source.count("Start-HiveResidentChild $Ollama"), 1)
         self.assertLess(source.index("WaitOne("), source.index("Get-CimInstance"))
         self.assertLess(source.index("Get-CimInstance"), source.index("Start-Process"))
-        self.assertIn("$ports.ollama", source)
+        self.assertIn("$listeners = @($ports.ollama, $ports.reranker)", source)
+        self.assertIn("Start-HiveResidentChild $Server.binary $Server.arguments $Port 'health'", source)
+        rank = source.index("Start-HiveModelServer $profileData.rank_server $ports.reranker")
+        decoder = source.index("Start-HiveModelServer $profileData.decoder $ports.decoder")
+        self.assertLess(rank, source.index("Start-HiveResidentChild $Ollama"))
+        self.assertLess(rank, decoder, "Fit the decoder after the ranker has reserved its memory.")
+        self.assertLess(decoder, source.index("$ports.native 'health'"))
+        self.assertIn("} else {\n        $body = $profileData.warmup", source)
+        self.assertIn("WaitAny(", source)
+        cleanup = source[source.rindex("foreach ($handle in $handles)"):]
+        self.assertLess(cleanup.index("$child.Kill()"), cleanup.index("$guard.ReleaseMutex()"))
+        self.assertIn("} finally {\n        $guard.Dispose()", cleanup)
         if sys.platform != "win32":
             return
         import ctypes
@@ -175,6 +1020,58 @@ class RelayTest(unittest.TestCase):
                     creationflags=subprocess.CREATE_NO_WINDOW)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn(b"already manages", result.stderr)
+                helper = source[source.index("function Start-HiveModelServer"):source.index("$env:OLLAMA_MODELS")]
+                script.write_text(helper + r"""
+$ErrorActionPreference = 'Stop'
+$pathBefore = $env:PATH
+$env:GGML_BACKEND_PATH = 'old'
+function Start-HiveResidentChild($Executable, $Arguments, $Port, $Probe) {
+    if ($env:GGML_BACKEND_PATH -ne 'gpu' -or -not $env:PATH.StartsWith('accelerator;C:\server;')) { exit 2 }
+    if ($Probe -ne 'health' -or $Port -ne 1234) { exit 3 }
+    throw 'expected probe failure'
+}
+try {
+    Start-HiveModelServer @{binary='C:\server\llama.exe'; backend='gpu'; accelerator='accelerator'} 1234
+    exit 4
+} catch {
+    if ($_.Exception.Message -ne 'expected probe failure') { throw }
+}
+if ($env:PATH -ne $pathBefore -or $env:GGML_BACKEND_PATH -ne 'old') { exit 5 }
+""")
+                result = subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy",
+                                         "Bypass", "-File", str(script)], capture_output=True,
+                                        creationflags=subprocess.CREATE_NO_WINDOW)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                # Use inert doubles to check that each remaining resource is released after a failure.
+                script.write_text("""
+$ErrorActionPreference = 'Stop'
+class Fixture {
+    [bool] $HasExited
+    [bool] $Bad
+    [bool] $Stopped
+    [bool] $Reaped
+    [bool] $Closed
+    [bool] $Released
+    [void] Kill() { if ($this.Bad) { throw 'stop' }; $this.Stopped = $true }
+    [void] WaitForExit() { if ($this.Stopped) { $this.Reaped = $true } }
+    [void] Dispose() { if ($this.Bad) { throw 'close' }; $this.Closed = $true }
+    [void] ReleaseMutex() { $this.Released = $true }
+}
+$bad = [Fixture]::new()
+$bad.Bad = $true
+$handles = @($bad)
+$next = [Fixture]::new()
+$children = @($bad, $next)
+$locked = $true
+$guard = [Fixture]::new()
+try {} finally {
+""" + cleanup + """
+if (-not ($next.Stopped -and $next.Reaped -and $next.Closed -and $guard.Released -and $guard.Closed)) { exit 1 }
+""")
+                result = subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy",
+                                         "Bypass", "-File", str(script)], capture_output=True,
+                                        creationflags=subprocess.CREATE_NO_WINDOW)
+                self.assertEqual(result.returncode, 0, result.stderr)
         finally:
             kernel.ReleaseMutex(handle)
             kernel.CloseHandle(handle)
@@ -186,7 +1083,8 @@ class RelayTest(unittest.TestCase):
         profile = yaml.safe_load((Path(__file__).resolve().parents[2] /
                                   "agent_common/config/data/pc-model.yaml").read_bytes())
         profile["ports"].update(ollama=23010, forwarded=23012)
-        for extra in (dict(chat=23011), dict(embedding=23011), dict(relay=23010)):
+        for extra in (dict(chat=23011), dict(embedding=23011), dict(relay=23010), dict(reranker=23010),
+                      dict(native=23010), dict(decoder=23010), dict(native=23011, decoder=23011)):
             with self.assertRaises(ValueError):
                 _loader.resolve({}, {"pc_route": "local"}, dict(profile, ports={**profile["ports"], **extra}))
         with self.assertRaisesRegex(ValueError, "Split Ollama"):
@@ -233,14 +1131,28 @@ class RelayTest(unittest.TestCase):
 
     def test_short_upstream_body_never_claims_successful_completion(self):
         from scripts import pc_model
+        from email.message import Message
         from io import BytesIO
+        maximum = pc_model.RELAY["request_bytes"]
+        for sizes in ([], ["0"], [str(maximum + 1)], ["1", "1"]):
+            headers = Message()
+            for size in sizes:
+                headers["Content-Length"] = size
+            with self.assertRaises(ValueError):
+                pc_model.request_bytes(headers)
+        headers = Message()
+        headers["Content-Length"] = str(maximum)
+        self.assertEqual(pc_model.request_bytes(headers), maximum)
+        headers["Transfer-Encoding"] = "chunked"
+        with self.assertRaises(ValueError):
+            pc_model.request_bytes(headers)
         handler = mock.Mock(command="GET", path="/api/ps", wfile=BytesIO())
         with mock.patch.object(pc_model, "HTTPConnection") as connection:
             reply = connection.return_value.getresponse.return_value
             reply.read1.side_effect = [b"part", b""]
             reply.length = 10
             pc_model.Inference.forward(handler, None)
-            self.assertEqual(connection.call_args.args, ("127.0.0.1", pc_model.PORTS["ollama"]))
+            self.assertEqual(connection.call_args.args, ("127.0.0.1", pc_model.PORTS["native"]))
             self.assertIs(handler.close_connection, True)
             self.assertEqual(handler.wfile.getvalue(), b"4\r\npart\r\n")
             handler.path = "/api/tags"
@@ -250,6 +1162,14 @@ class RelayTest(unittest.TestCase):
             pc_model.Inference.forward(handler, None)
             self.assertEqual(connection.call_args.args, ("127.0.0.1", pc_model.PORTS["ollama"]))
             self.assertTrue(handler.wfile.getvalue().endswith(b"0\r\n\r\n"))
+            handler.command = "POST"
+            for native, path, service in ((True, "/api/chat", "native"), (True, "/api/embed", "ollama"),
+                                          (False, "/api/chat", "ollama")):
+                handler.path = path
+                reply.read1.side_effect = [b"{}", b""]
+                with mock.patch.dict(pc_model.SETTINGS, native=native):
+                    pc_model.Inference.forward(handler, b"{}")
+                self.assertEqual(connection.call_args.args, ("127.0.0.1", pc_model.PORTS[service]))
 
 
 class ApiError(Exception):
@@ -403,11 +1323,11 @@ class LlmTest(unittest.TestCase):
         def fragment(index, text):
             call = dict(index=0, function=dict(name="todo", arguments=text))
             return dict(choices=[dict(index=index, delta=dict(tool_calls=[call]))])
-        first = fragment(0, '{"input":"a')
+        first = fragment(0, '{"goal":"a')
         last = fragment(0, 'c"}')
         last["choices"][0]["finish_reason"] = "tool_calls"
         valid = _client.decode_sse([first, fragment(0, "b"), last, dict(choices=[], usage=dict(total_tokens=1))])
-        self.assertEqual(valid["tool_calls"][0]["function"]["arguments"], '{"input":"abc"}')
+        self.assertEqual(valid["tool_calls"][0]["function"]["arguments"], '{"goal":"abc"}')
         misplaced = dict(choices=[dict(delta=dict(tool_calls=[dict(index=0, arguments="b")]))])
         misplaced_function = dict(choices=[dict(delta=dict(function=dict(arguments="b")))])
         for bad in (misplaced, misplaced_function, fragment(0, None), fragment(1, "b"), dict(delta=dict(content="b")), dict(choices=[{}, {}]),
@@ -534,28 +1454,36 @@ class LlmTest(unittest.TestCase):
         def stream(*fragments):
             return [dict(message=dict(content=s), done=False) for s in fragments] + [
                 dict(message=dict(content=""), done=True, done_reason="stop", eval_count=9)]
-        items = stream("partial", "<end>")
-        ctx.routes["net"] = lambda request: dict(ok=True, items=items)
-        for prefix in ([], [dict(function=dict(name="sample", arguments={}))]):
-            items[0]["message"]["tool_calls"] = prefix
-            result = asyncio.run(llm._route_chat(ctx, payload))
-            self.assertFalse(result["ok"])
-            self.assertFalse(result.get("tool_calls"))
-            self.assertEqual(result["content"], "partial<end>")
-            self.assertEqual(result["usage"]["completion_tokens"], 9)
-            self.assertEqual(result["code"], "ollama_tool_parse")
-        for segments in (("quote <end>",), ("<begin>", "example", "<end>"),
+        ctx.routes["net"] = lambda request: dict(ok=True, items=items, raw=json.dumps(items))
+        rejected = (("partial", "<end>"), ("<begin>",), ("before", "<begin>", "unfinished"),
+                    ("<begin>", "sample", "<end>", "<begin>", "unfinished"),
+                    ("<begin>", "<begin>", "<end>"), ("<begin>", "<end>", "<end>"))
+        for segments in rejected:
+            for prefix in ([], [dict(function=dict(name="sample", arguments={}))]):
+                items = stream(*segments)
+                items[0]["message"]["tool_calls"] = prefix
+                result = asyncio.run(llm._route_chat(ctx, payload))
+                self.assertFalse(result["ok"], segments)
+                self.assertFalse(result.get("tool_calls"))
+                self.assertEqual(result["content"], "".join(segments))
+                self.assertEqual(json.loads(result["wire"]["response"]), items)
+                self.assertEqual(result["usage"]["completion_tokens"], 9)
+                self.assertEqual(result["code"], "ollama_tool_parse")
+            items[-1]["done_reason"] = "length"
+            self.assertEqual(_client._ollama(items, boundary)["finish"], "length")
+        for segments in (("quote <end>",), ("quote <begin>",), ("<begin>", "example", "<end>"),
+                         ("<begin>", "<end>", "<begin>", "another example", "<end>"),
                          ("<end>", " more"), ('{"todo":{}}',)):
             items = stream(*segments)
             result = asyncio.run(llm._route_chat(ctx, payload))
             self.assertTrue(result["ok"], result)
             self.assertEqual(result["content"], "".join(segments))
-        items = stream("partial", "<end>")
-        items[-1]["done_reason"] = "length"
-        self.assertEqual(_client._ollama(items, boundary)["finish"], "length")
-        items[-1]["done_reason"] = "stop"
         del ctx.cfg["llm"]["tool_delimiters"]
-        self.assertTrue(asyncio.run(llm._route_chat(ctx, payload))["ok"])
+        for segments in rejected:
+            items = stream(*segments)
+            result = asyncio.run(llm._route_chat(ctx, payload))
+            self.assertTrue(result["ok"], segments)
+            self.assertEqual(result["content"], "".join(segments))
 
     def test_native_parser_rejection_never_dispatches_an_incomplete_batch(self):
         ctx = self.ctx()
@@ -566,14 +1494,24 @@ class LlmTest(unittest.TestCase):
         start = dict(message=dict(content="", thinking="private", tool_calls=[dict(function=dict(
             name="exec", arguments=dict(argv=["partial"])))]), done=False)
         parse = dict(error="error parsing tool call: raw='{}', err=invalid character")
-        for items in ([parse], [start, parse], [start, dict(error="connection closed")]):
+        digests = []
+        other = dict(error="error parsing tool call: raw='[]', err=invalid character")
+        same = dict(start, message=dict(start["message"], thinking="different"))
+        for items in ([parse], [start, parse], [same, parse], [start, other], [start, dict(error="connection closed")]):
             ctx.routes["net"] = lambda request: dict(ok=True, items=items)
             result = asyncio.run(llm._route_chat(ctx, payload))
             self.assertFalse(result["ok"])
-            self.assertEqual(result["code"], "ollama_tool_parse" if items[-1] is parse else "ollama_stream_error")
+            if items[-1] in (parse, other):
+                self.assertEqual(result["code"], "ollama_tool_parse")
+                digests.append(result["parser_digest"])
+            else:
+                self.assertEqual(result["code"], "ollama_stream_error")
+                self.assertNotIn("parser_digest", result)
             self.assertNotIn("private", result["error"])
             self.assertFalse(result.get("tool_calls"))
             self.assertEqual(result["wire"]["inference"], dict(think="low"))
+        self.assertEqual(digests[1], digests[2])
+        self.assertEqual(len(set(digests)), 3)
         last = dict(message=dict(content=""), done=True, done_reason="stop", prompt_eval_count=10,
                     eval_count=6, load_duration=500000, prompt_eval_duration=10000000, eval_duration=250000000)
         ctx.routes["net"] = lambda request: dict(ok=True, items=[last])
@@ -586,7 +1524,7 @@ class LlmTest(unittest.TestCase):
         base = "https://gateway.example.invalid/v1"
         service = dict(base_url=base, api_key="fixture", model="company-model")
         ctx.cfg["llm"]["profiles"] = {"company": service}
-        fmt = dict(type="json_schema", json_schema=dict(name="decision", strict=True,
+        fmt = dict(type="json_schema", json_schema=dict(name="summary", strict=True,
                    schema={"type": "object", "x-hive-tools": ["private"]}))
         request = dict(llm_profile="company", response_format=fmt, messages=[dict(role="user", content="Hello")])
         self.assertNotIn("response_format", llm._encode_call(ctx, request, True)["payload"])
@@ -597,10 +1535,12 @@ class LlmTest(unittest.TestCase):
         self.assertEqual(enc["payload"]["response_format"]["json_schema"]["schema"], {"type": "object"})
         self.assertNotIn("tools", enc["payload"])
         self.assertIn("x-hive-tools", fmt["json_schema"]["schema"])
-        opts = dict(request, response_format=None, tools=[dict(type="function", function=dict(name="sample"))])
+        opts = dict(request, response_format=None, tools=[dict(type="function", function=dict(
+            name="sample", parameters=dict(type="object")))])
         self.assertEqual(llm._encode_call(ctx, opts, True)["payload"]["tools"], opts["tools"])
 
-    def test_schema_prompt_and_projection_survive_ollama_and_deepseek_transport(self):
+    def test_native_variants_reach_ollama_and_messages_without_an_output_grammar(self):
+        from hive_policy import bind_messages
         from ai_new.modules.agent.todos.private import _schema
         from ai_new.modules.agent_test.private._prompt_fixture import MODULES, bind_case, load
         bind_case(self)
@@ -611,86 +1551,153 @@ class LlmTest(unittest.TestCase):
         checklist = dict(name="checklist", **load(MODULES / "agent/todos/data/builtins.yaml")["checklist"])
         command = dict(name="exec", **load(MODULES / "agent_common/tools/data/builtins.yaml")["exec"])
         for selected in ([], ["save"]):
-            subset = _schema.disclose(checklist, selected)
-            subset = _schema.checklist_choices(subset, [dict(index=1), dict(index=2)])
-            fmt = _schema.correction(_schema.signatures([command, subset]))
-            help_fields = load(MODULES / "agent/todos/data/execution.yaml")["model_input"]["signature_help"]
-            forms = _schema.decision_forms(fmt["json_schema"]["schema"], help_fields)
-            self.assertEqual(forms.count("argv:string[]"), 1)
-            self.assertIn("index=1|2", forms)
-            self.assertIn("input:{goal,context,constraints,expected_output}", forms)
-            self.assertEqual("checklist(action='save'" in forms, bool(selected))
-            messages = [dict(role="system", content=forms), dict(role="user", content="Inspect.")]
+            subset = _schema.disclose(checklist, selected, bindings=[dict(index=1), dict(index=2)])
+            tools = _schema.native_signatures([command, subset])
+            messages = [dict(role="system", content="Inspect the request."), dict(role="user", content="Inspect.")]
             def send(profile):
-                request = dict(llm_profile=profile, response_format=fmt, messages=messages)
+                request = dict(llm_profile=profile, tools=tools, messages=messages)
                 return llm._encode_call(ctx, request, True)["payload"]
             pc, api = send("pc"), send("remote")
             self.assertTrue(pc["think"])
-            self.assertIn("format", pc)
-            self.assertNotIn("format", api)
-            self.assertNotIn("tools", api)
-            self.assertNotIn("tools", pc)
+            self.assertFalse({"format", "response_format"}.intersection(pc))
+            self.assertFalse({"format", "response_format"}.intersection(api))
             self.assertEqual(pc["messages"][0]["content"], api["system"])
             self.assertEqual(pc["messages"][1:], api["messages"])
-            self.assertEqual(pc["format"], _client.ollama_grammar(fmt["json_schema"]["schema"]))
+            self.assertEqual(pc["tools"][0], tools[0])
+            self.assertEqual(pc["tools"][1]["function"]["parameters"], tools[1]["function"]["parameters"])
+            guide = pc["tools"][1]["function"]["description"]
+            self.assertEqual(guide, api["tools"][1]["description"])
+            self.assertIn('checklist(action="open", index)', guide)
+            self.assertNotIn('checklist(action="run", index, assignment)', guide)
+            self.assertIn('checklist(action="run", index, goal, context, constraints, expected_output)', guide)
+            self.assertEqual('checklist(action="save"' in guide, bool(selected))
+            self.assertNotIn('checklist(action="open", index)', tools[1]["function"]["description"])
+            catalog = load(MODULES / "agent_common/llm/data/messages.yaml")
+            catalog["provider_forms"] = "NEW $calls"
+            with bind_messages(mock.Mock(message_catalog=lambda _: catalog)):
+                changed = send("remote")["tools"][1]
+            self.assertIn('NEW checklist(', changed["description"])
+            self.assertEqual(changed["input_schema"], api["tools"][1]["input_schema"])
+            self.assertEqual([row["input_schema"] for row in api["tools"]],
+                             [tool["function"]["parameters"] for tool in tools])
+            fields = api["tools"][1]["input_schema"]["properties"]
+            self.assertEqual(fields["index"]["enum"], [1, 2])
+            self.assertNotIn("assignment", fields)
+            self.assertCountEqual(fields["action"]["enum"], ["open", "run", *selected])
+            self.assertEqual("step_ids" in fields, bool(selected))
 
-    def test_public_note_questions_reach_the_submitted_provider_request(self):
-        from ai_new.modules.agent.todos.private import _context, _format, _schema
-        from ai_new.modules.agent_test.private._prompt_fixture import bind_case
+    def test_optional_notes_reach_each_native_provider_without_an_extra_call(self):
+        from ai_new.modules.agent.todos.private import _context, _contract, _format, _schema
+        from ai_new.modules.agent_test.private._prompt_fixture import bind_case, decoder_evidence, prompt as source
         bind_case(self)
-        ctx = self.ctx()
-        ctx.cfg["llm"].update(profiles={
-            "pc": dict(base_url="http://localhost:11435/v1", model="local"),
-            "remote": dict(base_url=_client.DEEPSEEK, model="remote", api_key="unused")})
         matches = [dict(id="first", index=2, revision="one", method="reranked", source="user", overview='An "exact" value.'),
                    dict(id="other", index=5, revision="two", method="reranked", source="user", overview="Another situation.")]
-        questions = _context.note_questions(matches)
-        tools = _schema.signatures([dict(name="probe", params=[
-            dict(name="query", required=True, desc="Internal parameter annotation")])])
-        fmt = _schema.correction(tools, [2, 5], note_questions=questions)
-        prompt = _context.compact_notes(matches, note_responses=True)
-        messages = [dict(role="system", content=prompt), dict(role="user", content="Inspect.")]
-        responses = {"2": dict(applies_to_current_practice="yes", use_checklist="no", how=None),
-                     "5": dict(applies_to_current_practice="undecided", use_checklist="yes", how="Review.")}
-        output = json.dumps(dict(note_responses=responses, reply="Done."))
-        sent = []
+        probe = _schema.native_signatures([dict(name="probe", params=[dict(name="query", required=True, desc="Query text")])])
+        action = dict(name="probe", arguments=dict(query="Inspect."))
+        batch = [action]
+        for route, profile in (("local", "pc"), ("relay", "pc"), ("relay", "gateway"), ("relay", "messages")):
+            with self.subTest(route=route, profile=profile):
+                ctx = managed_context(route)
+                cfg = ctx.cfg["llm"]
+                cfg["deepseek_thinking"] = "enabled"
+                cfg["profiles"].update(
+                    gateway=dict(base_url="https://gateway.invalid/v1", model="chat", api_key="unused", wire_schema=True),
+                    messages=dict(base_url=_client.DEEPSEEK, model="remote", api_key="unused"))
+                prompt = _contract.section("system")["rules"]["native"]
+                task = "Inspect.\n\n" + _context.compact_notes(matches)
+                messages = [dict(role="system", content=prompt), dict(role="user", content=task)]
+                tools = probe
+                if profile == "pc":
+                    events = [dict(message=dict(content="", tool_calls=[dict(function=op)]), done=False)
+                              for op in batch]
+                    events.append(dict(message=dict(content=""), done=True, done_reason="stop"))
+                elif profile == "messages":
+                    events = [dict(type="message_start", message=dict(usage=dict(input_tokens=200)))]
+                    for i, op in enumerate(batch):
+                        events.extend([
+                            dict(type="content_block_start", index=i,
+                                 content_block=dict(type="tool_use", id=f"c{i}", name=op["name"], input={})),
+                            dict(type="content_block_delta", index=i,
+                                 delta=dict(type="input_json_delta", partial_json=json.dumps(op["arguments"]))),
+                            dict(type="content_block_stop", index=i)])
+                    events += [dict(type="message_delta", delta=dict(stop_reason="tool_use"), usage=dict(output_tokens=32)),
+                               dict(type="message_stop")]
+                else:
+                    calls = [dict(index=i, id=f"c{i}", function=dict(name=op["name"], arguments=json.dumps(op["arguments"])))
+                             for i, op in enumerate(batch)]
+                    events = [dict(choices=[dict(delta=dict(tool_calls=calls), finish_reason="tool_calls")])]
+                def external(request):
+                    decoder_evidence(json.loads(request["body"]), events)
+                    return dict(ok=True, items=events)
+                ctx.routes["net"] = mock.Mock(side_effect=external)
+                request = dict(llm_profile=profile, tools=tools, messages=messages)
+                mixed = dict(request, response_format=dict(type="json_schema"))
+                for operation in (llm._input_size, llm._route_chat):
+                    invalid = asyncio.run(operation(ctx, mixed))
+                    self.assertEqual(invalid["code"], "llm_bad_payload")
+                ctx.routes["net"].assert_not_called()
+                result = asyncio.run(llm._route_chat(ctx, request))
+                ctx.routes["net"].assert_called_once()
+                body = json.loads(ctx.routes["net"].call_args.args[0]["body"])
+                self.assertEqual(json.loads(result["wire"]["request"]), body)
+                self.assertFalse({"format", "tool_choice", "response_format"}.intersection(body))
+                if profile == "pc":
+                    self.assertIs(body["think"], True)
+                if profile == "messages":
+                    self.assertEqual(body["system"], prompt)
+                    self.assertEqual(body["thinking"], {"type": "enabled"})
+                    self.assertEqual([t["name"] for t in body["tools"]], ["probe"])
+                    parameters = body["tools"][0]["input_schema"]
+                else:
+                    self.assertEqual(body["messages"], messages)
+                    self.assertEqual(body["tools"], tools)
+                    parameters = body["tools"][0]["function"]["parameters"]
+                self.assertNotIn("x-hive-", str(body))
+                self.assertEqual(parameters, tools[0]["function"]["parameters"])
+                for boundary in ("start", "end"):
+                    self.assertNotIn(cfg["profiles"]["pc"]["tool_delimiters"][boundary], prompt)
+                self.assertEqual(body["messages"][-1]["content"], task)
+                for match in matches:
+                    self.assertIn(source("recall.method_link", index=match["index"]), task)
+                    self.assertEqual(task.count(match["overview"]), 1)
+                    self.assertNotIn(match["overview"], prompt)
+                    self.assertNotIn(match["overview"], str(body["tools"]))
+                self.assertEqual(_format.decision(result, request, {}), ([action], None))
 
-        def capture(request):
-            sent.append(json.loads(request["body"]))
-            if request["url"].endswith("/api/chat"):
-                return dict(ok=True, items=[dict(message=dict(content=output), done=True, done_reason="stop")])
-            return dict(ok=True, items=[
-                dict(type="message_start", message=dict(usage=dict(input_tokens=200))),
-                dict(type="content_block_start", index=0, content_block=dict(type="text", text="")),
-                dict(type="content_block_delta", index=0, delta=dict(type="text_delta", text=output)),
-                dict(type="content_block_stop", index=0),
-                dict(type="message_delta", delta=dict(stop_reason="end_turn"), usage=dict(output_tokens=32)),
-                dict(type="message_stop")])
-
-        ctx.routes["net"] = capture
-        for profile in ("pc", "remote"):
-            result = asyncio.run(llm._route_chat(ctx, dict(llm_profile=profile, response_format=fmt,
-                                                          messages=messages)))
-            turn = dict(decision_mode="json_schema", note_response_indices=[2, 5], note_questions=questions)
-            self.assertEqual(_format.decision(result, dict(response_format=fmt), turn), ([], "Done."))
-            self.assertEqual(turn["note_responses"], responses)
-        pc, remote = sent
-        self.assertEqual(pc["messages"][0]["content"], prompt)
-        self.assertEqual(remote["system"], prompt)
-        self.assertFalse({"format", "tools", "response_format"}.intersection(remote))
-        self.assertNotIn("tools", pc)
-        self.assertNotIn("x-hive-", str(pc["format"]))
-        self.assertNotIn("Internal parameter annotation", str(pc["format"]))
-        for branch in pc["format"]["anyOf"]:
-            fields = branch["properties"]["note_responses"]["properties"]
-            self.assertEqual({k: v["description"] for k, v in fields.items()}, questions)
-            for field in fields.values():
-                self.assertIn(field["description"], prompt)
-                self.assertEqual(field["required"], ["applies_to_current_practice", "use_checklist", "how"])
-                self.assertFalse(field["additionalProperties"])
-                for key in ("applies_to_current_practice", "use_checklist"):
-                    self.assertEqual(field["properties"][key], dict(type="string", enum=["yes", "no", "undecided"]))
-                self.assertIn(dict(type="null"), field["properties"]["how"]["anyOf"])
+    def test_native_calls_preserve_stream_order_and_reasoning_evidence(self):
+        ctx = self.ctx()
+        calls = [dict(name="lookup", arguments=dict(query="First")),
+                 dict(name="read", arguments=dict(id="first")), dict(name="read", arguments=dict(id="second"))]
+        tools = [dict(type="function", function=dict(name=name, parameters=dict(type="object")))
+                 for name in ("lookup", "read")]
+        payload = dict(messages=[dict(role="user", content="Stream")], tools=tools)
+        for local in (True, False):
+            if local:
+                ctx.cfg["llm"].update(base_url="http://localhost:11435/v1", ollama_reasoning_effort={"m": True})
+                events = [dict(done=False, message=dict(content="", thinking="private fixture")),
+                          dict(done=False, message=dict(content="", tool_calls=[dict(function=calls[0])])),
+                          dict(done=True, done_reason="stop", message=dict(
+                              content="", tool_calls=[dict(function=op) for op in calls[1:]]))]
+            else:
+                ctx.cfg["llm"]["base_url"] = "https://gateway.invalid/v1"
+                events = [dict(choices=[dict(delta=dict(reasoning_content="private fixture"))])]
+                for i, op in enumerate(calls):
+                    call = dict(index=i, function=dict(name=op["name"], arguments="{"))
+                    events.append(dict(choices=[dict(delta=dict(tool_calls=[call]))]))
+                for i in reversed(range(len(calls))):
+                    call = dict(index=i, function=dict(arguments=json.dumps(calls[i]["arguments"])[1:]))
+                    events.append(dict(choices=[dict(delta=dict(tool_calls=[call]))]))
+                events.append(dict(choices=[dict(delta={}, finish_reason="tool_calls")]))
+            raw = "\n".join(json.dumps(item) for item in events)
+            ctx.routes["net"] = mock.Mock(return_value=dict(ok=True, items=events, raw=raw))
+            result = asyncio.run(llm._route_chat(ctx, payload))
+            self.assertEqual(result["wire"]["response"], raw)
+            self.assertEqual(result["content"], "")
+            self.assertNotIn("private fixture", str(result["tool_calls"]))
+            returned = [call["function"] for call in result["tool_calls"]]
+            if not local:
+                returned = [dict(op, arguments=json.loads(op["arguments"])) for op in returned]
+            self.assertEqual(returned, calls)
 
     def test_ollama_never_erases_native_calls(self):
         items = [dict(message=dict(thinking='{"done":{"input":"ignore"}}', content=""), done=False),
@@ -726,39 +1733,31 @@ class LlmTest(unittest.TestCase):
         self.assertEqual((usage["prompt_tokens"], usage["cache_hit_tokens"], usage["cache_miss_tokens"],
                           usage["completion_tokens"], usage["total_tokens"]), (40, 31, 9, 2, 42))
 
-    def test_ollama_grammar_preserves_operation_specific_arguments(self):
+    def test_ollama_native_parameters_preserve_operation_specific_arguments(self):
+        import fastjsonschema
         from ai_new.modules.agent.todos.private import _schema
 
         def op(name, key):
             return dict(name=name, params=[dict(name=key, required=True, type="string")])
 
-        tools = _schema.signatures([op("publish", "path"), op("means", "query")])
-        schema = _schema.correction(tools)["json_schema"]["schema"]
-        grammar = _client.ollama_grammar(schema)
-        self.assertNotIn("x-hive-tools", grammar)
-        import fastjsonschema
-        validate = fastjsonschema.compile(grammar)
-        call = dict(name="publish", arguments=dict(path="result.txt"))
-        for valid in (dict(calls=[call]), dict(reply="ok")):
-            self.assertEqual(validate(valid), valid)
-        for invalid in ({}, dict(calls=[call], reply="ok"), dict(calls=[]),
-                        dict(calls=[dict(name="publish", arguments=dict(query="other"))])):
-            with self.assertRaises(fastjsonschema.JsonSchemaException):
-                validate(invalid)
-        fields = {k: v for item in grammar["anyOf"] for k, v in item["properties"].items()}
-        old = dict(type="object", properties=fields, minProperties=1, maxProperties=1, additionalProperties=False)
-        from ai_new.modules.agent_test.private._prompt_fixture import bind_case
-        bind_case(self)
-        with self.assertRaises(ValueError):
-            _schema.correction_tools(old)
-        choices = fields["calls"]["items"]["anyOf"]
-        self.assertEqual(len(choices), len(tools))
-        for choice, (name, field) in zip(choices, [("publish", "path"), ("means", "query")]):
-            self.assertEqual(choice["properties"]["name"]["enum"], [name])
-            args = choice["properties"]["arguments"]
+        ctx = self.ctx()
+        ctx.cfg["llm"].update(base_url="http://localhost:11435/v1")
+        tools = _schema.native_signatures([op("publish", "path"), op("means", "query")])
+        payload = dict(messages=[dict(role="user", content="Check.")], tools=tools)
+        wire = llm._encode_call(ctx, payload, True)["payload"]
+        self.assertNotIn("format", wire)
+        self.assertNotIn("response_format", wire)
+        for row, (name, field, other) in zip(wire["tools"], [("publish", "path", "query"), ("means", "query", "path")], strict=True):
+            self.assertEqual(row["function"]["name"], name)
+            args = row["function"]["parameters"]
             self.assertEqual(args["required"], [field])
             self.assertEqual(list(args["properties"]), [field])
             self.assertFalse(args["additionalProperties"])
+            validate = fastjsonschema.compile(args)
+            self.assertEqual(validate({field: "ok"}), {field: "ok"})
+            for invalid in ({}, {other: "wrong"}, {field: "ok", other: "extra"}):
+                with self.assertRaises(fastjsonschema.JsonSchemaException):
+                    validate(invalid)
 
     def test_provider_cache_counts_require_a_consistent_measurement(self):
         for fields, expected in [
@@ -896,18 +1895,9 @@ class LlmTest(unittest.TestCase):
         ctx = self.ctx()
         self.assertTrue(llm.setup(ctx))
         registrations = ctx.api.register.call_args_list
-        self.assertEqual(len(registrations), 3)
+        self.assertEqual(len(registrations), 2)
         routes = {call.args[0]: call.args[1] for call in registrations}
-        self.assertEqual(routes, {"llm.chat": llm._route_chat, "llm.input_size": llm._input_size,
-                                  "llm.ollama_grammar": llm._ollama_grammar})
-        grammar, = [call for call in registrations if call.args[0] == "llm.ollama_grammar"]
-        self.assertIs(grammar.kwargs["internal"], True)
-        fields = {"1": dict(type="string", enum=["yes", "no"], description="Apply here?")}
-        schema = {"type": "object", "properties": fields, "x-hive-public-descriptions": True,
-                  "description": "Private annotation", "x-hive-tools": [{"name": "internal"}]}
-        projected = routes["llm.ollama_grammar"](None, dict(schema=schema))
-        self.assertEqual(projected, dict(format=dict(type="object", properties=fields)))
-        self.assertEqual(projected["format"], _client.ollama_grammar(schema))
+        self.assertEqual(routes, {"llm.chat": llm._route_chat, "llm.input_size": llm._input_size})
         out = llm._route_encode(ctx, {"base_url": "http://x", "stream": True,
                                       "messages": [{"role": "user", "content": "a"}],
                                       "tools": [], "temperature": 0.2})
@@ -934,10 +1924,11 @@ class LlmTest(unittest.TestCase):
         self.assertEqual(llm._fail(ctx, {"error": "[1]", "code": "n"})["code"], "n")
         self.assertEqual(llm._fail(ctx, {"error": "x"})["code"], "net_error")
         self.assertEqual(llm._fail(ctx, {})["error"], None)
-        wire = llm._wire(ctx, {"url": "u", "headers": {"Authorization": "x"},
+        wire = llm._wire(ctx, {"url": "https://example:placeholder@host:443/v1?key=private#details", "headers": {"Authorization": "x"},
                                "payload": {"model": "m"}},
                          {"error": "e"}, {"text": "b"}, True)
         self.assertEqual(wire["headers"]["Authorization"], "***")
+        self.assertEqual(wire["url"], "https://host:443/v1")
         self.assertEqual(wire["response"], "e")
 
     def test_chat(self):
@@ -1028,10 +2019,11 @@ class AuthTest(unittest.TestCase):
         self.assertEqual(hs["auth.verify"](ctx, {"token": "ok"})["reason"], "unauthorized")
         ctx.store_exc = False
         hs2 = self.handlers(ctx)
-        self.assertEqual(hs2["auth.verify"](ctx, {"token": "ok"})["allow"], True)
+        self.assertFalse(hs2["auth.verify"](ctx, {"token": "ok"})["allow"])
+        self.assertTrue(hs2["auth.verify"](ctx, {"token": "t"})["allow"])
         ctx.routes["store.read"] = lambda p: {"exists": True, "value": {"token": "t"}}
         hs3 = self.handlers(ctx)
-        self.assertEqual(hs3["auth.verify"](ctx, {"token": "ok"})["allow"], False)
+        self.assertFalse(hs3["auth.verify"](ctx, {"token": "t"})["allow"])
         ctx.routes["auth.build_session"] = lambda p: {"token": "t"}
         ctx.routes["auth.session_view"] = lambda p: {"token": "t"}
         hs4 = self.handlers(ctx)

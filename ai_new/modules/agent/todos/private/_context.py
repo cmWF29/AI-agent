@@ -9,15 +9,19 @@ from . import _graph as graph
 from . import _contract as contract
 from . import _journal as journal
 from . import _label_tree as checklists
-from . import _summary
 
-def search_guidance(collection, method):
+
+def search_guidance(collection, ranking_kind):
+    if ranking_kind not in ("vector", "exact", "listing"):
+        return contract.text("search_guidance", "fallback")
+    if ranking_kind == "listing":
+        return contract.text("search_guidance", "listing")
     purpose = {
         "practices": contract.text("search_guidance", "practices"),
         "tools": contract.text("search_guidance", "tools"),
         "checklists": contract.text("search_guidance", "checklists"),
     }
-    guide = contract.section("system")["rules"]["scores"] if method == contract.text("ranking_labels", "vector") else contract.text("search_guidance", "exact")
+    guide = contract.text("search_guidance", "scores" if ranking_kind == "vector" else "exact")
     return guide + " " + purpose.get(collection, contract.text("search_guidance", "fallback"))
 
 
@@ -66,7 +70,9 @@ def experience(ctx, sid, turn):
         if msg.get("content"):
             outputs[f"assistant.{index}"] = _text(msg["content"])
         for slot, call_item in enumerate(msg.get("tool_calls") or []):
-            fn = call_item.get("function", call_item)
+            fn = call_item.get("function", call_item) if isinstance(call_item, dict) else None
+            if not isinstance(fn, dict) or not isinstance(fn.get("name", ""), str):
+                continue
             name = fn.get("name", "")
             key = f"assistant.{index}.call.{slot}"
             if name:
@@ -77,8 +83,6 @@ def experience(ctx, sid, turn):
         partial = _partial_response(wire)
         if partial:
             outputs["assistant.partial"] = partial
-        elif not turn.get("usage"):
-            return {"input": {}, "output": {}}
     if request.get("system"):
         inputs["system"] = _text(request["system"])
     for index, msg in enumerate(request.get("messages", [])):
@@ -96,7 +100,7 @@ def observation_time(turn, view):
     return turn.get("started_at" if view == "input" else "responded_at")
 
 
-MEMORY_SOURCE = ("origin", "source_practice", "source_origin", "summary_profile", "summarized_at")
+MEMORY_SOURCE = ("origin", "source_practice", "operation", "invocation", "excerpt", "caption")
 
 
 def passage_source(turn, row):
@@ -108,53 +112,10 @@ def passage_source(turn, row):
     return source
 
 
-def digests(ctx, sid, turn, uid=None, *, summaries=None):
-    """Compressed practice records. Raw inputs and receipts stay in Archive."""
-    return digests_from(ctx, uid, turn, experience(ctx, sid, turn), summaries=summaries)
-
-
-def digests_from(ctx, uid, turn, parts, *, summaries=None):
-    """Author and model occupy distinct sides. A summary can never rewrite a user lead."""
-    effects = list(receipt_facts(ctx, turn))
-    records = content.digests(turn, parts, policy.recall.digest_chars, effects=effects)
-    records["effects"] = effects
-    if not records["output"] or not uid or turn.get("status") != "done" or not _summary.profile(ctx):
-        return records
-    if summaries is None:
-        summaries = _summary.read_rows(ctx, uid)
-    item = summaries.get(str(turn["practice_id"]))
-    if (not isinstance(item, dict) or item.get("error") or not item.get("generated_at")
-            or item.get("profile") != _summary.profile(ctx)):
-        return records
-    projected = _summary.projection(ctx, turn, parts, records)
-    if item.get("hash") != projected["hash"]:
-        return records
-    values = _summary.fields(item)
-    excerpts = _summary.read_excerpts(item, projected["sources"])
-    if not values or excerpts is None:
-        return records
-    task, outcome = values
-    tools = turn.get("observations") or turn.get("tool_calls") or any(
-        calls for _, calls in content.submitted_decisions(turn))
-    retrieval = content.join(row["text"] for row in excerpts) if tools else content.join(values)
-    return dict(records, summary=_summary.describe(task, outcome), summarized=True,
-                summary_outcome="" if tools else outcome, summary_excerpts=excerpts, summary_retrieval=retrieval,
-                summary_profile=item["profile"], summarized_at=item["generated_at"])
-
-
 def recalled_passage(ctx, trace, row, record=None):
+    """Resolve the same source and range for persistent ranks and private snapshots."""
+    source = {k: row[k] for k in (*MEMORY_SOURCE, "observed_at") if k in row}
     if "text" in row:
-        fields = (*MEMORY_SOURCE, "observed_at")
-        source = {k: row[k] for k in fields if k in row}
-        if source.get("origin") == "model_summary":
-            if not row.get("tool_record"):
-                raise graph.Gap(contract.text("recall", "memory_unavailable"))
-            source["tool_record"] = row["tool_record"]
-            if trace.get("automatic"):
-                source["summary_outcome"] = row.get("summary_outcome", "")
-                source["summary_excerpts"] = row.get("summary_excerpts", [])
-            if not trace.get("automatic") and row.get("recorded_decision"):
-                source["recorded_decision"] = row["recorded_decision"]
         return dict(text=row["text"], **(source if "origin" in source else passage_source({}, row)))
     number = str(row["number"])
     if record is None:
@@ -162,36 +123,18 @@ def recalled_passage(ctx, trace, row, record=None):
     if record.get("number") != number:
         log = ctx.storage.journal("agent/logs", trace["journal"])
         turn = log.read("practice", number)[number]
-        record.update(number=number, turn=turn, parts=experience(ctx, trace["session"], turn))
+        record.clear()
+        record.update(number=number, turn=turn, log=log, bodies={})
     turn = record["turn"]
-    source = passage_source(turn, row)
-    if row.get("part") == "digest":
-        uid = trace["journal"]["id"] if row.get("origin") == "model_summary" else None
-        records = digests_from(ctx, uid, turn, record["parts"])
-        record["effects"] = records["effects"]
-        if uid:
-            if (not records["summarized"] or row.get("summarized_at") != records["summarized_at"]
-                    or row.get("summary_profile") != records["summary_profile"]):
-                if (trace.get("automatic") and row["view"] == "output" and turn.get("status") == "done"
-                        and turn.get("practice_id") == row["number"] and turn.get("input_ref") and records["output"]):
-                    # The index offsets and provenance belong to the expired summary.
-                    body = records["output"]
-                    return dict(text=body, offset=0, limit=len(body), chars=len(body),
-                                calls_only=records["calls_only"], **passage_source(turn, {"view": "output"}))
-                raise graph.Gap(contract.text("recall", "stale_summary", number=number))
-            body = records["summary"]
-            source["tool_record"] = content.tool_record(turn, records["effects"])
-            if trace.get("automatic"):
-                source["summary_outcome"] = records["summary_outcome"]
-                source["summary_excerpts"] = records["summary_excerpts"]
-            if not trace.get("automatic") and records["decision"]:
-                source["recorded_decision"] = records["decision"]
-        else:
-            body = records[row["view"]]
-    else:
-        body = record["parts"][row["view"]][row["part"]]
-    start = row.get("offset", 0)
-    return dict(text=body[start:start + row["limit"]], **source)
+    key = row["view"], row["part"]
+    if key not in record["bodies"]:
+        record["bodies"].update({(item["view"], item["part"]): item["body"]
+                                 for item in memory_sources(ctx, trace["session"], turn, row["view"], log=record["log"])})
+    body = record["bodies"].get(key)
+    if not body or len(body) != row["chars"]:
+        raise graph.Gap(contract.text("context_messages", "source_missing"))
+    start = row["offset"]
+    return dict(text=body[start:start + row["limit"]], **passage_source(turn, row))
 
 
 def candidate(ctx, row, trace, *, record=None):
@@ -203,8 +146,6 @@ def candidate(ctx, row, trace, *, record=None):
         raise graph.Gap(contract.text("context_messages", "source_missing"))
     hit.update(recalled_passage(ctx, trace, row, record))
     hit.setdefault("observed_at", None)
-    if hit["origin"] == "model_summary":
-        hit.pop("status", None)
     return hit
 
 
@@ -258,22 +199,100 @@ def resolve(ctx, entry):
     return text
 
 
+def receipt_arguments(ctx, receipt, *, authored=False):
+    ref = receipt.get("argument_ref")
+    if (ctx is not None and isinstance(ref, dict) and ref.get("digest") and type(ref.get("chars")) is int
+            and 0 < ref["chars"] and (authored or ref["chars"] <= policy.recall.receipt_source_chars)):
+        try:
+            raw = resolve(ctx, ref)
+            value = contract.codec().loads(raw)
+            if len(raw) == ref["chars"] and isinstance(value, dict):
+                return value
+        except (graph.Gap, ValueError, RecursionError):
+            pass
+    return receipt.get("visible_args", {})
+
+
 def receipt_facts(ctx, source):
-    """Only the owning decision's public receipts. Leave large bodies in Archive."""
+    """Read an oversized receipt only after the whole result reached an answered request."""
+    rows, requests = [], {}
     for key, receipt in content.own_receipts(source):
         ref = receipt.get("ref")
         archived = bool(isinstance(ref, dict) and ref.get("digest") and type(ref.get("chars")) is int)
         raw = None
-        if archived and 0 < ref["chars"] <= policy.recall.summary_material:
+        visible = (receipt.get("recall_preview") or {}).get("visible")
+        if archived and ref["chars"] > 0:
             try:
-                body = resolve(ctx, ref)
-                if len(body) == ref["chars"]:
-                    raw = body
-                else:
-                    archived = False
+                if visible:
+                    # One fitted request may carry several bodies. Never fetch an oversized result source.
+                    saved = visible["request"]
+                    if saved["digest"] not in requests:
+                        requests[saved["digest"]] = contract.codec().loads(resolve(ctx, saved))["messages"]
+                    message = requests[saved["digest"]][visible["message"]]["content"]
+                    offset = visible["offset"]
+                    value = message[offset:offset + ref["chars"]]
+                    if contract.codec().digest(value)["hex"] == ref["digest"]:
+                        raw = value
+                elif ref["chars"] <= policy.recall.receipt_source_chars:
+                    raw = resolve(ctx, ref)
+                if raw is not None and len(raw) != ref["chars"]:
+                    raw, archived = None, False
             except graph.Gap:
                 archived = False
-        yield dict(content.receipt_fact(key, receipt, raw), archived=archived)
+        arguments = receipt_arguments(ctx, receipt, authored=True)
+        fact = content.receipt_fact(key, receipt, raw, arguments=arguments)
+        knowledge = (receipt.get("recall_preview") or {}).get("knowledge")
+        if (raw and visible and knowledge and receipt.get("operation") == "means.knowledge"
+                and contract.outcome(receipt) is True and knowledge["digest"] == ref["digest"]):
+            fact["knowledge"] = [(item, raw[item["start"]:item["start"] + item["length"]])
+                                 for item in knowledge["sources"]]
+        rows.append(dict(fact, archived=archived))
+    yield from content.project_receipts(rows)
+
+
+def memory_sources(ctx, sid, turn, view, *, sources=None, log=None):
+    """Only originating authored material, plus each invocation's own public evidence."""
+    if (view != "output" and not content.previous_practice(turn)
+            and turn.get("input_kind") not in ("resume", "retry", "reflection")):
+        parts = {}
+        if not content.user_message(turn):
+            parts = experience(ctx, sid, turn)
+            # Recover full authored fields when the provider saw only assignment edges.
+            for part in turn.get("input_map", {}).get("parts", ()):
+                if part["kind"] != "input" or not part.get("excerpt") or not part.get("original"):
+                    continue
+                name = f"input/{turn['practice_id']}"
+                ref = (sources or {}).get(name) if log is None else log.read("source", name).get(name)
+                if ref:
+                    original = part["original"]
+                    raw = resolve(ctx, ref)[:original["length"]]
+                    key = "messages.2.user" if turn["input_map"].get("system_split") else "messages.1.user"
+                    parts = dict(input={key: raw})
+                    turn = dict(turn, input_map=dict(turn["input_map"], parts=[original]))
+                break
+        if entry := content.memory_input(turn, parts):
+            origin, text = entry
+            yield dict(view="input", origin=origin, part=origin, body=text)
+    if view == "input" or turn.get("status") != "done":
+        return
+    if text := content.public_reply(turn):
+        yield dict(view="output", origin="model_output", part="model_output", body=text)
+    positions = {key: i for i, (key, _) in enumerate(content.recorded_receipts(turn), 1)}
+    for row in receipt_facts(ctx, turn):
+        key = row["invocation"]
+        label = content.memory_receipt(row, positions[key])
+        source = dict(view="output", origin="tool_receipt", operation=row["operation"], invocation=key)
+        yield dict(source, part=key, body=label, retrieval=row["indexed"])
+        for item, body in row.get("knowledge", ()):
+            if contract.public_recall_text(body):
+                heading = contract.text("knowledge", "source", ref=item["ref"], name=item["name"])
+                yield dict(source, part=key + "/" + item["ref"], body=body, caption=label + " · " + heading)
+        for field, body in row["passages"].items():
+            if not body.strip():
+                continue
+            kind, _, name = field.partition(".")
+            heading = contract.text("memory_labels", kind, value=name).rstrip()
+            yield dict(source, part=key + "/" + field, body=body, caption=label + " · " + heading)
 
 
 def ref(key, entry):
@@ -345,7 +364,7 @@ async def match(ctx, session, args):
         raise ValueError(contract.text("match", "rank", value=len(rows)))
     return dict(ok=True, source=key, collection=trace["collection"], ranked=len(rows),
                 match=candidate(ctx, rows[rank - 1], trace),
-                guidance=search_guidance(trace["collection"], trace.get("method")),
+                guidance=search_guidance(trace["collection"], trace.get("ranking_kind")),
                 next=match_call(key, rank + 1) if rank < len(rows) else None)
 
 
@@ -418,7 +437,7 @@ def _notice(focus, part):
                 raw = contract.codec().dumps(focus["calls"][slot]["arguments"], ensure_ascii=False)
                 if len(raw) <= policy.recall.inline_chars:
                     label += " " + raw
-        label += contract.text("notice", "saved", chars=receipt['ref']['chars'])
+        label += contract.text("notice", "size", chars=receipt['ref']['chars'])
         dropped = receipt.get("dropped_chars")
         if dropped and any(dropped.values()):
             label += contract.text("notice", "dropped", value=dropped.get('out', 0), value1=dropped.get('err', 0))
@@ -427,6 +446,8 @@ def _notice(focus, part):
         origin = part["kind"]
         if origin in ("evidence", "done", "history", "diagnostic"):
             origin = contract.text("notice", origin)
+            if part.get("evidence_count"):
+                origin = contract.text("notice", "evidence_group", count=part["evidence_count"])
         elif origin == "received":
             origin = contract.text("notice", "received_label")
         if part.get("submitted"):
@@ -448,6 +469,18 @@ def _notice(focus, part):
     return "\n\n" + contract.text("recall", "pointer", label=label, args=values)
 
 
+def _archive_span(focus, first, end, **fields):
+    """Always address the original input, even when regrouping shorter notices."""
+    if end <= first + 1:
+        return False
+    originals = [part.get("original", part) for part in focus["parts"][first:end]]
+    start, last = originals[0]["start"], originals[-1]
+    if all((p["kind"] == "evidence" and p.get("invocation")) or p.get("evidence_count") for p in originals):
+        fields["evidence_count"] = sum(p.get("evidence_count", 1) for p in originals)
+    source = dict(kind="history", start=start, length=last["start"] + last["length"] - start)
+    return _replace(focus, first, end, {**source, **fields})
+
+
 def _group_outputs(focus):
     parts = focus["parts"]
     start = 0
@@ -466,11 +499,8 @@ def _group_outputs(focus):
                 break
             count += kind != "assignment"
             end += 1
-        last = parts[end-1].get("original", parts[end-1])
         source = "sibling" if sibling else "child"
-        group = dict(kind="outputs", source=source, count=count, assignments=end-start > count, start=first["start"],
-                     length=last["start"] + last["length"] - first["start"])
-        if end-start > 1 and _replace(focus, start, end, group):
+        if _archive_span(focus, start, end, kind="outputs", source=source, count=count, assignments=end-start > count):
             return True
         start = end
     return False
@@ -554,30 +584,32 @@ def _reduce(focus, *, only=None):
     def original(i):
         return parts[i].get("original", parts[i])
 
+    def archive_older(first, end, **fields):
+        for i in range(first, end):
+            if shorten(i):
+                # Coalesce prior references while the newer receipts are still visible.
+                if all(p["kind"] == "pointer" for p in parts[first:i]):
+                    _archive_span(focus, first, i+1, **fields)
+                return True
+        return _archive_span(focus, first, end, **fields)
+
     # A rejection adds diagnostic blocks after the actual results. They do not
     # change which operation was the latest one, even after a block is paged.
     latest = len(parts)-1
     while latest > 0 and original(latest)["kind"] == "diagnostic":
         latest -= 1
     retry = latest < len(parts)-1
-    if (latest > 1 and original(latest)["kind"] == "done"
-            and original(latest-1)["kind"] in ("assignment", "evidence")):
+    if (latest > 1 and original(latest)["kind"] in ("done", "received")
+            and (original(latest-1)["kind"] in ("assignment", "evidence")
+                 or original(latest-1).get("evidence_count"))):
         # A child returns one reply. Its nested receipts are history, not the caller's assignment.
         start = latest
-        while start > 1 and original(start-1)["kind"] == "evidence":
+        while start > 1 and (original(start-1)["kind"] == "evidence" or original(start-1).get("evidence_count")):
             start -= 1
         if start > 1 and original(start-1)["kind"] == "assignment":
             start -= 1
-        if any(shorten(i) for i in range(1, start)):
-            return True
-        if start > 2 and _replace(focus, 1, start, dict(
-                kind="history", start=parts[1]["start"], length=parts[start]["start"]-parts[1]["start"])):
-            return True
         first = start + int(original(start)["kind"] == "assignment")
-        if any(shorten(i) for i in range(first, latest)):
-            return True
-        if latest-first > 1 and _replace(focus, first, latest, dict(
-                kind="history", start=parts[first]["start"], length=parts[latest]["start"]-parts[first]["start"])):
+        if archive_older(1, start) or archive_older(first, latest):
             return True
         order = range(start, len(parts))
     elif original(latest).get("checklist_call"):
@@ -585,65 +617,21 @@ def _reduce(focus, *, only=None):
         start = latest
         while start > 1 and original(start).get("checklist_call") == owner:
             start -= 1
-        if any(shorten(i) for i in range(1, start)):
-            return True
-        if start > 2 and _replace(focus, 1, start, dict(
-                kind="history", start=parts[1]["start"], length=parts[start]["start"]-parts[1]["start"])):
-            return True
-        if any(shorten(i) for i in range(start+1, latest+1)):
+        if archive_older(1, start) or archive_older(start+1, latest+1, checklist_call=owner):
             return True
         order = range(start, len(parts))
     elif retry or (latest > 0 and original(latest)["kind"] == "result"):
-        if any(shorten(i) for i in range(1, latest)):
+        if archive_older(1, latest):
             return True
-        if latest > 2:
-            start = parts[1]["start"]
-            history = dict(kind="history", start=start, length=parts[latest]["start"] - start)
-            if _replace(focus, 1, latest, history):
-                return True
         order = list(range(max(1, latest), len(parts)))
         order.sort(key=lambda i: parts[i]["length"], reverse=True)
     else:
         order = range(1, len(parts))
     if any(shorten(i) for i in order):
         return True
-    if _group_outputs(focus):
+    if _group_outputs(focus) or _archive_span(focus, 1, latest+1):
         return True
     return shorten(0)
-
-
-def note_origin(match):
-    if match.get("source") in ("failure", "repeat", "rejection"):
-        return contract.text("recall", match["source"] + "_origin")
-    if match.get("source") == "reflection":
-        return contract.text("recall", "reflection_origin")
-    if match.get("source") == "resume":
-        return contract.text("recall", "return_origin")
-    if match.get("source") == "retry":
-        return contract.text("recall", "retry_origin")
-    if match.get("source") == "user":
-        return contract.text("recall", "user_origin")
-    return contract.text("recall", "todo_origin", slot=match["slot"])
-
-
-def note_heading(match):
-    via = match.get("via_tools", ())
-    label = contract.text("recall", "linked_heading", tools=", ".join(via)) if via else ""
-    if match.get("method") == "linked":
-        return label
-    return (label + " " if label else "") + ranked_heading(match)
-
-
-def ranked_heading(match):
-    basis = "" if "cosine" in match else f" · {match['method']}"
-    return contract.text("recall", "ranked", origin=note_origin(match), basis=basis)
-
-
-def linked_text(match):
-    missing = match.get("unavailable_tools", [])
-    available = [name for name in match.get("tools", []) if name not in missing]
-    return "".join("\n" + contract.text("recall", key, names=", ".join(names))
-                   for key, names in (("linked", available), ("unavailable", missing)) if names)
 
 
 def number_notes(matches, *, bindings=(), reserved=()):
@@ -672,7 +660,7 @@ def visible_notes(turn):
     return [m for m in matches if (m.get("index"), m["id"], m["revision"]) in visible]
 
 
-def _note_blocks(matches, note_responses):
+def _note_blocks(matches):
     number_notes(matches)
     methods = {}
     for match in matches:
@@ -680,22 +668,24 @@ def _note_blocks(matches, note_responses):
         methods.setdefault(key, []).append(match)
     for group in methods.values():
         first = group[0]
-        headings = " ".join(note_heading(m) for m in group)
-        if first.get("path"):
-            title = contract.codec().dumps(first["path"][-1], ensure_ascii=False)
-            link = contract.text("recall", "method_link", title=title, index=first["index"])
-            headings = link + " " + headings
-        note = contract.text("recall", "note", headings=headings, index=first["index"],
+        opened = any(match.get("source") == "opened" for match in group)
+        headings = contract.text("recall", "opened") if opened else contract.text("recall", "ranked")
+        link = contract.text("recall", "method_link", index=first["index"])
+        title = " / ".join(" ".join(label.split()) for label in first.get("path", ()))
+        note = contract.text("recall", "note", headings=headings, link=link, title=title,
                              overview=checklists.situation(first["overview"]))
-        yield first, contract.text("recall", "note_question", note=note) if note_responses else note
+        points = [contract.text("recall", "focus", items=point) for point in first.get("focus", ()) if point]
+        yield first, "\n".join([note, *points])
 
 
-def note_questions(matches):
-    return {str(match["index"]): text for match, text in _note_blocks(matches, True)}
-
-
-def compact_notes(matches, *, note_responses=False):
-    blocks = [text + linked_text(match) for match, text in _note_blocks(matches, note_responses)]
+def compact_notes(matches):
+    # Eligible links share the request's fitted tool directory. A missing link
+    # stays with the Note that mentions it and cannot enter the directory.
+    blocks = []
+    for match, text in _note_blocks(matches):
+        if missing := match.get("unavailable_tools"):
+            text += "\n" + contract.text("recall", "unavailable", names=", ".join(missing))
+        blocks.append(text)
     return "\n".join([contract.text("recall", "notes"), *blocks]) if blocks else ""
 
 
@@ -725,7 +715,7 @@ def input_text(focus):
     return rendered + end + text[boundary:], parts
 
 
-async def block_fits(ctx, session, text, *, budget=None):
+async def block_fits(ctx, session, text, *, budget=None, counts=None):
     capacity = session.get("capacity_tokens")
     if not capacity:
         return True
@@ -733,13 +723,15 @@ async def block_fits(ctx, session, text, *, budget=None):
         budget = capacity - contract.output_reserve(capacity)
     if len(text.encode("utf-8")) + policy.context.inline_margin <= budget:
         return True
-    return await _block_size(ctx, session, text) <= budget
+    return await _block_size(ctx, session, text, budget=budget, counts=counts) <= budget
 
 
-async def _block_size(ctx, session, text):
-    size = await ctx.api.acall("llm.input_size", dict(
-        llm_profile=session.get("llm_profile", "default"),
-        messages=[dict(role="user", content=text)]), caller=None)
+async def _block_size(ctx, session, text, *, budget=None, counts=None):
+    payload = dict(llm_profile=session.get("llm_profile", "default"), messages=[dict(role="user", content=text)])
+    if budget is None:
+        size = await ctx.api.acall("llm.input_size", payload, caller=None)
+    else:
+        size = await contract.measure(ctx, payload, budget=budget, counts=counts)
     if not size.get("ok"):
         raise graph.Gap(size.get("error") or contract.text("fit", "measure"))
     return size.get("input_tokens", estimate(text))
@@ -759,23 +751,27 @@ def _quoted_body(index, hit):
 
 
 def _memory_notice(turn):
-    state = turn.get("memory_lookup", {}).get("state")
+    lookup = turn.get("memory_lookup", {})
+    state = lookup.get("state")
+    if pending := lookup.get("cache", {}).get("pending_ranges"):
+        return contract.text("recall", "pending_ranges", count=pending)
     if state == "unavailable":
         return contract.text("recall", "memory_error")
     if state == "selection_unavailable":
         return contract.text("recall", "memory_selection_error")
-    if state == "none_selected":
-        return contract.text("recall", "memory_selection_empty")
 
 
 def memory_quotes(focus, turn, messages, mapped):
     matches = focus.get("memories", [])
+    notice = None if focus.get("omit_memory_notice") else _memory_notice(turn)
     if matches:
         lines = [contract.text("recall", "memory_title")]
+        if notice:
+            lines.append(notice)
         for index, hit in enumerate(ordered_quotes(matches), 1):
             lines.append(_quoted_body(index, hit))
         lines.append(contract.text("recall", "memory_end"))
-    elif not focus.get("omit_memory_notice") and (notice := _memory_notice(turn)):
+    elif notice:
         lines = [notice]
     else:
         return
@@ -785,17 +781,13 @@ def memory_quotes(focus, turn, messages, mapped):
 
 
 async def _memory_levels(ctx, session, matches):
-    """Keep recorded outcomes intact when dropping optional receipt excerpts."""
+    """Keep recorded outcomes intact when shortening quotes."""
     compact, upgrades = [], []
     indices = {id(hit): index for index, hit in enumerate(ordered_quotes(matches), 1)}
     for i, hit in enumerate(matches):
         item = hit
-        if hit.get("summary_excerpts"):
-            item = {k: v for k, v in hit.items() if k not in ("summary_excerpts", "summary_profile",
-                                                               "summarized_at", "source_origin")}
-            upgrades.append((i, hit))
-        elif hit["origin"] != "tool_receipt" and hit.get("view") and len(hit["text"]) > policy.recall.digest_chars:
-            excerpt = dict(item, text=content.clip(hit["text"], policy.recall.digest_chars),
+        if hit["origin"] != "tool_receipt" and hit.get("view") and len(hit["text"]) > policy.recall.digest_chars:
+            excerpt = dict(item, text=hit["text"][:policy.recall.digest_chars],
                            limit=policy.recall.digest_chars, excerpt=True)
             # A notice can cost more than the omitted text. Compare just this row
             # locally before searching the lengths of whole, bound requests.
@@ -808,13 +800,56 @@ async def _memory_levels(ctx, session, matches):
     return compact, upgrades
 
 
-async def fit(ctx, session, focus, turn, system, tools, note=None, *, render=None, note_responses=False):
+def _share_failed_evidence(focus):
+    """Keep each delegated invocation addressable and the latest copy of its failure intact."""
+    latest = {}
+    rows = list(_messages.fragments(focus))
+    for index in reversed(range(len(rows))):
+        part, value = rows[index]
+        if part["kind"] != "evidence" or not (origin := part.get("failure_origin")):
+            continue
+        if origin not in latest:
+            latest[origin] = part["invocation"]
+            continue
+        ref = "\n\n" + contract.text("receipt", "same_failure", id=part["invocation"],
+                                    name=part["name"], latest=latest[origin])
+        if len(ref) < len(value):
+            _ranges(focus)
+            rows[index] = dict(kind="pointer", number=focus["first"], length=len(ref), start=part["start"],
+                               original=part, shared_failure=latest[origin]), ref
+    if latest:
+        focus.update(parts=[p for p, _ in rows], text="".join(text for _, text in rows))
+
+
+def recorded_file_listing(turn):
+    """Only a complete snapshot, including a confirmed empty one, can supply paths."""
+    items = turn.get("file_listing", [])
+    return items if not turn.get("file_error") and turn.get("file_count") == len(items) else None
+
+
+def _ticket_paths(turn):
+    """Project a complete correction snapshot as quoted data outside the task and retrieval query."""
+    items = recorded_file_listing(turn)
+    if turn.get("input_kind") != "retry" or not items:
+        return ""
+    if sum(len(item["path"]) for item in items) > policy.recall.inline_chars:
+        return ""
+    paths = contract.codec().dumps([item["path"] for item in items], ensure_ascii=False, separators=(",", ":"))
+    if len(paths) > policy.recall.inline_chars:
+        return ""
+    return "\n\n" + contract.text("user", "ticket_paths", paths=paths)
+
+
+async def fit(ctx, session, focus, turn, system, tools, note=None, *, render=None, select_memory=None):
     capacity = session.get("capacity_tokens")
+    counts = {}
     previous = None
     archive_note = ""
     deferred = ""
     held = level = None
+    ticket_paths = _ticket_paths(turn)
     original_count = len(focus.get("memories", ()))
+    _share_failed_evidence(focus)
     if not focus.get("detached_receipts"):
         _messages.bind(focus)
     offset = 0
@@ -822,7 +857,7 @@ async def fit(ctx, session, focus, turn, system, tools, note=None, *, render=Non
         length = part["length"]
         fits = focus.get("assignment_fits") if index == 0 and part["kind"] == "input" else None
         if fits is None and part["kind"] != "pointer":
-            fits = await block_fits(ctx, session, focus["text"][offset:offset+length])
+            fits = await block_fits(ctx, session, focus["text"][offset:offset+length], counts=counts)
         if fits is False and _reduce(focus, only=index) and not archive_note:
             archive_note = contract.text("recall", "overflow")
         offset += focus["parts"][index]["length"]
@@ -830,29 +865,44 @@ async def fit(ctx, session, focus, turn, system, tools, note=None, *, render=Non
     compact_archive = False
     while True:
         visible = [] if deferred else list(turn.get("note_matches", ()))
-        configuration = (bool(deferred), bool(archive_note), len(focus.get("memories", ())))
+        configuration = (bool(deferred), bool(archive_note), len(focus.get("memories", ())),
+                         len(focus.get("recent_tools", ())), len(focus.get("selected_tools", ())),
+                         tuple(p.get("invocation") for p in focus["parts"] if p["kind"] in ("result", "evidence")))
         if configuration != previous:
             previous = configuration
             if render:
                 system = render(visible, bool(archive_note))
-            correction = focus.get("response_format")
-            schemas = [] if correction else _schema.native_signatures(tools)
+            schemas = _schema.native_signatures(tools)
             tool_cost = estimate(encode(ctx, schemas))
         hint = "\n" + focus["resume"] if has_returns(focus) else ""
-        combined = "\n".join(n for n in (note, archive_note) if n)
-        background = _inputs.system(focus, system, combined, hint)
+        candidates = note if visible else ""
+        variant = focus.get("note_variant")
+        notices = "\n".join(n for n in (variant, note if not candidates else "", archive_note) if n)
+        background = _inputs.system(focus, system, notices, hint)
         if focus.get("actions"):
             messages, mapped = _messages.compose(focus, background)
+            sections = focus["message_map"]["message_parts"]
         else:
             body, mapped = input_text(focus)
             messages = [dict(role="system", content=background), dict(role="user", content=body)]
+            sections = {"messages.1.user": mapped}
+        if focus.get("knowledge"):
+            from . import _knowledge
+            _knowledge.quotes(focus, messages, mapped)
         memory_quotes(focus, turn, messages, mapped)
+        if ticket_paths:
+            messages[1]["content"] += ticket_paths
+            mapped.append(dict(kind="ticket_paths", length=len(ticket_paths)))
+        if candidates:
+            _messages.append_notes(messages, sections, "\n\n" + candidates)
         if schemas:
             _inputs.split_system(messages, focus, session.get("llm_profile"))
-        measure = dict(messages=messages, response_format=correction) if correction else dict(messages=messages, tools=schemas)
+        measure = dict(messages=messages, tools=schemas)
+        if schemas and (boundary := _inputs.native_prefix(focus.get("system_map"))):
+            measure["native_prefix_chars"] = boundary
         if "llm_profile" in session:
             measure["llm_profile"] = session["llm_profile"]
-        size = await ctx.api.acall("llm.input_size", measure, caller=None)
+        size = await contract.measure(ctx, measure, counts=counts)
         if not size.get("ok"):
             raise graph.Gap(size.get("error") or contract.text("fit", "measure"))
         if "input_tokens" in size:
@@ -864,9 +914,30 @@ async def fit(ctx, session, focus, turn, system, tools, note=None, *, render=Non
             fits = used < capacity and capacity - used >= reserve
         else:
             fits = True
+        if not fits and ticket_paths:
+            ticket_paths = ""
+            continue
+        if not fits and focus.get("knowledge"):
+            focus["knowledge"].pop()
+            continue
+        if not fits and focus.get("recent_tools"):
+            # Drop old references before any forms granted by the current batch.
+            focus["recent_tools"].pop(0)
+            continue
         if not fits and level is None and focus.get("memories"):
             # Establish the fitting task, returning batch and Notes before spending space on quotations.
             held, focus["memories"] = focus["memories"], []
+            continue
+        if not fits and level is None and focus.get("selected_tools"):
+            # Leave a directory reference for the last choice. Independent bindings
+            # (e.g. an indexed Checklist) are re-projected on the next pass.
+            focus["selected_tools"].pop()
+            continue
+        if fits and select_memory is not None:
+            # Pointers no longer supply the original assignment or step replies.
+            focus["memories"] = await select_memory()
+            original_count = len(focus["memories"])
+            select_memory = None
             continue
         if fits and held:
             compact, upgrades = await _memory_levels(ctx, session, held)
@@ -882,7 +953,7 @@ async def fit(ctx, session, focus, turn, system, tools, note=None, *, render=Non
             else:
                 high = level - 1
             if finding_prefix and low == high:
-                # Restore full quotes and summaries even if a lower-ranked record did not fit.
+                # Restore full quotes even if a lower-ranked record did not fit.
                 finding_prefix = False
                 compact = compact[:low]
                 upgrades = [(i, hit) for i, hit in upgrades if i < low]
@@ -895,6 +966,15 @@ async def fit(ctx, session, focus, turn, system, tools, note=None, *, render=Non
                 focus["memories"] = selected
                 continue
         if fits:
+            # A fitting estimate can still consume most of the reply budget.
+            # Count only the chosen projection, after all optional input trials.
+            size = await contract.verify_count(ctx, measure, size, counts=counts)
+            if size.get("exact"):
+                used = size["input_tokens"]
+                if capacity - used < reserve:
+                    # Re-enter ordinary fitting with the cached count for this layout.
+                    level = None
+                    continue
             if deferred:
                 turn["notes_outside_window"] = True
                 turn["note_omitted"] = contract.text("fit", "note_full")
@@ -902,8 +982,13 @@ async def fit(ctx, session, focus, turn, system, tools, note=None, *, render=Non
         if not focus.get("omit_memory_notice") and _memory_notice(turn):
             focus["omit_memory_notice"] = True
             continue
-        if not deferred and note and len(note) > len(outside):
+        # A short Note can introduce a much larger native tool menu. Measure the
+        # complete request without those bindings before shortening the assignment.
+        if not deferred and note:
             deferred, note = note, outside
+            continue
+        if deferred and note:
+            note = ""
             continue
         if hint:
             focus.pop("resume", None)
@@ -921,9 +1006,11 @@ async def fit(ctx, session, focus, turn, system, tools, note=None, *, render=Non
             archive_note = contract.text("recall", "overflow")
     focus["request"] = measure
     focus["mapped_parts"] = mapped
+    if "knowledge_lookup" in turn:
+        turn["knowledge_lookup"]["shown"] = [row["ref"] for row in focus.get("knowledge", ())]
     if "memory_lookup" in turn:
         audit = turn["memory_lookup"]
-        audit["shown"] = [dict({k: v for k, v in hit.items() if k not in ("text", "summary_outcome")}, index=i,
+        audit["shown"] = [dict({k: v for k, v in hit.items() if k != "text"}, index=i,
                                observations=hit.get("observations", []))
                           for i, hit in enumerate(ordered_quotes(focus.get("memories", [])), 1)]
         if audit["state"] == "matched":
@@ -939,6 +1026,7 @@ async def fit(ctx, session, focus, turn, system, tools, note=None, *, render=Non
         turn["window"]["method"] = size["method"]
     if capacity:
         turn["window"].update(output_tokens=capacity-used, reserved=reserve, truncated_at=focus.get("retry_output", 0))
+    combined = "\n".join(n for n in (notices, candidates) if n)
     if combined:
         turn["inserted_note"] = combined
     return messages

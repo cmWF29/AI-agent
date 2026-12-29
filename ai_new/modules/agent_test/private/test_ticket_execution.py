@@ -59,7 +59,9 @@ class TicketExecution(TicketFixture):
         library = load(path)
         library["checklists"]["test.sequence"] = dict(
             path=["Sequence"], overview="Collect two observations.", step="Inspect the first source.",
-            tree=[dict(id="second", step="Inspect the second source.", receive=[""])])
+            focus="What does the first source say?",
+            tree=[dict(id="second", step="Inspect the second source.", receive=[""],
+                       focus="Does the second source agree?")])
         path.write_text(yaml.safe_dump(library), encoding="utf8")
 
     def setUp(self):
@@ -69,12 +71,14 @@ class TicketExecution(TicketFixture):
 
     def check_collection(self, messages, delivery, run, failed):
         first, after, second, root = messages
-        self.assertIn("Inspect the first source.", str(first))
-        self.assertNotIn("Inspect the second source.", str(first))
+        self.assertIn("What does the first source say?", str(first))
+        self.assertNotIn("Does the second source agree?", str(first))
+        self.assertNotIn("Inspect the first source.", str(messages))
+        self.assertNotIn("Inspect the second source.", str(messages))
         self.assertEqual(after[-2]["tool_calls"][0]["function"], failed)
         self.assertEqual(after[-1]["tool_call_id"], after[-2]["tool_calls"][0]["id"])
         self.assertIn("session_recall failed", after[-1]["content"])
-        self.assertIn("Inspect the second source.", str(second))
+        self.assertIn("Does the second source agree?", str(second))
         self.assertIn("first observation", str(second))
         self.assertNotIn("second observation", str(second))
         failure = after[-1]["content"].splitlines()[-1]
@@ -164,7 +168,7 @@ class TicketExecution(TicketFixture):
         ticket = self.invoke("ticket-create", project="demo", goal="Inspect both sources.")
         tid, owner = ticket["id"], ticket["pm"]
         run = dict(name="checklist", arguments=dict(action="run", checklist_id="test.sequence",
-                                                     input=assignment("Inspect the sources.")))
+                                                     **assignment("Inspect the sources.")))
         failed = dict(name="session_recall", arguments=dict(turns=[99]))
         replies = [dict(here=[failed]), "first observation", "second observation", "collected"]
         snapshot = Path(self.enterContext(TemporaryDirectory()))
@@ -299,6 +303,11 @@ class TicketExecution(TicketFixture):
                 self.assertIn(result["status"], {"queued", "running"}, result)
         self.check_script()
         self.assertEqual(arrived, {owner: set(tickets) for owner in tickets})
+        # Independent receipts precede the reply when every fixture vector ties.
+        # Exercise the last selector positions without changing the vector ranking.
+        choose = self.select_candidates
+        self.select_candidates = lambda kind, numbers: (
+            numbers[-policy.recall.automatic_memory:] if kind == "memory" else choose(kind, numbers))
         for owner, marker in zip(tickets, markers, strict=True):
             tid = tickets[owner]
             with self.subTest(ticket=tid):
@@ -328,7 +337,24 @@ class TicketExecution(TicketFixture):
                 self.invoke("ticket-message", id=tid, text="Recall the earlier reply.")
                 self.run_ticket(owner)
                 detail = self.invoke("ticket-replay", id=tid, number=4, pair=True)["detail"]
-                self.assertIn(3, [item["number"] for item in detail["memory_lookup"]["shown"]])
+                audit = detail["memory_lookup"]
+                self.assertEqual(audit["query"], "Recall the earlier reply.")
+                expected = [(1, "user_input"), (1, "1/0"), (1, "1/1"), (3, "model_output")]
+                self.assertEqual([(r["rank"], r["position"], r["number"], r["part"]) for r in audit["candidates"]],
+                                 [(i, i, n, part) for i, (n, part) in enumerate(expected, 1)])
+                selector = audit["rerank"]
+                message, = selector["request"]["messages"]
+                offered = [json.loads(line) for line in message["content"].splitlines() if line.startswith('{"number":')]
+                self.assertEqual([(row["number"], row["practice"]) for row in offered],
+                                 [(i, n) for i, (n, _) in enumerate(expected, 1)])
+                self.assertIn(marker, offered[2]["description"])
+                self.assertEqual((offered[3]["origin"], offered[3]["description"]), ("model_output", marker))
+                selected = list(range(1, len(expected) + 1))[-policy.recall.automatic_memory:]
+                self.assertEqual(json.loads(selector["response"])["selected"], selected)
+                self.assertEqual([(r["position"], r["number"], r["part"]) for r in audit["shown"]],
+                                 [(i, *expected[i - 1]) for i in selected])
+                self.assertIn(3, [item["number"] for item in audit["shown"]])
+                self.assertEqual(detail["input"]["messages"], submitted[owner][-1])
                 self.assertIn(marker, str(submitted[owner][-1]))
                 replay = self.invoke("ticket-replay", id=tid)
                 self.assertEqual(replay["messages"][-1]["content"], "verified " + marker)

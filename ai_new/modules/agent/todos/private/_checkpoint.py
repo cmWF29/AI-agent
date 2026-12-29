@@ -71,8 +71,6 @@ def _ticket(ctx, rec):
         raise checkpoint_error("ticket_snapshot_mismatch", rec.log.revision)
     row = dict(state["record"], history=[saved[str(i)] for i in range(state["count"])])
     ctx.api.structures.validate("Ticket", row, "checkpoint.ticket")
-    if row["meta"]["note_responses"] != rec["meta"]["note_responses"]:
-        raise checkpoint_error("ticket_snapshot_mismatch", rec.log.revision)
     return row
 
 
@@ -96,7 +94,7 @@ def _waiting(ctx, rec, ref, frame):
             or origin.get("event") != frame.get("prepared_by")
             or f"input/{number}" not in rec["sources"]
             or any(state["meta"].get(key) != rec["meta"].get(key) for key in
-                   ("practice_seq", "request_number", "note_responses", "llm_profile", "before_done", "tool_access"))):
+                   ("practice_seq", "request_number", "llm_profile", "before_done", "tool_access"))):
         raise checkpoint_error("decision_mismatch", rec.log.revision)
     return state["preparation"]
 

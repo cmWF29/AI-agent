@@ -1,4 +1,4 @@
-"""Test static web asset resolution, path escape rejection, bundle concatenation and registration wrappers."""
+"""Exercise console registration, asset assembly and optional browser acceptance."""
 
 from hive_policy import policy
 import tempfile
@@ -12,10 +12,9 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from _winlink import make_dir_link, remove_dir_link  # noqa: E402
+from ai_new.modules.agent import web
 
 
-from ai_new.modules.agent.web.private import _panel  # noqa: E402
 class ApiError(Exception):
     def __init__(self, message, code="E", status=500):
         super().__init__(message)
@@ -28,10 +27,10 @@ class FakeApi:
         self.files = files
         self.cfg = {"web.paths": {"console": "console/{rel}"}, "web.bundle": []}
         self.cfg.update(cfg or {})
-        self.registered = []
+        self.registered = {}
 
     def register(self, name, fn, desc=None, module=None):
-        self.registered.append(name)
+        self.registered[name] = fn
 
     def call(self, name, payload=None, caller=None):
         p = payload or {}
@@ -49,45 +48,142 @@ def make_ctx(root, files, cfg=None):
                            storage=SimpleNamespace(own=lambda f: SimpleNamespace(root=Path(root)))), api
 
 
-class AssetTest(unittest.TestCase):
-    def setUp(self):
-        self.tmp = tempfile.mkdtemp()
-        self.outside = tempfile.mkdtemp()
-        Path(self.outside, "secret.txt").write_text("TOPSECRET")
-        Path(self.tmp, "console").mkdir()
-        # The data root contains a directory link pointing outside it. Reject the resolved realpath.
-        make_dir_link(Path(self.tmp, "console", "escape"), self.outside)
-
-    def tearDown(self):
-        remove_dir_link(Path(self.tmp, "console", "escape"))
-        import shutil
-        shutil.rmtree(self.tmp, ignore_errors=True)
-        shutil.rmtree(self.outside, ignore_errors=True)
-
-
 class SetupTest(unittest.TestCase):
     def test_gate_accepts_only_the_page_payload(self):
-        tmp = tempfile.mkdtemp()
-        ctx, api = make_ctx(tmp, {}, {"web.paths": {"console": "console/{rel}"}})
-        captured = {}
-
-        class RecApi(FakeApi):
-            def register(self, name, fn, desc=None, module=None):
-                captured[name] = fn
-
-        ctx.api = RecApi({}, {"web.paths": {"console": "console/{rel}"}})
-        self.assertTrue(_panel.setup(ctx))
-        self.assertTrue(hasattr(ctx, "web"))
-        self.assertEqual(set(captured), {"web.gate"})
-        self.assertEqual(captured["web.gate"]({"path": "manage.html"}),
-                         {"public": False, "to": "login.html"})
-
-    def test_package_setup_delegates(self):
-        import ai_new.modules.agent.web as web_pkg
-        tmp = tempfile.mkdtemp()
+        tmp = self.enterContext(tempfile.TemporaryDirectory())
         ctx, api = make_ctx(tmp, {})
-        self.assertTrue(web_pkg.setup(ctx))
+        self.assertTrue(web.setup(ctx))
         self.assertTrue(hasattr(ctx, "web"))
+        self.assertEqual(set(api.registered), {"web.gate"})
+        gate = api.registered["web.gate"]
+        for page in ("manage.html", "data.json"):
+            self.assertEqual(gate({"path": page}), {"public": False, "to": "login.html"})
+        self.assertEqual(gate({"path": "login.html"}), {"public": True, "to": "login.html"})
+        self.assertEqual(gate({"path": "app.js"}), {"public": True, "to": ""})
+
+    def test_registered_panel_assembles_the_declared_bundle_in_order(self):
+        tmp = self.enterContext(tempfile.TemporaryDirectory())
+        files = {"console/" + name: dict(exists=True, value=text)
+                 for name, text in (("a.js", "alpha()"), ("b.js", "beta()"))}
+        ctx, _ = make_ctx(tmp, files, {"web.bundle": [dict(out="app.js", parts=["b.js", "a.js"])]})
+        web.setup(ctx)
+        self.assertEqual(ctx.web.asset(ctx, "app.js"),
+                         dict(content="beta()\n;\nalpha()", content_type="application/javascript; charset=utf-8",
+                              no_cache=True))
+        with self.assertRaises(ApiError) as caught:
+            ctx.web.asset(ctx, "missing.js")
+        self.assertEqual((caught.exception.code, caught.exception.status), ("no_asset", 404))
+
+
+def browser_transport(case):
+    """Exercise the registered chat route and answer only the encoded Ollama requests."""
+    import json
+    from ai_new.modules.agent_common.config.private import _loader
+    from _prompt_fixture import MODULES, decoder_evidence, load, native_reply, selector_numbers
+
+    case.use_provider = True
+    case.setUp()
+    profile = load(MODULES / "agent_common/config/data/pc-model.yaml")
+    config = _loader.resolve({}, {"pc_route": "local"}, profile)
+    case.ctx.cfg.update(pc_route=config["pc_route"], llm=config["llm"])
+    case.ctx.cfg["todos"]["recall_selector"] = dict(config["todos"]["recall_selector"], backend="chat")
+    case.ctx.cfg["llm"]["profiles"]["alternate"] = dict(config["llm"]["profiles"]["pc"], model="fixture-alternate")
+    case.browser_select = lambda numbers, limit: numbers[:limit]
+    case.browser_answer = None
+
+    async def stream(ctx, payload):
+        try:
+            case.assertTrue(payload["url"].endswith("/api/chat"))
+            body = json.loads(payload["body"])
+            messages = body["messages"]
+            fields = body.get("format", {}).get("properties", {})
+            if "selected" in fields:
+                selection = fields["selected"]
+                selected = case.browser_select(selector_numbers(fields), selection["maxItems"])
+                if selection["items"]["type"] == "object":
+                    source = selection["items"]["properties"]["source"]["enum"][0]
+                    selected = [dict(number=n, source=source) for n in selected]
+                message = dict(content=json.dumps(dict(selected=selected)))
+            else:
+                case.assertNotIn("format", body)
+                case.offered.append(case.recorded_tools(body))
+                case.turn_messages.append(messages)
+                case.requests.append("".join(m.get("content") or "" for m in messages[1:]))
+                case.systems.append(messages[0]["content"])
+                plan = await case.browser_answer(body) if case.browser_answer else next(case.steps)
+                reply = native_reply(plan)
+                message = dict(content=reply["content"])
+                if "tool_calls" in reply:
+                    message["tool_calls"] = [dict(function=call["function"]) for call in reply["tool_calls"]]
+            event = dict(done=True, done_reason="stop", message=message,
+                         prompt_eval_count=100 if fields else 40, eval_count=0 if fields else 5,
+                         prompt_eval_cached_count=0 if fields else 20)
+            events = [event]
+            if not fields and body.get("native"):
+                events.insert(0, dict(done=False, message=dict(content="")))
+            decoder_evidence(body, events)
+            return dict(ok=True, status=200, items=events, raw="\n".join(map(json.dumps, events)))
+        except Exception as exc:
+            case.script_errors.append(exc)
+            raise
+
+    case.ctx.api.substitute("net.request_stream", stream)
+
+
+def browser_note_sources(page, case):
+    """A system notice and a Note may coexist on entry or after a receipt."""
+    rows = page.evaluate("""() => ["entry", "receipt", "correction"].map(state => {
+        const notice = "Archive / variant 🗂", note = "Optional candidate 🗒", task = "Task";
+        const messages = [{role:"system",content:notice},{role:"user",content:task}];
+        const parts = [{kind:"input",length:task.length}];
+        const suffix = {kind:"checklist_notes",length:Array.from(note).length};
+        const origins = {parts, messages:[], system_order:["notes"], system_ends:[Array.from(notice).length],
+                         state:{checklist_choices:[{index:1}]}};
+        if(state==="receipt"){
+            messages.push({role:"assistant",tool_calls:[{id:"a",function:{name:"archive"}}]},
+                          {role:"tool",tool_call_id:"a",content:"Receipt"},{role:"user",content:note});
+            origins.messages[messages.length-1] = {parts:[suffix]};
+        }else{
+            if(state==="correction"){
+                const paths='["🗂.txt"]';
+                messages[1].content += paths;
+                parts.push({kind:"ticket_paths", length:Array.from(paths).length});
+            }
+            messages[1].content += note;
+            parts.push(suffix);
+        }
+        const root = document.createElement("div"), body = {messages};
+        const detail={origins,input:body}, fields=promptFields(detail,body);
+        root.innerHTML = inputView(detail,body);
+        const pieces=Array.from(root.querySelectorAll(".piece"), el =>
+            [el.querySelector("summary b").textContent,el.querySelector(".value").textContent]);
+        fields.at(-1).text="Edited";
+        const fork=forkTrace({number:1,calls:[],receipts:[],request:body,notes:[{shown:true},{shown:false}]});
+        return {pieces, titles:fields.map(f=>f.title), baseline:promptEdits(fields,"baseline"),
+                edits:promptEdits(fields,"text"),fork};
+    })""")
+    for state, row in zip(("entry", "receipt", "correction"), rows, strict=True):
+        pieces = row["pieces"]
+        case.assertEqual([row for row in pieces if row[1] == "Archive / variant 🗂"],
+                         [["System notices", "Archive / variant 🗂"]],
+                         "A system notice must appear once and never count as a Checklist Note")
+        case.assertEqual([row for row in pieces if "Checklist Note" in row[0]],
+                         [["Checklist Notes · optional candidates", "Optional candidate 🗒"]])
+        prefix = "" if state == "receipt" else "Task"
+        titles = [pieces[0][0], "Task and receipts"]
+        if state == "correction":
+            paths = '["🗂.txt"]'
+            case.assertEqual(pieces[-2], ["Ticket Files · paths at request start", paths])
+            prefix += paths
+            titles.append(pieces[-2][0])
+        else:
+            case.assertEqual(pieces[-2][1], "Receipt" if state == "receipt" else "Task")
+        case.assertEqual(pieces[-1][1], "Optional candidate 🗒")
+        case.assertEqual(row["titles"], [*titles, pieces[-1][0]])
+        case.assertEqual(row["baseline"], [])
+        case.assertEqual(row["edits"], [dict(message=4 if state == "receipt" else 1,
+                                             original=prefix + pieces[-1][1], text=prefix + "Edited")])
+        case.assertIn("1 of 2 shown", row["fork"])
 
 
 def browser_acceptance():
@@ -97,26 +193,12 @@ def browser_acceptance():
     from playwright.sync_api import expect, sync_playwright
     from test_ticket_path import TicketPathTest
     from test_console_settings import browser_settings
-    from _console_library import browser_library
+    from _console_library import browser_commands, browser_library
 
     case = TicketPathTest("test_interleaved_native_calls_return_in_issue_order")
     try:
-        case.setUp()
-        case.ctx.cfg["llm"]["schema_first"] = False
-        case.ctx.cfg["llm"]["profiles"]["pc"].update(
-            model="fixture", context_length=16384, schema_first=False)
-
-        async def measured(ctx, payload):
-            reply = await case.fake_chat(ctx, payload)
-            if payload.get("local_only"):
-                return dict(reply, usage=dict(prompt_tokens=100, completion_tokens=0, cache_hit_tokens=0))
-            return dict(reply, usage=dict(prompt_tokens=40, completion_tokens=5, cache_hit_tokens=20))
-
-        case.ctx.api.substitute("llm.chat", measured)
+        browser_transport(case)
         case.test_interleaved_native_calls_return_in_issue_order()
-        case.ctx.api.substitute("llm.chat", case.fake_chat)
-        case.ctx.cfg["llm"].setdefault("profiles", {})["alternate"] = dict(
-            model="fixture-alternate", base_url="http://localhost:11434/v1", context_length=16384)
         ticket = case.invoke("ticket-list", project="demo")["items"][0]
         case.invoke("artifacts-write", layer="ticket", project="demo", ticket=ticket["id"],
                     path="Notes.txt", content="Start\n" + "x"*16003 + "Needle one\nNeedle two")
@@ -145,12 +227,14 @@ def browser_acceptance():
             wide.close()
             browser_delivery(browser, case, *delivery)
             for width, height in ((375, 730), (1152, 754)):
+                browser_commands(browser, case, dict(width=width, height=height))
                 page = browser.new_page(viewport=dict(width=width, height=height))
                 page.set_default_timeout(policy.acceptance.browser_ms)
                 errors = []
                 page.on("pageerror", lambda error: errors.append(str(error)))
                 page.goto(f"http://127.0.0.1:{host.server_address[1]}/#project/demo")
                 expect(page.locator("#scopeFilter")).to_be_visible()
+                browser_note_sources(page, case)
                 expect(page.locator("#storedStatus")).to_have_count(0)
                 expect(page.locator("#account")).to_contain_text("Login disabled")
                 page.evaluate("""()=>showAccount({enabled:true,username:"owner",
@@ -299,7 +383,7 @@ def browser_acceptance():
                 page.locator('[data-view="chat"]').click()
                 expect(page.locator("#message")).to_have_value("Unsent text")
                 page.locator('[data-view="activity"]').click()
-                browser_activity(page, case, errors)
+                browser_activity(page, case, errors, ticket["id"])
                 page.locator("#graphMode").click()
                 page.wait_for_function("""() => {
                     const graph = document.querySelector(".connectors");
@@ -327,14 +411,26 @@ def browser_acceptance():
                     }),
                     grammar: wireChannel({format:{anyOf:[{type:'object'}]}}),
                     plain: wireChannel({messages:[]}),
+                    fragments: recallSelections({tool_lookup:{state:"no_match",query:"combined text",
+                        shortlist:["alpha","beta"],shortlist_triggers:[2,1],
+                        triggers:[{origin:"receipt",invocation:"9/0",query:"read <table>\\nrow"},
+                                  {origin:"activity",query:"compare columns"}]}}),
+                    combined: recallSelections({memory_lookup:{query_mode:"combined",query:"Work <a>\\n\\nchild reply",
+                        triggers:[{origin:"assignment",query:"Work <a>"},{origin:"activity",invocation:"2/0",query:"child reply"}],
+                        rerank:{backend:"reranker",state:"selected",selected:[],batches:[
+                            {request:{query:"Work <a>",documents:["choice"]},response:""}]}}}),
+                    historical: recallSelections({memory_lookup:{state:"no_history",query:"whole\\nquery"}}),
                     notes: recallSelections({note_lookup:{shortlist:[{name:"Name",id:"private_id",source:"user",cosine:.5}],
-                        rerank:{state:'selected',elapsed_ms:0,selected:[2],requested_capability:'Read tables',
+                        failure:{query:"failed read"},repeat:{query:"same output"},
+                        rerank:{state:'selected',elapsed_ms:0,selected:[2],
                         cited_sources:{S1:{origin:'Assignment',text:'Compare <tables>',candidates:[2]}},
                         unresolved_sources:[1],
                         thinking:'hidden',request:{messages:[{role:'user',content:'Task <input> and candidates'}]}}}}),
-                    priorNotes: recallSelections({note_lookup:{rerank:{state:'selected',selected:[2],
-                        response:JSON.stringify({selected:[2]})}}}),
-                    empty: recallSelections({tool_lookup:{rerank:{state:'selected',selected:[],requested_capability:'Edit tables'}}}),
+                    compared: recallSelections({note_lookup:{rerank:{state:'selected',selected:[4],batches:[
+                        {selected:[2],cited_sources:{S1:{origin:'Activity',text:'provisional',candidates:[2]}}},
+                        {selected:[4],comparison:true,cited_sources:{S2:{origin:'Receipt',text:'winner',candidates:[4]}}}
+                    ]}}}),
+                    empty: recallSelections({tool_lookup:{rerank:{state:'selected',selected:[]}}}),
                     failed: recallSelections({memory_lookup:{rerank:{state:'unavailable',reason:'invalid_selection',response:'hidden'}}}),
                     cached: recallSelections({tool_lookup:{rerank:{state:'selected',selected:[1],reused:true}}}),
                     absent: recallSelections({}),
@@ -352,18 +448,36 @@ def browser_acceptance():
                     check.assertNotIn("Old string", reasons + raw)
                 check.assertEqual(replay["grammar"], "JSON Schema sent")
                 check.assertEqual(replay["plain"], "No wire schema recorded")
+                fragments = replay["fragments"]
+                check.assertIn("Vector queries", fragments)
+                check.assertNotIn("combined text", fragments)
+                positions = [fragments.index(s) for s in ("Trigger 1", "receipt · 9/0", "read &lt;table&gt;\nrow",
+                                                            "Trigger 2", "activity", "compare columns")]
+                check.assertEqual(positions, sorted(positions))
+                check.assertIn("1 · alpha · Trigger 2\n2 · beta · Trigger 1", fragments)
+                for item in ("Failure query", "failed read", "Repeat query", "same output"):
+                    check.assertIn(item, replay["notes"])
+                combined = replay["combined"]
+                for value in ("Vector query", "Work &lt;a&gt;\n\nchild reply", "Query sources", "activity · 2/0",
+                              "Reranker query", "Reranker output", "Empty selection"):
+                    check.assertIn(value, combined)
+                check.assertNotIn("Vector queries", combined)
+                check.assertIn("Vector query", replay["historical"])
+                check.assertIn("whole\nquery", replay["historical"])
+                check.assertNotIn("Trigger 1", replay["historical"])
                 check.assertIn("Selected 2 · 0 ms", replay["notes"])
                 check.assertIn("Task &lt;input&gt; and candidates", replay["notes"])
                 check.assertIn("Vector candidates", replay["notes"])
                 check.assertIn("Visible in this request", replay["notes"])
-                check.assertIn("Read tables", replay["notes"])
                 check.assertIn("Cited source S1 · Assignment", replay["notes"])
                 check.assertIn("Candidate 2", replay["notes"])
                 check.assertIn("Compare &lt;tables&gt;", replay["notes"])
                 check.assertIn("Unresolved source references", replay["notes"])
-                check.assertIn("Selected 2", replay["priorNotes"])
-                check.assertNotIn("Cited source", replay["priorNotes"])
-                check.assertIn("Edit tables", replay["empty"])
+                check.assertIn("Preliminary batch 1", replay["compared"])
+                check.assertNotIn("Cited source S1", replay["compared"])
+                check.assertIn("Final choice · Cited source S2", replay["compared"])
+                check.assertIn("Candidate 4", replay["compared"])
+                check.assertNotIn("Cited source", replay["empty"])
                 check.assertIn("Empty selection", replay["empty"])
                 check.assertIn("Selection unavailable", replay["failed"])
                 check.assertIn("invalid_selection", replay["failed"])
@@ -377,24 +491,119 @@ def browser_acceptance():
                 check.assertIn("quoted text", replay["recall"])
                 check.assertIn("Original model output", replay["reply"])
                 check.assertIn("Requested example", replay["tool"])
+                actions = page.evaluate("""() => {
+                    const row={number:1,request:{},calls:[],receipts:[],tool_sources:{example:[
+                        {kind:"selected",candidate:1},{kind:"selected",candidate:1,action:"open"},
+                        {kind:"lookup_action",action:"save"}]},
+                        tool_lookup:{rerank:{state:"selected",selected:[1],operations:["example.open","example.save"],
+                            batches:[{selected:[1],operations:["example.provisional"]},{comparison:true,selected:[1],
+                                unresolved_operations:[{position:3,reason:"unknown_operation"}]}]}}};
+                    return [recallSelections(row),forkTrace(row),forkTrace(row,true)];
+                }""")
+                for view in actions:
+                    check.assertEqual(view.count("example.open · Offered by this selection"), 1)
+                    check.assertIn("example.save · Suggested · No offer from this selection", view)
+                    check.assertIn("Final choice · Unresolved action 3 · unknown_operation", view)
+                    check.assertNotIn("example.provisional", view)
+                limited, inventory, heading, fitted, branch, failures, missing, invalid = page.evaluate("""() => {
+                    const tools={context:[{kind:"failed_call",action:"read"}]},references={archive:[{kind:"directory"}]};
+                    const matches=["context","archive"];
+                    const row={number:1,request:{},calls:[],receipts:[],offered:["context"],
+                        tool_sources:tools,tool_references:references,
+                        origins:{tools,references,parts:[],system_ends:[1],system_order:["tools"]},
+                        retrieval:{automatic:true,selected:matches,offered:[],referenced:[]},
+                        tool_lookup:{matches,rerank:{state:"selected",selected:[1,2],operations:["context.match"]}}};
+                    const recorded=[recallSelections(row),methodLinks(row),systemSections(row,"x",0)[0].title];
+                    const branch=forkTrace(row,true);
+                    tools.context.push({kind:"selected",candidate:1});
+                    references.archive.push({kind:"selected",candidate:2});
+                    row.retrieval.offered.push("context");
+                    row.retrieval.referenced.push("archive");
+                    const fitted=recallSelections(row);
+                    const batches=[{state:"selected",selected:[1],request:{},operations:["context.match"],
+                        unresolved_operations:[{position:2,reason:"unselected_tool"}]},
+                        {state:"unavailable",comparison:true,reason:"context_length_exceeded"}];
+                    const failed={...row,tool_sources:{},tool_references:{},
+                        tool_lookup:{matches:[],rerank:{state:"unavailable",batches,reason:batches[1].reason}}};
+                    const views=()=>[recallSelections(failed),forkTrace(failed),forkTrace(failed,true)];
+                    const failures=views();
+                    batches[0].template="unused-key";
+                    Object.assign(batches[1],{reason:"missing_template",template:"recall.selector_operations"});
+                    failed.tool_lookup.rerank.reason=batches[1].reason;
+                    const missing=views();
+                    failed.tool_lookup.rerank={state:"unavailable",reason:"invalid_template",template:"selector_collections.tools"};
+                    return [...recorded,fitted,branch,failures,missing,views()];
+                }""")
+                check.assertIn(">None</div>", limited)
+                check.assertIn("context.match · Suggested · No offer from this selection", limited)
+                check.assertIn("Failed call · Action read", inventory)
+                check.assertNotIn("Selected by the local model", inventory)
+                check.assertEqual(heading, "Tool discovery")
+                check.assertIn("context\nReference · archive", fitted)
+                check.assertIn("1 tool offered", branch)
+                check.assertIn("context.match · Suggested · No offer from this selection", branch)
+                for view in failures:
+                    check.assertIn("Preliminary batch 1 · Unresolved action 2 · unselected_tool", view)
+                    check.assertIn("Final choice", view)
+                    check.assertEqual(view.count("context_length_exceeded"), 1)
+                    check.assertNotIn(" · Template ", view)
+                    check.assertNotIn("context.match", view)
+                    check.assertNotIn("Offered by this selection", view)
+                for view in missing:
+                    check.assertEqual(view.count("missing_template · Template recall.selector_operations"), 1)
+                    check.assertNotIn("unused-key", view)
+                for view in invalid:
+                    check.assertEqual(view.count("invalid_template · Template selector_collections.tools"), 1)
+                note_views = page.evaluate("""() => {
+                    const opened={id:"private-a",revision:"a",index:1,source:"opened",path:["Inspected"]};
+                    const other={id:"private-b",revision:"b",index:3,source:"user",path:["Selected"],candidate_number:2};
+                    return [{state:"selected",selected:[2,4]},{state:"selected",selected:[]},{state:"unavailable"}]
+                    .map(rerank=>{
+                        const matches=rerank.selected?.length?[other,{...other,id:"hidden",index:5,candidate_number:4}]:[];
+                        const choices=matches.length?[opened,other]:[opened];
+                        const row={note_lookup:{rerank,opened:[opened],matches},note_matches:[opened,...matches],
+                            origins:{state:{checklist_choices:choices}},
+                            notes:choices.map(n=>({...n,shown:true,overview:n.path[0]})),
+                            memory_lookup:{rerank:{state:"selected",selected:[4,2,3]},
+                                shown:[{position:2,index:1,number:5},{position:4,index:2,number:7}]}};
+                        return [recallSelections(row),selectorTrace(row)];
+                    });
+                }""")
+                for index, (selection, menu) in enumerate(note_views):
+                    check.assertNotIn("Inspected", selection)
+                    check.assertIn("Note 1 (opened) · Inspected", menu)
+                    check.assertNotIn("private-", selection + menu)
+                    check.assertIn("Candidate 2 → Memory 1 · Round 5\nCandidate 4 → Memory 2 · Round 7", selection)
+                    check.assertNotIn("Candidate 3 → Memory", selection)
+                    check.assertNotIn("Note 5", selection)
+                    if index:
+                        check.assertIn(">None</div>", selection)
+                    else:
+                        check.assertIn("Candidate 2 → Note 3 · Selected", selection)
+                        check.assertIn("Note 3 (candidate 2) · Selected", menu)
                 evidence = page.evaluate("""()=>{
                     const choices=[{index:2,id:"internal-id",revision:"internal-key"}];
                     const detail={origins:{state:{checklist_choices:choices}},note_matches:[
-                        {...choices[0],path:["Review","Library name"]}],decision_mode:"json_schema",
-                        messages:[{content:JSON.stringify({calls:[{name:"checklist",arguments:{action:"open",index:2}}]})}]};
-                    const wire={format:{anyOf:[{required:["reply"]},{required:["calls"]}]}};
-                    return [noteContract(detail,wire),noteContract({...detail,note_response_indices:[2]},{}),
-                        checklistEvidence(detail),checklistEvidence({...detail,observations:{
-                            "1/0":{name:"checklist",operation:"checklist.open",ok:false}}})];
+                        {...choices[0],path:["Review","Library name"],tools:["archive","exec"]}],
+                        offered:["archive"],messages:[{tool_calls:[
+                            {function:{name:"checklist",arguments:{action:"open",index:2}}}]}]};
+                    return [methodLinks(detail),checklistEvidence(detail),checklistEvidence({...detail,
+                        observations:{"1/0":{name:"checklist",operation:"checklist.open",ok:false}}}),
+                        methodLinks({...detail,offered:["archive","todo"],origins:{...detail.origins,
+                            references:{exec:[{kind:"note",index:2}],context:[{kind:"directory"}]}}})];
                 }""")
-                check.assertIn("Optional Notes", evidence[0])
-                check.assertIn("Note 2 · Review / Library name", evidence[0])
+                check.assertIn("Note 2", evidence[0])
+                check.assertIn("Offered · archive", evidence[0])
+                check.assertIn("Not offered in this round · exec", evidence[0])
+                check.assertIn("2 available tools · 2 references", evidence[3])
+                check.assertIn("Reference · exec", evidence[3])
+                check.assertIn("Reference · context", evidence[3])
+                check.assertNotIn("Not offered in this round · exec", evidence[3])
+                check.assertNotIn("Offered · exec", evidence[3])
                 check.assertNotIn("internal-", "".join(evidence))
-                check.assertIn("Hive requires Note responses", evidence[1])
-                check.assertIn("No provider grammar", evidence[1])
-                check.assertIn("Requested checklist.open", evidence[2])
-                check.assertIn("No Checklist receipt recorded", evidence[2])
-                check.assertIn("checklist.open failed", evidence[3])
+                check.assertIn("Requested checklist.open", evidence[1])
+                check.assertIn("No Checklist receipt recorded", evidence[1])
+                check.assertIn("checklist.open failed", evidence[2])
                 blocks = page.evaluate("""() => {
                     const body = {
                         messages: [
@@ -418,6 +627,22 @@ def browser_acceptance():
                 check.assertIn("exec, todo", blocks[0])
                 check.assertIn("Requested exec", blocks[1])
                 check.assertIn("sample", blocks[1])
+                native = page.evaluate("""() => {
+                    const tools=[{type:"function",function:{name:"exec"}}];
+                    const request=JSON.stringify({tools,options:{num_ctx:8192}});
+                    const items=[{message:{thinking:"reasoning fixture",content:""}},
+                        {message:{content:"",tool_calls:[{function:{name:"means",arguments:{query:"Help"}}}]}},
+                        {message:{content:"",tool_calls:[{function:{name:"exec",arguments:{}}}]}}];
+                    const raw=items.map(x=>JSON.stringify(x)).join("\\n");
+                    const example=JSON.stringify({calls:[{name:"example",arguments:{}}]});
+                    return [outputView({},{request,response:raw}),outputView({},{
+                        request,response:JSON.stringify({content:[{type:"text",text:example}]})})];
+                }""")
+                check.assertLess(native[0].index("reasoning fixture"), native[0].index("Tool call · means"))
+                check.assertLess(native[0].index("Tool call · means"), native[0].index("Tool call · exec"))
+                check.assertIn("Call 2 · arguments", native[0])
+                check.assertNotIn("Requested example", native[1])
+                check.assertIn("Assistant", native[1])
                 expect(page.locator("#trace .inspectorStats")).not_to_have_attribute("open", "")
                 page.locator("#trace [data-compare]").first.click()
                 expect(page.locator("#samplePrompts")).to_be_disabled()
@@ -477,12 +702,52 @@ def browser_acceptance():
                     expect(page.locator("#forkResults")).to_contain_text("Rebuilt input")
                 page.locator("#forkResults section > details").first.locator("summary").first.click()
                 case.assertTrue(page.locator("#compare").evaluate("d=>d.scrollWidth<=d.clientWidth"))
+                paused = set(case.ctx.forks.waiting)
+                interrupted = []
+
+                def fail_before_send(route):
+                    body = route.request.post_data_json
+                    if body["id"] != "ticket-fork" or "cursor" not in body["input"]:
+                        return route.continue_()
+                    interrupted.append(body["input"]["cursor"])
+                    route.abort()
+
+                page.route("**/rpc/demand_engine/run", fail_before_send)
+                page.locator("#forkMore").click()
+                expect(page.locator("#forkStatus")).to_contain_text("Continuation unconfirmed")
+                page.unroute("**/rpc/demand_engine/run", fail_before_send)
+                case.assertCountEqual(interrupted, paused)
+                case.assertEqual(set(case.ctx.forks.waiting), paused)
+                expect(page.locator("#forkResults section > details")).to_have_count(3)
                 page.locator("#forkMore").click()
                 expect(page.locator("#forkStatus")).to_contain_text("Branches stopped")
                 expect(page.locator("#forkResults section > details")).to_have_count(6)
                 expect(page.locator("#forkExport")).to_be_visible()
                 case.assertFalse(case.ctx.forks.waiting)
                 discover = dict(here=[dict(name="means", arguments=dict(collection="tools", query="publish"))])
+                case.steps = iter([first] * 3 + [discover] * 3)
+                page.locator("#forkNew").click()
+                expect(page.locator("#forkMore")).to_be_visible()
+                paused = set(case.ctx.forks.waiting)
+
+                def lose_response(route):
+                    body = route.request.post_data_json
+                    if body["id"] != "ticket-fork" or "cursor" not in body["input"]:
+                        return route.continue_()
+                    case.assertTrue(route.fetch().ok)
+                    route.abort()
+
+                page.route("**/rpc/demand_engine/run", lose_response)
+                page.locator("#forkMore").click()
+                expect(page.locator("#forkStatus")).to_contain_text("Continuation unconfirmed")
+                page.unroute("**/rpc/demand_engine/run", lose_response)
+                successors = set(case.ctx.forks.waiting)
+                case.assertEqual(len(successors), 3)
+                case.assertTrue(paused.isdisjoint(successors))
+                page.locator("#forkMore").click()
+                expect(page.locator("#forkStatus")).to_contain_text("cannot resume")
+                expect(page.locator("#forkMore")).to_be_hidden()
+                case.assertEqual(set(case.ctx.forks.waiting), successors)
                 content = "Private\nπ"
                 publish = dict(here=[dict(name="publish", arguments=dict(path="example.bin", text=content))])
                 case.steps = iter([discover] * 3 + [publish] * 3 + ["First", "Second", "Third"])
@@ -490,6 +755,7 @@ def browser_acceptance():
                 expect(page.locator("#forkCount")).to_be_disabled()
                 page.locator("#forkNew").click()
                 expect(page.locator("#forkStatus")).to_contain_text("Branches stopped", timeout=policy.acceptance.fork_wait_ms)
+                case.assertFalse(case.ctx.forks.waiting, "Restart must discard all three unreachable continuations")
                 downloads = page.locator("#forkResults button").filter(has_text="example.bin")
                 expect(downloads).to_have_count(3)
                 expect(page.locator("#forkResults section > div > .fileChecksum")).to_have_count(3)
@@ -506,94 +772,30 @@ def browser_acceptance():
                 case.assertEqual(saved.value.suggested_filename, "example.bin")
                 case.assertFalse(case.ctx.forks.waiting)
                 case.assertEqual([f["path"] for f in case.invoke("ticket-files", id=ticket["id"])["items"]], ["Notes.txt"])
-                page.locator("#forkStudy").select_option("responses")
-                expect(page.locator("#forkResponsesInfo")).to_be_visible()
-                expect(page.locator("#forkEdits")).to_be_hidden()
-                expect(page.locator("#forkNew")).to_have_text("Run two branches")
-                page.locator("#forkStudy").select_option("rebuild")
-                expect(page.locator("#forkResponsesInfo")).to_be_hidden()
-                expect(page.locator("#forkNew")).to_have_text("Run one branch")
-                page.locator("#forkStudy").select_option("responses")
-
-                def paired_steps():
-                    yield "Unedited control"
-                    indices = re.findall(r"\[Candidate Note (\d+)\]", case.systems[-1])
-                    case.assertTrue(indices)
-                    answer = dict(applies_to_current_practice="undecided", use_checklist="no",
-                                  how="Unrelated <sample>")
-                    yield json.dumps(dict(note_responses={k: answer for k in indices},
-                                          reply="Private response"))
-
-                case.steps = paired_steps()
-                page.locator("#forkAuto").uncheck()
-                page.locator("#forkCount").fill("1")
-                page.locator("#forkNew").click()
-                expect(page.locator("#forkStatus")).to_contain_text("Branches stopped", timeout=policy.acceptance.fork_wait_ms)
-                pair = page.locator("#forkResults.paired > section")
-                expect(pair).to_have_count(2)
-                expect(pair.first).to_contain_text("Unedited control")
-                expect(pair.last).to_contain_text("Unrelated <sample>")
-                expect(pair.last).to_contain_text("Applies here undecided")
-                expect(pair.last).to_contain_text("Would use Checklist no")
-                expect(pair.first).not_to_contain_text("Would use Checklist")
-                expect(pair.last).to_contain_text("Private response")
-                expect(pair.last.locator("sample")).to_have_count(0)
-                expect(pair.last).to_contain_text("0 receipts")
-                case.assertTrue(page.locator("#compare").evaluate("d=>d.scrollWidth<=d.clientWidth"))
-                with page.expect_download() as paired:
-                    page.locator("#forkExport").click()
-                trace = json.loads(paired.value.path().read_text("utf8"))
-                case.assertEqual([branch["edit"] for branch in trace["branches"]],
-                                 [dict(rebuild=True, note_responses=mode) for mode in (False, True)])
-                shown = [[(n["index"], n["overview"]) for n in branch["rows"][0]["notes"] if n["shown"]]
-                         for branch in trace["branches"]]
-                case.assertTrue(shown[0])
-                case.assertEqual(shown[0], shown[1])
-                case.assertEqual(trace["branches"][1]["rows"][0]["note_response_indices"], [i for i, _ in shown[1]])
-                case.assertNotIn("note_questions", trace["branches"][0]["rows"][0])
-                expect(pair.first.locator(".noteQuestion")).to_have_count(0)
-                experiment = trace["branches"][1]["rows"][0]
-                questions = [experiment["note_questions"][str(i)] for i in experiment["note_response_indices"]]
-                case.assertEqual(pair.last.locator(".noteQuestion").all_text_contents(), questions)
-                case.assertEqual(set(experiment["note_responses"]), set(experiment["note_questions"]))
-                for decision in experiment["note_responses"].values():
-                    case.assertEqual(decision, dict(applies_to_current_practice="undecided", use_checklist="no",
-                                                   how="Unrelated <sample>"))
-                for question in questions:
-                    case.assertIn(question, experiment["request"]["messages"][0]["content"])
-                rendered = page.evaluate("""() => {
-                    const action = {name:"example", arguments:{mode:"read"}};
-                    const row = {number:1, request:{}, calls:[], receipts:[], note_responses_enabled:true,
+                rendered = page.evaluate("""()=>{
+                    const action = {name:"example",arguments:{value:"<input>"}};
+                    const row = {number:1, request:{}, calls:[], receipts:[],
                         notes:[{shown:false,overview:"Hidden candidate"},{shown:true,index:2,overview:"Visible candidate"}],
-                        note_response_indices:[2], text:JSON.stringify({calls:[action]})};
-                    const rejected = forkTrace({...row, diagnostic:"Missing response"},true);
-                    const executed = forkTrace({...row,note_responses:{2:{applies_to_current_practice:"yes",
-                        use_checklist:"no",how:"Applicable"}},
-                        receipts:[{invocation:"1/0",name:"example",arguments:action.arguments,
-                                   header:"Read failed",text:"Unavailable",ok:false}]},true);
-                    const source = forkTrace({...row,note_questions:{2:"Exact <literal> question?"}},true);
-                    const nullable = forkTrace({...row,note_responses:{2:{
-                        applies_to_current_practice:"no", use_checklist:"yes", how:null}}},true);
-                    return [rejected,executed,source,nullable];
+                        text:JSON.stringify({calls:[action]})};
+                    return [forkTrace({...row,diagnostic:"Incomplete call"},true),
+                        forkTrace({...row,calls:[{function:action}],
+                            receipts:[{invocation:"1/0",name:"example",submission_index:0,arguments:action.arguments,
+                                header:"Read failed",text:"Unavailable",ok:false}]},true)];
                 }""")
                 case.assertNotIn("Hidden candidate", rendered[0])
-                case.assertIn("No validated response recorded", rendered[0])
-                case.assertIn("Missing response", rendered[0])
+                case.assertIn("Visible candidate", rendered[0])
+                case.assertIn("Incomplete call", rendered[0])
+                case.assertNotIn("<b>Decision</b> example", rendered[0])
                 case.assertIn("0 receipts", rendered[0])
                 case.assertIn("Note 2", rendered[1])
-                case.assertNotIn("noteQuestion", rendered[1])
-                case.assertIn("Exact &lt;literal&gt; question?", rendered[2])
-                case.assertNotIn("<literal>", rendered[2])
-                case.assertNotIn("Visible candidate", rendered[2])
-                case.assertIn("No validated response recorded", rendered[2])
-                case.assertIn("Unspecified (null)", rendered[3])
-                case.assertNotIn("No validated response recorded", rendered[3])
-                case.assertIn("Applicable", rendered[1])
+                case.assertIn("&lt;input&gt;", rendered[1])
+                case.assertNotIn("<input>", rendered[1])
                 case.assertIn("1 receipt", rendered[1])
                 case.assertIn("Read failed", rendered[1])
+                case.assertIn("1/0 · example · Call 1", rendered[1])
                 case.assertFalse(case.ctx.forks.waiting)
                 page.keyboard.press("Escape")
-                browser_selector_comparison(page, case, measured, first, "alternate" if width == 1152 else "pc")
+                browser_selector_comparison(page, case, first, "alternate" if width == 1152 else "pc")
                 if width == 1152:
                     attempts = []
 
@@ -631,11 +833,7 @@ def browser_acceptance():
                 page.close()
             browser_navigation(browser, case, delivery[0])
             browser_schedule(browser, case, scheduled["id"])
-            for width in (375, 1152):
-                page = browser.new_page(viewport=dict(width=width, height=812))
-                page.set_default_timeout(policy.acceptance.browser_ms)
-                browser_checkpoint(page, case)
-                page.close()
+            browser_checkpoints(browser)
             browser.close()
         browser_benchmark(case)
         browser_receipt_boundary()
@@ -654,29 +852,51 @@ def browser_benchmark(case):
     from unittest.mock import patch
     import test_start
     from ai_new.modules.agent_test.private import _benchmark
+    from _prompt_fixture import assigned, assignment, prompt
 
-    questions = ["What is the first item?\nA\nB", "What is the last item?\nβ\nα"]
+    questions = ["What is the first item?\nA\nB\nRef QP-125", "What is the last item?\nβ\nα\nRef XK-491"]
     cases = [dict(prompt=text, sha256=hashlib.sha256(text.encode()).hexdigest(), answers=["Expected only"])
              for text in questions]
+    follow = "Please send the revised summary."
+    last = "Please resend the revised file."
+    child = "Complete the first summary."
+    contents = {questions[0]: "First QP-125", follow: "Updated QP-125"}
+
+    def expected(text):
+        return dict(files=[dict(path="summary.txt", contains=[text], sha256=hashlib.sha256(text.encode()).hexdigest())])
+
+    cases[0].update(marker="QP-125", expect=expected(contents[questions[0]]), followups=[
+        dict(prompt=follow, sha256=hashlib.sha256(follow.encode()).hexdigest(), expect=expected(contents[follow])),
+        dict(prompt=last, sha256=hashlib.sha256(last.encode()).hexdigest(), expect=expected(contents[follow]))])
+    cases[1].update(marker="XK-491")
     barrier = threading.Barrier(len(cases), timeout=policy.defaults.runtime.future_timeout)
     seen = []
 
-    async def measured(ctx, payload):
-        if not payload.get("local_only"):
-            body = next(m["content"] for m in payload["messages"] if m["role"] == "user")
-            original, = [q for q in questions if body.endswith(q)]
-            seen.append(original)
+    async def answer(payload):
+        case.assertIn("checklist", case.recorded_tools(payload))
+        body = next(m["content"] for m in payload["messages"] if m["role"] == "user")
+        case.assertNotIn("Expected only", json.dumps(payload))
+        assignment_text = case.current_input(body).partition("\n\n" + prompt("recall.notes"))[0]
+        original, = [q for q in questions + [follow, last, assigned(child)] if assignment_text.endswith(q)]
+        seen.append(original)
+        if original in questions and seen.count(original) == 1:
             await asyncio.to_thread(barrier.wait)
-        return await case.fake_chat(ctx, payload)
-
-    def answers():
-        for _ in cases:
-            question, = [q for q in questions if case.requests[-1].endswith(q)]
-            yield "**Answer**\n" + question
+        if original == questions[0] and seen.count(original) == 1:
+            return dict(todos=[assignment(child)])
+        if original in (assigned(child), follow):
+            if seen.count(original) == 1:
+                return dict(here=[dict(name="means", arguments=dict(collection="tools", query="publish"))])
+            if seen.count(original) == 2:
+                text = contents[follow if original == follow else questions[0]]
+                return dict(here=[dict(name="publish", arguments=dict(path="summary.txt", text=text)),
+                                  dict(name="publish", arguments=dict(path="invalid.png", text="Undecodable image")),
+                                  dict(name="means", arguments=dict(collection="tools", query="done"))])
+            if original == assigned(child):
+                return dict(done=dict(input="Child attachment", deliver=True))
+        return "**Answer**\n" + original
 
     runtime = case.ctx.runtime
-    case.steps = answers()
-    case.ctx.api.substitute("llm.chat", measured)
+    case.browser_answer = answer
     try:
         with tempfile.TemporaryDirectory() as directory, patch.object(
                 runtime, "dispatch", type(runtime).dispatch.__get__(runtime)):
@@ -698,18 +918,71 @@ def browser_benchmark(case):
             with patch.dict(case.ctx.cfg["server"]["auth"], enabled=True, username=username, salt=salt,
                             password_hash=password_hash), patch.dict(
                     os.environ, HIVE_BENCHMARK_USER=username, HIVE_BENCHMARK_PASSWORD=password):
-                case.assertEqual(test_start.main(args), 0)
+                original = _benchmark.attachment
+
+                async def interrupted(page, actions, ticket):
+                    if await actions.locator(".file").get_attribute("data-path") == "invalid.png":
+                        raise ValueError("Interrupted between downloads")
+                    return await original(page, actions, ticket)
+
+                with patch.object(_benchmark, "attachment", interrupted):
+                    case.assertEqual(test_start.main(args), 1)
+                pending, complete = json.loads(saved.read_bytes())["cases"]
+                case.assertEqual((pending["status"], complete["status"]), ("submitted", "returned"))
+                case.assertNotIn("capture_sha256", pending)
+                case.assertIn("Interrupted between downloads", pending["error"])
+                case.assertEqual(test_start.main(args), 3)
             case.assertNotIn(password, saved.read_text(encoding="utf8"))
             observed = json.loads(saved.read_text(encoding="utf8"))["cases"]
             for ticket, input_case, row in zip(ids, cases, observed, strict=True):
+                case.assertNotIn("note_responses", case.invoke("ticket-get", id=ticket)["options"])
                 case.assertEqual(row["ticket_id"], ticket)
                 case.assertEqual(row["status"], "returned")
                 case.assertEqual(row["reply"], "**Answer**\n" + input_case["prompt"])
                 case.assertEqual(row["answers"], input_case["answers"])
-            case.assertEqual(test_start.main(args), 0)
-            case.assertCountEqual(seen, questions)
+            first, second, third = _benchmark.turns(observed[0])
+            case.assertEqual(first["partials"], ["Child attachment"])
+            case.assertEqual([(f["delivery"], f["path"]) for f in first["files"]],
+                             [(1, "summary.txt"), (1, "invalid.png"), (2, "summary.txt"), (2, "invalid.png")])
+            case.assertEqual(first["files"][0]["revision"], first["files"][2]["revision"])
+            case.assertNotEqual(first["files"][0]["revision"], second["files"][0]["revision"])
+            for result, text in zip([first, second], contents.values(), strict=True):
+                case.assertEqual(result["ticket_id"], ids[0])
+                case.assertEqual(result["observations"]["status"], "matched")
+                case.assertEqual(result["files"][0]["text"], text)
+                case.assertIn("Characters", result["files"][0]["preview"])
+                case.assertIn("Preview unavailable", result["files"][1]["preview"])
+                case.assertEqual(result["files"][1]["text"], "Undecodable image")
+            case.assertEqual(third["files"], [])
+            case.assertEqual(third["observations"]["status"], "mismatch")
+            case.assertEqual(test_start.main(args), 3)
+            case.assertCountEqual(seen, [*questions, questions[0], last, *[assigned(child), follow] * 3])
     finally:
-        case.ctx.api.substitute("llm.chat", case.fake_chat)
+        case.browser_answer = None
+
+
+def browser_checkpoints(browser):
+    """Keep the registered chat route for the source ticket and every branch."""
+    import threading
+    from test_ticket_path import NativeProviderTicketTest
+
+    case = NativeProviderTicketTest("test_default_ticket_uses_only_native_tool_parameters_on_entry_and_continuation")
+    try:
+        case.setUp()
+        case.invoke("projects-create", name="demo")
+        host = case.ctx.http
+        case.assertEqual(host.server_address[0], "127.0.0.1")
+        threading.Thread(target=host.serve_forever, daemon=True).start()
+        case.addCleanup(host.shutdown)
+        for width in (375, 1152):
+            page = browser.new_page(viewport=dict(width=width, height=812))
+            page.set_default_timeout(policy.acceptance.browser_ms)
+            try:
+                browser_checkpoint(page, case)
+            finally:
+                page.close()
+    finally:
+        case.doCleanups()
 
 
 def browser_checkpoint(page, case):
@@ -735,6 +1008,13 @@ def browser_checkpoint(page, case):
         case.assertTrue(all(branch["rows"][-1]["state"] == "returned" for branch in result["branches"]))
         return result["branches"]
 
+    lookup = dict(name="means", arguments=dict(collection="manual", query="memory"))
+
+    replies = iter([[lookup], "Original reply", [lookup], "Private reply", "Rebuilt reply",
+                    "Current criterion", "Private criterion", "Control answer", "Variant answer"])
+    traffic, pc = case.provider_traffic("local", replies, select_notes=True)
+    case.ctx.cfg["llm"]["profiles"]["alternate"] = dict(pc, model="fixture-alternate")
+
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.on("request", record)
     page.goto(f"http://127.0.0.1:{case.ctx.http.server_address[1]}/#project/demo")
@@ -742,26 +1022,61 @@ def browser_checkpoint(page, case):
     if not page.locator("#new").is_visible():
         page.locator("#open").click()
     page.locator("#new").click()
+    expect(page.locator("#model")).to_have_value("pc")
+    expect(page.locator('#model option[value="default"]')).to_have_count(0)
     goal = "Describe the available memory reader."
     page.locator("#message").fill(goal)
-    lookup = dict(name="means", arguments=dict(collection="manual", query="memory"))
-    case.steps = iter([dict(here=[lookup]), "Original reply"])
     # Enable the ordinary scheduler for this ticket in the isolated offline fixture.
     with patch.object(runtime, "dispatch", type(runtime).dispatch.__get__(runtime)):
         page.locator("#submit").click()
         expect(page.locator(".reply .prose")).to_have_text("Original reply", timeout=policy.acceptance.fork_wait_ms)
     (action, submitted), = requests
+    case.assertEqual(submitted["meta"]["llm_profile"], "pc")
+    case.assertNotIn("note_responses", submitted["meta"])
     case.assertEqual((action, submitted["goal"], submitted["title"]), ("ticket-create", goal, goal))
     origin = dict(id=page.url.split("#")[-1], number=1, exchange=0)
     original = case.invoke("ticket-replay", id=origin["id"], number=1, pair=True)["detail"]
     recorded = json.loads(original["wire"][0]["request"])
+    following = case.invoke("ticket-replay", id=origin["id"], number=2, pair=True)["detail"]
+    continued = json.loads(following["wire"][0]["request"])
+    case.assertEqual(traffic, [recorded, continued])
+    indices = [choice["index"] for choice in original["origins"]["state"]["checklist_choices"]]
+    case.assertTrue(indices)
+    case.assert_optional_notes(recorded, indices)
+    case.assertEqual([op["function"]["name"] for op in original["messages"][-1]["tool_calls"]],
+                     ["means"])
+    case.assertFalse({"format", "response_format"}.intersection(recorded))
+    case.assertNotIn("note_responses", case.recorded_tools(recorded))
     page.locator('[data-view="activity"]').click()
+    # An older recording may lack decoder evidence. Simulate that read only,
+    # leaving the real provider response and the checkpoint untouched.
+    wire, = original["wire"]
+    lines = wire["response"].splitlines()
+    first = json.loads(lines[0])
+    prompt = first.pop("decoder_request")["prompt"]
+    legacy = dict(wire, response="\n".join([json.dumps(first), *lines[1:]]))
+
+    def historical_read(route):
+        request = route.request.post_data_json
+        if request["id"] == "ticket-replay" and request["input"] == dict(id=origin["id"], number=1, pair=True):
+            return route.fulfill(json=dict(detail=dict(original, wire=[legacy])))
+        route.continue_()
+
+    page.route("**/rpc/demand_engine/run", historical_read)
+    try:
+        page.locator('#activityList [data-round="1"]').first.click()
+        expect(page.locator("#trace")).to_contain_text("Decoder prompt not recorded")
+        expect(page.locator("#trace .decoderPrompt")).to_have_count(0)
+        page.locator("#close").click()
+    finally:
+        page.unroute("**/rpc/demand_engine/run", historical_read)
     page.locator('#activityList [data-round="1"]').first.click()
     expect(page.locator("#trace .forkNotice")).to_contain_text("Provider charges may apply")
+    expect(page.locator("#trace .decoderPrompt")).to_have_count(1)
+    case.assertEqual(page.locator("#trace .decoderPrompt .value").text_content(), prompt)
     expect(page.locator("#trace .forkNotice")).to_contain_text("separate workspace")
     case.assertTrue(page.locator("#trace").evaluate("el=>el.scrollWidth<=el.clientWidth"))
     requests.clear()
-    case.steps = iter([dict(here=[lookup]), "Private reply"])
     page.locator("#trace [data-fork]").click()
     expect(page.locator("#forkStudy")).to_have_value("control")
     expect(page.locator("#compareProfile")).to_have_value("pc")
@@ -777,9 +1092,14 @@ def browser_checkpoint(page, case):
     branch, = trace()
     initial, final = branch["rows"]
     case.assertEqual(initial["request"], recorded)
+    case.assertEqual(traffic[2:], [initial["request"], final["request"]])
+    case.assertEqual([op["function"]["name"] for op in initial["calls"]], ["means"])
+    case.assertEqual(len(initial["receipts"]), 1)
+    case.assertEqual(initial["receipts"][0]["submission_index"], 0)
     case.assertEqual(initial["receipts"][0]["arguments"], lookup["arguments"])
     case.assertTrue(initial["receipts"][0]["ok"])
-    case.assertIn(initial["receipts"][0]["text"], case.requests[-1])
+    case.assertIn(initial["receipts"][0]["text"], "".join(
+        m["content"] for m in final["request"]["messages"] if m["role"] == "tool"))
     case.assertEqual(final["delivery"]["content"], "Private reply")
     case.assertTrue(page.locator("#compare").evaluate("el=>el.scrollWidth<=el.clientWidth"))
 
@@ -792,20 +1112,38 @@ def browser_checkpoint(page, case):
     page.locator("#forkNote").fill("  \n")
     expect(page.locator("#forkNew")).to_have_text("Run one branch")
     requests.clear()
-    case.steps = iter(["Rebuilt reply"])
     page.locator("#forkNew").click()
     rebuilt, = trace()
     case.assertEqual(requests, [("ticket-fork", dict(origin, rebuild=True))])
     case.assertTrue(rebuilt["rows"][0]["rebuilt"])
     case.assertEqual(rebuilt["rows"][0]["revision"], initial["revision"])
 
+    criterion = page.locator("#forkNoteCriterion")
+    expect(criterion).to_be_visible()
+    example = "Compare the situation and the requested work."
+    criterion.fill(example)
+    expect(page.locator("#forkNew")).to_have_text("Run two branches")
+    requests.clear()
+    page.locator("#forkNew").click()
+    current, private = trace()
+    case.assertEqual(requests, [("ticket-fork", dict(origin, rebuild=True)),
+                                ("ticket-fork", dict(origin, rebuild=True, note_criterion=example))])
+    expect(page.locator("#forkResults .selectorTrace")).to_have_count(2)
+    current_row, private_row = current["rows"][0], private["rows"][0]
+    criteria = [row["note_lookup"]["rerank"]["request"]["messages"][0]["content"]
+                for row in (current_row, private_row)]
+    case.assertNotIn(example, criteria[0])
+    case.assertTrue(criteria[1].startswith(example))
+    case.assertNotIn(example, str(private_row["request"]))
+    case.assertTrue(page.locator("#compare").evaluate("el=>el.scrollWidth<=el.clientWidth"))
+
     study.select_option("control")
     page.locator("#forkEdits > summary").click()
+    expect(criterion).to_be_hidden()
     change = "Write a concise answer."
     page.locator("#forkPrompt").fill(change)
     expect(page.locator("#forkNew")).to_have_text("Run two branches")
     requests.clear()
-    case.steps = iter(["Control answer", "Variant answer"])
     page.locator("#forkNew").click()
     control, variant = trace()
     case.assertEqual(requests, [("ticket-fork", origin), ("ticket-fork", dict(origin, prompt=change))])
@@ -815,6 +1153,13 @@ def browser_checkpoint(page, case):
     case.assertEqual(changed["request"]["messages"][1:], recorded["messages"][1:])
     case.assertEqual(changed["request"]["messages"][0]["content"].count(change), 1)
     case.assertEqual(changed["delivery"]["content"], "Variant answer")
+    case.assertEqual(traffic, [recorded, continued, initial["request"], final["request"],
+                               rebuilt["rows"][0]["request"], current_row["request"], private_row["request"],
+                               control["rows"][0]["request"], changed["request"]])
+    for body in traffic:
+        case.assertEqual(body["model"], pc["model"])
+        case.assertIs(body["think"], case.ctx.cfg["llm"]["ollama_reasoning_effort"][pc["model"]])
+        case.assert_flat_tools(body["tools"])
     case.assertFalse(case.ctx.forks.waiting)
     page.keyboard.press("Escape")
     page.locator("#close").click()
@@ -833,9 +1178,7 @@ def browser_receipt_boundary():
 
     case = TicketPathTest("test_interleaved_native_calls_return_in_issue_order")
     try:
-        case.setUp()
-        case.ctx.cfg["llm"].update(schema_first=False, schema_retry=True)
-        case.ctx.cfg["llm"]["profiles"]["pc"].update(model="fixture", context_length=16384)
+        browser_transport(case)
         case.invoke("projects-create", name="demo")
         prefix = "Create these files in the project workspace with the marker "
         for title in (prefix+"MICA-26Y2", "İstanbul-Hive"):
@@ -858,7 +1201,7 @@ def browser_receipt_boundary():
         run = case.ctx.runtime._run_demand("ticket-run", {"id": t["pm"]})
         case.assertTrue(run["ok"], run.get("error") or run.get("result"))
         memory = case.invoke("ticket-create", project="demo", goal="Source for a later request")
-        case.select_candidates = lambda kind, numbers: numbers[-1:] if kind == "memory" else []
+        case.browser_select = lambda numbers, limit: numbers[-1:]
         case.steps = iter(["Earlier answer", "New answer"])
         for followup in (False, True):
             if followup:
@@ -1256,7 +1599,8 @@ def delivery_fixture(case):
                  "| File | Change |\n| --- | --- |\n| Notes.txt | Revised |")
         case.steps = iter([discover, dict(here=[publish]), reply])
         case.assertTrue(case.ctx.runtime._run_demand("ticket-run", {"id": ticket["pm"]})["ok"])
-    paused = case.invoke("ticket-create", project="demo", goal="Check allowance", meta=dict(limits=dict(rounds=1)))
+    paused = case.invoke("ticket-create", project="demo", goal="Check allowance",
+                         meta=dict(limits=dict(rounds=1)))
     case.steps = iter([discover])
     case.ctx.runtime._run_demand("ticket-run", {"id": paused["pm"]})
     return ticket["id"], paused["id"]
@@ -1459,7 +1803,7 @@ def long_todo_fixture(case):
     request = "Read <request> & keep line breaks\n" * 90 + "End request"
     child = "Compare <child> & " + "x" * 3000 + "\nEnd child"
     ticket = case.invoke("ticket-create", project="demo", title="Long instructions", goal=request)
-    case.steps = iter([dict(here=[dict(name="todo", arguments=dict(input=assignment(child)))]),
+    case.steps = iter([dict(here=[dict(name="todo", arguments=assignment(child))]),
                        "Child reply", "Root reply"])
     case.assertTrue(case.ctx.runtime._run_demand("ticket-run", {"id": ticket["pm"]})["ok"])
     return ticket["id"], request, child
@@ -1528,15 +1872,16 @@ def browser_long_todos(browser, case, ticket, request, child):
         page.close()
 
 
-def browser_activity(page, case, errors):
+def browser_activity(page, case, errors, ticket):
     """Exercise the same filters, hierarchy and keyboard path on all layouts."""
+    import json
     from playwright.sync_api import expect
 
     usage = page.locator("#summary")
     expect(usage.locator("table")).to_be_hidden()
     usage.locator("summary").click()
     expect(usage.locator("table")).to_be_visible()
-    expect(usage.locator("tbody tr")).to_have_count(5)
+    expect(usage.locator("tbody tr")).to_have_count(4)
     main = usage.locator('[data-source="main"]')
     expect(main.locator("td")).to_have_text(["4", "160", "20", "50.0% 80 / 160 · 4/4 calls"], use_inner_text=True)
     expect(usage.locator('[data-source="tools"]')).to_contain_text("0.0%")
@@ -1547,16 +1892,13 @@ def browser_activity(page, case, errors):
             {source:"notes",state:"reused"},
             {source:"memory",state:"answered",usage:{prompt_tokens:20,completion_tokens:0,cache_hit_tokens:10}},
             {source:"memory",state:"failed",usage:{prompt_tokens:80,cache_hit_tokens:0}},
-            {source:"memory",state:"answered",usage:{prompt_tokens:40,cache_hit_tokens:50}},
-            {source:"summary",state:"answered",usage:{prompt_tokens:0,completion_tokens:0}},
-            {source:"summary",state:"failed"}]}]);
+            {source:"memory",state:"answered",usage:{prompt_tokens:40,cache_hit_tokens:50}}]}]);
         return [...panel.querySelectorAll("tbody tr")].map(row=>[...row.querySelectorAll("td")].map(
             c=>[...c.childNodes].map(n=>n.textContent).join(" ")))
             .concat([...panel.querySelectorAll(":scope>small")].slice(1).map(c=>c.textContent));
     }"""), [["1 1 failed", "—", "—", "—"], ["—", "—", "—", "—"], ["— 1 reused", "—", "—", "—"],
              ["3 1 failed", "140", "0 1/3", "10.0% 10 / 100 · 2/3 calls"],
-             ["2 1 failed", "0 1/2", "0 1/2", "—"],
-             "Selector and summary records missing in 1 round.", "Main request status unconfirmed in 1 round."])
+             "Selector records missing in 1 round.", "Main request status unconfirmed in 1 round."])
     usage.locator("summary").click()
 
     hits = page.locator("#activityList .step, #activityList .todoRound")
@@ -1614,6 +1956,16 @@ def browser_activity(page, case, errors):
     page.locator("#findRound").press("Enter")
     expect(page.locator('#trace [data-anchor="input"]').first).to_be_visible()
     expect(page.locator("#round")).to_have_value("2")
+    wire, = case.invoke("ticket-replay", id=ticket, number=2, pair=True)["detail"]["wire"]
+    prompt = json.loads(wire["response"].splitlines()[0])["decoder_request"]["prompt"]
+    decoder = page.locator("#trace .decoderPrompt")
+    decoder.locator("summary").click()
+    expect(decoder.locator(".value")).to_be_visible()
+    case.assertEqual(decoder.locator(".value").text_content(), prompt,
+                     "Read decoder_request.prompt verbatim in inputView. Rerun python -B test_start.py --only web-panel --browser.")
+    schemas = page.locator("#trace details").filter(has_text="Machine-readable tool schemas").first
+    case.assertEqual(json.loads(schemas.locator(".schema .value").first.text_content()), json.loads(wire["request"])["tools"][0])
+    case.assertTrue(page.locator("#trace").evaluate("el=>el.scrollWidth<=el.clientWidth"))
     page.keyboard.press("Escape")
     expect(page.locator("#detail")).to_be_hidden()
     page.locator("#findRound").fill("")
@@ -1629,8 +1981,8 @@ def browser_activity(page, case, errors):
     page.locator("#findRound").fill("")
 
 
-def browser_selector_comparison(page, case, measured, first, profile):
-    """Use the later root decision so the rebuild can select previous practice too."""
+def browser_selector_comparison(page, case, first, profile):
+    """Compare the returning batch and the next decision when earlier practice becomes eligible."""
     import json
     from _prompt_fixture import selector_choices
     from playwright.sync_api import expect
@@ -1644,13 +1996,14 @@ def browser_selector_comparison(page, case, measured, first, profile):
     page.locator("#forkEdits > summary").click()
     page.locator("#forkPrompt").fill("Stale prompt")
     page.locator("#forkNote").fill("Stale Note")
-    study.select_option("responses")
+    page.locator("#forkNoteCriterion").fill("Stale criterion")
+    expect(page.locator("#forkNew")).to_have_text("Run four branches")
     study.select_option("selector")
     page.locator("#compareProfile").select_option(profile)
-    expect(page.locator("#forkSelector")).to_contain_text("Main model and summary settings stay unchanged")
+    expect(page.locator("#forkSelector")).to_contain_text("Main model settings stay unchanged")
+    expect(page.locator("#forkSelector")).to_contain_text("Both branches use the PC chat selector")
     expect(page.locator("#forkSelector")).to_contain_text("Candidates can change")
     expect(page.locator("#forkText")).to_be_hidden()
-    expect(page.locator("#forkResponsesInfo")).to_be_hidden()
     expect(page.locator("#forkNew")).to_have_text("Run two branches")
     page.locator("#forkAuto").uncheck()
     page.locator("#forkCount").fill("1")
@@ -1665,7 +2018,6 @@ def browser_selector_comparison(page, case, measured, first, profile):
     original = dict(case.ctx.cfg["todos"]["recall_selector"])
     page.on("request", record)
     case.steps = iter([first, first, "Control reply", "Experiment reply"])
-    case.ctx.api.substitute("llm.chat", measured)
     try:
         page.locator("#forkNew").click()
         expect(page.locator("#forkMore")).to_be_visible(timeout=policy.acceptance.fork_wait_ms)
@@ -1676,7 +2028,6 @@ def browser_selector_comparison(page, case, measured, first, profile):
         expect(page.locator("#forkStatus")).to_contain_text("Branches stopped", timeout=policy.acceptance.fork_wait_ms)
     finally:
         page.remove_listener("request", record)
-        case.ctx.api.substitute("llm.chat", case.fake_chat)
     with page.expect_download() as saved:
         page.locator("#forkExport").click()
     trace = json.loads(saved.value.path().read_text("utf8"))
@@ -1695,7 +2046,7 @@ def browser_selector_comparison(page, case, measured, first, profile):
     for index, branch in enumerate(trace["branches"]):
         panel = pair.nth(index)
         thinking = "thinking on" if index else "thinking off"
-        expect(panel.locator("h2")).to_contain_text("PC selector " + thinking)
+        expect(panel.locator("h2")).to_contain_text("PC chat selector " + thinking)
         expect(panel).to_contain_text("1 receipt")
         case.assertEqual(len(branch["rows"]), 2)
         for step, row in enumerate(branch["rows"]):
@@ -1703,6 +2054,9 @@ def browser_selector_comparison(page, case, measured, first, profile):
             decision = panel.locator(":scope > details").nth(step)
             visible = decision.locator(".selectorTrace + details")
             expect(visible).to_contain_text(f'{len(row["tool_sources"])} tools offered')
+            references = row["tool_references"]
+            case.assertFalse(set(references).intersection(row["tool_sources"]))
+            expect(visible).to_contain_text(f"{len(references)} references")
             expect(visible).to_contain_text(f'{sum(n["shown"] for n in row["notes"])} Notes shown')
             expect(visible).to_contain_text(f'Memory shown {len(row["memory_lookup"]["shown"])}')
             expect(visible).to_contain_text("Check receipts for execution")
@@ -1723,10 +2077,29 @@ def browser_selector_comparison(page, case, measured, first, profile):
             expect(records).to_be_visible()
             case.assertTrue(records.evaluate("d=>d.scrollWidth<=d.clientWidth"))
             for source, key in (("tools", "tool_lookup"), ("notes", "note_lookup"), ("memory", "memory_lookup")):
-                lookup = row[key]["rerank"]
                 result = records.locator(f'[data-source="{source}"]')
-                case.assertEqual(result.evaluate("d=>d.previousElementSibling.querySelector('small').textContent"),
-                                 f'{lookup["shortlisted"]} candidates')
+                count = result.evaluate("d=>d.previousElementSibling.querySelector('small').textContent")
+                audit = row[key]
+                events = [event for event in row["recall_events"] if event["source"] == source]
+                if source == "memory" and step == 0:
+                    case.assertEqual(audit["state"], "no_new_text")
+                    case.assertCountEqual(
+                        [(hit["number"], hit["view"], hit["part"], hit["excluded"]) for hit in audit["candidates"]],
+                        [(1, "output", f"1/tool/{slot}", "returned_receipt") for slot in (1, 2)] +
+                        [(n, "input", "todo_assignment", "returning_batch") for n in (2, 3)] +
+                        [(n, "output", "model_output", "returning_batch") for n in (2, 3)])
+                    case.assertEqual(audit["shown"], [])
+                    case.assertNotIn("rerank", audit)
+                    case.assertEqual(events, [])
+                    case.assertEqual(count, "0 candidates")
+                    expect(result.locator("b")).to_have_text("No selection")
+                    expect(result.locator("small")).to_have_text("No request sent")
+                    expect(visible.locator(".selectorInput, .selectorAnswer").filter(
+                        has_text=re.compile(r"^Memory (selector input|public answer)"))).to_have_count(0)
+                    continue
+                case.assertEqual([event["state"] for event in events], ["answered"])
+                lookup = audit["rerank"]
+                case.assertEqual(count, f'{lookup["shortlisted"]} candidates')
                 positions = ", ".join(map(str, lookup["selected"]))
                 expect(result.locator("b")).to_have_text("Positions " + positions)
                 expect(result).to_contain_text(f'1 request · {thinking} · {lookup["elapsed_ms"]} ms')
@@ -1753,7 +2126,7 @@ def browser_selector_comparison(page, case, measured, first, profile):
                 rerank:{state:"selected",selected:[2,1],elapsed_ms:0,batches:[{request},{request},{request,reused:true}]}},
             recall_events:[{source:"tools",state:"reused"},{source:"notes",state:"failed",usage:{total_tokens:7}},
                 {source:"memory",state:"answered",usage:{prompt_tokens:15}},{source:"memory",state:"answered"},
-                {source:"memory",state:"reused"},{source:"summary",state:"answered",usage:{prompt_tokens:999}}]};
+                {source:"memory",state:"reused"}]};
         return [forkTrace(row,true,true),selectorTrace({...row,recall_events:[],memory_lookup:{state:"no_history"},
             note_lookup:{rerank:{state:"no_candidates",shortlisted:0}},tool_lookup:{state:"disabled"}})];
     }""")
@@ -1871,8 +2244,7 @@ def browser_ticket_options(page, case):
     expect(page.locator("#submit")).to_be_disabled()
     page.locator("#model").select_option("pc")
     page.locator("#ticketOptions").click()
-    expect(page.locator("#noteResponses")).to_be_checked(checked=policy.tickets.note_responses)
-    expect(page.locator("#noteResponses")).to_be_hidden()
+    expect(page.locator("#noteResponses")).to_have_count(0)
     expect(page.locator("#requiredTool")).to_be_hidden()
     manual = "😀" * (policy.tickets.title_chars + 1)
     page.locator('#change [name="title"]').fill(manual)
@@ -1959,25 +2331,18 @@ def browser_ticket_options(page, case):
     page.locator("#model").select_option(fallback)
     page.locator("#message").fill("")
     page.locator("#new").click()
-    page.locator("#message").fill("Public responses")
+    page.locator("#message").fill("Optional context")
     page.locator("#ticketOptions").click()
     expect(page.locator('#change [name="tool_access"]')).to_have_value("")
     expect(page.locator('#change [name="before_done"]')).to_have_value("")
     page.locator("#advancedTicket summary").click()
-    page.locator("#noteResponses").check()
+    expect(page.locator("#noteResponses")).to_have_count(0)
     page.locator('#change [type="submit"]').click()
     page.locator("#submit").click()
-    expect(page.locator("#title")).to_have_text("Public responses")
+    expect(page.locator("#title")).to_have_text("Optional context")
     ticket = case.invoke("ticket-get", id=page.url.split("#")[-1])
-    case.assertTrue(ticket["options"]["note_responses"])
-    def replies():
-        for text in ("Delivered", "Compared", "Forked"):
-            indices = re.findall(r"\[Candidate Note (\d+)\]", case.systems[-1])
-            case.assertTrue(indices)
-            value = dict(applies_to_current_practice="no", use_checklist="no", how=None)
-            yield json.dumps(dict(reply=text, note_responses={i: value for i in indices}))
-
-    case.steps = replies()
+    case.assertNotIn("note_responses", ticket["options"])
+    case.steps = iter(["Delivered", "Compared", "Forked"])
     with ThreadPoolExecutor() as worker:
         run = worker.submit(case.ctx.runtime._run_demand, "ticket-run", {"id": ticket["pm"]}).result()
     case.assertTrue(run["ok"])
@@ -1985,50 +2350,41 @@ def browser_ticket_options(page, case):
     expect(page.locator(".reply .prose")).to_contain_text("Delivered")
     page.locator('[data-view="activity"]').click()
     page.locator("#activityList [data-round]").first.click()
-    expect(page.locator("details").filter(has=page.locator(".noteContract")).last).to_contain_text("Hive requires Note responses")
-    expect(page.locator(".checklistEvidence")).to_contain_text("Validated response")
+    expect(page.locator(".checklistEvidence")).to_contain_text("No Checklist request identified")
     expect(page.locator(".checklistEvidence")).to_contain_text("No Checklist receipt recorded")
     page.locator("#trace [data-compare]").first.click()
-    expect(page.locator("#compareSource")).to_contain_text("JSON Schema")
+    expect(page.locator("#compareSource")).to_contain_text("Native tools sent · argument schemas")
     page.locator("#compareProfile").select_option("alternate")
     expect(page.locator("#profileNotice")).to_contain_text("Provider charges")
     page.locator("#sampleOnce").click()
     expect(page.locator("#compareResults")).to_contain_text("Compared")
-    expect(page.locator("#compareResults")).to_contain_text("Validated response")
     page.locator("#forkMode").click()
     page.locator("#forkNew").click()
     expect(page.locator("#forkResults")).to_contain_text("Forked")
     expect(page.locator("#forkResults")).to_contain_text("alternate")
     page.locator("#compareProfile").select_option("pc")
-    page.locator("#forkStudy").select_option("responses")
+    page.locator("#forkStudy").select_option("rebuild")
     page.locator("#forkAuto").uncheck()
     page.locator("#forkCount").fill("1")
-
-    def paired():
-        yield dict(here=[dict(name="checklist", arguments=dict(action="open", index=1))])
-        yield next(replies())
-        yield "Continued control"
-
-    case.steps = paired()
+    case.steps = iter([dict(here=[dict(name="checklist", arguments=dict(action="open", index=1))]),
+                       "Continued control"])
     page.locator("#forkNew").click()
     expect(page.locator("#forkMore")).to_be_visible()
     with page.expect_download() as saved:
         page.locator("#forkExport").click()
-    trace = json.loads(saved.value.path().read_text("utf8"))
-    case.assertFalse(trace["branches"][0]["edit"]["note_responses"])
-    case.assertFalse(trace["branches"][0]["rows"][0]["note_responses_enabled"])
-    case.assertTrue(trace["branches"][1]["rows"][0]["note_responses_enabled"])
-    case.assertEqual(trace["branches"][0]["rows"][0]["receipts"][0]["arguments"]["action"], "open")
+    branch, = json.loads(saved.value.path().read_text("utf8"))["branches"]
+    first, = branch["rows"]
+    case.assertTrue(first["rebuilt"])
+    case.assertEqual([call["function"]["name"] for call in first["calls"]], ["checklist"])
+    case.assertEqual(first["receipts"][0]["arguments"]["action"], "open")
+    case.assertTrue(first["receipts"][0]["ok"])
     page.locator("#forkMore").click()
     expect(page.locator("#forkResults")).to_contain_text("Continued control")
     with page.expect_download() as exported:
         page.locator("#forkExport").click()
-    branch = json.loads(exported.value.path().read_text("utf8"))["branches"][0]
-    case.assertFalse(branch["edit"]["note_responses"])
-    case.assertEqual(branch["rows"][:1], trace["branches"][0]["rows"])
-    case.assertTrue(all(row["note_responses_enabled"] is False for row in branch["rows"]))
-    case.assertEqual(branch["rows"][-1]["state"], "returned")
-    case.assertTrue(case.invoke("ticket-get", id=ticket["id"])["options"]["note_responses"])
+    resumed, = json.loads(exported.value.path().read_text("utf8"))["branches"]
+    case.assertEqual(resumed["rows"][:1], branch["rows"])
+    case.assertEqual(resumed["rows"][-1]["state"], "returned")
     page.keyboard.press("Escape")
 
 

@@ -72,6 +72,10 @@ def definition(ctx, project, name, args):
         raise ValueError(module_text("agent_common/tools", "invalid_workspace_files"))
     if args.get("workspace_files"):
         spec["workspace_files"] = True
+    if type(args.get("requires_args", False)) is not bool:
+        raise ValueError(module_text("agent_common/tools", "invalid_requires_args"))
+    if args.get("requires_args"):
+        spec["requires_args"] = True
     text = ctx.api.call("codec.json_encode", dict(value=spec), caller=None)["text"]
     spec["revision"] = ctx.api.call("codec.digest", dict(text=text), caller=None)["hex"]
     return spec
@@ -128,11 +132,25 @@ def change(ctx, project, args, reserved):
         old = result["current"]
 
 
-def parameters(runner):
+def parameters(runner, requires_args=False):
     """The saved prefix is fixed. Only extra arguments and process options are public."""
-    return [dict(name="argv", type="list", items=dict(type="string"),
-                 desc=module_text("agent_common/tools", "extra_arguments")),
-            *(p for p in runner["params"] if p["name"] != "argv")]
+    argv = next(p for p in runner["params"] if p["name"] == "argv")
+    if requires_args:
+        extra = dict(argv, desc=module_text("agent_common/tools", "required_extra_arguments"))
+    else:
+        extra = dict(name="argv", type=argv["type"], items=argv["items"],
+                     desc=module_text("agent_common/tools", "extra_arguments"))
+    return [extra, *(p for p in runner["params"] if p["name"] != "argv")]
+
+
+def public_tool(name, spec, runner):
+    """Build the command contract used both to sign initial routes and to dispatch."""
+    return dict(name=name, module="project_command", process=runner["process"],
+                activity=activity(spec),
+                **({"returns": runner["returns"]} if runner.get("returns") else {}),
+                desc=spec["desc"], binding=command(spec),
+                **({"route": spec["route"]} if "route" in spec else {}),
+                params=parameters(runner, spec.get("requires_args", False)))
 
 
 def expose(ctx, project, catalog, reserved):
@@ -143,9 +161,4 @@ def expose(ctx, project, catalog, reserved):
     for name, spec in available(read(ctx), project).items():
         if name in reserved or ctx.tools.has(name):
             continue
-        catalog.append(dict(name=name, module="project_command", process=runner["process"], **manager,
-                            activity=activity(spec),
-                            **({"returns": runner["returns"]} if runner.get("returns") else {}),
-                            desc=spec["desc"],
-                            binding=command(spec), **({"route": spec["route"]} if "route" in spec else {}),
-                            params=parameters(runner)))
+        catalog.append(dict(public_tool(name, spec, runner), **manager))

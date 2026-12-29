@@ -20,12 +20,18 @@ what:
   promise: >-
     Check the published checkpoint and ticket binding before append. Under the ticket journal
     lock confirm the owner, ticket and project again before appending and scheduling.
+    At the storage writer serialize all appends with project administration
+    and ticket state changes. A scheduled delivery may share project admission
+    with manual input. The journal lock orders both writes and a manual commit
+    before the scheduled append makes that occurrence wait. Reject stale plans
+    after a pause, verdict or archive.
     A caller may retry with the same
     request_id, text, interrupt flag and acknowledgement after a lost reply. Preserve the original position
     even after consumption or restart. Reject key reuse with different input. Identical text with a new
     key is a separate instruction. Retry the wake-up while the input remains
     unconsumed. An exact retry after consumption by an idle owner succeeds
-    without writing the journal or dispatching another run.
+    without writing the journal or dispatching another run. Confirm already accepted
+    identical requests read-only after pause or closure as well.
     Acknowledgement belongs only to the specified uncertain invocation.
     Preserve other inputs in order without releasing the blocked execution.
     Bind an explicitly selected model profile to this message under the same journal lock.
@@ -39,7 +45,9 @@ what:
     configured names under the journal lock. Send names only. Preserve execution-time
     validation on the worker. Return the failed operation's code, numeric status
     and diagnostic without substituting a ticket lifecycle state.
-    An optional idle_project narrows delivery to an idle owner in that project.
+    An optional idle_project only narrows delivery to an idle owner in that project.
+    It never establishes claim ownership or bypasses admission. Reuse a remote
+    admission lock only under its verified lease and matching delivery group.
     Require an explicit profile and prohibit interruption in that mode. Recheck
     pending inputs under the same lock as the append.
     Keep all unconfirmed sends for this ticket across edits, clearing the draft and

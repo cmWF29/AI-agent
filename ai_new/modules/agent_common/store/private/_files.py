@@ -38,6 +38,12 @@ def replace_file(src, dst, attempts=policy.storage.replace_attempts):
         try:
 
             os.replace(src, dst)
+            if os.name == "posix":
+                directory = os.open(Path(dst).parent, os.O_RDONLY)
+                try:
+                    os.fsync(directory)
+                finally:
+                    os.close(directory)
 
             return
 
@@ -67,7 +73,7 @@ def ensure_dir(path):
 
 def write_text_atomic(path, text):
 
-    """先写临时文件再改名：断电/并发都不会留下半个文件。"""
+    """Flush the staged file before replacing its destination."""
 
     p = Path(path)
 
@@ -80,6 +86,8 @@ def write_text_atomic(path, text):
         with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as f:
 
             f.write(text)
+            f.flush()
+            os.fsync(f.fileno())
 
         replace_file(tmp, p)
 
@@ -110,6 +118,8 @@ def write_bytes_atomic(path, data):
         with os.fdopen(fd, 'wb') as f:
 
             f.write(data)
+            f.flush()
+            os.fsync(f.fileno())
 
         replace_file(tmp, p)
 

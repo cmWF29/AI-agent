@@ -185,6 +185,30 @@ class RunTest(unittest.TestCase):
         self.assertEqual(got["failed"]["code"], "bad_thing")
         self.assertEqual(got["demand"], "e")
 
+    def test_invalid_statements_keep_prior_receipts_and_stop_without_dispatch(self):
+        for index, bad in enumerate((dict(when={"op": "invalid"}), dict(append=""), dict(unknown=True))):
+            name = f"broken{index}"
+            self.ctx.storage.docs[f"demands/{name}.yaml"] = rec(callable=True, do=[
+                {"call": "cap.ok", "as": "before"}, bad, {"call": "cap.list"}])
+            for got in (self.eng.run_callable(name), asyncio.run(self.eng.arun_callable(name))):
+                self.assertEqual(got["calls"], ["cap.ok"])
+                self.assertEqual(got["outputs"]["before"], {"ok": True, "v": 1})
+                self.assertFalse(got["ok"])
+                self.assertEqual(got["failed"]["code"], "call_error")
+                self.assertNotIn("outcome_unknown", got["result"])
+
+    def test_malformed_demand_reports_the_source_and_recovers_after_reload(self):
+        self.ctx.storage.docs["demands/invalid.yaml"] = None
+        for owner in (self.eng, self.eng.bind_internal()):
+            with self.assertRaises(ApiError) as failure:
+                owner.run_callable("invalid")
+            self.assertEqual(failure.exception.code, "invalid_demand_file")
+            self.assertIn("demands/invalid.yaml", str(failure.exception))
+        self.assertEqual(self.ctx.api.calls, [])
+        self.assertTrue(self.eng.run_callable("a")["ok"])
+        self.ctx.storage.docs["demands/invalid.yaml"] = rec(callable=True, do=[{"call": "cap.ok"}])
+        self.assertTrue(asyncio.run(self.eng.arun_callable("invalid"))["ok"])
+
     def test_callable_route_exception_is_recorded(self):
         self.ctx.api.routes["cap.ok"] = ValueError("boom")
         got = self.eng.run_callable("a")
@@ -206,6 +230,7 @@ class RunTest(unittest.TestCase):
                     self.assertEqual(got["result"], dict(ok=False, code=typed.code, status=409, error=str(typed)))
                 else:
                     self.assertEqual(got["result"]["code"], "call_error")
+                    self.assertTrue(got["result"]["outcome_unknown"])
                     self.assertNotIn("status", got["result"])
 
     def test_async_callable_and_dispatch(self):

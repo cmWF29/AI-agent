@@ -7,7 +7,7 @@ import os
 from pathlib import Path
 import tempfile
 
-from hive_policy import bind_messages, module_text
+from hive_policy import bind_messages, module_text, policy
 from . import _isolate
 
 active = ContextVar("checkpoint_storage", default=None)
@@ -43,10 +43,16 @@ class Workspace:
             (Path("/workspace") / cwd.relative_to(self.root)).as_posix() if cwd.is_relative_to(self.root) else "")
         return dict(ok=True, mode="checkpoint", ticket=self.ticket, dirs={}, capability={},
                     project=payload["project"], root=str(self.root), cwd=str(cwd),
-                    cwd_allowed=cwd.is_relative_to(self.root),
+                    cwd_default=cwd == self.root, cwd_allowed=cwd.is_relative_to(self.root),
                     sandbox=dict(engine="checkpoint", root=str(self.root), cwd=visible))
 
+    def check_capture(self, raw):
+        if (len(self.publications) >= policy.storage.capture_files
+                or sum(row["size"] for row in self.publications) + len(raw) > policy.storage.whole_file_bytes):
+            raise ValueError(module_text("agent_common/store", "capture_limit"))
+
     def capture(self, path, raw):
+        self.check_capture(raw)
         self.publications.append(dict(path=path, size=len(raw), sha256=hashlib.sha256(raw).hexdigest(),
                                       content=base64.b64encode(raw).decode()))
 

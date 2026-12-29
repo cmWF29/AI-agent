@@ -8,6 +8,10 @@ class TestStoreIsolateTest(PublicApiCase):
         workspace = self.call("store.workspace", {"project": "sample"})
         self.assertTrue(workspace["ok"])
         self.assertEqual(workspace["project"], "sample")
+        self.assertEqual((workspace["mode"], workspace["ticket"], workspace["root"]), ("default", "", None))
+        root = Path(self.ctx.data_root) / "agent"
+        self.assertEqual(Path(workspace["dirs"]["tickets"]), root / "tickets/projects/sample/tickets")
+        self.assertNotIn("cwd", workspace)
 
     def test_concurrent_public_reads(self):
         batches = [[dict(project=f"project-{r}-{i}", ticket=f"ticket-{i}") for i in range(4)]

@@ -8,7 +8,6 @@ capabilities:
     calls: [store.read, store.cas, projects.override_parts, codec.digest, codec.json_encode]
   todos.fork:
     calls:
-    - llm.ollama_grammar
     - store.checkpoint_available
     - projects.workspace
     - exec.run
@@ -26,7 +25,7 @@ capabilities:
     - tickets.journal
   todos.compare:
     calls:
-    - llm.ollama_grammar
+    - llm.input_size
     - llm.chat
   todos.replay:
     calls:
@@ -209,6 +208,9 @@ capabilities:
     - store.update
   tickets.delete:
     calls:
+    - store.cas
+    - store.exists
+    - clock.now
     - artifacts.purge
     - store.read
     - store.update
@@ -252,9 +254,11 @@ capabilities:
     calls:
     - tickets.record_path
     - store.checkpoint_available
-    - clock.sleep
+    - clock.now
     - store.glob
     - store.read
+    - store.remove
+    - demand_engine.run
   web.gate:
     calls:
     - auth.verify
