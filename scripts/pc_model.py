@@ -25,7 +25,8 @@ if __name__ == "__main__" and sys.argv[1:2] == ["--resident"] and os.environ.get
     # profile before importing hive_policy, which pins its revision at import.
     from ai_new.modules.agent_common.boot.private._release import sync_root
     sync_root(Path(os.environ["AI_NEW_DATA"]))
-from hive_policy import demand_directory, pc_ports, policy, resident_options, settings_path, startup_settings
+from hive_policy import (demand_directory, embedding_request, pc_ports, policy, resident_options, settings_path,
+                         startup_settings)
 
 
 
@@ -40,8 +41,10 @@ def resident_settings():
         key = "profile.pc." + name
         if key in overrides:
             pc[name] = overrides[key]
-    if "todos.embedding_model" in overrides:
-        config["todos"]["embedding_model"] = overrides["todos.embedding_model"]
+    todos = {**policy.pc.todos.values(), **config["todos"]}
+    for key, value in overrides.items():
+        if key.startswith("todos.embedding_"):
+            todos[key.removeprefix("todos.")] = value
     config["ports"] = pc_ports({**policy.pc.ports.values(), **config["ports"]})
     for group in ("resident", "relay"):
         config[group].update(getattr(policy.pc, group).values())
@@ -54,7 +57,8 @@ def resident_settings():
         "reranker_model": policy.reranker_model.values(),
         "relay": config["relay"],
         "timeout": pc["timeout"],
-        "models": {"/api/chat": pc["model"], "/api/embed": config["todos"]["embedding_model"]},
+        "models": {"/api/chat": pc["model"], "/api/embed": todos["embedding_model"]},
+        "embedding": embedding_request(todos, [todos["embedding_model"]]),
         "warmup": dict(model=pc["model"], keep_alive=pc["keep_alive"], stream=False,
                        options=resident_options(pc)),
     }
@@ -121,6 +125,7 @@ def decoder_command(ollama, models, settings):
         "--model", str(blob), "--host", "127.0.0.1", "--port", str(settings["ports"]["decoder"]),
         "--offline", "--no-webui", "--no-jinja", "--chat-template", "chatml",
         "--ctx-size", total_context, "--parallel", str(slots),
+        *(["--cont-batching", "--no-kv-unified", "--slots"] if slots > 1 else []),
         "--slot-prompt-similarity", str(resident["slot_prompt_similarity"]),
         "--fit", "on", "--fit-ctx", total_context, "--fit-target", str(resident["fit_target_mib"]),
         "--batch-size", str(batch), "--ubatch-size", str(min(batch, resident["ubatch_size"])),

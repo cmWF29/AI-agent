@@ -42,24 +42,27 @@ what:
     For known context capacity, apply the configured output reserve range minimum
     to the divided capacity before capping it at context.output_reserve.
     Use the same reserve for measurement, live fitting, replay and diagnostics.
-    For native local main decisions only, interrupt an open reasoning stream
+    For native local main decisions only, interrupt reasoning or one native call
     when a consecutive run contains at least context.repetition_count exact
-    copies of a token block and spans at least context.repeated_reasoning_tokens.
+    copies of a token block and spans at least context.repeated_generation_tokens.
     Check at the threshold and at intervals of one copy's share of that threshold.
     Neither setting caps generation. Restart the run on any gap in token evidence
-    or change of channel. Never apply it to replies, arguments or local selectors.
+    or change of channel. Start each tool call separately, including later calls
+    in one batch. Preserve direct replies, separate identical calls and local selectors.
     Preserve the observed wire, timings, decoder token count and ordered token digest.
     Treat an interrupted stream as incomplete, never as a stop, length or valid call.
     Require a positive integer attempt count before replacing a file. Only
     Windows retries a busy destination. Propagate the final permission error.
-    Apply recall.query_chars to the active assignment, returning batch or
-    assignment with rejection. Explicit searches keep their original text.
+    Apply recall.query_chars to the combined authored Input fields at Todo
+    entry. Explicit searches keep their original text.
     Use recall.candidates for each primary automatic Tools, Checklist Notes and Memory
     shortlist on local and relay routes. Tools and Notes may append up to
     recall.clause_candidates extra nominations for one compound assignment.
     Apply recall.automatic_tools,
     recall.automatic_notes and recall.automatic_memory only to the local model's automatic selections.
-    Explicit lookup counts and tool links derived from shared Label paths are independent.
+    Set recall.memory_relevance_weight to balance reranker relevance against
+    repeated wording when qualified Memory passages compete for automatic slots.
+    Explicit lookup counts are independent of automatic selection.
     Use the configured second stage only. The Windows resident verifies the pinned
     reranker weights and a separate local GGUF derived from them. Replace only
     tokenizer.chat_template.rerank and its alignment padding. Keep the original
@@ -70,7 +73,13 @@ what:
     offload and require the configured backend. Only zero opts into CPU ranking.
     Apply the pinned ranker's GPU cache compatibility list before launching it.
     The chat decoder configures its own cache independently.
-    Wait for readiness before fitting the decoder with its full context per slot.
+    Fit the native decoder before exposing the single Ollama embedding listener.
+    Warm the embedding model with the live request options and verify its digest,
+    context and configured placement. Reserve the shared GPU for the decoder and
+    ranker on the supplied PC. Zero GPU layers requests CPU embeddings. Require
+    visible GPU residency when a positive layer count is configured. Honor explicit unload-on-use.
+    Keep embedding concurrency separate from native continuous batching.
+    Require the configured number of native slots and full context in every slot.
     The chat selector remains an explicit deployment choice, never a silent fallback.
     Keep the selector profile, enabled and
     think in pc-model.yaml. Require the complete selector on managed routes,
@@ -213,7 +222,7 @@ what:
     header can use the larger http.knowledge_transfer_bytes allowance. Verify
     the decoded JSON targets a Knowledge import, Knowledge document CAS,
     its vector transfer or an internal node store.cas for agent/todos
-    label-tree.yaml with both expected and proposed Checklist catalogs.
+    checklists.yaml with both expected and proposed Checklist catalogs.
     Console Skill imports still use the normal cap. Keep unrelated requests on the
     ordinary limit. Report the received byte count and effective limit on
     HTTP 413. Never split a revision or apply a partial update.
@@ -327,6 +336,7 @@ settings:
     automatic_tools: 3
     automatic_notes: 3
     automatic_memory: 3
+    memory_relevance_weight: 0.75
     memory_sentence_groups: 20
     automatic_knowledge: 3
     knowledge_chars: 700
@@ -346,6 +356,7 @@ settings:
     receipt_source_chars: 2400
     index_page: 128
     embedding_batch: 8
+    embedding_dispatch_chars: 2048
     background_embedding_batch: 2
     score_decimals: 6
   context:
@@ -355,7 +366,7 @@ settings:
     reader_divisor: 8
     archive_divisor: 2
     repetition_count: 3
-    repeated_reasoning_tokens: 1024
+    repeated_generation_tokens: 1024
     action_overhead: 32
     inline_margin: 144
     ascii_per_token: 3
@@ -545,12 +556,15 @@ settings:
       thinking_end_token: 151668
       cache_prompt: true
     resident:
-      # Tickets can overlap while the decoder queues requests for its KV slot.
+      # Admit one native generation at a time to keep the full window in VRAM.
       parallel: 1
+      embedding_parallel: 1
+      # Ollama embeds short segments. This service default is independent of chat.
+      embedding_window: 4096
+      embedding_batch_tokens: 256
       # Nonzero keeps longest-prefix selection enabled across long inputs.
       slot_prompt_similarity: 0.001
-      # WDDM can report a process budget that includes the resident ranker's
-      # working set. Leave room for that allocation when fitting chat layers.
+      # WDDM can report allocations owned by the ranker as available.
       fit_target_mib: 896
       ubatch_size: 128
       startup_attempts: 60
@@ -573,5 +587,6 @@ settings:
           num_batch: 704
           timeout: 300
     todos:
+      # The supplied single-GPU PC reserves VRAM for generation and reranking.
       embedding_keep_alive: -1
       embedding_gpu_layers: 0

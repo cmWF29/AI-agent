@@ -6,12 +6,24 @@ from hive_policy import native_batch
 from . import _contract as contract, _flat, _journal
 
 
+_CONSTRAINTS = frozenset((
+    "enum", "const", "minLength", "maxLength", "pattern", "minimum", "maximum",
+    "exclusiveMinimum", "exclusiveMaximum", "multipleOf", "minItems", "maxItems", "uniqueItems", "items",
+))
+_DECLARATION = frozenset(("name", "desc", "type", "required", "from_control", "alone", "variants"))
+
+
 def field(param):
+    """Keep the declaration's constraints on both the sampler and validation paths."""
+    unknown = param.keys() - _CONSTRAINTS - _DECLARATION
+    if unknown:
+        raise ValueError(contract.text("schema_errors", "keywords", field=param["name"],
+                                       keys=", ".join(sorted(unknown))))
     kind = param.get("type", "string")
     prop = {"type": "array" if kind == "list" else kind}
-    for key in ("enum", "minLength", "minimum", "minItems", "items", "pattern"):
-        if key in param:
-            prop[key] = deepcopy(param[key])
+    for key, value in param.items():
+        if key in _CONSTRAINTS:
+            prop[key] = deepcopy(value)
     if "variants" in param:
         prop.setdefault("enum", list(param["variants"]))
     if prop["type"] == "array":
@@ -99,7 +111,7 @@ def deferred_operations(spec):
     return {f"{name}.{action}": hints.get(action, "") for action in variants if action not in entry}
 
 
-def disclose(spec, requested=(), *, bindings=(), explicit=False, lookup=False, automatic=False, issued=None,
+def disclose(spec, requested=(), *, bindings=(), hits=(), explicit=False, lookup=False, automatic=False, issued=None,
              discover=False, deferred=None):
     """A name requests entry forms, an action requests its own form and a Note binds only its index."""
     name = spec["name"]
@@ -108,16 +120,21 @@ def disclose(spec, requested=(), *, bindings=(), explicit=False, lookup=False, a
         return spec
     entry = entry_actions(spec, automatic=automatic)
     indexed = name == "checklist" and bindings
+    addresses = checklist_addresses(hits) if name == "checklist" else {}
     direct = variants.keys() & requested
     if explicit or (not indexed and not direct):
         direct.update(entry)
+    waiting = name == "checklist" and not (indexed or addresses)
+    if waiting and "run" in direct:
+        direct.remove("run")
+        direct.add("list")
     if issued is not None and (base := issued_entries(spec, direct)):
         issued[name] = base
     visible = {k: v for k, v in variants.items() if k in direct or (indexed and k in ("open", "run"))}
-    hidden = [k for k in variants if k not in visible]
+    hidden = [k for k in variants if k not in visible and not (waiting and k == "run")]
     if hidden and deferred is not None:
         deferred[name] = hidden
-    if not hidden and not indexed:
+    if not hidden and name != "checklist":
         return spec
     params = _form_params(spec["params"], visible.values())
     if name == "checklist" and not lookup and visible.keys() <= set(contract.input_policy()["step_actions"]):
@@ -132,7 +149,9 @@ def disclose(spec, requested=(), *, bindings=(), explicit=False, lookup=False, a
         desc += " " + contract.text("disclosure", "directory",
                                     actions=", ".join(f"{name}.{action}" for action in hidden))
     projected = dict(spec, params=params, desc=desc)
-    return checklist_choices(projected, bindings, direct=direct) if indexed else projected
+    if name == "checklist":
+        return checklist_choices(projected, bindings, direct=direct, addresses=addresses)
+    return projected
 
 
 def memory_reader(spec, memories, indexed):
@@ -147,26 +166,44 @@ def memory_reader(spec, memories, indexed):
     return dict(spec, forms=forms, params=params)
 
 
-def checklist_choices(spec, bindings, *, direct=None):
-    if not bindings or not {"open", "run"}.intersection(actions(spec)):
+def checklist_addresses(hits):
+    """Only complete current receipts can name a method. Conflicting snapshots need a fresh lookup."""
+    revisions = {}
+    for hit in hits:
+        revisions.setdefault(hit["id"], set()).add(hit["revision"])
+    return {key: next(iter(values)) for key, values in revisions.items() if len(values) == 1}
+
+
+def checklist_choices(spec, bindings, *, direct=None, addresses=None):
+    if not {"open", "run"}.intersection(actions(spec)):
         return spec
     dynamic = deepcopy(spec)
     params = dynamic["params"]
     selector = next(p for p in params if p["name"] == "action")
     variants = selector.pop("variants")
-    selector["enum"] = list(variants)
-    position = next(i for i, p in enumerate(params) if p["name"] == "checklist_id")
-    params.insert(position, dict(name="index", type="integer", enum=[b["index"] for b in bindings],
-                                 desc=contract.text("recall", "index_description")))
+    if bindings:
+        position = next(i for i, p in enumerate(params) if p["name"] == "checklist_id")
+        params.insert(position, dict(name="index", type="integer", enum=[b["index"] for b in bindings],
+                                     desc=contract.text("recall", "index_description")))
     forms = []
     for action, fields in variants.items():
-        if action in ("open", "run"):
-            required = ["index" if k == "checklist_id" else k for k in fields.get("required", [])]
-            indexed = dict(fields, required=required or ["index"], enum={"action": [action]})
-            indexed.pop("optional", None)
-            forms.append(indexed)
-        if direct is None or action in direct:
+        if action not in ("open", "run"):
             forms.append(dict(fields, enum={"action": [action]}))
+            continue
+        task = [k for k in fields.get("required", ()) if k != "checklist_id"]
+        if bindings:
+            forms.append(dict(required=["index", *task], enum={"action": [action]}))
+        if direct is not None and action not in direct:
+            continue
+        if addresses:
+            forms.append(dict(required=["checklist_id", *task],
+                              enum={"action": [action], "checklist_id": list(addresses)}))
+        if action == "open":
+            forms.append(dict(optional=["path"], enum={"action": [action]}))
+    selector["enum"] = list(dict.fromkeys(form["enum"]["action"][0] for form in forms))
+    if addresses and all("checklist_id" not in form_fields(form) or "checklist_id" in form["enum"]
+                         for form in forms):
+        next(p for p in params if p["name"] == "checklist_id")["enum"] = list(addresses)
     dynamic["forms"] = forms
     dynamic["params"] = _form_params(params, forms)
     return dynamic
@@ -289,7 +326,10 @@ def required_forms(pending, offered):
         spec = offered.get(name)
         forms = _forms(spec, action or None, exact=operation not in aliases) if spec else []
         if not forms:
-            lines.append(contract.text("requirements", "missing", operation=operation))
+            if operation == policy["collection"] and spec and (browse := synopsis(spec, "list", exact=True)):
+                lines.append(contract.text("requirements", "discover_run", forms=" | ".join(browse)))
+            else:
+                lines.append(contract.text("requirements", "missing", operation=operation))
             continue
         primary, direct = _present(name, forms)
         lines.append(contract.text("requirements", "binding", operation=operation, forms=primary))
@@ -332,6 +372,12 @@ def check_parameters(tools):
     for tool in tools:
         fn = tool["function"]
         params = fn["parameters"]
+        for form in (params, *params.get("anyOf", ())):
+            if (form.get("type") != "object" or form.get("additionalProperties") is not False
+                    or not isinstance(form.get("properties"), dict)
+                    or set(form.get("required", ())) - form["properties"].keys()
+                    or form["properties"].keys() - params["properties"].keys()):
+                raise ValueError(contract.text("schema_errors", "open_object", name=fn["name"]))
         for form in (params, *expand(params).get("anyOf", ())):
             for key, prop in form.get("properties", {}).items():
                 if key == "reassign" and fn["name"] == native_batch().delegate:

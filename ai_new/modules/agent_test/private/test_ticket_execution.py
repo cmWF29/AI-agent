@@ -55,7 +55,7 @@ class TicketExecution(TicketFixture):
 
     def stage_data(self):
         super().stage_data()
-        path = self.directory / "agent/todos/label-tree.yaml"
+        path = self.directory / "agent/todos/checklists.yaml"
         library = load(path)
         library["checklists"]["test.sequence"] = dict(
             path=["Sequence"], overview="Collect two observations.", step="Inspect the first source.",

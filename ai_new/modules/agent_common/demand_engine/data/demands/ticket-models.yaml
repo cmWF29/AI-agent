@@ -36,6 +36,9 @@ what:
     number of parallel slots. Do not trim the window to fit GPU memory.
     Use the same decoder for tool calls, ordinary replies and structured local work.
     Probe the native adapter for generation residency and Ollama for embedding inventory.
+    Keep the default embedding window and batch separate from chat. Use the same
+    embedding options during warmup and serving. Honor explicit embedding context
+    overrides and avoid truncating source text.
     Select that adapter only while the active PC profile runs its installed
     native model. When PC switches away, local copies still using the former
     model generate and probe through Ollama. Share decoder startup options
@@ -59,9 +62,8 @@ what:
     Include only verified command and MCP defaults and the two named shared vector seeds.
     On changed vector releases merge verified Tools and Checklist embeddings by
     exact index identity and digest. Use one transaction per existing index under
-    the release lock. Keep row IDs, local documents and unlisted indexes. Refresh
-    managed centroids and invalidate other derived group caches only when member
-    bytes change. Recompute these on demand. Skip unchanged releases. Retain
+    the release lock. Keep row IDs, local documents and unlisted indexes.
+    Skip unchanged releases. Retain
     local configuration and existing command and MCP seeds. Never copy ticket Memory,
     projects, sessions, journals, overrides, credentials or machine-specific commands.
     Never provision over a populated data directory.
@@ -69,18 +71,24 @@ what:
     inputs only. Bind no public listener, start no worker and read no ticket.
     Build the selected collection from an empty temporary index so removed text
     leaves no vectors in the seed. Include the optional renderer's search text
-    and command parameters with the same label paths as a new installation, without
+    and command parameters as in a new installation, without
     installing the renderer or an executable binding.
     Replace only the selected seed and only if its embedding identity matches.
     For a fresh Windows installation, detect the pinned standalone checkpoint runtime
     on PATH or accept its explicit file. Verify its digest before staging it outside
     the writable workspaces. Do not modify host command resolution.
-    Only register the local renderer when its dependencies are provided. Resolve
+    Only register the local renderer when its dependencies are provided.
+    Use the same public image argument declaration for release indexing, the
+    provisioned shared renderer, native calls and execution. Require one
+    nonblank prompt per invocation. Leave the number of invocations and
+    generated files unrestricted. Recognize the installed script binding,
+    never a tool name alone. Missing renderer files must remove its form and
+    prevent stale invocations without disabling unrelated commands. Resolve
     its command on the destination and keep its credential in the private data root.
     Reject non-object renderer replies and missing images through the same error
     channel. Bound each shutdown wait by renderer.shutdown_seconds and escalate
     to process termination when the first wait expires.
-    Sign its initial label paths against the installed command. Preserve later owner edits.
+    Preserve later owner edits.
     A node may set pc_timeout for its request deadline. Reject conflicting copies of a managed
     profile before startup.
     Probe local chat and embedding inventories without sending a prompt, including from a remote-model ticket.
@@ -108,12 +116,17 @@ installation:
     pc_route: local
   image:
     name: generate_image
-    paths:
-      - [Art direction, Illustration, velvet-noir]
-      - [Illustration, Storyboards, Wordless comic page]
+    argv:
+      name: argv
+      type: list
+      required: true
+      minItems: &prompt_count 1
+      maxItems: *prompt_count
+      items: {type: string, pattern: '\S'}
+      desc: One complete nonblank image prompt in a single string.
     description: >-
       Generate a new PNG from a text prompt with the local image model on this PC.
-      Pass the entire prompt as one string in argv. Returns workspace paths in images[].path.
+      Returns workspace paths in images[].path.
       Use publish to share a file with the user.
     server: runtime/sd-server.exe
     weights:

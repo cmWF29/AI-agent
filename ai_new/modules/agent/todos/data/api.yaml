@@ -11,7 +11,6 @@ routes:
     out:
       revision: str
       methods: LibraryMethod[]?
-      routes: LibraryRoute[]?
       tools: LibraryTool[]?
       requirements: RequirementOptions?
       access_modes: ToolAccessMode[]?
@@ -23,12 +22,6 @@ routes:
       model: str?
       records: LibraryMemory[]?
       result: map?
-  todos.purge_reviews:
-    in:
-      project: str
-      effects: Effect[]
-    out:
-      effects: Effect[]
   todos.fork:
     in:
       id: str

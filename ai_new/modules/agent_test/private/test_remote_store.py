@@ -309,7 +309,7 @@ class RemoteStoreTest(unittest.TestCase):
 
     def test_checklist_vectors_require_the_active_storage_revision(self):
         from hive_policy import checklist_index_revision
-        path = Path(self.directory.name) / "agent/todos/label-tree.yaml"
+        path = Path(self.directory.name) / "agent/todos/checklists.yaml"
         path.parent.mkdir(parents=True, exist_ok=True)
         doc = dict(checklists={"x": {"step": "Original"}})
         stamp = checklist_index_revision(doc)
@@ -471,7 +471,7 @@ class StorageNodeTest(unittest.TestCase):
 
     def test_large_method_catalog_cas_uses_only_authenticated_storage_transfer(self):
         from hive_policy import knowledge_transfer
-        target = dict(module="agent/todos", path="label-tree.yaml")
+        target = dict(module="agent/todos", path="checklists.yaml")
         width = policy.defaults.server.max_body_bytes // 2
         previous = dict(checklists=dict(sample=dict(step="a" * width)))
         replacement = dict(checklists=dict(sample=dict(step="b" * width)))
@@ -702,7 +702,6 @@ class StorageNodeTest(unittest.TestCase):
                     db.update({"branch": [-1, 0]})
                     ids = db.known(["a", "branch"])
                     self.assertEqual(db.scores([1, 0], ids.values())[ids["a"]], 1)
-                    self.assertIn("alias", db.centroids({"alias": ["a", "b"]}))
                 with patch.object(self.storage, "rpc", side_effect=AssertionError("seed requested twice")):
                     with index(kind) as db:
                         self.assertIn("a", db.known(["a"]))
@@ -722,12 +721,12 @@ class StorageNodeTest(unittest.TestCase):
 
     def test_branch_never_mirrors_workspace_text_or_private_files(self):
         call = self.worker.api.call
-        src = dict(module="agent/todos", path="label-tree.yaml")
+        src = dict(module="agent/todos", path="checklists.yaml")
         call("store.write", dict(src, value={"mode": "shared"}))
         archive = dict(module="agent/logs", path=f"context/{uuid.uuid4()}/ref.json")
         call("store.write_text", dict(archive, text="record"))
         key = dict(module="agent/artifacts", path="projects/p/tickets/T1/out.txt")
-        with self.branch("T1", sources=[("agent/todos", "label-tree.yaml")]):
+        with self.branch("T1", sources=[("agent/todos", "checklists.yaml")]):
             self.assertEqual(call("store.read_text", archive)["value"], "record")
             self.assertEqual(call("store.read", src)["value"], {"mode": "shared"})
             with patch.object(self.storage, "rpc", side_effect=AssertionError("private write escaped")):

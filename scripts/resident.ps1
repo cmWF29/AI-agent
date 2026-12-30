@@ -77,18 +77,64 @@ try {
             $env:GGML_BACKEND_PATH = $savedBackend
         }
     }
+    function Confirm-HiveEmbedding($Request, $Inventory) {
+        $loaded = Invoke-RestMethod "http://$env:OLLAMA_HOST/api/ps" -TimeoutSec $resident.probe_timeout
+        $entry = @($loaded.models | Where-Object {
+            $_.name -ceq $Inventory.name -and $_.digest -ceq $Inventory.digest
+        })
+        $window = $Request.options.num_ctx
+        if ($entry.Count -ne 1 -or $entry[0].context_length -ne $window) {
+            throw "Expected $($Inventory.name) at digest $($Inventory.digest) with context $window. Check Ollama /api/ps and the PC profile."
+        }
+        if ($Request.options.num_gpu -gt 0 -and -not ($entry[0].size_vram -gt 0)) {
+            throw "Ollama reported no GPU memory for $($Inventory.name). Check CUDA availability, device memory and todos.embedding_gpu_layers."
+        }
+    }
+    function Start-HiveEmbedding($Request) {
+        $tags = Invoke-RestMethod "http://$env:OLLAMA_HOST/api/tags" -TimeoutSec $resident.probe_timeout
+        $entry = @($tags.models | Where-Object {
+            $_.name -ceq $Request.model -or $_.name -ceq ($Request.model + ':latest')
+        })
+        if ($entry.Count -ne 1 -or -not $entry[0].digest) {
+            throw "Install the configured embedding model $($Request.model) in the resident Ollama model directory."
+        }
+        $body = $Request | ConvertTo-Json
+        $reply = Invoke-RestMethod "http://$env:OLLAMA_HOST/api/embed" -Method Post -ContentType application/json -Body $body -TimeoutSec $profileData.timeout
+        if (-not $reply.embeddings -or -not $reply.embeddings[0].Length) {
+            throw "Ollama returned no embedding for $($Request.model). Check the PC model profile."
+        }
+        Confirm-HiveEmbedding $Request $entry[0]
+        return $entry[0]
+    }
+    function Confirm-HiveDecoder {
+        $slots = Invoke-RestMethod "http://127.0.0.1:$($ports.decoder)/slots" -TimeoutSec $resident.probe_timeout
+        $window = $profileData.warmup.options.num_ctx
+        if (@($slots).Count -ne $resident.parallel -or @($slots | Where-Object { $_.n_ctx -ne $window }).Count) {
+            throw "Expected $($resident.parallel) native decoder slots with $window tokens each. Check the resident fit and /slots."
+        }
+    }
     $env:OLLAMA_MODELS = $Models
     $env:OLLAMA_HOST = "127.0.0.1:$($ports.ollama)"
     $env:OLLAMA_FLASH_ATTENTION = [string][int]$resident.flash_attention
     $env:OLLAMA_KV_CACHE_TYPE = $resident.kv_cache
     $env:OLLAMA_KEEP_ALIVE = [string]$profileData.warmup.keep_alive
-    $env:OLLAMA_NUM_PARALLEL = [string]$resident.parallel
-    $env:OLLAMA_CONTEXT_LENGTH = [string]$profileData.warmup.options.num_ctx
-    # Wait for ranking allocations before the larger decoder measures free VRAM.
+    $env:OLLAMA_NUM_PARALLEL = [string]$resident.embedding_parallel
+    $env:OLLAMA_CONTEXT_LENGTH = if ($profileData.native) {
+        [string]$profileData.embedding.options.num_ctx
+    } else {
+        [string]$profileData.warmup.options.num_ctx
+    }
+    # Reserve the two long-lived models before exposing the embedding listener.
     Start-HiveModelServer $profileData.rank_server $ports.reranker
-    Start-HiveResidentChild $Ollama 'serve' $ports.ollama 'api/version'
     if ($profileData.native) {
         Start-HiveModelServer $profileData.decoder $ports.decoder
+        Confirm-HiveDecoder
+    }
+    Start-HiveResidentChild $Ollama 'serve' $ports.ollama 'api/version'
+    if ($profileData.native) {
+        if ($profileData.embedding.keep_alive -ne 0) {
+            $null = Start-HiveEmbedding $profileData.embedding
+        }
         $adapter = Join-Path $PSScriptRoot 'native_chat.py'
         Start-HiveResidentChild $Python ('-B "' + $adapter + '"') $ports.native 'health'
     } else {

@@ -75,59 +75,49 @@ def replayed_input(turn, part):
             or (action is not None and f"{reader}.{action}" in readbacks["operations"]))
 
 
+def _assignment_ranges(part):
+    """Use the same newline-joined source coordinates for indexing and field attribution."""
+    cursor = 0
+    for span in part.get("authored", ()):
+        yield cursor, span
+        cursor += span["length"] + len("\n")
+
+
 def assignment_text(part, raw):
     if part.get("authored"):
-        return "\n".join(raw[s["start"]:s["start"]+s["length"]] for s in part["authored"])
+        return "\n".join(raw[s["start"]:s["start"]+s["length"]] for _, s in _assignment_ranges(part))
     if part["kind"] == "assignment" or (part["kind"] == "input" and part.get("number")):
         return ""
     return raw
 
 
-def entry_trigger(text, part, *, step=False, reflection=False):
-    """Use only the field that opens this frame, in original character coordinates."""
-    scope = "reflection" if reflection else "step" if step else "child" if part.get("number") else "root"
-    field = contract.input_policy()["recall_assignment_fields"][scope]
-    if scope == "root" and not part.get("authored"):
-        return text[:part["length"]]
-    return "\n".join(text[s["start"]:s["start"] + s["length"]]
-                     for s in part.get("authored") or () if s["field"] == field)
-
-
 def current_assignment(frame, text, part):
-    """Use the goal supplied to this run and its current question, in original coordinates."""
-    step = frame.get("step_method")
-    work = entry_trigger(text, part, step=step, reflection=frame.get("reflection"))
-    if step:
-        goal = contract.input_policy()["recall_assignment_fields"]["child"]
-        span = next((s for s in part.get("authored", ()) if s["field"] == goal), None)
-        if span:
-            yield text[span["start"]:span["start"] + span["length"]]
-    yield work
+    """Read the configured fields in assignment order, excluding presentation and dependencies."""
+    scope = ("reflection" if frame.get("reflection") else "step" if frame.get("step_method")
+             else "child" if part.get("number") else "root")
+    spans = part.get("authored") or ()
+    if scope == "root" and not spans:
+        spans = [dict(field="input", start=0, length=part["length"])]
+    for field in contract.input_policy()["recall_assignment_fields"][scope]:
+        for span in spans:
+            if span["field"] == field:
+                yield text[span["start"]:span["start"] + span["length"]]
 
 
 def bounded_fragments(fragments):
-    """Share the query budget among returns or between work and its rejection."""
-    work = [r for r in fragments if r["origin"] == "assignment"]
-    events = fragments[len(work):]
+    """Share the query budget among authored fields, including their separators."""
     gap = len("\n\n")
-    # Under very small limits keep the first fragments in order.
-    groups = (work, events)
-    if policy.recall.query_chars < len(fragments) * (gap + 1) - gap:
-        keep = (policy.recall.query_chars + gap) // (gap + 1)
-        groups = (fragments[:keep],)
-    costs = [sum(len(r["query"]) + gap for r in group) for group in groups]
+    limit = policy.recall.query_chars
+    fragments = fragments[:(limit + gap) // (gap + 1)]
+    sizes = _shares([len(row["query"]) for row in fragments], limit - gap * (len(fragments) - 1))
     result = []
-    for group, budget in zip(groups, _shares(costs, policy.recall.query_chars + gap)):
-        sizes = _shares([len(r["query"]) for r in group], max(0, budget - gap * len(group)))
-        for row, size in zip(group, sizes):
-            if not size:
-                continue
-            if size < len(row["query"]):
-                text = row["query"]
-                value = (text[:size] if size <= len(contract.text("memory_labels", "omitted"))
-                         else _excerpt(text, size))
-                row = dict(row, query=value, excerpted=True)
-            result.append(row)
+    for row, size in zip(fragments, sizes):
+        text = row["query"]
+        if size < len(text):
+            value = (text[:size] if size <= len(contract.text("memory_labels", "omitted"))
+                     else _excerpt(text, size))
+            row = dict(row, query=value, excerpted=True)
+        result.append(row)
     return result
 
 
@@ -375,70 +365,6 @@ def _outcome_details(receipt, data, process):
     return details
 
 
-def _return_values(value, fields):
-    """Keep only public payload values, ignoring enclosing receipt and paging fields."""
-    if isinstance(value, dict):
-        for key in fields:
-            if key in value:
-                yield from _return_values(value[key], fields)
-    elif isinstance(value, list):
-        for item in value:
-            yield from _return_values(item, fields)
-    elif contract.public_recall_text(value):
-        yield value
-    elif type(value) in (int, float, bool):
-        yield field_text(value)
-
-
-def _return_body(receipt, raw):
-    """Read bindings from the returned revision, never from the current catalog or displayed headings."""
-    if contract.outcome(receipt) is True:
-        preview = receipt.get("recall_preview") or {}
-        source = preview.get("result") or preview.get("knowledge")
-        if source:
-            if source["digest"] != receipt["ref"]["digest"]:
-                return {}, None
-            return {}, join(raw[s["start"]:s["start"] + s["length"]] for s in source["sources"])
-        if receipt.get("operation") == "means.tools":
-            if actions := receipt.get("disclosed_actions"):
-                return {}, join(item["name"] + "." + item["action"] for item in actions)
-            if contracts := receipt.get("lookup_contracts"):
-                return {}, join(name for name in receipt.get("offered", ()) if name in contracts)
-        if receipt.get("operation") in ("checklist.open", contract.completion_policy()["collection"]):
-            # Older recordings cannot identify authored ranges in the rendered method or run.
-            return {}, None
-    return _body(raw)
-
-
-def return_query(receipt, raw):
-    """Use the public result before fitting. Never read a call, header or saved argument preview."""
-    data, literal = _return_body(receipt, raw)
-    spec = contract.input_policy()["recall_result_fields"]
-    values = []
-    if contract.public_recall_text(literal):
-        values.append(literal)
-    for key in spec["by_operation"].get(receipt.get("operation"), spec["body"]):
-        if key not in data:
-            continue
-        value = data[key]
-        if key == "checklists" and isinstance(value, dict):
-            # The list result uses the method ID as the key of each returned address.
-            value = [part for pair in value.items() for part in pair]
-        values.append(join(_return_values(value, spec["item"])))
-    outcome = contract.outcome(receipt)
-    if outcome is False:
-        values.append(contract.text("recall", "selector_failure"))
-    elif outcome is None:
-        values.append(contract.text("recall", "selector_unknown"))
-    values.extend(_outcome_details(receipt, data, receipt.get("process") or receipt.get("name") == "exec"))
-    values = [v for v in values if contract.public_recall_text(v) and v.strip()]
-    space = policy.recall.receipt_preview_chars
-    values = values[:(space + 1) // 2]
-    sizes = _shares([len(v) for v in values], space - len(values) + 1)
-    return join(v[:size] if size <= len(contract.text("memory_labels", "omitted")) else _excerpt(v, size)
-                for v, size in zip(values, sizes))
-
-
 def field_text(value):
     return value if isinstance(value, str) else contract.codec().dumps(value, ensure_ascii=False, separators=(",", ":"))
 
@@ -567,6 +493,15 @@ def mapped_inputs(turn, parts):
             yield key, text, spans
 
 
+def _authored_part(turn, part, visible_briefs):
+    if part["kind"] == "input" and (turn.get("destination") in visible_briefs
+                                    or part.get("assignment_source") in visible_briefs):
+        # The issuing checklist.run owns the shared brief. The step owns only its question.
+        steps = [span for span in part.get("authored", ()) if span["field"] == "step"]
+        return dict(part, authored=steps) if steps else None
+    return part
+
+
 def authored_inputs(turn, parts, *, visible_briefs=()):
     for key, text, spans in mapped_inputs(turn, parts):
         if not key.endswith(".user"):
@@ -574,13 +509,9 @@ def authored_inputs(turn, parts, *, visible_briefs=()):
         for part, start, raw in sections(text, spans):
             if part["kind"] not in ("input", "assignment", "done", "received") or replayed_input(turn, part):
                 continue
-            if part["kind"] == "input" and (turn.get("destination") in visible_briefs
-                                             or part.get("assignment_source") in visible_briefs):
-                # A Checklist step contributes its own instruction independently of its shared background.
-                steps = [span for span in part.get("authored", ()) if span["field"] == "step"]
-                if not steps:
-                    continue
-                part = dict(part, authored=steps)
+            part = _authored_part(turn, part, visible_briefs)
+            if part is None:
+                continue
             if part["kind"] in ("done", "received") and part.get("authored_chars") is not None:
                 raw = raw[:part["authored_chars"]]
             value = assignment_text(part, raw)
@@ -626,18 +557,31 @@ def digests(turn, parts, limit, *, effects=()):
     return result
 
 
+def _memory_briefs(turn):
+    visible = {p["assignment_source"] for p in turn.get("input_map", {}).get("parts", ())
+               if p.get("assignment_source")}
+    if turn.get("todo", {}).get("role") == "step" and turn.get("destination"):
+        visible.add(turn["destination"])
+    return visible
+
+
+def memory_fields(turn):
+    """Project the original named ranges, including those outside an abbreviated input."""
+    for part in turn.get("input_map", {}).get("parts", ()):
+        if part["kind"] == "input":
+            original = _authored_part(turn, part.get("original", part), _memory_briefs(turn))
+            return [dict(field=span["field"], start=start, length=span["length"])
+                    for start, span in _assignment_ranges(original or {})]
+    return []
+
+
 def memory_input(turn, parts):
     """Only the opening request owns its authored fields. A repeated brief owns just its new question."""
     if previous_practice(turn) or turn.get("input_kind") in ("resume", "retry", "reflection"):
         return
     if raw := user_message(turn):
         return "user_input", raw
-    visible = {p["assignment_source"] for p in turn.get("input_map", {}).get("parts", ())
-               if p.get("assignment_source")}
-    if turn.get("todo", {}).get("role") == "step" and turn.get("destination"):
-        # The issuing checklist.run owns the four shared arguments.
-        visible.add(turn["destination"])
-    for part, text in authored_inputs(turn, parts, visible_briefs=visible):
+    for part, text in authored_inputs(turn, parts, visible_briefs=_memory_briefs(turn)):
         if part["kind"] == "input":
             return digest_source(part)["origin"], text
 

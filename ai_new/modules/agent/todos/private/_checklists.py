@@ -1,4 +1,6 @@
-"""The checklist tool manages experience under editable label paths."""
+"""The checklist tool manages experience under editable category paths."""
+
+import re
 
 from hive_policy import checklist_sources, policy, skill_sources
 
@@ -6,7 +8,7 @@ from . import _contract as contract
 from . import _flat, _schema
 
 MODULE = "agent/todos"
-STORE = "label-tree.yaml"
+STORE = "checklists.yaml"
 
 
 def encode(ctx, value):
@@ -120,13 +122,23 @@ def matching_method(rows, method):
                  and method_body(other) == body), None)
 
 
+def _version(ctx, value):
+    """Select the digest prefix specified by the registered revision field."""
+    digest = call(ctx, "codec.digest", text=encode(ctx, value))["hex"]
+    pattern = ctx.tools.parameter("checklist", "revision")["pattern"]
+    prefix = re.match(pattern.removesuffix("$"), digest)
+    if not prefix or not prefix.group():
+        raise ValueError(contract.text("library", "revision"))
+    return prefix.group()
+
+
 def revision(ctx, row):
-    return call(ctx, "codec.digest", text=encode(ctx, method_body(row)))["hex"][:16]
+    return _version(ctx, method_body(row))
 
 
 def branch_revision(ctx, rows, path):
     members = sorted((key, revision(ctx, row)) for key, row in rows.items() if row["path"][:len(path)] == path)
-    return call(ctx, "codec.digest", text=encode(ctx, members))["hex"][:16]
+    return _version(ctx, members)
 
 
 def check_revision(args, expected):
@@ -166,8 +178,8 @@ def focus_fields(row):
 
 
 def step_text(part):
-    return (contract.annotated("library", "focus_step", {"focus", "step"}, focus=part["focus"], step=part["step"])
-            if part.get("focus") else contract.annotated("library", "unassigned_step", {"step"}, step=part["step"]))
+    return (contract.text("library", "focus_step", focus=part["focus"], step=part["step"])
+            if part.get("focus") else contract.text("library", "unassigned_step", step=part["step"]))
 
 
 def note_fields(row):
@@ -249,12 +261,11 @@ def snapshot(ctx):
     if (not isinstance(old, dict) or set(old) - {"checklists", "originals"}
             or not isinstance(old.get("checklists"), dict) or not isinstance(old.get("originals", {}), dict)):
         raise ValueError(contract.text("library", "invalid_catalog"))
-    # Preserve the original for compare-and-swap. Never consult or persist retired name lists.
     rows = {}
     fields = {"path", "overview", "focus", "step", "tree", "provenance", "ticket", "author", "updated_by",
               "source_sha256", "additional_sources"}
     for key, row in old["checklists"].items():
-        if not isinstance(row, dict) or set(row) - fields - {"tools"} or not {"path", "step"} <= row.keys():
+        if not isinstance(row, dict) or set(row) - fields or not {"path", "step"} <= row.keys():
             raise ValueError(contract.text("library", "invalid_catalog"))
         extra = row.get("additional_sources", [])
         if (not isinstance(extra, list) or (extra and not row.get("source_sha256"))
@@ -271,7 +282,7 @@ def snapshot(ctx):
         situation(row.get("overview"))
         focus_field(row)
         ordered_tree(row.get("tree", []))
-        rows[key] = {k: v for k, v in row.items() if k in fields}
+        rows[key] = dict(row)
     return old, rows
 
 
@@ -349,13 +360,13 @@ def open_branch(ctx, rows, path, key=None, version=None):
     if path and not children and not leaves:
         if len(path) == 1 and path[0] in rows and key is None and version is None:
             error = contract.text("diagnostics", "checklist_path_id", method_id=encode(ctx, path[0]))
-            return dict(ok=False, code="unknown_label", path=path, matched=[], checklist_id=path[0],
+            return dict(ok=False, code="unknown_checklist", path=path, matched=[], checklist_id=path[0],
                         error=error, labels=[], checklists={}, trees=[])
         parent = path[:-1]
         while parent and not any(row["path"][:len(parent)] == parent for row in rows.values()):
             parent.pop()
         index = len(parent)
-        return dict(ok=False, code="unknown_label", path=path, matched=parent,
+        return dict(ok=False, code="unknown_checklist", path=path, matched=parent,
                     error=contract.text("diagnostics", "checklist_label",
                                          index=index, label=repr(path[index]), parent=repr(parent)),
                     labels=branch(rows, parent)[0], checklists={}, trees=[])
@@ -367,17 +378,17 @@ def open_branch(ctx, rows, path, key=None, version=None):
         if version is not None and version != revision(ctx, rows[key]):
             raise ValueError(contract.text("library", "path_stale"))
         leaves = {key: leaves[key]}
-    result = contract.ResultText()
+    result = []
     result.append(" / ".join(path) or contract.text("library", "root"))
     if key is None:
         result.append(contract.text("library", "branch", revision=branch_revision(ctx, rows, path)))
         if children:
-            result.append(*contract.annotated("library", "labels", {"labels"}, labels=", ".join(children)))
+            result.append(contract.text("library", "labels", labels=", ".join(children)))
     for entry, root in leaves.items():
         row = rows[entry]
         result.append("")
         result.append(contract.text("library", "method", entry=entry, revision=revision(ctx, row)))
-        result.append(row["overview"], [dict(field="overview", start=0, length=len(row["overview"]))])
+        result.append(row["overview"])
         if any("{X}" in step for step in (root, *(item["step"] for item in row.get("tree", [])))):
             result.append(contract.text("library", "placeholder"))
         for part, depth in steps(row):
@@ -387,8 +398,8 @@ def open_branch(ctx, rows, path, key=None, version=None):
                 if part.get("receive"):
                     prefix_text += " receive=" + encode(ctx, part["receive"])
                 prefix_text += "] "
-            result.append(*step_text(part), prefix=prefix_text)
-    return dict(ok=True, text=result.render(), result_spans=result.spans,
+            result.append(prefix_text + step_text(part))
+    return dict(ok=True, text="\n".join(result),
                 read_revisions={k: revision(ctx, rows[k]) for k in leaves})
 
 
@@ -401,7 +412,7 @@ def list_page(ctx, rows, args):
     page = {}
     remaining = policy.recall.page_chars
     for key in sorted(rows, key=lambda k: (rows[k]["path"], k))[offset:]:
-        entry = dict(path=rows[key]["path"])
+        entry = dict(path=rows[key]["path"], revision=revision(ctx, rows[key]))
         size = len(encode(ctx, {key: entry}))
         if page and size > remaining:
             break
@@ -486,4 +497,4 @@ def operate(ctx, args, session=None):
                         **focus_field(saved))
         return dict(ok=True, ids=keys)
     except ValueError as exc:
-        return dict(ok=False, code="label_tree", error=str(exc))
+        return dict(ok=False, code="checklists", error=str(exc))

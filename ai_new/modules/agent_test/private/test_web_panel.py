@@ -132,6 +132,22 @@ def browser_transport(case):
 
 def browser_note_sources(page, case):
     """A system notice and a Note may coexist on entry or after a receipt."""
+    rejected = page.evaluate("""() => {
+        const body = {messages:[
+            {role:"system",content:"Rules"},
+            {role:"user",content:"Task"},
+            {role:"assistant",content:"",tool_calls:[{id:"a",function:{name:"todo",arguments:{}}}]},
+            {role:"tool",content:"Batch rejected",tool_call_id:"a",tool_name:"todo"}
+        ]};
+        const rejected = {number:2,rejected:true};
+        const detail = {input:body, origins:{messages:[{}, {}, rejected, rejected]}};
+        const root = document.createElement("div");
+        root.innerHTML = inputView(detail,body);
+        return Array.from(root.querySelectorAll(".piece summary b"), node => node.textContent);
+    }""")
+    case.assertTrue(any("Rejected proposal" in title for title in rejected), rejected)
+    case.assertTrue(any("todo · not executed" in title for title in rejected), rejected)
+    case.assertFalse(any("Model called" in title or "todo result" in title for title in rejected), rejected)
     rows = page.evaluate("""() => ["entry", "receipt", "correction"].map(state => {
         const notice = "Archive / variant 🗂", note = "Optional candidate 🗒", task = "Task";
         const messages = [{role:"system",content:notice},{role:"user",content:task}];
@@ -433,12 +449,26 @@ def browser_acceptance():
                 expect(page.locator("#trace")).to_contain_text("Vector cache")
                 for label in ("Tools selection", "Notes selection", "Memory selection", "Selection input"):
                     expect(page.locator("#trace")).to_contain_text(label)
+                selection = page.evaluate("""() => {
+                    const el=document.createElement("div");
+                    el.innerHTML=recallSelections({
+                        retrieval_ms:{memory:{embedding_ms:60081,embedding_queue_ms:81,embedding_transport_ms:60000}},
+                        memory_lookup:{state:"shown",vector_error:"timed out",fulltext:{passages:1},
+                            candidates:[{number:1,position:1,lexical_rank:1,origin:"user_input"}],
+                            rerank:{state:"selected",elapsed_ms:426,selected:[1]}}
+                    });
+                    return [el.querySelector("summary").textContent,el.textContent];
+                }""")
+                for detail in ("Vector lookup failed", "Full text available", "Embedding 60081 ms", "Selector 426 ms"):
+                    case.assertIn(detail, selection[0])
+                for detail in ("Queue wait · 81 ms", "Transport · 60000 ms", "timed out", "Full text rank 1"):
+                    case.assertIn(detail, selection[1])
                 replay = page.evaluate("""() => ({
                     origins: methodLinks({offered:["memory"],origins:{tools:{memory:[
-                        {kind:"selected",search:7,candidate:2},{kind:"note",index:3},
+                        {kind:"selected",search:7,candidate:2},
                         {kind:"search_reader",number:8,invocation:"8/0",search:5}
                     ]}}}),
-                    missing: [null,"Old string",{source:"old"},[],[null],[{}],[{kind:"note",index:"bad"}]].map(value=>{
+                    missing: [null,"Old string",{source:"old"},[],[null],[{}],[{kind:"checklist_index",index:"bad"}]].map(value=>{
                         const detail={offered:["alpha"],origins:{tools:{alpha:value}}};
                         return [methodLinks(detail),toolRow(detail,{name:"alpha",description:"Saved request"},0)];
                     }),
@@ -475,7 +505,7 @@ def browser_acceptance():
                     tool: modelText('{"calls":[{"name":"example","arguments":{}}]}')
                 })""")
                 check = unittest.TestCase()
-                for item in ("Candidate 2", "Search 7", "Linked to Note 3", "Receipt 8/0", "Search 5", 'data-round="8"'):
+                for item in ("Candidate 2", "Search 7", "Receipt 8/0", "Search 5", 'data-round="8"'):
                     check.assertIn(item, replay["origins"])
                 for reasons, raw in replay["missing"]:
                     check.assertIn("Source not recorded", reasons)
@@ -509,7 +539,7 @@ def browser_acceptance():
                 check.assertIn("Vector query", replay["historical"])
                 check.assertIn("whole\nquery", replay["historical"])
                 check.assertNotIn("Trigger 1", replay["historical"])
-                check.assertIn("Selected 2 · 0 ms", replay["notes"])
+                check.assertIn("Selected 2 · Selector 0 ms", replay["notes"])
                 check.assertIn("Task &lt;input&gt; and candidates", replay["notes"])
                 check.assertIn("Vector candidates", replay["notes"])
                 check.assertIn("Visible in this request", replay["notes"])
@@ -628,22 +658,19 @@ def browser_acceptance():
                 evidence = page.evaluate("""()=>{
                     const choices=[{index:2,id:"internal-id",revision:"internal-key"}];
                     const detail={origins:{state:{checklist_choices:choices}},note_matches:[
-                        {...choices[0],path:["Review","Library name"],tools:["memory","exec"]}],
+                        {...choices[0],path:["Review","Library name"]}],
                         offered:["memory"],messages:[{tool_calls:[
                             {function:{name:"checklist",arguments:{action:"open",index:2}}}]}]};
                     return [methodLinks(detail),checklistEvidence(detail),checklistEvidence({...detail,
                         observations:{"1/0":{name:"checklist",operation:"checklist.open",ok:false}}}),
                         methodLinks({...detail,offered:["memory","todo"],origins:{...detail.origins,
-                            references:{exec:[{kind:"note",index:2}],context:[{kind:"directory"}]}}})];
+                            references:{exec:[{kind:"directory"}],context:[{kind:"directory"}]}}})];
                 }""")
-                check.assertIn("Note 2", evidence[0])
-                check.assertIn("Offered · memory", evidence[0])
-                check.assertIn("Not offered in this round · exec", evidence[0])
                 check.assertIn("2 available tools · 2 references", evidence[3])
+                check.assertIn("memory", evidence[0])
                 check.assertIn("Reference · exec", evidence[3])
                 check.assertIn("Reference · context", evidence[3])
-                check.assertNotIn("Not offered in this round · exec", evidence[3])
-                check.assertNotIn("Offered · exec", evidence[3])
+                check.assertNotIn("Reference · memory", evidence[3])
                 check.assertNotIn("internal-", "".join(evidence))
                 check.assertIn("Requested checklist.open", evidence[1])
                 check.assertIn("No Checklist receipt recorded", evidence[1])
@@ -887,7 +914,6 @@ def browser_acceptance():
 
 def browser_benchmark(case):
     """Interrupt a concurrent offline batch after acknowledgement and resume it through the public command."""
-    import asyncio
     import hashlib
     import json
     import os
@@ -896,7 +922,9 @@ def browser_benchmark(case):
     from unittest.mock import patch
     import test_start
     from ai_new.modules.agent_test.private import _benchmark
-    from _prompt_fixture import assigned, assignment, prompt
+    from hive_policy import ticket_owner
+    from string import Template
+    from _prompt_fixture import assignment, load
 
     questions = ["What is the first item?\nA\nB\nRef QP-125", "What is the last item?\nβ\nα\nRef XK-491"]
     cases = [dict(prompt=text, sha256=hashlib.sha256(text.encode()).hexdigest(), answers=["Expected only"])
@@ -904,6 +932,14 @@ def browser_benchmark(case):
     follow = "Please send the revised summary."
     last = "Please resend the revised file."
     child = "Complete the first summary."
+    labels = load(case.directory / "agent/todos/prompts.yaml")["user"]
+    delegated = Template(labels["brief"]).substitute(assignment(child))
+    tasks = {}
+    for source, values in (("root", [*questions, follow, last]), ("child", [delegated])):
+        origin = labels[source]
+        for heading in (origin, Template(labels["standing"]).substitute(origin=origin)):
+            for value in values:
+                tasks[Template(labels["input"]).substitute(origin=heading, text=value)] = value
     contents = {questions[0]: "First QP-125", follow: "Updated QP-125"}
 
     def expected(text):
@@ -914,20 +950,36 @@ def browser_benchmark(case):
         dict(prompt=last, sha256=hashlib.sha256(last.encode()).hexdigest(), expect=expected(contents[follow]))])
     cases[1].update(marker="XK-491")
     barrier = threading.Barrier(len(cases), timeout=policy.defaults.runtime.future_timeout)
+    runtime = case.ctx.runtime
+    run_demand = runtime._run_demand
+    owners = set()
+    admission = threading.Lock()
+
+    def concurrent_start(demand, data):
+        # Rendezvous the ticket workers before inference admission. A simulated
+        # HTTP response cannot wait for another request to own the same slot.
+        if demand == "ticket-run":
+            with admission:
+                first = len(owners) < len(cases) and data["id"] not in owners
+                if first:
+                    owners.add(data["id"])
+            if first:
+                barrier.wait()
+        return run_demand(demand, data)
+
     seen = []
 
     async def answer(payload):
         case.assertIn("checklist", case.recorded_tools(payload))
         body = next(m["content"] for m in payload["messages"] if m["role"] == "user")
         case.assertNotIn("Expected only", json.dumps(payload))
-        assignment_text = case.current_input(body).partition("\n\n" + prompt("recall.notes"))[0]
-        original, = [q for q in questions + [follow, last, assigned(child)] if assignment_text.endswith(q)]
+        matches = [value for task, value in tasks.items() if body.startswith(task)]
+        case.assertEqual(len(matches), 1, "Expected one complete active task before references and receipts")
+        original, = matches
         seen.append(original)
-        if original in questions and seen.count(original) == 1:
-            await asyncio.to_thread(barrier.wait)
         if original == questions[0] and seen.count(original) == 1:
             return dict(todos=[assignment(child)])
-        if original in (assigned(child), follow):
+        if original in (delegated, follow):
             if seen.count(original) == 1:
                 return dict(here=[dict(name="means", arguments=dict(collection="tools", query="publish"))])
             if seen.count(original) == 2:
@@ -935,15 +987,15 @@ def browser_benchmark(case):
                 return dict(here=[dict(name="publish", arguments=dict(path="summary.txt", text=text)),
                                   dict(name="publish", arguments=dict(path="invalid.png", text="Undecodable image")),
                                   dict(name="means", arguments=dict(collection="tools", query="done"))])
-            if original == assigned(child):
+            if original == delegated:
                 return dict(done=dict(input="Child attachment", deliver=True))
         return "**Answer**\n" + original
 
-    runtime = case.ctx.runtime
     case.browser_answer = answer
     try:
         with tempfile.TemporaryDirectory() as directory, patch.object(
-                runtime, "dispatch", type(runtime).dispatch.__get__(runtime)):
+                runtime, "dispatch", type(runtime).dispatch.__get__(runtime)), patch.object(
+                runtime, "_run_demand", concurrent_start):
             source = Path(directory, "cases.json")
             saved = Path(directory, "results.json")
             source.write_text(json.dumps(cases), encoding="utf8")
@@ -1000,7 +1052,9 @@ def browser_benchmark(case):
             case.assertEqual(third["files"], [])
             case.assertEqual(third["observations"]["status"], "mismatch")
             case.assertEqual(test_start.main(args), 3)
-            case.assertCountEqual(seen, [*questions, questions[0], last, *[assigned(child), follow] * 3])
+            case.assertCountEqual(seen, [*questions, questions[0], last, *[delegated, follow] * 3])
+            case.assertFalse(barrier.broken, "Ticket workers did not overlap before native slot admission")
+            case.assertEqual(owners, {ticket_owner(ticket) for ticket in ids})
     finally:
         case.browser_answer = None
 

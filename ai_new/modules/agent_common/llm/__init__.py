@@ -9,10 +9,10 @@ The net module sends requests, codec parses JSON and config reads configuration.
 """
 from __future__ import annotations
 
-from hive_policy import (module_text, native_model, native_port, periodic_suffix, policy, provider_tools,
+from hive_policy import (listener_slot, module_text, native_model, native_port, periodic_suffix, policy, provider_tools,
                          resident_options, resident_sampling)
 
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from contextvars import ContextVar
 from functools import lru_cache
 from itertools import groupby
@@ -640,14 +640,18 @@ def _result(ctx, out, wire):
     return out
 
 
-class _ReasoningStream:
-    """Observe generated token IDs only. A channel boundary ends the current run."""
+class _NativeStream:
+    """Observe contiguous token IDs within reasoning or a single native call."""
 
-    def __init__(self, codec):
+    def __init__(self, codec, markers):
         self.codec = codec
+        self.markers = markers
+        self.native_batch = False
+        self.in_call = False
         self.tokens = []
+        self.generated = 0
         self.start = 0
-        self.minimum = policy.context.repeated_reasoning_tokens
+        self.minimum = policy.context.repeated_generation_tokens
         self.copies = policy.context.repetition_count
         self.next_check = self.minimum
         self.interrupted = False
@@ -662,30 +666,54 @@ class _ReasoningStream:
         valid = (isinstance(tokens, list) and bool(tokens)
                  and all(type(token) is int and token >= 0 for token in tokens))
         if valid:
-            self.tokens.extend(tokens)
+            # llama.cpp may combine an incomplete UTF-8 sequence into one
+            # packet and report only its last ID. Distinguish both bytes and
+            # width in that case: equal trailing IDs alone prove nothing.
+            predicted = decoder.get("tokens_predicted")
+            emitted = self.generated + len(tokens)
+            if type(predicted) is int and predicted > emitted:
+                self.tokens.append((tokens, predicted - self.generated, decoder.get("content")))
+                self.generated = predicted
+            else:
+                self.tokens.extend(tokens)
+                self.generated = emitted
         elif not (isinstance(decoder, dict) and decoder.get("stop") and not decoder.get("content")):
             self.complete_ids = False
         message = event.get("message")
+        # The adapter emits a verified opening token once per batch. It buffers
+        # call JSON until stop, so subsequent boundaries are in the decoder stream.
+        piece = decoder.get("content") if valid else None
+        if valid and tokens == [event.get("tool_start_token")] and piece == self.markers.get("start"):
+            self.native_batch = True
+        boundary = self.native_batch and piece in (self.markers.get("start"), self.markers.get("end"))
+        if boundary:
+            self.in_call = piece == self.markers["start"]
         if (not valid or event.get("done") is not False or event.get("error")
-                or decoder.get("stop") or decoder.get("error") or "tool_start_token" in event
+                or decoder.get("stop") or decoder.get("error") or "tool_start_token" in event or boundary
                 or not isinstance(message, dict) or message.get("content") or message.get("tool_calls")
-                or not isinstance(message.get("thinking"), str)):
+                or not (self.in_call or isinstance(message.get("thinking"), str))):
             self.start = len(self.tokens)
-            self.next_check = self.start + self.minimum
+            self.next_check = self.generated + self.minimum
             return None
-        if len(self.tokens) < self.next_check:
+        if self.generated < self.next_check:
             return None
-        self.next_check = len(self.tokens) + max(1, self.minimum // self.copies)
+        self.next_check = self.generated + max(1, self.minimum // self.copies)
         repeated = periodic_suffix(self.tokens[self.start:], self.copies)
         if repeated:
             period, copies = repeated
+            period = sum(t[1] if isinstance(t, tuple) else 1 for t in self.tokens[-period:])
             if period * copies >= self.minimum:
                 self.interrupted = True
-                event = dict(kind="reasoning_repetition", period_tokens=period, copies=copies,
-                             generated_tokens=len(self.tokens))
+                kind = "tool_repetition" if self.in_call else "reasoning_repetition"
+                event = dict(kind=kind, period_tokens=period, copies=copies,
+                             generated_tokens=self.generated)
                 if self.complete_ids:
                     event["digest"] = self.digest()
                 return event
+
+
+class _AdmissionCancelled(Exception):
+    """The caller withdrew a queued request before transmission."""
 
 
 async def _route_chat(ctx, payload):
@@ -707,18 +735,39 @@ async def _route_chat(ctx, payload):
         request["stop_when"] = payload["stop_when"]
     guard = None
     data = enc["payload"]
-    if (data.get("native") and data.get("think") and not payload.get("local_only")
+    if (data.get("native") and not payload.get("local_only")
             and "format" not in data and enc["url"].endswith("/api/chat")):
-        request["stop_event"] = guard = _ReasoningStream(ctx.codec)
-    track = getattr(getattr(ctx, "runtime", None), "model_call", None)
-    if track:
-        track(call_id, 1)
+        markers = _profile(ctx, payload).get("tool_delimiters") or {}
+        request["stop_event"] = guard = _NativeStream(ctx.codec, markers)
+    runtime = getattr(ctx, "runtime", None)
+    track = getattr(runtime, "model_call", None)
+
+    def check():
+        if runtime and runtime.cancelled(call_id, payload["cancel"].get("since")):
+            raise _AdmissionCancelled
+
+    queued = None
+    admission = nullcontext()
+    if data.get("native"):
+        queued = ctx.clock.monotonic()["ts"]
+        endpoint = request["url"].replace("localhost", "127.0.0.1")
+        admission = listener_slot(endpoint, policy.pc.resident.parallel, check=check if call_id else None)
     try:
-        resp = await ctx.api.acall("net.request_stream", request, caller=None)
-    finally:
-        if track:
-            track(call_id, -1)
+        async with admission:
+            if queued is not None:
+                delay = round(1000 * (ctx.clock.monotonic()["ts"] - queued), 3)
+            if track:
+                track(call_id, 1)
+            try:
+                resp = await ctx.api.acall("net.request_stream", request, caller=None)
+            finally:
+                if track:
+                    track(call_id, -1)
+    except _AdmissionCancelled:
+        return dict(ok=False, code="cancelled", error=module_text("agent_common/llm", "queue_cancelled"))
     wire = _wire(ctx, enc, resp, body, True)
+    if queued is not None:
+        wire["timing_ms"] = dict(wire.get("timing_ms") or {}, queue_ms=delay)
     if not resp.get("ok"):
         out = _fail(ctx, resp)
         if resp.get("code") == "stream_error":
@@ -729,7 +778,7 @@ async def _route_chat(ctx, payload):
         return out
     if resp.get("interruption"):
         if guard and guard.interrupted:
-            count = len(guard.tokens)
+            count = guard.generated
             wire.setdefault("inference", {})["generated_tokens"] = count
             return dict(ok=True, finish="intercepted", interruption=resp["interruption"],
                         usage=dict(completion_tokens=count), content="", wire=wire)

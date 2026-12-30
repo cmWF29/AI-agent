@@ -356,9 +356,6 @@ class RemoteVectorIndex:
                           staging=staging, expected_staging=expected_staging,
                           owners=list(owners), passages=[list(row) for row in passages])
 
-    def centroids(self, groups):
-        return self._call("centroids", groups=groups)
-
     def scores(self, target, ids=None):
         scores = self._call("scores", target=list(target), ids=None if ids is None else list(ids))
         return {int(key): score for key, score in scores.items()}
@@ -744,8 +741,6 @@ def _serve(ctx, route, payload):
                                    include_staging=payload.get("include_staging") is True) if payload.get("progress") else db.cursor()
             if op == "known":
                 return db.known(set(payload.get("digests") or []))
-            if op == "centroids":
-                return db.centroids(payload["groups"])
             if op == "scores":
                 ids = payload.get("ids")
                 return db.scores(payload["target"], None if ids is None else set(map(int, ids)))

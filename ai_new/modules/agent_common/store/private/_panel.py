@@ -184,7 +184,7 @@ class Storage:
     @contextmanager
     def _checklist_guard(self, expected):
         """Fence both pruning and late embedding batches with the catalog's CAS lock."""
-        record = dict(module="agent/todos", path="label-tree.yaml")
+        record = dict(module="agent/todos", path="checklists.yaml")
         _guard(self.ctx, "agent/logs", "vectors")
         _guard(self.ctx, record["module"], record["path"])
         with cas_lock(_p(**record, root=self.ctx.data_root)):

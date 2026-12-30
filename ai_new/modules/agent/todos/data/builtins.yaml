@@ -48,117 +48,11 @@ context:
     minimum: 1
     type: integer
     desc: Characters to return, or number of list entries.
-tool_labels:
-  returns:
-    summary: Routes belong to a tool signature. evaluate records a judgment only; it does not change rankings.
-    conflict: show returns the current revision. Use it for the next edit.
-  desc: Manage reusable tool routes, saved labels and project-level ranking reviews. show returns
-    the current definition and revision; pending lists unmerged routes; save replaces routes. Use revision from show for edits
-    or removal. find searches exact names, labels and paths on active routes. inspect reads a saved search by number; evaluate
-    records your judgment for a candidate; reviews lists those records; revise appends a correction. No action here runs the
-    target tool. A complete route matching a Checklist path associates that tool with its optional Note.
-  params:
-  - name: action
-    type: string
-    required: true
-    variants:
-      pending: {}
-      show:
-        required:
-        - name
-        optional:
-        - full
-      remove:
-        required:
-        - name
-        - revision
-      open:
-        optional:
-        - path
-      find:
-        required:
-        - query
-      inspect:
-        required:
-        - search
-        optional:
-        - full
-      evaluate:
-        required:
-        - search
-        - candidate
-        - assessment
-      reviews:
-        optional:
-        - candidate
-        - review
-      revise:
-        required:
-        - review
-        - version
-        - assessment
-      save:
-        required:
-        - name
-        optional:
-        - labels
-        - path
-        - path_segments
-        - path_lengths
-        - revision
-  - name: search
-    type: integer
-    desc: Saved search ID shown beside suggestions or in a lookup receipt.
-  - name: full
-    type: boolean
-    desc: For show, include the full tool definition. For inspect, include recorded descriptions, routes and diagnostics.
-  - name: candidate
-    type: string
-    desc: Exact candidate from that search or a filter for reviews.
-  - name: assessment
-    type: string
-    desc: Your judgment of the candidate and the reason for it. It does not change rankings automatically.
-  - name: review
-    type: integer
-    desc: Project review number from evaluate or reviews. Filtering keeps the same numbers.
-  - name: version
-    type: integer
-    desc: Current review version to revise.
-  - name: revision
-    type: string
-    desc: Current route revision from show. Omit when adding new routes.
-  - name: name
-    type: string
-    desc: Existing registered tool name, unchanged. To add a new search term use labels, not name.
-  - name: labels
-    type: list
-    items:
-      type: string
-    desc: Independent single-label routes. Combine with path or path_segments and path_lengths as needed.
-  - name: path
-    type: list
-    items:
-      type: string
-    desc: For open, a prefix to browse the label tree. For save, one label path as an array of strings.
-  - name: path_segments
-    type: list
-    items:
-      type: string
-      pattern: \S
-    desc: For multiple routes, list all their labels in order and supply path_lengths. Each label stays intact.
-  - name: path_lengths
-    type: list
-    items:
-      type: integer
-      minimum: 1
-    desc: One positive label count per route, in order. Counts must cover path_segments exactly.
-  - name: query
-    type: string
-    desc: Intent to recall for find.
 checklist:
   returns:
     cursor: offset
-    manual: List returns total, offset, count, checklists keyed by exact ID and next_offset (null at the end). Open by checklist_id for steps and revision.
+    manual: List returns total, offset, count, checklists keyed by ID with paths and revisions, and next_offset (null at the end).
+      For open or run, use a visible Note index or a returned ID in the current menu. Hive binds the revision.
       Only run starts steps. Supply goal, context, constraints and expected_output for every run.
       Each focus question becomes one Todo. Run returns replies and tool receipts.
       To save, supply guidance in step for the root and in steps for each additional step you submit.
@@ -174,7 +68,7 @@ checklist:
   result_reader: checklist
   desc: run gives each focus question to a separate Todo with the four task fields you supply.
     It returns their replies and tool receipts in order. open and read preview questions and optional guidance.
-    list pages through method IDs and label paths. adapt converts SKILL.md into a proposed method and prerequisites.
+    list pages through method IDs and category paths. adapt converts SKILL.md into a proposed method and prerequisites.
     save returns the committed method. Supply both ID and revision to edit.
     move and remove edit the method library.
   params:
@@ -230,17 +124,19 @@ checklist:
     desc: Zero-based list position. Omit for the first page or use next_offset from a previous page.
   - name: markdown
     type: string
+    pattern: \S
     desc: Complete SKILL.md text from a source you inspected. The local model proposes steps. Nothing is installed or run.
   - name: path
     type: list
     items:
       type: string
-    desc: Ordered Checklist labels from broad to specific.
+      pattern: \S
+    desc: Ordered Checklist categories from broad to specific.
   - name: checklist_id
     type: string
     minLength: 1
     pattern: \S
-    desc: Exact ID from list or search. For open or run, a visible Note index can replace this ID.
+    desc: For open or run select a returned ID from this request. For maintenance use the saved ID.
   - {name: goal, from_control: todo}
   - {name: context, from_control: todo}
   - {name: constraints, from_control: todo}
@@ -252,12 +148,14 @@ checklist:
   - name: revision
     type: string
     minLength: 1
-    pattern: \S
-    desc: Version of the selected method or branch.
+    pattern: '^[0-9a-f]{16}$'
+    desc: Exact saved revision of a method or branch for reading a step or changing the library.
   - name: destination
     type: list
+    minItems: 1
     items:
       type: string
+      pattern: \S
     desc: New prefix for move.
   - name: overview
     type: string
@@ -273,6 +171,7 @@ checklist:
       root first, then extra and included steps in depth-first order. Omit on edits retaining all questions by ID.
   - name: step
     type: string
+    pattern: \S
     desc: Guidance for readers of the first question. Exclude it from steps. Only focus is used as the task.
   - name: step_ids
     type: list
@@ -306,4 +205,5 @@ checklist:
     type: list
     items:
       type: string
-    desc: Optional existing Checklist IDs to copy as subtrees. Tool names and labels are not IDs.
+      pattern: \S
+    desc: Optional existing Checklist IDs to copy as subtrees. Tool names and categories are not IDs.

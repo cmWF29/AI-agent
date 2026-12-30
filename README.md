@@ -40,7 +40,7 @@ Qwen3 reranker from the Hugging Face cache or downloads it on first use.
 Run `python -B scripts/local.py` from the checkout.
 Open http://127.0.0.1:8787 on the same computer. This loopback-only setup has no login.
 Initial provisioning stages the shared
-tool labels, Checklist library and both vector indexes in the user's `.hive-local` directory.
+Checklist library and both vector indexes in the user's `.hive-local` directory.
 Later launches reuse the directory. Changes to the embedding model digest or
 embedding endpoint require fresh embeddings. Changing only the chat model leaves
 the vector indexes intact.
@@ -57,8 +57,11 @@ and the renderer tool is absent.
 ## Inspect a tool decision
 
 Open a practice in the console to compare the model request with the receipts.
-The local selector can offer relevant tools with their parameters in the
-current request. The main model chooses which tools to call. A short reference
+Hive searches automatically only when a user message or new Todo arrives,
+including each Checklist step. The query uses the authored input fields.
+Results and corrections return to that Todo without another automatic search.
+Tools offered on entry can remain available in the same Todo while access
+and signatures still match. The main model chooses which tools to call. A short reference
 names a capability the model can load with `means`. A capability search
 loads the returned tools' entry forms on the next decision of that Todo.
 A Checklist Note offers a choice to inspect or
@@ -202,11 +205,13 @@ Use one Ollama server per PC. The Windows resident starts Ollama for embedding
 and inventory. For the native model in the PC profile it runs the installed
 GGUF once through the bundled llama-server and a loopback chat adapter.
 Use a bundle that supports `--fit`, `--fit-ctx`, `--fit-target` and `--ubatch-size`.
-The default uses a Q4 KV cache for the native decoder and CPU embeddings.
+The default uses a Q4 KV cache for the native decoder and resident CPU embeddings.
 The [platform contract](ai_new/modules/agent_common/demand_engine/data/demands/platform-contract.yaml)
-sets the GPU memory margin, physical microbatch and parallelism. The decoder
-reserves the full context for every parallel slot and can place layers in host
-memory when the GPU cannot hold the model and cache.
+sets the GPU memory margin, physical microbatch and independent native and
+embedding concurrency. The decoder uses continuous batching, reserves the full
+context for each native slot and can place layers in host memory when the GPU
+cannot hold the model and cache. Check each slot's `n_ctx` on the decoder's
+loopback `GET /slots` endpoint.
 The native channel constrains tool arguments during sampling. Other models
 continue to use Ollama. The relay forwards to these same listeners. If a desktop
 service owns Ollama, stop that service before starting the resident. A duplicate
@@ -215,12 +220,21 @@ GPU backend directory in the PC profile. Keep all local ports distinct.
 
 The resident starts the bundled llama-server for ranking first. Its default
 profile reserves CUDA memory for the full ranker and uses a quantized KV cache.
-The native decoder fits once the rank server is ready. On Windows, WDDM
-can evict the other process's CUDA allocations. The decoder margin
-(`settings.pc.resident.fit_target_mib`) leaves space for the ranker even
-when CUDA reports that space as available. Tune it against concurrent
-rank and generation throughput, checking dedicated and shared GPU memory.
-The decoder changes layer placement while retaining all configured windows.
+After fitting the native decoder, the resident warms the configured embedding
+model in Ollama. It checks the digest, context and `size_vram` in `GET /api/ps`.
+The supplied PC reserves GPU memory for the decoder and ranker. Change
+`todos.embedding_gpu_layers` to a positive count only where GPU capacity
+also covers embeddings. Startup rejects silent CPU fallback in this mode.
+Set `todos.embedding_keep_alive` to a positive interval to release an idle
+embedding runner. Under `settings.pc.resident`,
+`embedding_window` and `embedding_batch_tokens` size this service independently
+of the generation window. An explicit `todos.embedding_context_length` takes
+precedence. Hive splits oversized embedding input without truncation. Explicit zero
+`todos.embedding_gpu_layers` opts into CPU embeddings. Unload-on-use
+(`todos.embedding_keep_alive: 0`) skips preloading. Restart the resident and
+node together after changing embedding settings. On Windows, WDDM
+can evict the other process's CUDA allocations. Tune the `settings.pc.resident.fit_target_mib`
+margin against concurrent throughput, PCIe traffic and dedicated and shared memory.
 Choose `settings.reranker.gpu_layers: 0` in the platform contract to run
 ranking on the CPU, or use a positive layer count for partial offload.
 With GPU ranking selected, the bundled CUDA backend and CUDA0 must be available.

@@ -34,8 +34,7 @@ class ModelText(unittest.TestCase):
         keys = ("reranker_query", "selector", "selector_operations", "selector_notes", "selector_memory",
                 "selector_source", "selector_source_id",
                 "selector_range", "selector_range_id", "selector_merge",
-                "selector_protocol", "selector_rejected", "selector_interrupted", "rejected_tools",
-                "selector_failure", "selector_unknown", "selector_memory_record")
+                "selector_memory_record")
         for key in keys:
             data["recall"][key] += " $typo"
         changed = yaml.safe_dump(data).encode()

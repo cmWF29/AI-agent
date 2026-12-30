@@ -83,31 +83,13 @@ def proposal(method):
     return result
 
 
-def routes(args):
-    if "path_segments" not in args and "path_lengths" not in args:
-        return []
-    labels, lengths = args.get("path_segments"), args.get("path_lengths")
-    if (not _strings(labels) or not isinstance(lengths, list)
-            or any(type(n) is not int or n <= 0 for n in lengths) or sum(lengths) != len(labels)):
-        raise ValueError(contract.text("flat", "routes"))
-    paths = []
-    start = 0
-    for length in lengths:
-        paths.append(labels[start:start + length])
-        start += length
-    return paths
-
-
 def check(name, args, spec, field):
     """Reject nested values and mismatched columns before any call in the batch runs."""
     if any(isinstance(v, dict) or isinstance(v, list) and any(isinstance(i, (dict, list)) for i in v)
            for v in args.values()):
         raise ValueError(contract.text("flat", "nested", field=field))
-    if args.get("action") == "save":
-        if name == "checklist":
-            checklist(args)
-        elif name == "tool_labels":
-            routes(args)
+    if args.get("action") == "save" and name == "checklist":
+        checklist(args)
 
 
 def leaf(prop, *, array=True):

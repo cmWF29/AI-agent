@@ -1,10 +1,11 @@
 
-from hive_policy import module_text, policy
+from hive_policy import module_text, policy, renderer_binding
 import re
 
 
 STORE = dict(module="agent_common/tools", path="project-commands.yaml")
 SHARED = "*"
+COMMAND_FIELDS = ("project", "name", "desc", "argv", "workspace_files", "requires_args", "revision")
 RESERVED = {"memory", "todo", "means", "done", "publish"}
 
 
@@ -23,7 +24,7 @@ def available(rows, project):
 
 
 def command(row):
-    return {k: v for k, v in row.items() if k not in ("route", "activity")} if row else None
+    return {key: row[key] for key in COMMAND_FIELDS if key in row} if row else None
 
 
 def activity(row):
@@ -52,7 +53,7 @@ def record(ctx, binding, result):
         counts[str(code)] = counts.get(str(code), 0) + 1
         updated = dict(calls=prior["calls"] + 1, ok_count=prior["ok_count"] + int(result.get("ok") is True),
                        by_code=counts, last_code=code)
-        changes = {**old, project: {**items, name: dict(row, activity=updated)}}
+        changes = {**old, project: {**items, name: dict(binding, activity=updated)}}
         saved = ctx.api.call("store.cas", dict(STORE, expected=old, value=changes), caller=None)
         if saved.get("ok"):
             return
@@ -76,7 +77,7 @@ def definition(ctx, project, name, args):
         raise ValueError(module_text("agent_common/tools", "invalid_requires_args"))
     if args.get("requires_args"):
         spec["requires_args"] = True
-    text = ctx.api.call("codec.json_encode", dict(value=spec), caller=None)["text"]
+    text = ctx.api.call("codec.json_encode", dict(value=command(spec)), caller=None)["text"]
     spec["revision"] = ctx.api.call("codec.digest", dict(text=text), caller=None)["hex"]
     return spec
 
@@ -117,8 +118,7 @@ def change(ctx, project, args, reserved):
         if wanted is None:
             updated.pop(name)
         else:
-            prior_route = items.get(name, {}).get("route")
-            updated[name] = dict(wanted, route=prior_route) if prior_route else wanted
+            updated[name] = wanted
         changes = dict(old or {})
         if updated:
             changes[project] = updated
@@ -143,14 +143,20 @@ def parameters(runner, requires_args=False):
     return [extra, *(p for p in runner["params"] if p["name"] != "argv")]
 
 
+def image_parameters(runner, image):
+    return [image["argv"], *(p for p in runner["params"] if p["name"] != "argv")]
+
+
 def public_tool(name, spec, runner):
-    """Build the command contract used both to sign initial routes and to dispatch."""
+    """Build the registered command contract for discovery and dispatch."""
+    image = renderer_binding(spec)
+    if image is not None and not image:
+        return None
     return dict(name=name, module="project_command", process=runner["process"],
                 activity=activity(spec),
                 **({"returns": runner["returns"]} if runner.get("returns") else {}),
-                desc=spec["desc"], binding=command(spec),
-                **({"route": spec["route"]} if "route" in spec else {}),
-                params=parameters(runner, spec.get("requires_args", False)))
+                desc=image["description"] if image else spec["desc"], binding=command(spec),
+                params=image_parameters(runner, image) if image else parameters(runner, spec.get("requires_args", False)))
 
 
 def expose(ctx, project, catalog, reserved):
@@ -161,4 +167,5 @@ def expose(ctx, project, catalog, reserved):
     for name, spec in available(read(ctx), project).items():
         if name in reserved or ctx.tools.has(name):
             continue
-        catalog.append(dict(public_tool(name, spec, runner), **manager))
+        if tool := public_tool(name, spec, runner):
+            catalog.append(dict(tool, **manager))

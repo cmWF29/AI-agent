@@ -111,13 +111,14 @@ function systemRows(d,value,path,index=0){
     return fold(index?"Current system context":"System prompt",path,system,"group");
 }
 const toolReasonLabels={
-    direct:"Direct tool",selected:"Selected by the local model",note:"Linked to Note",checklist_index:"Checklist for Note",
+    direct:"Direct tool",selected:"Selected by the local model",checklist_index:"Checklist for Note",
+    entry_selection:"Selected when this Todo started",
     active_checklist:"Active Checklist step",reflection:"Private reflection",lookup:"Offered by an explicit lookup",
     lookup_action:"Action from an explicit lookup",previous_lookup:"Action kept from the previous lookup",
     recent_tool:"Recently loaded or used in this Todo",
     failed_call:"Failed call",unconfirmed_call:"Unconfirmed result",receipt_action:"Action from a receipt",workspace_file:"Publish workspace files",
-    search_reader:"Read search results",search_inspection:"Inspect search ranking",argument_reader:"Read archived arguments",
-    manager:"Manage a returned tool",command_labels:"Review command labels",result_reader:"Read a tool result",
+    search_reader:"Read search results",argument_reader:"Read archived arguments",
+    manager:"Manage a returned tool",result_reader:"Read a tool result",
     published_file:"Reader for a published file",cursor:"Continue a paged result",memory_search:"Reader for a Memory receipt",
     ticket_files:"Ticket files at request start",inventory_error:"File listing unavailable",conversation:"Read prior turns",
     conversation_index:"Read a visible conversation index",memory_index:"Read visible Memory",window:"Read archived input",
@@ -169,8 +170,8 @@ function messageRows(d,list,system,split=-1,tools=""){
                 const call=byId.get(block.tool_use_id);
                 const src=o.messages?.[matches({tool_call_id:block.tool_use_id},"tool")]||{};
                 const name=call?.name||src.operation||"Tool";
-                return piece(fromRound(src.returned||call?.number||src.number)+name+" result",path,block.content,
-                    block.is_error?"bad":"result",false,block.tool_use_id);
+                return piece(fromRound(src.returned||call?.number||src.number)+name+(src.rejected?" · not executed":" result"),path,block.content,
+                    src.rejected||block.is_error?"bad":"result",false,block.tool_use_id);
             }).join("");
         }
         const k=matches(m,m.role);
@@ -236,12 +237,13 @@ function messageRows(d,list,system,split=-1,tools=""){
                 .map(b=>({id:b.id,function:{name:b.name}})):[]);
             for(const call of calls)if(call.id)byId.set(call.id,{name:call.function?.name,number:src.number,index:i});
             const names=calls.map(c=>c.function?.name).filter(Boolean);
-            const title=fromRound(src.number)+(names.length?"Model called "+names.join(", "):"Model output");
+            const title=fromRound(src.number)+(names.length?(src.rejected?"Rejected proposal · ":"Model called ")+names.join(", "):"Model output");
             return piece(title,path,m,"prior",false,calls.map(c=>c.id).filter(Boolean).join(", "));
         }
         if(m.role==="tool"){
             const call=byId.get(m.tool_call_id);
             const name=call?.name||src.operation||m.tool_name||m.name||"Tool";
+            if(src.rejected)return piece(fromRound(src.number)+name+" · not executed",path,text,"bad",true,m.tool_call_id);
             const label=src.returned?"Child result":src.outcome_unknown?name+" unconfirmed":src.error?"Hive error":name+" result";
             const at=src.returned||call?.number||src.number;
             return piece(fromRound(at)+label,path,text,src.error?"bad":name==="means"?"recall":"result",Boolean(src.error),m.tool_call_id);
@@ -965,9 +967,6 @@ function wireChannel(body){
 function submittedCall(receipt){
     return Number.isSafeInteger(receipt.submission_index)?"Call "+(receipt.submission_index+1):"";
 }
-function noteMatch(d,choice){
-    return d.note_matches?.find(n=>n.id===choice.id&&n.revision===choice.revision&&n.index===choice.index);
-}
 function requiresRebuild(d,body){
     if(body.format)return true;
     const names=d.operation_names;
@@ -994,7 +993,6 @@ function checklistEvidence(d){
     return '<div class="checklistEvidence"><b>'+esc(summary)+'</b> · '+esc(receiptStatus)+'<small>This round only. Opening a Checklist reads it. Running it starts its steps.</small>'+proposals.join("")+'</div>';
 }
 function methodLinks(d){
-    const choices=d.origins?.state?.checklist_choices||[];
     const offered=new Set(d.offered||[]);
     const references=new Set(Object.keys(d.origins?.references||{}).filter(name=>!offered.has(name)));
     const rows=[];
@@ -1006,17 +1004,6 @@ function methodLinks(d){
         });
         const title=reference?"Reference · "+name:name;
         rows.push('<li><b>'+esc(title)+'</b>'+(reasons.join("")||" Source not recorded")+'</li>');
-    }
-    for(const choice of choices){
-        const note=noteMatch(d,choice);
-        if(!note?.tools?.length)continue;
-        const missing=note.tools.filter(name=>!offered.has(name)&&!references.has(name));
-        const mentioned=note.tools.filter(name=>references.has(name));
-        const available=note.tools.filter(name=>offered.has(name));
-        rows.push('<li><b>Note '+esc(choice.index)+' · linked tools</b>'+
-            (missing.length?'<div class="missingTool">Not offered in this round · '+esc(missing.join(", "))+'</div>':"")+
-            (mentioned.length?'<div>Reference · '+esc(mentioned.join(", "))+'</div>':"")+
-            (available.length?'<div>Offered · '+esc(available.join(", "))+'</div>':"")+'</li>');
     }
     if(!rows.length)return "";
     const title=offered.size+" available tools"+(references.size?" · "+plural(references.size,"reference"):"");
@@ -1095,7 +1082,17 @@ function selectedTools(row){
 }
 function selectorActions(row,includeReasons=false){
     const trace=row.tool_lookup?.rerank;
-    if(!trace)return "";
+    if(!trace){
+        const retained=[];
+        for(const [kind,table] of [["Tool",row.tool_sources],["Reference",row.tool_references]]){
+            for(const [name,reasons] of Object.entries(table||{})){
+                if(!Array.isArray(reasons))continue;
+                for(const reason of reasons)if(reason?.kind==="entry_selection")
+                    retained.push(kind+" · "+name+" · "+toolReason(reason));
+            }
+        }
+        return retained.length?'<div class="value">'+esc(retained.join("\n"))+'</div>':"";
+    }
     const offered=new Set();
     for(const [name,reasons] of Object.entries(row.tool_sources||{})){
         for(const r of selectedReasons(reasons))if(r.action)offered.add(name+"."+r.action);
@@ -1112,16 +1109,27 @@ function selectorActions(row,includeReasons=false){
     }
     return lines.length?'<div class="value">'+esc(lines.join("\n"))+'</div>':"";
 }
-function recallSelection(label,lookup,candidates,shown,actions=""){
-    if(!lookup)return "";
+function recallSelection(label,lookup,candidates,shown,times,actions=""){
+    if(!lookup||lookup.state==="opened"&&!lookup.rerank)return "";
     const trace=lookup.rerank;
     const picks=trace?.state==="selected"?trace.selected:null;
     const unresolved=(trace?.batches||[trace]).some((batch,i)=>
         !selectionStage(trace,batch,i).preliminary&&batch?.unresolved_sources?.length);
     const status=picks?(picks.length?"Selected "+picks.join(", "):unresolved?"No resolved citations":"Empty selection"):
         trace?.state==="unavailable"?"Selection unavailable":(trace?.state||lookup.state).replaceAll("_"," ");
-    const timing=Number.isFinite(trace?.elapsed_ms)?" · "+trace.elapsed_ms+" ms":"";
+    const timings=[];
+    if(lookup.vector_error)timings.push("Vector lookup failed");
+    if(lookup.vector_error&&lookup.fulltext?.passages)timings.push("Full text available");
+    for(const [phase,ms] of [["Embedding",times?.embedding_ms],["Selector",trace?.elapsed_ms]])
+        if(Number.isFinite(ms))timings.push(phase+" "+ms+" ms");
     let body="";
+    if(lookup.vector_error)body+=piece("Vector lookup failed","",lookup.vector_error,"bad");
+    if(Number.isFinite(times?.embedding_queue_ms)||Number.isFinite(times?.embedding_transport_ms))
+        body+=piece("Query embedding","Shared requests overlap. Transport starts after admission.",
+            ["Queue wait","Transport"].map((phase,i)=>{
+                const ms=[times.embedding_queue_ms,times.embedding_transport_ms][i];
+                return phase+" · "+(Number.isFinite(ms)?ms+" ms":"Not measured");
+            }).join("\n"));
     if(lookup.query_mode==="combined"&&lookup.query){
         body+=piece("Vector query","Text for matching",lookup.query,"",false);
         if(lookup.query_prefix)body+=piece("Embedding prefix","Added before the query",lookup.query_prefix,"",false);
@@ -1151,9 +1159,12 @@ function recallSelection(label,lookup,candidates,shown,actions=""){
         if(batch.selected)body+=piece(prefix+"Selected candidate numbers","Positions in this shortlist",batch.selected);
         if(!stage.preliminary)body+=citedSources(batch,prefix);
     }
-    if(lookup.error&&!trace?.reason)body+=piece("Reason","",lookup.error,"bad");
+    if(lookup.error&&lookup.error!==lookup.vector_error&&!trace?.reason)body+=piece("Reason","",lookup.error,"bad");
     body+=actions+piece("Visible in this request","From this selection only",shown.length?shown.join("\n"):"None");
-    return fold(label+" selection",status+timing,body,"piece");
+    return fold(label+" selection",[status,...timings].join(" · "),body,"piece");
+}
+function noteMatch(d,choice){
+    return d.note_matches?.find(n=>n.id===choice.id&&n.revision===choice.revision&&n.index===choice.index);
 }
 function recallSelections(d){
     const tools=d.tool_lookup,notes=d.note_lookup,memory=d.memory_lookup,knowledge=d.knowledge_lookup;
@@ -1173,10 +1184,11 @@ function recallSelections(d){
         if(Number.isSafeInteger(c.lexical_rank))fields.push("Full text rank "+c.lexical_rank);
         return fields.filter(Boolean).join(" · ")+trigger(c.trigger);
     });
-    return recallSelection("Tools",tools,toolRows,selectedTools(d),selectorActions(d))+
-        recallSelection("Notes",notes,noteRows,selectedNotes)+
-        recallSelection("Memory",memory,memoryRows,selectedMemory.map(m=>"Candidate "+m.position+" → Memory "+m.index+" · Round "+m.number))+
-        recallSelection("Knowledge",knowledge,(knowledge?.candidates||[]).map((ref,i)=>(i+1)+" · "+ref),knowledge?.shown||[]);
+    const times=d.retrieval_ms||{};
+    return recallSelection("Tools",tools,toolRows,selectedTools(d),times.tools,selectorActions(d))+
+        recallSelection("Notes",notes,noteRows,selectedNotes,times.checklists)+
+        recallSelection("Memory",memory,memoryRows,selectedMemory.map(m=>"Candidate "+m.position+" → Memory "+m.index+" · Round "+m.number),times.memory)+
+        recallSelection("Knowledge",knowledge,(knowledge?.candidates||[]).map((ref,i)=>(i+1)+" · "+ref),knowledge?.shown||[],times.knowledge);
 }
 function roundView(d,t){
     const wires=d.wire?.length?d.wire:[{}];

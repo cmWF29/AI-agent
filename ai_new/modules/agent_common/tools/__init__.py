@@ -1,7 +1,7 @@
 """Register and execute tools with the selected project's bindings and exclusions."""
 from __future__ import annotations
 
-from hive_policy import module_text, policy, project_record_path
+from hive_policy import module_text, policy, project_record_path, renderer_binding, valid_image_arguments
 
 import platform
 import re
@@ -195,7 +195,13 @@ async def _route_execute(ctx, payload):
         extra = args.get("argv", [])
         if not isinstance(extra, list) or not all(isinstance(x, str) for x in extra):
             return _argv_shape_error(ctx, args)
-        if current.get("requires_args"):
+        image = renderer_binding(current)
+        if image is not None:
+            if not image:
+                return dict(ok=False, code="stale_tool", error=module_text("agent_common/tools", "stale_command"))
+            if not valid_image_arguments(extra):
+                return dict(ok=False, code="bad_request", error=module_text("agent_common/tools", "renderer_input"))
+        elif current.get("requires_args"):
             limit = ctx.tools.parameter("exec", "argv")["minItems"]
             if len(extra) < limit:
                 return dict(ok=False, code="bad_request",

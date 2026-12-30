@@ -1,7 +1,7 @@
 """Read one bound ticket's timeline or a practice from its saved archives."""
 
 from . import _context as window
-from . import _tool_labels, _journal, _contract
+from . import _tool_search, _journal, _contract
 
 
 def tool_sources(turn):
@@ -44,6 +44,9 @@ def _origins(rec, detail, turn):
             origins.append(dict(**ref, parts=pieces))
             continue
         if pieces:
+            if any(p["kind"] == "diagnostic" for p in pieces):
+                origins.append(dict(**ref, operation=message.get("tool_name"), rejected=True))
+                continue
             result = next((p for p in pieces if p["kind"] == "result"), None)
             reply = next((p for p in pieces if p["kind"] == "done"), None)
             origins.append(dict(**ref, operation=message.get("tool_name"),
@@ -54,6 +57,7 @@ def _origins(rec, detail, turn):
         item = record(ref.get("number"))
         dispatch = item.get("dispatch") or {}
         origins.append(dict(**ref, operation=item.get("operation"),
+                            rejected=item.get("status") == "rejected",
                             returned=dispatch.get("returned"), error=bool(item.get("error"))))
     note_at = number if turn.get("note_matches") else None
     return dict(parts=mapping.get("parts"), system_ends=mapping.get("system_ends"),
@@ -117,7 +121,7 @@ def _archive(ctx, turn, rec, *, input_only=False, pair=False):
     search = (turn.get("retrieval") or {}).get("search")
     if search and not input_only and not pair:
         try:
-            detail["input_search"] = _tool_labels.inspect_search(ctx, rec, search)
+            detail["input_search"] = _tool_search.inspect_search(ctx, rec, search)
         except (KeyError, ValueError) as exc:
             issues.append(str(exc))
     if not input_only and not pair:
@@ -129,7 +133,7 @@ def _archive(ctx, turn, rec, *, input_only=False, pair=False):
         searches = [r["search"] for r in turn.get("observations", {}).values() if "search" in r]
         for search_id in searches:
             try:
-                saved = _tool_labels.inspect_search(ctx, rec, search_id)
+                saved = _tool_search.inspect_search(ctx, rec, search_id)
                 detail.setdefault("searches", []).append(saved)
                 detail.setdefault("search", saved)
             except (KeyError, ValueError) as exc:

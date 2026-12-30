@@ -54,25 +54,21 @@ what:
     entry in a batch, including earlier entries in that batch. Check the final
     catalog at the shared commit boundary. Reject an entire branch move or
     edit when a destination duplicates another complete method. Different
-    checks or dependencies may share a label and initial step. Leave judgments of similarity
+    checks or dependencies may share a path and initial step. Leave judgments of similarity
     to the reviewer.
     Preserve the language of user-authored
-    methods and tool labels in storage, loading and retrieval. Require provenance
+    methods in storage, loading and retrieval. Require provenance
     to match LibrarySource before accepting any install or edit. Validate the same
     references and revisions in every language. Adapt raw SKILL.md only on explicit
     request through the same local preview as checklist.adapt. Return the proposed
-    situation, label path, steps and prerequisites for review. Require the preview
+    situation, method path, steps and prerequisites for review. Require the preview
     to pair a single-line focus with each proposed step, including the first.
     Reject missing or misaligned headings before presenting a draft. Keep each
-    heading editable through review and confirmed installation. Use the complete
-    Markdown as the local query for distinct current label paths of eligible
-    tools. Apply the explicit tool search limit to optional suggestions. Fit
-    whole paths within the remaining budget and allow preview without hints
-    if retrieval fails or none fit. Preserve all source text and the output
+    heading editable through review and confirmed installation. Preserve the complete Markdown and the output
     reserve. Reject an oversized source before generation. Use the preview's local
     thinking setting for both prompt sizing and generation. Method inputs, imports and
     exports carry no tool-name list. Keep the structured
-    editor tree and route lists. The tool interface presents the same values in
+    editor tree. The tool interface presents the same values in
     ordered columns, with the same storage and revision checks. Keep the original source
     visible in the editor. Preview never installs packages, executes steps or writes
     a method. Require a separate confirmed install against the original revision.
@@ -96,7 +92,7 @@ what:
     entire batch. Keep only originals referenced after a catalog mutation or
     release merge, including removals through the Checklist tool. Removing a
     method retires its Note. Shared or independently registered tools remain
-    separate even if a tool label matched the removed method.
+    separate from the method catalog.
     Require an author-supplied nonblank single-line focus on the root and each
     following step before installation or replacement. Each focus is the
     complete question shown in the Note and assigned on run. Invite authors
@@ -113,12 +109,8 @@ what:
     current headings in execution order for the selector and the displayed
     Note and the same questions for execution. A missing focus leaves
     a legacy method available to inspect and repair but ineligible for recall or run.
-    Start with a read-only method view. Show the situation, provenance, ordered steps
-    and tools sharing the complete label path, including unavailable registered matches.
-    Use the active routes and matching signatures used by ticket recall. Preview the
-    matches while editing a method path. A method edit never rewrites tool labels.
-    Edit routes under Tools, one full path per line. Preserve segment boundaries,
-    including escaped literal slashes in a label. Separate import and editing from browsing. On phones,
+    Start with a read-only method view. Show the situation, provenance and ordered steps.
+    Separate import and editing from browsing. On phones,
     give the selected view the full available height and preserve the search on return.
     Pick a parent and preceding results by step in the editor. Generate internal step
     names for new rows, preserve imported identities, and reject changes that would
@@ -149,7 +141,7 @@ what:
     Read the release baseline per Checklist ID. Reject malformed manifests before
     changing the installed library.
     During a release, scripts/local.py --install-skill NAME selects a reviewed
-    built-in method by its unique final path label. Include the root heading
+    built-in method by its unique final path segment. Include the root heading
     alongside the titles in the tree. Use the same library-control
     revision and install operation in an existing data root. When the release
     includes originals, supply the exact Markdown and source_sha256 together

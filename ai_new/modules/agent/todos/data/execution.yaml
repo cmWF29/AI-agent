@@ -46,10 +46,13 @@ model_input:
     memory: [matched]
     context: [matched]
     project_tool: [changed]
-    tool_labels: [changed]
     checklist: [saved]
-  # Match the field that opens this Todo. Keep handoff background in the main request.
-  recall_assignment_fields: {root: input, child: goal, step: step, reflection: overview}
+  # Match only authored Input spans, in order, when this Todo starts.
+  recall_assignment_fields:
+    root: [input]
+    child: [goal, context, constraints, expected_output]
+    step: [goal, context, constraints, expected_output, step]
+    reflection: [overview, steps]
   recall_clause_boundary: '[,;!?\u3002\uff01\uff1f\uff1b\uff0c\uff1a\r\n]+|[.:](?=\s|$)|\Z'
   # In preference order, keep the separator with the preceding Memory passage.
   memory_passage_boundaries:
@@ -66,22 +69,6 @@ model_input:
     readers: [memory, archive, session_recall]
     operations: [context.read, context.match]
   memory_words: '\w+'
-  # Only public outcomes can trigger automatic recall on a direct return.
-  # Keep nested result content separate from request echoes and transport metadata.
-  recall_result_fields:
-    # Archive readers return the page beside its coordinates. In memory.read
-    # "result" is the requested slot, while another tool may return a result value.
-    by_operation:
-      memory.read: &read_page [error, observation, text]
-      context.read: *read_page
-      ticket_read_doc.read: *read_page
-      checklist.read: [error, text, focus]
-    body: [out, err, error, observation, text, result, output, content, message, note, focus,
-           items, files, match, matches, user_leads, ranking, checklists, controls, direct,
-           discoverable, actions, ids, change, proposal, tools, names, definition, reviews,
-           history, pending, stale, vector_error, catalog_error, label_error]
-    item: [text, name, path, paths, user, replies, candidate, overview, focus, description,
-           content, message, assessment, latest]
   # Only the process runner owns these timing fields. All other result fields participate.
   process_timing_fields: [seconds]
   # Only public return fields and recorded call parameters are eligible for excerpts.
@@ -103,15 +90,18 @@ model_input:
     tools: [memory]
   entry_actions:
     checklist: [list, open, run]
-    tool_labels: [inspect]
     project_tool: [list, show]
   automatic_entry_actions:
     context: [status, list]
   # Related controls are references. A declared result or argument reader
   # has its own binding to the returned source.
-  receipt_references: [search_reader, search_inspection, command_labels, manager]
+  receipt_references: [search_reader, manager]
   receipt_actions:
     checklist.adapt: [checklist.save]
+    checklist.list: [checklist.open, checklist.run]
+    checklist.open: [checklist.open, checklist.run]
+    checklist.read: [checklist.open, checklist.run]
+    checklist.save: [checklist.open, checklist.run]
   # A completed method exposes a reader, including at a delegated return.
   result_reader_actions:
     checklist.run: checklist.open
@@ -139,7 +129,7 @@ model_input:
   messages:
     user: [memory_quote, knowledge_quote, input, received, pointer, result, assignment, evidence, done, return_guide, diagnostic, ticket_paths, checklist_notes]
     assistant: [submission]
-    tool: [result, evidence, done, pointer, return_guide]
+    tool: [result, evidence, done, pointer, return_guide, diagnostic]
   channels: [native]
 
 tool_access:
@@ -149,7 +139,7 @@ tool_access:
 read_tools: [context, ticket_read_doc]
 
 checkpoint_sources:
-  agent/todos: [label-tree.yaml, tool-labels.yaml, reviews/*.yaml]
+  agent/todos: [checklists.yaml]
   agent_common/tools: [project-commands.yaml, messages.yaml]
   agent_common/exec: [messages.yaml]
   agent_common/llm: [messages.yaml]

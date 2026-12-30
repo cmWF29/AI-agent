@@ -1,14 +1,13 @@
 """A local, independent choice among already eligible vector candidates."""
 
 import asyncio
-from concurrent.futures import Future
 import math
 import re
-import threading
-from contextlib import asynccontextmanager, contextmanager
+from itertools import pairwise
+from contextlib import contextmanager
 from contextvars import ContextVar
 
-from hive_policy import policy
+from hive_policy import listener_slot, policy
 from . import _contract as contract
 from . import _content
 from . import _journal
@@ -16,40 +15,10 @@ from . import _inputs
 
 
 _inventory = ContextVar("decision_inventory", default=None)
-_slots = {}
-_slot_lock = threading.Lock()
 
 
-@asynccontextmanager
-async def _slot(endpoint):
-    """Share only this listener's slots across ticket threads and their event loops."""
-    waiter = None
-    with _slot_lock:
-        lane = _slots.setdefault(endpoint, dict(active=0, waiters={}))
-        waiters = lane["waiters"]
-        if lane["active"] < policy.reranker.parallel:
-            lane["active"] += 1
-        else:
-            waiter = Future()
-            waiters[waiter] = None
-    try:
-        if waiter is not None:
-            # Only the queue transfers permits. A cancelled asyncio task must not
-            # cancel the concurrent future from a different ticket's event loop.
-            await asyncio.shield(asyncio.wrap_future(waiter))
-        yield
-    finally:
-        with _slot_lock:
-            if waiter in waiters:
-                del waiters[waiter]
-            elif waiters:
-                next_waiter = next(iter(waiters))
-                del waiters[next_waiter]
-                next_waiter.set_result(None)
-            else:
-                lane["active"] -= 1
-                if not lane["active"]:
-                    del _slots[endpoint]
+def _slot(endpoint):
+    return listener_slot(endpoint, policy.reranker.parallel)
 
 
 @contextmanager
@@ -78,14 +47,6 @@ def _template_failure(trace, path, exc):
                  reason="missing_template" if isinstance(exc, KeyError) else "invalid_template")
 
 
-def event_text(row):
-    if "number" in row:
-        if row["kind"] == "interrupted":
-            return contract.text("recall", "selector_interrupted")
-        return contract.text("recall", "selector_protocol" if row["kind"] == "protocol" else "selector_rejected")
-    return row["query"]
-
-
 def selector_query(fragments, trace, *, sources=None, blocks=False):
     """Render the primary query with optional source citations for the chat selector."""
     def cited(origin, text):
@@ -112,8 +73,8 @@ def selector_query(fragments, trace, *, sources=None, blocks=False):
             validate(contract.template("recall", "selector_source_id"), ("number",))
         parts = []
         for fragment in fragments:
-            origin, text = fragment["origin"], fragment.get("text", fragment["query"])
-            if sources is not None and not blocks and origin in ("assignment", "activity"):
+            origin, text = fragment["origin"], fragment["query"]
+            if sources is not None and not blocks:
                 parts.append("\n".join(cited(origin, line) for line in text.split("\n")))
             else:
                 parts.append(cited(origin, text))
@@ -337,6 +298,43 @@ def _sentence_ranges(text):
             yield edges[i * sentences // groups], edges[(i + 1) * sentences // groups]
 
 
+def _memory_mmr(candidates, scores, limit, trace):
+    """Diversify competing qualified passages without another model or index read."""
+    weight = policy.recall.memory_relevance_weight
+    if len(scores) <= limit or weight == 1:
+        return list(scores)[:limit]
+    # Full-text hits may have no cached embedding. Use the same lexical measure
+    # for all contenders, excluding practice numbers and selector headings.
+    features = {}
+    for candidate in candidates:
+        number = candidate["number"]
+        if number in scores:
+            text = " ".join(candidate["description"].split())
+            features[number] = set(pairwise(text)) or {text}
+    overlap = dict.fromkeys(scores, 0)
+    chosen = []
+    steps = []
+    trace["mmr"] = dict(relevance_weight=weight, steps=steps)
+
+    def marginal(n):
+        return weight * scores[n] - (1 - weight) * overlap[n]
+
+    while len(chosen) < limit:
+        # Insertion order breaks ties by descending relevance, then original rank.
+        best = max(overlap, key=marginal)
+        steps.append(dict(number=best, relevance=scores[best], overlap=overlap[best], score=marginal(best)))
+        chosen.append(best)
+        del overlap[best]
+        if len(chosen) < limit:
+            left = features[best]
+            for number in overlap:
+                right = features[number]
+                common = len(left & right)
+                similarity = common / (len(left) + len(right) - common)
+                overlap[number] = max(overlap[number], similarity)
+    return chosen
+
+
 async def rank_candidates(ctx, kind, query, candidates, trace, cache):
     capabilities = contract.section("selector_capabilities") if kind == "tools" else {}
     documents = [_candidate_text(kind, row, capabilities) for row in candidates]
@@ -364,7 +362,16 @@ async def rank_candidates(ctx, kind, query, candidates, trace, cache):
     trace["ranked_documents"] = ranked
     limit = trace["limit"] = selection_limit(kind, len(candidates))
     # Documents are score-ordered. The first match supplies its owner's best score.
-    selected = trace["selected"] = list(dict.fromkeys(mapping[n-1]["number"] for n in ranked))[:limit]
+    owners = {}
+    for n in ranked:
+        owners.setdefault(mapping[n-1]["number"], n)
+    if kind == "memory":
+        scores = {row["number"]: row["score"] for row in trace["scores"]}
+        qualified = {owner: scores[n] for owner, n in owners.items()}
+        selected = _memory_mmr(candidates, qualified, limit, trace)
+    else:
+        selected = list(owners)[:limit]
+    trace["selected"] = selected
     if kind == "tools":
         trace["operations"] = [mapping[n-1]["operation"] for n in ranked
                                if "operation" in mapping[n-1] and mapping[n-1]["number"] in selected]
@@ -618,7 +625,7 @@ def _page(fragments, ranges, notes, trace):
     parts = []
     for row in ranges:
         fragment = fragments[row["fragment"] - 1]
-        text = fragment.get("text", fragment["query"])
+        text = fragment["query"]
         value = text[row["start"]:row["end"]]
         if len(value) != len(text):
             try:
@@ -674,7 +681,7 @@ async def _compare_pages(ctx, kind, contenders, options, final, cache, batches, 
                 if key is None:
                     return None
                 fragment = fragments[row["fragment"] - 1]
-                text = fragment.get("text", fragment["query"])
+                text = fragment["query"]
                 evidence[key] = text[row["start"]:row["end"]]
                 keys.append(key)
         pages.append(dict(page=number, selected=picks, sources=keys))
@@ -715,7 +722,7 @@ async def choose(ctx, kind, query, candidates, options, trace, cache=None, *, so
     limit = selection_limit(kind, len(pool))
     trace["limit"] = limit
     selected, batches, oversized = [], [], []
-    ranges = [dict(fragment=i, start=0, end=len(row.get("text", row["query"])))
+    ranges = [dict(fragment=i, start=0, end=len(row["query"]))
               for i, row in enumerate(fragments, 1)]
     pending = [(candidates, None)]
     splittable = {}

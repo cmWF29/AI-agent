@@ -102,7 +102,8 @@ what:
     once on each branch to explicitly use the chat selector. Omission keeps
     the configured backend and recall_selector.think value.
     Apply the override only to independent PC selection requests for Tools, Notes
-    and Memory, including split batches, later decisions, children and corrections.
+    and Memory on Todo entry, including split batches and new child or step inputs.
+    A continuation, correction or retry starts no automatic selection.
     Keep disabled selectors disabled. Preserve the main profile,
     ticket contract and other branches. Never reuse selections across branches.
     Reject combinations with prompt, note, layout or learn.
@@ -155,7 +156,8 @@ what:
     On rebuild only, restore the grants, recent tool signatures and order, schema order, action disclosures and command
     registrations from immediately before preparation. Remove the
     automatic search entry for this decision. Preserve earlier grants, searches and receipts
-    in storage. Rebuild inputs with the live current-batch rule, including corrections.
+    in storage. Rebuild with the live Todo entry rule. Revalidate this Todo's
+    entry tools on returns and corrections without a new automatic lookup.
     A plain replay keeps the recorded request unchanged.
     Check its visible Memory block against the archived model input using the
     recorded span. Verify the selected identities and available reader indices.
@@ -202,7 +204,7 @@ what:
     indexed ranges searchable during a range outage. Never schedule a live
     index update or write to a ticket when preparing a private lookup.
     On remote workers seed Tools and Checklist vectors from matching shared content
-    through read-only lookup. Keep new vectors, centroids, journal writes, sequence
+    through read-only lookup. Keep new vectors, journal writes, sequence
     counters and workspace text in the branch. Only the original archived inputs
     may be read by reference. Never mirror a private output to the storage node.
     In the opt-in learning experiment, run the unedited task, then use the branch's
@@ -224,8 +226,8 @@ what:
     before PATH and leave explicit paths and arguments alone. A missing or mismatched
     runtime must fail the configured call without falling back to the host PATH.
     Use the live tool catalog, validation, dispatcher, execution and receipt path at every depth.
-    Bind storage and process isolation to the branch. Snapshot project commands, labels and
-    review history. Changes and execution counters are visible only within this branch.
+    Bind storage and process isolation to the branch. Snapshot project commands.
+    Changes and execution counters are visible only within this branch.
     Copy publish results into this branch only.
     Expose each publication as a private download with size and SHA-256. Keep attachment
     bytes out of model input. Read private copies even after their workspace source changes.

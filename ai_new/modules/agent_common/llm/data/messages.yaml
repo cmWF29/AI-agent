@@ -78,6 +78,7 @@ native_prompt_mismatch: The resident did not confirm the same rendered tool prom
 native_parse: 'error parsing tool call: incomplete or malformed native tool channel. No operation ran.'
 native_thought: 'error parsing tool call: reasoning ended without closing its channel. Finish reasoning before submitting a native call or a reply. No operation ran.'
 native_unavailable: 'The resident decoder is unavailable. $detail'
+queue_cancelled: The queued model request was cancelled before submission. No operation ran.
 # Qwen3 ChatML. The installed model profile owns both call boundaries.
 qwen_system: system
 qwen_receipt_role: user
@@ -101,7 +102,7 @@ qwen_argument: '$field  $detail'
 # Names whose meaning is already given by the signature and tool purpose.
 # The complete parameter text remains in the native schema and manual.
 qwen_signature_only: means.collection done.input exec.cwd
-qwen_described_patterns: fetch_url.url
+qwen_described_patterns: fetch_url.url memory.since memory.until
 qwen_array: '[$item]'
 qwen_integer: int
 qwen_boolean: bool
@@ -126,7 +127,7 @@ qwen_grammar_delegates: 'first (between delegate)*'
 qwen_grammar_mixed: 'first (between (ordinary | delegate))*'
 qwen_grammar_prefix: '(ordinary (between ordinary)* between)? $delegates'
 qwen_grammar_tail: '($body) (between final)?'
-qwen_grammar_pattern_atom: '(\[(?:[^\]\\]|\\(?:x[\da-fA-F]{2}|u[\da-fA-F]{4}))+\]|[\w:/-])([?+*]|\{\d+(?:,\d*)?\})?'
+qwen_grammar_pattern_atom: '(\[(?:[^\]\\]|\\(?:x[\da-fA-F]{2}|u[\da-fA-F]{4}))+\]|[\w:/)-])([?+*]|\{\d+(?:,\d*)?\})?'
 # Qwen wraps each JSON object separately. Only a native start token activates
 # this grammar. Keep whitespace and ink disjoint in nonblank argument strings.
 qwen_grammar: |
@@ -146,6 +147,7 @@ qwen_grammar: |
   positive ::= [1-9] [0-9]*
   natural ::= "0" | positive
   integer ::= "-"? natural
-  number ::= integer ("." [0-9]+)? ([eE] [+-]? [0-9]+)?
+  nonnegative ::= natural ("." [0-9]+)? ([eE] [+-]? [0-9]+)?
+  number ::= "-"? nonnegative
   boolean ::= "true" | "false"
   $rules

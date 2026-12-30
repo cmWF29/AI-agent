@@ -8,7 +8,7 @@ from . import _content as content
 from . import _graph as graph
 from . import _contract as contract
 from . import _journal as journal
-from . import _label_tree as checklists
+from . import _checklists as checklists
 
 
 def search_guidance(collection, ranking_kind):
@@ -635,15 +635,12 @@ def _reduce(focus, *, only=None):
     return shorten(0)
 
 
-def number_notes(matches, *, bindings=(), reserved=()):
+def number_notes(matches):
     slots = {(m["id"], m["revision"]): m["index"] for m in matches if "index" in m}
-    slots.update(((b["id"], b["revision"]), b["index"]) for b in bindings)
     next_slot = max(slots.values(), default=0) + 1
     for m in matches:
         key = m["id"], m["revision"]
         if key not in slots:
-            while str(next_slot) in reserved:
-                next_slot += 1
             slots[key] = next_slot
             next_slot += 1
         m["index"] = slots[key]
@@ -680,13 +677,7 @@ def _note_blocks(matches):
 
 
 def compact_notes(matches):
-    # Eligible links share the request's fitted tool directory. A missing link
-    # stays with the Note that mentions it and cannot enter the directory.
-    blocks = []
-    for match, text in _note_blocks(matches):
-        if missing := match.get("unavailable_tools"):
-            text += "\n" + contract.text("recall", "unavailable", names=", ".join(missing))
-        blocks.append(text)
+    blocks = [text for _, text in _note_blocks(matches)]
     return "\n".join([contract.text("recall", "notes"), *blocks]) if blocks else ""
 
 
@@ -702,18 +693,12 @@ def input_text(focus):
     boundary = parts[0]["length"]
     text, parts = _dialogue.present(focus["text"], parts)
     rendered, prefix, suffix = contract.input_block(origin, text[:boundary])
-    if focus.get("input_kind") == "resume" and len(parts) > 1:
-        original = parts.pop(0)
-        notice = focus.get("receipt_notice")
-        heading = ("\n\n" + notice if notice else "") + "\n\n"
-        parts.append(dict(kind="return_guide", number=focus["first"], length=len(heading) + prefix))
-        parts.append(original)
-        if suffix:
-            parts.append(dict(kind="return_guide", number=focus["first"], length=suffix))
-        return text[boundary:] + heading + rendered, parts
-    end = "\n" + contract.text("user", "end", origin=origin) if len(parts) > 1 else ""
-    parts[0].update(length=len(rendered) + len(end), prefix=prefix, suffix=suffix + len(end))
-    return rendered + end + text[boundary:], parts
+    parts[0].update(length=len(rendered), prefix=prefix, suffix=suffix)
+    if focus.get("input_kind") == "resume" and len(parts) > 1 and focus.get("receipt_notice"):
+        notice = "\n\n" + focus["receipt_notice"]
+        parts.append(dict(kind="return_guide", number=focus["first"], length=len(notice)))
+        text += notice
+    return rendered + text[boundary:], parts
 
 
 async def block_fits(ctx, session, text, *, budget=None, counts=None):
@@ -747,7 +732,19 @@ def _quoted_body(index, hit):
     quote = contract.template("recall", "memory_line")
     lines = [_inputs.memory_header(index, hit)]
     if hit["origin"] != "tool_receipt":
-        lines.extend(quote.substitute(line=line) for line in hit["text"].splitlines() or [""])
+        text = hit["text"]
+        # The index contains only the authored values joined by a newline.
+        # Project labels at display time, including for an excerpt inside one field.
+        offset = hit["offset"]
+        labels = {max(0, span["start"] - offset): span["field"] for span in hit.get("fields", ())
+                  if span["start"] < offset + len(text) and span["start"] + span["length"] > offset}
+        cursor = 0
+        for line in text.split("\n"):
+            if cursor in labels:
+                lines.append(contract.text("recall", "memory_field", field=labels[cursor]))
+            lines.append(quote.substitute(line=line))
+            cursor += len(line) + len("\n")
+    lines.append(contract.text("recall", "memory_close"))
     return "\n".join(lines)
 
 
@@ -768,11 +765,19 @@ def _memory_notice(turn):
     return "\n".join(notices)
 
 
-def memory_quotes(focus, turn, messages, mapped):
+def memory_quotes(focus, turn, messages, mapped, tools=()):
     matches = focus.get("memories", [])
     notice = None if focus.get("omit_memory_notice") else _memory_notice(turn)
     if matches:
-        lines = [contract.text("recall", "memory_title")]
+        lines = [contract.text("recall", "memory_title"),
+                 contract.text("recall", "memory_count", count=len(matches), limit=policy.recall.automatic_memory)]
+        reader = next((tool for tool in tools if tool["name"] == "memory"), {})
+        actions = set(_schema.actions(reader))
+        if not any("index" in form.get("enum", {}) for form in reader.get("forms", ())):
+            actions.discard("read")
+        guidance = [hint for action, hint in contract.section("recall")["memory_guidance"].items() if action in actions]
+        if guidance:
+            lines.append(contract.text("recall", "memory_actions", actions=", ".join(guidance)))
         if notice:
             lines.append(notice)
         for index, hit in enumerate(ordered_quotes(matches), 1):
@@ -782,9 +787,7 @@ def memory_quotes(focus, turn, messages, mapped):
         lines = [notice]
     else:
         return
-    prefix = "\n".join(lines) + "\n\n"
-    messages[1]["content"] = prefix + messages[1]["content"]
-    mapped.insert(0, dict(kind="memory_quote", length=len(prefix)))
+    _inputs.insert_reference(messages, mapped, "memory_quote", "\n".join(lines))
 
 
 async def _memory_levels(ctx, session, matches):
@@ -874,7 +877,8 @@ async def fit(ctx, session, focus, turn, system, tools, note=None, *, render=Non
         visible = [] if deferred else list(turn.get("note_matches", ()))
         configuration = (bool(deferred), bool(archive_note), len(focus.get("memories", ())),
                          len(focus.get("recent_tools", ())), len(focus.get("selected_tools", ())),
-                         tuple(p.get("invocation") for p in focus["parts"] if p["kind"] in ("result", "evidence")))
+                         tuple((p.get("invocation"), p["length"], p.get("archived"))
+                               for p in focus["parts"] if p["kind"] in ("result", "evidence")))
         if configuration != previous:
             previous = configuration
             if render:
@@ -886,7 +890,7 @@ async def fit(ctx, session, focus, turn, system, tools, note=None, *, render=Non
         variant = focus.get("note_variant")
         notices = "\n".join(n for n in (variant, note if not candidates else "", archive_note) if n)
         background = _inputs.system(focus, system, notices, hint)
-        if focus.get("actions"):
+        if focus.get("actions") or focus.get("rejected_actions"):
             messages, mapped = _messages.compose(focus, background)
             sections = focus["message_map"]["message_parts"]
         else:
@@ -896,7 +900,7 @@ async def fit(ctx, session, focus, turn, system, tools, note=None, *, render=Non
         if focus.get("knowledge"):
             from . import _knowledge
             _knowledge.quotes(focus, messages, mapped)
-        memory_quotes(focus, turn, messages, mapped)
+        memory_quotes(focus, turn, messages, mapped, tools)
         if ticket_paths:
             messages[1]["content"] += ticket_paths
             mapped.append(dict(kind="ticket_paths", length=len(ticket_paths)))

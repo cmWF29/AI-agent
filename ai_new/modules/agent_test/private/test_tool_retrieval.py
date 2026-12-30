@@ -12,7 +12,7 @@ import tempfile
 import unittest
 from unittest.mock import AsyncMock, patch
 
-from ai_new.modules.agent.todos.private import _execute, _journal, _recall, _rerank, _tool_labels
+from ai_new.modules.agent.todos.private import _execute, _journal, _recall, _rerank, _tool_search
 from ai_new.modules.agent_common.codec.private import _codec
 from ._prompt_fixture import MODULES, bind_case, load, registered_tools
 from .test_session_ownership import context
@@ -20,10 +20,8 @@ from .test_ticket_path import TicketFixture, scripted_tools
 
 
 class ToolSourcesTest(TicketFixture):
-    def decisions(self, *steps, routes=None):
+    def decisions(self, *steps):
         self.invoke("projects-create", name="demo")
-        for name, path in (routes or {}).items():
-            self.set_tool_labels(name, path)
         ticket = self.invoke("ticket-create", project="demo", goal="Inspect the evidence")
         self.steps = iter(steps)
         self.run_ticket(ticket["pm"])
@@ -179,8 +177,7 @@ class ToolSourcesTest(TicketFixture):
         key, = searched["observations"]
         self.assertTrue(searched["observations"][key]["ok"])
         search = searched["observations"][key]["search"]
-        for name, reason in (("context", "search_reader"), ("tool_labels", "search_inspection"),
-                             ("memory", "memory_search")):
+        for name, reason in (("context", "search_reader"), ("memory", "memory_search")):
             expected = dict(kind=reason, number=2, invocation=key, operation="memory.search", search=search)
             group = "tools" if name == "memory" else "references"
             self.assertIn(expected, inspected["origins"][group][name])
@@ -208,7 +205,8 @@ class ToolSourcesTest(TicketFixture):
         restored = correction["origins"]["tools"]
         self.assertIn(dict(kind="correction", number=3), restored["ticket_read_doc"])
         self.assertIn(dict(kind="requested", number=3), restored["publish"])
-        self.assertEqual(correction["tool_lookup"]["matches"], [])
+        for row in (failed, rejected, correction):
+            self.assert_no_automatic_recall(row)
         self.assertEqual(self.offered[3]["ticket_read_doc"], self.offered[2]["ticket_read_doc"])
         self.assertNotIn("failed_call", str(restored))
 
@@ -216,14 +214,14 @@ class ToolSourcesTest(TicketFixture):
         self.select_candidates = lambda kind, numbers: numbers[:1]
         method = dict(overview="Read a practice.", path=["Test"], step="Inspect.", focus="What happened?")
         with patch.object(_recall.checklists, "snapshot", return_value=(None, {"internal_method": method})):
-            turn, = self.decisions("Done", routes=dict(checklist=["Test"], exec=["Test"]))
+            turn, = self.decisions("Done")
         sources = turn["origins"]["tools"]
         self.assertEqual(turn["tool_lookup"]["shortlist"][0], "checklist")
         self.assertNotIn("checklist", turn["tool_references"])
         self.assertCountEqual(sources["checklist"], [
             dict(kind="checklist_index", index=1),
-            dict(kind="selected", candidate=1, search=turn["tool_lookup"]["search"]), dict(kind="note", index=1)])
-        self.assertCountEqual(sources["exec"], [dict(kind="direct"), dict(kind="note", index=1)])
+            dict(kind="selected", candidate=1, search=turn["tool_lookup"]["search"])])
+        self.assertEqual(sources["exec"], [dict(kind="direct")])
         self.assertIn("action", self.offered[0]["checklist"]["parameters"]["properties"])
         self.assertNotIn("internal_method", str((sources, turn["tool_references"], self.turn_messages)))
 
@@ -235,7 +233,7 @@ class ToolSourcesTest(TicketFixture):
         }
         self.select_candidates = lambda kind, numbers: [3, 1] if kind == "notes" else []
         with patch.object(_recall.checklists, "snapshot", return_value=(None, methods)):
-            turn, = self.decisions("Done", routes=dict(memory=["Compare"], publish=["Save"], tool_labels=["Inspect"]))
+            turn, = self.decisions("Done")
         lookup = turn["note_lookup"]
         trace = lookup["rerank"]
         self.assertEqual(trace["selected"], [3, 1])
@@ -253,7 +251,7 @@ class ToolSourcesTest(TicketFixture):
         self.assertNotIn("S1 · Assignment", str((self.turn_messages, lookup["matches"], lookup["query"])))
         self.assertEqual([(row["candidate_number"], row["index"]) for row in turn["note_matches"]],
                          [(3, 1), (1, 2)])
-        self.assert_recall_menu(turn, self.offered[0], links={1: ["tool_labels"], 2: ["memory"]})
+        self.assert_recall_menu(turn, self.offered[0], indices=[1, 2])
         self.assertNotIn(methods["private_b"]["overview"], self.systems[0])
         self.assertFalse(turn.get("observations"))
 
@@ -311,82 +309,6 @@ class ToolRetrievalTest(unittest.IsolatedAsyncioTestCase):
 
         self.enterContext(patch.object(_recall, "embed", embed))
         self.enterContext(patch.object(_recall, "fingerprint", AsyncMock(return_value="fixture-model")))
-
-    def test_review_numbers_reject_missing_or_ambiguous_identity_without_assigning_it(self):
-        self.assertEqual(_tool_labels.review_numbers({"b": dict(index=9), "a": dict(index=3)}), {3: "a", 9: "b"})
-        for invalid in ({}, None, dict(index=True), dict(index=0), dict(index=3), dict(index="3")):
-            stored = {"a": dict(index=3), "b": invalid}
-            original = copy.deepcopy(stored)
-            with self.subTest(row=invalid), self.assertRaisesRegex(ValueError, "unique positive integer index"):
-                _tool_labels.review_numbers(stored)
-            self.assertEqual(stored, original)
-
-    def test_review_rebases_disjoint_edits_and_preserves_invalid_history(self):
-        session = dict(project="A", ticket="T", id="S", practice_id=1)
-        trace = dict(session, search=1, session="S", invocation="1/0", digest="opaque",
-                     collection="tools", query="x", population=2, method="vector", selected=[],
-                     ranking=[dict(candidate="first"), dict(candidate="second")])
-
-        def review(action, **fields):
-            return _tool_labels.reviews(self.ctx, session, dict(action=action, **fields))
-
-        original = self.ctx.api.call
-        nested = None
-
-        def interleave(name, payload, caller=None):
-            nonlocal nested
-            if name == "store.cas" and nested:
-                change, nested = nested, None
-                change()
-            return original(name, payload, caller=caller)
-
-        with patch.object(_tool_labels, "inspect_search", return_value=trace), patch.object(
-                self.ctx.api, "call", side_effect=interleave):
-            nested = lambda: review("evaluate", search=1, candidate="first", assessment="One")
-            self.assertEqual(review("evaluate", search=1, candidate="second", assessment="Two")["review"], 2)
-            nested = lambda: review("revise", review=1, version=1, assessment="First edit")
-            self.assertEqual(review("revise", review=2, version=1, assessment="Second edit")["version"], 2)
-            nested = lambda: review("revise", review=1, version=2, assessment="Earlier")
-            with self.assertRaises(ValueError):
-                review("revise", review=1, version=2, assessment="Stale")
-        self.assertEqual([r["version"] for r in review("reviews")["reviews"]], [3, 2])
-        store = dict(module="agent/todos", path="reviews/" + _tool_labels.revision(self.ctx, "A") + ".yaml")
-        old = original("store.read", store)["value"]
-        for damaged in ([], {"bad": dict(index=1)}, {"bad": dict(index=1, origin={}, history=[])},
-                        {"bad": dict(index=1, origin=dict(candidate="first"), history=[None])}):
-            self.assertTrue(original("store.cas", dict(store, expected=old, value=damaged))["ok"])
-            for action in ("reviews", "revise"):
-                with self.assertRaises(ValueError):
-                    review(action, review=1, version=1, assessment="No change")
-            self.assertEqual(original("store.read", store)["value"], damaged)
-            old = damaged
-
-    def test_review_numbers_survive_filtering_and_require_the_latest_version(self):
-        session = dict(project="A", ticket="T", id="S", practice_id=1)
-        trace = dict(session, search=1, session="S", invocation="1/0", digest="opaque",
-                     collection="tools", query="x", population=2, method="vector", selected=["foo"],
-                     ranking=[dict(candidate="foo"), dict(candidate="bar")])
-
-        def review(action, **kwargs):
-            return _tool_labels.reviews(self.ctx, session, dict(action=action, **kwargs))
-
-        with patch.object(_tool_labels, "inspect_search", return_value=trace):
-            for n, candidate in enumerate(("foo", "bar"), 1):
-                result = review("evaluate", search=1, candidate=candidate, assessment="Seen")
-                self.assertEqual(result["review"], n)
-            with self.assertRaisesRegex(ValueError, "review=2"):
-                review("evaluate", search=1, candidate="bar", assessment="Duplicate")
-        listed = review("reviews", candidate="bar")["reviews"]
-        self.assertEqual([row["review"] for row in listed], [2])
-        self.assertNotIn("digest", listed[0]["origin"])
-        self.assertEqual(review("revise", review=2, version=1, assessment="Update")["version"], 2)
-        with self.assertRaises(ValueError):
-            review("revise", review=2, version=1, assessment="Stale")
-        for invalid in (True, 0, "opaque"):
-            with self.assertRaises(ValueError):
-                review("reviews", review=invalid)
-        history = review("reviews", review=2)["history"]
-        self.assertEqual([row["assessment"] for row in history], ["Seen", "Update"])
 
     def test_passive_disclosure_is_local_and_does_not_grow_later_prompts(self):
         from ai_new.modules.agent.todos.private import _format, _frames, _schema
@@ -457,13 +379,13 @@ class ToolRetrievalTest(unittest.IsolatedAsyncioTestCase):
             self.assertFalse((Path(temp) / "failed").exists())
 
     def test_portable_methods_keep_reviewed_library_ids_and_sources(self):
-        released = load(MODULES / "agent/todos/data/label-tree.yaml")["checklists"]
+        released = load(MODULES / "agent/todos/data/checklists.yaml")["checklists"]
         # One existing Library ID per reviewed package, independent of future wording edits.
         examples = ("92cb9714c0e4f73a", "487e6ea07f5c3e8d", "07c0ca86840d8844", "7270a1b8360cdbdf")
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp) / "fresh"
             local.provision(root)
-            path = root / "agent/todos/label-tree.yaml"
+            path = root / "agent/todos/checklists.yaml"
             installed = load(path)["checklists"]
             self.assertFalse(set(examples) - installed.keys(), "Keep the original Library IDs during release sync.")
             for key in examples:
@@ -486,7 +408,7 @@ class ToolRetrievalTest(unittest.IsolatedAsyncioTestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp) / "fresh"
             local.provision(root)
-            path = root / "agent/todos/label-tree.yaml"
+            path = root / "agent/todos/checklists.yaml"
             catalog = load(path)
             plain = catalog["checklists"].pop("practice.reflect")
             backed = catalog["checklists"].pop("office.office.minutes")
@@ -591,25 +513,10 @@ class ToolRetrievalTest(unittest.IsolatedAsyncioTestCase):
                                  "fresh", exposed, set())
             catalog.update((tool["name"], tool) for tool in exposed)
             self.assertIn(image["name"], catalog)
-        catalog = _tool_labels.eligible(dict(catalog=catalog, controls=_execute.controls_for(catalog)))
-        stored = load(data / "tool-labels.yaml")
-        self.assertEqual(set(stored["tools"]), set(catalog) - {image["name"]},
-                         "Label routes must match the current non-optional tool catalog")
-        routes, stale = _tool_labels.route_status(self.ctx, catalog.values(), stored)
-        self.assertFalse(stale, "Reconcile changed tool declarations with their label routes before release.")
-        documents, centroids = {}, set()
-        for name, spec in catalog.items():
-            doc = _recall.tool_document(self.ctx, spec, routes.get(name, {}))
-            documents[name] = doc["text"]
-            members = set()
-            for index, path in enumerate(doc["origin"]["paths"]):
-                label = _recall.content.join(path)
-                documents[f"{name}/label/{index}"] = label
-                members.add(sha256(label.encode()).hexdigest())
-            if len(members) > 1:
-                centroids.add("centroid:" + sha256(json.dumps(sorted(members)).encode()).hexdigest())
+        catalog = _tool_search.eligible(dict(catalog=catalog, controls=_execute.controls_for(catalog)))
+        documents = {name: _recall.tool_document(self.ctx, spec)["text"] for name, spec in catalog.items()}
         cues = {}
-        for key, item in load(data / "label-tree.yaml")["checklists"].items():
+        for key, item in load(data / "checklists.yaml")["checklists"].items():
             cues[key] = "\n".join([*item["path"], item["overview"].strip()])
             self.assertEqual(_recall.checklist_document(item), cues[key],
                              f"Checklist search key must contain only path and situation for {key}")
@@ -617,7 +524,7 @@ class ToolRetrievalTest(unittest.IsolatedAsyncioTestCase):
             cues[f"{key}/focus"] = focus
             self.assertEqual(_recall.checklist_focus_document(item), focus,
                              f"Supplemental Checklist view must append the ordered focus titles for {key}")
-            self.assertFalse(set(item.get("tools", ())) - catalog.keys(), f"Unknown tool linked from {key}")
+            self.assertNotIn("tools", item, f"Unexpected embedded tool list in method {key}")
         for scope, rows in (("tools", documents), ("checklists", cues)):
             seeds = list((MODULES / "agent/logs/data/vectors" / scope).glob("*.sqlite3"))
             self.assertEqual(len(seeds), 1, f"Check the shipped {scope} seed for the configured embedding model.")
@@ -626,8 +533,6 @@ class ToolRetrievalTest(unittest.IsolatedAsyncioTestCase):
             expected = {sha256(v.encode()).hexdigest() for v in rows.values()}
             missing = [k for k, v in rows.items() if sha256(v.encode()).hexdigest() not in known]
             self.assertFalse(missing, f"Embed changed {scope} documents before release: {missing}")
-            if scope == "tools":
-                expected.update(centroids)
             self.assertEqual(known, expected,
                              f"Refresh only the release {scope} index using python -B scripts/local.py --refresh-seed {scope}. "
                              f"Unexpected vectors: {sorted(known - expected)}. Missing vectors: {sorted(expected - known)}")
@@ -640,14 +545,13 @@ class ToolRetrievalTest(unittest.IsolatedAsyncioTestCase):
         await _recall.candidates(self.ctx, list(tools), "literal excerpt", turn, automatic=True)
         trace = turn["retrieval"]
         self.assertNotIn("vector_error", trace)
-        self.assertNotIn("label_error", trace)
         return trace
 
     async def test_explicit_search_discloses_eligible_controls_without_executing_them(self):
         async def search(catalog, query):
             session = dict(controls=_execute.controls_for(catalog), catalog=catalog, practice_id=1, search_id=1)
             frame = dict(available={})
-            with patch.object(_tool_labels, "record_search",
+            with patch.object(_tool_search, "record_search",
                               side_effect=lambda ctx, s, t, n, i: dict(
                                   matches=t["ranking"][:_recall.policy.recall.tools])) as record:
                 result = await _execute.search(self.ctx, frame, session, dict(collection="tools", query=query), "1/0")
@@ -705,27 +609,6 @@ class ToolRetrievalTest(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(items, [runner] if state == "matched" else [])
                     self.assertEqual(trace["selected"], ["exec"] if state == "matched" else [])
 
-    def test_deferred_controls_share_label_routes_manual_and_coverage(self):
-        controls = _execute.controls_for({"exec": {}})
-        session = dict(catalog={}, controls=controls)
-        shown = _tool_labels.operate(self.ctx, dict(action="show", name="publish"), session)
-        self.assertTrue(shown["ok"], shown)
-        saved = _tool_labels.operate(self.ctx, dict(action="save", name="publish",
-                                    labels=["Offer a download"], revision=shown["revision"]), session)
-        self.assertTrue(saved["ok"], saved)
-        pending = _tool_labels.operate(self.ctx, dict(action="pending"), session)
-        self.assertEqual(pending["total"], len(controls))
-        self.assertNotIn("publish", pending["pending"])
-        found = _tool_labels.operate(self.ctx, dict(action="find", query="Offer a download"), session)
-        self.assertEqual([r["id"] for r in found["hits"]], ["publish"])
-        self.assertEqual(_recall.catalog_summary(self.ctx, session)["routes"]["pending"], pending["pending"])
-        changed = copy.deepcopy(controls)
-        changed["publish"]["forms"] = [{}]
-        stale = _tool_labels.operate(self.ctx, dict(action="pending"), dict(session, controls=changed))
-        self.assertIn("publish", stale["stale"])
-        missing = _tool_labels.operate(self.ctx, dict(action="show", name="publish"), dict(session, controls={}))
-        self.assertFalse(missing["ok"])
-
     async def test_parameter_edits_reindex_only_the_changed_document(self):
         fixed = dict(name="count", module="fixture", desc="Count records.", params=[])
         runner = dict(name="exec", module="fixture", desc="Always offered.", params=[])
@@ -753,39 +636,11 @@ class ToolRetrievalTest(unittest.IsolatedAsyncioTestCase):
         tool["params"].extend([
             dict(name="format", enum=["text", "html"]),
             dict(name="extra__locale", type="string", desc="Preferred language.", pattern="unused-regex")])
-        doc = _recall.tool_document(self.ctx, tool, dict(paths=[["Look up records"]]))
-        for part in ("inspect", "Read a named record.", "Look up records", "find", "browse", "query",
+        doc = _recall.tool_document(self.ctx, tool)
+        for part in ("inspect", "Read a named record.", "find", "browse", "query",
                      "Literal excerpt.", "limit", "format", "text", "html", "extra__locale", "Preferred language."):
             self.assertIn(part, doc["text"])
         for excluded in ("private-", "dynamic-default", "result-wrapper", "hidden-scope", "unused-regex",
                          "properties", "required", "optional", "variants", "minimum", "type", "enum"):
             self.assertNotIn(excluded, doc["text"])
         self.assertNotIn("private-", doc["origin"]["description"])
-
-    async def test_stale_signature_is_visible_and_labels_survive_for_explicit_rebinding(self):
-        catalog = {"inspect": self.tool}
-        session = dict(catalog=catalog)
-        save = dict(action="save", name="inspect", labels=["Look up records"])
-        result = _tool_labels.operate(self.ctx, save, session)
-        self.assertTrue(result["ok"], result)
-        prior = copy.deepcopy(_tool_labels.read(self.ctx))
-        first = await self.lookup(self.tool)
-        self.assertEqual(first["ranking"][0]["paths"], [["Look up records"]])
-        self.tool["params"][1]["desc"] = "Phrase to locate."
-        second = await self.lookup(self.tool)
-        self.assertEqual(second["ranking"][0]["paths"], [])
-        old = prior["tools"]["inspect"]["signature"]
-        fresh = _tool_labels.signature(self.ctx, self.tool)
-        self.assertNotEqual(old, fresh)
-        expected = dict(inspect=dict(stored=old, current=fresh))
-        self.assertEqual(second["stale_routes"], expected)
-        report = _tool_labels.operate(self.ctx, dict(action="pending"), session)
-        self.assertEqual(report["stale_routes"], expected)
-        self.assertEqual(_tool_labels.read(self.ctx), prior)
-        show = _tool_labels.operate(self.ctx, dict(action="show", name="inspect"), session)
-        self.assertEqual(show["stale"]["labels"], save["labels"])
-        result = _tool_labels.operate(self.ctx, dict(save, revision=show["revision"]), session)
-        self.assertTrue(result["ok"], result)
-        restored = await self.lookup(self.tool)
-        self.assertNotIn("stale_routes", restored)
-        self.assertEqual(restored["ranking"][0]["paths"], [["Look up records"]])

@@ -73,6 +73,9 @@ class ToolBox:
         from ai_new.modules.agent_test.private._prompt_fixture import registered_tools
         self.rows = [((t["name"],), t) for t in registered_tools(owner, handlers)]
 
+    def parameter(self, tool, key):
+        return next(p for (name,), spec in self.rows if name == tool for p in spec["params"] if p["name"] == key)
+
 
 class Ctx:
     """按路由名分发的假 ctx：只在 I/O 出口做表，不绕过业务函数。"""
@@ -344,6 +347,7 @@ class CreateTest(unittest.TestCase):
 class CloseSplitTest(unittest.TestCase):
     def setUp(self):
         self.ctx = Ctx()
+        self.ctx.tools.install("agent/tickets")
         self.path = "projects/P/tickets/T-1/ticket.yaml"
         self.ctx.records[("agent/tickets", self.path)] = ticket()
 

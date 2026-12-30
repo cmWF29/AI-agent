@@ -1,3 +1,4 @@
 effect_failed: Effect $index failed ($code).
+listener_parallel: Listener parallelism must be a positive integer.
 recovery_failed: Recovery failed.
 dispatch_unverified: Ownership verification failed before dispatch. The run was not queued. $error

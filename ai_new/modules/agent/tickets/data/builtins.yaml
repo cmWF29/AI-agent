@@ -10,6 +10,7 @@ ticket_close:
     required: false
   - name: verdict
     type: string
+    enum: [accepted, rejected]
     desc: accepted or rejected. Both permanently close the ticket; it does not reopen automatically.
     required: true
   demand: ticket-close
@@ -59,6 +60,7 @@ ticket_read_doc:
   - name: path
     type: string
     minLength: 1
+    pattern: \S
     desc: Exact relative path in Ticket Files, as supplied or returned by list.
   - name: offset
     type: integer
@@ -78,6 +80,7 @@ ticket_note:
   params:
   - name: text
     type: string
+    pattern: \S
     desc: Nonblank text, up to {tickets.history_note_chars} characters before trimming.
     required: true
   demand: ticket-note

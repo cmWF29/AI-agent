@@ -25,7 +25,7 @@ class RecallFormatTest(unittest.TestCase):
         self.assertEqual(actual, fields, f"Missing, duplicated or reordered slots in {path}")
 
     def test_bundled_notes_and_required_slots(self):
-        catalog = load(MODULES / "agent/todos/data/label-tree.yaml")["checklists"]
+        catalog = load(MODULES / "agent/todos/data/checklists.yaml")["checklists"]
         self.assertTrue(catalog)
         for key, method in catalog.items():
             with self.subTest(method=key):
@@ -71,21 +71,23 @@ class RecallWireTest(tickets.TicketFixture):
 
     def check_notes(self, row, wire, opened):
         lookup = row["note_lookup"]
-        matches = lookup["matches"]
-        self.assertEqual([r["candidate_number"] for r in matches], lookup["rerank"]["selected"], "Note rank order")
-        self.assertEqual([lookup["shortlist"][r["candidate_number"] - 1]["id"] for r in matches],
-                         [r["id"] for r in matches], "Note candidate identity")
+        matches = lookup.get("matches", [])
+        if not opened:
+            self.assertEqual([r["candidate_number"] for r in matches], lookup["rerank"]["selected"], "Note rank order")
+            self.assertEqual([lookup["shortlist"][r["candidate_number"] - 1]["id"] for r in matches],
+                             [r["id"] for r in matches], "Note candidate identity")
+            candidates = [self.methods[item["id"]] for item in lookup["shortlist"]]
+            self.assertEqual(documents(lookup),
+                             ["\n".join([" / ".join(m["path"]), m["overview"], *self.method_focus(m)]) for m in candidates],
+                             "Note candidates need the method, situation and ordered points without procedural text")
         self.assertEqual([r["id"] for r in lookup.get("opened", [])], ["P.what"] if opened else [],
                          "An opened Note keeps its own binding outside the new ranking")
-        candidates = [self.methods[item["id"]] for item in lookup["shortlist"]]
-        self.assertEqual(documents(lookup),
-                         ["\n".join([" / ".join(m["path"]), m["overview"], *self.method_focus(m)]) for m in candidates],
-                         "Note candidates need the method, situation and ordered points without procedural text")
         ordered = [*lookup.get("opened", []), *matches]
-        self.assertEqual([r["id"] for r in ordered], ["P.what", "P.how"], "Opened and ranked Note order")
+        expected = ["P.what"] if opened else ["P.what", "P.how"]
+        self.assertEqual([r["id"] for r in ordered], expected, "Opened and ranked Note order")
         bindings = [{k: r[k] for k in self.spec["notes"]["binding"]} for r in ordered]
         self.assertEqual(bindings, row["origins"]["state"]["checklist_choices"], "Note execution bindings")
-        self.assert_optional_notes(wire, [1, 2], entry=True)
+        self.assert_optional_notes(wire, [1] if opened else [1, 2], entry=True)
         lines = [prompt("recall.notes")]
         for index, match in enumerate(ordered, 1):
             method = self.methods[match["id"]]
@@ -100,7 +102,7 @@ class RecallWireTest(tickets.TicketFixture):
 
     def check_tools(self, row, wire):
         menu = self.recorded_tools(wire)
-        self.assert_recall_menu(row, menu, links={1: ["fetch_url"], 2: ["ticket_note"]}, history=True)
+        self.assert_recall_menu(row, menu, indices=[1, 2])
         for name, form in menu.items():
             for key in self.spec["tools"]["function"]:
                 self.assertTrue(form.get(key), f"{name} missing native {key}")
@@ -120,6 +122,7 @@ class RecallWireTest(tickets.TicketFixture):
                              f"Tool candidate {name} needs only its name, directory purpose and capability")
             if name not in menu:
                 self.assertIn(prompt("directory.item", name=name, purpose=purpose), wire["messages"][0]["content"])
+        self.assertEqual(sum(doc.startswith("fetch_url\n") for doc in candidates), 1)
         form = menu["fetch_url"]
         self.assertEqual(form["description"], source["desc"], "Selected tool purpose")
         self.assertEqual(form["parameters"]["required"], ["url"])
@@ -127,9 +130,7 @@ class RecallWireTest(tickets.TicketFixture):
         self.assertEqual(form["parameters"]["properties"]["url"],
                          dict(type=field["type"], description=field["desc"], pattern=field["pattern"]),
                          "Selected tool parameter definition")
-        item = prompt("directory.item", name="ticket_note", purpose=prompt("directory.briefs.ticket_note"))
-        self.assertIn(prompt("directory.notes", reference=item, indices="2"), wire["messages"][0]["content"],
-                      "Reference lacks its purpose or visible Note number")
+        self.assertNotIn("ticket_note", menu)
 
     def check_memory(self, row, wire, records):
         lookup = row["memory_lookup"]
@@ -145,7 +146,9 @@ class RecallWireTest(tickets.TicketFixture):
         labels = dict(user_input=prompt("recall.memory_user", turn=1), model_output=prompt("recall.memory_decision"),
                       tool_receipt=prompt("recall.memory_receipt"))
         self.assertEqual(len(set(labels.values())), len(labels), "Memory source kinds must remain distinct")
-        lines = [prompt("recall.memory_title")]
+        lines = [prompt("recall.memory_title"),
+                 prompt("recall.memory_count", count=len(records), limit=tickets._recall.policy.recall.automatic_memory),
+                 prompt("recall.memory_actions", actions=", ".join(prompt("recall.memory_guidance").values()))]
         candidates = documents(lookup)
         for index, (number, kind, text) in enumerate(records, 1):
             origin = prompt("recall.memory_origins.user_input") if kind == "user_input" else labels[kind]
@@ -155,9 +158,13 @@ class RecallWireTest(tickets.TicketFixture):
                              f"Memory candidate for practice {number} needs a plain attributed passage")
             lines.append(prompt("recall.memory_row", index=index, number=number, origin=labels[kind], scope=""))
             lines.extend(prompt("recall.memory_line", line=line) for line in text.splitlines())
+            lines.append(prompt("recall.memory_close"))
         lines.append(prompt("recall.memory_end"))
         body = wire["messages"][1]["content"]
-        self.assertEqual(body.partition("\n\n")[0], "\n".join(lines), "Memory source, practice or attributed quote")
+        section = body.partition("\n\n" + lines[0])[2].partition(lines[-1])[0]
+        self.assertEqual(section, "\n" + "\n".join(lines[1:-1]) + "\n", "Memory source, practice or attributed quote")
+        if row.get("knowledge_lookup", {}).get("shown"):
+            self.assertLess(body.index(lines[-1]), body.index(prompt("knowledge.begin")))
 
     def check_knowledge(self, row, wire):
         lookup = row["knowledge_lookup"]
@@ -173,13 +180,13 @@ class RecallWireTest(tickets.TicketFixture):
             quotes.append(prompt("knowledge.quote", ref=self.refs[name], name=name, first=1,
                                  last=len(text.splitlines()), start=0, end=len(text), body=text))
         body = wire["messages"][1]["content"]
-        excerpt = body.partition(prompt("knowledge.begin"))[2].partition(prompt("knowledge.end"))[0]
+        excerpt = body.partition(prompt("knowledge.begin"))[2].partition(prompt("knowledge.end").rstrip("\n"))[0]
         self.assertEqual(excerpt, "".join(quotes), "Knowledge source, location, ordering or verbatim text")
 
     def test_run_uses_the_ordered_questions_and_four_explicit_fields(self):
         key = "engineering.backend.batch_reads"
         self.scripted_notes(key, "P.what")
-        method = load(self.directory / "agent/todos/label-tree.yaml")["checklists"][key]
+        method = load(self.directory / "agent/todos/checklists.yaml")["checklists"][key]
         questions = self.method_focus(method)
         optional = [step["step"] for step in (method, *method["tree"])]
         self.invoke("projects-create", name="demo")
@@ -209,7 +216,8 @@ class RecallWireTest(tickets.TicketFixture):
                 self.assertFalse(rejected.get("dispatch"))
                 correction = main[start - 1]["messages"][1]["content"]
                 self.assertIn(prompt("repair.run_assignment"), correction)
-                self.assert_method_note(method, main[start - 1]["messages"][-1]["content"])
+                self.assert_method_note(method, main[start - 1]["messages"][-1]["content"], visible="index" in selector)
+                self.assert_no_automatic_recall(turns[-1])
                 for i, question in enumerate(questions, start):
                     text = main[i]["messages"][1]["content"]
                     part, = [p for p in turns[i]["origins"]["parts"] if p["kind"] == "input"]
@@ -220,7 +228,7 @@ class RecallWireTest(tickets.TicketFixture):
                     for hidden in (original, *optional):
                         self.assertNotIn(hidden, text, "Caller input or optional guidance leaked into a step")
                     for choice in ("note_lookup", "tool_lookup", "memory_lookup"):
-                        self.assertEqual(turns[i][choice].get("query"), task["goal"] + "\n\n" + question,
+                        self.assertEqual(turns[i][choice].get("query"), "\n\n".join([*task.values(), question]),
                                          (i, choice, turns[i][choice]))
                 sent, receipt = main[-1]["messages"][-2:]
                 call, = sent["tool_calls"]
@@ -232,12 +240,8 @@ class RecallWireTest(tickets.TicketFixture):
     def test_ranked_sources_reach_the_bound_provider_request(self):
         self.spec = formats()
         self.scripted_notes("P.what", "P.how")
-        self.methods = load(self.directory / "agent/todos/label-tree.yaml")["checklists"]
+        self.methods = load(self.directory / "agent/todos/checklists.yaml")["checklists"]
         self.invoke("projects-create", name="demo")
-        self.set_tool_labels("fetch_url", ["what"])
-        self.set_tool_labels("ticket_note", ["how"])
-        # Let the Label win vector retrieval, so the rank document check exercises a real matched path.
-        self.embedding_vector = lambda text: [0., 1.] if text.startswith("fetch_url\n") else [1., 0.]
         self.files = {"alpha.md": "Alpha\nOriginal A", "beta.md": "Beta\nOriginal B"}
         library = dict(project="demo", section="knowledge")
         for name, text in self.files.items():
@@ -250,12 +254,17 @@ class RecallWireTest(tickets.TicketFixture):
         original, reply, goal = "Source A", "Claim B", "Compare the methods."
 
         def score(doc):
-            if doc.startswith(("fetch_url\n", "beta.md\n")) or reply in doc:
+            if doc.startswith("fetch_url\n"):
+                return .99
+            if doc.startswith("beta.md\n") or reply in doc:
                 return .99
             if doc.startswith("what\n"):
                 return .98
-            if doc.startswith(("checklist\n", "alpha.md\n", "how\n")) or original in doc:
+            if doc.startswith(("checklist\n", "alpha.md\n", "how\n")):
                 return .91
+            if original in doc:
+                # Keep the quote eligible, but leave both distinct receipt projections in the later sample.
+                return .60
             if prompt("recall.memory_receipt") in doc:
                 return .95
             return .01
@@ -281,30 +290,16 @@ class RecallWireTest(tickets.TicketFixture):
         receipts = list(first["observations"].values())
         self.assertEqual([(r["operation"], r["ok"]) for r in receipts], [("checklist.open", True), ("checklist.list", True)])
         self.assertEqual(json.loads(receipts[-1]["output"])["count"], 0, "Expected a successful empty catalog page")
-        self.assertNotIn("knowledge_lookup", second)
-        self.assertEqual(first["origins"]["state"]["checklist_choices"], second["origins"]["state"]["checklist_choices"])
+        self.assert_no_automatic_recall(second, opened=True)
+        self.assertEqual(first["origins"]["state"]["checklist_choices"][:1], second["origins"]["state"]["checklist_choices"])
         self.assertEqual(first["tool_lookup"]["matches"], ["fetch_url", "checklist"])
-        log = self.ctx.storage.journal("agent/logs", rec["journal"])
-        entry = log.read("source")["search/" + str(first["tool_lookup"]["search"])]
-        search = json.loads(tickets._context.resolve(self.ctx, entry))
-        self.assertEqual(search["matched_labels"]["fetch_url"], "what")
         self.assertIn(goal, self.embedding_inputs)
         records = [(1, "user_input", original), (2, "model_output", reply)]
-        method = self.methods["P.what"]
-        parts = [method["overview"]]
-        for step in (method, *method["tree"]):
-            parts.extend((step["focus"], step["step"]))
-        opened = "\n".join(parts)
-        budget = load(DEMANDS / "platform-contract.yaml")["settings"]["recall"]["receipt_preview_chars"]
-        if len(opened) > budget:
-            omission = prompt("memory_labels.omitted")
-            room = budget - len(omission)
-            opened = opened[:room - room // 2] + omission + opened[-(room // 2):]
         self.assertIn(goal, main[3]["messages"][1]["content"])
-        for i, row in enumerate((first, second)):
-            self.check_query(row, opened if i else goal)
-            self.check_notes(row, main[2+i], opened=bool(i))
-            self.check_memory(row, main[2+i], records)
+        self.check_query(first, goal)
+        self.check_notes(first, main[2], opened=False)
+        self.check_notes(second, main[3], opened=True)
+        self.check_memory(first, main[2], records)
         self.check_knowledge(first, main[2])
         self.check_tools(first, main[2])
         evidence = [r for r in history["memory_lookup"]["shown"] if r["origin"] == "tool_receipt"]
@@ -315,10 +310,10 @@ class RecallWireTest(tickets.TicketFixture):
         self.check_memory(history, main[-1], [records[1], *((3, "tool_receipt", r["tool_record"]) for r in evidence)])
 
         # Corrupt copies of the captured requests and diagnostics independently.
-        bad = deepcopy(second)
+        bad = deepcopy(first)
         bad["note_lookup"]["rerank"]["batches"][0]["request"]["query"] += receipts[-1]["output"]
         with self.assertRaisesRegex(AssertionError, "note selector query"):
-            self.check_query(bad, opened)
+            self.check_query(bad, goal)
         bad = deepcopy(main[2])
         next(t["function"] for t in bad["tools"] if t["function"]["name"] == "fetch_url").pop("description")
         with self.assertRaisesRegex(AssertionError, "missing native description"):
@@ -329,7 +324,7 @@ class RecallWireTest(tickets.TicketFixture):
                 docs = batch["request"]["documents"]
                 for i, doc in enumerate(docs):
                     if doc.startswith("fetch_url\n"):
-                        docs[i] = doc + "\n" + search["matched_labels"]["fetch_url"] if leak else doc.replace(
+                        docs[i] = doc + "\n" + self.methods["P.what"]["overview"] if leak else doc.replace(
                             prompt("directory.briefs.fetch_url") + "\n", "", 1)
             with self.assertRaisesRegex(AssertionError, "Tool candidate fetch_url"):
                 self.check_tools(bad, main[2])

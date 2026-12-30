@@ -5,11 +5,11 @@ from copy import deepcopy
 from hive_policy import native_batch, policy
 
 from . import _context as window
-from . import _contract as contract, _label_tree, _schema
+from . import _contract as contract, _checklists, _schema
 from . import _graph as graph
 from . import _format as formatting
 from ._contract import fingerprint
-from . import _tool_labels as tool_labels
+from . import _tool_search
 
 
 def transition(frame, event, **details):
@@ -154,7 +154,7 @@ def duplicate_call(seen, item, location, note=None, codec=None, template=None):
 
 
 def _failure_binding(spec):
-    return fingerprint([tool_labels.signature_data(spec), spec.get("input_schema")])
+    return fingerprint([_tool_search.signature_data(spec), spec.get("input_schema")])
 
 
 def retry_field(spec):
@@ -169,7 +169,7 @@ def retry_field(spec):
 def retry_offer(frame, session):
     retry = frame.get("diagnostic", {}).get("confirm_retry")
     if retry and session:
-        spec = tool_labels.eligible(session).get(retry["tool"])
+        spec = _tool_search.eligible(session).get(retry["tool"])
         if spec and _failure_binding(spec) == retry["binding"]:
             return retry
 
@@ -389,7 +389,7 @@ def _step_continuation(receipt, spec, frame, value):
             or not args.get("checklist_id") or not args.get("revision")
             or any(value.get(key) != args.get(key) for key in ("checklist_id", "revision", "step_index"))):
         return
-    target = _label_tree.read_call(args["checklist_id"], args["revision"], index + 1)
+    target = _checklists.read_call(args["checklist_id"], args["revision"], index + 1)
     if (value.get("next") == target and type(value["next"]["arguments"]["step_index"]) is int
             and spec["name"] == receipt["name"] == item["name"] == target["name"]
             and args["action"] == target["arguments"]["action"]):
@@ -437,7 +437,7 @@ def receipt_state(ctx, frame, spec, value):
     if (("keyword" in args and not line_page) or "indexed" in args or body.get("has_more") is False
             or type(pos) is not int or type(cursor) is not int or cursor <= pos):
         return
-    receipt["cursor"] = dict(field=key, value=cursor, signature=tool_labels.signature(ctx, spec))
+    receipt["cursor"] = dict(field=key, value=cursor, signature=_tool_search.signature(ctx, spec))
 
 
 def _last_reader(frame):
@@ -458,7 +458,7 @@ def page_offer(ctx, frame, operations, turn, catalog):
     if retained:
         reader = catalog.get(receipt["name"])
     if (not reader or _page_cursor(reader, receipt) != page["field"]
-            or page.get("signature") != tool_labels.signature(ctx, reader)):
+            or page.get("signature") != _tool_search.signature(ctx, reader)):
         return None
     if retained:
         operations.append(reader)
@@ -879,6 +879,8 @@ def assemble(ctx, frame, *, detached=False):
         append("diagnostic", "\n\n" + contract.text("user", reason_key, reason=diagnostic["text"],
                                                      number=diagnostic["number"]),
                number=diagnostic["number"])
+        if "rejected_at" in diagnostic:
+            parts[-1]["rejected_at"] = diagnostic["rejected_at"]
         if retry := diagnostic.get("confirm_retry"):
             parts[-1]["failure_origin"] = retry["origin"]
         # Keep text imitations in the cited original. Only native calls carry

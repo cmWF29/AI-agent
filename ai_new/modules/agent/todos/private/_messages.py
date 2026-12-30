@@ -36,7 +36,32 @@ def bind(focus):
         focus.setdefault("actions", {})[part["invocation"]] = action
 
 
+def rejected_actions(diagnostic, prior):
+    """Only a complete native proposal can be paired with its batch rejection."""
+    if (not diagnostic.get("submitted") or diagnostic.get("submitted_text")
+            or diagnostic.get("truncated") or diagnostic.get("format_error")
+            or prior.get("status") != "rejected"):
+        return []
+    actions = []
+    for call in prior.get("tool_calls", ()):
+        fn = call.get("function") if isinstance(call, dict) else None
+        if not isinstance(fn, dict) or not fn.get("name"):
+            return []
+        args = fn.get("arguments")
+        if isinstance(args, str):
+            try:
+                args = contract.codec().loads(args)
+            except (ValueError, TypeError, RecursionError):
+                return []
+        if not isinstance(args, dict):
+            return []
+        actions.append(dict(id=call.get("id") or "", function=dict(name=fn["name"], arguments=args), text=""))
+    return actions
+
+
 def action_for(focus, part):
+    if "rejection_index" in part:
+        return focus["rejected_actions"][part["rejection_index"]]
     if part["kind"] in ("result", "assignment"):
         return focus.get("actions", {}).get(part.get("invocation"))
 
@@ -53,6 +78,21 @@ def fragments(focus):
 
 def visible_fragments(focus):
     rows = list(fragments(focus))
+    # Correction has just the assignment, reason and submitted batch. If either
+    # diagnostic was paged, retain its Archive reference rather than re-expanding it.
+    if actions := focus.get("rejected_actions"):
+        reason, text = rows[-2]
+        submitted = rows[-1][0]
+        if reason["kind"] == submitted["kind"] == "diagnostic" and submitted.get("submitted"):
+            # Only structural evidence can locate a failed call. Otherwise the
+            # last reply carries the batch diagnostic without blaming any call.
+            target = reason.get("rejected_at")
+            skipped = (contract.text("user", "not_executed", position=target+1) if target is not None
+                       else contract.text("user", "batch_not_executed"))
+            carrier = target if target is not None else len(actions)-1
+            rows[-2:] = [(dict(reason, rejection_index=i), text if i == carrier else skipped)
+                         for i in range(len(actions))]
+            return rows
     latest = {}
     for index in range(len(rows)-1, -1, -1):
         part, value = rows[index]
@@ -128,7 +168,9 @@ def compose(focus, system):
                 origins.append(dict(number=owner, count=1))
             key = action["id"]
             if not key or key in used:
-                key = "call_" + part["invocation"].replace("/", "_")
+                identity = (f"rejected_{owner}_{part['rejection_index']}" if "rejection_index" in part
+                            else part["invocation"].replace("/", "_"))
+                key = "call_" + identity
                 while key in used:
                     key += "_"
             used.add(key)

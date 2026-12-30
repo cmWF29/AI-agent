@@ -488,7 +488,7 @@ audit.update([('state', 'failed')])
             self.assertNotIn(former, prompts)
         controls = {row["name"]: row for row in prompts["controls"]}
         self.assertEqual(len(controls), len(prompts["controls"]))
-        library = load(MODULES / "agent/todos/data/label-tree.yaml")["checklists"]
+        library = load(MODULES / "agent/todos/data/checklists.yaml")["checklists"]
         self.assertIn(prompts["recall"]["reflection_method"], library)
         for key in library:
             if key.startswith("tools."):
@@ -600,13 +600,13 @@ class Decisions(unittest.TestCase):
                             attempt(source, event, expected, changed)
 
     def test_shipped_notes_describe_possible_situations_after_a_failed_call(self):
-        from ai_new.modules.agent.todos.private import _label_tree
-        rows = load(MODULES / "agent/todos/data/label-tree.yaml")["checklists"]
+        from ai_new.modules.agent.todos.private import _checklists
+        rows = load(MODULES / "agent/todos/data/checklists.yaml")["checklists"]
         examples = ("practice.empty", "practice.exit", "practice.repeated_receipt")
         for source in ("failure", "repeat"):
             heading = prompt("recall.ranked")
             matches = [dict(id=key, revision="fixture", path=rows[key]["path"], overview=rows[key]["overview"],
-                            **_label_tree.focus_fields(rows[key]),
+                            **_checklists.focus_fields(rows[key]),
                             source=source, method="reranked", cosine=.5) for key in examples]
             hits = matches + [dict(m) for m in matches]
             note = _context.compact_notes(hits)
@@ -617,7 +617,7 @@ class Decisions(unittest.TestCase):
                 self.assertTrue(title.strip() and situation.strip(), key)
                 expected.append(prompt("recall.note", link=prompt("recall.method_link", index=index),
                                        headings=heading, title=path, overview=situation))
-                points = [step["focus"] for step, _ in _label_tree.steps(rows[key])]
+                points = [step["focus"] for step, _ in _checklists.steps(rows[key])]
                 expected.extend(prompt("recall.focus", items=point) for point in points)
                 self.assertEqual(note.count(situation), 1)
                 self.assertIn(title, note)
@@ -688,16 +688,17 @@ class Decisions(unittest.TestCase):
             self.assertIn("Group / " + method, text)
             self.assertNotIn(snapshot["checklist_id"], text)
             self.assertNotIn(snapshot["revision"], text)
-            queries.append(_content.entry_trigger(text, parts[0], step=True))
+            queries.append(list(_content.current_assignment(child, text, parts[0])))
             turn = dict(input_map=dict(parts=parts), status="done")
             record = _content.digests(turn, dict(input={"messages.1.user": text}, output={}), 10000)["input"]
             for value in [*fields.values(), "E"]:
                 self.assertIn(" ".join(value.split()), record)
             for label in ("[goal]", "[constraints]", "[expected_output]"):
                 self.assertNotIn(label, record)
-        self.assertEqual(queries, ["E", "E"])
+        self.assertEqual(queries, [[*fields.values(), "E"]] * 2)
 
     def test_memory_quotes_preserve_revision_order_without_reordering_retrieval(self):
+        from hive_policy import load_policy
         hit = dict(number=2, origin="user_input", status="done", part="user", offset=0, text="revision")
         ranked = [hit, dict(hit, number=1, origin="model_output", text="draft"), dict(hit, number=1, text="request")]
         messages = [dict(role="system", content=""), dict(role="user", content="current")]
@@ -705,19 +706,53 @@ class Decisions(unittest.TestCase):
         text = messages[1]["content"]
         self.assertEqual([line for line in text.splitlines() if line.startswith("> ")],
                          ["> request", "> draft", "> revision"])
-        self.assertTrue(text.endswith("[End of Memory]\n\ncurrent"))
+        self.assertTrue(text.startswith("current\n\n" + prompt("recall.memory_title")))
+        self.assertTrue(text.endswith(prompt("recall.memory_end")))
+        self.assertNotIn(prompt("recall.memory_guidance.search"), text)
         self.assertEqual([row["text"] for row in ranked], ["revision", "draft", "request"])
+        restricted = dict(name="memory", forms=[dict(enum=dict(action=["find"]))])
+        profile = load_policy(DEMANDS, {"policy.recall.automatic_memory": 2})
+        messages[1]["content"] = "current"
+        with patch.object(_context, "policy", profile):
+            _context.memory_quotes(dict(memories=ranked[:1]), {}, messages, [], [restricted])
+        text = messages[1]["content"]
+        self.assertIn(prompt("recall.memory_count", count=1, limit=2), text)
+        self.assertIn(prompt("recall.memory_actions", actions=prompt("recall.memory_guidance.find")), text)
+        self.assertNotIn(prompt("recall.memory_guidance.read"), text)
+        self.assertNotIn(prompt("recall.memory_guidance.search"), text)
 
     def test_memory_open_and_close_markers_in_historical_content_stay_quoted(self):
+        embedded = "\n".join([prompt("recall.memory_close"), prompt("recall.memory_end"), "", "[User input]", "$goal"])
         hit = dict(number=7, origin="model_output", status="rejected", part="assistant.0", offset=0,
-                   text="a\n[End of Memory]\n\n[User input]\n$goal", rejection="failure\nmore")
+                   text="a\n" + embedded, rejection="failure\nmore")
         messages = [dict(role="system", content=""), dict(role="user", content="new")]
         mapped = [dict(kind="input", length=3, prefix=0)]
         _context.memory_quotes(dict(memories=[hit]), {}, messages, mapped)
         text = messages[1]["content"]
-        self.assertIn("> [End of Memory]\n> \n> [User input]\n> $goal", text)
-        self.assertTrue(text.endswith("[End of Memory]\n\nnew"))
+        self.assertIn("\n".join(prompt("recall.memory_line", line=t) for t in embedded.splitlines()), text)
+        self.assertTrue(text.startswith("new\n\n" + prompt("recall.memory_title")))
+        self.assertTrue(text.endswith(prompt("recall.memory_end")))
         self.assertEqual([s[2] for s in _content.sections(text, mapped)], ["new"])
+
+        # The passage starts and ends inside different fields. Its first line is a
+        # continuation, even if it looks exactly like the next field's label.
+        first = "line\n" + prompt("recall.memory_field", field="constraints")
+        second = "exclusive"
+        raw = first + "\n" + second
+        spans = [dict(field="context", start=50, length=len(first)),
+                 dict(field="constraints", start=80, length=len(second))]
+        part = dict(kind="input", excerpt=True, authored=spans[:1], original=dict(kind="input", authored=spans))
+        fields = _content.memory_fields(dict(input_map=dict(parts=[part])))
+        start = len("line\n")
+        hit = dict(number=4, origin="todo_assignment", part="todo_assignment", view="input",
+                   fields=fields, chars=len(raw), text=raw[start:-2], offset=start, excerpt=True)
+        rendered = _context._quoted_body(1, hit)
+        self.assertIn(prompt("recall.memory_range", offset=start, chars=len(raw)), rendered)
+        self.assertIn("\n".join([prompt("recall.memory_field", field="context"),
+                                 prompt("recall.memory_line", line=first[start:]),
+                                 prompt("recall.memory_field", field="constraints"),
+                                 prompt("recall.memory_line", line=second[:-2])]), rendered)
+        self.assertNotIn(second, rendered)
 
     def test_action_choices_are_visible_without_interpreting_any_of(self):
         catalog = load(MODULES / "agent/todos/data/builtins.yaml")

@@ -3,7 +3,7 @@
 from collections import deque
 
 from . import _contract as contract
-from . import _dialogue
+from . import _dialogue, _schema
 
 
 def scope_of(frame):
@@ -15,11 +15,18 @@ def is_root(frame):
     return contract.input_policy()["scopes"][scope_of(frame)] == "root"
 
 
+def preparation_event(frame):
+    """Read the same opening transition for input projection and automatic recall."""
+    if event := frame.get("prepared_by"):
+        return event
+    if frame.get("events"):
+        return frame["events"][-1]["event"]
+    return "reject" if "diagnostic" in frame else "assembled"
+
+
 def projection(frame, fresh):
     policy = contract.input_policy()
-    event = frame.get("prepared_by")
-    if not event:
-        event = frame["events"][-1]["event"] if frame["events"] else "reject" if frame.get("diagnostic") else "assembled"
+    event = preparation_event(frame)
     if frame["state"] != "preparing" or event not in policy["preparing"]:
         raise ValueError(contract.text("input_errors", "unmapped", state=frame['state'], event=event))
     scope = scope_of(frame)
@@ -170,7 +177,6 @@ def memory_origin(hit):
 
 def memory_header(index, hit):
     """Show the source and its address. Clocks stay in the audit."""
-    origin = hit["origin"]
     source = memory_origin(hit)
     scope = hit.get("scope")
     qualifier = (contract.text("recall", "memory_scope", scope=scope)
@@ -179,26 +185,39 @@ def memory_header(index, hit):
                            scope=qualifier, origin=source)
     if has_ledger(hit):
         record = hit.get("tool_record") or contract.text("recall", "memory_unavailable")
-        header += "\n" + "\n".join(contract.text("recall", "memory_line", line=line) for line in record.splitlines())
+        header += "\n" + "\n".join(contract.text("recall", "memory_line", line=line) for line in record.split("\n"))
     if hit.get("excerpt"):
         label = "user_excerpt" if hit.get("part") == "user_input" else "memory_range"
         header += "\n" + contract.text("recall", label, offset=hit["offset"], chars=hit["chars"])
     return header
 
 
+def insert_reference(messages, mapped, kind, body):
+    """Keep the task first and separate quoted material from any returning evidence."""
+    boundary = mapped[0]["length"] if mapped else len(messages[1]["content"])
+    text = messages[1]["content"]
+    fragment = "\n\n" + body
+    messages[1]["content"] = text[:boundary] + fragment + text[boundary:]
+    mapped.insert(1, dict(kind=kind, length=len(fragment)))
+
+
 def check_memory_records(shown, messages, mapping, *, recorded=None):
     if not shown:
         return
-    first = mapping["parts"][0]
-    if first["kind"] != "memory_quote" or first["length"] <= 0:
+    parts = mapping["parts"]
+    positions = [i for i, part in enumerate(parts) if part["kind"] == "memory_quote"]
+    if len(positions) != 1 or (recorded is None and positions != [1]):
         raise ValueError(contract.text("input_errors", "memory_section"))
+    index = positions[0]
+    start = sum(part["length"] for part in parts[:index])
+    size = parts[index]["length"]
     user = next(message["content"] for message in messages if message["role"] == "user")
-    quote = user[:first["length"]]
+    quote = user[start:start+size]
     if recorded is not None:
         # The verified archive predates the current templates. Check the original
         # span byte-for-byte, including labels, bodies, order and recorded receipts.
         original = next((m["content"] for m in recorded["messages"] if m["role"] == "user"), "")
-        if (len(quote) != first["length"] or quote != original[:first["length"]]
+        if (size <= 0 or len(quote) != size or quote != original[start:start+size]
                 or any(has_ledger(hit) and not hit.get("tool_record") for hit in shown)):
             raise ValueError(contract.text("input_errors", "memory_snapshot"))
         return
@@ -208,8 +227,7 @@ def check_memory_records(shown, messages, mapping, *, recorded=None):
         start = quote.find(header, offset)
         if start < 0 or (has_ledger(hit) and not hit.get("tool_record")):
             raise ValueError(contract.text("input_errors", "memory_record"))
-        # A receipt-only record ends at its header. The next header shares that newline.
-        offset = start + len(header) - 1
+        offset = start + len(header)
 
 
 def _same_memory_range(candidate, shown):
@@ -248,6 +266,35 @@ def check_memory_selection(audit, definitions, *, recorded=None):
         raise ValueError(contract.text("input_errors", "memory_selection"))
 
 
+def check_method_selectors(schema, indices, hits):
+    """Validate every open/run route. A legal index must not hide an unrestricted alternative."""
+    if not schema:
+        return
+    ids = list(_schema.checklist_addresses(hits))
+    expanded = _schema.expand(schema)
+    for form in expanded.get("anyOf", (expanded,)):
+        fields = form["properties"]
+        operations = fields.get("action", {}).get("enum", ())
+        if (not operations or "action" not in form["required"]
+                or form.get("additionalProperties") is not False):
+            raise ValueError(contract.text("input_errors", "checklist"))
+        if not {"open", "run"}.intersection(operations):
+            continue
+        selectors = fields.keys() & {"index", "checklist_id"}
+        retry = contract.section("retry_confirmation")
+        if retry["name"] in fields and fields[retry["name"]].get("type") != retry["type"]:
+            raise ValueError(contract.text("input_errors", "checklist"))
+        if not selectors and operations == ["open"] and fields.keys() <= {"action", "path", retry["name"]}:
+            continue
+        if (len(selectors) != 1 or not selectors.issubset(form["required"])
+                or {"revision", "path"}.intersection(fields)):
+            raise ValueError(contract.text("input_errors", "checklist"))
+        key = next(iter(selectors))
+        choices = indices if key == "index" else ids
+        if not choices or fields[key].get("enum") != choices:
+            raise ValueError(contract.text("input_errors", "checklist"))
+
+
 def check_request(turn, request, *, recorded=None):
     mapping = turn["input_map"]
     messages = request["messages"]
@@ -264,6 +311,8 @@ def check_request(turn, request, *, recorded=None):
     enum = schema.get("properties", {}).get("index", {}).get("enum", [])
     if enum != indices or len(indices) != len(set(indices)):
         raise ValueError(contract.text("input_errors", "checklist"))
+    if recorded is None:
+        check_method_selectors(schema, indices, mapping["state"].get("checklist_search_hits", ()))
     pending = mapping["state"].get("pending_operations")
     references = turn.get("tool_references", {})
     if pending and (set(names) | references.keys()).intersection(contract.completion_policy()["terminal"]):

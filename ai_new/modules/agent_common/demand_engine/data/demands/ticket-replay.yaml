@@ -70,7 +70,7 @@ what:
     inside details. Apply the same filters in the tree, timeline and dependencies.
     Keep the first round of each Todo ahead of its input, reachable regardless of
     input length on phone and desktop. Offer a compact preview and an independent
-    disclosure for each recorded root request, child goal and Checklist label.
+    disclosure for each recorded root request, child goal and Checklist title.
     Preserve the original text, line breaks and reading position across a refresh.
     Identify ancestors shown only for context. Preserve the active view and filters on
     reload, history navigation and direct links. A newer selection or history entry
@@ -98,8 +98,12 @@ what:
     Never copy reasoning channels into retrieval diagnostics.
     In Diagnostics, show separate Tools, Notes and Memory selections with elapsed time, the
     actual independent request text and the candidate numbers chosen.
+    Identify selector timing separately from query embedding. Show queue wait and transport
+    time even on failed embedding requests. Keep a failed vector path visible when full text
+    alone still supplies a Memory candidate. Do not add concurrent or shared durations.
     For query_mode combined show one primary vector query, its recorded embedding
-    prefix if present and its ordered sources with origin and invocation.
+    prefix if present and its ordered Input sources. Preserve historical
+    origins and invocations where recorded.
     Show Memory shortlist positions in retrieval order. Present the full-text rank
     and vector rank separately when recorded, including both for a combined
     match. Never invent a cosine score for a text-only result. Preserve zero scores.
@@ -138,19 +142,20 @@ what:
     as a returned result or show zero calls while it runs.
     Show the last recorded request's thinking setting with its round number, when available.
     Show measured model timing separately from transport time. Missing measurements stay unknown.
-    In the round inspector, show the recorded model and the tool links of the Notes actually
-    visible in that request. Distinguish native tools, references, missing links and execution.
+    In the round inspector, show the recorded model and the Notes visible in that request.
+    Distinguish native tools, references and execution.
     Return origins.tools as a mapping from each offered tool name to its list of reasons.
     Return origins.references for names visible only in the fitted directory or search receipts.
     Record selector choices separately from both and preserve historical requests.
     In replay and checkpoint details, attribute native tools, actions and references
-    to automatic selection only when their fitted sources record selected. A tool
+    to this decision's automatic selection only when their fitted sources record
+    selected. Label entry_selection as retained from this Todo's entry. A tool
     retained for a failed call alone stays visible without that attribution.
     Keep unresolved action positions and reasons by batch even when a later batch
     or comparison fails before dispatch. A failed selection grants nothing.
     Each reason has a kind and, when relevant, the source round number, invocation,
     operation, search number, candidate position, visible Note index or action.
-    Show every recorded reason in this request, including concurrent selection and links.
+    Show every recorded reason in this request, including concurrent selection and receipt grants.
     Distinguish receipt readers from retained offers and link the issuing rounds.
     Keep the original reply and show its execution evidence before expanding anything.
     On a conversation redraw preserve each reply, activity, snapshot and per-file

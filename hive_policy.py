@@ -1,5 +1,8 @@
 """Bootstrap read-only demand settings before any Hive module is assembled."""
-from contextlib import contextmanager
+import asyncio
+from concurrent.futures import Future
+from contextlib import asynccontextmanager, contextmanager
+import threading
 from contextvars import ContextVar
 from functools import cache
 from pathlib import Path
@@ -10,12 +13,57 @@ import hashlib
 import json
 import os
 import re
+import sys
 import zlib
 
 import yaml
 
 _MODULES = Path(__file__).resolve().parent / "ai_new/modules"
 DEFAULT_PASSWORD = "123456"
+
+
+_listener_slots = {}
+_listener_lock = threading.Lock()
+
+
+@asynccontextmanager
+async def listener_slot(endpoint, parallel, *, check=None):
+    """Admit one transport at a time per physical slot, across ticket event loops."""
+    if type(parallel) is not int or parallel < 1:
+        raise ValueError(module_text("agent_common/runtime", "listener_parallel"))
+    if check:
+        check()
+    waiter = None
+    with _listener_lock:
+        lane = _listener_slots.setdefault(endpoint, dict(active=0, waiters={}))
+        waiters = lane["waiters"]
+        if lane["active"] < parallel:
+            lane["active"] += 1
+        else:
+            waiter = Future()
+            waiters[waiter] = None
+    try:
+        if waiter is not None:
+            # asyncio.wait never cancels the cross-thread future. Only the queue
+            # transfers a permit, including during cancellation at handoff.
+            granted = asyncio.wrap_future(waiter)
+            while not granted.done():
+                await asyncio.wait((granted,), timeout=policy.nodes.poll_seconds if check else None)
+                if check:
+                    check()
+        yield
+    finally:
+        with _listener_lock:
+            if waiter in waiters:
+                del waiters[waiter]
+            elif waiters:
+                following = next(iter(waiters))
+                del waiters[following]
+                following.set_result(None)
+            else:
+                lane["active"] -= 1
+                if not lane["active"]:
+                    del _listener_slots[endpoint]
 
 
 def periodic_suffix(sequence, minimum_copies):
@@ -295,7 +343,7 @@ def knowledge_transfer(route, args, *, node):
                 and isinstance(change, dict) and change.get("action") == "save")
     if route == "store.cas":
         value = args.get("value")
-        if args.get("module") == "agent/todos" and args.get("path") == "label-tree.yaml":
+        if args.get("module") == "agent/todos" and args.get("path") == "checklists.yaml":
             return all(isinstance(doc, dict) and not set(doc) - {"checklists", "originals"}
                        and isinstance(doc.get("checklists"), dict) and isinstance(doc.get("originals", {}), dict)
                        for doc in (args.get("expected"), value))
@@ -423,6 +471,31 @@ def resident_options(pc):
     return dict(num_ctx=pc["context_length"], num_batch=pc["num_batch"])
 
 
+def embedding_window(todos, *, errors=None):
+    """Resolve the document and service window independently of the chat model."""
+    size = todos.get("embedding_context_length", policy.pc.resident.embedding_window)
+    if type(size) is not int or size < 1:
+        messages = data_text("agent/todos", "prompts.yaml")["vector_messages"] if errors is None else errors
+        raise ValueError(messages["length"])
+    return size
+
+
+def embedding_request(todos, texts, *, errors=None):
+    """Use identical Ollama load options for the resident and every embedding request."""
+    size = embedding_window(todos, errors=errors)
+    request = dict(model=todos["embedding_model"], input=texts, truncate=False,
+                   options=dict(num_ctx=size, num_batch=policy.pc.resident.embedding_batch_tokens))
+    if "embedding_keep_alive" in todos:
+        request["keep_alive"] = todos["embedding_keep_alive"]
+    layers = todos.get("embedding_gpu_layers")
+    if layers is not None:
+        if type(layers) is not int or layers < 0:
+            messages = data_text("agent/todos", "prompts.yaml")["vector_messages"] if errors is None else errors
+            raise ValueError(messages["layers"])
+        request["options"]["num_gpu"] = layers
+    return request
+
+
 def resident_sampling(decoder, tools, think, temperature):
     """Bind effective sampling to the native wire while keeping explicit temperature separate."""
     values = (decoder.thinking.values() if tools and think is True
@@ -448,6 +521,50 @@ def demand_directory():
 def native_batch():
     """Use the same call roles for sampling, dispatch and sibling dependencies."""
     return _batch_roles(demand_directory() / "todo-infer.yaml")
+
+
+def image_contract():
+    return _text_catalog(demand_directory() / "ticket-models.yaml")["installation"]["image"]
+
+
+def renderer_argv(settings):
+    """Provision and identify the same private executable binding on any host."""
+    return [sys.executable, "-I", "-B", str(_MODULES.parents[1] / "scripts/local_image.py"),
+            "render", str(settings)]
+
+
+def renderer_binding(command):
+    """Return an installed contract, an unavailable marker, or None for ordinary commands."""
+    if command.get("project") != "*":
+        return None
+    image = image_contract()
+    argv = command.get("argv")
+    if command.get("name") != image["name"] or not argv:
+        return None
+    if argv != renderer_argv(argv[-1]):
+        return None
+    settings = Path(argv[-1])
+    try:
+        if (not settings.is_absolute() or settings.name != "service.yaml"
+                or not Path(argv[0]).is_file() or not Path(argv[-3]).is_file()
+                or not (settings.parent / "service.key").is_file()):
+            return {}
+        cfg = yaml.safe_load(settings.read_bytes())
+        if not isinstance(cfg, dict) or not isinstance(cfg.get("render"), dict):
+            return {}
+        args = cfg["arguments"]
+        paths = [cfg["server"], *(args[args.index(flag) + 1] for flag in image["weights"])]
+        if not all((settings.parent / path).is_file() for path in paths):
+            return {}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, IndexError, yaml.YAMLError):
+        return {}
+    return image
+
+
+def valid_image_arguments(values):
+    field = image_contract()["argv"]
+    return (isinstance(values, list) and field["minItems"] <= len(values) <= field["maxItems"]
+            and all(isinstance(v, str) and re.search(field["items"]["pattern"], v) for v in values))
 
 
 @cache
@@ -533,6 +650,9 @@ def _validate(values, prefix=""):
         elif key == "reranker.kv_cache":
             if value not in ("f16", "q8_0", "q4_0"):
                 raise ValueError("Use f16, q8_0 or q4_0 for reranker.kv_cache.")
+        elif key in {"reranker.threshold", "recall.memory_relevance_weight"}:
+            if type(value) not in (int, float) or not 0 <= value <= 1:
+                raise ValueError(f"{key} requires a score between zero and one")
         elif key in {"fork.until_return", "pc.decoder.cache_prompt", "reranker.flash_attention"}:
             if type(value) is not bool:
                 raise ValueError(f"{key} requires a boolean")
@@ -540,7 +660,7 @@ def _validate(values, prefix=""):
             fractional = key in {"renderer.max_vram", "renderer.render.cfg_scale", "defaults.llm.temperature", "http.discard_seconds", "command.poll_seconds",
                                  "pc.decoder.temperature", "pc.decoder.repeat_penalty", "pc.resident.slot_prompt_similarity",
                                  "pc.decoder.thinking.temperature", "pc.decoder.thinking.top_p", "pc.decoder.thinking.min_p",
-                                 "reranker.threshold", "net.retry_initial", "net.retry_ceiling", "storage.lock_seconds", "storage.claim_wait_seconds",
+                                 "net.retry_initial", "net.retry_ceiling", "storage.lock_seconds", "storage.claim_wait_seconds",
                                  "storage.lock_poll", "storage.retry_initial", "storage.retry_ceiling",
                                  "acceptance.probe_interval"} or key.startswith("defaults.llm.pricing.")
             if type(value) not in ((int, float) if fractional else (int,)) or not math.isfinite(value):
@@ -548,14 +668,14 @@ def _validate(values, prefix=""):
             if (key.endswith("keep_alive") or key == "renderer.render.seed") and value >= -1:
                 continue
             if key in {"defaults.llm.temperature", "pc.decoder.temperature", "net.retries", "storage.claim_wait_seconds",
-                       "recall.clause_candidates", "reranker.threshold", "reranker.gpu_layers",
+                       "recall.clause_candidates", "reranker.gpu_layers",
                        "pc.decoder.thinking.min_p",
                        "context.schema_padding_percent", "pc.todos.embedding_gpu_layers",
                        "pc.decoder.resolved_trigger_type"} and value == 0:
                 continue
             if value <= 0:
                 raise ValueError(f"{key} must be positive")
-            if key in {"pc.decoder.thinking.top_p", "pc.decoder.thinking.min_p", "reranker.threshold"} and value > 1:
+            if key in {"pc.decoder.thinking.top_p", "pc.decoder.thinking.min_p"} and value > 1:
                 raise ValueError(f"{key} cannot exceed one")
             if key == "pc.resident.slot_prompt_similarity" and value >= 1:
                 raise ValueError(f"{key} must be below one")
@@ -612,7 +732,8 @@ def load_policy(directory, overrides=None):
     for group, key in (("tickets", "title_chars"), ("tickets", "note_chars"), ("tickets", "history_note_chars"),
                        ("storage", "log_gzip_min_bytes"), ("storage", "log_gzip_level"),
                        ("console", "file_page_items"), ("recall", "candidates"), ("recall", "query_chars"),
-                       ("reranker", "backend"), ("context", "repeated_reasoning_tokens")):
+                       ("reranker", "backend"), ("recall", "memory_relevance_weight"), ("recall", "embedding_dispatch_chars"),
+                       ("context", "repeated_generation_tokens")):
         if key not in groups.get(group, {}):
             raise ValueError(f"Missing {group}.{key} in {directory}/platform-contract.yaml. "
                              "Stage matching demand YAML and console assets before starting Hive.")

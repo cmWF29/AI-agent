@@ -59,6 +59,7 @@ def browser_commands(browser, case, viewport):
 def browser_library(page, case, record=None):
     import json
     import re
+    import yaml
     from playwright.sync_api import expect
     from hive_policy import policy
 
@@ -93,7 +94,9 @@ def browser_library(page, case, record=None):
                      "One click must select Prompts while Skills & Notes is pending. Check read and write "
                      "guards in library.js. Rerun py -3.13 -B test_start.py --only web-panel --browser.")
     fragment = root.locator('[name="fragment"]')
-    expect(fragment).to_have_value(re.compile(r"\[Hive system contract\]"))
+    source = case.directory / "agent/todos/prompts.yaml"
+    initial = yaml.safe_load(source.read_text(encoding="utf8"))["system"]["base"]["always"]
+    expect(fragment).to_have_value(initial)
     fragment.fill("Unsaved draft")
     release()
     page.once("dialog", lambda dialog: dialog.dismiss())
@@ -113,7 +116,7 @@ def browser_library(page, case, record=None):
     page.once("dialog", lambda dialog: dialog.accept())
     root.locator('[data-tab="methods"]').click()
     root.locator('[data-tab="prompts"]').click()
-    expect(fragment).to_have_value(re.compile(r"\[Hive system contract\]"))
+    expect(fragment).to_have_value(initial)
     release(failed=True)
     expect(root.locator(".lib-status")).to_be_empty()
     root.locator('[data-tab="methods"]').click()
@@ -363,40 +366,6 @@ def browser_library(page, case, record=None):
     expect(root.locator(".lib-plan li")).to_have_count(2)
     expect(root.locator(".lib-plan li").last).to_contain_text("Uses step 1")
     expect(root.locator('[name="root"]')).to_have_count(0)
-    expect(root.locator(".tool-links")).to_have_text("No tools share this path.")
-
-    def edit_labels():
-        root.locator('[data-tab="tools"]').click()
-        root.locator(".lib-list button span").filter(has_text=re.compile("^exec$")).click()
-        root.get_by_text("Manage recall labels", exact=True).click()
-        return root.locator('[name="labels"]')
-
-    def save_labels(text):
-        root.locator('[name="labels"]').fill(text)
-        page.once("dialog", lambda dialog: dialog.accept())
-        root.locator('[data-op="labels"]').click()
-        expect(root.locator(".lib-status")).to_contain_text("Saved.")
-        root.locator('[data-tab="methods"]').click()
-        root.locator('[type="search"]').fill(row["path"][-1])
-        root.locator(".lib-list button").filter(has_text=row["overview"]).first.click()
-
-    previous = edit_labels().input_value()
-    shared = " / ".join(row["path"])
-    literal = r"Fixture / A \/ \/ B"
-    edited = "\n".join([previous, shared, literal])
-    save_labels(edited)
-    expect(root.locator(".tool-links")).to_have_text("exec")
-    root.locator('[data-op="edit"]').click()
-    expect(root.locator(".tool-links input")).to_have_count(0)
-    path = root.locator('[name="path"]')
-    path.fill(shared + " / Additional")
-    expect(root.locator(".tool-links")).to_have_text("No tools share this path.")
-    path.fill(literal)
-    expect(root.locator(".tool-links")).to_have_text("exec")
-    page.once("dialog", lambda dialog: dialog.accept())
-    expect(edit_labels()).to_have_value(edited)
-    save_labels(previous)
-    expect(root.locator(".tool-links")).to_have_text("No tools share this path.")
     root.locator('[data-op="edit"]').click()
     expect(root.locator('[name="license"]')).to_have_value(row["provenance"]["license"])
     expect(root.locator('fieldset [name="receive"]').first).to_be_checked()
@@ -430,7 +399,7 @@ def browser_library(page, case, record=None):
     root.locator('[data-tab="memory"]').click()
     expect(root.locator(".lib-list")).to_contain_text("Practice")
     root.locator('[data-tab="prompts"]').click()
-    expect(root.locator('[name="fragment"]')).to_have_value(re.compile(r"\[Hive system contract\]"))
+    expect(root.locator('[name="fragment"]')).to_have_value(initial)
     fragment.fill("Discard on Back")
     page.once("dialog", lambda dialog: dialog.accept())
     page.go_back()

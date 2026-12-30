@@ -257,7 +257,7 @@ function selectorTrace(row){
             trace.selected.every(Number.isSafeInteger)?trace.selected:null;
         const unresolved=batches.some(batch=>batch?.unresolved_sources?.length);
         const result=picks?(picks.length?"Positions "+picks.join(", "):unresolved?"No resolved citations":"Selected none"):
-            !lookup?"No selection record":lookup.state==="no_history"?"No history":trace?.state==="no_candidates"?"No candidates":
+            !lookup?"No selection record":lookup.state==="opened"?"Explicit open":lookup.state==="no_history"?"No history":trace?.state==="no_candidates"?"No candidates":
             trace?.reason==="disabled"||lookup.state==="disabled"?"Selection disabled":
             trace?.state==="unavailable"||lookup.state==="failed"?"Selection unavailable":"No selection";
         const activity=[];

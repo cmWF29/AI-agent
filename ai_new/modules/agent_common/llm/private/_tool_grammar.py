@@ -51,7 +51,7 @@ def _repeat(unit, least, most):
 
 
 def _pattern(pattern):
-    """Translate anchored literal runs and character classes from the wire schema."""
+    """Translate anchored sequences and grouped alternatives without guessing regex semantics."""
     if pattern == r"\S":
         return "nonblank"
     if pattern == r"^[^\r\n]+$":
@@ -61,13 +61,28 @@ def _pattern(pattern):
     if not (pattern.startswith("^") and pattern.endswith("$")):
         raise _invalid("pattern")
     atom = re.compile(module_text("agent_common/llm", "qwen_grammar_pattern_atom"))
-    parts, body = [], pattern[1:-1]
+    parts, body, depth = [], pattern[1:-1], 0
     while body:
+        if body.startswith("(?:"):
+            depth += 1
+            parts.append("(")
+            body = body[3:]
+            continue
+        if body[0] == "|":
+            if not depth or parts[-1] in ("(", "|"):
+                raise _invalid("pattern")
+            parts.append("|")
+            body = body[1:]
+            continue
         match = atom.match(body)
         if not match:
             raise _invalid("pattern")
         unit, suffix = match.groups("")
-        if unit.startswith("[^"):
+        if unit == ")":
+            if not depth or parts[-1] in ("(", "|"):
+                raise _invalid("pattern")
+            depth -= 1
+        elif unit.startswith("[^"):
             # A negative class must still consume a single valid JSON character.
             options = [r'[^"\\\x00-\x1f' + unit[2:]]
             options.extend(_quote("\\" + c) for c in '"\\/' if re.fullmatch(unit, c))
@@ -79,6 +94,8 @@ def _pattern(pattern):
             unit = _quote(unit)
         parts.append(unit + suffix)
         body = body[match.end():]
+    if depth:
+        raise _invalid("pattern")
     return " ".join(parts)
 
 
@@ -105,9 +122,14 @@ def _scalar(prop):
         if prop["minimum"] in (0, 1):
             return "positive" if prop["minimum"] else "natural"
         raise _invalid("minimum")
-    _keys(prop, {"type"})
     if kind == "number":
-        return "number"
+        _keys(prop, {"type", "minimum"})
+        if "minimum" not in prop:
+            return "number"
+        if prop["minimum"] == 0:
+            return "nonnegative"
+        raise _invalid("minimum")
+    _keys(prop, {"type"})
     if kind == "boolean":
         return "boolean"
     if kind == "null":

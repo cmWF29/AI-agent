@@ -13,11 +13,9 @@ window.openLibrary=async function(){
     const get=selector=>dialog.querySelector(selector), content=get(".lib-content"), status=get(".lib-status");
     const navigation=dialog.querySelectorAll("[data-tab], [data-reload], [data-close]");
     let section="methods", data, latestRead, dirty=false, busy=false, ticket=state.id||undefined;
-    const list=s=>s.split("\n").map(v=>v.trim()).filter(Boolean);
     const parts=s=>s.split(" / ").map(v=>v.trim().replace(/\\([\\\/nr])/g,(_,c)=>c==="n"?"\n":c==="r"?"\r":c));
     const pathText=path=>path.map(s=>s.replaceAll("\\","\\\\").replaceAll("/","\\/")
         .replaceAll("\n","\\n").replaceAll("\r","\\r")).join(" / ");
-    const paths=a=>a.map(pathText).join("\n");
     const btn=(name,text,cls="")=>'<button type="button" data-op="'+name+'" class="'+cls+'">'+esc(text)+'</button>';
     const input=(name,label,value="",multi=false)=>'<label>'+esc(label)+(multi?
         '<textarea name="'+name+'">'+esc(value)+'</textarea>':'<input name="'+name+'" value="'+esc(value)+'">')+'</label>';
@@ -252,12 +250,6 @@ window.openLibrary=async function(){
             receive:Array.from(el.querySelectorAll('[name="receive"]:checked'),box=>box.value)
         }));
     }
-    function matchingTools(path){
-        const route=data.routes.find(r=>r.path.length===path.length&&r.path.every((v,i)=>v===path[i]));
-        if(!route)return "No tools share this path.";
-        return [...route.available.map(name=>'<span>'+esc(name)+'</span>'),
-            ...route.unavailable.map(name=>'<span>'+esc(name)+' · unavailable</span>')].join("");
-    }
     function download(name,text,type){
         const link=document.createElement("a");
         link.download=name;
@@ -327,7 +319,6 @@ window.openLibrary=async function(){
                     '<p class="lib-scope">No original Markdown stored. Attach a source in Edit Checklist.</p>')+
                 sourceInfo(source)+'</div>').join("")+
             '<h4>When it applies</h4><div class="lib-record">'+esc(row.overview)+'</div>'+
-            '<h4>Tools sharing this label path</h4><div class="lib-tools tool-links">'+matchingTools(row.path)+'</div>'+
             '<h4>Checklist</h4><p>Running this method assigns the questions below in order. Guidance is available on request.</p>'+
             plan(row);
         bind("edit",()=>method(row,i));
@@ -358,10 +349,8 @@ window.openLibrary=async function(){
                 '<details><summary>Original SKILL.md</summary><pre>'+esc(preview.markdown)+'</pre></details>'+
                 btn("revise","Review source"):row.markdown!==undefined?
                 '<details><summary>Original SKILL.md</summary><pre>'+esc(row.markdown)+'</pre></details>':"")+
-            '<p>The path and situation help Hive recall an optional Note. Running the Checklist is a separate decision.</p>'+
+            '<p>The situation and focus questions describe the optional Note. Running the Checklist is a separate decision.</p>'+
             input("path","Path · separate levels with spaced slashes",pathText(row.path||[]))+
-            '<p>Tools sharing this complete path appear with the Note. Add or remove the path in Tools → Manage recall labels. Use \\/ for a literal slash inside a label.</p>'+
-            '<div class="lib-tools tool-links" aria-live="polite">'+matchingTools(row.path||[])+'</div>'+
             input("overview","When it applies · one line",row.overview)+
             '<p>Write a short question in plain English for each step. Hive shows it in the Note and assigns it exactly as written. Each question needs guidance to save. Readers can open it for details. Keep all required work in the question.</p>'+
             '<h3>Step 1</h3>'+focusField(row)+input("root","Guidance for readers · required",row.step,true)+
@@ -422,11 +411,10 @@ window.openLibrary=async function(){
             [tree[a],tree[b]]=[tree[b],tree[a]];
             update(tree,id);
         };
-        get('[name="path"]').oninput=e=>{get(".tool-links").innerHTML=matchingTools(parts(e.target.value));};
         if(existing){
             const stored=data.methods[i];
             bind("remove",()=>save({action:"remove",position:i+1},"Remove "+pathText(stored.path)+
-                " from all projects? This removes the Checklist and its Note. Originals no other Checklist references will also be deleted. Tools and their labels stay registered. Export first to keep a copy."));
+                " from all projects? This removes the Checklist and its Note. Originals no other Checklist references will also be deleted. Tools stay registered. Export first to keep a copy."));
             bind("export",event=>exportMethod(i,stored,event.currentTarget));
         }
         bind("save",async()=>{
@@ -446,7 +434,7 @@ window.openLibrary=async function(){
             save({action:existing?"edit":"install",position:existing?i+1:undefined,method},
                 (existing?"Update":"Share")+" this method across all projects? "+
                 (method.markdown!==undefined?"The supplied Markdown will be saved as the original. ":"")+
-                "Review its questions, guidance and label path. Remove secrets and private ticket data. No step runs during installation.");
+                "Review its questions, guidance and category path. Remove secrets and private ticket data. No step runs during installation.");
         });
     }
     function sourceEditor(markdown="",origin="SKILL.md",i){
@@ -471,7 +459,7 @@ window.openLibrary=async function(){
             method({...result.proposal,provenance:{...data.methods[i]?.provenance,source}},i,{markdown:text,prerequisites:result.prerequisites});
             editor().scrollTop=0;
             dirty=true;
-            message("Draft only. Review the source, prerequisites, questions, guidance and label path before installing.");
+            message("Draft only. Review the source, prerequisites, questions, guidance and category path before installing.");
         }));
     }
     function importMethod(row){
@@ -507,7 +495,7 @@ window.openLibrary=async function(){
                 (!row.provenance.version||row.provenance.version===m.provenance.version)):[];
             return '<details><summary>'+esc(attach?[row.provenance.source,row.provenance.version].filter(Boolean).join(" · "):pathText(row.path))+'</summary>'+
                 (attach?'<p>Matching Checklists without an original</p><ul>'+targets.map(m=>'<li>'+esc(pathText(m.path))+'</li>').join("")+'</ul>':
-                    '<p>'+esc(row.overview)+'</p>'+plan(row)+'<div class="lib-tools">'+matchingTools(row.path)+'</div>'+
+                    '<p>'+esc(row.overview)+'</p>'+plan(row)+
                     '<pre>'+esc(Object.values(row.provenance||{}).join("\n"))+'</pre>')+
                 (row.markdown===undefined?'<p>No original supplied.</p>':'<details><summary>Original Markdown</summary><pre>'+esc(row.markdown)+'</pre></details>')+
                 extraOriginals(row)+(attach?"":shareSource())+'</details>';
@@ -559,7 +547,7 @@ window.openLibrary=async function(){
             const doc=JSON.parse((await readMarkdown(chosen)).replace(/^\uFEFF/,""));
             if(Array.isArray(doc))return reviewBatch(doc);
             start(importMethod(doc?.row||doc));
-            message("Check that each imported question covers the work to assign. Review the guidance, label path and source before installing.");
+            message("Check that each imported question covers the work to assign. Review the guidance, category path and source before installing.");
         });
     }
     function command(row){
@@ -590,7 +578,7 @@ window.openLibrary=async function(){
     }
     function tools(){
         const rows=data.tools.map(row=>({title:row.name,detail:row.description||row.scope,row,
-            haystack:row.scope+" "+paths(row.paths)}));
+            haystack:row.scope}));
         for(const name of data.disabled)rows.push({title:name,detail:"Excluded in project"});
         browser(rows,({title:name,row})=>{
             const enabled=!!row;
@@ -599,16 +587,8 @@ window.openLibrary=async function(){
                 (enabled?'<p>'+esc(row.description)+'</p><p>'+esc([row.scope,...row.available_in].join(" · "))+'</p>'+
                 (["project","shared"].includes(row.scope)?'<p>'+(row.requires_args?
                     "Additional arguments (argv) are required.":"Calls may omit argv.")+'</p>':"")+
-                piece("Parameters","",row.params,"",false)+piece("Receipts","",row.returns||{},"",false)+
-                (row.stale?'<p class="bad">The contract changed. Check these paths before rebinding them.</p>':"")+
-                '<details><summary>Manage recall labels</summary>'+
-                '<p>Match a Checklist’s complete label path to associate this tool with its optional Note. Remove that path to end the association. Use \\/ for a literal slash inside a label.</p>'+
-                input("labels","One path per line, levels separated by spaced slashes",paths(row.paths),true)+
-                btn("labels","Save labels","primary")+'</details>':"<p>Excluded from this project.</p>")+
+                piece("Parameters","",row.params,"",false)+piece("Receipts","",row.returns||{},"",false):"<p>Excluded from this project.</p>")+
                 (mayToggle?btn("toggle",enabled?"Exclude in project":"Enable in project",enabled?"bad":"primary"):"");
-            editor().oninput=edit;
-            if(enabled)bind("labels",()=>save({action:"labels",name,paths:list(val("labels")).map(parts)},
-                "Update "+(row.scope==="project"?"project":"shared")+" recall labels for "+name+"? Blank input removes the labels."));
             if(mayToggle)bind("toggle",()=>save({action:enabled?"disable":"enable",name},
                 (enabled?"Exclude ":"Enable ")+name+" in "+pid+"? This changes tool access for this project. Dependent tools may also change."));
             if(row&&data.commands&&["project","shared"].includes(row.scope)){
@@ -616,7 +596,7 @@ window.openLibrary=async function(){
                     btn("replace","Replace command")+'</div>');
                 bind("replace",()=>{if(discard()){dirty=false;command(row);}});
                 bind("unregister",()=>save({name,action:"unregister",command:{scope:row.scope}},
-                    "Remove "+name+" from "+(row.scope==="shared"?"every project":pid)+"? Its labels and activity will be removed too."));
+                    "Remove "+name+" from "+(row.scope==="shared"?"every project":pid)+"? Its usage counters will be removed too."));
             }
         },data.commands?btn("new-command","Register command"):'<small>Command registration requires sign-in, exec and project_tool.</small>');
         if(data.commands)bind("new-command",()=>{if(discard()){dirty=false;command();}});

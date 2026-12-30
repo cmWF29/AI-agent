@@ -168,7 +168,7 @@ controls:
       fields:
         policy.recall.tools: {label: "Tool search results", description: "Matches per capability search and recent stable tools retained per Todo.", unit: "tools"}
         policy.recall.checklists: {label: "Checklist search results", description: "Number of matches in an explicit Checklist lookup.", unit: "methods"}
-        todos.recall_selector.enabled: {label: "Automatic recall", description: "The PC model matches Tools, Notes and Memory to the input, returns or rejection that opened this decision. Turning this off leaves explicit lookups and fixed entries available."}
+        todos.recall_selector.enabled: {label: "Automatic recall", description: "Match Tools, Notes and Memory only when a user message or new Todo starts work, including each Checklist step. Explicit lookups and fixed entries remain available."}
         todos.recall_selector.think: {label: "Chat selector thinking", description: "Enable reasoning for the chat selector only. The dedicated reranker has no thinking channel."}
         policy.reranker.backend: {label: "Recall selector", description: "Select Tools, Notes and Memory with the local reranker or the PC chat model. No automatic fallback. Project Knowledge always uses the local reranker."}
         policy.reranker.threshold: {label: "Reranker cutoff", description: "Minimum relevance score for automatic selections. The score measures a match to the current input, not correctness.", unit: "score"}
@@ -180,10 +180,11 @@ controls:
         policy.recall.clause_min_chars: {label: "Shortest clause", description: "Ignore shorter pieces for extra matches. The full assignment still participates.", unit: "characters"}
         policy.recall.clause_max_chars: {label: "Longest clause", description: "Ignore longer pieces for extra matches. No clause is truncated.", unit: "characters"}
         policy.recall.clause_trigger_chars: {label: "Assignment length for clause matching", description: "Longer assignments use only their primary query.", unit: "characters"}
-        policy.recall.query_chars: {label: "Automatic query length", description: "Maximum query length for retrieval and reranking. Entry uses the current assignment. Continuation uses only new direct returns in call order, including public tool results and replies authored by child Todos or Checklist steps. Correction uses the entry text plus rejection details. Explicit searches keep their original text.", unit: "characters"}
-        policy.recall.automatic_tools: {label: "Automatic tool selections", description: "Maximum extra tools selected per decision. Direct tools, Note links and explicit lookups are independent.", unit: "tools"}
-        policy.recall.automatic_notes: {label: "Automatic Note selections", description: "Maximum methods selected per decision. Eligible tools linked to visible Notes remain available.", unit: "methods"}
-        policy.recall.automatic_memory: {label: "Automatic memory selections", description: "Maximum past records selected per decision. Explicit searches keep their own page size.", unit: "records"}
+        policy.recall.query_chars: {label: "Automatic query length", description: "Maximum combined length of the authored Input fields for retrieval and reranking on Todo entry. Results, corrections and retries start no automatic search. Explicit searches keep their original text.", unit: "characters"}
+        policy.recall.automatic_tools: {label: "Automatic tool selections", description: "Maximum extra tools selected on Todo entry. Direct tools and explicit lookups are independent.", unit: "tools"}
+        policy.recall.automatic_notes: {label: "Automatic Note selections", description: "Maximum methods selected on Todo entry. Each selected Note offers an optional method.", unit: "methods"}
+        policy.recall.automatic_memory: {label: "Automatic memory selections", description: "Maximum past records selected on Todo entry. Explicit searches keep their own page size.", unit: "records"}
+        policy.recall.memory_relevance_weight: {label: "Memory relevance weight", description: "When more passages clear the reranker cutoff than fit the selection limit, 1 keeps score order. Lower values favor less repeated wording after the top match. Explicit searches and chat selection are unchanged.", unit: "weight"}
         policy.recall.memory_sentence_groups: {label: "Memory sentence groups", description: "Maximum extra groups scored per shortlisted passage by the dedicated reranker. One scores only the original passage. Larger values can find short details at higher ranking cost. No new vectors are stored.", unit: "groups"}
         policy.recall.automatic_knowledge: {label: "Project excerpts per Todo", description: "Maximum whole Knowledge excerpts shown on entry after local reranking.", unit: "excerpts"}
         policy.recall.knowledge_chars: {label: "Knowledge segment length", description: "Maximum characters per original excerpt. Applies when importing or replacing a project document.", unit: "characters"}
@@ -204,19 +205,20 @@ controls:
         todos.embedding_url: {label: "Embedding endpoint", description: "Indicates whether the deployment has bound a vector service."}
         policy.recall.index_page: {label: "Retrieval index page size", description: "Number of entries processed together while indexing.", unit: "entries"}
         policy.recall.embedding_batch: {label: "Embedding batch size", description: "Documents sent together to the embedding service.", unit: "documents"}
+        policy.recall.embedding_dispatch_chars: {label: "Embedding dispatch size", description: "Characters per query segment or document batch. Longer documents run individually. Each dispatch rotates with other tickets.", unit: "characters"}
         policy.recall.background_embedding_batch: {label: "Background range batch size", description: "Long input ranges sent in one background turn, capped by the embedding batch size.", unit: "ranges"}
         policy.recall.score_decimals: {label: "Match score precision", description: "Number of decimal places used for retrieval scores.", unit: "decimal places"}
     - section: Recall pages
       advanced: true
       fields:
         policy.recall.memory_list: {label: "Memory browsing page", description: "Target record count when browsing without a query. The newest complete round stays together even when it exceeds this target.", unit: "records"}
-        policy.recall.memory_terms: {label: "Memory lexical query size", description: "Maximum terms sampled evenly from the immediate trigger for automatic full-text retrieval. Does not limit explicit literal search.", unit: "terms"}
+        policy.recall.memory_terms: {label: "Memory lexical query size", description: "Maximum terms sampled evenly from the Todo entry query for automatic full-text retrieval. Explicit literal search has no such limit.", unit: "terms"}
         policy.recall.page_chars: {label: "Recall text page size", description: "Default page size for recalled text and Checklist directory entries. A longer entry stays whole.", unit: "characters"}
         policy.recall.inline_chars: {label: "Inline recall preview", description: "Length of a source excerpt included directly in a list.", unit: "characters"}
         policy.recall.source_list: {label: "Source list length", description: "Default number of source records on each list page.", unit: "sources"}
         policy.recall.dialogue_page: {label: "Conversation recall page", description: "Default number of matching user turns per page. Each turn includes its replies.", unit: "turns"}
         policy.recall.digest_chars: {label: "Memory passage length", description: "Maximum length of a passage from an earlier assignment, reply or long receipt field. Memory prefers natural text boundaries.", unit: "characters"}
-        policy.recall.receipt_preview_chars: {label: "Receipt preview", description: "Space per call for the public result in a return query and for argument and result excerpts in Memory.", unit: "characters"}
+        policy.recall.receipt_preview_chars: {label: "Receipt preview", description: "Space per call for argument and result excerpts in Memory.", unit: "characters"}
         policy.recall.batch_preview_chars: {label: "Batch previews", description: "Space shared by public receipt previews from a practice in Memory. Status labels remain separate.", unit: "characters"}
         policy.recall.receipt_source_chars: {label: "Receipt source limit", description: "Memory can index public fields of a larger result only after a model answered a request containing its full body. Authored arguments remain separate.", unit: "characters"}
     - section: Model behavior
@@ -234,8 +236,8 @@ controls:
         policy.context.reserve_divisor: {label: "Generation reserve divisor", description: "Divide the model window by this value to cap the generation reserve.", unit: "divisor"}
         policy.context.reader_divisor: {label: "Document reader divisor", description: "Divide the remaining token budget to set the default document read limit.", unit: "divisor"}
         policy.context.archive_divisor: {label: "Archive budget divisor", description: "Divide the remaining context budget to limit recalled archive material.", unit: "divisor"}
-        policy.context.repetition_count: {label: "Repeated block threshold", description: "Minimum consecutive identical copies for the native reasoning guard and truncated reply diagnostics.", unit: "repetitions"}
-        policy.context.repeated_reasoning_tokens: {label: "Repeated reasoning span", description: "Minimum span of identical repeated token blocks before interrupting a local native decision. Ordinary reasoning has no limit from this setting.", unit: "tokens"}
+        policy.context.repetition_count: {label: "Repeated block threshold", description: "Minimum consecutive identical copies for native reasoning, tool calls and truncated reply diagnostics.", unit: "repetitions"}
+        policy.context.repeated_generation_tokens: {label: "Repeated token span", description: "Minimum span of consecutive identical token blocks within reasoning or one native tool call. Separate calls and ordinary replies are excluded.", unit: "tokens"}
         policy.context.action_overhead: {label: "Action formatting allowance", description: "Extra characters counted when deciding whether a reference would shorten an action and its result.", unit: "characters"}
         policy.context.inline_margin: {label: "Inline text size check", description: "Margin added to the UTF-8 byte count for a quick fit check. Larger blocks require a token estimate.", unit: "bytes"}
         policy.context.ascii_per_token: {label: "ASCII token estimate", description: "ASCII characters counted as one token when estimating length.", unit: "characters per token"}
@@ -454,6 +456,7 @@ controls:
       recall.automatic_tools: count
       recall.automatic_notes: count
       recall.automatic_memory: count
+      recall.memory_relevance_weight: score
       recall.memory_sentence_groups: count
       recall.automatic_knowledge: count
       recall.knowledge_chars: count
@@ -469,6 +472,7 @@ controls:
       recall.receipt_source_chars: size
       recall.index_page: count
       recall.embedding_batch: count
+      recall.embedding_dispatch_chars: count
       recall.background_embedding_batch: count
       recall.score_decimals: precision
     Inference:
@@ -478,7 +482,7 @@ controls:
       context.reader_divisor: count
       context.archive_divisor: count
       context.repetition_count: split
-      context.repeated_reasoning_tokens: size
+      context.repeated_generation_tokens: size
       context.action_overhead: size
       context.inline_margin: size
       context.ascii_per_token: count

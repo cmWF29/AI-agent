@@ -27,8 +27,10 @@ PC follow its model on the relay. A saved local model choice becomes active agai
 when the route returns to local mode unless reset. Configure the PC resident
 and relay processes with the matching data root and restart them for model changes.
 The [PC resident](../scripts/resident.ps1) first waits for the local rank
-server to reserve its configured GPU memory. It starts a single Ollama service and,
-for the configured native model, the bundled decoder and the loopback chat
+server to reserve its configured GPU memory. For the native chat profile,
+the resident fits the bundled decoder before starting the single Ollama
+service for embeddings. It verifies the configured embedding placement, the
+independent decoder slots and their windows before exposing the loopback chat
 adapter. A separate local rank server scores Knowledge excerpts and, by default,
 Tools, Notes and Memory. **Recall selector** changes the second stage for the
 latter three collections after Hive restarts. The server stays running for Knowledge.
@@ -101,7 +103,7 @@ snapshot taken when that branch opens. See the
 Open **Library → Skills & Notes** in the signed-in console. Import a Markdown file
 or paste the source, then choose **Preview with local model**. Hive uses the same
 local-only preview for the tool action `checklist.adapt`. Supply the source text in
-`markdown`. The draft contains a proposed Label path, situation, ordered steps,
+`markdown`. The draft contains a proposed method path, situation, ordered steps,
 a short `focus` question for each step and a separate list of unverified prerequisites.
 Review the questions together as the optional Note. Each becomes the entire
 question assigned to one Todo on a run. Each step initially receives the
@@ -151,7 +153,7 @@ Leave this option empty when assessing independent choice.
 
 ### Sources of the bundled methods
 
-The [Checklist catalog](../ai_new/modules/agent/todos/data/label-tree.yaml)
+The [Checklist catalog](../ai_new/modules/agent/todos/data/checklists.yaml)
 includes reviewed adaptations for operations, workplace tasks, product management
 and reasoning. Hive groups the procedures into linked steps and adds a situation
 and a focus for each step. Each method's provenance identifies the original file,
@@ -172,21 +174,20 @@ from a Git checkout to check tracked paths and verify seed digests. An unpacked
 release works without Git. Only verified command, MCP and shared vector seeds
 can populate missing files. On upgrades, an existing Tools or Checklist
 index receives new and updated embeddings only for verified release digests
-with a matching index identity. The merge preserves local records and
-rebuilds affected derived group vectors on demand. Ticket Memory stays local.
+with a matching index identity. The merge preserves local records. Ticket Memory stays local.
 
 Sync preserves an edited `agent/todos/prompts.yaml` as a whole file. When
 upgrading a customized copy, merge the current
 [recall templates](../ai_new/modules/agent/todos/data/prompts.yaml) and review
 `selector_collections.memory` before startup. The Tools template
-`recall.selector` controls Tools alone. Remove the retired argument, delegated
-receipt and repeat templates. Keep the public failure and unknown outcome
-labels, rejection templates and Memory record format.
+`recall.selector` controls Tools alone. Keep the assignment source label.
+Remove the retired argument, delegated receipt and repeat templates and the
+old selector labels for receipts, activity and rejection. Keep the main
+Todo's receipt and correction templates and Memory record format.
 For the main Todo, remove the old shared `system.tools.notes` instruction and
 merge `recall.ranked`, `recall.opened`, `recall.method_link`, `recall.note`
 and `recall.focus`. Each Note explains its use and each focus has its own
-line. Check that the Checklist tool's Label paths still apply if release
-sync kept a locally edited `tool-labels.yaml`.
+line.
 
 For Todo delegation, merge the current Todo control and its description,
 `system.rules.organize`, `system.state.same_brief`, `validate.unchanged_handoff`
@@ -196,20 +197,16 @@ and its validator messages. For Checklists merge the current
 `checklist_run` templates, run description, completion guide and argument
 diagnostics from `prompts.yaml`, including `schema_errors.retired_assignment`
 and `recall.conflicting_revision`.
-Update `agent/todos/builtins.yaml` and check the Checklist label signature.
+Update `agent/todos/builtins.yaml` and verify the installed Checklist contract.
 Rebuild archived inputs that offered the retired assignment option to use
 the current menu.
 
 Stage the updated `platform-contract.yaml` before startup. Its
 `tickets.history_note_chars` governs the `ticket_note` tool. The Workspace note
 in ticket details uses `tickets.note_chars`. The current `todo`, `memory` and
-`checklist` interfaces have new tool signatures. An unedited
-`agent/todos/tool-labels.yaml` follows its tracked release. If sync preserves
-a locally edited file, check all three tools in **Library → Tools**. A changed
-contract leaves its old paths visible but inactive. Review each flagged
-tool under **Manage recall labels**, save the applicable paths with
-**Save labels**, then verify them after reload. Check **Indexes → Sync and search**
-for Tools. Changing the history limit also changes the `ticket_note` signature.
+`checklist` interfaces have new tool signatures. Verify the installed definitions
+in **Library → Tools** and run **Indexes → Sync and search** for Tools.
+Changing the history limit also changes the `ticket_note` signature.
 
 For a single Windows host, keep storage and the signed-in console on that
 host. Forward only the guarded loopback listener. Preserve the browser Host
@@ -356,8 +353,8 @@ reads the original source behind a visible position.
 Automatic Memory uses dispatch identity to omit an assignment already present. It omits a reply quoted in an older input
 when that same practice already supplies the reply to the current batch.
 Independent records with equal text stay eligible.
-Long user messages are searchable by original character ranges. The current
-trigger drives retrieval. Selected ranges point back to the original message.
+Long user messages are searchable by original character ranges. The new
+Todo's Input drives automatic retrieval. Selected ranges point back to the original message.
 After admission, the session pool can embed the ends and successive midpoints
 while the main model works. Only finished practices contribute search results.
 Live lookups use ready ranges immediately. Private forks advance one batch
@@ -410,14 +407,14 @@ recursive Todo stack and Checklist steps keep their own internal structure.
 The main reply has no whole-response schema. Independent local chat selectors
 and Skill previews keep their own output schemas.
 
-A Note shows its number, Label path, situation and every `focus` question
+A Note shows its number, method path, situation and every `focus` question
 in execution order. The selector sees the same questions. Each suggestion
 explains that semantic rank reflects relevance and sets no priority. Its
 number is local to this request. The model may skip it, use the questions
 directly, or call checklist with action="run" and that index. Only a run
 assigns each question verbatim to one Todo at the displayed method revision.
 An explicitly opened method keeps its own source label.
-The full query searches the Label path and situation. Supplemental clauses
+The full query searches the method path and situation. Supplemental clauses
 can also match a second view that appends the ordered questions.
 
 For a new `checklist.save`, supply one short, single-line question in plain
@@ -433,23 +430,24 @@ Only receipts establish what ran. The model can ignore
 every Note and reply directly when completion is available, or call tools
 without first responding to a Note. Notes alone offer two Checklist actions.
 `open` reads the steps by visible index. Only `run` starts the steps as Todos.
-When ID access is available, `open` and `run` by the same ID also use the
-version shown in that request. This includes matches in a complete visible
-`means(collection="checklists")` receipt. Replay records their source and
-version in `origins.state.checklist_search_hits`. Hidden ranks, archived
-pointers and earlier requests do not bind versions. A conflicting revision or a later edit
-cannot replace the displayed questions. Other IDs keep their usual lookup.
+For `open` and `run`, Hive enumerates method IDs only from complete list, open,
+read, save and `means(collection="checklists")` receipts in this request.
+Replay records their source and version in `origins.state.checklist_search_hits`.
+Hidden ranks, archive pointers, ambiguous IDs and earlier requests grant no
+ID choices. Hive binds the revision when executing the selected call. A later
+edit cannot replace the displayed questions.
 On the decision receiving an indexed `open` result, the inspected method
 keeps that number if its revision is still available. Replay records it under
 `note_lookup.opened` separately from the automatic matches. The index expires
-with this request. A fresh selection cannot take over that position on return.
-An exact lookup of `checklist` adds browsing and known-ID forms. A specific
+with this request unless needed for correction. Returning from a lookup
+never starts another automatic selection.
+An exact lookup of `checklist` adds browsing. A specific
 action such as `checklist.save` loads that action's parameters. Compare original
 call positions with actual receipts and the next request's call IDs.
 
-`checklist.list` pages through the current library in label path and ID
+`checklist.list` pages through the current library in method path and ID
 order. The `checklists` keys are exact IDs. Each value holds the complete
-path. Use `checklist.open` with `checklist_id` to inspect the steps and
+path and revision. Use `checklist.open` with `checklist_id` to inspect the steps and
 revision. The zero-based `offset`, `count` and `total` identify the range.
 Use `next_page()` or pass `next_offset` to `list` until it is null.
 `recall.page_chars` sets the space for entries. An oversized entry gets
@@ -467,7 +465,7 @@ Follow a `means` lookup through its receipt and the next decision.
 
 | Request | Result |
 | --- | --- |
-| `collection="tools"` and a capability description | Ranked names and short purposes, with native entry forms for the returned hits. A saved search keeps the full ranking and matched labels. A qualified name inside a sentence remains search text. |
+| `collection="tools"` and a capability description | Ranked names and short purposes, with native entry forms for the returned hits. A saved search keeps the full ranking. A qualified name inside a sentence remains search text. |
 | `collection="tools"` and `query="*"` | Eligible names and actions. |
 | `collection="tools"` and an exact name or `tool.action` | The requested entry forms or selected action on the next decision. Exact registered names take precedence and work without embeddings. |
 | `collection="manual"` and an exact name or `tool.action` | The requested manual. A qualified action also loads that form. |
@@ -475,28 +473,24 @@ Follow a `means` lookup through its receipt and the next decision.
 
 The next decision receives all eligible hits from the batch. Within one Todo,
 `recall.tools` sets both the number of matches per capability search and the
-number of recent stable tools retained across decisions. A new search or use
-refreshes the tool's position. Older forms drop first under window pressure.
+number of recent stable tool references retained across decisions. A new search or use
+refreshes the tool's position. Older references drop first under window pressure.
 Check the current catalog, signature and `tool_sources` before attributing a
 binding to a prior search. A new Todo starts with its own grants. A qualified
 action or request-specific index follows its own temporary binding. Use an
 exact name to load a missing form again.
 
 Loading a form executes no matched operation. To inspect further ranks,
-load `context.match` or `tool_labels.inspect` when eligible and use the saved
-search number. A rejected submission runs no prefix. Its correction can
+load `context.match` when eligible and use the recorded `search/N` source
+and rank. A rejected submission runs no prefix. Its correction can
 include the requested eligible forms. Historical receipts retain their original
 text across checkpoint rebuilds. To exercise a changed lookup, start before
 the call that produced the receipt.
 
-A tool is associated with a method when one of its current Labels matches the
-complete, nonempty Checklist path segment by segment. Edit the tool's Labels
-in the Library to change the association. The Checklist stores no tool list.
-A visible Note can reference eligible tools outside the tool shortlist. Excluded
-tools stay unavailable. A direct receipt can nominate a matching method for
-the Note selector. Receipts forwarded through another Todo cannot nominate
-methods for the caller. The selector can return no choices. Neither direction
-runs a tool.
+Tool discovery uses each eligible definition's name, description, operations
+and parameter documentation. Method discovery uses the Checklist catalog.
+A visible Note provides an index for that method. The model decides whether
+to use it. To inspect a tool, use its exact name in a lookup.
 
 Historical whole-response recordings and nested tool contracts remain readable.
 Rebuild their checkpoints to make fresh native requests.
@@ -506,7 +500,7 @@ Automatic Tools, Checklist Notes and Memory use separate shortlists of up to
 controls how many candidates the local model sees. **Automatic tool selections**,
 **Automatic Note selections** and **Automatic memory selections** bound what
 it can select from each list.
-These settings leave explicit search, direct tools and Note links available.
+These settings leave explicit search and direct tools available.
 Each eligible tool the local selector chooses appears with its native entry
 parameters in the same Todo request. The model can call it immediately.
 Multi-action tools use the [entry actions](../ai_new/modules/agent/todos/data/execution.yaml).
@@ -517,14 +511,16 @@ An explicit Context lookup or a result reader retains the full set. Saved
 commands show their purpose and how to supply extra arguments. Use the manual
 or command manager's show action for revision activity.
 Other actions remain discoverable by qualified name. An empty or failed
-selection adds no forms. A directory entry or a matching Note alone supplies
+selection adds no forms. A directory entry supplies
 only a short reference. When sources overlap, inspect the combined reasons on
-the single native definition. Selection alone does not keep a tool on later menus.
+the single native definition. Check `selected` for automatic offers on
+entry and `entry_selection` for those retained in this Todo. Hive rechecks
+access and signature. References and hidden ranks grant no entry forms.
 Automatic entries, step bindings and result readers omit the management directory. An
 explicit tool lookup also lists hidden actions. Use `means` with collection
 `checklists` to find saved methods including installed Skills.
-By itself a Checklist step offers `open` and `run` by visible index, or by
-known ID when no Notes fit. A returned `checklist.run` supplies the `open`
+By itself a Checklist step offers `open` and `run` by visible index, or
+browsing when no Notes fit. A returned `checklist.run` supplies the `open`
 reader to its caller and to callers receiving that receipt through a child.
 Other bindings can add their own forms.
 
@@ -540,54 +536,45 @@ selector's list. Independent bindings such as visible Note indices still apply.
 
 The [PC profile](../ai_new/modules/agent_common/config/data/pc-model.yaml)
 sets `todos.recall_selector.enabled` and the selector's own `think` flag.
-Automatic Tools, Notes and Memory use one primary query per decision.
-The main Todo independently keeps its assignment, permitted background and
-current evidence. Knowledge uses the same work text on entry only.
+Automatic Tools, Notes, Memory and Knowledge share a primary query only
+when a Todo starts. Read the authored spans from
+[the Input policy](../ai_new/modules/agent/todos/data/execution.yaml) in order.
 
-| Decision | Source of the work text |
+| New Input | Source text |
 | --- | --- |
-| New root or follow-up | The new user message |
-| Delegated Todo | Its goal |
-| Checklist step | The submitted goal, then the current focus question |
-| Private reflection | The method overview |
-| Direct tool return | The public result, including captured output and error details |
-| Child Todo return | The child's authored reply |
-| Checklist run return | Each step's authored reply in execution order |
-| Correction | The entry work text plus the rejection category, absence of execution and known attempted tools |
+| User message, follow-up or interrupt | The new message alone |
+| Delegated Todo | `goal`, `context`, `constraints`, `expected_output` |
+| Checklist step | The four fields supplied to this run, then this step's `focus` question |
+| Private reflection Todo | The assigned method's overview and steps |
 
-On return, Hive combines the direct results and replies in submitted order.
-It uses recorded fields and authored spans. The standing assignment, submitted
-arguments, copied output appended to a reply and receipts forwarded by a child
-or step stay outside the query. The main Todo still receives the assignment
-and paired results, including forwarded evidence. An empty batch of return
-text triggers no automatic search. Explicit searches retain their own text.
+Hive joins fields with blank lines. A field larger than the input window
+contributes its first and last `context.assignment_edge_chars` characters.
+The fields share the `recall.query_chars` budget, including separators.
+The dedicated reranker sees this primary text. An embedding model can add
+its configured capability instruction. Generated headings, instructions,
+prior dialogue, sibling replies and dependency receipts stay outside the query.
 
-A process result contributes its captured stdout, stderr, public error and
-process outcome. A catalog result contributes the returned entries. Paging
-metadata and empty pages add no terms. Archive retains the full receipts.
-The private Memory index can separately record submitted arguments and
-receipt excerpts for later searches.
-
-When an assignment exceeds the model window, matching uses its first and
-last `context.assignment_edge_chars` characters. Each direct result shares
-`recall.receipt_preview_chars` across its public fields. The separate
-`recall.query_chars` limit bounds the combined query. The dedicated reranker
-sees this primary text. An embedding model can add its configured capability
-instruction. A failure or repeat starts no additional event search.
+Tool results, child and Checklist returns, corrections and retries start no
+automatic retrieval. Recovery and checkpoint rebuild follow the same rule.
+The main Todo keeps its assignment and the current batch or rejection.
+Explicit searches keep their own query and result. For example, a
+`means(collection="checklists")` match stays in the search receipt and
+can bind a revision. It does not trigger a second search for the same method.
+Archive keeps original receipts. Memory can index earlier public evidence
+for later lookups.
 
 In Diagnostics compare **Vector query**, **Query sources** and the actual
 **Reranker query** for each batch. Older rounds retain separately recorded
 trigger queries and candidate positions.
 
-Each local selector gets numbered candidates and the current fragments.
-Receipt identities stay in the source trace.
+Each local selector gets numbered candidates and the current Input fragments.
 The selector judges semantic matches only. Tools and Memory return ordered
 candidate numbers in `selected`, possibly none. Where a tool has additional
 operations, the Tools selector can also list relevant `tool.action` names in
 `operations`. Omit the list or leave it empty to offer only the usual entries.
 An operation can extend only its own selected tool. Compare
 `tool_lookup.rerank.operations` with the fitted `selected` action sources in
-`tool_sources`. A window omission, a later turn or a different Todo gets no
+`tool_sources`. A window omission or a different Todo gets no
 form from that choice. Only a main model call starts an operation.
 When independent pages together select too many, one final
 selection compares just those choices. The complete comparison must fit or
@@ -598,23 +585,19 @@ stay in diagnostics. The selector judges which records add evidence, including
 what changed and what still applies. Separate records can have identical text.
 For each selected Note the chat selector cites a source from the current fragments.
 An unresolved citation affects only that choice.
-Unavailable selection supplies no automatic matches. After rejection,
-Hive selects Tools, Notes and Memory again. The main correction contains the current
-assignment and full diagnostic. Its reason can include the tool menu or submitted
-arguments, so only the structured rejection above accompanies the current work. Earlier receipt bodies remain archived.
-Previous menu order only sorts surviving tools. A past automatic match or an expired Note
-link alone cannot grant a tool. Reselected revisions keep
-their visible numbers. New methods cannot take a previous method's number or an
-invalid index from the rejected submission. Explicit lookups,
-fixed entries and links from visible Notes remain independent.
+Unavailable selection supplies no automatic matches. The main correction
+contains the current assignment and full diagnostic. Earlier receipt bodies
+remain archived. Check the corrected menu for eligible entry tools, explicit
+lookups, fixed entries and requested forms. A submitted Note index can only
+refer to its original visible revision during correction.
 
 Compare `tool_lookup.rerank`, `note_lookup.rerank` and `memory_lookup.rerank`
 in Diagnostics with the actual request. Check `tool_references` for deferred
 names and `tool_sources` for native definitions. A search receipt can carry the
 reference in place of a directory entry. Each Note's cited
 source stays in the diagnostic record. A citation identifies text. The model judges relevance.
-Check the candidate number against the visible Note index and linked
-tools. Only a submitted call runs a tool.
+Check the candidate number against the visible Note index. Only a submitted
+call runs a tool.
 
 Keep fixed model text in the owning YAML. Todo uses [prompts.yaml](../ai_new/modules/agent/todos/data/prompts.yaml).
 Other modules use their own `data/messages.yaml` and tool contracts. Pass user data,
@@ -640,7 +623,7 @@ Verify the actual request and returned evidence when extending an input path.
 | Run, append, pause or recover | [ticket-run](../ai_new/modules/agent_common/demand_engine/data/demands/ticket-run.yaml) and [ticket-recover](../ai_new/modules/agent_common/demand_engine/data/demands/ticket-recover.yaml) | [Ticket owner](../ai_new/modules/agent/tickets) and [scheduler](../ai_new/modules/agent_common/runtime) |
 | Inspect every model-facing instruction | [Text, controls and diagnostics](../ai_new/modules/agent/todos/data/prompts.yaml) and [ordering](../ai_new/modules/agent_common/demand_engine/data/demands/todo-prompt.yaml) | [Assembly](../ai_new/modules/agent/todos/private/_contract.py) and [model call](../ai_new/modules/agent_common/demand_engine/data/demands/todo-infer.yaml) |
 | Dispatch child work and return its output | [Transitions](../ai_new/modules/agent/todos/data/execution.yaml) | [Frames](../ai_new/modules/agent/todos/private/_frames.py) and [execution](../ai_new/modules/agent/todos/private/_execute.py) |
-| Recall practices, executable tools and methods | [Tool labels](../ai_new/modules/agent/todos/data/tool-labels.yaml) and [checklists](../ai_new/modules/agent/todos/data/label-tree.yaml) | [Recall](../ai_new/modules/agent/todos/private/_recall.py), [vector indexes](../ai_new/modules/agent_common/store/private/_vectors.py) and [archive](../ai_new/modules/agent/todos/private/_context.py) |
+| Recall practices, executable tools and methods | [Tool catalog](../ai_new/modules/agent_common/demand_engine/data/demands/todo-tools.yaml) and [checklists](../ai_new/modules/agent/todos/data/checklists.yaml) | [Recall](../ai_new/modules/agent/todos/private/_recall.py), [vector indexes](../ai_new/modules/agent_common/store/private/_vectors.py) and [archive](../ai_new/modules/agent/todos/private/_context.py) |
 | Select and execute a tool | [Catalog](../ai_new/modules/agent_common/demand_engine/data/demands/todo-tools.yaml) and [operation](../ai_new/modules/agent_common/demand_engine/data/demands/todo-operation.yaml) | [exec and project tools](../ai_new/modules/agent_common/tools/data/builtins.yaml), [ticket](../ai_new/modules/agent/tickets/data/builtins.yaml), [Todo](../ai_new/modules/agent/todos/data/builtins.yaml) |
 | Deliver files and inspect recorded turns | [todo-publish](../ai_new/modules/agent_common/demand_engine/data/demands/todo-publish.yaml) and [ticket-replay](../ai_new/modules/agent_common/demand_engine/data/demands/ticket-replay.yaml) | [Artifacts](../ai_new/modules/agent/artifacts) and [replay](../ai_new/modules/agent/todos/private/_replay.py) |
 

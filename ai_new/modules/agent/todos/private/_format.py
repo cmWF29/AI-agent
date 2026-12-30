@@ -222,7 +222,9 @@ def _validate_slot(slot, spec, path):
                 or (exc.rule == "minLength" and exc.definition["minLength"] == 1)):
             reason = contract.text("validate_slot", "nonblank", field=location)
             raise ValueError(_field_feedback(reason, slot["name"], field, [location], spec)) from exc
-        if exc.rule == "pattern" and exc.definition.get("description"):
+        # Compact variants keep descriptions on their shared field, not the selected branch.
+        if exc.rule == "pattern" and (exc.definition.get("description") or
+                                      spec["properties"].get(location.removeprefix(field + "."), {}).get("description")):
             reason = contract.text("validate_slot", "pattern", field=location)
             raise ValueError(_field_feedback(reason, slot["name"], field, [location], spec)) from exc
         form = _schema.usage(args) or contract.text("decision_text", "empty")
@@ -446,6 +448,9 @@ def parse_native(calls, tools, turn):
             args = _argument_object(fn, name, field, i, changes,
                                     unwrap=not {"name", "arguments"} <= spec["properties"].keys())
             args = canonical_fields(name, args, spec, field, changes)
+            if (name == "checklist" and args.get("action") == "run"
+                    and "run" not in spec["properties"]["action"].get("enum", ())):
+                raise ValueError(contract.text("recall", "invalid_method"))
             if name == roles.delegate and isinstance(args, dict) and args.get(roles.earlier_siblings, []) is None:
                 args = {k: v for k, v in args.items() if k != roles.earlier_siblings}
                 changes.append(contract.text("decode", "receive"))

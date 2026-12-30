@@ -1,6 +1,6 @@
 # Third-party Skill notices
 
-The [Hive method catalog](ai_new/modules/agent/todos/data/label-tree.yaml) includes
+The [Hive method catalog](ai_new/modules/agent/todos/data/checklists.yaml) includes
 the source Markdown for the Skills below. Hive keeps each upstream document
 separate from its English adaptation. Several independent documents may inform
 one Checklist. The catalog records each source revision, license and attribution

@@ -15,7 +15,7 @@ routes:
       defer: bool?
       name: str
       session: ToolSession?
-    out: Deferred|Process|CommandReceipt|ContextReceipt|ChecklistReceipt|LabelReceipt|McpReceipt
+    out: Deferred|Process|CommandReceipt|ContextReceipt|ChecklistReceipt|McpReceipt
   tools.pick:
     in:
       session: ToolSession?

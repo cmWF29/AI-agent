@@ -207,7 +207,7 @@ def _carry_attachment(local, upstream):
     return upstream
 
 
-def _merge_label_tree(root: Path, source: bytes, state) -> bytes | None:
+def _merge_checklists(root: Path, source: bytes, state) -> bytes | None:
     # The runtime policy is safe to load only after _publish stages the demand files.
     from hive_policy import checklist_sources
 
@@ -320,7 +320,7 @@ def _publish(root, assets):
         _commit(root, state)
     else:
         with store.cas_lock(root / CATALOG):
-            payload = _merge_label_tree(root, catalog, state)
+            payload = _merge_checklists(root, catalog, state)
             _commit(root, state, payload)
             counts["merged" if payload is not None else "preserved"] += 1
     marker.unlink(missing_ok=True)

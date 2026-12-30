@@ -4,7 +4,7 @@ from string import Template
 
 from hive_policy import project_record_path, skill_sources
 
-from . import _contract, _execute, _frames, _journal, _label_tree, _recall, _replay, _tool_labels
+from . import _contract, _execute, _frames, _journal, _checklists, _recall, _replay, _tool_search
 from ._context import call
 from . import _flat, _knowledge, _skill
 
@@ -18,7 +18,7 @@ def commit(ctx, module, path, old, value):
 
 
 def check(ctx, change, data):
-    revision = _tool_labels.revision(ctx, data)
+    revision = _tool_search.revision(ctx, data)
     if change is not None:
         if not change["confirm"]:
             raise ValueError("Confirm this change first.")
@@ -44,8 +44,6 @@ def catalog(ctx, project, execution):
     catalogs = {mode["catalog"]: _execute.requirement_catalog(items, mode["value"], execution)
                 for mode in modes}
     tools, controls = catalogs["all"]
-    stored = _tool_labels.read(ctx)
-    _, stale = _tool_labels.route_status(ctx, tools.values(), stored)
     rows = []
     for name, item in tools.items():
         binding = item.get("binding")
@@ -56,9 +54,8 @@ def catalog(ctx, project, execution):
                          available_in=[m["label"] for m in modes if name in catalogs[m["catalog"]][0]],
                          params=_flat.catalog_params(item), returns=item.get("returns"),
                          workspace_files=(binding or {}).get("workspace_files"),
-                         requires_args=binding.get("requires_args", False) if binding else None,
-                         paths=_tool_labels.routes(_tool_labels.route(item, stored) or {}), stale=name in stale))
-    return tools, stored, rows, catalogs
+                         requires_args=binding.get("requires_args", False) if binding else None))
+    return tools, rows, catalogs
 
 
 def can_register(ctx, project, tools):
@@ -66,7 +63,7 @@ def can_register(ctx, project, tools):
                 and "exec" in tools and "project_tool" in tools)
 
 
-def update_tool(ctx, project, tools, stored, disabled, change):
+def update_tool(ctx, project, tools, disabled, change):
     name, action = change.get("name"), change["action"]
     if action in ("register", "replace", "unregister"):
         cmd = change.get("command")
@@ -96,17 +93,7 @@ def update_tool(ctx, project, tools, stored, disabled, change):
         overrides = dict(project.get("overrides") or {}, tools=wanted)
         commit(ctx, "agent/projects", project_record_path(ctx.cfg, project["id"]), project, dict(project, overrides=overrides))
         return
-    if (name not in tools or action != "labels" or not isinstance(change.get("paths"), list)
-            or any(not isinstance(path, list) for path in change["paths"])):
-        raise ValueError("Select a tool and provide label paths.")
-    previous = _tool_labels.route(tools[name], stored)
-    args = dict(name=name, action="save" if change["paths"] else "remove",
-                path_segments=[label for path in change["paths"] for label in path],
-                path_lengths=[len(path) for path in change["paths"]],
-                revision=_tool_labels.revision(ctx, previous))
-    reply = _tool_labels.operate(ctx, args, session=dict(catalog=tools))
-    if not reply.get("ok"):
-        raise ValueError(reply["error"])
+    raise ValueError("Unsupported tool action.")
 
 
 def original(ctx, markdown, additions):
@@ -187,9 +174,9 @@ def save_method(ctx, rows, method, key, additions):
     item = dict(method)
     prior = rows.get(key, {})
     if key is not None:
-        item.update(checklist_id=key, revision=_label_tree.revision(ctx, prior))
+        item.update(checklist_id=key, revision=_checklists.revision(ctx, prior))
     size = len(rows)
-    target = _label_tree.save(ctx, rows, item, None)
+    target = _checklists.save(ctx, rows, item, None)
     if key is None and len(rows) == size:
         raise ValueError("This method already exists. Open it to review changes.")
     source = {k: v for k, v in (item.get("provenance") or {}).items() if v}
@@ -212,17 +199,14 @@ def save_method(ctx, rows, method, key, additions):
     rows[target] = changed
 
 
-async def methods(ctx, project, tools, stored, visible, change):
-    old, rows = _label_tree.snapshot(ctx)
+async def methods(ctx, project, change):
+    old, rows = _checklists.snapshot(ctx)
     keys = list(rows)
-    links = _tool_labels.associations(ctx, tools, stored, project=project)
-    routes = [dict(path=list(path), available=[n for n in names if n in tools],
-                   unavailable=[n for n in names if n not in tools]) for path, names in links.items()]
-    revision = check(ctx, change, [project, keys, old["checklists"], visible, routes])
+    revision = check(ctx, change, [project, keys, old["checklists"]])
     if change is None:
         items = []
         for row in rows.values():
-            items.append(dict(path=row["path"], overview=row["overview"], **_label_tree.focus_field(row), step=row["step"],
+            items.append(dict(path=row["path"], overview=row["overview"], **_checklists.focus_field(row), step=row["step"],
                               tree=row.get("tree", []),
                               provenance=source_metadata(row)))
             if digest := row.get("source_sha256"):
@@ -230,10 +214,10 @@ async def methods(ctx, project, tools, stored, visible, change):
             if extra := row.get("additional_sources"):
                 items[-1]["additional_sources"] = [dict(provenance=source_metadata(s), source_sha256=s["source_sha256"])
                                                     for s in extra]
-        return dict(revision=revision, methods=items, tools=visible, routes=routes)
+        return dict(revision=revision, methods=items)
     action = change["action"]
     if action == "adapt":
-        return dict(revision=revision, result=await _skill.preview(ctx, change.get("text"), tools, stored))
+        return dict(revision=revision, result=await _skill.preview(ctx, change.get("text")))
     position = change.get("position")
     if action in ("install", "install_batch", "attach_sources") and position is None:
         key = None
@@ -269,7 +253,7 @@ async def methods(ctx, project, tools, stored, visible, change):
                 if action == "install_batch":
                     raise ValueError(f"Method {number} could not be installed. {exc}") from exc
                 raise
-    _label_tree.commit(ctx, old, rows, additions=additions)
+    _checklists.commit(ctx, old, rows, additions=additions)
     status = {} if action == "attach_sources" else await _recall.reconcile_checklists(ctx)
     return dict(revision=revision, result=dict(saved=True, count=count, **status))
 
@@ -277,7 +261,7 @@ async def methods(ctx, project, tools, stored, visible, change):
 def prompts(ctx, data, execution, change):
     system = data["system"]
     keys = ("note", "focus", "method_link", "reranker_query", "selector", "selector_operations",
-            "selector_notes", "selector_memory", "selector_source", "selector_source_id", "ranked", "opened", "unavailable")
+            "selector_notes", "selector_memory", "selector_source", "selector_source_id", "ranked", "opened")
 
     def fragments(group, names):
         for key in names:
@@ -356,7 +340,7 @@ def memory(ctx, project, ticket, change):
 
 async def indexes(ctx, project, tools, visible, change):
     model = ctx.cfg.get("todos", {}).get("embedding_model")
-    _, rows = _label_tree.snapshot(ctx)
+    _, rows = _checklists.snapshot(ctx)
     revision = check(ctx, change, [project, model, visible, rows])
     collections = ("tools", "checklists")
     result = {}
@@ -372,7 +356,7 @@ async def indexes(ctx, project, tools, visible, change):
         trace = turn["retrieval"]
         cache = trace.get("cache", {})
         empty = name == "checklists" and trace.get("population") == 0
-        if (trace.get("vector_error") or trace.get("catalog_error") or trace.get("label_error")
+        if (trace.get("vector_error") or trace.get("catalog_error")
                 or not empty and not cache.get("model_digest")):
             raise ValueError("Index sync incomplete. Check the local embedding service, model digest and catalog.")
         ranking = []
@@ -412,18 +396,18 @@ async def manage(ctx, payload):
                 return prompts(ctx, data, execution, change)
             modes = execution["tool_access"]
             if section == "access" and change is None:
-                return dict(revision=_tool_labels.revision(ctx, modes), access_modes=modes)
-            tools, stored, visible, catalogs = catalog(ctx, project, execution)
+                return dict(revision=_tool_search.revision(ctx, modes), access_modes=modes)
             if section == "methods":
-                return await methods(ctx, project, tools, stored, visible, change)
+                return await methods(ctx, project, change)
+            tools, visible, catalogs = catalog(ctx, project, execution)
             if section == "indexes":
                 return await indexes(ctx, project, tools, visible, change)
             if section != "tools":
                 raise ValueError("Choose a library section.")
             disabled = (rec.get("overrides") or {}).get("tools", [])
-            revision = check(ctx, change, [rec, stored, tools])
+            revision = check(ctx, change, [rec, tools])
             if change is not None:
-                update_tool(ctx, rec, tools, stored, disabled, change)
+                update_tool(ctx, rec, tools, disabled, change)
                 return dict(revision=revision, result=dict(saved=True))
             requirements = {key: _frames.available_requirements(eligible) for key, (eligible, _) in catalogs.items()}
             return dict(revision=revision, tools=visible, disabled=disabled, access_modes=modes, requirements=requirements,

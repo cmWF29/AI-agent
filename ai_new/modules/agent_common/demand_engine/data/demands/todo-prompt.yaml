@@ -15,8 +15,8 @@ what:
     On Todo entry only, use its immediate assignment for project Knowledge
     retrieval. Rerank vector candidates by original source name and segment
     with the dedicated local scorer. A failed or empty ranking offers no
-    excerpts. Fit whole original excerpts after any Memory quotes, before
-    the assignment. Keep names, versioned references, line ranges and exact
+    excerpts. Fit whole original excerpts after the current assignment and
+    any Memory quotes. Keep names, versioned references, line ranges and exact
     character offsets. Drop the lowest-ranked excerpts before the assignment,
     current evidence or selected forms. Record what the fitted request shows.
     Never add a retrieval to the ticket as a new user message or tool call.
@@ -44,8 +44,10 @@ what:
     Label the first decision with the assignment source, even when a child receives
     sibling replies. Quote that same standing assignment on returns and corrections.
     System state describes what opened this Todo. Keep display labels in the input.
-    Render Memory as attributed past inputs, claims and recorded outcomes.
-    Close that section before the current assignment. Keep original offsets,
+    Open the user message with the current assignment and its source. Distinguish
+    each supplied task field. Follow it with Memory and then Knowledge if present.
+    Mark the boundaries of attributed past inputs, claims and recorded outcomes.
+    Return the new batch or rejection after the references. Keep original offsets,
     candidate order and literal source content in Archive. Never treat a retrieved
     request as a fresh invocation. Record the final system boundaries, message spans,
     native tool definitions and call-to-receipt bindings after fitting.
@@ -59,8 +61,8 @@ what:
     Record the end of the leading identity and rules for the resident tool
     menu. Keep optional Note guidance with each Note. Never parse
     rendered text to find the insertion point.
-    End the fitted input with optional Hive Checklist Notes after Memory,
-    the assignment, rejection or complete returning batch. Append to a final
+    End the fitted input with optional Hive Checklist Notes after the task,
+    any references and the rejection or complete returning batch. Append to a final
     user message or add a user message after the last native tool result.
     Map the suffix as checklist_notes, separate from authored input and receipts.
     Keep each assistant call batch adjacent to its results. Measure and submit
@@ -85,7 +87,7 @@ what:
     Show that question once as the complete task for the step. Keep optional
     guidance out of the assignment.
     Only that step's result is due from this Todo. Set no deadline for its return.
-    Use the assigned goal and focus question for its entry query. Changes to headings, revision labels, step
+    Changes to headings, revision labels, step
     numbering and return instructions must not change a search or become memory content.
     Preserve the original field coordinates even when a value resembles a heading.
     Verify that the native definitions on initial requests and retries expose exactly the
@@ -109,7 +111,7 @@ what:
     Present each eligible capability in one place. The native menu supplies callable
     forms. Include current automatic Tools selections as callable entries and relevant operations
     using the same projection as explicit tool search results. Merge other
-    references from visible Notes, receipt links and selections outside the
+    references from receipts and selections outside the
     window by exact tool name. Show their names and short purposes without parameter
     trees. Keep an unabridged tool search receipt's candidates out of the directory.
     Restore their references if a pointer replaces that receipt. Describe the
@@ -118,8 +120,10 @@ what:
     A means capability search lists ranked names and purposes with the saved ranking
     address. Offer the returned tools' eligible entry forms on the next decision.
     Later decisions in the same Todo retain short references to recently loaded
-    or used tools. A prior lookup alone supplies no parameters. Keep these tools
-    eligible for the ordinary Tools selector and exact lookup. Drop the oldest
+    or used tools. A prior lookup alone supplies no parameters. Recheck access
+    and signatures for tools actually offered by selection at this Todo's entry.
+    References grant no forms. Keep exact lookup available. A qualified lookup
+    temporarily narrows that tool to the requested operations. Drop the oldest
     optional recent references first under pressure without losing independent bindings.
     When a reader for later ranks is loaded, preserve
     the search number and count shown for each explicit tool search receipt visible
@@ -222,9 +226,8 @@ what:
     The compact header threshold only controls archival. Never re-index a header as evidence.
     A child receives its own assignment and explicitly selected sibling replies.
     It inherits no caller conversation, prior-turn index or Memory selection.
-    Describe its own access to Memory in the same ticket. Its entry query uses its own goal and,
-    for a Checklist, its active step. Its caller receives the returned reply and
-    evidence under the originating Todo call.
+    Describe its own access to Memory in the same ticket. Its caller receives
+    the returned reply and evidence under the originating Todo call.
     Never reconstruct a child's private sequence as the caller's own operations.
     Every profile exposes the same fitted set of operations as native tools. Use the
     same parameter definitions for window fitting, submission and validation.
@@ -247,9 +250,8 @@ what:
     from Memory and Note indices. The first todo has no earlier sibling to receive.
     For ordinary action corrections,
     keep current grants and disclose every eligible tool explicitly named by the
-    rejected batch. The previous menu preserves relative order only. Return prior
-    automatic suggestions and Note links without a current grant or submitted call
-    to the eligible candidate pool. Only fresh selections can offer them again.
+    rejected batch. Preserve the relative order of surviving tools. Revalidate
+    tools disclosed at this Todo's entry under the same rules as a return.
     Keep transport recovery and exact replay distinct from a new correction.
     Report newly available definitions from the actual correction request. Do not infer
     a tool from prose, execute on discovery or bypass a policy restriction.
@@ -257,14 +259,17 @@ what:
     Direct calls and sibling assignments execute serially in response order. Only an explicit child return
     with deliver=true also publishes the child's text. Tool calls take precedence over accompanying prose.
     Keep earlier practice in Memory and Archive. Never replay the accumulated frame on
-    continuation or correction. Bind recall only to the event opening this decision.
+    continuation or correction.
     Tool availability and live paging cursors survive a return independently of its text.
     Keep saved command grants bound to the registered revision.
     Identify the user's message as both the request and a possible source of inline
     data. Do not classify individual values as references or literal content. Explain
     the scope of capability discovery and the effect of a reply during correction.
-    On a new user input and each correction with reader access, take a fresh Ticket Files
-    snapshot. Disclose the count, including a confirmed zero. Report a failed lookup as unknown.
+    With reader access, take one current Ticket Files snapshot whenever preparing a
+    new request, including child entry, tool and child returns, corrections and recovery.
+    Disclose the count once, including a confirmed zero. Report a failed lookup as unknown.
+    Preserve the prepared snapshot on replay and rebuild. Never use a child reply as inventory.
+    Without reader access disclose neither inventory nor paths.
     Bind the reader for a nonempty or unavailable inventory. Keep file contents private until read.
     Only on correction, show the complete nonempty list of relative paths as JSON data after
     the rejection and before optional Notes. Map it separately as ticket_paths. Omit the list
@@ -317,64 +322,33 @@ what:
     publish(path) copies a workspace file under that relative name. publish(path, text) writes
     literal text directly to Ticket Files. publish(path, lines) joins strings with LF before the same
     write. Never interpret backslash sequences a second time. Bind the project and ticket internally.
-    Build one primary query for automatic Tools, Checklist Notes and Memory
-    on entry, continuation, correction, recovery and checkpoint rebuilds.
-    Use execution.yaml recall_assignment_fields and the original authored spans.
-    On entry and correction use the current user text, delegated goal or private reflection overview.
-    For a Checklist use this run's submitted goal and its active focus
-    question in order. Never substitute the caller's task or another step.
-    Exclude handoff context, constraints, expected output, earlier sibling replies,
-    generated headings and pointers. Keep the full assignment and permitted
-    background in the main Todo input independently. Preserve authored text
-    including literal code and structured examples. Query Knowledge on entry only.
-    On continuation use only the immediate returns, once per invocation in
-    submitted order. Do not prepend the standing assignment. For a direct
-    tool use its public result from the mapped body before window fitting.
-    Keep plain text or the recall_result_fields values of a structured result,
-    including successful and partial process streams, public errors and actual
-    read results. Apply the recorded operation's field list when declared.
-    Exclude read addresses from the returned page content. In memory.read,
-    result identifies a requested slot. Preserve a genuine result value
-    returned by another tool. Include outcome details such as exit status, failure,
-    uncertainty, confirmed publication and public flags. Bound each direct
-    result by recall.receipt_preview_chars, sharing space among fields.
-    Exclude call arguments, headers, private fields, envelopes, counts,
-    pagination and saved argument previews. Preserve the original in Archive.
-    Bind the public text spans when rendering Checklist previews and tool
-    search results. Preserve the method overview, questions and guidance
-    or the actual matched references without headings, revision markers,
-    ranking metadata or reader instructions. Use the recorded body spans
-    for explicit Knowledge reads. Resolve each mapping against its own
-    archived body digest. Never infer missing ranges from a display string
-    or reconstruct the content from a later catalog.
-    For a Todo use its authored reply alone. For a completed Checklist use
-    the authored step_returns in order, independently of the formatted result.
-    Stop at authored_chars before any copied output. Keep descendant calls,
-    receipts, failures and repetition records out of the caller's query and
-    Note nominations. Leave the caller's full evidence and explicit bindings
-    intact. Skip blank fragments. With no query, skip automatic matching.
-    On correction append the same structured rejection to the current work
-    for vector retrieval and selection.
-    Record the issuing practice separately. Describe the category, absence of execution and
-    distinct attempted tool names known to the rejected request. Distinguish
-    protocol errors, incomplete or unreadable responses and other rejections.
-    A rejection without known names still qualifies. Keep the full diagnostic
-    in the main correction. Never copy its reason, the tool menu, provider
-    diagnostics or rejected arguments into recall. Never infer a missing goal
-    from the rendered handoff. Join the source fragments with blank lines.
-    Bound the primary text by recall.query_chars. Share space among returned
-    fragments or between work and its rejection. Mark shortened text
-    and retain both ends. Keep source identities outside the query.
+    Build a primary query for automatic Tools, Checklist Notes, Memory and
+    Knowledge only on the first input of a new Todo. For a new root, follow-up
+    or interrupt use the new user message alone. For a delegated Todo use
+    goal, context, constraints and expected_output. For a Checklist step
+    use those fields from this run followed by its own focus question.
+    Private reflection uses its assigned method overview and steps.
+    Extract original authored Input spans in execution.yaml recall_assignment_fields
+    order. Preserve whitespace, code and literal examples. Exclude wrappers,
+    caller history, sibling and dependency replies, receipts and generated
+    pointers. Never reconstruct fields from rendered text. Skip blank fields
+    and skip matching without input. Join fields with blank lines. Share
+    recall.query_chars across fields including separators. Keep both ends
+    and mark omissions when space permits. Keep source identities separate.
+    A tool result, child reply, Checklist return, rejection or retry never
+    triggers a new automatic query, shortlist or selection. Apply this same
+    entry rule on recovery and checkpoint rebuild. Preserve the recorded
+    request on exact replay. The main Todo still receives its assignment,
+    permitted dependencies and current batch or correction. Keep explicit
+    searches, readers, opened Notes and receipt bindings independent. Never
+    feed search matches back into automatic selection on return.
     The dedicated reranker pairs its collection instruction with the same
     primary text as the vector lookup, excluding the embedding model's own prefix.
     Explicit searches still use the supplied query verbatim.
-    Rank Notes with that same query. A direct tool receipt can nominate a
-    matching method through its Label. Alternate the highest remaining unique
-    candidate from the primary ranking and matching Labels, up to recall.candidates.
-    Order that pool by primary similarity. Never issue extra searches for failed
-    or repeated calls. The selector may ignore any or all of the candidates.
-    Keep revisions and full label paths in replay. Pair each visible method with its
-    single-line Label path as title and its current call index. Preserve distinct indices
+    Rank Notes with that same query, independently of tool ranking. Never issue extra
+    searches for failed or repeated calls. The selector may ignore any or all candidates.
+    Keep revisions and full method paths in replay. Pair each visible method with its
+    single-line path as title and its current call index. Preserve distinct indices
     for distinct methods even with identical names. Do not include step instructions.
     Show the Markdown parameter contract when the adapt action is available.
     Record the authored length before appending a receipt to a child reply. Preserve that boundary
@@ -387,14 +361,14 @@ what:
     and line breaks. Keep the whole field once if those ranges overlap or touch.
     Mark gaps and record original character ranges. Never classify a line as the goal.
     Do not replace the live assignment with a bare pointer.
-    For automatic matching measure the entry field and each authored return
-    independently of background and other fragments. Apply the same excerpt
-    policy only when that fragment alone exceeds budget.
+    For automatic matching measure each authored Input field independently.
+    Apply the same excerpt policy only when that field alone exceeds budget.
     Retain ranges consisting entirely of whitespace, even at the beginning or end.
     Keep generated headings, pointers and copied receipts outside authored text.
     Keep Archive offsets in the unmodified source.
-    Link the active assignment to the first practice of this frame across reads, retries
-    and child returns. Link fresh receipts to their own practice. Identify the difference
+    Record the first practice of this frame in input_map.state.assignment_number
+    across reads, retries and child returns, independently of Memory lookup.
+    Link fresh receipts to their own practice. Identify the difference
     between a source number and text inside it both at disclosure and on lookup failure.
     Reuse identical successful vector queries within the current run
     only while the embedding model digest and settings match. Check cancellation between segments.
@@ -402,6 +376,19 @@ what:
     cached vector and after indexing new documents. Share inventory only within one decision at
     the identical service URL. Report inventory, embedding wait, local search and Memory
     selection separately. Concurrent times overlap.
+    Admit embedding requests in arrival order per normalized local endpoint across worker
+    loops. Share identical query work per decision. Use the resident embedding parallelism,
+    independent of chat and reranking. Start the service timeout after admission. Release
+    the permit on error, stop or cancellation. Rejoin at the tail for each subsequent batch.
+    Send at most recall.embedding_batch inputs. Bound query segments and multi-document
+    batches by recall.embedding_dispatch_chars source characters. A longer single indexed
+    document runs alone, bounded in characters by the resident embedding context so that
+    changing dispatch granularity cannot change its stored vector. Resolve the same explicit
+    embedding context or resident embedding window for transport and document boundaries.
+    Bind split document keys to that window and preserve unsegmented content digests. Repeat a required
+    query prefix on each query segment. Keep all
+    source characters in order and combine unit vectors by source length before normalizing.
+    Split further only on a provider length rejection. Do not truncate or invent matches.
     Before shortening an over-budget block or reducing the assembled request,
     verify the estimate with the managed local decoder when available. Count
     the actual rendered candidate with its menu, thinking setting, Memory,
@@ -438,7 +425,7 @@ what:
     alone. Never infer the current inventory from earlier receipts or workspace files.
     Keep usage, manual links and receipt explanations outside the searchable evidence.
     A process exit status describes a launched process, not a rejected tool signature.
-    A return or action correction opens a new decision with fresh automatic selections.
+    A return or action correction opens a new decision without automatic lookup.
     Temporary forms from rejected batches expire unless requested again.
     Keep grants from explicit lookup and receipt evidence independent.
     Match missing or blank argument paths to guidance in prompts.yaml. Keep the field
@@ -456,7 +443,12 @@ what:
     change or coincide across causes. Size the retry from its current input and the normal output reserve.
     A previous generation's length is diagnostic data only, even when it filled the
     entire window. Never evict input, methods, Memory or rejection details to match
-    that length. Label rejected native calls in their original order. Refer to
+    that length. When a rejected batch can be represented as native calls,
+    keep the single ordered assistant submission adjacent to one tool rejection
+    per call with a matching ID. Preserve the no-execution status of the entire
+    batch. Never append the same submission again as user instructions. For
+    detached receipt endpoints and unrepresentable submissions, preserve
+    the separately labelled diagnostic without inventing a call. Refer to
     rejected reply text by its Archive address. Keep the assignment boundary unchanged.
     When recovering or rebuilding a rejection under a retired request format,
     retain the no-execution notice and Archive reference. Leave its superseded
@@ -465,7 +457,7 @@ what:
     Deferred tools, reused definitions and later catalog changes have no bearing
     on that comparison.
     Archive genuinely oversized parts with their original offsets, leaving short diagnostics visible.
-    Show current matches and bindings only. A past match never expands a later prompt.
+    Show current bindings, including eligible tools retained from this Todo's entry.
     Recompute temporary bindings from current evidence only.
     A saved search and a declared result reader remain usable with the receipt at each return,
     independently of the automatic selection, within the current ticket catalog.
@@ -476,7 +468,7 @@ what:
     Distinguish the active input, previously issued assignments, child outputs and quoted
     messages by their recorded provenance. No message has a machine-assigned verdict.
     On a ticket with no earlier practice, expose the empty scope and skip only the automatic
-    Note candidates declared to require history. Keep manual discovery and reverse links.
+    Note candidates declared to require history. Keep manual discovery available.
     The current rejection belongs to its live correction. Never quote a rejected submission as Memory.
     Index the mapped authored input of the first practice independently of the response.
     Retain its origin and practice number after rejection, interruption or failure,
@@ -594,7 +586,7 @@ what:
     Log unexpected failures privately and propagate journal write failures.
     Other complete source bodies remain available through Archive.
     On overflow, point to the original text. Keep Archive reading and paging instructions
-    in the native fields and relevant receipts. Add no method or tool links from one.
+    in the native fields and relevant receipts.
     Automatic and explicit Memory search only earlier practices. Exclude the active assignment
     across continuations from counts, exact matches and ranking, including in checkpoint forks.
     Apply stricter caller cutoffs. Keep earlier independent turns searchable regardless of wording.
@@ -617,8 +609,8 @@ what:
     public tool fields, including their arguments, errors and results. Exclude repeated reads,
     private reasoning and internal parameters.
     For automatic selection combine hot vectors with full-text matches on authored prose
-    across both tiers. Never load unseen large tool outputs on this path. Query with the same
-    immediate trigger using up to recall.memory_terms lexical terms and retain exact offsets.
+    across both tiers. Never load unseen large tool outputs on this path. Sample up
+    to recall.memory_terms lexical terms from the entry query and retain exact offsets.
     Equal passage identities count once. Continue the ranked page when exclusions exhaust
     the first page. Only the selector can choose records. Reheat selected hits, admitting a
     selected cold passage only at its owning revision. Do not infer irrelevance from eviction.
@@ -635,16 +627,20 @@ what:
     Separate literal matches from similar prior user inputs drawn from the ticket Memory ranking.
     Keep origin and source practice visible; keep cosine scores in journal traces, not in model-visible text. No change to the saved ordering or paging of either search.
     Present selected automatic records in practice order, input before output.
-    Show the Memory index, practice number, speaker or source, and quotes.
+    Show the fitted count, configured automatic limit, Memory index, practice
+    number, speaker or source, and literal quotes. Distinguish quoted historical
+    requests from current instructions. Identify the original assignment fields
+    represented in each literal range without adding labels to stored text or
+    changing offsets. Describe available Memory searches and reads only where
+    callable.
     Keep non-root scope and earlier user turn numbers where available. Distinguish
     model claims and receipt evidence. Empty selection adds
     no text. Report an actual lookup failure separately. Keep empty call ledgers,
     internal keys and clock information out of automatic quotes.
     Keep the observation time and elapsed seconds in diagnostics where known.
     Preserve timestamps on replay and keep them outside embedding text. Identify the
-    current assignment separately from historical requests. On every decision, including
-    retries, nested Todos and returns, search earlier ticket practices from the
-    same primary query as automatic Tools and Notes.
+    current assignment separately from historical requests. Only on Todo entry
+    search earlier ticket practices with the same primary query as automatic Tools and Notes.
     Historical user inputs compete with other records in the same ranked pool.
     Show the prior turn count on a follow-up. Offer memory.conversation with
     indexed only when earlier user inputs remain visible after window fitting.
@@ -656,12 +652,11 @@ what:
     messages in system guidance, reuse a frame's index or run a separate automatic
     conversation search. A dispatched Todo or Checklist step starts with its own
     Input and selected sibling replies. It inherits no conversation or index.
-    Exclude decisions and receipts already returning in this batch by practice and
-    invocation. For Checklist bodies carried in direct results or delegated
-    evidence, bind each step to its returning practice. Fit these bodies before
-    Memory selection. Exclude step replies only for visible bodies. An Archive
-    pointer supplies no replies. Keep the original trigger fragments and
-    independent descendant replies eligible across callers and rebuilds.
+    Exclude evidence already present in the fitted Input by practice and invocation.
+    For Checklist bodies carried in delegated evidence, bind each step to its
+    returning practice. Exclude step replies only for visible bodies. An Archive
+    pointer supplies no replies. Keep independent descendant replies eligible
+    across callers and rebuilds.
     In an automatic quote of a past input, omit inherited sibling or
     child replies already present by originating practice. Omit the assignment
     of a returned child by dispatch identity when the caller already has it.
@@ -708,8 +703,7 @@ what:
     Describe a successful process receipt as a process return. Keep its exit status,
     arguments and captured streams distinct. The model judges the task outcome.
     Project the same historical receipt facts for Memory vector documents,
-    selection candidates and fitted Memory. Keep these distinct from the
-    incoming fragments used to search for them.
+    selection candidates and fitted Memory. Only the new Input supplies the query.
     Bind the recorded argument names and values to the owning receipt. Use the
     verified argument archive for omitted values. Never recover a missing parameter
     from model commentary or a neighboring call. Show stdout, stderr and public
@@ -722,7 +716,7 @@ what:
     Use execution.yaml receipt_preview for public result fields and excluded
     parameters. Omit private execution plans, runtime metadata, manuals, provider
     schemas and copied historical results. Omit Checklist bodies from submitted
-    arguments in automatic queries and receipt previews. Use only the configured
+    arguments in receipt previews. Use only the configured
     method metadata on success and the actual diagnostic on failure. Apply this
     boundary before extracting or indexing excerpts. Preserve the original
     tool response, Archive and assigned step. Quote field values as data. Keep
@@ -777,7 +771,7 @@ what:
     report an unavailable search. Never include provider
     errors in a selector request, a main model request or the automatic search excerpt.
     Render every fixed phrase sent to a model from the active YAML snapshot. This
-    includes manual headings, library and label responses, lookup and revision
+    includes manual headings, library responses, lookup and revision
     errors, digest labels, protocol corrections and Archive explanations. Leave
     authored data, recorded output, protocol keys and wire grammar intact.
     Check sources through sequence unpacking, mapping construction and updates,
@@ -806,6 +800,18 @@ what:
     qualifying document score nominates its original passage once before the
     selection limit. Record the source ranges and scores. Do not index these
     groups or quote them separately to the Todo.
+    For automatic Memory with the dedicated scorer, apply maximal marginal
+    relevance only when more passages qualify than the configured selection
+    limit. Keep the highest scoring passage first. For each remaining slot,
+    maximize recall.memory_relevance_weight times the best qualifying score
+    minus the complementary weight times the largest overlap with an earlier
+    pick. Compute overlap as the Jaccard similarity of adjacent character
+    pairs in each candidate description with whitespace normalized. Use
+    single characters directly for shorter descriptions. Preserve scorer order
+    on ties. Record the weight and each pick's score components in replay.
+    Preserve distinct records even when wording coincides. Never use overlap
+    to admit a passage below the cutoff, remove a source or fill a failed
+    selection. Keep chat decisions, explicit lookups and other collections unchanged.
     Score each tool and each eligible deferred operation
     as distinct documents. For a tool include its name, the same purpose as
     its directory reference when defined, and the selector_capabilities
@@ -813,9 +819,9 @@ what:
     Do not repeat an authored description as a shortened directory fallback.
     For a deferred operation use its own selector_capabilities description,
     disclosure hint or qualified name without the owner's general purpose.
-    Keep matched tool Labels in retrieval and association records,
-    outside the dedicated capability documents. A matching operation
-    nominates its owner and its own form.
+    Keep the base capability independent. Collapse qualified views to their
+    owner before selection. Only a qualifying
+    operation document nominates its own form along with its owner.
     Preserve eligibility checks, per-collection limits and explicit searches.
     Collapse identical query and document ranges within a request and restore their
     original positions after scoring. Keep the ranking instruction, raw
@@ -845,7 +851,7 @@ what:
     Never cache a failure. Report reuse separately without attributing another generation.
     On a new request overlap selector generation with local model identification.
     Show overlapping retrieval timings separately from wall time. Index time includes synchronization and ranking.
-    Keep the original trigger as the only selector evidence. Extra clause nominations
+    Keep authored Input as the only selector query. Extra clause nominations
     may use spare room in the first selector request, never another page or chat call.
     Primary candidates keep their positions and normal overflow behavior. A secondary
     match has no effect on the main request unless the selector chooses it.
@@ -860,8 +866,7 @@ what:
     layout for individual pages and the comparison of provisional choices.
     Omit only the root qualifier from displayed Memory based on source state,
     even when scope labels coincide. Omit assignment length, Archive access
-    and other background. Use exactly the bounded primary fragments on entry,
-    return and correction. Keep invocation IDs in diagnostics only.
+    and other background. Use exactly the bounded Input fragments.
     Render each value once and preserve candidate order.
     Bind the selector's own thinking setting before fitting any candidate batch.
     Size and submit the same request for live, recovery and forked selections.
@@ -893,8 +898,8 @@ what:
     the same model once to choose among its picks using the original candidate
     numbers. If that comparison cannot fit in one request, record the failure
     and supply no automatic matches. Never take the first page by default.
-    Only for Notes, give each nonblank trigger line and each current receipt or
-    rejection distinct temporary source references. Label their origins. Keep
+    Only for Notes, give each nonblank line of the Input a distinct
+    temporary source reference. Label its origin. Keep
     headings and candidates outside the source set. Reuse the same references
     across candidate batches. If the first candidate cannot fit with per-line
     references, measure again with a single reference per authored block.
@@ -902,9 +907,9 @@ what:
     When a candidate cannot fit with the trigger, also page the trigger. Split
     between its original fragments first. Only split a single oversized fragment
     into contiguous character ranges. Record each request's original fragment
-    positions and offsets. Preserve invocation order and distinguish equal text
-    from different invocations. Each eligible candidate keeps its number and
-    sees every range. Never add prior turns, standing background or raw receipts.
+    positions and offsets. Preserve field order and distinguish equal text
+    from different fields. Each eligible candidate keeps its number and
+    sees every range. Never add prior turns or raw receipts.
     A failed page grants no automatic matches. Combine validated choices once
     per candidate in encounter order. Preserve the page and source citations.
     When the combined choices exceed the limit after trigger paging, compare
@@ -921,9 +926,9 @@ what:
     choice with an unresolved source, record the affected number and keep the
     other choices in order. Never cache a partial answer or export its invalid
     response. A valid empty list is a completed choice.
-    For Tools, Notes and Memory, select and order candidates solely by how their
+    For chat selection of Tools, Notes and Memory, select and order candidates solely by how their
     capabilities, situations or records match the current fragments in meaning.
-    Describe a tool's capability separately from a possibly broader label. Ask
+    Describe a tool by its declared capability. Ask
     whether a method's situation and intended result fit the cited work or an
     individual step. Distinguish a conflicting prerequisite from details still
     needed for execution. Focus titles identify points the method checks.
@@ -937,8 +942,8 @@ what:
     identifies the connection without recommending a method. A shared word or tool
     name alone cannot establish that connection. Candidate descriptions
     cannot establish the assignment or an observed event.
-    Honor its order or empty choice even after a failure or a repeated receipt.
-    A direct receipt for a tool sharing a Label makes the method eligible for ranking. On selection failure omit automatic matches in
+    Honor its order or empty choice.
+    On selection failure omit automatic matches in
     that collection and record the cause. Never insert unselected matches.
     The local thinking switch applies to that request only. Preserve the query and
     split oversized shortlists between whole candidates. Preserve the original
@@ -946,25 +951,18 @@ what:
     fit alone, then continue with the next. A failed generation voids that collection.
     Keep this private selection outside the Todo dialogue. Selected
     methods remain optional. Bind visible Note indices only after final window fitting.
-    On overflow, measure the request without Notes, their indices and any references
-    or forms supplied solely through them.
+    On overflow, measure the request without Notes and their indices.
     If the omission notice still overflows, omit it before shortening the assignment
     or returning batch. Keep the omission in diagnostics.
-    Derive each recalled Note's tool links from matching current Label routes.
-    Reference eligible tools in the same decision independently of tool ranking.
-    Resolve exact names against this session's controls and eligible catalog.
-    Share one reference or callable definition across all sources, including on correction.
-    Mark unavailable links without granting them. Preserve Note provenance and the original
-    tool ranking. Do not execute, infer links from prose or carry a match into a new decision.
-    Apply the same selection to all automatic methods, including replies,
-    reflection and overflow. Explicit private reflection keeps its assigned method.
+    Keep Note selection independent of tool discovery.
+    A selected method adds no tool offers beyond its own indexed Checklist access.
+    Explicit private reflection keeps its assigned method.
     Compare expectation with observation and ask what decision would transfer to a different
     task. Separate the experience of doing the work from the product of that work.
     Give the local Note selector each method's title, situation and declared step
     focus questions. Keep selection and source citations with the model. Show the
-    title and situation once for every visible method. Distinguish an opened
-    method from an automatic match. Keep ranking sources and receipt nominations
-    in diagnostics. Follow the situation with every focus question on its
+    method from an automatic match. Keep ranking sources in diagnostics.
+    Follow the situation with every focus question on its
     own unnumbered line in execution order.
     Only the Note number identifies an indexed call. Every new or edited method
     supplies one question per step. Exclude incomplete methods from recall
@@ -976,26 +974,25 @@ what:
     Show the usage forms once in the offered tool. Derive Note text, parameter enums and
     execution bindings from the same visible snapshot. Notes alone supply only indexed
     open and run. Open reads the steps. Run delegates them as Todos. A tool search hit
-    loads the entry forms including ID access. A requested action adds only its
-    own fields to any existing grants. With visible Notes, show the indexed form
-    first in the pending requirement and distinguish direct access by a known ID.
+    loads entry forms without granting private method IDs. A requested action adds
+    only its own fields to existing grants. Present indexed forms first and
+    distinguish direct access by an enumerated receipt ID. When a required run
+    has no selectable method, describe the list call that obtains the choices.
     Keep browsing and maintenance reachable through means with or without Notes.
     Gate tool search guidance, deferred references and operation lookup hints on
     the same fitted means.tools collection. Show only the hidden operation names.
     Retain the submitted arguments in dialogue. Resolve each index only
-    against its issuing decision. When an available open or run by ID
-    addresses a visible Note, including a match in a complete visible
-    means.checklists receipt, bind its revision at execution even if the
-    call omitted it. Reject a conflicting revision or an ambiguous ID
-    before dispatch. Do not overwrite a supplied revision or bind IDs
-    absent from this decision's Notes. Record complete search matches
+    against its issuing decision. Project open and run IDs only from complete
+    list, open, read, save and means.checklists receipts visible in this request.
+    Exclude ambiguous IDs and bind the matching revision at execution. Do
+    not accept a supplied revision on these two operations. Record receipt matches
     separately under checklist_search_hits with the source invocation,
     ID and revision. Use mapped receipt spans without parsing text.
-    Across successive corrections
-    preserve a reselected revision's number and reserve earlier visible numbers and rejected
+    Across successive corrections retain a submitted visible index only for
+    its original accessible revision. Reserve earlier visible numbers and rejected
     indices against reassignment. Reject out-of-range, ambiguous or stale choices before
     running any step. Never embed the
-    full library. Keep direct ID access for method lookup and management. Distinguish open
+    full library. Keep management distinct from these bound selectors. Distinguish open
     for inspection from run for execution. Explain that run starts a separate
     Todo for each step and returns replies and receipts. A step receives the shared
     assignment, its own focus question and explicitly requested earlier outputs.
@@ -1019,12 +1016,12 @@ what:
     process receipts, including saved commands. Preserve the recorded body for failures
     and all other tools. Read the binding at execution time, even if the command was
     renamed or removed. Keep citations in the model's own text.
-    Match by label path, situation and the declared Note fields.
+    Match by method path, situation and the declared Note fields.
     Require a catalog with only the checklists mapping. Reject unknown method fields
     and missing, blank or multiline overviews before retrieval or editing.
     Reject malformed library entries. Exclude separate guidance from automatic recall.
-    Treat titles and Label paths as data. A passive Note carries the title,
-    available guidance, lookup reference, origin and tool availability.
+    Treat titles and method paths as data. A passive Note carries the title,
+    focus questions, situation, lookup reference and origin.
   # The recall-format check verifies these slots against the templates and the fitted provider request.
   recall_format:
     notes:
@@ -1037,7 +1034,6 @@ what:
       function: [name, description, parameters]
       templates:
         directory.item: [name, purpose]
-        directory.notes: [reference, indices]
     memory:
       binding: [index, number, origin]
       templates:
@@ -1045,6 +1041,9 @@ what:
         recall.user_excerpt: [offset, chars]
         recall.memory_result: [name, position, status]
         recall.memory_range: [offset, chars]
+        recall.memory_count: [count, limit]
+        recall.memory_actions: [actions]
+        recall.memory_field: [field]
         recall.memory_row: [index, number, origin, scope]
         recall.memory_line: [line]
     knowledge:
@@ -1084,10 +1083,6 @@ how:
     do:
     - append: selected
       value: {section: tools, key: lookup_failed, template: {get: input.text.tools.lookup_failed}}
-  - when: {get: input.facts.label_error}
-    do:
-    - append: selected
-      value: {section: tools, key: label_error, template: {get: input.text.tools.label_error}}
   - when: {get: input.facts.window_note}
     do:
     - append: selected

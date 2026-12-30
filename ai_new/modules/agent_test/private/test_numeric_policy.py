@@ -411,7 +411,7 @@ class NumericPolicy(unittest.TestCase):
             for keys in numeric(yaml.safe_load(source)):
                 if path.name == "internal-calls-baseline.yaml" and keys in (("callers",), ("edges",)):
                     continue
-                if path.name == "label-tree.yaml" and "path" in keys:
+                if path.name == "checklists.yaml" and "path" in keys:
                     continue
                 self.fail(f"Move numeric setting {path.relative_to(ROOT)} {keys} to demand YAML.")
             if path.name in ("prompts.yaml", "builtins.yaml", "execution.yaml"):

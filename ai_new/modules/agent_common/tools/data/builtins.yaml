@@ -20,11 +20,13 @@ exec:
     required: false
   - name: max_out_chars
     type: integer
+    minimum: 0
     required: false
     desc: Per stream. Omit or use zero for all.
   - name: timeout
     type: number
-    desc: Timeout in seconds. Defaults to {command.timeout_seconds}.
+    minimum: 0
+    desc: Timeout in seconds. Omit or use zero for {command.timeout_seconds}.
     required: false
 fetch_url:
   process: true
@@ -53,7 +55,7 @@ project_tool:
       for exec.
   desc: List, inspect, save or remove saved Hive commands. A saved command is a callable Hive tool backed by an executable
     binding, not an installed system executable. Save registers it without running it; show returns its definition, revision
-    and recorded codes. Label edits use tool_labels.
+    and recorded codes.
   params:
   - name: action
     type: string
@@ -100,6 +102,7 @@ project_tool:
     desc: 1-{command.name_chars} ASCII letters, digits, hyphens or underscores. Choose an unused name for a new command.
   - name: description
     type: string
+    pattern: \S
     desc: Describe what the command does when run, its inputs and where its output goes.
   - name: argv
     type: list
@@ -110,4 +113,5 @@ project_tool:
       later call appends its own argv; do not include example inputs.'
   - name: revision
     type: string
+    pattern: \S
     desc: Current revision from show, required to replace or remove a definition.

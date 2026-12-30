@@ -34,7 +34,7 @@ def local_environment():
 
 
 with local_environment():
-    from hive_policy import policy
+    from hive_policy import policy, renderer_argv
     from scripts.local_image import server_command
     from ai_new.modules.agent_common.codec.private import _codec
 
@@ -67,13 +67,13 @@ def install_skills(root, names):
     """Provision selected release methods without replacing a deployment's library."""
     if not (root / "agent_common/config/config.yaml").is_file():
         raise ValueError(f"Missing Hive configuration in {root}")
-    source = ROOT / "ai_new/modules/agent/todos/data/label-tree.yaml"
+    source = ROOT / "ai_new/modules/agent/todos/data/checklists.yaml"
     release = yaml.safe_load(source.read_bytes())
-    from ai_new.modules.agent.todos.private import _label_tree
+    from ai_new.modules.agent.todos.private import _checklists
     from hive_policy import skill_sources
 
     def normalized(row):
-        return dict(row, tree=_label_tree.ordered_tree(row.get("tree", [])))
+        return dict(row, tree=_checklists.ordered_tree(row.get("tree", [])))
 
     def locate(state, method):
         matches = [(i, row) for i, row in enumerate(state["methods"], 1) if row["path"] == method["path"]]
@@ -179,9 +179,7 @@ def _refresh_seed(collection):
                     # No handler, executable binding or renderer files are installed.
                     image = build["installation"]["image"]
                     runner = next(tool for tool in ctx.tools.list_tools() if tool["name"] == "exec")
-                    ctx.tools.register(image["name"], image["description"], _commands.parameters(runner), fn=None)
-                    library("tools", change=dict(action="labels", name=image["name"], paths=image["paths"],
-                                                 confirm=True, revision=library("tools")["revision"]))
+                    ctx.tools.register(image["name"], image["description"], _commands.image_parameters(runner, image), fn=None)
                 change = dict(action="sync", confirm=True, revision=library("indexes")["revision"],
                               name=collection, query=collection)
                 stats = library("indexes", change=change)["result"]
@@ -196,10 +194,6 @@ def _refresh_seed(collection):
 
 
 def bind_renderer(stage, destination, images, spec):
-    from hive_policy import tool_parameters
-    from ai_new.modules.agent_common.tools.private import _commands
-    from ai_new.modules.agent.todos.private import _tool_labels
-
     images = images.resolve()
     server = images / spec["server"]
     weights = {flag: images / name for flag, name in spec["weights"].items()}
@@ -214,15 +208,9 @@ def bind_renderer(stage, destination, images, spec):
     arguments.extend(["--max-vram", str(settings.pop("max_vram")), *spec["arguments"]])
     write_yaml(private / "service.yaml", dict(settings, server=str(server), arguments=arguments))
     (private / "service.key").write_text(secrets.token_hex(policy.session.nonce_bytes), encoding="ascii")
-    argv = [sys.executable, "-I", "-B", str(ROOT / "scripts/local_image.py"), "render",
-            str(destination / "renderer/service.yaml")]
+    argv = renderer_argv(destination / "renderer/service.yaml")
     command = dict(project="*", name=spec["name"], desc=spec["description"], argv=argv, workspace_files=True)
     command["revision"] = _codec.digest(_codec.json_encode(command)["text"])["hex"]
-    runner = yaml.safe_load((stage / "agent_common/tools/builtins.yaml").read_bytes())["exec"]
-    runner["params"] = tool_parameters(runner["params"])
-    tool = _commands.public_tool(spec["name"], command, runner)
-    signature = _codec.digest(_codec.json_encode(_tool_labels.signature_data(tool))["text"])["hex"]
-    command["route"] = dict(signature=signature, paths=spec["paths"], labels=[], path=[])
     path = stage / "agent_common/tools/project-commands.yaml"
     commands = yaml.safe_load(path.read_bytes()) or {}
     commands.setdefault("*", {})[command["name"]] = command

@@ -549,7 +549,7 @@ def _route_close(ctx, payload):
         if _stop_pending(ctx, _ticket_sessions(ctx, rec), payload.get("session"), signal=False):
             view["stop_pending"] = True
         return view
-    if verdict not in ("accepted", "rejected"):
+    if verdict not in ctx.tools.parameter("ticket_close", "verdict")["enum"]:
         return {"ok": False, "code": "verdict_required", "status": 400,
                 "error": _msg_tpl(ctx).get("close_verdict_required") or module_text("agent/tickets", "missing_verdict")}
     sessions = _ticket_sessions(ctx, rec)

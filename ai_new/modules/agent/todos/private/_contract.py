@@ -133,22 +133,6 @@ def annotated(group, key, fields, /, **values):
     return spec.substitute(values), spans
 
 
-class ResultText:
-    """Bind public values to their positions while rendering a multiline tool result."""
-    def __init__(self):
-        self.lines = []
-        self.spans = []
-        self.offset = 0
-
-    def append(self, line, spans=(), *, prefix=""):
-        self.lines.append(prefix + line)
-        self.spans.extend(dict(s, start=self.offset + len(prefix) + s["start"]) for s in spans)
-        self.offset += len(prefix) + len(line) + 1
-
-    def render(self):
-        return "\n".join(self.lines)
-
-
 def input_block(origin, text):
     """Return the rendered assignment and its exact boundaries, including any trailing label."""
     rendered, [span] = annotated("user", "input", {"text"}, origin=origin, text=text)

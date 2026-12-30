@@ -159,8 +159,8 @@ class ArtifactPreflightTest(unittest.TestCase):
 
 
 class ChecklistReleaseTest(unittest.TestCase):
-    source = "ai_new/modules/agent/todos/data/label-tree.yaml"
-    catalog = "agent/todos/label-tree.yaml"
+    source = "ai_new/modules/agent/todos/data/checklists.yaml"
+    catalog = "agent/todos/checklists.yaml"
     seed = dict(path=["Shared"], overview="when needed", step="original", focus="What changed?")
 
     def setUp(self):
@@ -371,7 +371,7 @@ class ReleaseSyncTest(unittest.TestCase):
             put(self.checkout, source.relative_to(_release.CHECKOUT), source.read_bytes())
         dirty = ("agent/projects/private-project.yaml", "agent_common/config/console-overrides.yaml",
                  "agent_common/config/config.yaml", "agent_common/config/config.json", "agent/web/console/extra.js",
-                 "agent/tickets/tickets/T-local/runtime.json", "agent/todos/reviews/private.yaml",
+                 "agent/tickets/tickets/T-local/runtime.json", "agent/todos/local/private.yaml",
                  "agent/logs/vectors/tools/run.sqlite3", "agent/logs/vectors/memory/local.sqlite3",
                  "agent/logs/sessions/run.yaml", "agent/logs/wire/call.jsonl", "agent/auth/sessions/private.yaml",
                  "agent/nodes/registry.json", "agent/artifacts/projects/P/private.txt")
@@ -536,13 +536,13 @@ class ReleaseSyncTest(unittest.TestCase):
             _release.sync_root(root, checkout)
             self.assertEqual((root / target).read_text("utf-8"), "a: 99\n")
 
-    def test_label_tree_merge_keeps_runtime_methods_and_adds_release_methods(self):
+    def test_checklists_merge_keeps_runtime_methods_and_adds_release_methods(self):
         with tempfile.TemporaryDirectory() as work:
             base = Path(work)
             checkout = base / "checkout"
             root = base / "data"
-            rel = "ai_new/modules/agent/todos/data/label-tree.yaml"
-            target = "agent/todos/label-tree.yaml"
+            rel = "ai_new/modules/agent/todos/data/checklists.yaml"
+            target = "agent/todos/checklists.yaml"
             shared = dict(path=["Shared"], overview="old", step="old step", focus="What changed?")
             runtime = dict(path=["Runtime"], overview="learned", step="local step", focus="What is local?")
             released = dict(path=["Release"], overview="new", step="new step", focus="What is new?")
@@ -564,7 +564,7 @@ class ReleaseSyncTest(unittest.TestCase):
             self.assertEqual(merged["released"], released)
             self.assertEqual(merged["shared"]["step"], "runtime edit")
 
-    def test_shared_seed_refresh_keeps_local_content_and_rebinds_derived_vectors(self):
+    def test_shared_seed_refresh_keeps_local_content_and_restores_managed_vectors(self):
         from ai_new.modules.agent_common.store.private import _vectors
         from contextlib import closing
         import sqlite3
@@ -580,16 +580,12 @@ class ReleaseSyncTest(unittest.TestCase):
                 keys = [row[0] for row in seed.db.execute("SELECT digest FROM content")]
                 expected = seed.embeddings(keys)
             target = _vectors.VectorIndex(self.root / "agent/logs/vectors", kind, profile, size)
-            managed = next(k for k in keys if not k.startswith("centroid:"))
+            managed = keys[0]
             local = target.content_key("local document")
             with target:
                 target.update({local: [1.] + [0.] * (size-1), managed: [0., 1.] + [0.] * (size-2)})
                 before = target.known([managed, local])
                 owner = target.embeddings([local])
-                if kind == "tools":
-                    groups = {"custom": [local, managed]}
-                    derived = target.centroids(groups)["custom"]
-                    old = target.embeddings([derived])
             self.assertEqual(target.path, self.root / name)
             self.assertNotEqual(target.path.read_bytes(), installed.read_bytes())
             merge = _vectors.VectorIndex.merge_managed
@@ -604,18 +600,12 @@ class ReleaseSyncTest(unittest.TestCase):
             with target:
                 self.assertEqual(target.known(keys), {managed: before[managed]})
                 self.assertNotEqual(target.embeddings([managed])[managed], expected[managed])
-                if kind == "tools":
-                    self.assertEqual(target.embeddings([derived]), old)
             _release.sync_root(self.root, self.checkout)
             with target:
                 self.assertEqual(target.known(before), before)
                 self.assertEqual(target.embeddings([local]), owner)
                 self.assertFalse([k for k, v in target.embeddings(keys).items() if expected[k] != v])
                 self.assertEqual(set(target.known(keys)), set(keys))
-                if kind == "tools":
-                    self.assertFalse(target.known([derived]))
-                    self.assertEqual(target.centroids(groups)["custom"], derived)
-                    self.assertNotEqual(target.embeddings([derived]), old)
             with patch.object(_vectors, "merge_seed", side_effect=AssertionError("Repeated seed import")):
                 _release.sync_root(self.root, self.checkout)
             self.assertEqual(memory.read_bytes(), b"ticket")

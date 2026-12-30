@@ -18,7 +18,7 @@ from unittest.mock import Mock, patch
 from _fixtures import stage, write_config
 from _prompt_fixture import bind_case, load, memory_result, MODULES, selector_choices, selector_numbers
 from _prompt_fixture import selector_source, selector_text, decoder_evidence, ranker_query, ranker_response
-from ai_new.modules.agent.todos.private import _contract, _context, _execute, _format, _frames, _graph, _recall, _schema
+from ai_new.modules.agent.todos.private import _checklists, _contract, _context, _execute, _format, _frames, _graph, _recall, _schema, _tool_search
 from ai_new.modules.agent_common.boot.private._boot import Context, _build
 from ai_new.modules.agent_common.llm.private import _client
 from hive_policy import provider_tools
@@ -27,6 +27,11 @@ from hive_policy import provider_tools
 def load_tool(name):
     """A native request for one registered tool or one exact tool action."""
     return dict(name="means", arguments=dict(collection="tools", query=name))
+
+
+def lookup_method(name):
+    """Ask for a real method receipt. A tool lookup alone cannot supply an address."""
+    return dict(name="means", arguments=dict(collection="checklists", query=name))
 
 
 def scripted_tools(*names):
@@ -95,7 +100,7 @@ class TicketFixture(unittest.TestCase):
 
     def scripted_notes(self, *keys, rounds=None, single_step=False):
         """Stage a small vector corpus and script the independent selector's responses."""
-        path = self.directory / "agent/todos/label-tree.yaml"
+        path = self.directory / "agent/todos/checklists.yaml"
         current = load(path)["checklists"]
         # Some scripts assert exact practice numbers around a single step and its return.
         methods = {k: dict(current[k], tree=[]) if single_step else current[k] for k in keys}
@@ -132,13 +137,6 @@ class TicketFixture(unittest.TestCase):
             expected.append(Template(prompts["tool_matches"]["ranked"]).substitute(rank=rank, item=item))
         self.assertTrue(receipt["output"].startswith("\n".join(expected)), receipt["output"])
         return expected
-
-    def set_tool_labels(self, name, *paths):
-        current = self.invoke("library-control", project="demo", section="tools")
-        change = dict(action="labels", revision=current["revision"], name=name, paths=list(paths), confirm=True)
-        self.invoke("library-control", project="demo", section="tools", change=change)
-        updated = self.invoke("library-control", project="demo", section="tools")
-        self.assertEqual(next(row["paths"] for row in updated["tools"] if row["name"] == name), list(paths))
 
     def assert_memory_reader(self, menu, *, receipts=False):
         reader = menu["memory"]
@@ -177,16 +175,15 @@ class TicketFixture(unittest.TestCase):
             self.assertEqual(line in task, visible, "The Note lost or reordered the authored points")
             return line
 
-    def note_nominations(self, ticket, number):
-        turn = self.invoke("ticket-replay", id=ticket["id"], number=number, pair=True)["detail"]
-        return {name for match in turn["note_lookup"].get("matches", ()) for name in match.get("via_tools", ())}
-
     def assert_discovery_hint(self, menu, name, *, template=None):
         """Derive the hidden set from YAML and the actual native forms, not the projection trace."""
         variants = builtin(name, "action")["variants"]
         form = menu[name]
         visible = form["parameters"]["properties"]["action"]["enum"]
-        hidden = [f"{name}.{key}" for key in variants if key not in visible]
+        hidden = [f"{name}.{key}" for key in variants if key not in visible
+                  and not (name == "checklist" and key == "run"
+                           and "index" not in form["parameters"]["properties"]
+                           and "checklist_id" not in form["parameters"]["properties"])]
         fields = menu["means"]["parameters"]["properties"] if "means" in menu else {}
         searchable = "tools" in fields.get("collection", {}).get("enum", ())
         description = form["description"]
@@ -214,7 +211,7 @@ class TicketFixture(unittest.TestCase):
         expected = {"index", "action", *assignment("Read")}
         if entry:
             actions.add("list")
-            expected.update({"checklist_id", "revision", "path", "offset"})
+            expected.update({"path", "offset"})
         self.assertCountEqual(fields["action"]["enum"], actions)
         self.assertEqual(set(fields), expected)
         method = menu["checklist"]
@@ -235,7 +232,16 @@ class TicketFixture(unittest.TestCase):
             self.assertNotIn(profile["tool_delimiters"][boundary], system)
 
 
-    def assert_recall_menu(self, turn, offered, *, links, history=False):
+    def assert_no_automatic_recall(self, row, *, opened=False):
+        for key in ("tool_lookup", "note_lookup", "memory_lookup", "knowledge_lookup"):
+            if key == "note_lookup" and opened:
+                self.assertTrue(row[key]["opened"])
+                self.assertFalse({"query", "rerank", "triggers", "shortlist"} & row[key].keys())
+            else:
+                self.assertNotIn(key, row, f"Unexpected automatic {key} after entry")
+        self.assertFalse(row.get("recall_events"), "Unexpected selector call after entry")
+
+    def assert_recall_menu(self, turn, offered, *, indices):
         """Check fresh root requests with no explicit lookups, pending calls or preloaded tools."""
         tools = turn["tool_lookup"]
         picks = tools["rerank"].get("selected") or []
@@ -246,15 +252,11 @@ class TicketFixture(unittest.TestCase):
             expected["memory"].append(dict(kind="memory_index"))
             if any(r.get("user_turn") for r in turn["memory_lookup"]["shown"]):
                 expected["memory"].append(dict(kind="conversation_index"))
-        for index in links:
+        for index in indices:
             expected.setdefault("checklist", []).append(dict(kind="checklist_index", index=index))
         references = {}
         for i, name in zip(picks, names, strict=True):
             expected.setdefault(name, []).append(dict(kind="selected", candidate=i, search=tools["search"]))
-        for index, linked in links.items():
-            for name in linked:
-                target = expected if name in expected else references
-                target.setdefault(name, []).append(dict(kind="note", index=index))
         prompts = load(self.directory / "agent/todos/prompts.yaml")
         directory = dict(prompts["deferred_tools"])
         for name in directory:
@@ -274,18 +276,15 @@ class TicketFixture(unittest.TestCase):
         self.assertNotIn("tool_references", str(turn["input"]))
 
     def current_input(self, text):
-        if text.startswith("[Memory] "):
-            notice, boundary, body = text.partition("\n\n")
-            self.assertTrue(boundary and notice.strip())
-            return body
-        if not text.startswith(prompt("recall.memory_title")):
-            return text
-        quotes, end, current = text.partition(prompt("recall.memory_end") + "\n\n")
-        self.assertIn("\n> ", quotes)
+        task, start, remainder = text.partition("\n\n" + prompt("recall.memory_title") + "\n")
+        if not start:
+            return re.sub(r"\n\n\[Memory\] [^\n]+", "", text)
+        quotes, end, current = remainder.partition("\n" + prompt("recall.memory_end"))
+        self.assertIn(prompt("recall.memory_line", line=""), quotes)
         self.assertTrue(end)
-        self.assertRegex(quotes, r"\[Memory \d+ · practice \d+ · ")
+        self.assertRegex(quotes, prompt_pattern("recall.memory_row", index=1, scope=""))
         self.assertNotIn("cosine", quotes)
-        return current
+        return task + current
 
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
@@ -1244,7 +1243,7 @@ class LibraryPathTest(TicketFixture):
         # One conflicting leaf must not partially relocate any sibling.
         import asyncio
         self.scripted_notes()
-        catalog = self.directory / "agent/todos/label-tree.yaml"
+        catalog = self.directory / "agent/todos/checklists.yaml"
         other = dict(method, path=["Incoming", "Other"])
         incoming = dict(method, path=["Incoming", "Review"], provenance=dict(source="external"),
                         tree=[dict(id="revision", step="Return the new draft.", focus="Revision", receive=[""])])
@@ -1287,7 +1286,7 @@ class LibraryPathTest(TicketFixture):
 
     def test_skill_sources_are_exact_private_revision_bound_and_reference_counted(self):
         self.scripted_notes()
-        path = self.directory / "agent/todos/label-tree.yaml"
+        path = self.directory / "agent/todos/checklists.yaml"
         raw = "\ufeff# Internal only\r\n\r\n  \u6848\u4f8b  \r\n"
         digest = hashlib.sha256(raw.encode()).hexdigest()
         source = dict(source="https://example.test/a/SKILL.md", version="example")
@@ -1384,7 +1383,7 @@ class LibraryPathTest(TicketFixture):
             self.assertTrue(removed["ok"], removed)
         self.assertEqual(load(path), dict(checklists={}))
 
-    def test_multilingual_method_and_tool_routes_keep_their_sources_and_indexes(self):
+    def test_multilingual_methods_keep_their_sources_and_index(self):
         label = "\u4fdd\u5b58\u7ecf\u9a8c"
         method = dict(path=["Topic", label], focus="Observation", overview="\u573a\u666f", step="\u64cd\u4f5c",
                       tree=[dict(id="s", parent="", step="\u8bb0\u5f55", focus="Record", receive=[""])],
@@ -1394,17 +1393,11 @@ class LibraryPathTest(TicketFixture):
         self.library("methods", change=install)
         self.assertEqual(self.library("methods")["methods"][-1], method)
         self.reject("methods", change=install)
-        tools = self.library("tools")
-        change = dict(revision=tools["revision"], name="exec", confirm=True, action="labels", paths=[[label]])
-        self.reject("tools", change=dict(change, paths=[label]))
-        self.library("tools", change=change)
-        self.assertEqual(next(r["paths"] for r in self.library("tools")["tools"] if r["name"] == "exec"), [[label]])
-        for name, target in (("tools", "exec"), ("checklists", "Topic / " + label)):
-            change = dict(action="sync", revision=self.library("indexes")["revision"],
-                          confirm=True, name=name, query=label)
-            ranking = self.library("indexes", change=change)["result"]["ranking"]
-            self.assertIn(target, [row["label"] for row in ranking])
-            self.assertEqual(self.library("indexes", change=change)["result"]["indexed"], 0)
+        change = dict(action="sync", revision=self.library("indexes")["revision"],
+                      confirm=True, name="checklists", query=label)
+        ranking = self.library("indexes", change=change)["result"]["ranking"]
+        self.assertIn("Topic / " + label, [row["label"] for row in ranking])
+        self.assertEqual(self.library("indexes", change=change)["result"]["indexed"], 0)
 
     def test_method_focus_survives_library_edits_by_step_and_revision(self):
         self.scripted_notes()
@@ -1589,7 +1582,7 @@ class LibraryPathTest(TicketFixture):
         from ai_new.modules.agent_common.boot.private import _release
 
         checkout = self.directory / "checkout"
-        source = checkout / "ai_new/modules/agent/todos/data/label-tree.yaml"
+        source = checkout / "ai_new/modules/agent/todos/data/checklists.yaml"
         source.parent.mkdir(parents=True)
 
         def sync(step):
@@ -1612,49 +1605,6 @@ class LibraryPathTest(TicketFixture):
         self.assertEqual(visible(), {"retained": "original"}, "restart")
         sync("updated")
         self.assertEqual(visible(), {"retained": "updated"}, "upgrade")
-
-    def test_ticket_history_tool_upgrade_and_review_of_local_labels(self):
-        from ai_new.modules.agent_common.boot.private import _release
-
-        checkout = self.directory / "checkout"
-        source = checkout / "ai_new/modules/agent/todos/data/tool-labels.yaml"
-        source.parent.mkdir(parents=True)
-        target = self.directory / "agent/todos/tool-labels.yaml"
-        released = target.read_bytes()
-        prior = load(target)
-        tools = ("ticket_note", "ticket_close")
-        for name in tools:
-            prior["tools"][name]["signature"] = hashlib.sha256(name.encode()).hexdigest()
-        source.write_text(yaml.safe_dump(prior), encoding="utf8")
-        target.write_bytes(source.read_bytes())
-        _release.sync_root(self.directory, checkout)
-        source.write_bytes(released)
-        _release.sync_root(self.directory, checkout)
-        self.assertEqual(target.read_bytes(), released, "Unmodified routes must follow the tool release")
-
-        def rows():
-            return {row["name"]: row for row in self.library("tools")["tools"] if row["name"] in tools}
-
-        defaults = rows()
-        self.assertEqual({name: defaults[name]["stale"] for name in tools}, dict.fromkeys(tools, False))
-        for name in tools:
-            self.assertEqual(defaults[name]["paths"], prior["tools"][name]["paths"])
-            self.assertEqual(defaults[name]["description"], builtin(name)["desc"])
-        field = next(p for p in defaults["ticket_note"]["params"] if p["name"] == "text")
-        self.assertEqual(field["desc"], self.history_note_contract()[1])
-        prior["tools"]["ticket_note"]["paths"].append(["Local", "Progress"])
-        target.write_text(yaml.safe_dump(prior), encoding="utf8")
-        _release.sync_root(self.directory, checkout)
-        review = rows()
-        for name in tools:
-            self.assertTrue(review[name]["stale"], "Changed contracts need visible review in Library")
-            self.assertEqual(review[name]["paths"], prior["tools"][name]["paths"])
-            self.set_tool_labels(name, *review[name]["paths"])
-        _release.sync_root(self.directory, checkout)
-        rebound = rows()
-        for name in tools:
-            self.assertFalse(rebound[name]["stale"])
-            self.assertEqual(rebound[name]["paths"], review[name]["paths"])
 
     def test_save_exposes_both_reference_fields_or_neither(self):
         spec = next(s for s in self.ctx.tools.list_tools() if s["name"] == "checklist")
@@ -1751,75 +1701,6 @@ class LibraryPathTest(TicketFixture):
         self.assertEqual(saved["focus"], raw["focus"][0])
         self.assertEqual(saved["tree"], tree)
 
-    def test_preview_fits_whole_optional_paths_after_the_complete_skill(self):
-        from ai_new.modules.agent_common import llm
-        from hive_policy import policy
-
-        source = "# Read $paths\n\nKeep $markdown literal.\n\n\u5ba1\u9605\n"
-        selected = ["Z review", "Check a draft"]
-        paths = [[f"A{i}", "Unrelated path"] for i in range(policy.recall.tools * 20)]
-        self.set_tool_labels("ticket_note", *paths, selected)
-        self.set_tool_labels("ticket_read_doc", selected)
-        revision = self.library("methods")["revision"]
-        requests, embedded = [], []
-        measured = self.observe_local_sizes()
-        pc = self.ctx.cfg["llm"]["profiles"]["pc"]
-
-        async def embed(ctx, payload):
-            if payload["method"] == "GET":
-                return dict(ok=True, text=json.dumps(dict(models=[dict(name="fixture", digest="offline")])))
-            data = json.loads(payload["body"])
-            self.assertFalse(data["truncate"])
-            embedded.extend(data["input"])
-            scores = [[1., 0.] if text in (source, "\n".join(selected)) else [0., 1.] for text in data["input"]]
-            return dict(ok=True, text=json.dumps(dict(embeddings=scores)))
-
-        async def stream(ctx, payload):
-            wire = json.loads(payload["body"])
-            requests.append(wire)
-            raw = dict(path=["New label"], overview="Drafts.", focus=["Claims"], steps=["Check."], prerequisites=[])
-            event = dict(done=True, done_reason="stop", message=dict(content=json.dumps(raw)))
-            return dict(ok=True, status=200, items=[event], raw=json.dumps(event))
-
-        self.ctx.api.substitute("net.request", embed)
-        self.ctx.api.substitute("net.request_stream", stream)
-        self.ctx.api.substitute("llm.chat", llm._route_chat)
-        change = dict(action="adapt", confirm=True, revision=revision, text=source)
-
-        def preview():
-            draft = self.library("methods", change=change)["result"]
-            self.assertEqual(draft["proposal"]["path"], ["New label"])
-            wire = requests[-1]
-            self.assertIn((None, wire["messages"], wire["think"]), measured)
-            return wire["messages"][0]["content"]
-
-        complete = preview()
-        self.assertIn(source, embedded)
-        self.assertEqual(embedded.count("\n".join(selected)), 1)
-        hints = json.loads(complete.split(prompt("skill.paths").split("$paths")[0], 1)[1].split("\n\n", 1)[0])
-        self.assertEqual(hints[0], selected)
-        self.assertEqual(len(hints), policy.recall.tools)
-        self.assertEqual(hints.count(selected), 1)
-        self.assertNotIn(paths[-1], hints)
-        self.assertTrue(complete.endswith(prompt("skill.source", markdown=source)))
-        self.ctx.cfg["todos"]["embedding_model"] = ""
-        bare = preview()
-        self.assertEqual(bare, prompt("skill.system") + "\n\n" + prompt("skill.source", markdown=source))
-        self.ctx.cfg["todos"]["embedding_model"] = "fixture"
-        capacity = pc["context_length"]
-        sized = self.ctx.api.call("llm.input_size", dict(local_only=True, local_think=requests[-1]["think"],
-                                  llm_profile="pc", messages=requests[-1]["messages"]), caller=None)
-        used = sized["input_tokens"]
-        pc["context_length"] = next(n for n in range(used, capacity) if n - _contract.output_reserve(n) >= used)
-        self.assertEqual(preview(), bare)
-        pc["context_length"] = capacity
-        change["text"] = source * capacity
-        before = list(embedded)
-        self.reject("methods", change=change)
-        self.assertEqual(embedded, before)
-        self.assertEqual(len(requests), 3)
-        self.assertEqual(self.library("methods")["revision"], revision)
-
     def test_shipped_catalog_limits_only_the_automatic_candidate_requests(self):
         from ai_new.modules.agent_common import llm
         from hive_policy import policy
@@ -1853,7 +1734,6 @@ class LibraryPathTest(TicketFixture):
         self.scripted_notes()
         method = dict(path=["Fixture", "Receipt"], overview="An explicit library fixture.", step="Private step text.", focus="Receipt status",
                       tree=[], provenance=dict(source="Fixture source"))
-        self.set_tool_labels("ticket_note", method["path"])
         revision = self.library("methods")["revision"]
         self.library("methods", change=dict(action="install", method=method, confirm=True, revision=revision))
         self.assertIn(method, self.library("methods")["methods"])
@@ -1876,7 +1756,7 @@ class LibraryPathTest(TicketFixture):
         self.assertNotIn("ticket_note", self.offered[0])
         self.assertFalse(turn.get("observations"))
 
-    def test_installed_method_links_a_reference_then_a_fresh_receipt(self):
+    def test_installed_method_and_explicit_tool_lookup_are_independent(self):
         method = self.install_receipt_method()
         # All fixture embeddings tie. Fill the shortlist before ticket_note.
         for i in range(_recall.policy.recall.candidates):
@@ -1889,7 +1769,8 @@ class LibraryPathTest(TicketFixture):
                                  for n in (1, 2, 3)]
         self.assertEqual(first["note_lookup"].get("state"), "selected", first["note_lookup"])
         self.assertEqual(first["tool_lookup"].get("state"), "no_match", first["tool_lookup"])
-        self.assert_recall_menu(first, self.offered[0], links={1: ["ticket_note"]})
+        self.assert_recall_menu(first, self.offered[0], indices=[1])
+        self.assertNotIn("ticket_note", first["tool_references"])
         self.assertNotIn("ticket_note", first["tool_lookup"]["shortlist"])
         self.assertEqual(first["tool_lookup"]["rerank"]["selected"], [])
         self.assertIn("text", self.offered[1]["ticket_note"]["parameters"]["properties"])
@@ -1900,100 +1781,30 @@ class LibraryPathTest(TicketFixture):
                          ("ticket_note", True, dict(text="Fresh receipt")))
         self.assertEqual(second["origins"]["state"]["receipts"], [dict(id=observation["invocation"], ok=True)])
         self.assertFalse(second.get("observations"))
-        initial, returned = first["note_lookup"], second["note_lookup"]
-        self.assertEqual(initial["query"], "Fixture / Receipt")
-        self.assertNotIn("returned_tools", initial)
-        self.assertEqual(returned["returned_tools"], ["ticket_note"])
-        self.assertEqual(returned["linked_candidates"], [initial["matches"][0]["id"]])
-        self.assertEqual(returned["matches"][0]["via_tools"], ["ticket_note"])
-        for lookup in (initial, returned):
-            self.assertEqual(lookup["model"], "fixture")
-            candidate, = lookup["shortlist"]
-            trace = lookup["rerank"]
-            self.assertEqual(trace["selected"], [1])
-            self.assertIn(method["overview"], trace["request"]["messages"][0]["content"])
-            matched, = lookup["matches"]
-            self.assertEqual((candidate["id"], matched["tools"], matched["index"]),
-                             (matched["id"], ["ticket_note"], 1))
-        self.assertIn("Fresh receipt", returned["rerank"]["request"]["messages"][0]["content"])
-        self.assertNotIn(observation["invocation"], returned["query"])
-        self.assertEqual([self.note_nominations(ticket, n) for n in (1, 2, 3)], [set(), set(), {"ticket_note"}])
-        self.assertNotIn("ticket_note", self.turn_messages[2][-1]["content"])
+        lookup = first["note_lookup"]
+        self.assertEqual(lookup["query"], "Fixture / Receipt")
+        self.assertEqual(lookup["model"], "fixture")
+        candidate, = lookup["shortlist"]
+        trace = lookup["rerank"]
+        self.assertEqual(trace["selected"], [1])
+        self.assertIn(method["overview"], trace["request"]["messages"][0]["content"])
+        matched, = lookup["matches"]
+        self.assertEqual((candidate["id"], matched["index"]), (matched["id"], 1))
+        self.assertNotIn("tools", matched)
+        for row in (loaded, second):
+            self.assert_no_automatic_recall(row)
         self.assertIn("Fresh receipt", self.requests[2])
-        for system, messages in zip(self.systems, self.turn_messages, strict=True):
+        for n, (system, messages) in enumerate(zip(self.systems, self.turn_messages, strict=True)):
             task = messages[-1]["content"]
             self.assertNotIn(method["overview"], system)
-            self.assert_method_note(method, task)
-            self.assertEqual(task.count(prompt("recall.method_link", index=1)), 1)
+            self.assert_method_note(method, task, visible=n == 0)
+            self.assertEqual(task.count(prompt("recall.method_link", index=1)), int(n == 0))
             self.assertNotIn(prompt("recall.ranked"), system)
-            self.assertEqual(task.count(prompt("recall.ranked")), 1)
+            self.assertEqual(task.count(prompt("recall.ranked")), int(n == 0))
             self.assertNotIn('Checklist "Receipt" · index=', system)
             self.assertNotIn('index=N', system)
             self.assertNotIn(method["step"], system)
             self.assertNotIn("Fixture source", system)
-
-    def test_shipped_method_links_follow_the_current_catalog_and_receipt(self):
-        self.scripted_notes("P.practice-handoff", "handoff.inputs", "practice.reuse")
-        ticket = self.invoke("ticket-create", project="demo", goal="Review")
-        inspect = dict(name="tool_labels", arguments=dict(action="inspect", search=1))
-        self.steps = iter([dict(here=[load_tool("tool_labels.inspect")]), dict(here=[inspect]), "Returned"])
-        self.run_ticket(ticket["pm"])
-        first = self.invoke("ticket-replay", id=ticket["id"], number=1, pair=True)["detail"]
-        self.assertNotIn("tool_labels", self.offered[0])
-        self.assertIn("tool_labels", self.systems[0])
-        self.assertIn("tool_labels", self.offered[1])
-        self.assertIn("receive", self.offered[0]["todo"]["parameters"]["properties"])
-        self.assertEqual(sum(r["kind"] == "note" for r in first["tool_sources"]["todo"]), 2)
-        inspected = self.invoke("ticket-replay", id=ticket["id"], number=2, pair=True)["detail"]
-        returned = self.invoke("ticket-replay", id=ticket["id"], number=3, pair=True)["detail"]
-        result, = inspected["observations"].values()
-        names = [hit["candidate"] for hit in json.loads(result["output"])["ranking"]]
-        self.assertTrue(names)
-        for key in ("note_lookup", "tool_lookup", "memory_lookup"):
-            self.assertEqual(returned[key]["query"], "\n".join(names))
-        self.assertEqual([self.note_nominations(ticket, n) for n in (1, 2, 3)], [set(), {"means"}, {"tool_labels"}])
-        self.assertNotIn("tool_labels", self.turn_messages[2][-1]["content"])
-        self.assertIn("receipt 2/1", self.requests[2])
-        self.library("tools", change=dict(action="disable", name="tool_labels", confirm=True,
-                                          revision=self.library("tools")["revision"]))
-        other = self.invoke("ticket-create", project="demo", goal="Review")
-        self.steps = iter(["Returned"])
-        self.run_ticket(other["pm"])
-        self.assertNotIn("tool_labels", self.offered[3])
-        self.assertIn(prompt("recall.unavailable", names="tool_labels"), self.turn_messages[3][1]["content"])
-        self.assertEqual(self.note_nominations(other, 1), set())
-
-    def test_shipped_delivery_links_follow_the_method_and_stay_optional(self):
-        design = "presentation.design"
-        creators = ["3867963f7510f5c8", "presentation.produce"]
-        self.scripted_notes(design, *creators, rounds={1})
-        ticket = self.invoke("ticket-create", project="demo", goal="Inspect a delivery method")
-        publish = dict(name="publish", arguments=dict(path="example.txt", text="First version"))
-        self.steps = iter([dict(here=[load_tool("publish")]), dict(here=[publish]), "Returned"])
-        self.run_ticket(ticket["pm"])
-        first, loaded, second = [self.invoke("ticket-replay", id=ticket["id"], number=n, pair=True)["detail"]
-                                 for n in (1, 2, 3)]
-        self.assertEqual(first["tool_lookup"]["matches"], [])
-        methods = {m["id"]: m for m in first["note_lookup"]["matches"]}
-        self.assertEqual(set(methods), {design, *creators})
-        self.assertFalse(methods[design].get("tools"))
-        creator_links = {methods[key]["index"]: ["exec", "publish"] for key in creators}
-        for key in creators:
-            self.assertCountEqual(methods[key]["tools"], ["exec", "publish"])
-        self.assert_recall_menu(first, self.offered[0], links={**creator_links, methods[design]["index"]: []})
-        self.assertIn("publish", self.offered[1])
-        self.assertEqual(list(first["observations"].values())[0]["name"], "means")
-        receipt, = loaded["observations"].values()
-        self.assertEqual((receipt["name"], receipt["ok"]), ("publish", True))
-        self.assertEqual(json.loads(receipt["output"])["file"], "example.txt")
-        lookup = second["note_lookup"]
-        self.assertEqual(lookup["returned_tools"], ["publish"])
-        self.assertEqual(lookup["linked_candidates"], creators)
-        self.assertEqual(lookup["rerank"]["selected"], [])
-        self.assertIn("publish", self.offered[2])
-        self.assertEqual(second["tool_sources"]["publish"],
-                         [dict(kind="receipt_action", operation="publish", invocation=receipt["invocation"], number=2)])
-        self.assertFalse(second.get("observations"))
 
     def test_pending_requirement_and_note_share_the_same_terminal_visibility(self):
         self.scripted_notes("handoff.parts")
@@ -2005,17 +1816,13 @@ class LibraryPathTest(TicketFixture):
         first, second = [self.invoke("ticket-replay", id=ticket["id"], number=n, pair=True)["detail"]
                          for n in (1, 2)]
         pending, = first["note_lookup"]["matches"]
-        ready, = second["note_lookup"]["matches"]
-        self.assertEqual((pending["id"], pending["revision"]), (ready["id"], ready["revision"]))
-        self.assertEqual(pending["unavailable_tools"], ["done"])
+        self.assertEqual(pending["id"], "handoff.parts")
+        self.assert_no_automatic_recall(second)
         self.assertNotIn("done", first["tool_sources"])
         self.assertNotIn("done", self.offered[0])
-        self.assertIn(prompt("recall.unavailable", names="done"), self.turn_messages[0][1]["content"])
         self.assertNotIn(prompt("system.rules.reply"), self.systems[0])
         self.assertTrue(first["observations"]["1/0"]["ok"])
-        self.assertNotIn("unavailable_tools", ready)
-        self.assertIn("done", self.systems[1])
-        self.assertEqual(second["tool_references"]["done"], [dict(kind="note", index=ready["index"])])
+        self.assertIn(prompt("system.rules.reply"), self.systems[1])
         self.assertNotIn("done", self.offered[1])
         self.assertFalse(second.get("observations"))
         self.assertEqual(second["delivery"]["output"], "Returned")
@@ -2134,6 +1941,15 @@ class LibraryPathTest(TicketFixture):
         first = self.invoke("ticket-fork", **source, rebuild=True)
         final = self.invoke("ticket-fork", **source, cursor=first["cursor"])
         self.assertEqual((final["state"], final["output"]), ("returned", "Private"))
+        self.assert_no_automatic_recall(final)
+        returned = self.invoke("ticket-replay", id=ticket["id"], number=2, pair=True)["detail"]
+        self.assert_no_automatic_recall(returned)
+        for messages in (returned["input"]["messages"], final["request"]["messages"]):
+            submitted, receipt = messages[-2:]
+            call, = submitted["tool_calls"]
+            self.assertEqual(call["function"], lookup["here"][0])
+            self.assertEqual(receipt["tool_call_id"], call["id"])
+            self.assertIn("P.what", receipt["content"])
         for i in (0, 2):
             self.assertEqual(collections(i), ["tools", "checklists", "manual", "knowledge"])
             self.assertIn(prompt("requirements.binding", operation="means.checklists", forms="means(query, collection='checklists')"), self.systems[i])
@@ -2291,44 +2107,40 @@ class LibraryPathTest(TicketFixture):
         self.scripted_notes("P.what", rounds={1}, single_step=True)
         ticket = self.invoke("ticket-create", project="demo", goal="Review",
                              meta=dict(llm_profile="pc", before_done=["checklist.run"]))
-        def choose(action, key):
-            args = dict(action=action, checklist_id=key)
-            if action == "run":
-                args.update(assignment("Review"))
-            return dict(name="checklist", arguments=args)
-        unknown = choose("run", "not-in-catalog")
-        self.steps = iter([dict(here=[choose("open", "not-in-catalog"), unknown]),
-                           dict(here=[unknown]), dict(here=[choose("run", "P.what")]), "Step", "Returned"])
+        valid = dict(name="checklist", arguments=dict(action="run", checklist_id="P.what", **assignment("Review")))
+        unknown = dict(name="checklist", arguments=dict(valid["arguments"], checklist_id="not-in-catalog"))
+        browse = dict(name="checklist", arguments=dict(action="list"))
+        self.steps = iter([dict(here=[valid]), dict(here=[browse]), dict(here=[unknown]),
+                           dict(here=[browse]), dict(here=[valid]), "Step", "Returned"])
         self.run_ticket(ticket["pm"])
-        self.assertEqual(len(self.requests), 5)
-        indexed = "checklist(action='run', index=1, goal, context, constraints, expected_output)"
-        known = "checklist(action='run', checklist_id, goal, context, constraints, expected_output, [revision])"
-        self.assertIn(prompt("requirements.binding", operation="checklist.run", forms=indexed) + "\n" +
-                      prompt("requirements.by_id", forms=known), self.systems[0])
+        self.assertEqual(len(self.requests), 7)
         fields = self.offered[0]["checklist"]["parameters"]["properties"]
         self.assertEqual(fields["index"]["enum"], [1])
+        self.assertNotIn("checklist_id", fields)
         self.assertIn("list", fields["action"]["enum"])
-        self.assertIn("checklist(action='list', [offset])", self.systems[0])
-        hint = fields["checklist_id"]["description"]
-        self.assertEqual(hint, builtin("checklist", "checklist_id")["desc"])
-        self.assertNotIn(hint, self.systems[0])
-        self.assertEqual(json.dumps(self.offered[0]["checklist"]).count(json.dumps(hint)), 1)
+        self.assertIn(prompt("requirements.binding", operation="checklist.run",
+                             forms="checklist(action='run', index=1, goal, context, constraints, expected_output)"),
+                      self.systems[0])
         self.assertNotIn("P.what", self.systems[0])
-        self.assertIn(prompt("requirements.binding", operation="checklist.run", forms=known), self.systems[1])
-        for i in (1, 2):
-            returned = self.current_input(self.requests[i])
-            self.assertIn("not-in-catalog", str(self.turn_messages[i]))
-            self.assertIn("Unknown checklist_id", returned)
-            self.assertIn(json.dumps('checklist(action="list")')[1:-1], returned)
-            self.assertEqual("previously offered index=1" in returned, i == 1)
-            self.assertIn("checklist.run failed", self.systems[i])
-        self.assertIn("checklist.run returned", self.systems[4])
+        for i in (2, 4):
+            params = self.offered[i]["checklist"]["parameters"]
+            self.assertNotIn("index", params["properties"])
+            self.assertEqual(params["properties"]["checklist_id"]["enum"], ["P.what"])
+            for form in _schema.expand(params)["anyOf"]:
+                if "checklist_id" in form["properties"]:
+                    self.assertEqual(form["properties"]["checklist_id"]["enum"], ["P.what"])
+                    self.assertIn("checklist_id", form["required"])
+                    self.assertNotIn("revision", form["properties"])
+        for n in (1, 3):
+            turn = self.invoke("ticket-replay", id=ticket["id"], number=n, pair=True)["detail"]
+            self.assertEqual(turn["status"], "rejected")
+            self.assertFalse(turn.get("observations"))
+            self.assertIn(turn["error"], self.requests[n])
+        self.assertIn("checklist.run returned", self.systems[6])
 
     def test_required_run_stays_selectable_through_discovery_rejection_failure_and_collection(self):
         self.ctx.cfg["llm"]["profiles"]["pc"].update(model="fixture", context_length=16384)
-        # The list adds no search terms. A conflicting revision of a visible
-        # Note would be rejected before dispatch, so try the stale ID without it.
-        self.scripted_notes("P.what", rounds={5}, single_step=True)
+        self.scripted_notes("P.what", rounds=set(), single_step=True)
         options = dict(llm_profile="pc", before_done=["publish", "checklist.run"])
         ticket = self.invoke("ticket-create", project="demo", goal="Review", meta=options)
         task = assignment("Independent inspection")
@@ -2339,58 +2151,57 @@ class LibraryPathTest(TicketFixture):
         def submit(*calls):
             return dict(here=list(calls))
 
-        selected = checklist("run", index=1, **task)
+        browse = checklist("list")
+        selected = checklist("run", checklist_id="P.what", **task)
         publish = dict(name="publish", arguments=dict(path="report.txt", text="Separate publication"))
-        self.steps = iter([dict(here=[checklist("list")]), submit(checklist("open", checklist_id="P.what")),
+        self.steps = iter([submit(browse), submit(checklist("open", checklist_id="P.what")),
                            submit(publish, checklist("run", **task)),
-                           submit(checklist("run", checklist_id="P.what", revision="obsolete", **task)),
+                           submit(checklist("open", path=["missing category"])), submit(browse),
                            submit(selected, publish), "Step outcome", "Live reply"])
         self.run_ticket(ticket["pm"])
         before = self.invoke("ticket-replay", id=ticket["id"])
-        self.assertEqual(len(self.requests), 7)
-        for i in range(5):
-            self.assertEqual(len(re.findall(prompt_pattern("requirements.binding", operation="checklist.run"),
-                                            self.systems[i])), 1)
+        self.assertEqual(len(self.requests), 8)
+        for i in range(6):
+            props = self.offered[i]["checklist"]["parameters"]["properties"]
+            self.assertIn("list", props["action"]["enum"])
+            self.assertEqual("run" in props["action"]["enum"], i in (1, 2, 5))
+            if i in (1, 2, 5):
+                self.assertEqual(props["checklist_id"]["enum"], ["P.what"])
+                self.assertRegex(self.systems[i], prompt_pattern("requirements.binding", operation="checklist.run"))
+                self.assertIn("checklist_id='P.what'", self.systems[i])
+                self.assertNotIn("revision", props)
+            else:
+                self.assertNotIn("checklist_id", props)
+                self.assertIn(prompt("requirements.discover_run", forms="checklist(action='list', [offset])"),
+                              self.systems[i])
             self.assertRegex(self.systems[i], prompt_pattern("requirements.binding", operation="publish"))
-            self.assertIn("publish(", self.systems[i])
-            self.assertIn(prompt("requirements.discovery", forms="checklist(action='list', [offset])"), self.systems[i])
-            self.assertNotIn(prompt("directory.item", name="done", purpose=prompt("deferred_tools.done")), self.systems[i])
             self.assertNotIn("done", self.offered[i])
-            self.assertEqual(prompt("recall.method_link", index=1) in self.requests[i], i == 4)
-            self.assertNotIn("done(input=", self.systems[i])
             self.assertNotIn(prompt("system.rules.reply"), self.systems[i])
             self.assertTrue({"means", "todo", "exec", "checklist", "publish"} <= self.offered[i].keys())
-            pending = re.search(prompt_pattern("system.state.required"), self.systems[i])
-            self.assertIsNotNone(pending)
-            pending = self.systems[i][pending.start():]
-            self.assertEqual("index=1" in pending, i == 4)
-            self.assertIn("checklist(action='run', checklist_id, goal, context, constraints, expected_output, [revision])", pending)
         self.assertIn(prompt("requirements.uncredited", id="1/0", operation="checklist.list",
                              status=prompt("receipt.returned")), self.systems[1])
         self.assertIn(prompt("requirements.uncredited", id="2/1", operation="checklist.open",
                              status=prompt("receipt.returned")), self.systems[2])
         self.assertNotRegex(self.systems[3], prompt_pattern("system.state.requirement_results"))
         self.assertIn("method selector is missing", self.requests[3])
-        self.assertIn(prompt("requirements.uncredited", id="4/2", operation="checklist.run",
+        self.assertIn(prompt("requirements.uncredited", id="4/2", operation="checklist.open",
                              status=prompt("receipt.failed")), self.systems[4])
-        self.assertIn(prompt("library.run_stale"), self.requests[4])
-        self.assertIn("Independent inspection", self.requests[5])
-        self.assertNotRegex(self.systems[5], prompt_pattern("system.state.required"))
-        self.assertNotRegex(self.systems[5], prompt_pattern("system.state.requirement_results"))
+        self.assertIn("Independent inspection", self.requests[6])
         self.assertNotRegex(self.systems[6], prompt_pattern("system.state.required"))
-        self.assertIn(prompt("requirements.credited", id="5/3", operation="checklist.run",
-                             status=prompt("receipt.returned"), satisfied="checklist.run"), self.systems[6])
-        self.assertIn(prompt("requirements.credited", id="5/4", operation="publish",
-                             status=prompt("receipt.returned"), satisfied="publish"), self.systems[6])
-        self.assertIn("Step outcome", self.requests[6])
-        self.assertNotIn(prompt("library.run_stale"), self.requests[6])
-        self.assertEqual(self.turn_messages[6][2]["tool_calls"][0]["function"], selected)
+        self.assertNotRegex(self.systems[6], prompt_pattern("system.state.requirement_results"))
+        self.assertNotRegex(self.systems[7], prompt_pattern("system.state.required"))
+        self.assertIn(prompt("requirements.credited", id="6/4", operation="checklist.run",
+                             status=prompt("receipt.returned"), satisfied="checklist.run"), self.systems[7])
+        self.assertIn(prompt("requirements.credited", id="6/5", operation="publish",
+                             status=prompt("receipt.returned"), satisfied="publish"), self.systems[7])
+        self.assertIn("Step outcome", self.requests[7])
+        self.assertEqual(self.turn_messages[7][2]["tool_calls"][0]["function"], selected)
         self.assertFalse(before["turns"][2]["executed"])
         events = before["messages"][-1]["evidence"]["events"]
         self.assertEqual([(e["practice"], e.get("name"), e["state"]) for e in events], [
             (1, "checklist.list", "succeeded"), (2, "checklist.open", "succeeded"),
-            (3, None, "rejected"),
-            (4, "checklist.run", "failed"), (5, "checklist.run", "succeeded"), (5, "publish", "succeeded")])
+            (3, None, "rejected"), (4, "checklist.open", "failed"), (5, "checklist.list", "succeeded"),
+            (6, "checklist.run", "succeeded"), (6, "publish", "succeeded")])
 
     def test_required_run_rebuild_restores_pending_call_and_releases_only_after_collection(self):
         self.ctx.cfg["llm"]["profiles"]["pc"].update(model="fixture", context_length=16384)
@@ -2432,9 +2243,9 @@ class LibraryPathTest(TicketFixture):
         self.assertEqual(before, self.invoke("ticket-replay", id=ticket["id"]))
 
     def test_required_forms_follow_the_menu_and_learning_restores_the_original_requirement(self):
-        method = load(self.directory / "agent/todos/label-tree.yaml")["checklists"]["P.what"]
+        method = load(self.directory / "agent/todos/checklists.yaml")["checklists"]["P.what"]
         steps = 1 + len(method.get("tree", []))
-        turns = steps + 2
+        turns = steps + 3
         self.ctx.cfg["llm"]["profiles"]["pc"].update(model="fixture", context_length=16384)
         self.ctx.cfg["todos"]["embedding_model"] = ""
         execution_path = self.directory / "agent/todos/execution.yaml"
@@ -2447,10 +2258,11 @@ class LibraryPathTest(TicketFixture):
         path.write_text(yaml.safe_dump(prompts), encoding="utf8")
         ticket = self.invoke("ticket-create", project="demo", goal="Review",
                              meta=dict(llm_profile="pc", before_done=["checklist.run"]))
+        browse = dict(here=[lookup_method("P.what")])
         run = dict(here=[dict(name="checklist", arguments=dict(action="run", checklist_id="P.what",
                                                                 **assignment("Inspect")))])
-        self.steps = iter([run, *(["Live step"] * steps), "Live reply", run, *(["First step"] * steps),
-                           "First reply", "Reflection", run, *(["Second step"] * steps), "Second reply"])
+        self.steps = iter([browse, run, *(["Live step"] * steps), "Live reply", browse, run, *(["First step"] * steps),
+                           "First reply", "Reflection", browse, run, *(["Second step"] * steps), "Second reply"])
         self.run_ticket(ticket["pm"])
         before = self.invoke("ticket-replay", id=ticket["id"])
         origin = dict(id=ticket["id"], number=1, exchange=0)
@@ -2462,10 +2274,13 @@ class LibraryPathTest(TicketFixture):
         self.assertEqual(phases, ["practice"] * turns + ["reflection"] + ["repeat"] * turns)
         self.assertEqual((branch["state"], branch["output"]), ("returned", "Second reply"))
         repeat = turns + turns + 1
-        self.assertEqual([i for i, text in enumerate(self.systems) if "PENDING_MARKER" in text], [0, turns, repeat])
-        for i in (0, turns, repeat):
+        self.assertEqual([i for i, text in enumerate(self.systems) if "PENDING_MARKER" in text], [1, turns + 1, repeat + 1])
+        for start in (0, turns, repeat):
+            self.assertRegex(self.systems[start], prompt_pattern("requirements.discover_run"))
+            self.assertNotIn("checklist_id", self.offered[start]["checklist"]["parameters"]["properties"])
+            i = start + 1
             self.assertIn("PENDING_MARKER checklist.run "
-                          "checklist(action='run', checklist_id, goal, context, constraints, expected_output, [revision])", self.systems[i])
+                          "checklist(action='run', checklist_id='P.what', goal, context, constraints, expected_output)", self.systems[i])
             self.assertNotRegex(self.systems[i], prompt_pattern("requirements.discovery"))
             menu = self.offered[i]["checklist"]["parameters"]["properties"]
             self.assertEqual(set(menu["action"]["enum"]), {"open", "run"})
@@ -2500,15 +2315,12 @@ class LibraryPathTest(TicketFixture):
         replay = self.invoke("ticket-replay", id=ticket["id"])
         self.assertEqual([msg["content"] for msg in replay["messages"] if msg["kind"] == "delivery"], ["Returned"])
 
-    def test_project_labels_exclusions_and_index_sync(self):
+    def test_project_exclusions_and_index_sync(self):
         self.invoke("projects-create", name="other")
         tools = self.library("tools")
         self.assertNotIn("binding", str([row.keys() for row in tools["tools"]]))
-        change = dict(revision=tools["revision"], name="exec", confirm=True, action="labels", paths=[["Fixture"]])
+        change = dict(revision=tools["revision"], name="exec", confirm=True, action="disable")
         self.library("tools", change=change)
-        labeled = self.library("tools")
-        self.assertEqual(next(r["paths"] for r in labeled["tools"] if r["name"] == "exec"), [["Fixture"]])
-        self.library("tools", change=dict(change, revision=labeled["revision"], action="disable"))
         restricted = self.library("tools")
         self.assertFalse({"exec", "fetch_url", "project_tool"} & {r["name"] for r in restricted["tools"]})
         other = self.invoke("library-control", project="other", section="tools")
@@ -2577,12 +2389,10 @@ class LibraryPathTest(TicketFixture):
         original = initial[name]["binding"]
         self.assertNotIn("requires_args", original)
         self.assertEqual(json.loads(run(initial)["out"]), [])
-        self.set_tool_labels(name, ["Library", "Echo"])
-        self.assertFalse(update("replace", requires_args=False)["stale"])
+        self.assertFalse(update("replace", requires_args=False)["requires_args"])
         self.assertEqual(pick()[name]["binding"], original)
         row = update("replace", requires_args=True)
         self.assertIs(row["requires_args"], True)
-        self.assertTrue(row["stale"], "Requiring arguments changes the command signature")
         revised = pick()
         current = revised[name]["binding"]
         self.assertNotEqual(current["revision"], original["revision"])
@@ -2673,8 +2483,10 @@ class LibraryPathTest(TicketFixture):
         self.run_ticket(ticket["pm"])
         turn = self.invoke("ticket-replay", id=ticket["id"], number=3, pair=True)["detail"]
         self.assertEqual(turn["status"], "done")
-        lookup = turn["note_lookup"]
-        self.assertEqual(len(selectors), 3, lookup.get("rerank"))
+        self.assert_no_automatic_recall(turn)
+        child = self.invoke("ticket-replay", id=ticket["id"], number=2, pair=True)["detail"]
+        lookup = child["note_lookup"]
+        self.assertEqual(len(selectors), 2, lookup.get("rerank"))
         self.assertTrue(all(text.endswith("NOTE_SELECTION_MARKER") for text in selectors))
         self.assertTrue(other_selectors)
         self.assertNotIn("NOTE_SELECTION_MARKER", str(other_selectors))
@@ -2683,9 +2495,9 @@ class LibraryPathTest(TicketFixture):
         self.assertTrue(all("CITATION_MARKER" in text for text in selectors))
         self.assertIn(goal, selectors[0])
         self.assertNotIn(goal, selectors[-1])
-        self.assertIn("returned", selectors[-1])
+        self.assertIn("child", selectors[-1])
         self.assertNotIn("CITATION_MARKER", str(other_selectors))
-        self.assertEqual(lookup["query"], "returned")
+        self.assertEqual(lookup["query"], "\n\n".join(assignment("child").values()))
         self.assertEqual(lookup["rerank"]["request"]["messages"][0]["content"], selectors[-1])
         self.assertNotIn("CITATION_MARKER", str(self.turn_messages))
 
@@ -2824,24 +2636,21 @@ class NativeProviderTicketTest(TicketFixture):
                           caller=None)
         self.invoke("projects-create", name="demo")
         ticket = self.invoke("ticket-create", project="demo", goal="Store the example", meta=dict(
-            llm_profile="pc", before_done=["checklist.save", "tool_labels.save", name]))
+            llm_profile="pc", before_done=["checklist.save", name]))
         method = dict(action="save", path=["Column test"], overview="A column fixture.", step="Root",
                       focus=["Scope", "Inputs", "Conclusions"],
                       step_ids=["s/1", "s2"], steps=["First", "Second"], parent_ids=["", "s/1"],
                       receive_from=["", "s/1", ""], receive_to=["s/1", "s2", "s2"])
-        route = dict(action="save", name=name, path_segments=["one / two", "three", "four"], path_lengths=[2, 1])
         args = dict(target__key="record", optional_parent__field=5, array_paths=["/records", "/records/0/empty-array"],
                     object_paths=["/empty", "/records/0/empty-object"],
                     value_paths=["/records/0/count", "/records/0/a~1b~0c", "/records/0/flag"],
                     values=[2, None, False])
         save = dict(name="checklist", arguments=method)
-        labels = dict(name="tool_labels", arguments=route)
         store = dict(name=name, arguments=args)
-        valid = [save, labels, store]
-        attempts = [[labels, dict(save, arguments=dict(method, steps=["Missing"]))],
-                    [save, dict(labels, arguments=dict(route, path_lengths=[2]))],
-                    [save, labels, dict(store, arguments=dict(args, values=[0, None, False]))],
-                    [labels, dict(save, arguments=dict(method, focus=["Too short"]))], valid]
+        valid = [save, store]
+        attempts = [[store, dict(save, arguments=dict(method, steps=["Missing"]))],
+                    [save, dict(store, arguments=dict(args, values=[0, None, False]))],
+                    [store, dict(save, arguments=dict(method, focus=["Too short"]))], valid]
         wire = []
 
         async def stream(ctx, request):
@@ -2870,7 +2679,6 @@ class NativeProviderTicketTest(TicketFixture):
             if index <= len(attempts):
                 offers = self.recorded_tools(body)
                 self.assertNotIn("tree", offers["checklist"]["parameters"]["properties"])
-                self.assertNotIn("paths", offers["tool_labels"]["parameters"]["properties"])
                 params = offers[name]["parameters"]
                 self.assertEqual(params["required"], ["target__key", "object_paths", "array_paths"])
                 self.assertIn(prompt("flat.remote_required_paths", paths="/empty"),
@@ -2884,7 +2692,7 @@ class NativeProviderTicketTest(TicketFixture):
             if index < len(attempts):
                 self.assertEqual(detail["status"], "rejected")
                 self.assertFalse(detail.get("observations"))
-                self.assertIn(("step_ids", "path_lengths", "count", prompt("flat.titles", extra=2, total=3))[index-1],
+                self.assertIn(("step_ids", "count", prompt("flat.titles", extra=2, total=3))[index-1],
                               detail["error"])
         client.call_tool.assert_awaited_once_with("store", arguments=dict(
             target=dict(key="record"), empty={}, optional_parent=dict(field=5), records=[
@@ -2893,13 +2701,11 @@ class NativeProviderTicketTest(TicketFixture):
         returned = [message for message in wire[-1]["messages"] if message["role"] == "tool"]
         self.assertEqual([c["function"] for c in calls], valid)
         self.assertEqual([c["id"] for c in calls], [r["tool_call_id"] for r in returned])
-        library = load(self.directory / "agent/todos/label-tree.yaml")["checklists"]
+        library = load(self.directory / "agent/todos/checklists.yaml")["checklists"]
         saved, = [m for m in library.values() if m["path"] == method["path"]]
         self.assertEqual(saved["focus"], "Scope")
         self.assertEqual(saved["tree"], [dict(id="s/1", step="First", focus="Inputs", parent="", receive=[""]),
                                          dict(id="s2", step="Second", focus="Conclusions", parent="s/1", receive=["s/1", ""])])
-        routes = load(self.directory / "agent/todos/tool-labels.yaml")["tools"][name]
-        self.assertEqual(routes["paths"], [["one / two", "three"], ["four"]])
 
     def assert_flat_tools(self, definitions):
         """Check every field and alternative independently of the runtime schema projector."""
@@ -3030,6 +2836,16 @@ class NativeProviderTicketTest(TicketFixture):
             events[-1].update(done=True, done_reason=finish, prompt_eval_count=71, eval_count=9)
             decoder_evidence(wire, events)
             if not fields and generation_tokens and len(main) in generation_tokens:
+                sample = generation_tokens[len(main)]
+                if isinstance(sample, dict):
+                    from scripts import native_chat
+                    seen = []
+                    for event in native_chat.stream(native_chat.completion(wire), sample["packets"]):
+                        seen.append(event)
+                        if interruption := request["stop_event"](event):
+                            return dict(ok=True, status=200, items=seen, raw="\n".join(map(json.dumps, seen)),
+                                        interruption=interruption)
+                    self.fail("Native tool repetition reached the end of the simulated stream")
                 first = events[0]
                 first["message"]["thinking"] = "PRIVATE-FIXTURE"
                 first["decoder_event"] = dict(tokens=generation_tokens[len(main)], stop=False)
@@ -3116,10 +2932,7 @@ class NativeProviderTicketTest(TicketFixture):
         self.assertEqual([r["tool_call_id"] for r in sent[3:]], [r["id"] for r in sent[2]["tool_calls"]])
         self.assertIn(diagnostic, sent[3]["content"])
         self.assertIn("SOURCE-77", sent[4]["content"])
-        expected = "\n\n".join(body + "\n" + prompt("memory_labels.matched", value=matched)
-                               for body, matched in ((diagnostic, "false"), ("SOURCE-77", "true")))
-        for key in ("tool_lookup", "note_lookup", "memory_lookup"):
-            self.assertEqual(received[key]["query"], expected, "Knowledge returns must exclude lookup arguments")
+        self.assert_no_automatic_recall(received)
         self.invoke("ticket-message", id=tid, text="Which reference was absent?")
         self.run_ticket(sid)
         source = dict(id=tid, number=3)
@@ -3195,7 +3008,7 @@ class NativeProviderTicketTest(TicketFixture):
         heading = prompt("knowledge.quote", name="guide.md", ref=audit["shown"][0], start=width,
                          end=width + len(marker), first=2, last=2, body=marker)
         self.assertIn(heading, entry, "Missing exact ranked Knowledge excerpt on the provider wire")
-        self.assertLess(entry.index(marker), entry.index(query))
+        self.assertLess(entry.index(query), entry.index(marker))
         means = self.recorded_tools(main[0])["means"]["parameters"]["properties"]
         self.assertIn("knowledge", means["collection"]["enum"])
         control = next(row for row in load(self.directory / "agent/todos/prompts.yaml")["controls"]
@@ -3282,8 +3095,12 @@ class NativeProviderTicketTest(TicketFixture):
         def submit(**options):
             selectors.clear()
             row = self.invoke("ticket-fork", **source, **options)
-            note = row["note_lookup"]["rerank"]["request"]
-            self.assertEqual(sum(w["messages"] == note["messages"] for w in selectors), 1)
+            if row["state"] == "returned":
+                self.assert_no_automatic_recall(row)
+                self.assertEqual(selectors, [])
+            else:
+                note = row["note_lookup"]["rerank"]["request"]
+                self.assertEqual(sum(w["messages"] == note["messages"] for w in selectors), 1)
             self.assertEqual(row["request"], main[-1])
             return row, list(selectors)
         control, alt = dict(rebuild=True), dict(rebuild=True, note_criterion=criterion)
@@ -3293,6 +3110,8 @@ class NativeProviderTicketTest(TicketFixture):
             self.assertEqual((a["depth"], b["depth"]), (depth, depth))
             self.assertEqual(a["request"], b["request"])
             self.assertNotIn(criterion, str(b["request"]))
+            if a["state"] == "returned":
+                break
             self.assertEqual(a["note_lookup"]["shortlist"], b["note_lookup"]["shortlist"])
             self.assertEqual(a["note_lookup"]["rerank"]["selected"], [])
             self.assertEqual(b["note_lookup"]["rerank"]["selected"], [])
@@ -3302,8 +3121,6 @@ class NativeProviderTicketTest(TicketFixture):
             self.assertEqual(edited, criterion+source_text[len(default):])
             next(w for w in changed_wires if w["messages"][0]["content"] == edited)["messages"][0]["content"] = source_text
             self.assertCountEqual(changed_wires, original_wires)
-            if a["state"] == "returned":
-                break
             control, alt = dict(cursor=a["cursor"]), dict(cursor=b["cursor"])
             reject(cursor=b["cursor"], rebuild=True, note_criterion="overwrite")
             reject(cursor=b["cursor"], rebuild=True, tool_criterion="overwrite")
@@ -3314,7 +3131,7 @@ class NativeProviderTicketTest(TicketFixture):
     def test_compound_library_and_ticket_offer_the_same_extra_note(self):
         self.invoke("projects-create", name="demo")
         self.scripted_notes()
-        path = self.directory / "agent/todos/label-tree.yaml"
+        path = self.directory / "agent/todos/checklists.yaml"
         rows = {f"sample_{n:02}": dict(path=[f"Route {n:02}"], overview=f"Case {n:02}",
                                        step="Read", focus=f"Check {n:02}", tree=[]) for n in range(1, 13)}
         path.write_text(yaml.safe_dump(dict(checklists=rows)), encoding="utf8")
@@ -3376,7 +3193,6 @@ class NativeProviderTicketTest(TicketFixture):
         receipts = list(live[1]["observations"].values())
         self.assertEqual([r["ok"] for r in receipts], [True, True])
         prompts = load(self.directory / "agent/todos/prompts.yaml")
-        recall = prompts["recall"]
         expected_vectors = []
         for n, row, wire in zip((2, 3, 4, 5, 6, 4, 5), live + rebuilt, main[1:], strict=True):
             self.assert_todo_contract(wire, "root" if n in (2, 6) else "child", prompts)
@@ -3384,26 +3200,24 @@ class NativeProviderTicketTest(TicketFixture):
             for field in fields.values() if n in (3, 4, 5) else [task]:
                 self.assertIn(field, primary)
             self.assertEqual("REJECTED-ARGUMENT" in primary, n == 5)
-            origins = ["assignment"]
-            queries = [task if n in (2, 6) else fields["goal"]]
             if n == 5:
-                rejected = recall["selector_protocol"] + Template(recall["rejected_tools"]).substitute(names="exec")
-                origins.append("rejection")
-                queries.append(rejected)
                 self.assertIn(live[2]["error"], primary)
             elif n == 4:
-                origins = ["receipt"] * len(receipts)
-                queries = ["memory", "context"]
+                issued, *returned = wire["messages"][2:]
+                self.assertEqual([c["function"] for c in issued["tool_calls"]], lookups)
+                self.assertEqual([m["tool_call_id"] for m in returned], [c["id"] for c in issued["tool_calls"]])
             elif n == 6:
-                origins, queries = ["activity"], [reply]
                 self.assertIn(reply, wire["messages"][-1]["content"])
-                self.assertNotIn("returned_tools", row["note_lookup"])
-                self.assertNotIn("linked_candidates", row["note_lookup"])
+            if n not in (2, 3):
+                self.assert_no_automatic_recall(row)
+                continue
+            queries = [task] if n == 2 else list(fields.values())
+            origins = ["assignment"] * len(queries)
             for key, kind in (("tool_lookup", "tools"), ("note_lookup", "notes"), ("memory_lookup", "memory")):
                 audit = row[key]
                 fragments = audit["triggers"]
-                self.assertEqual([f["origin"] for f in fragments], origins)
                 self.assertEqual([f["query"] for f in fragments], queries, "Unexpected automatic vector input")
+                self.assertEqual([f["origin"] for f in fragments], origins)
                 self.assertEqual(audit["query"], "\n\n".join(queries))
                 self.assertNotIn("assignment_chars", audit)
                 expected_vectors.append((kind, audit["query"]))
@@ -3414,30 +3228,17 @@ class NativeProviderTicketTest(TicketFixture):
                 message, = sent
                 rows = [json.loads(line) for line in message["content"].splitlines() if line.startswith('{"number":')]
                 self.assertEqual(len(rows), trace["shortlisted"])
-                data = []
-                for index, (origin, query) in enumerate(zip(origins, queries, strict=True)):
-                    if origin == "receipt":
-                        invocation = receipts[index]["invocation"]
-                        self.assertEqual(fragments[index]["invocation"], invocation)
-                        self.assertNotIn(invocation, query)
-                    if kind == "notes":
-                        lines = query.split("\n") if origin in ("assignment", "activity") else [query]
-                        start = sum(len(p.splitlines()) if o in ("assignment", "activity") else 1
-                                    for o, p in zip(origins[:index], queries[:index]))
-                        query = "\n".join(selector_source(prompts, start + i, origin, line)
-                                          for i, line in enumerate(lines, 1))
-                    data.append(query)
-                current = "\n\n".join(data)
-                for background in (fields["context"], fields["constraints"], fields["expected_output"],
-                                   "REJECTED-ARGUMENT", "Prior request"):
-                    self.assertNotIn(background, current)
-                self.assertEqual("ROOT-61" in current, n == 2)
-                self.assertEqual(fields["goal"] in current, n in (3, 5))
+                current = "\n\n".join(queries)
+                if kind == "notes":
+                    positions = iter(range(1, 1 + sum(len(q.splitlines()) for q in queries)))
+                    current = "\n\n".join("\n".join(selector_source(prompts, next(positions), "assignment", line)
+                                                     for line in q.splitlines()) for q in queries)
                 limit = min(len(rows), getattr(_recall.policy.recall, "automatic_" + kind))
                 expected = selector_text(prompts, kind, limit, rows, current)
                 self.assertEqual(message["content"], expected, f"Unexpected selector background in {key} at {n}")
         actual = [("memory" if isinstance(c.args[2], list) else "notes" if c.args[2] == "checklists" else "tools",
                    c.args[1]) for c in embed.await_args_list]
+        self.assertEqual(len(selectors), len(expected_vectors), "Unexpected selector after entry")
         self.assertCountEqual(actual, expected_vectors, "Unexpected automatic embedding inputs")
         for query in set(q for _, q in expected_vectors):
             self.assertIn(query, self.embedding_inputs)
@@ -3446,11 +3247,7 @@ class NativeProviderTicketTest(TicketFixture):
         import sys
 
         self.invoke("projects-create", name="demo")
-        self.scripted_notes("P.how", "P.what")
-        prompts = load(self.directory / "agent/todos/prompts.yaml")
-        status = Template(prompts["memory_labels"]["process_exit"]).substitute(code=0)
         reply = "CHILD-ANSWER"
-        expected = ["FIRST\n" + status, reply, "LAST\n" + status]
 
         def trial(tag):
             root = "TASK-" + tag
@@ -3472,27 +3269,19 @@ class NativeProviderTicketTest(TicketFixture):
             live = self.invoke("ticket-replay", **record, pair=True)["detail"]
             rebuilt = self.invoke("ticket-fork", **record, exchange=0, rebuild=True)
             self.assertEqual(main[-2:], [json.loads(live["wire"][0]["request"]), rebuilt["request"]])
-            requests = []
+            self.assertTrue(selectors)
             for row, wire in zip((live, rebuilt), main[-2:], strict=True):
                 messages = wire["messages"]
                 self.assertIn(root, messages[1]["content"])
                 self.assertEqual([m["role"] for m in messages[2:]], ["assistant", "tool", "tool", "tool"])
                 self.assertIn("NESTED-" + tag, messages[4]["content"])
                 self.assertIn(reply, messages[4]["content"])
-                self.assertNotIn("failure", row["note_lookup"])
-                self.assertNotIn("repeat", row["note_lookup"])
-                self.assertNotIn("knowledge_lookup", row)
-                for key in ("tool_lookup", "note_lookup", "memory_lookup"):
-                    audit = row[key]
-                    self.assertEqual([r["origin"] for r in audit["triggers"]], ["receipt", "activity", "receipt"])
-                    self.assertEqual(audit["query"], "\n\n".join(expected), "Unexpected mixed return query")
-                    sent = audit["rerank"]["request"]["messages"]
-                    self.assertIn(sent, [s["messages"] for s in selectors])
-                    self.assertNotIn(tag, sent[0]["content"])
-                    requests.append(sent)
-            return requests
+                self.assertIn("FIRST", messages[3]["content"])
+                self.assertIn("LAST", messages[5]["content"])
+                self.assert_no_automatic_recall(row)
 
-        self.assertEqual(trial("AMBER-372"), trial("VIOLET-489"))
+        for tag in ("AMBER-372", "VIOLET-489"):
+            trial(tag)
 
     def test_archive_result_coordinates_stay_out_of_return_recall(self):
         self.invoke("projects-create", name="demo")
@@ -3520,29 +3309,12 @@ class NativeProviderTicketTest(TicketFixture):
             sent, response = wire["messages"][-2:]
             self.assertEqual(sent["tool_calls"][0]["function"], read)
             self.assertIn(receipt["output"], response["content"])
-            for key in ("tool_lookup", "note_lookup", "memory_lookup"):
-                audit = row[key]
-                self.assertEqual(audit["query"], page["text"], "Archive result coordinates leaked into recall")
-                self.assertEqual(audit["triggers"], [dict(origin="receipt", invocation=receipt["invocation"],
-                                                           query=page["text"])])
-                if key == "memory_lookup" and audit["state"] == "no_new_text":
-                    self.assertFalse(any("position" in c for c in audit["candidates"]))
-                    self.assertNotIn("rerank", audit)
-                    continue
-                request = audit["rerank"]["request"]["messages"]
-                self.assertIn(request, [s["messages"] for s in selectors])
-                kind = {"tool_lookup": "tools", "note_lookup": "notes", "memory_lookup": "memory"}[key]
-                text = page["text"]
-                if kind == "notes":
-                    text = selector_source(prompts, 1, "receipt", text)
-                rows = [json.loads(line) for line in request[0]["content"].splitlines() if line.startswith('{"number":')]
-                limit = min(len(rows), getattr(_recall.policy.recall, "automatic_" + kind))
-                self.assertEqual(request[0]["content"], selector_text(prompts, kind, limit, rows, text))
+            self.assert_no_automatic_recall(row)
 
     def test_empty_catalog_return_skips_recall_without_losing_the_assignment(self):
         self.invoke("projects-create", name="demo")
         self.scripted_notes("P.how", "P.what")
-        count = len(load(self.directory / "agent/todos/label-tree.yaml")["checklists"])
+        count = len(load(self.directory / "agent/todos/checklists.yaml")["checklists"])
         empty = dict(name="checklist", arguments=dict(action="list", offset=count))
         goal = "Inspect the catalog."
         batches = iter([[load_tool("checklist.list")], [empty], "Complete", "Rebuilt"])
@@ -3556,12 +3328,9 @@ class NativeProviderTicketTest(TicketFixture):
         for row, wire in zip((live, rebuilt), main[-2:], strict=True):
             self.assertIn(goal, wire["messages"][1]["content"])
             self.assertEqual(wire["messages"][-2]["tool_calls"][0]["function"], empty)
-            for key in ("tool_lookup", "note_lookup", "memory_lookup"):
-                audit = row[key]
-                self.assertEqual((audit["state"], audit["query"], audit["triggers"]), ("no_query", "", []))
-                self.assertNotIn("rerank", audit)
+            self.assert_no_automatic_recall(row)
 
-    def test_catalog_page_and_command_observations_reach_local_selectors_on_rebuild(self):
+    def test_catalog_and_command_receipts_skip_selection_on_return_and_rebuild(self):
         import sys
 
         self.invoke("projects-create", name="demo")
@@ -3590,36 +3359,15 @@ class NativeProviderTicketTest(TicketFixture):
         self.assertEqual(len(page["checklists"]), page["count"])
         self.assertIsNone(page["next_offset"])
         self.assertTrue(json.loads(command["output"])["out"].startswith("outout"))
-        labels = load(self.directory / "agent/todos/prompts.yaml")
-        settings = load(MODULES / "agent_common/demand_engine/data/demands/platform-contract.yaml")["settings"]
-        exit_text = Template(labels["memory_labels"]["process_exit"]).substitute(code=0)
-        suffix = "\n" + json.loads(command["output"])["err"] + "\n" + exit_text
-        omitted = labels["memory_labels"]["omitted"]
-        room = settings["recall"]["receipt_preview_chars"] - len(suffix) - len(omitted)
-        out = json.loads(command["output"])["out"]
-        preview = out[:room - room // 2] + omitted + out[-(room // 2):] + suffix
-        catalog_text = "\n".join(value for key, row in page["checklists"].items() for value in (key, *row["path"]))
-        expected = catalog_text + "\n\n" + preview
+        self.assertTrue(selectors)
+        for request in selectors:
+            self.assertNotIn("outout", request["query"])
+            self.assertNotIn("warn", request["query"])
         for wire in main[-2:]:
             self.assertIn("STANDING-TASK", wire["messages"][1]["content"])
             self.assertIn(command["output"], wire["messages"][-1]["content"])
         for row in (live, rebuilt):
-            for key in ("tool_lookup", "note_lookup", "memory_lookup"):
-                audit = row[key]
-                self.assertEqual(audit["query"], expected, "Expected only direct catalog and process results")
-                self.assertIn(expected, self.embedding_inputs)
-                trace = audit["rerank"]
-                self.assertTrue(trace["batches"])
-                for batch in trace["batches"]:
-                    self.assertIn(batch["request"], selectors)
-                current, = {b["request"]["query"] for b in trace["batches"]}
-                kind = {"tool_lookup": "tools", "note_lookup": "notes", "memory_lookup": "memory"}[key]
-                self.assertEqual(current, ranker_query(kind, expected))
-                self.assertEqual([audit["query"][s["start"]:s["end"]] for s in trace["sources"]],
-                                 [s["query"] for s in audit["triggers"]])
-                self.assertEqual(trace["sources"][-1]["invocation"], command["invocation"])
-                for value in ("next_offset", "checklist.list", "STANDING-TASK", code, "Prior request"):
-                    self.assertNotIn(value, current)
+            self.assert_no_automatic_recall(row)
 
     def test_unknown_tool_keeps_the_prior_menu_out_of_correction_recall(self):
         self.invoke("projects-create", name="demo")
@@ -3651,28 +3399,14 @@ class NativeProviderTicketTest(TicketFixture):
             values = (error, "SUBMISSION-ONLY") if n == 2 else (malformed["error"], "SUBMITTED-GOAL", "VALUE-ONLY")
             for value in (goal, *values):
                 self.assertIn(value, wire["messages"][1]["content"])
-            expected = prompts["recall"]["selector_protocol"]
-            if n == 3:
-                expected += Template(prompts["recall"]["rejected_tools"]).substitute(names="todo")
-            for key in ("tool_lookup", "note_lookup", "memory_lookup"):
-                audit = row[key]
-                self.assertEqual(audit["query"], goal + "\n\n" + expected)
-                self.assertEqual(audit["triggers"], [dict(origin="assignment", query=goal),
-                                                     dict(origin="rejection", query=expected)])
-                messages = audit["rerank"]["request"]["messages"]
-                self.assertIn(messages, [s["messages"] for s in selectors])
-                current = messages[0]["content"]
-                self.assertIn(expected, current)
-                self.assertIn(goal, current)
-                for value in (menu, unknown["name"], "SUBMISSION-ONLY", "SCHEMA_MARKER", "SUBMITTED-GOAL", "VALUE-ONLY"):
-                    self.assertNotIn(value, current)
+            self.assert_no_automatic_recall(row)
 
     def test_shared_delegation_fields_follow_the_current_result_and_recipient(self):
         self.invoke("projects-create", name="demo")
         self.scripted_notes("P.how", "P.what", single_step=True)
         folder = self.directory / "agent/todos"
         prompts = load(folder / "prompts.yaml")
-        methods = load(folder / "label-tree.yaml")["checklists"]
+        methods = load(folder / "checklists.yaml")["checklists"]
         titles = {k: " / ".join(v["path"]) for k, v in methods.items()}
         todo = next(row for row in prompts["controls"] if row["name"] == "todo")
         expected = {p["name"]: p["desc"] for p in todo["params"] if p.get("required")}
@@ -3701,7 +3435,7 @@ class NativeProviderTicketTest(TicketFixture):
                     fields = self.recorded_tools(wire)[name]["parameters"]["properties"]
                     self.assertEqual({k: fields[k]["description"] for k in expected}, expected)
             if n == 3:
-                self.assertEqual(detail["note_lookup"]["query"], shared["goal"] + "\n\n" + methods["P.how"]["focus"])
+                self.assertEqual(detail["note_lookup"]["query"], "\n\n".join([*shared.values(), methods["P.how"]["focus"]]))
         background = prompt("user.shared_brief", **shared)
         instruction = prompt("checklist_run.assignment", position=1, count=1, label="",
                              method=titles["P.how"], step=methods["P.how"]["focus"])
@@ -3731,8 +3465,9 @@ class NativeProviderTicketTest(TicketFixture):
         self.assert_optional_notes(wire, [1], entry=True)
         menu = self.recorded_tools(wire)
         method = menu["checklist"]
-        for key in ("path", "revision"):
-            self.assertEqual(method["parameters"]["properties"][key]["description"], builtin("checklist", key)["desc"])
+        fields = method["parameters"]["properties"]
+        self.assertEqual(fields["path"]["description"], builtin("checklist", "path")["desc"])
+        self.assertNotIn("revision", fields)
         for action in ("save", "move"):
             self.assertNotIn(prompts["disclosure"]["operations"]["checklist"][action], str(method))
         for key in expected:
@@ -3745,8 +3480,9 @@ class NativeProviderTicketTest(TicketFixture):
         self.invoke("projects-create", name="demo")
         child = dict(name="todo", arguments=assignment("Review the method"))
         run = dict(name="checklist", arguments=dict(action="run", checklist_id="P.how", **assignment("Review")))
-        read = dict(name="checklist", arguments=dict(action="open", checklist_id="P.how"))
-        replies = [[child], [load_tool("checklist")], [run], "Step reply", "Child reply", [read], "Done", "Rebuilt"]
+        path = load(self.directory / "agent/todos/checklists.yaml")["checklists"]["P.how"]["path"]
+        read = dict(name="checklist", arguments=dict(action="open", path=path))
+        replies = [[child], [lookup_method("P.how")], [run], "Step reply", "Child reply", [read], "Done", "Rebuilt"]
         main, _ = self.provider_traffic("local", iter(replies), select_notes=lambda sent: sent == 3)
         ticket = self.invoke("ticket-create", project="demo", goal="Review")
         self.run_ticket(ticket["pm"])
@@ -3763,14 +3499,15 @@ class NativeProviderTicketTest(TicketFixture):
             self.assertEqual(fields["action"]["enum"], [action], "Reader expanded unrelated Checklist operations")
             self.assert_discovery_hint(menus[index], reader)
             self.assertNotIn("goal", fields)
-            for key in ("path", "revision", "checklist_id"):
-                self.assertEqual(fields[key]["description"], prompt("disclosure.method_reader." + key))
+            self.assertNotIn("checklist_id", fields)
+            self.assertNotIn("revision", fields)
+            self.assertEqual(fields["path"]["description"], prompt("disclosure.method_reader.path"))
         for number in (5, 6):
             row = self.invoke("ticket-replay", id=ticket["id"], number=number, pair=True)["detail"]
             self.assertEqual(json.loads(row["wire"][0]["request"]), main[number-1])
             reason, = row["tool_sources"][reader]
             self.assertEqual((reason["kind"], reason["action"], reason["number"]), ("result_reader", action, 3))
-        self.assertIn("Method P.how", next(m["content"] for m in main[6]["messages"] if m["role"] == "tool"))
+        self.assertIn("P.how", next(m["content"] for m in main[6]["messages"] if m["role"] == "tool"))
 
     def test_publication_contract_and_receipt_distinguish_plain_text_from_file_bytes(self):
         import sys
@@ -3848,7 +3585,7 @@ class NativeProviderTicketTest(TicketFixture):
         steps = ["Which value is missing?", "Which source confirms the value?"]
         method = dict(path=["Review"], overview="A review.", step="GUIDANCE-A", focus=steps[0],
                       tree=[dict(id="second", step="GUIDANCE-B", focus=steps[1], receive=[""])])
-        path = self.directory / "agent/todos/label-tree.yaml"
+        path = self.directory / "agent/todos/checklists.yaml"
         path.write_text(yaml.safe_dump(dict(checklists={"fixture": method})), encoding="utf8")
         work = dict(goal="CHILD-GOAL", context="CHILD-CONTEXT\n$background $caller", constraints="CHILD-RULE",
                     expected_output="CHILD-RESULT")
@@ -3857,16 +3594,17 @@ class NativeProviderTicketTest(TicketFixture):
         execute = dict(name="exec", arguments=dict(argv=[sys.executable, "-c", "print('CALLER-RECEIPT')"]))
         fields = dict(goal="RUN-GOAL", context="RUN-CONTEXT\n$background $caller", constraints="RUN-RULE",
                       expected_output="RUN-RESULT")
-        run = dict(name="checklist", arguments=dict(action="run", index=1, **fields))
-        replies = ["OLD-ANSWER", children, "OTHER-ANSWER", "SHARED-ANSWER", [execute],
+        run = dict(name="checklist", arguments=dict(action="run", checklist_id="fixture", **fields))
+        replies = ["OLD-ANSWER", children, "OTHER-ANSWER", "SHARED-ANSWER", [execute, lookup_method("fixture")],
                    [run], "FIRST-RETURN", "SECOND-RETURN", "COLLECTED", "FINAL"]
 
         def select(wire, candidates):
             return [r["number"] for r in candidates if r["origin"] == "user_input" and r["practice"] == 1
-                    and len(main) in (5, 10)]
+                    and len(main) == 4]
 
         main, pc = self.provider_traffic("local", iter(replies + replies[5:]),
-                                         select_notes=lambda n: n in (5, 10), select_memory=select)
+                                         select_notes=lambda n: n == 4, select_memory=select,
+                                         select_tools=lambda n: ["checklist"] if n == 4 else [])
         ticket = self.invoke("ticket-create", project="demo", goal="OLD-REQUEST", meta=dict(llm_profile="pc"))
         tid, sid = ticket["id"], ticket["pm"]
         self.run_ticket(sid)
@@ -3888,13 +3626,15 @@ class NativeProviderTicketTest(TicketFixture):
         turns = [self.invoke("ticket-replay", id=tid, number=n, pair=True)["detail"] for n in range(1, 11)]
         self.assertEqual(main, [json.loads(row["wire"][0]["request"]) for row in turns])
         self.assertEqual(turns[6]["origins"]["state"]["event"], "retry_prepare")
-        self.assertTrue(turns[5]["memory_lookup"]["shown"])
+        self.assertTrue(turns[4]["memory_lookup"]["shown"])
+        self.assert_no_automatic_recall(turns[5])
+        self.assert_no_automatic_recall(turns[6])
         self.assertEqual(turns[-1]["delivery"]["output"], "FINAL")
-        self.assert_optional_notes(main[5], [1])
-        rendered = native_prompt(turns[5]["input"], pc["tool_delimiters"], self.ctx.codec)
+        self.assert_optional_notes(main[4], [1], entry=True)
+        rendered = native_prompt(turns[4]["input"], pc["tool_delimiters"], self.ctx.codec)
         self.assertNotIn('assignment:"current"', rendered)
         self.assertNotIn("assignment", self.recorded_tools(main[5])["checklist"]["parameters"]["properties"])
-        self.assert_method_note(method, main[5]["messages"][-1]["content"])
+        self.assert_method_note(method, main[4]["messages"][-1]["content"])
         self.assertIn("expected_output:", rendered)
         menu = rendered.split("<tools>", 1)[1].split("</tools>", 1)[0]
         for key in work:
@@ -3917,15 +3657,16 @@ class NativeProviderTicketTest(TicketFixture):
         opening, closing = quoted.split(brief)
         self.assertTrue(opening.strip() and closing.strip(), "The caller's assignment needs both quotation boundaries")
         for i, turn in enumerate(turns[6:8]):
-            self.assertEqual(turn["tool_lookup"]["query"], fields["goal"] + "\n\n" + steps[i])
+            if i:
+                self.assertEqual(turn["tool_lookup"]["query"], "\n\n".join([*fields.values(), steps[i]]))
             part, = [p for p in turn["origins"]["parts"] if p["kind"] == "input"]
             task = main[6+i]["messages"][1]["content"][part["prefix"]:]
             self.assertEqual([(s["field"], task[s["start"]:s["start"] + s["length"]]) for s in part["authored"]],
                              [*fields.items(), ("step", steps[i])])
         for pos in (5, 10):
             caller, first, second, collected, root = [w["messages"] for w in main[pos:pos+5]]
-            for marker in ("OLD-REQUEST", "CALLER-RECEIPT"):
-                self.assertIn(marker, str(caller))
+            self.assertIn("CALLER-RECEIPT", str(caller))
+            self.assertNotIn("OLD-REQUEST", str(caller))
             for i, messages in enumerate((first, second)):
                 task = messages[1]["content"]
                 instruction = prompt("checklist_run.assignment", position=i+1, count=len(steps),
@@ -3954,8 +3695,7 @@ class NativeProviderTicketTest(TicketFixture):
     @scripted_tools("checklist")
     def test_explicit_run_exposes_the_entire_long_assignment_through_the_step_archive(self):
         self.invoke("projects-create", name="demo")
-        self.ctx.cfg["todos"]["embedding_model"] = ""
-        path = self.directory / "agent/todos/label-tree.yaml"
+        path = self.directory / "agent/todos/checklists.yaml"
         method = dict(path=["Read"], overview="Reading.", step="Look at the supplied material.",
                       focus="Where is the highlighted line?")
         path.write_text(yaml.safe_dump(dict(checklists={"read": method})), encoding="utf8")
@@ -3963,11 +3703,12 @@ class NativeProviderTicketTest(TicketFixture):
         block = "Supplied material.\n" * 5000
         text = "FIRST-LINE\n" + block + middle + "\n" + block + "LAST-LINE"
         fields = dict(assignment("Find the highlight"), context=text)
-        run = dict(name="checklist", arguments=dict(action="run", checklist_id="read", **fields))
+        run = dict(name="checklist", arguments=dict(action="run", index=1, **fields))
         read = dict(name="memory", arguments=dict(action="read", view="input", keyword="MIDDLE-MARKER"))
         locator = dict(action="read", number=4, view="input", result=1)
         result = dict(name="memory", arguments=locator)
-        main, pc = self.provider_traffic("local", iter([[run], [read], "Located", [result], "Complete"]))
+        main, pc = self.provider_traffic("local", iter([[run], [read], "Located", [result], "Complete"]),
+                                         select_notes=lambda n: n == 0)
         pc["context_length"] = 16384
         ticket = self.invoke("ticket-create", project="demo", goal=text, meta=dict(llm_profile="pc"))
         self.run_ticket(ticket["pm"])
@@ -4006,19 +3747,20 @@ class NativeProviderTicketTest(TicketFixture):
         import sys
 
         self.invoke("projects-create", name="demo")
-        path = self.directory / "agent/todos/label-tree.yaml"
+        path = self.directory / "agent/todos/checklists.yaml"
         methods = dict(outer=dict(path=["Outer"], overview="A review.", step="Gather a sample.", focus="Which sample?",
                                   tree=[dict(id="review", step="Review.", focus="REVIEW-INSTRUCTION", receive=[""])]),
                        inner=dict(path=["Inner"], overview="A check.", step="Compare.", focus="INNER-INSTRUCTION"))
         path.write_text(yaml.safe_dump(dict(checklists=methods)), encoding="utf8")
 
         def run(key):
-            return dict(name="checklist", arguments=dict(action="run", checklist_id=key, **assignment(key + "-GOAL")))
+            return dict(name="checklist", arguments=dict(action="run", index=1, **assignment(key + "-GOAL")))
 
         evidence = dict(name="exec", arguments=dict(argv=[sys.executable, "-c", "print('EARLIER-' + 'PROOF')"]))
         batches = [[run("outer")], [evidence], "EARLIER-STEP", [run("inner")], "INNER-RESULT",
                    "REVIEW-RESULT", "Final"]
-        main, _ = self.provider_traffic("local", iter(batches))
+        main, _ = self.provider_traffic("local", iter(batches),
+                                         select_notes=lambda n: {0: ["Outer"], 3: ["Inner"]}.get(n, []))
         ticket = self.invoke("ticket-create", project="demo", goal="CURRENT-ROOT-INPUT")
         self.run_ticket(ticket["pm"])
         self.assertEqual(len(main), len(batches), main[1]["messages"][-1]["content"])
@@ -4040,7 +3782,7 @@ class NativeProviderTicketTest(TicketFixture):
 
     def test_checklist_recall_uses_each_step_and_returns_only_authored_answers(self):
         self.invoke("projects-create", name="demo")
-        path = self.directory / "agent/todos/label-tree.yaml"
+        path = self.directory / "agent/todos/checklists.yaml"
         methods = load(path)["checklists"]
         steps = ["STEP-FIRST", "STEP-SECOND"]
         method = dict(path=["Fixture"], overview="Check the input.", step="Optional root.", focus=steps[0],
@@ -4058,7 +3800,7 @@ class NativeProviderTicketTest(TicketFixture):
 
             def replies():
                 yield [dict(name="todo", arguments=assignment("DELEGATED-WORK"))]
-                yield [load_tool("checklist")]
+                yield [lookup_method("fixture")]
                 yield [run]
                 yield [lookup, load_tool("done")]
                 options = self.recorded_tools(main[-1])["done"]["parameters"]["properties"]["append_full_output"]
@@ -4098,6 +3840,8 @@ class NativeProviderTicketTest(TicketFixture):
                     body = message[-1]["content"]
                     self.assertIn(answers[0] + "\n" + copied, body)
                     self.assertIn(answers[1], body)
+                    self.assert_no_automatic_recall(row)
+                    continue
                 for key, kind in (("tool_lookup", "tools"), ("note_lookup", "notes"), ("memory_lookup", "memory")):
                     audit = row[key]
                     sent = audit["rerank"]["request"]["messages"]
@@ -4108,35 +3852,22 @@ class NativeProviderTicketTest(TicketFixture):
                     before, _, after = template.partition("QUERY_SLOT")
                     current = sent[0]["content"].removeprefix(before).removesuffix(after)
                     projections.append((audit["query"], current))
-                    if n in (4, 6):
-                        step = steps[0 if n == 4 else 1]
-                        self.assertEqual(audit["query"], goal + "\n\n" + step)
-                        shown = audit["query"]
-                        if kind == "notes":
-                            shown = "\n\n".join(selector_source(prompts, i, "assignment", t)
-                                                 for i, t in enumerate((goal, step), 1))
-                        self.assertEqual(current, shown)
-                        continue
-                    fragments = audit["triggers"]
-                    returned = answers if n == 7 else ["Collected"]
-                    self.assertEqual([(f["origin"], f["query"]) for f in fragments],
-                                     [("activity", answer) for answer in returned],
-                                     "Only the immediate caller may recall Checklist step replies")
-                    self.assertEqual(audit["query"], "\n\n".join(returned))
-                    self.assertEqual(current, "\n\n".join(
-                        selector_source(prompts, i, "activity", answer) if kind == "notes" else answer
-                        for i, answer in enumerate(returned, 1)))
-                    if n != 7:
-                        self.assertNotIn("returned_tools", row["note_lookup"])
-                        self.assertNotIn("linked_candidates", row["note_lookup"])
+                    step = steps[0 if n == 4 else 1]
+                    values = [*fields.values(), step]
+                    self.assertEqual(audit["query"], "\n\n".join(values))
+                    shown = audit["query"]
+                    if kind == "notes":
+                        shown = "\n\n".join(selector_source(prompts, i, "assignment", t)
+                                             for i, t in enumerate(values, 1))
+                    self.assertEqual(current, shown)
             queries = [call.args[1] for call in embed.await_args_list]
             for answer in answers:
-                self.assertTrue(any(answer in q for q in queries))
-            self.assertNotIn("SHARED-CONTEXT", str(queries))
+                self.assertFalse(any(answer in q for q in queries), "Step answers triggered automatic recall")
+            self.assertTrue(any(context in q for q in queries))
             return projections
 
         brief = run_method("SHARED-CONTEXT-SHORT")
-        self.assertEqual(brief, run_method("SHARED-CONTEXT-LONG" + "y" * _recall.policy.recall.receipt_source_chars))
+        self.assertNotEqual(brief, run_method("SHARED-CONTEXT-LONG"))
 
     def observe_tokenizer(self, tokens):
         probes = []
@@ -4358,10 +4089,10 @@ class NativeProviderTicketTest(TicketFixture):
         for wire in main[1:]:
             self.assertEqual(wire["options"]["num_predict"], reserve)
             self.assertIn(material, str(wire["messages"]))
-            self.assertIn(prompt("recall.notes"), wire["messages"][-1]["content"])
+            self.assertNotIn(prompt("recall.notes"), str(wire["messages"]))
             self.assertNotIn("verify_local_count", wire)
-        self.assertEqual(main[1]["messages"][-2]["role"], "tool")
-        self.assertEqual(main[1]["messages"][-3]["tool_calls"][0]["function"], read)
+        self.assertEqual(main[1]["messages"][-1]["role"], "tool")
+        self.assertEqual(main[1]["messages"][-2]["tool_calls"][0]["function"], read)
 
     def test_all_selectors_check_the_complete_local_prompt_before_splitting(self):
         from scripts import native_chat
@@ -4553,18 +4284,18 @@ class NativeProviderTicketTest(TicketFixture):
     def test_qualified_manuals_offer_only_selected_actions_with_original_call_ids(self):
         self.invoke("projects-create", name="demo")
         self.scripted_notes("P.how", single_step=True)
-        path = self.directory / "agent/todos/label-tree.yaml"
+        path = self.directory / "agent/todos/checklists.yaml"
         before = path.read_bytes()
         guidance = builtin("checklist")["returns"]
         actions = ["save", "adapt", "run"]
         calls = [dict(name="means", arguments=dict(collection="manual", query="checklist." + action))
                  for action in actions]
         run = dict(name="checklist", arguments=dict(action="run", checklist_id="P.how", **assignment("Check this method")))
-        main, pc = self.provider_traffic("local", iter([calls, [run], "Step reply", "Done"]))
+        main, pc = self.provider_traffic("local", iter([calls, [lookup_method("P.how")], [run], "Step reply", "Done"]))
         pc["context_length"] *= 2
         ticket = self.invoke("ticket-create", project="demo", goal="Inspect the method", meta=dict(llm_profile="pc"))
         self.run_ticket(ticket["pm"])
-        _, lookup, step, returned = main
+        _, lookup, addressed, step, returned = main
         _, _, issued, *manuals = lookup["messages"]
         self.assertEqual([c["function"] for c in issued["tool_calls"]], calls)
         for action, call, msg in zip(actions, issued["tool_calls"], manuals, strict=True):
@@ -4575,7 +4306,11 @@ class NativeProviderTicketTest(TicketFixture):
             for key in ("summary", *actions):
                 self.assertNotIn(guidance[key], msg["content"], f"Manual reported a Checklist {key} outcome")
         form = self.recorded_tools(lookup)["checklist"]["parameters"]
-        self.assertCountEqual(form["properties"]["action"]["enum"], actions)
+        self.assertCountEqual(form["properties"]["action"]["enum"], ["save", "adapt", "list"])
+        self.assertNotIn("goal", form["properties"])
+        resolved = self.recorded_tools(addressed)["checklist"]["parameters"]["properties"]
+        self.assertIn("run", resolved["action"]["enum"])
+        self.assertEqual(resolved["checklist_id"]["enum"], ["P.how"])
         self.assertIn(prompt("system.state.step"), step["messages"][0]["content"])
         submitted, result = returned["messages"][-2:]
         executed, = submitted["tool_calls"]
@@ -4603,10 +4338,10 @@ class NativeProviderTicketTest(TicketFixture):
         self.assertEqual(path.read_bytes(), before)
 
     def test_shipped_skill_onboarding_leaves_the_method_language_open(self):
-        from ai_new.modules.agent.todos.private import _label_tree
+        from ai_new.modules.agent.todos.private import _checklists
 
         name = "4c75a093c03f38c7"
-        path = self.directory / "agent/todos/label-tree.yaml"
+        path = self.directory / "agent/todos/checklists.yaml"
         catalog = load(path)["checklists"]
         method = catalog[name]
         self.assertEqual(method["provenance"]["source"], "Hive")
@@ -4631,7 +4366,7 @@ class NativeProviderTicketTest(TicketFixture):
                          "The shipped Skill installation guidance omitted a required argument")
 
         source = "\u5ba1\u9605\u8349\u7a3f"
-        find_run = dict(name="means", arguments=dict(collection="tools", query="checklist.run"))
+        find_run = lookup_method(name)
         run = dict(name="checklist", arguments=dict(action="run", checklist_id=name, **assignment("Review")))
         find_save = dict(name="means", arguments=dict(collection="tools", query="checklist.save"))
         save = dict(name="checklist", arguments=example)
@@ -4680,13 +4415,13 @@ class NativeProviderTicketTest(TicketFixture):
         before = path.read_bytes()
         key = "0c71f53e6e4848db"
         existing = catalog[key]
-        version = _label_tree.revision(self.ctx, existing)
+        version = _checklists.revision(self.ctx, existing)
         lookup = dict(name="means", arguments=dict(collection="checklists", query=key))
-        inspect = dict(name="checklist", arguments=dict(action="open", checklist_id=key, revision=version))
+        inspect = dict(name="checklist", arguments=dict(action="open", checklist_id=key))
         decision = f"Reuse {key} at {version} with its existing checks."
         verified = f"Verified {key} at {version} without changes."
         replies = [[find_run], [run], existing["overview"], "Ready", [lookup], decision,
-                   [load_tool("checklist.open")], [inspect], verified, "Done"]
+                   [lookup], [inspect], verified, "Done"]
         traffic, _ = self.provider_traffic("local", iter(replies))
         ticket = self.invoke("ticket-create", project="demo", goal="Review dependency installation.")
         self.run_ticket(ticket["pm"])
@@ -4715,11 +4450,11 @@ class NativeProviderTicketTest(TicketFixture):
         self.assertEqual(reused["provenance"]["source"], existing["provenance"]["source"])
 
     def test_shipped_reflection_forwards_the_draft_to_an_optional_write(self):
-        from ai_new.modules.agent.todos.private import _label_tree
+        from ai_new.modules.agent.todos.private import _checklists
 
         self.invoke("projects-create", name="demo")
         self.scripted_notes("practice.reflect")
-        path = self.directory / "agent/todos/label-tree.yaml"
+        path = self.directory / "agent/todos/checklists.yaml"
         before = path.read_bytes()
         method = load(path)["checklists"]["practice.reflect"]
         steps = [dict(id="", step=method["step"], focus=method["focus"]), *method["tree"]]
@@ -4777,7 +4512,7 @@ class NativeProviderTicketTest(TicketFixture):
                 saved, = [row for row in library["methods"] if row["path"] == proposal["path"]]
                 self.assertEqual(self.method_focus(saved), proposal["focus"])
                 self.assertEqual(saved["tree"][0]["receive"], [""])
-                self.assertEqual(committed["revision"], _label_tree.revision(self.ctx, saved))
+                self.assertEqual(committed["revision"], _checklists.revision(self.ctx, saved))
                 for body in (receipt["content"], result["content"]):
                     self.assertIn(committed["revision"], body)
 
@@ -4876,10 +4611,10 @@ class NativeProviderTicketTest(TicketFixture):
         self.assertEqual(json.loads(cleared["output"])["tree"], [])
 
     def test_exact_method_reimport_preserves_named_identity_and_original(self):
-        from ai_new.modules.agent.todos.private import _label_tree
+        from ai_new.modules.agent.todos.private import _checklists
 
         self.invoke("projects-create", name="demo")
-        path = self.directory / "agent/todos/label-tree.yaml"
+        path = self.directory / "agent/todos/checklists.yaml"
         before = path.read_bytes()
         key = "office.office.minutes"
         stored = load(path)["checklists"][key]
@@ -4915,7 +4650,7 @@ class NativeProviderTicketTest(TicketFixture):
         self.assertTrue(receipt["ok"], receipt)
         saved = json.loads(receipt["output"])
         self.assertEqual((saved["change"], saved["ids"], saved["revision"]),
-                         ("unchanged", [key], _label_tree.revision(self.ctx, stored)))
+                         ("unchanged", [key], _checklists.revision(self.ctx, stored)))
         self.assertIn(key, traffic[-1]["messages"][-1]["content"])
         self.assertNotIn(source["result"]["sha256"], receipt["output"])
         self.assertEqual(path.read_bytes(), before)
@@ -5009,7 +4744,7 @@ class NativeProviderTicketTest(TicketFixture):
             methods[name] = method
             if not all(titles):
                 # Historical entries remain readable. The current save path rejects these fixtures.
-                path = self.directory / "agent/todos/label-tree.yaml"
+                path = self.directory / "agent/todos/checklists.yaml"
                 legacy = load(path)
                 legacy["checklists"][name] = method
                 path.write_text(yaml.safe_dump(legacy), encoding="utf8")
@@ -5062,18 +4797,19 @@ class NativeProviderTicketTest(TicketFixture):
         key = "Study 2"
         inspect = dict(name="checklist", arguments=dict(action="open", checklist_id=key))
         run = dict(name="checklist", arguments=dict(action="run", checklist_id=key, **assignment("Check the sample")))
-        batches = [[load_tool("checklist.open"), load_tool("checklist.run")], [inspect, run], "Read only"]
+        browse = dict(name="checklist", arguments=dict(action="list"))
+        batches = [[load_tool("checklist.list")], [browse], [inspect, run], "Read only"]
         main, _ = self.provider_traffic("local", iter(batches))
         ticket = self.invoke("ticket-create", project="demo", goal="Review an older method.")
         self.run_ticket(ticket["pm"])
-        turn = self.invoke("ticket-replay", id=ticket["id"], number=2, pair=True)["detail"]
+        turn = self.invoke("ticket-replay", id=ticket["id"], number=3, pair=True)["detail"]
         opened, blocked = turn["observations"].values()
         self.assertTrue(opened["ok"])
         self.assertIn(methods[key]["tree"][0]["step"], opened["output"])
         self.assertFalse(blocked["ok"])
         self.assertIn(prompt("library.missing_focus", position=2), blocked["output"])
         self.assertEqual(len(main), len(batches))
-        self.assertNotIn(prompt("recall.opened"), main[2]["messages"][-1]["content"])
+        self.assertNotIn(prompt("recall.opened"), main[3]["messages"][-1]["content"])
 
     def test_method_prerequisites_and_visible_indices_follow_the_selector(self):
         """Exercise candidate transport and binding with scripted selections, without grading relevance."""
@@ -5090,7 +4826,7 @@ class NativeProviderTicketTest(TicketFixture):
         }
         self.scripted_notes(*cases)
         folder = self.directory / "agent/todos"
-        methods = load(folder / "label-tree.yaml")["checklists"]
+        methods = load(folder / "checklists.yaml")["checklists"]
         prompts = load(folder / "prompts.yaml")
         names = {key: " / ".join(row["path"]) for key, row in methods.items()}
         expected = {names[key]: row["overview"] for key, row in methods.items()}
@@ -5129,34 +4865,26 @@ class NativeProviderTicketTest(TicketFixture):
                 self.assertFalse(detail.get("observations"))
 
     def test_shipped_delivery_steps_receive_only_declared_outputs(self):
-        from ai_new.modules.agent.todos.private import _label_tree, _library, _tool_labels
+        from ai_new.modules.agent.todos.private import _checklists
 
         self.invoke("projects-create", name="demo")
-        methods = load(self.directory / "agent/todos/label-tree.yaml")["checklists"]
+        methods = load(self.directory / "agent/todos/checklists.yaml")["checklists"]
         for key, method in methods.items():
             for step in (method, *method.get("tree", [])):
                 self.assertTrue(step.get("focus", "").strip(), (key, step.get("id")))
                 self.assertEqual(step["focus"].splitlines(), [step["focus"]])
         prompts = load(self.directory / "agent/todos/prompts.yaml")
-        tools, stored, _, _ = _library.catalog(self.ctx, "demo", load(self.directory / "agent/todos/execution.yaml"))
-        routes = _tool_labels.associations(self.ctx, tools, stored)
         shipped = {key: row for key, row in methods.items()
                    if key.startswith(("office.", "engineering.", "study."))}
         self.assertEqual(len({tuple(row["path"]) for row in shipped.values()}), len(shipped))
         self.assertEqual(len({row["overview"] for row in shipped.values()}), len(shipped))
         for key, row in shipped.items():
             with self.subTest(method=key):
-                self.assertEqual(_label_tree.situation(row["overview"]), row["overview"])
+                self.assertEqual(_checklists.situation(row["overview"]), row["overview"])
                 self.assertNotIn("tools", row)
                 self.assertNotIn(row["step"], row["overview"])
                 self.assertNotRegex(str(row), r"T-\d{8}-\d+")
-                links = routes.get(tuple(row["path"]), [])
-                self.assertTrue(links)
-                if key.startswith("office."):
-                    self.assertIn("publish", links)
-                elif key.startswith("engineering."):
-                    self.assertIn("exec", links)
-                steps = _label_tree.ordered_tree(row["tree"])
+                steps = _checklists.ordered_tree(row["tree"])
                 self.assertTrue(steps)
                 self.assertIn("", steps[-1]["receive"])
                 self.assertIn(steps[0]["id"], steps[-1]["receive"])
@@ -5191,7 +4919,7 @@ class NativeProviderTicketTest(TicketFixture):
                 self.assertEqual([step["id"] for step in steps], list(links))
                 markers = {key: f"RETURN-{key}-MARKER" for key in links}
                 run = dict(name="checklist", arguments=dict(action="run", checklist_id=name, **assignment("Brief")))
-                replies = [[load_tool("checklist.run")], [run], *markers.values(), "Collected"]
+                replies = [[lookup_method(name)], [run], *markers.values(), "Collected"]
                 traffic, _ = self.provider_traffic("local", iter(replies))
                 ticket = self.invoke("ticket-create", project="demo", goal=method["overview"])
                 self.run_ticket(ticket["pm"])
@@ -5211,9 +4939,8 @@ class NativeProviderTicketTest(TicketFixture):
                 self.assertEqual(call["function"], run)
                 self.assertEqual(returned["tool_call_id"], call["id"])
                 self.assertEqual(re.findall(r"RETURN-\w*-MARKER", returned["content"]), list(markers.values()))
-        samples = {"office.presentations.theme_map": ["exec", "publish"],
-                   "engineering.frontend.stale_search": ["exec"],
-                   "study.research.source_chain": ["fetch_url"]}
+        samples = ("office.presentations.theme_map", "engineering.frontend.stale_search",
+                   "study.research.source_chain")
         self.scripted_notes(*samples)
         traffic, _ = self.provider_traffic("local", iter(["Direct response"]), select_notes=True)
         ticket = self.invoke("ticket-create", project="demo", goal="Review the existing presentation template.")
@@ -5224,10 +4951,10 @@ class NativeProviderTicketTest(TicketFixture):
         detail = self.invoke("ticket-replay", id=ticket["id"], number=1, pair=True)["detail"]
         choices = {row["id"]: row for row in detail["note_lookup"]["matches"]}
         self.assertEqual(set(choices), set(samples))
-        for sample, links in samples.items():
+        for sample in samples:
             self.assert_method_note(methods[sample], task)
             self.assertNotIn(methods[sample]["step"], str(wire))
-            self.assertCountEqual(choices[sample]["tools"], links)
+            self.assertNotIn("tools", choices[sample])
         self.assertFalse(detail.get("observations"))
 
     def test_identical_failed_calls_require_an_explicit_retry_on_live_and_rebuilt_decisions(self):
@@ -5281,14 +5008,7 @@ class NativeProviderTicketTest(TicketFixture):
                 self.assertEqual(str(wire["messages"]).count(notice), 1)
             else:
                 self.assertNotIn(field, properties)
-            # Each invocation owns a receipt. A correction cites the earlier IDs without returning their bodies.
-            previous = ([], [], [1], [1, 2], [1, 2], [1, 2], [1], [1, 2], [1, 2])[index]
-            rows = candidates.get(index, [])
-            self.assertCountEqual([(r["origin"], r["practice"]) for r in rows],
-                                  [("tool_receipt", n) for n in previous],
-                                  "Exclude only the currently returned receipt, preserving independent failures")
-            for row in rows:
-                self.assertIn("FAIL-73", row["description"])
+            self.assertNotIn(index, candidates, "A return or retry restarted automatic Memory")
             self.assertEqual(str(wire["messages"]).count("FAIL-73"), int(index in (1, 2, 5, 6, 8)),
                              "An empty Memory choice leaves only the fresh tool result on the wire")
 
@@ -5393,16 +5113,18 @@ class NativeProviderTicketTest(TicketFixture):
 
     def test_interrupted_step_receipt_range_reopens_from_recovery_and_rebuild(self):
         from ai_new.modules.agent.todos.private import _journal
-        path = self.directory / "agent/todos/label-tree.yaml"
+        path = self.directory / "agent/todos/checklists.yaml"
         library = load(path)
         library["checklists"]["test.ranges"] = dict(
             path=["Transfer"], overview="Inspect prior receipts.", step="First.", focus="Which receipts?",
             tree=[dict(id="b", step="Second.", focus="What does each receipt show?", receive=[""])])
         path.write_text(yaml.safe_dump(library), encoding="utf8")
+        self.scripted_notes("test.ranges")
+        self.ctx.cfg["todos"]["embedding_model"] = "fixture"
         self.invoke("projects-create", name="demo")
         ticket = self.invoke("ticket-create", project="demo", goal="Inspect",
                              meta=dict(llm_profile="pc", before_done=["checklist.run"]))
-        run = dict(name="checklist", arguments=dict(action="run", checklist_id="test.ranges", **assignment("Brief")))
+        run = dict(name="checklist", arguments=dict(action="run", index=1, **assignment("Brief")))
         calls = [dict(name="exec", arguments=dict(argv=["fixture", str(i)])) for i in range(14)]
         executions = []
 
@@ -5419,7 +5141,7 @@ class NativeProviderTicketTest(TicketFixture):
             yield from ["Second reply", "Final", "Rebuilt"]
 
         self.ctx.api.substitute("exec.run", runner)
-        main, _ = self.provider_traffic("local", replies())
+        main, _ = self.provider_traffic("local", replies(), select_notes=lambda n: n == 0)
         stage = _journal.stage_preparation
 
         def interrupt(rec, frame):
@@ -5470,14 +5192,18 @@ class NativeProviderTicketTest(TicketFixture):
             return [row["number"] for row in hits]
 
         self.ctx.api.substitute("exec.run", runner)
-        replies = [[child], [call], [call], "Child done", "Parent done", "Rebuilt"]
+        replies = [[child], [call], [call], "Child done", "Parent done", "Reviewed", "Rebuilt"]
         main, _ = self.provider_traffic("local", iter(replies), select_memory=select)
         self.run_ticket(ticket["pm"])
-        origin = dict(id=ticket["id"], number=5)
+        self.assertIn(prompt("receipt.same_failure", id="2/0/0", name="exec", latest="3/0/1"),
+                      main[4]["messages"][-1]["content"])
+        self.invoke("ticket-message", id=ticket["id"], text="Review both process errors.")
+        self.run_ticket(ticket["pm"])
+        origin = dict(id=ticket["id"], number=6)
         original = self.invoke("ticket-replay", **origin, pair=True)["detail"]
         branch = self.invoke("ticket-fork", **origin, exchange=0, rebuild=True)
-        self.assertEqual(main[4:], [json.loads(original["wire"][0]["request"]), branch["request"]])
-        for index in (4, 5):
+        self.assertEqual(main[5:], [json.loads(original["wire"][0]["request"]), branch["request"]])
+        for index in (5, 6):
             self.assertCountEqual([hit["practice"] for hit in candidates[index]], [2, 3],
                                   "Archive pointers must not suppress independent failure records")
             for hit in candidates[index]:
@@ -5487,8 +5213,6 @@ class NativeProviderTicketTest(TicketFixture):
             self.assertEqual(messages[1]["content"].count("exit status 7"), 2)
             self.assertNotIn("FAILURE-HEAD-98", messages[1]["content"])
             self.assertNotIn("FAILURE-HEAD-98", messages[-1]["content"])
-            self.assertIn(prompt("receipt.same_failure", id="2/0/0", name="exec", latest="3/0/1"),
-                          messages[-1]["content"])
         for n in (2, 3):
             turn = self.invoke("ticket-replay", id=ticket["id"], number=n, pair=True)["detail"]
             receipt, = turn["observations"].values()
@@ -5519,10 +5243,8 @@ class NativeProviderTicketTest(TicketFixture):
         field = prompt("retry_confirmation.name")
         for wire in main:
             self.assertNotIn(field, self.recorded_tools(wire)["exec"]["parameters"]["properties"])
-        self.assertIn(1, candidates[3])
-        self.assertIn(2, candidates[3])
-        self.assertIn(1, candidates[4])
-        self.assertTrue({2, 3}.issubset(candidates[4]), "Independent failures must keep both invocations")
+        self.assertEqual(set(candidates), {8}, "Only child entry may query historical failures")
+        self.assertTrue({1, 2, 3}.issubset(candidates[8]), "Independent failures must keep distinct invocations")
 
     def test_delegated_retry_chain_shares_failed_evidence_and_keeps_latest_success(self):
         self.invoke("projects-create", name="demo")
@@ -5558,6 +5280,54 @@ class NativeProviderTicketTest(TicketFixture):
             if n != 5:
                 self.assertEqual((result["seconds"], result["err"]), (n - 1, error))
         self.assertIn(prompt("receipt.same_failure", id=ids[0], name="exec", latest=ids[1]), body)
+
+    @scripted_tools("memory")
+    def test_native_rejected_batch_pairs_with_own_calls(self):
+        self.invoke("projects-create", name="demo")
+        original = dict(name="todo", arguments=assignment("Review a source"))
+        attempted = [load_tool("memory"), original]
+        main, _ = self.provider_traffic("local", iter([[original], attempted, "No source", "Returned", "Forked"]))
+        ticket = self.invoke("ticket-create", project="demo", goal="Review the article")
+        self.run_ticket(ticket["pm"])
+        tid = ticket["id"]
+        rejected = self.invoke("ticket-replay", id=tid, number=2, pair=True)["detail"]
+        self.assertEqual(rejected["status"], "rejected")
+        self.assertFalse(rejected.get("dispatch") or rejected.get("observations"))
+        correction = self.invoke("ticket-replay", id=tid, number=3, pair=True)["detail"]
+        self.assertEqual(correction["origins"]["state"]["receipts"], [])
+        branch = self.invoke("ticket-fork", id=tid, number=3, exchange=0, rebuild=True)
+        self.assertEqual(branch["request"], main[-1])
+        self.assertEqual(json.loads(correction["wire"][0]["request"]), main[2])
+        for wire in (main[2], branch["request"]):
+            messages = wire["messages"]
+            self.assertEqual([m["role"] for m in messages], ["system", "user", "assistant", "tool", "tool"],
+                             "The assistant submission must pair with a tool rejection for each native call")
+            self.assertNotIn("Private", str(messages))
+            self.assertNotRegex(messages[1]["content"], prompt_pattern("user.submitted"))
+            self.assertEqual(messages[1]["content"].count(original["arguments"]["goal"]), 1)
+            calls = messages[2]["tool_calls"]
+            self.assertEqual([call["function"] for call in calls], attempted)
+            self.assertEqual(len({call["id"] for call in calls}), len(calls))
+            self.assertEqual([m["tool_call_id"] for m in messages[3:]], [c["id"] for c in calls])
+            self.assertEqual(messages[3]["content"], prompt("user.not_executed", position=2))
+            self.assertIn(prompt("user.rejection", number=2, reason=rejected["error"]), messages[4]["content"])
+        self.assertEqual([(part["number"], part.get("rejected")) for part in correction["origins"]["messages"][2:]],
+                         [(2, True), (2, True), (2, True)])
+        self.assertNotIn(rejected["error"], str(main[3]["messages"]))
+        lookup = load_tool("memory")
+        missing = dict(name="memory", arguments=dict(action="read", search=999, index=1))
+        main, _ = self.provider_traffic("local", iter([[lookup, missing], "Missing", [lookup, lookup], "Duplicate"]))
+        for number, goal in enumerate(("Inspect the earlier search", "Inspect the catalog")):
+            ticket = self.invoke("ticket-create", project="demo", goal=goal)
+            self.run_ticket(ticket["pm"])
+            first = self.invoke("ticket-replay", id=ticket["id"], number=1, pair=True)["detail"]
+            self.assertEqual(first["status"], "rejected")
+            self.assertFalse(first.get("observations"))
+            _, _, issued, one, two = main[number*2+1]["messages"]
+            self.assertEqual([one["tool_call_id"], two["tool_call_id"]], [c["id"] for c in issued["tool_calls"]])
+            self.assertEqual(one["content"], (prompt("user.not_executed", position=2) if not number
+                                              else prompt("user.batch_not_executed")))
+            self.assertIn(first["error"], two["content"])
 
     def test_self_handoff_rejection_precedes_dispatch_and_survives_recovery(self):
         from ai_new.modules.agent.todos.private import _journal
@@ -5629,8 +5399,9 @@ class NativeProviderTicketTest(TicketFixture):
                     self.assertEqual(schema["required"], list(fields))
                     self.assertNotIn("reassign", schema["properties"], "A correction must never offer a bypass")
                 for wire in (main[2], main[7]):
-                    self.assertEqual([m["role"] for m in wire["messages"]], ["system", "user"])
-                    self.assertEqual(wire["messages"][1]["content"].count(notice), 1)
+                    self.assertEqual([m["role"] for m in wire["messages"]], ["system", "user", "assistant", "tool"])
+                    self.assertEqual(wire["messages"][2]["tool_calls"][0]["function"], same)
+                    self.assertEqual(wire["messages"][3]["content"].count(notice), 1)
                     self.assertEqual(wire["messages"][1]["content"].count(fields["goal"]), 1)
                 for wire in (main[3], main[8]):
                     self.assertIn(narrowed["arguments"]["goal"], wire["messages"][1]["content"])
@@ -5647,15 +5418,16 @@ class NativeProviderTicketTest(TicketFixture):
         self.invoke("projects-create", name="demo")
         folder = self.directory / "agent/todos"
         prompts = load(folder / "prompts.yaml")
-        library = load(folder / "label-tree.yaml")
+        library = load(folder / "checklists.yaml")
         instructions = ["Identify evidence 152.", "Compare sources 361."]
         fields = dict(goal="Review 001", context="Support 002", constraints="Scope 003", expected_output="Result 004")
         runs = []
         for i, step in enumerate(instructions):
             key = f"test.separate{i}"
             library["checklists"][key] = dict(path=[f"Review {i}"], overview="Compare.", step="Optional comparison.", focus=step)
-            runs.append(dict(name="checklist", arguments=dict(action="run", checklist_id=key, **fields)))
-        (folder / "label-tree.yaml").write_text(yaml.safe_dump(library), encoding="utf8")
+            runs.append(dict(name="checklist", arguments=dict(action="run", index=1, **fields)))
+        (folder / "checklists.yaml").write_text(yaml.safe_dump(library), encoding="utf8")
+        self.scripted_notes("test.separate0", "test.separate1")
         child = dict(name="todo", arguments=fields)
         smaller = dict(name="todo", arguments=assignment("Check one source"))
         sibling = dict(name="todo", arguments=dict(fields, receive=[1]))
@@ -5668,7 +5440,8 @@ class NativeProviderTicketTest(TicketFixture):
         batches = [[child], [runs[0]], [runs[1]], [load_tool("memory")], [child], [smaller, sibling], "First source",
                    [child], [smaller, sibling], "Second source", "Independent", "Reviewed", "Compared",
                    "Identified", "Combined", "Final"]
-        main, _ = self.provider_traffic("local", iter(batches + ["Return instead"]), select_memory=select)
+        main, _ = self.provider_traffic("local", iter(batches + ["Return instead"]), select_memory=select,
+                                         select_notes=lambda n: [f"Review {n-1}"] if n in (1, 2) else [])
         ticket = self.invoke("ticket-create", project="demo", goal="Check the references")
         self.run_ticket(ticket["pm"])
         origin = dict(id=ticket["id"], number=8)
@@ -5676,7 +5449,8 @@ class NativeProviderTicketTest(TicketFixture):
         self.assertEqual(main[-1], rebuilt["request"])
         self.assertEqual(len(main), len(batches)+1)
         notice = prompts["validate"]["unchanged_handoff"]
-        self.assertEqual([i for i, w in enumerate(main) if notice in w["messages"][1]["content"]], [5, 8],
+        self.assertEqual([i for i, w in enumerate(main) if any(m["role"] == "tool" and notice in m["content"]
+                                                             for m in w["messages"])], [5, 8],
                          "Earlier receipts or sibling replies cannot authorize a fresh unchanged delegation")
         for index, waiting in ((2, 1), (3, 2), (4, 2), (5, 2), (7, 3), (8, 3), (10, 4), (16, 3)):
             messages = main[index]["messages"]
@@ -5710,7 +5484,7 @@ class NativeProviderTicketTest(TicketFixture):
     @scripted_tools("checklist")
     def test_nested_runs_use_explicit_fields_and_only_the_matching_question(self):
         self.invoke("projects-create", name="demo")
-        path = self.directory / "agent/todos/label-tree.yaml"
+        path = self.directory / "agent/todos/checklists.yaml"
         library = load(path)
         goal = "Source: $step, $caller, $background."
         steps = ["Which units?", "Which totals?", "Which rounding?", "Which rows?"]
@@ -5719,11 +5493,14 @@ class NativeProviderTicketTest(TicketFixture):
         for i, step in enumerate(steps, 1):
             name = f"review-{i}"
             library["checklists"][name] = dict(path=[name], overview="Review.", step="Optional guidance.", focus=step)
-            calls.append(dict(name="checklist", arguments=dict(action="run", checklist_id=name, **fields)))
+            calls.append(dict(name="checklist", arguments=dict(action="run", index=1, **fields)))
         path.write_text(yaml.safe_dump(library), encoding="utf8")
+        self.scripted_notes(*(f"review-{i}" for i in range(1, len(steps)+1)))
         replies = [f"Result {i}" for i in range(len(steps), 0, -1)] + ["Root returned"]
         batches = [[call] for call in calls] + replies
-        main, _ = self.provider_traffic("local", iter(batches + batches[len(calls)-1:]))
+        main, _ = self.provider_traffic("local", iter(batches + batches[len(calls)-1:]),
+                                        select_notes=lambda n: [f"review-{n+1}"] if n < len(steps)
+                                        else [f"review-{len(steps)}"] if n == len(batches) else [])
         ticket = self.invoke("ticket-create", project="demo", goal=goal)
         self.run_ticket(ticket["pm"])
         self.assertEqual(len(main), len(calls) + len(replies))
@@ -5734,7 +5511,7 @@ class NativeProviderTicketTest(TicketFixture):
             quoted = prompt("checklist_run.scope", caller=i, background=background)
             detail = self.invoke("ticket-replay", id=ticket["id"], number=i+1, pair=True)["detail"]
             self.assertEqual(main[i], json.loads(detail["wire"][0]["request"]))
-            system, user = main[i]["messages"]
+            system, user = main[i]["messages"][:2]
             part, = [p for p in detail["origins"]["parts"] if p["kind"] == "input"]
             task = user["content"][part["prefix"]:]
             self.assertTrue(task.startswith(quoted + "\n\n" + active),
@@ -5763,15 +5540,16 @@ class NativeProviderTicketTest(TicketFixture):
     @scripted_tools("checklist")
     def test_same_step_within_an_active_brief_is_excluded_without_losing_another_method(self):
         self.invoke("projects-create", name="demo")
-        path = self.directory / "agent/todos/label-tree.yaml"
+        path = self.directory / "agent/todos/checklists.yaml"
         library = load(path)
         instruction = "Match independent observations 729."
         fields = assignment("Check 291")
         calls = []
         for name in ("first", "second"):
             library["checklists"][name] = dict(path=[name], overview="Review.", step="Optional details.", focus=instruction)
-            calls.append(dict(name="checklist", arguments=dict(action="run", checklist_id=name, **fields)))
+            calls.append(dict(name="checklist", arguments=dict(action="run", index=1, **fields)))
         path.write_text(yaml.safe_dump(library), encoding="utf8")
+        self.scripted_notes("first", "second")
         offers = []
 
         def select(wire, rows):
@@ -5781,7 +5559,8 @@ class NativeProviderTicketTest(TicketFixture):
 
         replies = [[dict(name="todo", arguments=fields)], [calls[0]], [calls[1]], [calls[0]],
                    "Inner", "Other", "Outer", "Combined", "Returned"]
-        main, _ = self.provider_traffic("local", iter(replies), select_memory=select)
+        main, _ = self.provider_traffic("local", iter(replies), select_memory=select,
+                                         select_notes=lambda n: {1: ["first"], 2: ["second"], 3: ["first"]}.get(n, []))
         ticket = self.invoke("ticket-create", project="demo", goal="Study")
         self.run_ticket(ticket["pm"])
         self.assertEqual(offers, [(4, instruction)], "Only the same active method and step share their instruction")
@@ -5819,12 +5598,15 @@ class NativeProviderTicketTest(TicketFixture):
             self.assertFalse(turn.get("dispatch"))
             self.assertFalse(turn.get("observations"))
             self.assertEqual(turn["messages"][0]["tool_calls"][0]["function"], replies[index][0])
-            body = main[index + 1]["messages"][1]["content"]
-            self.assertIn(turn["error"], body)
+            messages = main[index + 1]["messages"]
+            body = messages[1]["content"]
             if index in (1, 2):
-                self.assertEqual(body.count(notice), 1)
+                self.assertEqual(messages[2]["tool_calls"][0]["function"], same)
+                self.assertEqual(messages[3]["content"].count(notice), 1)
+                self.assertIn(turn["error"], messages[3]["content"])
                 self.assertEqual(body.count(fields["goal"]), 1)
             else:
+                self.assertIn(turn["error"], body)
                 self.assertIn("reassign", body)
         self.assertEqual(turns[5]["dispatch"]["slots"], 1)
         self.assertNotIn(notice, str(main[6:]))
@@ -5834,12 +5616,12 @@ class NativeProviderTicketTest(TicketFixture):
         self.assertEqual(turns[-1]["delivery"]["output"], "Delivered")
         start = dict(id=ticket["id"], number=3, exchange=0)
         direct = self.invoke("ticket-fork", **start)
-        self.assertIn(notice, direct["request"]["messages"][1]["content"])
+        self.assertIn(notice, direct["request"]["messages"][3]["content"])
         root = self.invoke("ticket-fork", **start, cursor=direct["cursor"])
         self.assertEqual(root["output"], "Collected")
         self.assertIn("Direct", str(root["request"]["messages"]))
         rebuilt = self.invoke("ticket-fork", **start, rebuild=True)
-        self.assertIn(notice, rebuilt["request"]["messages"][1]["content"])
+        self.assertIn(notice, rebuilt["request"]["messages"][3]["content"])
         retry = self.invoke("ticket-fork", **start, cursor=rebuilt["cursor"])
         self.assertIn("reassign", retry["request"]["messages"][1]["content"])
         root = self.invoke("ticket-fork", **start, cursor=retry["cursor"])
@@ -5865,8 +5647,9 @@ class NativeProviderTicketTest(TicketFixture):
         notice = prompt("validate.unchanged_handoff")
         self.assertEqual(len(main), len(replies))
         labels = ", ".join(prompt("decision_text.todo", position=i) for i in (2, 3))
-        self.assertIn(labels + "\n" + notice, main[3]["messages"][1]["content"])
-        self.assertEqual([i for i, w in enumerate(main) if notice in w["messages"][1]["content"]], [3, 6, 8, 10],
+        self.assertIn(labels + "\n" + notice, main[3]["messages"][5]["content"])
+        self.assertEqual([i for i, w in enumerate(main) if any(m["role"] == "tool" and notice in m["content"]
+                                                             for m in w["messages"])], [3, 6, 8, 10],
                          "Prior receipts and earlier sibling returns do not change a fresh assignment")
         for n in (2, 3, 6, 8, 10):
             rejected = self.invoke("ticket-replay", id=ticket["id"], number=n, pair=True)["detail"]
@@ -5875,7 +5658,7 @@ class NativeProviderTicketTest(TicketFixture):
             self.assertFalse(rejected.get("dispatch"), "A rejected batch started a child")
             self.assertEqual([c["function"] for c in rejected["messages"][0]["tool_calls"]], replies[n-1])
         self.assertIn("INVALID-ARGV", main[2]["messages"][1]["content"])
-        self.assertIn(changed["arguments"]["context"], main[3]["messages"][1]["content"])
+        self.assertEqual([c["function"] for c in main[3]["messages"][2]["tool_calls"]], replies[2])
         self.assertIn("First", main[5]["messages"][1]["content"])
         self.assertIn(prompt("system.state.same_brief", waiting_callers=1), main[5]["messages"][0]["content"])
         self.assertEqual([row["function"] for row in main[7]["messages"][2]["tool_calls"]], replies[3])
@@ -5909,8 +5692,9 @@ class NativeProviderTicketTest(TicketFixture):
                          "Only the return to a waiting ancestor should be rejected")
         self.assertFalse(turns[2].get("dispatch"))
         self.assertFalse(turns[2].get("observations"))
-        self.assertIn(prompt("validate.unchanged_handoff"), main[3]["messages"][1]["content"])
-        self.assertIn(outer["arguments"]["goal"], main[3]["messages"][1]["content"])
+        self.assertIn(prompt("validate.unchanged_handoff"), main[3]["messages"][3]["content"])
+        self.assertEqual(main[3]["messages"][2]["tool_calls"][0]["function"], outer)
+        self.assertNotIn(outer["arguments"]["goal"], main[3]["messages"][1]["content"])
         self.assertIn(inner["arguments"]["goal"], main[3]["messages"][1]["content"])
         self.assertEqual([r["origins"]["state"]["caller"] for r in turns], [None, 1, 2, 2, 4, 2, 1, 7, 1, None])
         for index, value in ((5, "Page 7"), (6, "First check"), (8, "Second check"), (9, "Comparison")):
@@ -5926,7 +5710,7 @@ class NativeProviderTicketTest(TicketFixture):
         steps = ["FIRST-STEP", "SECOND-STEP", "THIRD-STEP", "FOURTH-STEP"]
         for folded in (False, True):
             with self.subTest(folded=folded):
-                replies = [[outer], [inner], [load_tool("checklist.run")], [run], *steps,
+                replies = [[outer], [inner], [lookup_method("practice.publish")], [run], *steps,
                            "INNER-ANSWER", "OUTER-ANSWER", "Done", "Rebuilt"]
                 eligible = {}
 
@@ -5950,14 +5734,12 @@ class NativeProviderTicketTest(TicketFixture):
                     messages = wire["messages"]
                     memory = messages[1]["content"]
                     returned = "".join(m["content"] for m in messages if m["role"] == "tool")
-                    candidates = eligible.get(n, [])
-                    self.assertEqual(5 in candidates, folded, n)
-                    self.assertEqual(memory.count(steps[0]), int(folded), n)
+                    self.assertNotIn(n, eligible, "Delegated returns must not trigger Memory selection")
+                    self.assertNotIn(steps[0], memory)
                     for marker in steps:
                         self.assertEqual(returned.count(marker), int(not folded), n)
                     if not folded:
-                        self.assertFalse(set(range(5, 9)).intersection(candidates), n)
-                        self.assertEqual(memory.count("INNER-ANSWER"), int(n in (11, 12)), n)
+                        self.assertNotIn("INNER-ANSWER", memory)
                         self.assertEqual(returned.count("INNER-ANSWER"), int(n == 10), n)
 
     def test_memory_omits_inherited_replies_already_received_by_source(self):
@@ -6103,15 +5885,11 @@ class NativeProviderTicketTest(TicketFixture):
         revision = self.invoke("library-control", **scope)["revision"]
         self.invoke("library-control", **scope, change=dict(action="register", command=command, name=name,
                     confirm=True, revision=revision))
-        self.set_tool_labels(name, ["how"])
-        self.set_tool_labels("project_tool", ["what"])
-        self.set_tool_labels("tool_labels", ["how"])
-        self.set_tool_labels("memory", ["what"])
         fuzzy = load_tool("review available commands including project_tool.save")
-        exact = [load_tool("tool_labels.inspect")]
+        exact = [load_tool("context.match")]
         call = dict(name=name, arguments={})
         batches = iter(["Acknowledged", [fuzzy], exact, [call], "Reported", "Rebuilt matches", "Rebuilt forms"])
-        main, _ = self.provider_traffic("local", batches, select_notes=True, select_user_memory_at=(3, 6))
+        main, _ = self.provider_traffic("local", batches, select_notes=True, select_user_memory_at=(2,))
         ticket = self.invoke("ticket-create", project="demo", goal="Earlier question")
         self.run_ticket(ticket["pm"])
         self.invoke("ticket-message", id=ticket["id"], text="Review the available commands.")
@@ -6124,11 +5902,11 @@ class NativeProviderTicketTest(TicketFixture):
         self.assertEqual((search["name"], search["ok"]), ("means", True))
         self.assertEqual(search["offered"], [name, "checklist", "context"])
         lines = self.assert_search_receipt(search, **{name: command["description"]})
-        result, notes = main[4]["messages"][-2:]
-        self.assertEqual((result["role"], notes["role"]), ("tool", "user"))
-        self.assertEqual(result["tool_call_id"], main[4]["messages"][-3]["tool_calls"][0]["id"])
+        issued, result = main[4]["messages"][-2:]
+        self.assertEqual((issued["role"], result["role"]), ("assistant", "tool"))
+        self.assertEqual(result["tool_call_id"], issued["tool_calls"][0]["id"])
         self.assertIn("COMMAND-RECEIPT", result["content"])
-        self.assertNotIn("COMMAND-RECEIPT", notes["content"])
+        self.assert_no_automatic_recall(turns[4])
         self.assertEqual(turns[-1]["delivery"]["output"], "Reported")
         self.assertNotIn("project_tool", self.recorded_tools(main[4]))
         self.assertIn("manager", [r["kind"] for r in turns[-1]["tool_references"]["project_tool"]])
@@ -6136,8 +5914,7 @@ class NativeProviderTicketTest(TicketFixture):
         self.assertEqual(direct, ["todo", "means", "exec", "memory"])
 
         def check_hits(wire, row):
-            self.assertEqual(row["tool_lookup"]["rerank"]["selected"], [])
-            self.assertEqual(row["memory_lookup"]["shown"][0]["user_turn"], 1)
+            self.assert_no_automatic_recall(row)
             menu = self.recorded_tools(wire)
             self.assertCountEqual(menu, [*direct, *search["offered"]],
                                   "The native menu must include the explicit search hits and exclude implied managers")
@@ -6145,25 +5922,21 @@ class NativeProviderTicketTest(TicketFixture):
             self.assertEqual(menu[name]["description"], prompt("project_command.callable",
                              scope=prompt("decision_text.project"), purpose=json.dumps(command["description"])))
             checklist = menu["checklist"]["parameters"]["properties"]
-            self.assertCountEqual(checklist["action"]["enum"], ["open", "run", "list"])
-            self.assertEqual(checklist["index"]["enum"], [1, 2])
-            self.assertIn("checklist_id", checklist)
+            self.assertCountEqual(checklist["action"]["enum"], ["open", "list"])
+            self.assertNotIn("index", checklist)
+            self.assertNotIn("checklist_id", checklist)
             self.assertNotIn("step_ids", checklist)
             bound = menu["memory"]["parameters"]
             self.assertIn("search", bound["properties"])
-            quote, = [form for form in _schema.expand(bound)["anyOf"] if form["required"] == ["action", "index"]]
-            self.assertEqual(quote["properties"]["index"]["enum"], [1])
+            self.assertFalse(any(form["required"] == ["action", "index"]
+                                 for form in _schema.expand(bound)["anyOf"]))
             refs = row["tool_references"]
             self.assertNotIn(name, refs)
-            self.assertCountEqual([reason["kind"] for reason in row["tool_sources"][name]], ["note", "lookup"])
-            self.assertIn("search_inspection", [r["kind"] for r in refs["tool_labels"]])
+            self.assertEqual([reason["kind"] for reason in row["tool_sources"][name]], ["lookup"])
             self.assertIn("search_reader", [r["kind"] for r in row["tool_sources"]["context"]])
-            system, user, issued, returned, notes = wire["messages"]
-            self.assertEqual(notes["role"], "user")
-            self.assertEqual(note_indices(notes["content"]), [1, 2])
-            self.assertIn("Earlier question", user["content"])
-            self.assertIn("indexed", menu["memory"]["parameters"]["properties"])
-            self.assertIn("project_tool", system["content"])
+            system, user, issued, returned = wire["messages"]
+            self.assertNotIn("Earlier question", user["content"])
+            self.assertNotIn("indexed", menu["memory"]["parameters"]["properties"])
             self.assertEqual(issued["tool_calls"][0]["function"], fuzzy)
             self.assertEqual(returned["tool_call_id"], issued["tool_calls"][0]["id"])
             self.assertIn(search["output"], returned["content"])
@@ -6175,19 +5948,18 @@ class NativeProviderTicketTest(TicketFixture):
 
         def check_loaded(wire, row):
             menu = self.recorded_tools(wire)
-            self.assertCountEqual(menu, [*direct, "checklist", "tool_labels"],
+            self.assert_no_automatic_recall(row)
+            self.assertCountEqual(menu, [*direct, "context"],
                                   "The next native menu must reflect only explicit lookups and active bindings")
-            self.assertCountEqual([r["kind"] for r in row["tool_references"][name]], ["recent_tool", "note"])
+            self.assertEqual([r["kind"] for r in row["tool_references"][name]], ["recent_tool"])
             self.assertEqual(wire["messages"][0]["content"].count(name), 1)
-            self.assertEqual(menu["tool_labels"]["parameters"]["properties"]["action"]["enum"], ["inspect"])
-            self.assertNotIn("path_segments", menu["tool_labels"]["parameters"]["properties"])
+            self.assertEqual(menu["context"]["parameters"]["properties"]["action"]["enum"], ["match"])
             for line in lines:
                 self.assertNotIn(line, str(wire))
             self.assertNotIn(prompt("project_command.unobserved"), str(wire["messages"]))
             self.assertNotIn("COMMAND-RECEIPT", str(wire))
             self.assertEqual([fn["function"] for fn in wire["messages"][2]["tool_calls"]], exact)
-            self.assertEqual(note_indices(wire["messages"][-1]["content"]), [1, 2])
-            self.assertEqual([msg["tool_call_id"] for msg in wire["messages"][3:-1]],
+            self.assertEqual([msg["tool_call_id"] for msg in wire["messages"][3:]],
                              [fn["id"] for fn in wire["messages"][2]["tool_calls"]])
 
         check_hits(main[2], turns[2])
@@ -6206,7 +5978,8 @@ class NativeProviderTicketTest(TicketFixture):
         chunks = [f"BRANCH-RANGE-{n}".ljust(width, "x") for n in range(batch * 4)]
         marker = "SHORT-USER-413"
         read = dict(name="memory", arguments=dict(action="read", number=2, view="input", part="user_input", offset=width, limit=21))
-        replies = ["First", "Updated", "Live", [load_tool("memory")], [read], "Branch done"]
+        replies = ["First", "Updated", "Live", [dict(name="todo", arguments=assignment("Inspect the original"))],
+                   [dict(name="todo", arguments=assignment("Read a range"))], [read], "Read", "Collected", "Branch done"]
         main, _ = self.provider_traffic("local", iter(replies), select_memory=lambda wire, rows: [
             row["number"] for row in rows if row["origin"] == "user_input" and row["practice"] == 1])
         ticket = self.invoke("ticket-create", project="demo", goal=marker)
@@ -6240,6 +6013,10 @@ class NativeProviderTicketTest(TicketFixture):
             first = self.invoke("ticket-fork", **source, rebuild=True)
             second = self.invoke("ticket-fork", **source, cursor=first["cursor"])
             last = self.invoke("ticket-fork", **source, cursor=second["cursor"])
+            page = self.invoke("ticket-fork", **source, cursor=last["cursor"])
+            final = page
+            while final.get("cursor"):
+                final = self.invoke("ticket-fork", **source, cursor=final["cursor"])
             deferred.assert_not_called()
         self.assertEqual([len(r) for r in attempts], [batch] * 3,
                          "Detached lookups must index exactly one range batch per decision")
@@ -6247,13 +6024,14 @@ class NativeProviderTicketTest(TicketFixture):
         self.assertEqual(attempts[1], attempts[2])
         self.assertNotIn(chunks[1], attempts[0])
         self.assertTrue(second["memory_lookup"]["cache"]["range_failure"])
-        for branch, wire, remaining in zip([first, second, last], main[3:], [3, 3, 2], strict=True):
+        for branch, wire, remaining in zip([first, second, last], main[3:6], [3, 3, 2], strict=True):
             self.assertEqual(branch["request"], wire)
             self.assertEqual(branch["memory_lookup"]["cache"]["pending_ranges"], remaining * batch)
             self.assertEqual([hit["number"] for hit in branch["memory_lookup"]["shown"]], [1])
             self.assertIn(prompt("recall.pending_ranges", count=remaining * batch), wire["messages"][1]["content"])
             self.assertIn(marker, wire["messages"][1]["content"])
-        self.assertIn(chunks[1][:21], main[-1]["messages"][-1]["content"])
+        self.assert_no_automatic_recall(page)
+        self.assertIn(chunks[1][:21], page["request"]["messages"][-1]["content"])
         self.assertEqual(before, snapshot())
         self.assertEqual(original, self.invoke("ticket-replay", id=ticket["id"])["turns"])
 
@@ -6466,6 +6244,37 @@ class NativeProviderTicketTest(TicketFixture):
         self.assertEqual(main[3]["messages"][2]["tool_calls"][0]["function"], call)
         self.assertIn(chunks[1][:21], main[3]["messages"][-1]["content"])
 
+    def test_memory_time_syntax_is_shared_by_native_request_and_correction(self):
+        self.invoke("projects-create", name="demo")
+        def find(stamp):
+            return [dict(name="memory", arguments=dict(action="find", query="Marker", since=stamp,
+                                                       until="2027-01-01T08:00+08:00"))]
+        valid = "2026-01-01T00:00:00.125Z"
+        invalid = "2026-01-01Z"
+        main, _ = self.provider_traffic("local", iter(["Saved", find(invalid), find(valid), "End"]))
+        ticket = self.invoke("ticket-create", project="demo", goal="Marker")
+        self.run_ticket(ticket["pm"])
+        self.invoke("ticket-message", id=ticket["id"], text="Find the earlier marker.")
+        self.run_ticket(ticket["pm"])
+        rejected, corrected = [self.invoke("ticket-replay", id=ticket["id"], number=n, pair=True)["detail"]
+                               for n in (2, 3)]
+        self.assertEqual(rejected["status"], "rejected", "A malformed timestamp reached dispatch")
+        self.assertFalse(rejected.get("observations"))
+        self.assertIn(builtin("memory", "since")["desc"], rejected["error"])
+        self.assertIn(rejected["error"], main[2]["messages"][1]["content"])
+        for wire, detail in ((main[1], rejected), (main[2], corrected)):
+            self.assertEqual(wire, json.loads(detail["wire"][0]["request"]))
+            props = self.recorded_tools(wire)["memory"]["parameters"]["properties"]
+            for key in ("since", "until"):
+                pattern = props[key]["pattern"]
+                self.assertEqual(pattern, builtin("memory", key)["pattern"])
+                for stamp in (valid, "2026-01-01T00:00Z", "2026-01-01T08:00+08:00"):
+                    self.assertRegex(stamp, pattern)
+                for stamp in (invalid, "2026-01-01T00:00", "2026-01-01T25:00Z"):
+                    self.assertNotRegex(stamp, pattern)
+        receipt, = corrected["observations"].values()
+        self.assertEqual((receipt["name"], receipt["ok"]), ("memory", True))
+
     def test_literal_memory_fields_survive_cold_search_and_fork(self):
         self.invoke("projects-create", name="demo")
         word = "\u79ef\u96ea"
@@ -6501,6 +6310,46 @@ class NativeProviderTicketTest(TicketFixture):
         other = self.invoke("ticket-create", project="demo", goal="Unrelated records")
         self.run_ticket(other["pm"])
         self.assertEqual(receipt(other["id"], 1)["total"], 0)
+
+    def test_memory_displays_named_assignment_ranges_and_actual_limit(self):
+        self.invoke("projects-create", name="demo")
+        brief = dict(goal="Observe Kestrel", context="One\n" + prompt("recall.memory_end") + "\n$goal",
+                     constraints="Read only", expected_output="Observations")
+        call = dict(name="todo", arguments=brief)
+        query = "What was Kestrel's constraint?"
+        candidates = []
+
+        def choose(wire, rows):
+            if len(main) < 3:
+                return []
+            item = next(row for row in rows if row["origin"] == "todo_assignment")
+            candidates.append(item["description"])
+            return [item["number"]]
+
+        main, _ = self.provider_traffic("local", iter([[call], "Observed", "Returned", "Original", "Rebuilt"]),
+                                        select_memory=choose)
+        ticket = self.invoke("ticket-create", project="demo", goal="Collect observations")
+        self.run_ticket(ticket["pm"])
+        self.invoke("ticket-message", id=ticket["id"], text=query)
+        self.run_ticket(ticket["pm"])
+        source = dict(id=ticket["id"], number=4)
+        live = self.invoke("ticket-replay", **source, pair=True)["detail"]
+        rebuilt = self.invoke("ticket-fork", **source, exchange=0, rebuild=True)
+        self.assertEqual(main[3:], [json.loads(live["wire"][0]["request"]), rebuilt["request"]])
+        self.assertEqual(candidates, ["\n".join(brief.values())] * 2,
+                         "Display labels must stay out of the indexed passage and selector")
+        expected = []
+        for key, value in brief.items():
+            expected.append(prompt("recall.memory_field", field=key))
+            expected.extend(prompt("recall.memory_line", line=line) for line in value.split("\n"))
+        for wire in main[3:]:
+            body = wire["messages"][1]["content"]
+            self.assertLess(body.index(query), body.index(prompt("recall.memory_title")))
+            self.assertIn(prompt("recall.memory_count", count=1, limit=_recall.policy.recall.automatic_memory), body)
+            self.assertIn("\n".join(expected), body, "A recalled Todo must preserve each authored field and quote")
+            for action, hint in prompt("recall.memory_guidance").items():
+                self.assertIn(hint, body)
+                self.assertIn(action, self.recorded_tools(wire)["memory"]["parameters"]["properties"]["action"]["enum"])
 
     def test_memory_selector_can_combine_sources_choose_a_reply_or_skip_all(self):
         self.invoke("projects-create", name="demo")
@@ -6665,7 +6514,7 @@ class NativeProviderTicketTest(TicketFixture):
         self.assertEqual([r["number"] for r in matches], [2] * len(matches),
                          "Explicit search must page the unmodified vector ranking")
 
-    def test_long_child_returns_share_the_query_budget_on_rebuild(self):
+    def test_long_child_returns_skip_recall_on_rebuild(self):
         self.invoke("projects-create", name="demo")
         self.scripted_notes("P.how", "P.what")
         children = [dict(name="todo", arguments=assignment(f"PRIVATE-BRIEF-{i}")) for i in range(2)]
@@ -6681,28 +6530,14 @@ class NativeProviderTicketTest(TicketFixture):
         source = self.invoke("ticket-replay", **origin, pair=True)["detail"]
         branch = self.invoke("ticket-fork", **origin, exchange=0, rebuild=True)
         self.assertEqual(main[4:], [json.loads(source["wire"][0]["request"]), branch["request"]])
-        sent = [wire["messages"] for wire in selectors]
-        templates = load(self.directory / "agent/todos/prompts.yaml")
-        for collection, kind in (("tool_lookup", "tools"), ("note_lookup", "notes"), ("memory_lookup", "memory")):
-            original = source[collection]
-            for entry in (original, branch[collection]):
-                self.assertEqual(entry["query"], original["query"])
-                self.assertLessEqual(len(entry["query"]), _recall.policy.recall.query_chars)
-                self.assertNotIn("BACKGROUND-656", entry["query"])
-                self.assertNotIn("PRIVATE-BRIEF", entry["query"])
-                self.assertNotIn("HISTORY-622", entry["query"])
-                self.assertEqual([r["origin"] for r in entry["triggers"]], ["activity", "activity"])
-                trace = entry["rerank"]
-                self.assertEqual(trace["state"], "selected", collection)
-                self.assertEqual(trace["selected"], [])
-                messages = trace["request"]["messages"]
-                self.assertIn(messages, sent)
-                for trigger, reply in zip(entry["triggers"], replies, strict=True):
-                    self.assertTrue(trigger["excerpted"])
-                    self.assertTrue(trigger["query"].startswith(reply[:8]))
-                    self.assertIn(trigger["query"], messages[0]["content"])
-                    self.assertNotIn(reply, messages[0]["content"])
-            self.assertEqual(original["rerank"]["request"]["messages"], branch[collection]["rerank"]["request"]["messages"])
+        for row, wire in zip((source, branch), main[4:], strict=True):
+            self.assert_no_automatic_recall(row)
+            issued, first, second = wire["messages"][2:]
+            self.assertEqual([c["function"] for c in issued["tool_calls"]], children)
+            self.assertEqual([first["tool_call_id"], second["tool_call_id"]], [c["id"] for c in issued["tool_calls"]])
+        for selector in selectors:
+            for reply in replies:
+                self.assertNotIn(reply[:8], selector["messages"][0]["content"])
 
     def test_followup_correction_in_a_long_message_keeps_a_selectable_middle_and_original(self):
         self.invoke("projects-create", name="demo")
@@ -6802,7 +6637,10 @@ class NativeProviderTicketTest(TicketFixture):
             self.assertNotIn(text, str(main[2:]))
         for wire, turn in zip(main[:3], turns[:3], strict=True):
             self.assertEqual(wire["messages"][1]["content"].count(original), 1)
-            self.assertFalse(turn["memory_lookup"]["shown"])
+            if turn is rejected:
+                self.assertFalse(turn["memory_lookup"]["shown"])
+            else:
+                self.assert_no_automatic_recall(turn)
         receipt, = retry["observations"].values()
         self.assertEqual(json.loads(receipt["output"])["out"].strip(), "RESULT897")
         self.assertEqual(main[2]["messages"][2]["tool_calls"][0]["function"], corrected)
@@ -6854,7 +6692,7 @@ class NativeProviderTicketTest(TicketFixture):
         replay = self.invoke("ticket-replay", id=tid)
         self.assertEqual([t["executed"] for t in replay["turns"]], [None, ["exec"], [], []])
 
-    def test_memory_receipts_reach_provider_on_resume_and_rebuild_only_when_selected(self):
+    def test_memory_receipts_reach_provider_on_followup_and_rebuild_only_when_selected(self):
         import sys
 
         self.invoke("projects-create", name="demo")
@@ -6875,9 +6713,10 @@ class NativeProviderTicketTest(TicketFixture):
             calls.append((wire, candidates))
             if give == "invalid":
                 return [0]
-            return [c["number"] for c in candidates if c["origin"] == "tool_receipt" and give == "receipt"]
+            return [c["number"] for c in candidates if c["origin"] == "tool_receipt"
+                    and c["practice"] == 2 and give == "receipt"]
 
-        replies = iter(["Seed reply", first, [large], "Returned", "Rebuilt", "Rejected", "Unavailable"])
+        replies = iter(["Seed reply", first, [large], "Returned", "Reviewed", "Rebuilt", "Rejected", "Unavailable"])
         main, _ = self.provider_traffic("local", replies, select_memory=choose)
         ticket = self.invoke("ticket-create", project="demo", goal="Seed request",
                              meta=dict(limits=dict(tools=len(first) + 1)))
@@ -6917,21 +6756,36 @@ class NativeProviderTicketTest(TicketFixture):
             self.assertIn(receipt["output"], msg["content"])
         current, = received["observations"].values()
         self.assertEqual(json.loads(current["output"])["out"].strip(), "START63" + "x" * size + "END94")
-        source = dict(id=tid, number=4, exchange=0, rebuild=True)
+        self.assert_no_automatic_recall(received)
+        self.assert_no_automatic_recall(resumed)
+        self.assertEqual(len(calls), 1)
+        self.assertEqual([m["role"] for m in main[3]["messages"]], ["system", "user", "assistant", "tool"])
+        call, = main[3]["messages"][2]["tool_calls"]
+        fresh = main[3]["messages"][3]
+        self.assertEqual(call["function"], large)
+        self.assertEqual(fresh["tool_call_id"], call["id"])
+        self.assertIn(current["output"], fresh["content"])
+        self.assertNotIn("OUT472", fresh["content"])
+        followup = "Check the previous process results."
+        self.invoke("ticket-message", id=tid, text=followup)
+        self.run_ticket(sid)
+        reviewed = self.invoke("ticket-replay", id=tid, number=5, pair=True)["detail"]
+        self.assertEqual(main[4], json.loads(reviewed["wire"][0]["request"]))
+        source = dict(id=tid, number=5, exchange=0, rebuild=True)
         rebuilt = self.invoke("ticket-fork", **source)
         give = "empty"
         empty = self.invoke("ticket-fork", **source)
         give = "invalid"
         invalid = self.invoke("ticket-fork", **source)
-        self.assertEqual(main[4:], [row["request"] for row in (rebuilt, empty, invalid)])
-        self.assertEqual(len(calls), 6)
+        self.assertEqual(main[5:], [row["request"] for row in (rebuilt, empty, invalid)])
+        self.assertEqual(len(calls), 5)
         prompts = load(self.directory / "agent/todos/prompts.yaml")
         matches = Template(prompts["memory_labels"]["matches"]).substitute(
             value=json.dumps(names, ensure_ascii=False, separators=(",", ":")))
         markers = (marker, "OUT472", "WARN841", "search for files", matches, missing["arguments"]["argv"][0],
                    error["error"].split(".")[0])
         for i, (row, (wire, candidates)) in enumerate(zip(
-                (issued, received, resumed, rebuilt, empty, invalid), calls, strict=True), 1):
+                (reviewed, rebuilt, empty, invalid), calls[1:], strict=True), 4):
             lookup = row["memory_lookup"]
             trace = lookup["rerank"]
             self.assertEqual([m["role"] for m in wire["messages"]], ["user"])
@@ -6946,68 +6800,45 @@ class NativeProviderTicketTest(TicketFixture):
             self.assertTrue(selector.startswith(before) and selector.endswith(after))
             context = selector.removeprefix(before).removesuffix(after)
             self.assertEqual(context, lookup["query"])
-            self.assertEqual(task in context, i == 1)
-            receipts = [c for c in candidates if c["origin"] == "tool_receipt"]
-            if i == 2:
-                self.assertFalse(receipts)
-                purposes = {**prompts["directory"]["briefs"], **prompts["deferred_tools"]}
-                references = [Template(prompts["directory"]["item"]).substitute(name=name, purpose=purposes[name])
-                              for name in names]
-                self.assertEqual(lookup["triggers"][1]["query"], "\n".join(references))
-                for value in ("OUT472", "WARN841", error["error"].split(".")[0]):
-                    self.assertIn(value, context)
-                for value in (marker, "search for files", matches, script, *lines):
-                    self.assertNotIn(value, context)
-            elif i >= 3:
-                self.assertEqual([c["practice"] for c in receipts], [issued["practice_id"]] * len(rows))
-                self.assertNotIn(large["arguments"]["argv"][-1], context)
-                self.assertIn("START63", context)
-                self.assertIn("END94", context)
-                self.assertNotIn("x" * _recall.policy.recall.receipt_source_chars, context)
-                self.assertNotIn("OUT472", context)
-                description = "\n".join(c["description"] for c in receipts)
+            self.assertEqual(context, followup)
+            receipts = [c for c in candidates if c["origin"] == "tool_receipt" and c["practice"] == 2]
+            self.assertEqual(len(receipts), len(rows))
+            description = "\n".join(c["description"] for c in receipts)
+            for value in markers:
+                self.assertIn(value, description, f"Memory candidate omitted recorded detail {value!r}")
+            for pos, receipt in enumerate(rows, 1):
+                operation = receipt.get("operation") or receipt["name"]
+                self.assertIn(memory_result(operation, pos, "success" if receipt["ok"] else "failure"), description)
+                self.assertNotIn(receipt["invocation"], description)
+            self.assertNotIn(str(self.directory), description)
+            self.assertNotIn(lines[0], description)
+            self.assertNotIn("START63", description)
+            text = main[i]["messages"][1]["content"]
+            if i in (4, 5):
+                self.assertEqual(trace["selected"], [c["number"] for c in receipts])
+                self.assertEqual(json.loads(trace["response"]), dict(selected=trace["selected"]))
+                shown = lookup["shown"]
+                self.assertCountEqual([s["observations"] for s in shown], [[r["invocation"]] for r in rows])
+                self.assertCountEqual([s["tool_record"] for s in shown], [c["description"] for c in receipts])
+                from ai_new.modules.agent.todos.private import _inputs
+                bind_case(self)
+                _inputs.check_memory_selection(lookup, main[i]["tools"])
+                swapped = [dict(shown[0], part=shown[1]["part"]), *shown[1:]]
+                with self.assertRaisesRegex(ValueError, re.escape(prompt("input_errors.memory_selection"))):
+                    _inputs.check_memory_selection(dict(lookup, shown=swapped), main[i]["tools"])
                 for value in markers:
-                    self.assertIn(value, description, f"Memory candidate omitted recorded detail {value!r}")
-                for pos, receipt in enumerate(rows, 1):
-                    operation = receipt.get("operation") or receipt["name"]
-                    self.assertIn(memory_result(operation, pos, "success" if receipt["ok"] else "failure"), description)
-                    self.assertNotIn(receipt["invocation"], description)
-                self.assertNotIn(str(self.directory), description)
-                self.assertNotIn(lines[0], description)
-                self.assertNotIn("START63", description)
-                text = main[i]["messages"][1]["content"]
-                if i in (3, 4):
-                    self.assertEqual(trace["selected"], [c["number"] for c in receipts])
-                    self.assertEqual(json.loads(trace["response"]), dict(selected=trace["selected"]))
-                    shown = lookup["shown"]
-                    self.assertCountEqual([s["observations"] for s in shown], [[r["invocation"]] for r in rows])
-                    self.assertCountEqual([s["tool_record"] for s in shown], [c["description"] for c in receipts])
-                    from ai_new.modules.agent.todos.private import _inputs
-                    bind_case(self)
-                    _inputs.check_memory_selection(lookup, main[i]["tools"])
-                    swapped = [dict(shown[0], part=shown[1]["part"]), *shown[1:]]
-                    with self.assertRaisesRegex(ValueError, re.escape(prompt("input_errors.memory_selection"))):
-                        _inputs.check_memory_selection(dict(lookup, shown=swapped), main[i]["tools"])
-                    for value in markers:
-                        self.assertIn(value, text)
-                else:
-                    self.assertFalse(lookup["shown"])
-                    self.assertEqual(lookup["state"], "none_selected" if i == 5 else "selection_unavailable")
-                    self.assertNotIn(marker, text)
-                    self.assertNotIn("OUT472", str(main[i]))
-                self.assertEqual(self.current_input(text), active)
-                self.assertEqual([m["role"] for m in main[i]["messages"]], ["system", "user", "assistant", "tool"])
-                self.assertEqual(main[i]["messages"][2]["tool_calls"][0]["function"], large)
-                call, = main[i]["messages"][2]["tool_calls"]
-                fresh = main[i]["messages"][3]
-                self.assertEqual(fresh["tool_call_id"], call["id"])
-                self.assertIn(current["invocation"], fresh["content"])
-                self.assertIn(current["output"], fresh["content"])
-                self.assertNotIn("OUT472", fresh["content"])
+                    self.assertIn(value, text)
+            else:
+                self.assertFalse(lookup["shown"])
+                self.assertEqual(lookup["state"], "none_selected" if i == 6 else "selection_unavailable")
+                self.assertNotIn(marker, text)
+                self.assertNotIn("OUT472", str(main[i]))
+            self.assertEqual(self.current_input(text), user_input(followup))
+            self.assertEqual([m["role"] for m in main[i]["messages"]], ["system", "user"])
             self.assertEqual(wire["messages"], trace["request"]["messages"])
         for group in (markers[:3], markers[3:5], markers[5:]):
             self.assertTrue(any(all(value in text for value in group) for text in self.embedding_inputs), group)
-        self.assertIn(received["memory_lookup"]["query"], self.embedding_inputs)
+        self.assertIn(followup, self.embedding_inputs)
         self.assertFalse(any(lines[0] in text for text in self.embedding_inputs))
         self.assertEqual(self.invoke("ticket-replay", id=tid)["lifetime"]["tools"], len(first) + 1)
 
@@ -7090,7 +6921,7 @@ class NativeProviderTicketTest(TicketFixture):
                    [invalid], [page], [page], "Done",
                    [page], "Fork returned"]
         main, pc = self.provider_traffic("local", iter(replies))
-        path = self.directory / "agent/todos/label-tree.yaml"
+        path = self.directory / "agent/todos/checklists.yaml"
         method = dict(overview="When to inspect.", focus="Exact address", step="Inspect the original.")
         large = "B" * (pc["context_length"] * 8)
         rows = {"a.id": dict(method, path=["C"]), "z.id": dict(method, path=["A", "Quoted / label"]),
@@ -7113,7 +6944,7 @@ class NativeProviderTicketTest(TicketFixture):
             self.assertEqual((receipt["operation"], receipt["ok"]), ("checklist.list", True))
             body = json.loads(receipt["output"])
             self.assertEqual(body, dict(ok=True, total=len(rows), count=1, offset=index,
-                                        checklists={key: dict(path=rows[key]["path"])},
+                                        checklists={key: dict(path=rows[key]["path"], revision=_checklists.revision(self.ctx, rows[key]))},
                                         next_offset=index + 1 if index + 1 < len(rows) else None))
             returned = main[issued + 1]["messages"]
             if key == "wide":
@@ -7145,14 +6976,14 @@ class NativeProviderTicketTest(TicketFixture):
         self.assertIn("offset=2", self.recorded_tools(end["request"])["next_page"]["description"])
 
     def test_checklist_read_grant_follows_only_a_returned_next_step(self):
-        from ai_new.modules.agent.todos.private import _label_tree
+        from ai_new.modules.agent.todos.private import _checklists
         self.invoke("projects-create", name="demo")
-        path = self.directory / "agent/todos/label-tree.yaml"
+        path = self.directory / "agent/todos/checklists.yaml"
         key = "read_pair"
         method = dict(path=["Read pair"], overview="Inspect two steps.", step="Optional.", focus="First instruction.",
                       tree=[dict(id="second", step="Optional.", focus="Second instruction.", receive=[""])])
         path.write_text(yaml.safe_dump(dict(checklists={key: method})), encoding="utf8")
-        version = _label_tree.revision(self.ctx, method)
+        version = _checklists.revision(self.ctx, method)
         initial = dict(name="checklist", arguments=dict(action="read", checklist_id=key, revision=version, step_index=0))
 
         def replies():
@@ -7229,7 +7060,7 @@ class NativeProviderTicketTest(TicketFixture):
                          [dict(kind="receipt_action", number=5, invocation=receipt["invocation"], operation="publish")])
         self.assertEqual(rows[5]["delivery"]["output"], "Finished")
 
-    def test_recent_reference_requires_fresh_selection_or_lookup_across_child_and_correction(self):
+    def test_recent_reference_requires_explicit_lookup_across_child_and_correction(self):
         self.invoke("projects-create", name="demo")
         lookup = [load_tool("fetch_url"), load_tool("publish")]
         probe = dict(name="exec", arguments=dict(argv=["fixture"]))
@@ -7237,14 +7068,13 @@ class NativeProviderTicketTest(TicketFixture):
         publish = dict(name="publish", arguments=dict(path="result.txt", text="Ready"))
         child = dict(name="todo", arguments=assignment("Check independently"))
         batches = [lookup, [probe], [probe], [lookup[1]], [invalid], [publish],
-                   [child], "Child", [lookup[0]], "Done", "Rebuilt directory", "Rebuilt selection"]
+                   [child], "Child", [lookup[0]], "Done", "Rebuilt directory", "Rebuilt reference"]
 
         async def runner(ctx, payload):
             return dict(ok=True, code=0, out="Checked", err="", seconds=1)
 
         self.ctx.api.substitute("exec.run", runner)
-        main, _ = self.provider_traffic("local", iter(batches),
-                                        select_tools=lambda n: ["fetch_url"] if n in (3, 11) else [])
+        main, _ = self.provider_traffic("local", iter(batches))
         ticket = self.invoke("ticket-create", project="demo", goal="Review")
         self.run_ticket(ticket["pm"])
         rows = [self.invoke("ticket-replay", id=ticket["id"], number=n, pair=True)["detail"] for n in range(1, 11)]
@@ -7260,10 +7090,9 @@ class NativeProviderTicketTest(TicketFixture):
         self.assertNotIn("fetch_url", menus[7])
         self.assertNotIn("fetch_url", rows[7]["tool_references"])
         for row, n in ((rows[3], 3), (forks[1], 11)):
-            self.assertEqual(menus[n]["fetch_url"], menus[1]["fetch_url"],
-                             "A recent reference still participates in ordinary automatic selection")
-            self.assertIn("selected", [reason["kind"] for reason in row["tool_sources"]["fetch_url"]])
-            self.assertNotIn("fetch_url", row["tool_references"])
+            self.assert_no_automatic_recall(row)
+            self.assertNotIn("fetch_url", menus[n])
+            self.assertIn("recent_tool", [r["kind"] for r in row["tool_references"]["fetch_url"]])
         self.assertEqual(menus[9]["fetch_url"], menus[1]["fetch_url"])
         self.assertEqual(rows[4]["status"], "rejected")
         self.assertFalse(rows[4].get("observations"))
@@ -7354,15 +7183,14 @@ class NativeProviderTicketTest(TicketFixture):
         self.invoke("projects-create", name="demo")
         width = _recall.policy.recall.tools
         query = "review candidate routes"
-        for reader, action, detached in (("context", "match", False), ("tool_labels", "inspect", False),
-                                         ("context", "match", True)):
+        for reader, action, detached in (("context", "match", False), ("context", "match", True)):
             with self.subTest(reader=reader, detached=detached):
                 def replies():
                     yield [load_tool(query)]
                     yield [load_tool(reader + "." + action)]
                     result = main[1]["messages"][-1]["content"]
                     number = int(re.search(r"search/(\d+)", result).group(1))
-                    args = dict(source=f"search/{number}", rank=width+1) if reader == "context" else dict(search=number)
+                    args = dict(source=f"search/{number}", rank=width+1)
                     yield [dict(name=reader, arguments=dict(action=action, **args))]
                     yield "Read"
                     yield "Rebuilt"
@@ -7387,19 +7215,13 @@ class NativeProviderTicketTest(TicketFixture):
                 receipt, = third["observations"].values()
                 self.assertEqual((receipt["ok"], receipt["name"]), (True, reader))
                 result = json.loads(receipt["output"])
-                if reader == "context":
-                    self.assertEqual(result["match"]["rank"], width + 1)
-                    coordinate = "disclosure.source_search"
-                else:
-                    self.assertEqual((result["search"], result["query"]), (number, query))
-                    coordinate = "disclosure.ranked_search"
+                self.assertEqual(result["match"]["rank"], width + 1)
+                coordinate = "disclosure.source_search"
                 rebuilt = self.invoke("ticket-fork", id=ticket["id"], number=3, exchange=0, rebuild=True)
                 self.assertEqual(main[-1], rebuilt["request"])
                 for wire, row in ((main[2], third), (main[-1], rebuilt)):
                     menu = self.recorded_tools(wire)
                     self.assertCountEqual(menu, {"todo", "means", "exec", "memory", reader})
-                    if reader != "context":
-                        self.assertIn("recent_tool", [r["kind"] for r in row["tool_references"]["context"]])
                     self.assertEqual(menu[reader]["parameters"]["properties"]["action"]["enum"], [action])
                     self.assertIn(prompt(coordinate, invocation=search["invocation"], number=number, count=width),
                                   menu[reader]["description"])
@@ -7472,7 +7294,7 @@ class NativeProviderTicketTest(TicketFixture):
         discover = [load_tool("*"), load_tool("ticket_close"),
                     dict(name="means", arguments=dict(collection="manual", query="ticket_close"))]
         delegate = dict(name="todo", arguments=assignment("Check one item"))
-        replies = [[load_tool("checklist")], [run], discover, [close], [delegate], [note, close],
+        replies = [[lookup_method("P.how")], [run], discover, [close], [delegate], [note, close],
                    [note, publish], [load_tool("done")], [done], "Step reply", [load_tool("ticket_close")],
                    "Root reply", "Branch return", [close]]
         main, _ = self.provider_traffic("local", iter(replies), select_tools=["ticket_close", "ticket_note", "publish"])
@@ -7488,7 +7310,7 @@ class NativeProviderTicketTest(TicketFixture):
             turn = turns[index]
             self.assertNotIn("ticket_close", self.recorded_tools(main[index]), "Non-root request offered ticket closure")
             self.assertNotIn("ticket_close", turn["tool_references"])
-            self.assertNotIn("ticket_close", turn["tool_lookup"]["shortlist"])
+            self.assertNotIn("ticket_close", turn.get("tool_lookup", {}).get("shortlist", []))
             self.assertNotIn("ticket_close", turn.get("reused_contracts", []))
         results = [m["content"] for m in main[3]["messages"] if m["role"] == "tool"]
         self.assertEqual(len(results), len(discover))
@@ -7510,10 +7332,10 @@ class NativeProviderTicketTest(TicketFixture):
         self.assertEqual(note_tool["parameters"]["properties"]["text"]["description"], help_text)
         registered = next(t for t in self.ctx.tools.list_tools() if t["name"] == "ticket_note")
         self.assertIn(help_text, _recall.manual(registered))
-        self.assertIn(help_text, _recall.tool_document(self.ctx, registered, {})["text"])
+        self.assertIn(help_text, _recall.tool_document(self.ctx, registered)["text"])
         path = self.directory / "agent/todos/prompts.yaml"
         data = load(path)
-        library = load(self.directory / "agent/todos/label-tree.yaml")
+        library = load(self.directory / "agent/todos/checklists.yaml")
         title = " / ".join(library["checklists"]["P.how"]["path"])
         guide = prompt("system.state.parent_step", method=title, step_position=1, step_count=1)
         for index, wire in enumerate(main):
@@ -7604,8 +7426,8 @@ class NativeProviderTicketTest(TicketFixture):
         self.scripted_notes("P.how")
         path = self.directory / "agent/todos/execution.yaml"
         rules = load(path)
-        entry = rules["model_input"]["entry_actions"]["checklist"]
-        attempt = dict(name="checklist", arguments=dict(action="run", checklist_id="unknown", **assignment("Review")))
+        entry = [op for op in rules["model_input"]["entry_actions"]["checklist"] if op != "run"]
+        attempt = dict(name="checklist", arguments=dict(action="open", path=["unknown"]))
         browse = dict(name="checklist", arguments=dict(action="list"))
         malformed = dict(name="checklist", arguments=dict(action="list", index=1))
         replies = [[attempt], [malformed], [browse], "Returned", "Replay", "Rebuilt", "Changed"]
@@ -7635,10 +7457,9 @@ class NativeProviderTicketTest(TicketFixture):
         self.assert_optional_notes(main[0], [1], entry=True)
         self.assertEqual(first["tool_lookup"]["matches"], ["checklist"])
         failed, = first["observations"].values()
-        self.assertEqual((failed["operation"], failed["ok"]), ("checklist.run", False))
+        self.assertEqual((failed["operation"], failed["ok"]), ("checklist.open", False))
         self.assertEqual(main[1]["messages"][-2]["tool_calls"][0]["function"], attempt)
-        indices = prompt("repair.method_indices", values=prompt("repair.method_index", value=1))
-        error = prompt("library.run_unknown", indices=indices)
+        error = prompt("diagnostics.checklist_label", index=0, label=repr("unknown"), parent="[]")
         self.assertEqual(json.loads(failed["output"])["error"], error)
         self.assertIn(json.dumps(error, ensure_ascii=False), main[1]["messages"][-1]["content"])
 
@@ -7652,9 +7473,9 @@ class NativeProviderTicketTest(TicketFixture):
         for wire in main[1:3]:
             check(wire, entry)
         continuation = [s for s in rejected["tool_sources"]["checklist"] if s["kind"] == "failed_call"]
-        self.assertCountEqual([s.get("action", "run") for s in continuation], entry)
+        self.assertCountEqual([s.get("action", "open") for s in continuation], [*entry, "run"])
         self.assertTrue(all(s["number"] == 1 and s["invocation"] == "1/0" and
-                            s["operation"] == "checklist.run" for s in continuation))
+                            s["operation"] == "checklist.open" for s in continuation))
         self.assertEqual(rejected["status"], "rejected")
         self.assertFalse(rejected.get("observations"))
         self.assertEqual(rejected["messages"][0]["tool_calls"][0]["function"], malformed)
@@ -7671,55 +7492,28 @@ class NativeProviderTicketTest(TicketFixture):
         path.write_text(yaml.safe_dump(rules), encoding="utf8")
         branch = self.invoke("ticket-fork", **origin, rebuild=True)
         self.assertEqual(branch["request"], main[-1])
-        check(main[-1], ["open", "run"])
+        check(main[-1], ["open"])
         self.assertEqual(self.invoke("ticket-replay", id=tid, number=3, pair=True)["detail"], rejected)
 
-    def test_partial_receipt_keeps_the_missing_entry_selectable_after_a_qualified_lookup(self):
-        from ai_new.modules.agent_common import llm
-
+    def test_qualified_lookup_and_failure_keep_the_issued_operation_without_reselection(self):
         self.invoke("projects-create", name="demo")
-        policy = load(self.directory / "agent/todos/execution.yaml")["model_input"]
-        entry = policy["automatic_entry_actions"]["context"]
         read = dict(name="context", arguments=dict(action="read", source="missing-source"))
-
-        async def measure(ctx, payload):
-            if limited and payload.get("tools"):
-                spec = self.recorded_tools(payload).get("context")
-                if spec and set(entry) <= set(spec["parameters"]["properties"]["action"]["enum"]):
-                    evicted.append(spec["name"])
-                    return dict(ok=True, exact=True, capacity=8192, input_tokens=8192)
-            return await llm._input_size(ctx, payload)
-
-        self.ctx.api.substitute("llm.input_size", measure)
-        for choose, limited in ((False, False), (True, False), (True, True)):
-            with self.subTest(choose=choose, limited=limited):
-                replies = [[load_tool("context.read")], [read], "Returned"]
-                selectors, evicted = [], []
-                main, _ = self.provider_traffic("local", iter(replies), selector_requests=selectors,
-                                                select_tools=lambda n: ["context"] if n == 1 or n == 2 and choose else [])
-                ticket = self.invoke("ticket-create", project="demo", goal="Inspect the source.")
-                self.run_ticket(ticket["pm"])
-                lookup, issued, returned = [
-                    self.invoke("ticket-replay", id=ticket["id"], number=n, pair=True)["detail"] for n in (1, 2, 3)]
-                self.assertEqual(main, [json.loads(row["wire"][0]["request"]) for row in (lookup, issued, returned)])
-                self.assertNotIn("context", issued["tool_lookup"]["shortlist"])
-                self.assertEqual(self.recorded_tools(main[1])["context"]["parameters"]["properties"]["action"]["enum"],
-                                 ["read"], "A qualified lookup must remain narrow")
-                failed, = issued["observations"].values()
-                self.assertEqual((failed["operation"], failed["ok"]), ("context.read", False))
-                trace = returned["tool_lookup"]
-                self.assertIn("context", trace["shortlist"], "A partial receipt hid a missing automatic entry")
-                actual = trace["rerank"]["request"]["messages"]
-                self.assertIn(actual, [s["messages"] for s in selectors])
-                rows = [json.loads(line) for line in actual[0]["content"].splitlines() if line.startswith('{"number":')]
-                position, = [row["number"] for row in rows if row["name"] == "context"]
-                self.assertEqual(trace["rerank"]["selected"], [position] if choose else [])
-                reasons = returned["tool_sources"]["context"]
-                self.assertEqual(bool(evicted), limited)
-                fitted = choose and not limited
-                self.assertEqual({s["kind"] for s in reasons}, {"failed_call", "selected"} if fitted else {"failed_call"})
-                actions = self.recorded_tools(main[2])["context"]["parameters"]["properties"]["action"]["enum"]
-                self.assertCountEqual(actions, ["read", *entry] if fitted else ["read"])
+        replies = [[load_tool("context.read")], [read], "Returned"]
+        main, _ = self.provider_traffic("local", iter(replies))
+        ticket = self.invoke("ticket-create", project="demo", goal="Inspect the source.")
+        self.run_ticket(ticket["pm"])
+        lookup, issued, returned = [
+            self.invoke("ticket-replay", id=ticket["id"], number=n, pair=True)["detail"] for n in (1, 2, 3)]
+        self.assertEqual(main, [json.loads(row["wire"][0]["request"]) for row in (lookup, issued, returned)])
+        self.assert_no_automatic_recall(issued)
+        self.assertEqual(self.recorded_tools(main[1])["context"]["parameters"]["properties"]["action"]["enum"],
+                         ["read"], "A qualified lookup must remain narrow")
+        failed, = issued["observations"].values()
+        self.assertEqual((failed["operation"], failed["ok"]), ("context.read", False))
+        self.assert_no_automatic_recall(returned)
+        self.assertEqual({s["kind"] for s in returned["tool_sources"]["context"]}, {"failed_call"})
+        actions = self.recorded_tools(main[2])["context"]["parameters"]["properties"]["action"]["enum"]
+        self.assertEqual(actions, ["read"])
 
     def test_automatic_context_entry_changes_without_narrowing_explicit_lookup(self):
         self.invoke("projects-create", name="demo")
@@ -7740,12 +7534,32 @@ class NativeProviderTicketTest(TicketFixture):
             self.assertCountEqual(params["action"]["enum"], expected, "Context must expose the current entry actions")
             self.assert_discovery_hint(self.recorded_tools(wire), "context")
 
+        manual = dict(name="means", arguments=dict(collection="manual", query="todo"))
+        main, _ = self.provider_traffic("local", iter([[manual], "Done", [load_tool("context")], "Returned"]),
+                                        select_tools=["context"])
+        fresh = self.invoke("ticket-create", project="demo", goal="Inspect the available information.")
+        self.run_ticket(fresh["pm"])
+        for wire in main:
+            self.assertEqual(self.recorded_tools(wire)["context"]["parameters"]["properties"]["action"]["enum"],
+                             ["status"])
+        policy["context"] = initial
+        path.write_text(yaml.safe_dump(cfg), encoding="utf8")
+        origin = dict(id=fresh["id"], number=2, exchange=0)
+        changed = self.invoke("ticket-fork", **origin, rebuild=True)
+        self.assert_no_automatic_recall(changed)
+        self.assertNotIn("context", self.recorded_tools(changed["request"]),
+                         "Changed action policy silently widened a previous automatic grant")
+        explicit = self.invoke("ticket-fork", **origin, cursor=changed["cursor"])
+        self.assert_no_automatic_recall(explicit)
+        fields = self.recorded_tools(explicit["request"])["context"]["parameters"]["properties"]
+        self.assertCountEqual(fields["action"]["enum"], _schema.actions(builtin("context")))
+
     def test_default_reranker_maps_each_document_to_current_tools_notes_and_memory(self):
         self.invoke("projects-create", name="demo")
         self.scripted_notes("P.what", "P.how")
         prompts = load(self.directory / "agent/todos/prompts.yaml")
         capability = prompts["selector_capabilities"]["checklist.save"]
-        method = load(self.directory / "agent/todos/label-tree.yaml")["checklists"]["P.how"]
+        method = load(self.directory / "agent/todos/checklists.yaml")["checklists"]["P.how"]
         cue = "\n".join([" / ".join(method["path"]), method["overview"], *self.method_focus(method)])
         goal, followup = "Original brief MARK-47", "Save the approach for another ticket"
         submissions, chats = [], []
@@ -7821,6 +7635,47 @@ class NativeProviderTicketTest(TicketFixture):
         self.assertTrue(chats)
         self.assertNotIn(criterion, str(chats))
         self.assertEqual(self.invoke("ticket-replay", **replay)["detail"], live)
+
+    def test_competing_memory_passages_preserve_relevance_and_diversify_on_rebuild(self):
+        self.invoke("projects-create", name="demo")
+        settings = load(self.directory / "agent_common/demand_engine/demands/platform-contract.yaml")["settings"]
+        repeated = "Return the count of red crates in the dock inventory for aisle "
+        a, b, c = (repeated + part for part in "ABC")
+        distinct, excluded = "Invoice records list seven crates", "Unrelated material"
+        scores = {a: .99, b: .98, c: .97, distinct: .91, excluded: .49}
+
+        def rank(payload):
+            docs = json.loads(payload["body"])["documents"]
+            def score(doc):
+                return next((value for text, value in scores.items() if doc.endswith(text)), 0)
+            return ranker_response([dict(index=i, relevance_score=score(doc)) for i, doc in enumerate(docs)])
+
+        main, _ = self.provider_traffic("local", iter([b, distinct, "Acknowledged", "Live", "Branch"]),
+                                        rerank_transport=rank)
+        ticket = self.invoke("ticket-create", project="demo", goal=a)
+        self.run_ticket(ticket["pm"])
+        for message in (c, excluded, "Which counts are available?"):
+            self.invoke("ticket-message", id=ticket["id"], text=message)
+            self.run_ticket(ticket["pm"])
+        source = dict(id=ticket["id"], number=4)
+        live = self.invoke("ticket-replay", **source, pair=True)["detail"]
+        branch = self.invoke("ticket-fork", **source, exchange=0, rebuild=True)
+        for row, wire in ((live, main[-2]), (branch, main[-1])):
+            lookup = row["memory_lookup"]
+            trace = lookup["rerank"]
+            text = "\n".join(m["content"] for m in wire["messages"])
+            self.assertIn(distinct, text, "Repetition displaced a qualified, distinct Memory passage")
+            self.assertIn(a, text)
+            self.assertIn(b, text)
+            self.assertNotIn(c, text)
+            self.assertNotIn(excluded, text)
+            self.assertEqual(len(lookup["shown"]), settings["recall"]["automatic_memory"])
+            self.assertEqual(trace["mmr"]["relevance_weight"], settings["recall"]["memory_relevance_weight"])
+            self.assertEqual([s["number"] for s in trace["mmr"]["steps"]], trace["selected"])
+            self.assertEqual([s["relevance"] for s in trace["mmr"]["steps"]], [scores[a], scores[distinct], scores[b]])
+            self.assertEqual(trace["ranked_documents"], live["memory_lookup"]["rerank"]["ranked_documents"])
+            for other in ("tool_lookup", "note_lookup"):
+                self.assertNotIn("mmr", row[other]["rerank"])
 
     def test_sentence_score_nominates_one_original_memory_passage_on_entry_and_rebuild(self):
         self.invoke("projects-create", name="demo")
@@ -7963,20 +7818,22 @@ class NativeProviderTicketTest(TicketFixture):
         self.invoke("projects-create", name="demo")
         self.scripted_notes("P.how", single_step=True)
         run = dict(name="checklist", arguments=dict(action="run", checklist_id="P.how", **assignment("Check this method")))
-        read = dict(name="checklist", arguments=dict(action="open", checklist_id="P.how"))
-        replies = [[load_tool("checklist.run")], [run], [read], "Step reply", "Returned", "Branch"]
+        path = load(self.directory / "agent/todos/checklists.yaml")["checklists"]["P.how"]["path"]
+        read = dict(name="checklist", arguments=dict(action="open", path=path))
+        replies = [[lookup_method("P.how")], [run], [read], "Step reply", "Returned", "Branch"]
         main, _ = self.provider_traffic("local", iter(replies), select_tools=["checklist"],
                                         select_operations=lambda n: ["checklist.save"] if n else [])
         ticket = self.invoke("ticket-create", project="demo", goal="Examine the method.")
         self.run_ticket(ticket["pm"])
         turns = [self.invoke("ticket-replay", id=ticket["id"], number=n, pair=True)["detail"] for n in range(1, 6)]
         self.assertEqual(main, [json.loads(turn["wire"][0]["request"]) for turn in turns])
-        self.assertNotIn("checklist", turns[1]["tool_lookup"]["shortlist"])
-        self.assertEqual(self.recorded_tools(main[1])["checklist"]["parameters"]["properties"]["action"]["enum"], ["run"])
-        for turn, wire in zip(turns[2:], main[2:], strict=True):
-            self.assertEqual(turn["tool_lookup"]["matches"], ["checklist"])
-            self.assertEqual(turn["tool_lookup"]["rerank"]["operations"], ["checklist.save"])
-            self.assertIn("focus", self.recorded_tools(wire)["checklist"]["parameters"]["properties"])
+        self.assert_no_automatic_recall(turns[1])
+        self.assertIn("run", self.recorded_tools(main[1])["checklist"]["parameters"]["properties"]["action"]["enum"])
+        self.assertEqual(turns[2]["tool_lookup"]["rerank"]["operations"], ["checklist.save"])
+        for i in (3, 4):
+            self.assert_no_automatic_recall(turns[i])
+        self.assertIn("focus", self.recorded_tools(main[2])["checklist"]["parameters"]["properties"])
+        self.assertNotIn("focus", self.recorded_tools(main[4])["checklist"]["parameters"]["properties"])
         self.assertEqual(next(iter(turns[2]["observations"].values()))["operation"], "checklist.open")
         self.assertIn("result_reader", [r["kind"] for r in turns[3]["tool_sources"]["checklist"]])
         self.assertFalse(turns[3].get("observations"))
@@ -7991,7 +7848,7 @@ class NativeProviderTicketTest(TicketFixture):
         self.assertNotIn("checklist", self.recorded_tools(main[-1]))
         self.assertEqual(last["tool_lookup"]["rerank"]["operations"], [])
 
-    def test_operation_selection_expires_on_correction_and_child_return(self):
+    def test_operation_selection_stays_local_on_correction_and_child_return(self):
         self.invoke("projects-create", name="demo")
         invalid = dict(name="exec", arguments=dict(argv="invalid"))
         child = dict(name="todo", arguments=assignment("Check a claim."))
@@ -8009,7 +7866,9 @@ class NativeProviderTicketTest(TicketFixture):
         for i, wire in enumerate(main):
             spec = self.recorded_tools(wire).get("checklist")
             actions = spec["parameters"]["properties"]["action"]["enum"] if spec else []
-            self.assertEqual("save" in actions, i in (0, 2), "A previous selection granted a new Todo a form")
+            self.assertIn("save", actions, "The current Todo lost its selected operation")
+            if i not in (0, 2):
+                self.assert_no_automatic_recall(turns[i])
         receipt, = turns[2]["observations"].values()
         self.assertEqual((receipt["operation"], receipt["ok"]), ("checklist.save", True))
         self.assertEqual(json.loads(receipt["output"])["change"], "created")
@@ -8017,13 +7876,12 @@ class NativeProviderTicketTest(TicketFixture):
         self.assertIn(receipt["invocation"], str(main[3]["messages"][-1]))
         self.assertEqual(turns[-1]["delivery"]["output"], "Returned")
 
-    def test_selected_tool_runs_without_a_search_and_only_its_reader_stays(self):
+    def test_selected_tool_and_receipt_reader_keep_independent_sources(self):
         import sys
 
         self.invoke("projects-create", name="demo")
         selections = ["context", "fetch_url"]
         call = dict(name="context", arguments=dict(action="status"))
-        # Status returns only metadata. A public result in the same batch exercises an empty selector response.
         probe = dict(name="exec", arguments=dict(argv=[sys.executable, "-c", "print('PUBLIC-RESULT', end='')"]))
         batch = [call, probe]
 
@@ -8040,7 +7898,7 @@ class NativeProviderTicketTest(TicketFixture):
         self.assertEqual(main, [json.loads(row["wire"][0]["request"]) for row in (first, returned)])
         self.assertEqual(first["tool_lookup"]["matches"], selections)
         menu = self.recorded_tools(main[0])
-        self.assert_recall_menu(first, menu, links={})
+        self.assert_recall_menu(first, menu, indices=[])
         self.assertIn("status", menu["context"]["parameters"]["properties"]["action"]["enum"])
         self.assertEqual(menu["fetch_url"]["parameters"]["required"], ["url"])
         self.assertEqual([(r["name"], r["ok"]) for r in first["observations"].values()],
@@ -8051,14 +7909,11 @@ class NativeProviderTicketTest(TicketFixture):
         self.assertEqual([status["role"], result["role"]], ["tool", "tool"])
         self.assertEqual([status["tool_call_id"], result["tool_call_id"]], [c["id"] for c in submitted["tool_calls"]])
         self.assertIn("PUBLIC-RESULT", result["content"])
-        lookup = returned["tool_lookup"]
-        self.assertEqual(lookup["query"], "PUBLIC-RESULT\n" + prompt("memory_labels.process_exit", code=0))
-        self.assertIn(lookup["rerank"]["request"]["messages"], [s["messages"] for s in selectors])
-        self.assertEqual(lookup["rerank"]["selected"], [])
-        self.assertEqual(set(selections).intersection(self.recorded_tools(main[1])), {"context"})
-        self.assertEqual([row["kind"] for row in returned["tool_sources"]["context"]], ["result_reader"])
-        self.assertCountEqual(self.recorded_tools(main[1])["context"]["parameters"]["properties"]["action"]["enum"],
-                              _schema.actions(builtin("context")))
+        self.assert_no_automatic_recall(returned)
+        self.assertEqual(set(selections).intersection(self.recorded_tools(main[1])), set(selections))
+        self.assertIn("result_reader", [row["kind"] for row in returned["tool_sources"]["context"]])
+        self.assertIn("entry_selection", [row["kind"] for row in returned["tool_sources"]["fetch_url"]])
+        self.assertEqual(self.recorded_tools(main[1])["fetch_url"], menu["fetch_url"])
         self.assertEqual(returned["delivery"]["output"], "Returned")
 
     def test_window_keeps_selected_forms_in_selector_priority_before_references(self):
@@ -8095,8 +7950,6 @@ class NativeProviderTicketTest(TicketFixture):
     def test_selected_capabilities_and_note_indices_share_one_directory(self):
         self.scripted_notes("P.what", "P.how")
         self.invoke("projects-create", name="demo")
-        self.set_tool_labels("fetch_url", ["what"], ["how"])
-        self.set_tool_labels("ticket_note", ["what"], ["how"])
         names = ["fetch_url", "context", "project_tool"]
         main, _ = self.provider_traffic("local", iter(["Direct reply", "Private reply", "Without search"]),
                                         select_notes=True, select_tools=names)
@@ -8109,7 +7962,7 @@ class NativeProviderTicketTest(TicketFixture):
         self.assertEqual(detail["retrieval"]["offered"], names)
         self.assertEqual(detail["retrieval"]["referenced"], [])
         menu = self.recorded_tools(wire)
-        self.assert_recall_menu(detail, menu, links={i: ["fetch_url", "ticket_note"] for i in (1, 2)})
+        self.assert_recall_menu(detail, menu, indices=[1, 2])
         self.assertEqual(menu["fetch_url"]["parameters"]["required"], ["url"])
         policy = load(self.directory / "agent/todos/execution.yaml")["model_input"]
         context = menu["context"]["parameters"]["properties"]
@@ -8121,7 +7974,7 @@ class NativeProviderTicketTest(TicketFixture):
         self.assertNotIn("argv", menu["project_tool"]["parameters"]["properties"])
         self.assert_optional_notes(wire, [1, 2])
         system = wire["messages"][0]["content"]
-        self.assertEqual(system.count("ticket_note (append a ticket note) [Note 1, 2]"), 1)
+        self.assertNotIn("ticket_note", detail["tool_references"])
         for name in names:
             self.assertNotIn(f"{name} (", system)
         self.assertFalse(detail.get("observations"))
@@ -8132,7 +7985,7 @@ class NativeProviderTicketTest(TicketFixture):
         original_heading = Template(prompts["directory"]["list"]).substitute(tools="").strip()
         self.assertEqual(system.count(original_heading), 1)
         prompts["directory"].update(list="\n[NEW_DIRECTORY] $tools", item="ITEM $name with $purpose",
-                                    notes="$reference LINKS $indices", separator=" OR ")
+                                    separator=" OR ")
         prompts["disclosure"]["operations"]["checklist"]["run"] = "RUN_MARKER"
         prompts["disclosure"]["directory"] = "OTHER_QUERIES $actions"
         path.write_text(yaml.safe_dump(prompts), encoding="utf8")
@@ -8141,7 +7994,7 @@ class NativeProviderTicketTest(TicketFixture):
         private = main[-1]["messages"][0]["content"]
         self.assertNotIn(original_heading, private)
         self.assertEqual(private.count("[NEW_DIRECTORY]"), 1)
-        self.assertIn("[NEW_DIRECTORY] ITEM ticket_note with append a ticket note LINKS 1, 2 OR ITEM", private)
+        self.assertIn("[NEW_DIRECTORY] ITEM ", private)
         rebuilt = self.recorded_tools(main[-1])
         self.assertNotIn("ticket_note", rebuilt)
         for name in names:
@@ -8166,177 +8019,9 @@ class NativeProviderTicketTest(TicketFixture):
             self.assertEqual(limited[name]["parameters"], rebuilt[name]["parameters"])
             self.assert_discovery_hint(limited, name)
 
-    def test_label_edits_change_tool_references_and_reverse_candidates(self):
-        write = dict(name="ticket_note", arguments=dict(text="Actual evidence"))
-        load = [load_tool("ticket_note")]
-        batches = iter(["Prefix only", load, [write], "Returned", load, [write], "No selection", "Longer path"])
-        main, _ = self.provider_traffic("local", batches, select_notes=lambda sent: sent != 6)
-        self.scripted_notes()
-        self.invoke("projects-create", name="demo")
-        methods = dict(project="demo", section="methods")
-        paths = [["Fixture", word] for word in ("Read", "Save")]
-        for path in paths:
-            method = dict(path=path, overview=f"A {path[-1]} situation.", step="Private instruction.", focus="Receipt", tree=[])
-            revision = self.invoke("library-control", **methods)["revision"]
-            change = dict(action="install", method=method, revision=revision, confirm=True)
-            self.invoke("library-control", **methods, change=change)
-        before = self.invoke("library-control", **methods)["methods"]
-        self.assertTrue(all("tools" not in method for method in before))
-        for path in (["Fixture"], *paths, [*paths[1], "More"]):
-            self.set_tool_labels("ticket_note", path)
-            self.assertEqual(self.invoke("library-control", **methods)["methods"], before)
-            start = len(main)
-            ticket = self.invoke("ticket-create", project="demo", goal="Inspect the record")
-            self.run_ticket(ticket["pm"])
-            def replay(n):
-                detail = self.invoke("ticket-replay", id=ticket["id"], number=n, pair=True)["detail"]
-                self.assertEqual(main[start+n-1], json.loads(detail["wire"][0]["request"]))
-                return detail
-            first = replay(1)
-            self.assertIs(main[start]["think"], True)
-            self.assert_optional_notes(main[start], [1, 2])
-            self.assertEqual(first["tool_lookup"]["rerank"]["selected"], [])
-            menu = self.recorded_tools(main[start])
-            matches = {tuple(row["path"]): row for row in first["note_lookup"]["matches"]}
-            self.assertEqual(set(matches), set(map(tuple, paths)))
-            self.assertNotIn("ticket_note", menu)
-            self.assertEqual("ticket_note" in main[start]["messages"][0]["content"], path in paths,
-                             f"Expected exact label path for ticket_note with {path!r}")
-            if path not in paths:
-                self.assertFalse(first.get("observations"))
-                self.assertEqual(len(main), start + 1)
-                continue
-            matched = matches[tuple(path)]
-            self.assertEqual(first["tool_references"]["ticket_note"], [dict(kind="note", index=matched["index"])])
-            search, = first["observations"].values()
-            self.assertEqual((search["name"], search["ok"]), ("means", True))
-            loaded = replay(2)
-            self.assertIn("text", self.recorded_tools(main[start+1])["ticket_note"]["parameters"]["properties"])
-            self.assertNotIn("ticket_note", loaded["tool_references"])
-            self.assertIn("lookup", [s["kind"] for s in loaded["tool_sources"]["ticket_note"]])
-            self.assertEqual([row["id"] for row in matches.values() if "ticket_note" in row.get("tools", [])],
-                             [matched["id"]])
-            receipt, = loaded["observations"].values()
-            self.assertEqual((receipt["name"], receipt["ok"], receipt["submission_index"]), ("ticket_note", True, 0))
-            following = replay(3)
-            lookup = following["note_lookup"]
-            self.assertEqual(lookup["linked_candidates"], [matched["id"]], "Wrong reverse Label candidate")
-            self.assertIn(matched["id"], [row["id"] for row in lookup["shortlist"]])
-            messages = main[start+2]["messages"]
-            result, = [message for message in messages if message["role"] == "tool"]
-            self.assertIn("Actual evidence", result["content"])
-            self.assertEqual(result["tool_call_id"], messages[2]["tool_calls"][0]["id"])
-            if path == paths[0]:
-                self.assertEqual([r["id"] for r in lookup["matches"] if r.get("via_tools") == ["ticket_note"]],
-                                 [matched["id"]])
-            else:
-                self.assertEqual(lookup["rerank"]["selected"], [])
-                self.assertNotIn(prompt("recall.notes"), str(messages))
-                self.assertIn("ticket_note", self.recorded_tools(main[start+2]))
-                self.assertEqual(following["tool_sources"]["ticket_note"],
-                                 [dict(kind="receipt_action", operation="ticket_note", number=2,
-                                       invocation=receipt["invocation"])])
-                self.assertNotIn("ticket_note", following["tool_references"])
-        self.assertEqual(len(main), 8)
-
-    def test_indexed_memory_does_not_change_the_saved_memory_label_signature(self):
-        self.scripted_notes("P.what")
-        self.invoke("projects-create", name="demo")
-        self.set_tool_labels("memory")
-        lookup = [load_tool(name) for name in ("tool_labels.save", "tool_labels.show", "memory")]
-        actions = [
-            dict(name="tool_labels", arguments=dict(action="save", name="memory", path=["what"])),
-            dict(name="tool_labels", arguments=dict(action="show", name="memory", full=True)),
-            dict(name="means", arguments=dict(collection="manual", query="memory")),
-            dict(name="memory", arguments=dict(action="conversation", indexed="user")),
-        ]
-        batches = iter(["Acknowledged", lookup, actions, "Checked"])
-        main, _ = self.provider_traffic("local", batches, select_notes=True, select_user_memory_at=(3,))
-        ticket = self.invoke("ticket-create", project="demo", goal="Earlier request")
-        self.run_ticket(ticket["pm"])
-        self.invoke("ticket-message", id=ticket["id"], text="Review our conversation")
-        self.run_ticket(ticket["pm"])
-        issued, returned = [self.invoke("ticket-replay", id=ticket["id"], number=n, pair=True)["detail"]
-                            for n in (3, 4)]
-        self.assertEqual(main[2:], [json.loads(turn["wire"][0]["request"]) for turn in (issued, returned)])
-        self.assertEqual(issued["memory_lookup"]["shown"][0]["user_turn"], 1)
-        self.assertIn("indexed", self.recorded_tools(main[2])["memory"]["parameters"]["properties"])
-        receipts = list(issued["observations"].values())
-        self.assertEqual([(r["name"], r["ok"]) for r in receipts], [(a["name"], True) for a in actions])
-        saved, shown = (json.loads(r["output"]) for r in receipts[:2])
-        self.assertEqual(shown["revision"], saved["revision"])
-        self.assertEqual(shown["learned"]["path"], ["what"])
-        self.assertNotIn("indexed", [p["name"] for p in shown["tool"]["params"]])
-        self.assertIn("indexed", receipts[2]["output"])
-        self.assertEqual(json.loads(receipts[3]["output"])["matches"][0]["user"], "Earlier request")
-        self.assertFalse(returned["memory_lookup"]["shown"])
-        self.assertEqual(returned["note_lookup"]["linked_candidates"], ["P.what"])
-        self.assertEqual(returned["note_lookup"]["matches"][0]["via_tools"], ["memory"])
-        self.assertIn(dict(kind="note", index=1), returned["tool_sources"]["memory"])
-        self.assertNotIn("indexed", self.recorded_tools(main[3])["memory"]["parameters"]["properties"])
-        self.assertNotIn("session_recall", self.recorded_tools(main[3]))
-        library = self.invoke("library-control", section="methods", project="demo")
-        route, = [r for r in library["routes"] if r["path"] == ["what"]]
-        self.assertEqual(route["available"], ["memory"])
-
-    def test_disabled_project_command_labels_stay_scoped_and_never_grant_access(self):
-        self.scripted_notes("P.what")
-        self.ctx.cfg["server"]["auth"]["enabled"] = True
-        for project in ("demo", "other"):
-            self.invoke("projects-create", name=project)
-        name = "private_probe"
-        command = dict(scope="project", description="Read one fixture.", argv=["fixture", "private-argument"])
-
-        def update(action, target=name, **values):
-            options = dict(project="demo", section="tools")
-            revision = self.invoke("library-control", **options)["revision"]
-            change = dict(action=action, name=target, confirm=True, revision=revision, **values)
-            self.invoke("library-control", **options, change=change)
-
-        update("register", command=command)
-        self.set_tool_labels(name, ["what"])
-        main, _ = self.provider_traffic("local", iter(["Direct"] * 5), select_notes=True)
-
-        def check(project, state):
-            library = self.invoke("library-control", project=project, section="methods")
-            matches = [r for r in library["routes"] if r["path"] == ["what"]]
-            if state:
-                route, = matches
-                self.assertEqual(route[state], [name])
-                self.assertFalse(route["available" if state == "unavailable" else "unavailable"])
-            else:
-                self.assertNotIn(name, str(matches))
-            ticket = self.invoke("ticket-create", project=project, goal="Review")
-            self.run_ticket(ticket["pm"])
-            detail = self.invoke("ticket-replay", id=ticket["id"], number=1, pair=True)["detail"]
-            wire = main[-1]
-            self.assertEqual(wire, json.loads(detail["wire"][0]["request"]))
-            self.assert_optional_notes(wire, [1])
-            self.assertNotIn(name, self.recorded_tools(wire))
-            self.assertEqual(name in detail["tool_references"], state == "available")
-            self.assertEqual(name in wire["messages"][0]["content"], state == "available")
-            self.assertEqual(name in wire["messages"][1]["content"], state == "unavailable")
-            self.assertEqual(prompt("recall.unavailable", names=name) in str(wire), state == "unavailable")
-            self.assertNotIn("private-argument", str(wire))
-            if not state:
-                self.assertNotIn(name, str(wire))
-            self.assertFalse(detail.get("observations"))
-
-        check("demo", "available")
-        update("disable")
-        check("demo", "unavailable")
-        check("other", None)
-        update("enable")
-        update("disable", "exec")
-        check("demo", "unavailable")
-        update("enable", "exec")
-        update("replace", command=dict(command, description="Replacement command."))
-        check("demo", None)
-        self.assertEqual(len(main), 5)
-
     def test_opened_note_keeps_its_index_on_return_and_rebuild(self):
         self.scripted_notes("P.how", "P.what")
-        methods = load(self.directory / "agent/todos/label-tree.yaml")["checklists"]
+        methods = load(self.directory / "agent/todos/checklists.yaml")["checklists"]
         inspect = dict(name="checklist", arguments=dict(action="open", index=1))
         run = dict(name="checklist", arguments=dict(action="run", index=1, **assignment("Inspect")))
         names = [" / ".join(row["path"]) for row in methods.values()]
@@ -8350,8 +8035,8 @@ class NativeProviderTicketTest(TicketFixture):
                          for n in (1, 2)]
         opened, other = first["origins"]["state"]["checklist_choices"]
         choices = second["origins"]["state"]["checklist_choices"]
-        self.assertEqual(choices, [opened, other], "Opened Note index changed at the next decision")
-        self.assertEqual([m["id"] for m in second["note_lookup"]["matches"]], [other["id"]])
+        self.assertEqual(choices, [opened], "Opened Note index changed at the next decision")
+        self.assert_no_automatic_recall(second, opened=True)
         self.assertEqual(second["note_lookup"]["opened"][0]["id"], opened["id"])
         self.assertEqual(json.loads(second["wire"][0]["request"]), main[1])
         self.assertIn(prompt("recall.opened"), main[1]["messages"][-1]["content"])
@@ -8372,77 +8057,77 @@ class NativeProviderTicketTest(TicketFixture):
         self.assert_method_note(methods[other["id"]], main[-1]["messages"][-1]["content"], visible=False)
 
     def test_focus_only_native_save_changes_the_open_method_revision(self):
-        from ai_new.modules.agent.todos.private import _label_tree
+        from ai_new.modules.agent.todos.private import _checklists
 
         self.invoke("projects-create", name="demo")
-        path = self.directory / "agent/todos/label-tree.yaml"
+        path = self.directory / "agent/todos/checklists.yaml"
         fields = dict(path=["Compare"], overview="New observations.", step="Check source identifiers.")
         original = dict(fields, focus="Dates")
         path.write_text(yaml.safe_dump(dict(checklists=dict(compare=original))), encoding="utf8")
-        revision = _label_tree.revision(self.ctx, original)
+        revision = _checklists.revision(self.ctx, original)
         replacement = dict(fields, checklist_id="compare", revision=revision, focus=["Date gaps"])
         inspect = dict(name="checklist", arguments=dict(action="open", index=1))
         update = dict(name="checklist", arguments=dict(action="save", **replacement))
         stale = dict(name="checklist", arguments=dict(action="run", index=1, **assignment("Review the evidence")))
         selectors = []
-        main, _ = self.provider_traffic("local", iter([[load_tool("checklist.save")], [inspect, update, stale],
-                                                      "Direct reply"]), select_notes=True, selector_requests=selectors)
+        main, _ = self.provider_traffic("local", iter([[inspect, update, stale], "Direct reply"]),
+                                        select_notes=True, selector_requests=selectors,
+                                        select_tools=["checklist"], select_operations=lambda n: ["checklist.save"] if n == 0 else [])
         ticket = self.invoke("ticket-create", project="demo", goal="Compare recent observations.")
         self.run_ticket(ticket["pm"])
-        issued = self.invoke("ticket-replay", id=ticket["id"], number=2, pair=True)["detail"]
+        issued = self.invoke("ticket-replay", id=ticket["id"], number=1, pair=True)["detail"]
         opened, saved, rejected = issued["observations"].values()
         self.assertEqual([(r["operation"], r["ok"]) for r in (opened, saved, rejected)],
                          [("checklist.open", True), ("checklist.save", True), ("checklist.run", False)])
         self.assertIn(original["step"], opened["output"])
         self.assertIn(prompt("library.focus_step", focus=original["focus"], step=original["step"]), opened["output"])
-        self.assertIn(prompt("library.run_stale"), str(main[2]["messages"]))
+        self.assertIn(prompt("library.run_stale"), str(main[1]["messages"]))
         receipt = json.loads(saved["output"])
         self.assertEqual(receipt["focus"], "Date gaps")
         self.assertNotEqual(receipt["revision"], revision)
-        self.assert_method_note(original, main[1]["messages"][-1]["content"])
-        self.assert_optional_notes(main[2], [2], entry=True)
-        self.assert_method_note(dict(original, focus="Date gaps"), main[2]["messages"][-1]["content"])
+        self.assert_method_note(original, main[0]["messages"][-1]["content"])
+        self.assertNotIn(prompt("recall.notes"), str(main[1]["messages"]))
         choices = [json.loads(line) for request in selectors for line in request["messages"][0]["content"].splitlines()
                    if line.startswith('{"number":') and json.loads(line).get("name") == "Compare"]
-        self.assertEqual([c["focus"] for c in choices], [["Dates"], ["Dates"], ["Date gaps"]])
+        self.assertEqual([c["focus"] for c in choices], [["Dates"]])
         self.assertEqual(load(path)["checklists"]["compare"]["focus"], "Date gaps")
 
     def test_checklist_edit_rejects_the_issued_index_and_rebinds_the_next_request(self):
-        from ai_new.modules.agent.todos.private import _label_tree
+        from ai_new.modules.agent.todos.private import _checklists
 
         self.scripted_notes("P.how")
-        original = load(self.directory / "agent/todos/label-tree.yaml")["checklists"]["P.how"]
-        revision = _label_tree.revision(self.ctx, original)
+        original = load(self.directory / "agent/todos/checklists.yaml")["checklists"]["P.how"]
+        revision = _checklists.revision(self.ctx, original)
         inspect = dict(name="checklist", arguments=dict(action="open", index=1))
         replacement = dict(path=original["path"], overview="Fresh case for this revision.", step="New procedure.")
         edit = dict(name="checklist", arguments=dict(action="save", checklist_id="P.how",
                                                      revision=revision, **replacement))
         stale = dict(name="checklist", arguments=dict(action="run", index=1, **assignment("Review")))
-        current = dict(name="checklist", arguments=dict(stale["arguments"], index=2))
+        current = dict(name="checklist", arguments=dict(stale["arguments"], index=1))
         results = ["Checked"] + [item["id"] + " reply" for item in original.get("tree", [])]
-        by_id = [dict(name="checklist", arguments=dict(action="open", checklist_id="P.how")),
-                 dict(name="checklist", arguments=dict(action="run", checklist_id="P.how", **assignment("Review")))]
-        replies = [[load_tool("checklist"), load_tool("checklist.save")], [inspect, edit, stale, *by_id],
-                   [current], *results, "Returned"]
-        main, _ = self.provider_traffic("local", iter(replies), select_notes=True)
+        replies = [[inspect, edit, stale], "Rejected stale indices", [current], *results, "Returned"]
+        main, _ = self.provider_traffic("local", iter(replies), select_notes=True,
+                                        select_tools=["checklist"], select_operations=lambda n: ["checklist.save"] if n == 0 else [])
         self.invoke("projects-create", name="demo")
         ticket = self.invoke("ticket-create", project="demo", goal="Review the selected method.")
         self.run_ticket(ticket["pm"])
-        issued, updated = [self.invoke("ticket-replay", id=ticket["id"], number=n, pair=True)["detail"]
-                           for n in (2, 3)]
+        self.invoke("ticket-message", id=ticket["id"], text="Review the revised method.")
+        self.run_ticket(ticket["pm"])
+        issued, received, updated = [self.invoke("ticket-replay", id=ticket["id"], number=n, pair=True)["detail"]
+                           for n in (1, 2, 3)]
         self.assertEqual([(row["operation"], row["ok"]) for row in issued["observations"].values()],
-                         [("checklist.open", True), ("checklist.save", True), ("checklist.run", False),
-                          ("checklist.open", False), ("checklist.run", False)])
-        self.assertIn(prompt("library.run_stale"), str(main[2]["messages"]))
-        for item, submitted, key in zip(list(issued["observations"].values())[-2:], by_id,
-                                        ("path_stale", "run_stale"), strict=True):
-            self.assertIn(prompt("library." + key), item["output"])
-            self.assertEqual(item["visible_args"], submitted["arguments"])
+                         [("checklist.open", True), ("checklist.save", True), ("checklist.run", False)])
+        self.assertIn(prompt("library.run_stale"), str(main[1]["messages"]))
+        forms = _schema.expand(self.recorded_tools(main[0])["checklist"]["parameters"])["anyOf"]
+        for form in forms:
+            if form["properties"]["action"]["enum"][0] in ("run", "open"):
+                self.assertNotIn("checklist_id", form["properties"])
         choice, = updated["origins"]["state"]["checklist_choices"]
-        self.assertEqual((choice["id"], choice["index"]), ("P.how", 2))
+        self.assertEqual((choice["id"], choice["index"]), ("P.how", 1))
         self.assertNotEqual(choice["revision"], revision)
         self.assertNotIn("opened", updated["note_lookup"])
-        self.assert_optional_notes(main[2], [2], entry=True)
+        self.assert_no_automatic_recall(received)
+        self.assert_optional_notes(main[2], [1], entry=True)
         task = main[2]["messages"][-1]["content"]
         self.assert_method_note(dict(original, **replacement), task)
         self.assertNotIn(original["overview"], task)
@@ -8451,11 +8136,11 @@ class NativeProviderTicketTest(TicketFixture):
         self.assertEqual(len(main), len(replies))
 
     def test_search_receipt_pins_only_the_visible_checklist_revision(self):
-        from ai_new.modules.agent.todos.private import _label_tree
+        from ai_new.modules.agent.todos.private import _checklists
 
         self.scripted_notes("P.how", single_step=True)
-        original = load(self.directory / "agent/todos/label-tree.yaml")["checklists"]["P.how"]
-        revision = _label_tree.revision(self.ctx, original)
+        original = load(self.directory / "agent/todos/checklists.yaml")["checklists"]["P.how"]
+        revision = _checklists.revision(self.ctx, original)
         search = dict(name="means", arguments=dict(collection="checklists", query="P.how"))
         inspect = dict(name="checklist", arguments=dict(action="open", checklist_id="P.how"))
         update = "Which evidence changed?"
@@ -8463,7 +8148,8 @@ class NativeProviderTicketTest(TicketFixture):
                     path=original["path"], overview=original["overview"], step=original["step"], focus=[update]))
         run = dict(name="checklist", arguments=dict(action="run", checklist_id="P.how", **assignment("Review")))
         replies = [[search, load_tool("checklist"), load_tool("checklist.save")],
-                   [inspect, edit, run], [run], "Checked", "Returned"]
+                   [dict(name="checklist", arguments=dict(action="open", path=original["path"])), edit, inspect, run],
+                   [search], [run], "Checked", "Returned"]
         main, _ = self.provider_traffic("local", iter(replies))
         self.invoke("projects-create", name="demo")
         ticket = self.invoke("ticket-create", project="demo", goal="Review the method found by search.")
@@ -8477,37 +8163,39 @@ class NativeProviderTicketTest(TicketFixture):
         self.assertIn(revision, str(main[1]["messages"]))
         observations = list(issued["observations"].values())
         self.assertEqual([(row["operation"], row["ok"]) for row in observations],
-                         [("checklist.open", True), ("checklist.save", True), ("checklist.run", False)])
+                         [("checklist.open", True), ("checklist.save", True), ("checklist.open", False),
+                          ("checklist.run", False)])
+        self.assertIn(prompt("library.path_stale"), observations[-2]["output"])
         self.assertIn(prompt("library.run_stale"), observations[-1]["output"])
         self.assertEqual(observations[-1]["visible_args"], run["arguments"])
-        self.assertNotIn("checklist_search_hits", later["origins"]["state"])
-        self.assertIn(update, main[3]["messages"][1]["content"])
+        self.assertEqual(len({r["revision"] for r in later["origins"]["state"]["checklist_search_hits"]}), 2)
+        fields = self.recorded_tools(main[2])["checklist"]["parameters"]["properties"]
+        self.assertNotIn("run", fields["action"]["enum"])
+        self.assertIn(update, main[4]["messages"][1]["content"])
         self.assertEqual(len(main), len(replies))
 
     def test_removed_method_cannot_lend_its_open_index_to_another_note(self):
-        from ai_new.modules.agent.todos.private import _label_tree
+        from ai_new.modules.agent.todos.private import _checklists
 
         self.scripted_notes("P.how", "P.what")
-        methods = load(self.directory / "agent/todos/label-tree.yaml")["checklists"]
+        methods = load(self.directory / "agent/todos/checklists.yaml")["checklists"]
         key, other = methods
         inspect = dict(name="checklist", arguments=dict(action="open", index=1))
         remove = dict(name="checklist", arguments=dict(action="remove", checklist_id=key,
-                      revision=_label_tree.revision(self.ctx, methods[key])))
-        main, _ = self.provider_traffic("local", iter([[load_tool("checklist.remove")], [inspect, remove], "Done"]),
-                                        select_notes=True)
+                      revision=_checklists.revision(self.ctx, methods[key])))
+        main, _ = self.provider_traffic("local", iter([[inspect, remove], "Done"]), select_notes=True,
+                                        select_tools=["checklist"], select_operations=lambda n: ["checklist.remove"])
         self.invoke("projects-create", name="demo")
         ticket = self.invoke("ticket-create", project="demo", goal="Inspect a method before removing it")
         self.run_ticket(ticket["pm"])
         issued, returned = [self.invoke("ticket-replay", id=ticket["id"], number=n, pair=True)["detail"]
-                            for n in (2, 3)]
+                            for n in (1, 2)]
         self.assertEqual(issued["origins"]["state"]["checklist_choices"][0]["id"], key)
         self.assertEqual([(o["operation"], o["ok"]) for o in issued["observations"].values()],
                          [("checklist.open", True), ("checklist.remove", True)])
-        self.assertNotIn("opened", returned["note_lookup"])
-        binding, = returned["origins"]["state"]["checklist_choices"]
-        self.assertEqual((binding["index"], binding["id"]), (2, other))
-        self.assertEqual(note_indices(main[-1]["messages"][-1]["content"]), [2])
-        self.assertEqual(self.recorded_tools(main[-1])["checklist"]["parameters"]["properties"]["index"]["enum"], [2])
+        self.assert_no_automatic_recall(returned)
+        self.assertEqual(returned["origins"]["state"]["checklist_choices"], [])
+        self.assertNotIn("index", self.recorded_tools(main[-1])["checklist"]["parameters"]["properties"])
 
     def test_managed_sampling_drift_blocks_exact_comparison_and_fork_before_dispatch(self):
         from ai_new.modules.agent.todos.private import _compare, _replay
@@ -8612,7 +8300,7 @@ class NativeProviderTicketTest(TicketFixture):
         main, pc = self.provider_traffic("local", iter(["Immediate answer", [read], "After reading", "Remote reply"]),
                                          select_notes=True)
         self.scripted_notes("P.practice-handoff", "P.what")
-        methods = load(self.directory / "agent/todos/label-tree.yaml")["checklists"]
+        methods = load(self.directory / "agent/todos/checklists.yaml")["checklists"]
         bindings = []
         self.invoke("projects-create", name="demo")
         for expected, offset in (("Immediate answer", 0), ("After reading", 1)):
@@ -8627,9 +8315,11 @@ class NativeProviderTicketTest(TicketFixture):
             self.assertEqual(turns[-1]["messages"][0]["content"], expected)
             bindings.extend(turn["origins"]["state"]["checklist_choices"] for turn in turns)
             choices = turns[0]["origins"]["state"]["checklist_choices"]
-            links = {row["index"]: ["todo"] if row["id"] == "P.practice-handoff" else [] for row in choices}
-            self.assert_recall_menu(turns[0], self.recorded_tools(main[offset]), links=links)
-        for wire, choices in zip(main, bindings, strict=True):
+            self.assert_recall_menu(turns[0], self.recorded_tools(main[offset]),
+                                    indices=[row["index"] for row in choices])
+        self.assert_no_automatic_recall(turns[-1])
+        self.assertEqual(bindings[-1], [])
+        for wire, choices in zip(main[:2], bindings[:2], strict=True):
             self.assert_optional_notes(wire, [1, 2])
             task = wire["messages"][1]["content"]
             system = wire["messages"][0]["content"]
@@ -8657,14 +8347,13 @@ class NativeProviderTicketTest(TicketFixture):
             self.assertIs(wire["think"], True)
         receipt, = turns[0]["observations"].values()
         self.assertEqual((receipt["name"], receipt["submission_index"], receipt["ok"]), ("means", 0, True))
-        _, _, issued, returned, notes = main[-1]["messages"]
-        self.assertTrue(notes["content"].startswith("\n\n" + prompt("recall.notes")))
+        _, _, issued, returned = main[-1]["messages"]
+        self.assertNotIn(prompt("recall.notes"), str(main[-1]["messages"]))
         call, = issued["tool_calls"]
         self.assertEqual(call["function"], read)
         self.assertEqual(returned["tool_call_id"], call["id"])
         self.assertIn("memory", returned["content"])
-        self.assertEqual(turns[-1]["origins"]["messages"][-1]["parts"],
-                         [dict(kind="checklist_notes", length=len(notes["content"]))])
+        self.assertNotIn("checklist_notes", str(turns[-1]["origins"]["messages"]))
         self.assertNotIn("checklist_notes", [p["kind"] for p in turns[-1]["origins"]["parts"]])
 
         self.ctx.cfg["llm"]["profiles"]["remote"] = dict(
@@ -8673,13 +8362,13 @@ class NativeProviderTicketTest(TicketFixture):
                              rebuild=True)
         self.assertEqual(branch["request"], main[-1])
         self.assertEqual(branch["output"], "Remote reply")
-        self.assert_optional_notes(main[-1], [1, 2])
-        _, _, issued, result, tail = main[-1]["messages"]
+        self.assert_no_automatic_recall(branch)
+        _, _, issued, result = main[-1]["messages"]
         self.assertEqual(result["tool_call_id"], issued["tool_calls"][0]["id"])
         self.assertEqual(result["content"], returned["content"])
-        self.assertEqual(tail, notes)
+        self.assertNotIn(prompt("recall.notes"), str(main[-1]["messages"]))
 
-    def test_native_fork_pairs_next_page_with_the_reader_receipt_and_trailing_note(self):
+    def test_native_fork_pairs_next_page_with_the_reader_receipt(self):
         self.invoke("projects-create", name="demo")
         read = dict(name="ticket_read_doc", arguments=dict(action="read", path="File.txt", limit=4))
         page = dict(name="next_page", arguments={})
@@ -8697,17 +8386,17 @@ class NativeProviderTicketTest(TicketFixture):
         fork = self.invoke("ticket-fork", id=ticket["id"], number=3, exchange=0, layout="native")
         self.assertEqual(fork["request"], main[3])
         self.assertEqual(fork["layout"], "native")
-        _, _, issued, result, notes = main[3]["messages"]
+        _, _, issued, result = main[3]["messages"]
         submitted, = issued["tool_calls"]
         self.assertEqual(submitted["function"], page)
         self.assertEqual((result["tool_name"], result["tool_call_id"]), ("next_page", submitted["id"]))
         self.assertIn("ticket_read_doc", result["content"])
         self.assertIn('"offset":4', result["content"])
         self.assertIn("efgh", result["content"])
-        self.assertTrue(notes["content"].startswith("\n\n" + prompt("recall.notes")))
-        self.assertTrue(main[2]["messages"][1]["content"].endswith(notes["content"]))
+        for wire in main[2:]:
+            self.assertNotIn(prompt("recall.notes"), str(wire["messages"]))
 
-    def test_done_copies_only_a_fresh_receipt_with_visible_notes(self):
+    def test_done_copies_only_a_fresh_receipt_after_entry_notes(self):
         import sys
 
         def process(marker):
@@ -8740,7 +8429,10 @@ class NativeProviderTicketTest(TicketFixture):
         self.assertEqual(branch["output"], turns[-1]["delivery"]["output"])
         self.assertEqual(main, [json.loads(t["wire"][0]["request"]) for t in turns] + [branch["request"]])
         for i, wire in enumerate(main):
-            self.assert_optional_notes(wire, [1])
+            if i == 0:
+                self.assert_optional_notes(wire, [1])
+            else:
+                self.assertNotIn(prompt("recall.notes"), str(wire["messages"]))
             menu = self.recorded_tools(wire)
             if i < 2:
                 self.assertNotIn("done", menu)
@@ -8786,6 +8478,11 @@ class NativeProviderTicketTest(TicketFixture):
         self.assertEqual(main[2]["messages"][-1]["role"], "tool")
         self.assertIn(name, main[2]["messages"][-1]["content"])
         self.assertIn(prompt("system.state.empty_files", file_count=0), main[0]["messages"][0]["content"])
+        for index, count in ((1, 0), (2, 1), (5, 2)):
+            key = "ticket_files" if count else "empty_files"
+            self.assertEqual(main[index]["messages"][0]["content"].count(
+                prompt("system.state." + key, file_count=count)), 1,
+                "Each ordinary tool return must expose the current inventory exactly once.")
         self.assertEqual(rows[3]["origins"]["state"]["event"], "reject")
         self.assertEqual(rows[4]["origins"]["state"]["event"], "resume_request")
         for row in rows[3:5]:
@@ -8828,11 +8525,10 @@ class NativeProviderTicketTest(TicketFixture):
         replay = self.invoke("ticket-replay", id=tid, number=6, pair=True)["detail"]
         self.assertEqual(json.loads(replay["wire"][0]["request"]), main[4])
 
-    def test_recovering_a_correction_does_not_restore_expired_note_tools(self):
+    def test_recovering_a_correction_does_not_restore_expired_note_indices(self):
         from ai_new.modules.agent.todos.private import _journal
         self.scripted_notes("P.what")
         self.invoke("projects-create", name="demo")
-        self.set_tool_labels("fetch_url", ["what"])
         invalid = dict(name="exec", arguments=dict(argv="INVALID-ARGV"))
         stage, checkpoint = _journal.stage_preparation, _execute.checkpoint
 
@@ -8871,7 +8567,7 @@ class NativeProviderTicketTest(TicketFixture):
                 self.assertEqual(first["status"], "rejected")
                 self.assertFalse(first.get("observations"))
                 self.assert_optional_notes(main[0], [1])
-                self.assertEqual(first["tool_references"]["fetch_url"], [dict(kind="note", index=1)])
+                self.assertNotIn("fetch_url", first["tool_references"])
                 self.assertNotIn("fetch_url", self.recorded_tools(main[0]))
                 self.assertEqual(live["origins"]["state"]["event"], event)
                 self.assertEqual(live["delivery"]["output"], "Recovered")
@@ -8881,9 +8577,7 @@ class NativeProviderTicketTest(TicketFixture):
                 self.assertEqual(main, [json.loads(first["wire"][0]["request"]),
                                         json.loads(live["wire"][0]["request"]), fork["request"]])
                 for row, request in zip((live, fork), main[1:], strict=True):
-                    self.assertEqual(row["note_lookup"]["rerank"]["selected"], [])
-                    self.assertEqual(row["tool_lookup"]["rerank"]["selected"], [])
-                    self.assertIn("fetch_url", row["tool_lookup"]["shortlist"])
+                    self.assert_no_automatic_recall(row)
                     self.assertIn("INVALID-ARGV", request["messages"][-1]["content"])
                     self.assertNotIn(prompt("recall.notes"), request["messages"][1]["content"])
                     menu = self.recorded_tools(request)
@@ -9030,7 +8724,7 @@ class NativeProviderTicketTest(TicketFixture):
         from hive_policy import load_policy
 
         limits = load_policy(self.directory / "agent_common/demand_engine/demands",
-                             {"policy.context.repeated_reasoning_tokens": 9})
+                             {"policy.context.repeated_generation_tokens": 9})
         first = [1, 2, 3] * 3
         second = [4, 5, 6] * 3
         pending = [dict(name="todo", arguments=assignment("Not submitted"))]
@@ -9088,6 +8782,41 @@ class NativeProviderTicketTest(TicketFixture):
                          "The fork accepted another retry of the identical interrupted token sequence")
         self.assertEqual(repeated["diagnostic"], prompt("invoke.repeated_incomplete", reason=reason))
         self.assertEqual(self.invoke("ticket-replay", number=4, **replay)["detail"]["delivery"], traces[2]["delivery"])
+
+    def test_repeated_tool_argument_rejects_prior_calls_and_reaches_correction_and_fork(self):
+        from ai_new.modules.agent_common import llm
+        from hive_policy import load_policy
+
+        limits = load_policy(self.directory / "agent_common/demand_engine/demands",
+                             {"policy.context.repeated_generation_tokens": 9})
+        pending = [dict(name="todo", arguments=assignment("Not submitted"))]
+        packets = []
+        main, pc = self.provider_traffic("local", iter([pending, "Returned", pending, "Returned"]),
+                                         generation_tokens={i: dict(packets=packets) for i in (1, 3)})
+        markers = pc["tool_delimiters"]
+        for i, part in enumerate([markers["start"], json.dumps(pending[0]), markers["end"], markers["start"],
+                                  '{"name":"means","arguments":{"query":"']):
+            packets.append(dict(content=part, tokens=[i], stop=False))
+        packets.extend(dict(content="private-query", tokens=[6, 7, 8], stop=False) for _ in range(5))
+        self.invoke("projects-create", name="demo")
+        ticket = self.invoke("ticket-create", project="demo", goal="Report the observation", meta=dict(llm_profile="pc"))
+        with patch.object(llm, "policy", limits):
+            self.run_ticket(ticket["pm"])
+            source = dict(id=ticket["id"], number=1)
+            trace = self.invoke("ticket-replay", pair=True, **source)["detail"]
+            branch = self.invoke("ticket-fork", exchange=0, rebuild=True, **source)
+            returned = self.invoke("ticket-fork", exchange=0, **source, cursor=branch["cursor"])
+        reason = prompt("rejection.tool_repetition", period_tokens=3, copies=3, generated_tokens=14)
+        self.assertEqual((trace["status"], trace["error"]), ("rejected", reason))
+        self.assertFalse(trace.get("dispatch") or trace.get("observations") or trace.get("delivery"))
+        self.assertEqual((branch["diagnostic"], branch["receipts"]), (reason, []))
+        self.assertEqual(returned["state"], "returned")
+        for wire in [main[1], main[3]]:
+            user = wire["messages"][-1]["content"]
+            self.assertIn("Report the observation", user)
+            self.assertIn(prompt("user.provider_rejection", number=1, reason=reason), user)
+            self.assertNotIn("private-query", user)
+            self.assertNotIn("Not submitted", user)
 
     def test_empty_truncation_compares_only_observed_generation_tokens(self):
         tokens = {1: [1, 2], 2: [2, 1], 6: [1, 2]}
@@ -9261,7 +8990,7 @@ class NativeProviderTicketTest(TicketFixture):
 
         main, pc = self.provider_traffic("relay", batches, select_notes=True, incomplete=True)
         self.scripted_notes("P.how", "P.what")
-        methods = load(self.directory / "agent/todos/label-tree.yaml")["checklists"]
+        methods = load(self.directory / "agent/todos/checklists.yaml")["checklists"]
         self.invoke("projects-create", name="demo")
         ticket = self.invoke("ticket-create", project="demo", goal="Answer", meta=dict(llm_profile="pc"))
         tid, sid = ticket["id"], ticket["pm"]
@@ -9329,9 +9058,12 @@ class NativeProviderTicketTest(TicketFixture):
             fields = list(assignment("Read"))
             self.assertEqual(offered["todo"]["parameters"]["required"], fields)
             self.assertEqual(set(offered["todo"]["parameters"]["properties"]), {*fields, "receive"})
-            self.assert_optional_notes(wire, [1, 2])
+            if i in (0, 3, 6):
+                self.assert_optional_notes(wire, [1, 2])
+            else:
+                self.assertNotIn(prompt("recall.notes"), str(wire["messages"]))
             for method in methods.values():
-                self.assert_method_note(method, wire["messages"][-1]["content"])
+                self.assert_method_note(method, wire["messages"][-1]["content"], visible=i in (0, 3, 6))
         for wire in (main[3], main[4], main[6], main[7]):
             self.assertNotIn("INVALID-ARGV", str(wire["messages"]))
         for wire in (main[3], main[6]):
@@ -9340,9 +9072,8 @@ class NativeProviderTicketTest(TicketFixture):
             self.assertEqual(child_task["content"].partition("\n\n" + prompt("recall.notes"))[0],
                              user_input(assigned("Observe independently"), "child"))
         for messages in (main[4]["messages"], main[7]["messages"]):
-            self.assertEqual([m["role"] for m in messages], ["system", "user", "assistant", "tool", "tool", "user"])
+            self.assertEqual([m["role"] for m in messages], ["system", "user", "assistant", "tool", "tool"])
             self.assertEqual(messages[1]["content"], active)
-            self.assertTrue(messages[-1]["content"].startswith("\n\n" + prompt("recall.notes")))
             calls = [c for m in messages for c in m.get("tool_calls", [])]
             receipts = [m for m in messages if m["role"] == "tool"]
             self.assertEqual([c["function"] for c in calls], [child, lookup])
@@ -9414,7 +9145,7 @@ class OptionalNoteTest(TicketFixture):
 
     def test_repeated_action_rejections_keep_only_current_grants_and_named_tools(self):
         ticket = self.invoke("ticket-create", project="demo", goal="Answer the current question")
-        choices = iter(["fetch_url", "context", None, "invalid", None])
+        choices = iter(["fetch_url"])
 
         async def chat(ctx, payload):
             if payload.get("local_only") and payload["response_format"]["json_schema"]["name"] == "tools_selection":
@@ -9437,33 +9168,24 @@ class OptionalNoteTest(TicketFixture):
         self.assertEqual([t["status"] for t in turns], ["rejected", "rejected", "rejected", "done"])
         self.assertFalse(any(t.get("observations") for t in turns))
         self.assertEqual(turns[1]["messages"][0]["tool_calls"][0]["function"], named)
-        base = {"todo", "means", "exec", "memory", "checklist"}
-        for n, (turn, picks) in enumerate(zip(turns, (["fetch_url"], ["context"], [], []), strict=True), 1):
-            lookup = turn["tool_lookup"]
-            self.assertEqual(lookup["matches"], picks)
-            self.assertFalse(lookup["rerank"].get("reused"))
-            expected = base.union(picks)
-            if n > 1:
-                expected.add("memory")
+        self.assertEqual(turns[0]["tool_lookup"]["matches"], ["fetch_url"])
+        for n, turn in enumerate(turns, 1):
+            expected = {"todo", "means", "exec", "memory", "fetch_url"}
+            if n == 1:
+                expected.add("checklist")
+            else:
+                self.assert_no_automatic_recall(turn)
                 self.assertEqual(turn["origins"]["state"]["event"], "reject")
             if n == 3:
                 expected.add("context")
-                self.assertEqual(turn["tool_sources"]["context"], [dict(kind="correction", number=2)])
             offered = self.recorded_tools(json.loads(turn["wire"][0]["request"]))
             self.assertEqual(set(offered), expected, f"Unexpected correction menu in practice {n}")
+            if n > 1:
+                self.assertIn("entry_selection", [s["kind"] for s in turn["tool_sources"]["fetch_url"]])
             self.assertEqual(list(offered), turn["offered"])
             self.assertEqual(set(turn["tool_sources"]), expected)
-            for name in picks:
-                position = lookup["shortlist"].index(name) + 1
-                self.assertEqual(lookup["rerank"]["selected"], [position])
-                self.assertEqual(turn["tool_sources"][name],
-                                 [dict(kind="selected", candidate=position, search=lookup["search"])])
-                self.assertNotIn(name, turn["tool_references"])
-            for name in {"fetch_url", "context"} - set(picks):
-                self.assertNotIn(name, turn["tool_references"])
-        self.assertEqual(turns[-1]["tool_lookup"]["rerank"]["reason"], "invalid_selection")
         rebuilt = self.invoke("ticket-fork", id=ticket["id"], number=4, exchange=0, rebuild=True)
-        self.assertEqual(rebuilt["tool_lookup"]["rerank"]["selected"], [])
+        self.assert_no_automatic_recall(rebuilt)
         self.assertEqual(list(self.recorded_tools(rebuilt["request"])), turns[-1]["offered"])
         self.assertEqual(rebuilt["output"], "Complete")
 
@@ -9576,6 +9298,9 @@ class DisclosurePathTest(TicketFixture):
             self.assertIn("`.`", workspace)
             self.assertEqual(menu["exec"]["description"].count(workspace), 1)
             self.assertEqual(menu["exec"]["parameters"], live_exec["parameters"])
+            if row is follow:
+                self.assert_no_automatic_recall(row)
+                return
             for key in ("tool_lookup", "note_lookup"):
                 audit = row[key]
                 wire = audit["rerank"]["request"]["messages"]
@@ -9638,43 +9363,31 @@ class DisclosurePathTest(TicketFixture):
             self.assertEqual(marker in body, n == 3)
             self.assertEqual("REJECTED-ARGUMENT" in body, n == 4)
             self.assertNotIn("Earlier reply", body)
-        prompts = load(self.directory / "agent/todos/prompts.yaml")
-        recall = prompts["recall"]
+        for row in (*turns[2:], *rebuilt):
+            self.assert_no_automatic_recall(row)
         for key in ("tool_lookup", "note_lookup", "memory_lookup"):
             self.assertTrue(turns[1][key]["triggers"][0]["excerpted"])
             self.assertNotIn("clause_hits", turns[1][key])
             if key != "memory_lookup":
                 initial = turns[0][key]["rerank"]["request"]["messages"][0]["content"]
                 self.assertIn(short, initial)
-            for n, row in zip((2, 3, 4, 3, 4), (*turns[1:], *rebuilt), strict=True):
-                lookup = row[key]
-                message = lookup["rerank"]["request"]["messages"][0]["content"]
-                if n == 3:
-                    self.assertIn(marker, lookup["query"])
-                    self.assertIn(marker, message)
-                    self.assertEqual([f["origin"] for f in lookup["triggers"]], ["receipt"])
-                    self.assertNotIn(query, lookup["query"])
-                else:
-                    self.assertEqual(lookup["triggers"][0]["query"], query)
-                    self.assertIn(query, lookup["query"])
-                    self.assertNotIn(marker, lookup["query"])
-                    self.assertNotIn(marker, message)
-                self.assertEqual("Inspect the supplied material." in message, n != 3)
-                self.assertEqual("Reply briefly." in message, n != 3)
-                self.assertNotIn(json.dumps(read["arguments"], separators=(",", ":")), message)
-                self.assertEqual(recall["selector_protocol"] in message, n == 4)
+            lookup = turns[1][key]
+            message = lookup["rerank"]["request"]["messages"][0]["content"]
+            self.assertEqual(lookup["query"], query)
+            self.assertNotIn(marker, message)
+            self.assertIn("Inspect the supplied material.", message)
+            self.assertIn("Reply briefly.", message)
 
-    def test_receipt_and_rejection_reach_fresh_selectors_on_return_and_rebuild(self):
+    def test_receipt_and_rejection_skip_automatic_selection_on_return_and_rebuild(self):
         self.invoke("projects-create", name="demo")
         self.ctx.cfg["llm"]["profiles"]["pc"].update(model="fixture", context_length=16384)
         self.scripted_notes("lesson.web")
-        choices = iter([[], [1], [], [1], []])
-        self.select_candidates = lambda kind, numbers: next(choices) if kind == "notes" else []
+        self.select_candidates = lambda kind, numbers: []
         ticket = self.invoke("ticket-create", project="demo", goal="Current assignment")
         batch = [dict(name="exec", arguments=dict(argv=[key])) for key in ("MISSING_ONE", "MISSING_TWO")]
         invalid = dict(name="exec", arguments=dict(argv="INVALID-ARGUMENT"))
         self.steps = iter([dict(here=batch), dict(here=[invalid]), "Returned", "Rebuilt return",
-                           "Rebuilt correction", "Selector unavailable"])
+                           "Rebuilt correction"])
         selectors, attempts = [], []
 
         async def chat(ctx, payload):
@@ -9695,97 +9408,33 @@ class DisclosurePathTest(TicketFixture):
         self.assertEqual([r["status"] for r in turns], ["done", "rejected", "done"])
         self.assertEqual([r["process_code"] for r in turns[0]["observations"].values()], ["command_not_found"] * 2)
         self.assertIn("PUBLIC-ERROR-BODY", self.requests[1])
+
         self.assertIn("INVALID-ARGUMENT", self.requests[2])
         self.assertNotIn("PUBLIC-ERROR-BODY", self.current_input(self.requests[2]))
-        prompts = load(self.directory / "agent/todos/prompts.yaml")
-        recall = prompts["recall"]
-        rejection = recall["selector_protocol"]
-        unstarted = Template(prompts["memory_labels"]["process_unstarted"]).substitute(code="command_not_found")
-        self.assertNotIn(rejection, str(self.turn_messages))
-        self.assertEqual(self.note_nominations(ticket, 2), {"exec"})
         self.assertNotIn("fetch_url", self.offered[1])
-        self.assertIn("fetch_url", self.systems[1])
         self.assertNotIn(prompt("recall.notes"), self.turn_messages[2][1]["content"])
         self.assertEqual(turns[2]["origins"]["state"]["checklist_choices"], [])
-        self.assertIn(dict(kind="note", index=1), turns[1]["origins"]["references"]["fetch_url"])
+        self.assertNotIn("fetch_url", turns[1]["origins"]["references"])
         for name in ("fetch_url", "checklist"):
             self.assertNotIn(name, turns[2]["origins"]["tools"])
             self.assertNotIn(name, self.offered[2])
         self.assertIn(dict(kind="correction", number=2), turns[2]["origins"]["tools"]["exec"])
 
-        def check(row, number):
-            for kind in ("tool_lookup", "note_lookup"):
-                audit = row[kind]
-                query = audit["query"]
-                self.assertEqual("Current assignment" in query, number == 3)
-                self.assertEqual(query, row["tool_lookup"]["query"])
-                self.assertEqual(query, row["memory_lookup"]["query"])
-                self.assertEqual(query.count("PUBLIC-ERROR-BODY"), 2 if number == 2 else 0)
-                trace = audit["rerank"]
-                wire = trace["request"]
-                self.assertTrue(wire["local_only"])
-                self.assertIn(wire["messages"], selectors)
-                self.assertFalse(trace.get("reused"))
-                prompt = wire["messages"][0]["content"]
-                self.assertEqual("Current assignment" in prompt, number == 3)
-                self.assertNotIn("INVALID-ARGUMENT", prompt)
-                if number == 2:
-                    self.assertNotIn("rejection", audit)
-                    self.assertEqual(trace["selected"], [1] if kind == "note_lookup" else [])
-                    self.assertNotIn("exec 1/0 failed", prompt)
-                    self.assertEqual(prompt.count(recall["selector_failure"]), 2)
-                    self.assertEqual(prompt.count(unstarted), 2)
-                    self.assertEqual(prompt.count("PUBLIC-ERROR-BODY"), 2)
-                    self.assertNotIn("failure", audit)
-                    for name in ("MISSING_ONE", "MISSING_TWO"):
-                        self.assertNotIn(name, prompt)
-                    self.assertNotIn(rejection, prompt)
-                    if kind == "note_lookup":
-                        for i in (1, 2):
-                            self.assertIn(selector_source(prompts, i, "receipt", "PUBLIC-ERROR-BODY"), prompt)
-                else:
-                    self.assertNotIn("PUBLIC-ERROR-BODY", prompt)
-                    self.assertIn(rejection, prompt)
-                    self.assertNotIn(unstarted, prompt)
-                    self.assertNotIn("MISSING_ONE", prompt)
-                    self.assertNotIn("failure", audit)
-                    self.assertEqual(trace["selected"], [])
-                    if kind == "note_lookup":
-                        self.assertIn(selector_source(prompts, 2, "rejection", rejection), prompt)
-                        self.assertEqual(audit["rejection"]["tools"], ["exec"])
-                        self.assertEqual(audit["rejection"]["kind"], "protocol")
-                        self.assertNotIn("INVALID-ARGUMENT", audit["rejection"]["query"])
-                    else:
-                        self.assertNotIn("rejection", audit)
-
+        self.assertTrue(selectors)
         for number in (2, 3):
-            check(turns[number - 1], number)
-        for number in (2, 3):
+            self.assert_no_automatic_recall(turns[number - 1])
             selectors.clear()
             rebuilt = self.invoke("ticket-fork", id=ticket["id"], number=number, exchange=0, rebuild=True)
             self.assertTrue(rebuilt["rebuilt"])
-            check(rebuilt, number)
-            self.assertEqual(prompt("recall.notes") in str(rebuilt["request"]["messages"]), number == 2)
-            menu = self.recorded_tools(rebuilt["request"])
-            self.assertEqual("checklist" in menu, number == 2)
-            self.assertNotIn("fetch_url", menu)
-            self.assertEqual("fetch_url" in rebuilt["tool_references"], number == 2)
-        # Re-select the tool independently while the Note selector fails.
-        self.select_candidates = lambda kind, numbers: {"tools": numbers[:1], "notes": [0]}.get(kind, [])
-        failed = self.invoke("ticket-fork", id=ticket["id"], number=3, exchange=0, rebuild=True)
-        self.assertEqual(failed["tool_lookup"]["matches"], ["checklist"])
-        self.assertNotIn("fetch_url", self.recorded_tools(failed["request"]))
-        self.assertEqual(failed["note_lookup"]["rerank"]["reason"], "invalid_selection")
-        self.assertNotIn(prompt("recall.notes"), str(failed["request"]["messages"]))
-        fields = self.recorded_tools(failed["request"])["checklist"]["parameters"]["properties"]
-        self.assertNotIn("index", fields)
-        self.assertCountEqual(fields["action"]["enum"], ["list", "open", "run"])
-        self.assertEqual(failed["tool_sources"]["checklist"], [
-            dict(kind="selected", candidate=1, search=failed["tool_lookup"]["search"])])
-        self.assertNotIn("fetch_url", failed["tool_references"])
+            self.assert_no_automatic_recall(rebuilt)
+            self.assertEqual(selectors, [])
+            messages = rebuilt["request"]["messages"]
+            self.assertEqual("PUBLIC-ERROR-BODY" in str(messages), number == 2)
+            self.assertEqual("INVALID-ARGUMENT" in str(messages), number == 3)
+            self.assertNotIn("checklist", self.recorded_tools(rebuilt["request"]))
         self.assertEqual(len(attempts), 2)
 
-    def test_rejected_corrections_search_only_the_latest_event_on_rebuild(self):
+    def test_rejected_corrections_keep_only_the_latest_event_on_rebuild(self):
         self.invoke("projects-create", name="demo")
         self.ctx.cfg["llm"]["profiles"]["pc"].update(model="fixture", context_length=16384)
         self.scripted_notes("P.how", "P.what")
@@ -9803,58 +9452,40 @@ class DisclosurePathTest(TicketFixture):
         self.assertEqual([r["status"] for r in turns], ["rejected", "rejected", "rejected", "done"])
         self.assertFalse(any(row.get("observations") for row in turns))
         self.assertNotIn("rejection", turns[0]["note_lookup"])
-        prompts = load(self.directory / "agent/todos/prompts.yaml")["recall"]
-        for n, kind, tools in ((2, "protocol", ["exec"]), (3, "rejected", ["means"]), (4, "protocol", [])):
+        for n in (2, 3, 4):
             live = turns[n - 1]
             rebuilt = self.invoke("ticket-fork", id=ticket["id"], number=n, exchange=0, rebuild=True)
             self.assertTrue(rebuilt["rebuilt"])
             for row in (live, rebuilt):
-                audit = row["note_lookup"]
-                event = audit["rejection"]
-                self.assertEqual((event["number"], event["kind"], event["tools"]), (n - 1, kind, tools))
-                expected = prompts["selector_" + kind]
-                if tools:
-                    expected += prompts["rejected_tools"].replace("$names", ", ".join(tools))
-                self.assertNotIn("reason", event)
-                self.assertEqual(event["query"], expected)
-                self.assertNotIn("PRIVATE-", str(event))
-                self.assertNotIn("failure", audit)
-                self.assertEqual(audit["rerank"]["selected"], [])
-                for key in ("tool_lookup", "note_lookup", "memory_lookup"):
-                    self.assertEqual(row[key]["query"], task + "\n\n" + expected)
-                    if "request" in row[key].get("rerank", {}):
-                        shown = row[key]["rerank"]["request"]["messages"][0]["content"]
-                        self.assertIn(expected, shown)
-                        self.assertNotIn("PRIVATE-", shown)
-                        self.assertIn(task, shown)
+                self.assert_no_automatic_recall(row)
+            for messages in (live["input"]["messages"], rebuilt["request"]["messages"]):
+                body = messages[1]["content"]
+                self.assertIn(task, body)
+                self.assertEqual("PRIVATE-ARGUMENT" in body, n == 2)
+                self.assertEqual("PRIVATE-QUERY" in body, n == 3)
 
     def test_consecutive_rejections_cannot_retarget_checklist_indices(self):
         self.invoke("projects-create", name="demo")
         self.scripted_notes("P.how", "P.what", "P.why")
-        choices = iter([[1, 2], [2, 3], [3, 1, 2], []])
-        self.select_candidates = lambda kind, numbers: next(choices) if kind == "notes" else []
+        self.select_candidates = lambda kind, numbers: [1, 2] if kind == "notes" else []
         ticket = self.invoke("ticket-create", project="demo", goal="Observe the selected method")
 
         def attempt(index):
             return dict(here=[dict(name="checklist", arguments=dict(action="open", index=index))])
 
-        self.steps = iter([attempt(3), attempt(1), attempt(4), "Finished"])
+        self.steps = iter([attempt(3), attempt(1), "Finished"])
         self.run_ticket(ticket["pm"])
-        self.assertEqual(len(self.requests), 4)
-        for n, expected in enumerate(([1, 2], [2, 4], [4, 1, 2]), 1):
-            turn = self.invoke("ticket-replay", id=ticket["id"], number=n, pair=True)["detail"]
-            shown = turn["origins"]["state"]["checklist_choices"]
-            self.assertEqual([b["index"] for b in shown], expected)
-            self.assertEqual([b["id"] for b in shown], [{1: "P.how", 2: "P.what", 4: "P.why"}[i] for i in expected])
-            menu = self.offered[n-1]["checklist"]["parameters"]["properties"]["index"]
-            self.assertEqual(menu["enum"], expected)
-            self.assert_optional_notes(turn["input"], expected)
-            self.assertEqual(note_indices(self.turn_messages[n-1][1]["content"]), expected)
-            if n < 3:
-                self.assertEqual(turn["status"], "rejected")
-                self.assertFalse(turn.get("observations"))
-        self.assertIn("Method P.why", self.requests[-1])
-        self.assertEqual(self.turn_messages[-1][2]["tool_calls"][0]["function"]["arguments"], dict(action="open", index=4))
+        turns = [self.invoke("ticket-replay", id=ticket["id"], number=n, pair=True)["detail"] for n in (1, 2, 3)]
+        self.assert_optional_notes(turns[0]["input"], [1, 2])
+        for i, row in enumerate(turns):
+            if i:
+                self.assert_no_automatic_recall(row)
+                self.assertEqual(row["origins"]["state"]["checklist_choices"], [])
+                self.assertNotIn("index", self.offered[i].get("checklist", {}).get("parameters", {}).get("properties", {}))
+            if i < 2:
+                self.assertEqual(row["status"], "rejected")
+                self.assertFalse(row.get("observations"))
+        self.assertEqual(turns[-1]["delivery"]["output"], "Finished")
 
     def assert_selector_requests(self, row, calls, history):
         from hive_policy import policy
@@ -10102,8 +9733,11 @@ class DisclosurePathTest(TicketFixture):
         for row in rows:
             self.assertEqual(row["target_profile"], "alternate")
             self.assertIs(row["selector_think"], False)
-            self.assertIs(row["tool_lookup"]["rerank"]["request"]["local_think"], False)
-            self.assertEqual(row["recall_events"].count(dict(source="tools", state="answered")), 1)
+            if row is opened or row is rows[3]:
+                self.assertIs(row["tool_lookup"]["rerank"]["request"]["local_think"], False)
+                self.assertEqual(row["recall_events"].count(dict(source="tools", state="answered")), 1)
+            else:
+                self.assert_no_automatic_recall(row, opened=row is rows[1])
         self.assertIs(options["think"], True)
         options["enabled"] = False
         skipped = self.invoke("ticket-fork", **dict(first, selector_think=True))
@@ -10232,11 +9866,7 @@ class DisclosurePathTest(TicketFixture):
                     citation = selector_source(load(self.directory / "agent/todos/prompts.yaml"), 1,
                                                "assignment", f"Request {number}")
                     self.assertNotIn(citation, str(self.turn_messages[-1]))
-            labels = _recall.labels.read(self.ctx)["tools"]
-            links = {choice["index"]: [name for name, route in labels.items()
-                                       if methods[choice["id"]]["path"] in _recall.labels.routes(route)]
-                     for choice in choices}
-            self.assert_recall_menu(turn, self.offered[-1], links=links, history=True)
+            self.assert_recall_menu(turn, self.offered[-1], indices=[choice["index"] for choice in choices])
             self.assertNotIn("Matched tools", self.systems[-1])
             timeline = self.invoke("ticket-replay", id=ticket["id"])["turns"]
             self.assertEqual(timeline[-1]["number"], number)
@@ -10250,14 +9880,14 @@ class DisclosurePathTest(TicketFixture):
                 for choice in choices:
                     self.assert_method_note(methods[choice["id"]], self.turn_messages[-1][1]["content"])
                 self.assertEqual([m["position"] for m in memory["shown"]], memory["rerank"]["selected"])
-                self.assertIn("[Memory 1", self.requests[-1])
+                self.assertIn(prompt("recall.memory_title"), self.requests[-1])
                 self.assertIn("First marker", self.requests[-1])
                 self.assertNotIn("First request", self.requests[-1])
             else:
                 self.assertEqual(tools["matches"], [])
                 self.assertEqual(choices, [])
                 self.assertEqual(memory["shown"], [])
-                self.assertNotIn("[Memory 1", self.requests[-1])
+                self.assertNotIn(prompt("recall.memory_title"), self.requests[-1])
                 self.assertNotIn(prompt("recall.notes"), self.turn_messages[-1][1]["content"])
 
     def test_local_note_selection_reaches_the_remote_ticket_without_the_selector_conversation(self):
@@ -10270,7 +9900,7 @@ class DisclosurePathTest(TicketFixture):
         self.ctx.cfg["llm"].update(resolved["llm"])
         self.ctx.cfg["llm"].update(model="ticket-fixture", base_url="https://ticket.invalid/v1")
         self.ctx.cfg["todos"].update(recall_selector=dict(resolved["todos"]["recall_selector"], backend="chat"))
-        path = self.directory / "agent/todos/label-tree.yaml"
+        path = self.directory / "agent/todos/checklists.yaml"
         # The selector fixture chooses a non-leading position. No inference quality is scored.
         picked = 5
         goal = "Probe the selection boundary.\nOriginal  assignment 3064."
@@ -10296,8 +9926,6 @@ class DisclosurePathTest(TicketFixture):
         self.ctx.api.substitute("llm.chat", llm._route_chat)
         self.ctx.api.substitute("net.request_stream", stream)
         self.invoke("projects-create", name="demo")
-        self.set_tool_labels("tool_labels", [f"Path {picked}"])
-        self.set_tool_labels("fetch_url", [f"Path {picked}"])
         options = self.invoke("library-control", project="demo", section="tools")
         self.invoke("library-control", project="demo", section="tools", change=dict(
             action="disable", name="fetch_url", confirm=True, revision=options["revision"]))
@@ -10371,11 +9999,9 @@ class DisclosurePathTest(TicketFixture):
             self.assertEqual(text.count(row["focus"]), int(key == f"fixture.{picked}"))
             self.assertNotIn(row["step"], str(main))
         self.assert_optional_notes(main, [1])
-        self.assertIn(prompt("recall.unavailable", names="fetch_url"), text)
-        self.assertIn("tool_labels", main["messages"][0]["content"])
         offered = self.recorded_tools(main)
-        self.assertNotIn("tool_labels", offered)
-        self.assert_recall_menu(turn, offered, links={1: ["tool_labels"]})
+        self.assertNotIn("fetch_url", offered)
+        self.assert_recall_menu(turn, offered, indices=[1])
         self.assertFalse(turn.get("observations"))
         self.assertNotIn(prompts["selector_collections"]["notes"], str(main))
         self.assertNotIn(prompts["selector_collections"]["tools"], str(main))
@@ -10463,7 +10089,7 @@ class DisclosurePathTest(TicketFixture):
         self.assertNotIn("save", self.offered[4]["checklist"]["parameters"]["properties"]["action"]["enum"])
         self.assertNotIn("session_recall", self.offered[4])
         self.assertIn("created", self.requests[4])
-        rows = load(self.directory / "agent/todos/label-tree.yaml")["checklists"]
+        rows = load(self.directory / "agent/todos/checklists.yaml")["checklists"]
         saved, = [r for r in rows.values() if r["path"] == method["path"]]
         self.assertEqual(saved["tree"][0]["step"], method["steps"][0])
         self.assertEqual(saved["overview"], method["overview"])
@@ -10626,7 +10252,18 @@ class DisclosurePathTest(TicketFixture):
     def test_recorded_result_returns_once_and_survives_memory_fallback_and_rebuild(self):
         # Isolate the compact reader supplied by Memory alone. A selected
         # Archive gets separate full-form coverage with the same index binding.
-        self.select_candidates = lambda kind, numbers: numbers[:_recall.policy.recall.automatic_memory] if kind == "memory" else []
+        self.select_candidates = lambda kind, numbers: []
+
+        async def choose(ctx, payload):
+            if payload.get("local_only") and payload["response_format"]["json_schema"]["name"] == "memory_selection":
+                rows = [json.loads(line) for line in payload["messages"][0]["content"].splitlines()
+                        if line.startswith('{"number":')]
+                selected = [r["number"] for r in rows if r["origin"] == "tool_receipt" and r["practice"] == 1]
+                return dict(ok=True, finish="stop", content=json.dumps(dict(selected=selected)),
+                            wire=dict(request="{}", response="{}"))
+            return await self.fake_chat(ctx, payload)
+
+        self.ctx.api.substitute("llm.chat", choose)
         self.invoke("projects-create", name="demo")
         self.ctx.cfg["llm"]["profiles"]["pc"].update(model="fixture", context_length=16384)
         ticket = self.invoke("ticket-create", project="demo", goal="Check two files")
@@ -10639,12 +10276,14 @@ class DisclosurePathTest(TicketFixture):
                             dict(name="memory", arguments=dict(action="read", number=1, view="output",
                                                                 part="assistant.0.call.0.arguments.ticket_read_doc")),
                             dict(name="memory", arguments=dict(action="read", index=1))])
-        self.steps = iter([*reads, lookup, "complete"])
+        self.steps = iter([*reads, "Read", lookup, "complete"])
         self.run_ticket(ticket["pm"])
-        self.assertEqual(len(self.turn_messages), 4)
+        self.invoke("ticket-message", id=ticket["id"], text="Inspect the earlier file observation.")
+        self.run_ticket(ticket["pm"])
+        self.assertEqual(len(self.turn_messages), 5)
         self.assertEqual(self.requests[1].count("FIRST-OBSERVATION"), 1)
-        self.assertIn("FIRST-OBSERVATION", self.turn_messages[3][-1]["content"])
-        reference = dict(id=ticket["id"], number=3)
+        self.assertIn("FIRST-OBSERVATION", self.turn_messages[4][-1]["content"])
+        reference = dict(id=ticket["id"], number=4)
         detail = self.invoke("ticket-replay", **reference, pair=True)["detail"]
         def check_sources(pages):
             exchange, task, reply, result = map(json.loads, pages)
@@ -10661,7 +10300,7 @@ class DisclosurePathTest(TicketFixture):
             self.assertEqual((public["scope"], public["text"]), ("ticket", "FIRST-OBSERVATION"))
             self.assertIs(public["exists"], True)
 
-        self.assert_memory_reader(self.offered[2], receipts=True)
+        self.assert_memory_reader(self.offered[3], receipts=True)
         self.assertEqual(detail["status"], "done", detail.get("error"))
         check_sources(row["output"] for row in detail["observations"].values())
         self.assertEqual([(r["index"], r["number"], r["view"], r["observations"])
@@ -10671,21 +10310,21 @@ class DisclosurePathTest(TicketFixture):
             fork = self.invoke("ticket-fork", **reference, exchange=0, rebuild=rebuild)
             self.assert_memory_reader(self.recorded_tools(fork["request"]), receipts=True)
             check_sources(row["text"] for row in fork["receipts"])
-            for messages in (self.turn_messages[2], fork["request"]["messages"]):
+            for messages in (self.turn_messages[3], fork["request"]["messages"]):
                 text = "\n".join(m.get("content") or "" for m in messages)
                 self.assertEqual(text.count("FIRST-OBSERVATION"), 1)
-                self.assertIn("FIRST-OBSERVATION", messages[1]["content"].split("[End of Memory]")[0])
+                quotes = messages[1]["content"].partition(prompt("recall.memory_title"))[2]
+                self.assertIn("FIRST-OBSERVATION", quotes.partition(prompt("recall.memory_end"))[0])
                 self.assertNotIn("FIRST-OBSERVATION", self.current_input(messages[1]["content"]))
-                self.assertEqual(text.count("SECOND-OBSERVATION"), 1)
+                self.assertNotIn("SECOND-OBSERVATION", text)
                 label = memory_result("ticket_read_doc.read", 1, "success") + ' · scope ticket · exists true'
                 self.assertEqual(messages[1]["content"].count(label), 1)
                 self.assertNotIn("archive(number=", messages[1]["content"])
                 self.assertEqual(text.count(memory_result("ticket_read_doc.read", 1, "success")), 1)
-                self.assertIn("SECOND-OBSERVATION", messages[-1]["content"])
             self.invoke("ticket-fork", **reference, exchange=0, cursor=fork["cursor"])
 
     def test_step_memory_does_not_reissue_its_parent_call(self):
-        path = self.directory / "agent/todos/label-tree.yaml"
+        path = self.directory / "agent/todos/checklists.yaml"
         library = load(path)
         library["checklists"]["test.one"] = dict(path=["Observe"], overview="Observe.", step="Inspect the input.",
                                                  focus="What does the input show?")
@@ -10693,17 +10332,19 @@ class DisclosurePathTest(TicketFixture):
         run = dict(name="checklist", arguments=dict(action="run", checklist_id="test.one", **assignment("Brief")))
         self.invoke("projects-create", name="demo")
         ticket = self.invoke("ticket-create", project="demo", goal="Original")
-        self.steps = iter([dict(here=[load_tool("checklist.run")]), dict(here=[run]), "observation", "final"])
+        self.steps = iter([dict(here=[lookup_method("test.one")]), dict(here=[run]), "observation", "final"])
         self.run_ticket(ticket["pm"])
         self.assertEqual(len(self.requests), 4)
-        self.assertEqual(self.offered[1]["checklist"]["parameters"]["properties"]["action"]["enum"], ["run"])
+        props = self.offered[1]["checklist"]["parameters"]["properties"]
+        self.assertIn("run", props["action"]["enum"])
+        self.assertIn("test.one", props["checklist_id"]["enum"])
         self.assertIn("Brief", self.requests[2])
         self.assertNotIn("arguments.checklist", self.requests[2])
         self.assertIn("observation", self.requests[3])
         self.assertEqual(self.turn_messages[3][2]["tool_calls"][0]["function"]["arguments"], run["arguments"])
 
     def test_checkpoint_run_keeps_snapshot_and_collects_nested_runs_once(self):
-        path = self.directory / "agent/todos/label-tree.yaml"
+        path = self.directory / "agent/todos/checklists.yaml"
         library = load(path)
         library["checklists"].update({
             "outer": dict(path=["Outer"], overview="Use a pair.", step="Choose.", focus="Which item?",
@@ -10714,7 +10355,7 @@ class DisclosurePathTest(TicketFixture):
         self.ctx.cfg["llm"]["profiles"]["pc"].update(model="fixture", context_length=16384)
         self.invoke("projects-create", name="demo")
         ticket = self.invoke("ticket-create", project="demo", goal="Original")
-        lookup = dict(here=[load_tool("checklist.run")])
+        lookup = dict(here=[lookup_method("outer")])
         self.steps = iter([lookup, "original reply"])
         self.run_ticket(ticket["pm"])
         source = dict(id=ticket["id"], number=2, exchange=0)
@@ -10723,13 +10364,15 @@ class DisclosurePathTest(TicketFixture):
         def run(key):
             return dict(here=[dict(name="checklist", arguments=dict(action="run", checklist_id=key,
                                                                       **assignment("Brief")))])
-        self.steps = iter([run("outer"), run("inner"), "inner reply", "first reply", "last reply", "collected"])
+        self.steps = iter([run("outer"), dict(here=[lookup_method("inner")]), run("inner"), "inner reply", "first reply", "last reply", "collected"])
         first = self.invoke("ticket-fork", **source, rebuild=True)
         self.assertFalse(first["receipts"])
         second = self.invoke("ticket-fork", **source, cursor=first["cursor"])
         self.assertIn("checklist", self.recorded_tools(second["request"]))
-        self.assertFalse(second["receipts"])
-        inner = self.invoke("ticket-fork", **source, cursor=second["cursor"])
+        self.assertTrue(second["receipts"][0]["ok"])
+        nested = self.invoke("ticket-fork", **source, cursor=second["cursor"])
+        self.assertFalse(nested["receipts"])
+        inner = self.invoke("ticket-fork", **source, cursor=nested["cursor"])
         self.assertIn("inner reply", inner["receipts"][0]["text"])
         returned = self.invoke("ticket-fork", **source, cursor=inner["cursor"])
         self.assertIn("inner reply", returned["request"]["messages"][-1]["content"])
@@ -10744,28 +10387,29 @@ class DisclosurePathTest(TicketFixture):
         self.assertEqual(before, self.invoke("ticket-replay", id=ticket["id"]))
 
     def test_checklist_dependencies_follow_ids_after_inclusion(self):
-        from ai_new.modules.agent.todos.private import _label_tree
+        from ai_new.modules.agent.todos.private import _checklists
         first = dict(step="Start", focus="Which pair?", tree=[
             dict(id="a", step="Left", focus="What is on the left?", receive=[""]),
             dict(id="b", step="Right", focus="What is on the right?", receive=["a"])])
-        merged = _label_tree.compose({"source": first}, dict(include=["source"]), None)
+        merged = _checklists.compose({"source": first}, dict(include=["source"]), None)
         self.assertEqual(merged[1]["receive"], ["source"])
         self.assertEqual(merged[2]["receive"], ["source/a"])
         for ref in ("a", "b", "absent"):
             first["tree"][0]["receive"] = [ref]
             with self.assertRaisesRegex(ValueError, "earlier step"):
-                _label_tree.compose({"source": first}, dict(include=["source"]), None)
+                _checklists.compose({"source": first}, dict(include=["source"]), None)
 
     @scripted_tools("checklist")
     def test_checklist_run_returns_all_steps_to_the_original_call(self):
-        path = self.directory / "agent/todos/label-tree.yaml"
+        path = self.directory / "agent/todos/checklists.yaml"
         library = load(path)
         library["checklists"]["test.series"] = dict(
             path=["Test"], overview="Test a serial assignment.", step="First instruction.", focus="Which source?",
             tree=[dict(id="b", step="Second instruction.", focus="What did it say?", receive=[""]),
                   dict(id="c", parent="b", step="Third instruction.", focus="What is missing?")])
         path.write_text(yaml.safe_dump(library), encoding="utf8")
-        run = dict(name="checklist", arguments=dict(action="run", checklist_id="test.series", **assignment("Brief")))
+        self.scripted_notes("test.series", rounds={1})
+        run = dict(name="checklist", arguments=dict(action="run", index=1, **assignment("Brief")))
         self.run_steps(dict(here=[run]), "first return", dict(todos=[assignment("Subtask")]),
                        "nested return", "second return", "third return", "Delivered")
         self.assertIn("Which source?", self.requests[1])
@@ -10804,17 +10448,17 @@ class DisclosurePathTest(TicketFixture):
 
     @scripted_tools("publish", "memory", "checklist")
     def test_checklist_selected_step_returns_evidence_once(self):
-        path = self.directory / "agent/todos/label-tree.yaml"
+        path = self.directory / "agent/todos/checklists.yaml"
         library = load(path)
         library["checklists"]["test.transfer"] = dict(
             path=["Transfer"], overview="Inspect a prior operation.", step="First.", focus="What was delivered?",
             tree=[dict(id="b", step="Second.", focus="What failed?", receive=[""]),
                   dict(id="c", step="Third.", focus="What is left?")])
         path.write_text(yaml.safe_dump(library), encoding="utf8")
-        run = dict(name="checklist", arguments=dict(action="run", checklist_id="test.transfer", **assignment("Brief")))
+        run = dict(name="checklist", arguments=dict(action="run", index=1, **assignment("Brief")))
         write = dict(name="publish", arguments=dict(path="receipt-only.txt", text="Content"))
         missing = dict(name="memory", arguments=dict(action="conversation", turns=[99]))
-        self.ctx.cfg["todos"]["embedding_model"] = ""
+        self.scripted_notes("test.transfer", rounds={1})
         self.invoke("projects-create", name="demo")
         ticket = self.invoke("ticket-create", project="demo", goal="Original")
         self.steps = iter([dict(here=[run]), dict(here=[write, missing]), "First reply", "Second reply", "Third reply", "Final"])
@@ -10837,26 +10481,28 @@ class DisclosurePathTest(TicketFixture):
 
     @scripted_tools("publish", "memory", "checklist")
     def test_nested_checklist_carries_success_and_failure_past_text_only_replies(self):
-        path = self.directory / "agent/todos/label-tree.yaml"
+        path = self.directory / "agent/todos/checklists.yaml"
         library = load(path)
         library["checklists"]["test.one"] = dict(path=["Observe"], overview="Observe.", step="Inspect.",
                                                  focus="Which changes are visible?")
         path.write_text(yaml.safe_dump(library), encoding="utf8")
-        run = dict(name="checklist", arguments=dict(action="run", checklist_id="test.one", **assignment("Brief")))
+        run = dict(name="checklist", arguments=dict(action="run", index=1, **assignment("Brief")))
         write = dict(name="publish", arguments=dict(path="receipt-only.txt", text="Content"))
         missing = dict(name="memory", arguments=dict(action="conversation", turns=[99]))
-        self.ctx.cfg["todos"]["embedding_model"] = ""
+        self.scripted_notes("test.one", rounds={1})
+        nested = dict(name="checklist", arguments=dict(action="run", checklist_id="test.one", **assignment("Brief")))
         self.invoke("projects-create", name="demo")
         ticket = self.invoke("ticket-create", project="demo", goal="Original")
-        self.steps = iter([dict(here=[run]), dict(here=[run]), dict(here=[write, missing]),
+        self.steps = iter([dict(here=[run]), dict(here=[lookup_method("test.one")]), dict(here=[nested]),
+                           dict(here=[write, missing]),
                            "Inner reply", "Outer reply", "Final"])
         self.run_ticket(ticket["pm"])
-        self.assertEqual(len(self.turn_messages), 6)
-        original = self.turn_messages[3][3:]
+        self.assertEqual(len(self.turn_messages), 7)
+        original = self.turn_messages[4][3:]
         self.assertEqual(len(original), 2)
         self.assertIn("publish returned", original[0]["content"])
         self.assertIn("memory failed", original[1]["content"])
-        for messages, reply in zip(self.turn_messages[4:], ["Inner reply", "Outer reply"], strict=True):
+        for messages, reply in zip(self.turn_messages[5:], ["Inner reply", "Outer reply"], strict=True):
             self.assertEqual([m["role"] for m in messages], ["system", "user", "assistant", "tool"])
             call, = messages[2]["tool_calls"]
             self.assertEqual(call["function"]["name"], "checklist")
@@ -10898,7 +10544,7 @@ class DisclosurePathTest(TicketFixture):
         self.assertEqual(messages[2]["tool_calls"][0]["function"]["name"], messages[-1]["tool_name"])
 
     def test_visible_index_runs_the_bound_method_and_preserves_the_raw_call(self):
-        path = self.directory / "agent/todos/label-tree.yaml"
+        path = self.directory / "agent/todos/checklists.yaml"
         library = load(path)
         library["checklists"]["practice.respond"] = dict(
             path=["Observe"], overview="Observe.", step="Inspect the current input.", focus="Which $item changed?",
@@ -10919,27 +10565,31 @@ class DisclosurePathTest(TicketFixture):
         self.assertEqual(prior["index"], 1)
         self.assertNotIn("checklist_id", prior)
 
-    def test_indexed_open_rejects_outside_choices_and_corrects_with_the_same_snapshot(self):
+    def test_indexed_open_rejects_outside_choices_without_rebinding(self):
         bad = dict(name="checklist", arguments=dict(action="open", index=2))
-        good = dict(name="checklist", arguments=dict(action="open", index=1))
         self.scripted_notes("practice.respond")
-        self.run_steps(dict(here=[bad]), dict(here=[good]), "final")
-        self.assertIn("index=1", self.requests[1])
-        self.assertIn("Method practice.respond", self.requests[2])
-        self.assertEqual(self.offered[0]["checklist"]["parameters"], self.offered[1]["checklist"]["parameters"])
+        ticket = self.run_steps(dict(here=[bad]), "Reconsider")
+        retry = self.invoke("ticket-replay", id=ticket["id"], number=2, pair=True)["detail"]
+        self.assert_no_automatic_recall(retry)
+        self.assertFalse(retry["origins"]["state"]["checklist_choices"])
+        self.assertNotIn("index", self.offered[1].get("checklist", {}).get("parameters", {}).get("properties", {}))
 
     @scripted_tools("checklist")
     def test_stale_checklist_run_returns_an_error_without_dispatch(self):
         ticket = self.run_steps(dict(here=[dict(name="checklist", arguments=dict(
             action="run", checklist_id="practice.respond", revision="obsolete", **assignment("Task")))]), "Reconsider")
-        self.assertIn(prompt("library.run_stale"), self.requests[-1])
+        self.assertNotIn("run", self.offered[0]["checklist"]["parameters"]["properties"]["action"]["enum"])
+        detail = self.invoke("ticket-replay", id=ticket["id"], number=1, pair=True)["detail"]
+        self.assertEqual(detail["status"], "rejected")
+        self.assertIn(detail["error"], self.requests[-1])
+        self.assertFalse(detail.get("observations"))
         replay = self.invoke("ticket-replay", id=ticket["id"])
-        self.assertEqual([turn["executed"] for turn in replay["turns"]], [["checklist"], []])
+        self.assertEqual([turn["executed"] for turn in replay["turns"]], [[], []])
         self.assertEqual(replay["messages"][-1]["evidence"]["events"],
-                         [dict(practice=1, invocation="1/0", name="checklist.run", state="failed")])
+                         [dict(practice=1, state="rejected")])
 
     def test_retry_keeps_the_visible_method_index_for_correction(self):
-        invalid = dict(name="checklist", arguments=dict(action="run", **assignment("Brief")))
+        invalid = dict(name="checklist", arguments=dict(action="run", index=1, goal="Missing fields"))
         self.scripted_notes("practice.respond")
         self.run_steps(dict(here=[invalid]), "Reconsider")
         for messages, tools in zip(self.turn_messages, self.offered, strict=True):
@@ -10950,7 +10600,7 @@ class DisclosurePathTest(TicketFixture):
             self.assertEqual(schema["properties"]["index"]["enum"], [1])
             self.assertEqual([f["properties"]["index"]["enum"] for f in _schema.expand(schema)["anyOf"]
                               if "index" in f["properties"]], [[1], [1]])
-        self.assertIn("index=1", self.requests[-1])
+        self.assertIn(prompt("repair.run_assignment"), self.requests[-1])
 
     def run_steps(self, *steps):
         if not getattr(self, "notes_enabled", False):
@@ -10982,8 +10632,6 @@ class DisclosurePathTest(TicketFixture):
         self.assertEqual([(t["status"], t.get("executed")) for t in turns],
                          [("rejected", None), ("done", ["publish"]), ("done", [])])
         self.assertIn("publish", self.offered[1])
-        self.assertEqual(self.note_nominations(ticket, 2), set())
-        self.assertEqual(self.note_nominations(ticket, 3), {"publish"})
         self.assertIn(prompt("system.guidance.publication", publish_count=1), self.systems[2])
 
     def test_deferred_control_and_note_follow_actual_receipts_without_vectors(self):
@@ -11018,19 +10666,17 @@ class DisclosurePathTest(TicketFixture):
         self.run_ticket(ticket["pm"])
         turns = self.invoke("ticket-replay", id=ticket["id"])["turns"]
         self.assertEqual(len(turns), 7)
-        linked = self.invoke("ticket-replay", id=ticket["id"], number=3, pair=True)["detail"]
-        self.assertIn(dict(kind="note", index=1), linked["tool_references"]["publish"])
+        third = self.invoke("ticket-replay", id=ticket["id"], number=3, pair=True)["detail"]
+        self.assertEqual(third["tool_references"]["publish"], [dict(kind="directory")])
         self.assertNotIn("publish", self.offered[2])
         self.assertNotIn("publish", self.offered[3])
         self.assertEqual(turns[3]["status"], "rejected")
         self.assertFalse(turns[3].get("executed"))
         self.assertIn("publish", self.offered[4])
         self.assertNotIn("publish", self.offered[5])
-        self.assertEqual(self.note_nominations(ticket, 6), set())
         paths = [row["path"] for row in self.invoke("ticket-files", id=ticket["id"])["items"]]
         self.assertEqual(turns[5]["executed"], ["publish"])
         self.assertEqual(paths, ["result.txt"])
-        self.assertEqual(self.note_nominations(ticket, 7), {"publish"})
         self.assertIn("result.txt", self.requests[-1])
         self.steps = iter([send, "stop"])
         other_ticket = self.invoke("ticket-create", project="demo", goal="Unrelated")
@@ -11040,7 +10686,6 @@ class DisclosurePathTest(TicketFixture):
         self.assertFalse(fresh[0].get("executed"))
         self.assertEqual(self.invoke("ticket-files", id=other_ticket["id"])["items"], [])
         self.assertIn("publish", self.offered[-1])
-        self.assertEqual(self.note_nominations(other_ticket, 2), set())
         self.assertFalse(any(m["role"] == "tool" for m in self.turn_messages[-1]))
 
     def test_checkpoint_rebuild_preserves_prior_native_disclosure_and_removes_current_grants(self):
@@ -11065,15 +10710,6 @@ class DisclosurePathTest(TicketFixture):
         self.assertEqual(rec["sources"], {"search/17": "old"})
         self.assertEqual(frame["disclosed_contracts"], dict(native="one"))
         self.assertEqual(_replay._origins(rec, {}, turn)["tools"], {"current": [dict(kind="frame", number=3)]})
-
-    def test_suggested_note_links_are_not_new_receipts(self):
-        self.scripted_notes("practice.capability", rounds={2})
-        call = dict(here=[dict(name="means", arguments=dict(collection="tools", query="memory"))])
-        ticket = self.run_steps(call, "finish")
-        self.assertIn("memory", self.offered[1])
-        self.assertEqual(self.note_nominations(ticket, 2), {"means"})
-        self.assertNotIn("tool_labels", self.offered[1])
-        self.assertIn("tool_labels", self.systems[1])
 
 
 class TicketPathTest(TicketFixture):
@@ -11258,7 +10894,7 @@ class TicketPathTest(TicketFixture):
                 self.assertEqual([m["content"] for m in replay["messages"] if m["kind"] == "delivery"],
                                  ["Delivered " + name for name in assignments])
 
-    def test_interrupted_provider_request_rechecks_auto_selections_on_release(self):
+    def test_interrupted_provider_request_reuses_entry_grants_on_release(self):
         self.invoke("projects-create", name="demo")
         self.select_candidates = lambda kind, numbers: numbers[-1:] if kind == "tools" else []
         tid, sid, _ = self.failed_submission(code="ollama_stream_error")
@@ -11274,12 +10910,12 @@ class TicketPathTest(TicketFixture):
         self.run_ticket(sid)
         retry = self.invoke("ticket-replay", id=tid, number=2, pair=True)["detail"]
         self.assertEqual(retry["origins"]["state"]["event"], "retry_request")
-        self.assertEqual(retry["tool_lookup"]["matches"], [])
-        self.assertNotIn(name, retry["origins"]["tools"])
+        self.assert_no_automatic_recall(retry)
+        self.assertIn("entry_selection", [r["kind"] for r in retry["origins"]["tools"][name]])
         self.assertNotIn("selected", [row["kind"] for row in retry["tool_references"].get(name, [])])
         for direct, spec in self.recorded_tools(first["input"]).items():
             if direct == name:
-                self.assertNotIn(direct, self.offered[0])
+                self.assertEqual(self.offered[0][direct], spec)
                 continue
             self.assertIn(dict(kind="correction", number=1), retry["origins"]["tools"][direct])
             self.assertEqual(self.offered[0][direct], spec)
@@ -12200,8 +11836,6 @@ class TicketPathTest(TicketFixture):
                             revision=saved["revision"], argv=argv + ["changed"], description="Changed")
         revision = json.loads(text)["revision"]
         self.assertNotEqual(revision, saved["revision"])
-        branch, _ = step(branch, "means", collection="tools", query="tool_labels.save")
-        branch, _ = step(branch, "tool_labels", action="save", name="ademo", labels=["sample"])
         branch, text = step(branch, "ademo", argv=["again"])
         self.assertIn("changed again", text)
         branch, _ = step(branch, "means", collection="tools", query="project_tool.remove")
@@ -12419,10 +12053,6 @@ class TicketPathTest(TicketFixture):
         self.steps = iter(["recorded", "original replay", "fresh replay"])
         _, methods = _recall.checklists.snapshot(self.ctx)
         initial = {"practice.respond": dict(methods["practice.respond"], path=["Initial"])}
-        self.set_tool_labels("tool_labels", ["Initial"])
-        self.set_tool_labels("context", ["Fresh"])
-        self.set_tool_labels("exec", ["Fresh"])
-        self.set_tool_labels("fetch_url", ["Fresh"])
         tools = self.invoke("library-control", project="demo", section="tools")
         self.invoke("library-control", project="demo", section="tools", change=dict(
             action="disable", name="fetch_url", confirm=True, revision=tools["revision"]))
@@ -12448,17 +12078,9 @@ class TicketPathTest(TicketFixture):
         self.assertNotIn("Fresh method for this test.", str(original["request"]))
         message = "\n".join(str(m.get("content") or "") for m in fresh["request"]["messages"])
         self.assertIn("Fresh method for this test.", message)
-        self.assertIn("context", message)
-        self.assertEqual(fresh["tool_references"]["context"], [dict(kind="note", index=1)])
-        self.assertIn(dict(kind="note", index=1), fresh["tool_sources"]["exec"])
-        self.assertIn(prompt("recall.unavailable", names="fetch_url"), message)
-        self.assertNotIn(prompt("recall.unavailable", names="fetch_url"), str(original["request"]))
+        self.assertEqual(fresh["tool_sources"]["exec"], [dict(kind="direct")])
         tools = self.recorded_tools(fresh["request"])
         names = list(tools)
-        self.assertNotIn("tool_labels", self.recorded_tools(original["request"]))
-        self.assertEqual(original["tool_references"]["tool_labels"], [dict(kind="note", index=1)])
-        self.assertNotIn("tool_labels", fresh["tool_references"])
-        self.assertNotIn("tool_labels", names)
         self.assertEqual(fresh["tool_lookup"]["search"], 1)
         self.assertNotRegex(message, prompt_pattern("disclosure.current_tool_search"))
         self.assertNotIn(prompt("tool_matches.number", number=1), message)
@@ -12527,7 +12149,7 @@ class TicketPathTest(TicketFixture):
     def test_variant_manual_explains_the_requested_form_without_writing(self):
         self.invoke("projects-create", name="demo")
         ticket = self.invoke("ticket-create", project="demo", goal="Inspect a form")
-        library = self.directory / "agent/todos/label-tree.yaml"
+        library = self.directory / "agent/todos/checklists.yaml"
         before = library.read_bytes()
         self.steps = iter([dict(here=[dict(name="means", arguments=dict(collection="manual", query="checklist save"))]),
                            "returned"])
@@ -12580,7 +12202,7 @@ class TicketPathTest(TicketFixture):
             self.assertEqual(sorted(row["number"] for row in result["matches"]), expected)
             self.assertEqual(sorted(row["practice"] for row in result.get("user_leads", [])), expected)
             self.assertTrue(all(row["origin"] == "user_input" for row in result["matches"]))
-            self.assertEqual(detail["memory_lookup"]["exclude_assignment"], {2: 1, 3: 1, 8: 7}.get(number, number))
+            self.assertEqual(detail["origins"]["state"]["assignment_number"], {2: 1, 3: 1, 8: 7}.get(number, number))
 
     def test_branch_checklist_writes_are_visible_to_later_decisions_only_inside_the_branch(self):
         self.scripted_notes("practice.reflect")
@@ -12591,13 +12213,14 @@ class TicketPathTest(TicketFixture):
         self.run_ticket(ticket["pm"])
         original = self.invoke("ticket-replay", id=ticket["id"])
         origin = dict(id=ticket["id"], number=1, exchange=0)
-        library = self.directory / "agent/todos/label-tree.yaml"
+        library = self.directory / "agent/todos/checklists.yaml"
         saved = library.read_bytes()
 
         lookups = []
 
         def step(last, action, **args):
-            self.steps = iter([dict(here=[load_tool("checklist." + action)])])
+            request = lookup_method(args["checklist_id"]) if "checklist_id" in args and action == "open" else load_tool("checklist." + action)
+            self.steps = iter([dict(here=[request])])
             params = dict(cursor=last["cursor"]) if last else dict(rebuild=True)
             last = self.invoke("ticket-fork", **origin, **params)
             self.assertTrue(last["receipts"][0]["ok"])
@@ -12618,21 +12241,25 @@ class TicketPathTest(TicketFixture):
         self.assertIn(builtin("checklist")["returns"]["save"], first["receipts"][0]["header"])
         self.assertFalse(first.get("files"))
         key, version = receipt["ids"][0], receipt["revision"]
-        second, missed = step(None, "open", checklist_id=key)
+        second, missed = step(None, "open", path=["Private"])
         self.assertFalse(missed["ok"])
         left, opened = step(first, "open", checklist_id=key)
         self.assertIn("Compare the inputs.", opened["text"])
         self.assertIn(builtin("checklist")["returns"]["open"], opened["header"])
         self.assertNotIn(builtin("checklist")["returns"]["save"], opened["header"])
         after_save = lookups[-1]
-        linked = [n for n in after_save["notes"] if n["shown"] and "checklist" in n.get("via_tools", [])]
-        self.assertTrue(linked, after_save["notes"])
+        self.assertFalse(after_save.get("notes"))
+        self.assertIn(key, after_save["receipts"][0]["text"])
+        first_lookup = lookups[0]
+        visible = [n for n in first_lookup["notes"] if n["shown"]]
+        self.assertTrue(visible, first_lookup["notes"])
         method = self.recorded_tools(left["request"])["checklist"]
         self.assertNotIn("private", method["description"])
         self.assertIn(prompt("disclosure.operations.checklist.open"), method["description"])
         self.assertIn(prompt("disclosure.operations.checklist.run"), method["description"])
         fields = method["parameters"]["properties"]
         self.assertEqual(fields["path"]["description"], builtin("checklist", "path")["desc"])
+        self.assertIn(key, fields["checklist_id"]["enum"])
         self.assertNotIn("overview", fields)
         self.assertNotIn("focus", fields)
         self.assertNotIn("step", fields)
@@ -12643,12 +12270,12 @@ class TicketPathTest(TicketFixture):
             self.assertEqual(write_fields[field]["description"], builtin("checklist", field)["desc"], field)
         self.assertNotIn("tree", write_fields)
         methods = load(library)["checklists"]
-        self.assertEqual(after_save["request"]["messages"][-1]["role"], "user")
-        user = after_save["request"]["messages"][-1]["content"]
-        for note in linked:
+        self.assertEqual(first_lookup["request"]["messages"][-1]["role"], "user")
+        user = first_lookup["request"]["messages"][-1]["content"]
+        for note in visible:
             saved_method = methods[note["id"]]
             self.assertNotIn("tools", saved_method)
-            self.assertIn("checklist", note["tools"])
+            self.assertNotIn("tools", note)
             self.assert_method_note(saved_method, user)
         left, revised = step(left, "save", path=["Private"], overview="Revised cue", step="New step.",
                              checklist_id=key, revision=version)
@@ -12657,7 +12284,7 @@ class TicketPathTest(TicketFixture):
         self.assertFalse(stale["ok"])
         left, removed = step(left, "remove", checklist_id=key, revision=revised["revision"])
         self.assertTrue(removed["ok"])
-        left, missed = step(left, "open", checklist_id=key)
+        left, missed = step(left, "open", path=["Private"])
         self.assertFalse(missed["ok"])
         for b in (left, second):
             self.invoke("ticket-fork", **origin, cursor=b["cursor"], discard=True)
@@ -12677,7 +12304,7 @@ class TicketPathTest(TicketFixture):
         self.steps = iter(["original"])
         self.run_ticket(ticket["pm"])
         origin = dict(id=ticket["id"], number=1, exchange=0)
-        saved = (self.directory / "agent/todos/label-tree.yaml").read_bytes()
+        saved = (self.directory / "agent/todos/checklists.yaml").read_bytes()
         self.steps = iter(["First private reply",
                            dict(here=[dict(name="means", arguments=dict(collection="tools", query="checklist.save"))]),
                            dict(here=[dict(name="checklist", arguments=dict(
@@ -12729,7 +12356,7 @@ class TicketPathTest(TicketFixture):
         self.assertEqual(final["state"], "returned")
         self.assertNotIn("First private reply", str(final["request"]))
         self.assertFalse(self.ctx.forks.waiting)
-        self.assertEqual((self.directory / "agent/todos/label-tree.yaml").read_bytes(), saved)
+        self.assertEqual((self.directory / "agent/todos/checklists.yaml").read_bytes(), saved)
 
     def test_memory_search_indices_cannot_cross_tickets_or_select_a_tool_hit(self):
         self.bind_private_archive()
@@ -12737,17 +12364,9 @@ class TicketPathTest(TicketFixture):
         trace = dict(collection="practices", ranking_kind="listing", population=1, ranking=[
             dict(rank=1, number=4, view="input", origin="user_input", text="A",
                  part="user_input", candidate="internal-key")], cache=dict(model_digest="internal-digest"))
-        result = _recall.labels.record_search(self.ctx, session, trace, 7, "memory")
+        result = _tool_search.record_search(self.ctx, session, trace, 7, "memory")
         self.assertEqual(result["matches"][0]["index"], 1)
-        for full in (False, True):
-            reply = _recall.labels.operate(self.ctx, dict(action="inspect", search=7, full=full), session)
-            self.assertEqual(reply["ranking"][0]["index"], 1)
-            self.assertNotIn("internal-", json.dumps(reply))
-            self.assertNotIn("digest", reply)
-        review = dict(action="evaluate", search=7, candidate="internal-key", assessment="private")
-        blocked = _recall.labels.operate(self.ctx, review, dict(session, practice_id=10))
-        self.assertFalse(blocked["ok"])
-        self.assertIn("private Memory", blocked["error"])
+        self.assertNotIn("internal-", json.dumps(result["matches"]))
         item = dict(name="memory", arguments=dict(action="read", search=7, index=1))
         turn = dict(practice_id=10, memory_lookup=dict(shown=[dict(index=1, number=8, view="output")]))
         self.assertEqual(_recall.bind_memory(self.ctx, turn, item, session)["arguments"], dict(action="read", number=4, view="input", part="user_input"))
@@ -12756,7 +12375,7 @@ class TicketPathTest(TicketFixture):
         for wrong in (dict(ticket="B"), dict(id="other"), dict(project="other")):
             with self.assertRaises(_graph.Gap):
                 _recall.bind_memory(self.ctx, turn, item, dict(session, **wrong))
-        _recall.labels.record_search(self.ctx, session, dict(trace, collection="tools", ranking_kind="exact"), 8, "tools")
+        _tool_search.record_search(self.ctx, session, dict(trace, collection="tools", ranking_kind="exact"), 8, "tools")
         with self.assertRaises(_graph.Gap) as rejected:
             _recall.bind_memory(self.ctx, turn, dict(item, arguments=dict(action="read", search=8, index=1)), session)
         self.assertIn("Search 8 does not identify a Memory search", str(rejected.exception))
@@ -12777,7 +12396,8 @@ class TicketPathTest(TicketFixture):
         detail = self.invoke("ticket-replay", id=ticket["id"], number=2, pair=True)["detail"]
         shown = detail["memory_lookup"]["shown"]
         self.assertEqual([(r["index"], r["number"], r["view"]) for r in shown], [(1, 1, "input"), (2, 1, "output")])
-        self.assertIn("[Memory 1 · practice 1", self.requests[1])
+        self.assertIn(prompt("recall.memory_row", index=1, number=1,
+                             origin=prompt("recall.memory_user", turn=1), scope=""), self.requests[1])
         parameters = self.offered[1]["memory"]["parameters"]
         choices = parameters.get("anyOf", [parameters])
         dynamic = next(form for form in choices if form.get("required") == ["action", "index"])
@@ -12793,7 +12413,7 @@ class TicketPathTest(TicketFixture):
         self.assertIn("prior marker", both["text"])
         self.assertEqual((first["view"], first["text"], first["next_offset"]), ("input", "Earlier ", 8))
         continuation = self.invoke("ticket-replay", id=ticket["id"], number=3, pair=True)["detail"]
-        self.assertFalse(continuation["memory_lookup"]["shown"])
+        self.assert_no_automatic_recall(continuation)
         self.assertIn("next_page", self.offered[2])
         self.assertEqual(continuation["page_from"], "2/2")
         # Call slots are local to the frame. Three reads precede this continuation.
@@ -12827,13 +12447,15 @@ class TicketPathTest(TicketFixture):
         exact = self.invoke("ticket-fork", **options)
         self.assertEqual(exact["request"]["messages"], original)
         rebuilt = self.invoke("ticket-fork", **options, rebuild=True)
-        self.assertIn("UPDATED [Memory", str(rebuilt["request"]["messages"]))
+        self.assertIn("UPDATED " + prompt("recall.memory_row", index=1, number=1,
+                      origin=prompt("recall.memory_user", turn=1), scope=""), str(rebuilt["request"]["messages"]))
         prepare = _compare._request
         def tampered(ctx, payload):
             request = prepare(ctx, payload)
             message = next(m for m in request["messages"] if m["role"] == "user")
             body = message["content"]
-            message["content"] = ("X" if body[0] != "X" else "Y") + body[1:]
+            offset = body.index("First marker", body.index(prompt("recall.memory_title")))
+            message["content"] = body[:offset] + "X" + body[offset+1:]
             return request
         count = len(self.turn_messages)
         with patch.object(_compare, "_request", side_effect=tampered):
@@ -12865,8 +12487,9 @@ class TicketPathTest(TicketFixture):
         self.assertNotIn(shared, self.systems[1], "Earlier messages must stay out of system guidance.")
         self.assertEqual(self.requests[1].count(shared), 2, "Two independently selected speakers.")
         def check_memory(body):
-            self.assertIn(f"[Memory 1 · practice 1 · user turn 1]\n> {shared}", body)
-            self.assertIn(f"[Memory 2 · practice 1 · model reply · claim]\n> {shared}", body)
+            for index, origin in enumerate((prompt("recall.memory_user", turn=1), prompt("recall.memory_decision")), 1):
+                header = prompt("recall.memory_row", index=index, number=1, origin=origin, scope="")
+                self.assertIn(header + "\n" + prompt("recall.memory_line", line=shared), body)
             for extra in (first["started_at"], first["responded_at"], "s before current practice",
                           "none recorded", "archive(", "source record", "turn state"):
                 self.assertNotIn(extra, body)
@@ -13043,12 +12666,16 @@ class TicketPathTest(TicketFixture):
         with patch.object(self, "select_candidates", return_value=[]):
             self.run_ticket(ticket["pm"])
         for i in (1, 2):
-            audit = self.invoke("ticket-replay", id=ticket["id"], number=i+1, pair=True)["detail"]["memory_lookup"]
-            self.assertEqual((audit["state"], audit["shown"]), ("none_selected", []))
-            self.assertNotIn("[Memory]", self.requests[i])
-            prompt, = audit["rerank"]["request"]["messages"]
-            self.assertIn(marker, prompt["content"])
-            self.assertIn(answer, prompt["content"])
+            row = self.invoke("ticket-replay", id=ticket["id"], number=i+1, pair=True)["detail"]
+            if i == 1:
+                audit = row["memory_lookup"]
+                self.assertEqual((audit["state"], audit["shown"]), ("none_selected", []))
+                selector, = audit["rerank"]["request"]["messages"]
+                self.assertIn(marker, selector["content"])
+                self.assertIn(answer, selector["content"])
+            else:
+                self.assert_no_automatic_recall(row)
+            self.assertNotIn(prompt("recall.memory_title"), self.requests[i])
             for rejected in (marker, answer):
                 self.assertNotIn(rejected, str(self.turn_messages[i]), f"Unselected record in practice {i+1}")
             self.assertNotIn("indexed", self.offered[i]["memory"]["parameters"]["properties"])
@@ -13228,8 +12855,7 @@ class TicketPathTest(TicketFixture):
         self.assertIn(prompt("receipt.repeat_status", id="2/1", name="ticket_read_doc", previous="1/0"), self.requests[2])
         for n in (2, 3, 4):
             detail = self.invoke("ticket-replay", id=ticket["id"], number=n, pair=True)["detail"]
-            self.assertNotIn("repeat", detail["note_lookup"])
-            self.assertNotIn("ticket_read_doc", detail["note_lookup"]["query"])
+            self.assert_no_automatic_recall(detail)
         self.assertIn("offset=10", self.requests[2])
         self.assertIn("offset=20", self.requests[3])
         offsets = [tools["ticket_read_doc"]["parameters"]["properties"]["offset"]["description"] for tools in self.offered]
@@ -13363,8 +12989,6 @@ class TicketPathTest(TicketFixture):
         current = self.current_input(user["content"])
         self.assertEqual(current.partition("\n")[0], expected.partition("\n")[0],
                          f"{where} expected {owner} heading {source!r}")
-        if attached:
-            expected += "\n" + Template(labels["end"]).substitute(origin=source)
         self.assertEqual(current[:len(expected)] if attached else current, expected, where)
         for stale in (template.substitute(origin=sources["root"], text="").strip(), "New user message"):
             self.assertFalse(stale in system["content"], f"{where} stale system label {stale!r}")
@@ -13465,7 +13089,7 @@ class TicketPathTest(TicketFixture):
         path = self.directory / "agent/todos/prompts.yaml"
         prompts = load(path)
         prompts["user"].update(root="Source A", child="Source B", standing="Retained $origin",
-                               input="<$origin> $text", end="</$origin>")
+                               input="<$origin> $text </$origin>")
         path.write_text(yaml.safe_dump(prompts), encoding="utf8")
         self.steps = iter(["Original replay", *decisions[2:], "Child reply", "Final"])
         source = dict(id=ticket["id"], exchange=0)
@@ -13534,9 +13158,9 @@ class TicketPathTest(TicketFixture):
         previous = self.recorded_tools(requests[0])
         current = self.recorded_tools(retry)
         detail = self.invoke("ticket-replay", id=ticket["id"], number=2, pair=True)["detail"]
-        self.assertEqual(set(current), {"todo", "means", "exec", "memory", *detail["tool_lookup"]["matches"]})
-        for name in detail["tool_lookup"]["matches"]:
-            self.assertIn("selected", [source["kind"] for source in detail["tool_sources"][name]])
+        self.assert_no_automatic_recall(detail)
+        entry = self.invoke("ticket-replay", id=ticket["id"], number=1, pair=True)["detail"]
+        self.assertEqual(set(current), {"todo", "means", "exec", "memory", *entry["tool_lookup"]["matches"]})
         retained = [name for name in previous if name in current]
         self.assertEqual([name for name in current if name in previous], retained)
         for name in retained:
@@ -14068,23 +13692,14 @@ class TicketPathTest(TicketFixture):
                                                         caller=None))
 
             self.invoke("projects-create", name="other")
-            self.set_tool_labels(name, ["what"])
-
-            def matching(project):
-                library = self.invoke("library-control", project=project, section="methods")
-                return [r for r in library["routes"] if r["path"] == ["what"]]
-
             def access(action):
                 current = self.invoke("library-control", project="demo", section="tools")
                 self.invoke("library-control", project="demo", section="tools",
                             change=dict(action=action, name=name, confirm=True, revision=current["revision"]))
 
-            available = [dict(path=["what"], available=[name], unavailable=[])]
-            self.assertEqual(matching("demo"), available)
-            self.assertEqual(matching("other"), [])
+            self.assertIn(name, menu("demo"))
+            self.assertNotIn(name, menu("other"))
             access("disable")
-            self.assertEqual(matching("demo"), [dict(path=["what"], available=[], unavailable=[name])])
-            self.assertEqual(matching("other"), [])
             for project in ("demo", "other"):
                 self.assertNotIn(name, menu(project))
                 blocked = self.ctx.demand_engine.run_callable("ticket-create", dict(
@@ -14096,7 +13711,7 @@ class TicketPathTest(TicketFixture):
             self.assertEqual(refused.exception.code, "no_tool")
             client.call_tool.assert_not_awaited()
             access("enable")
-            self.assertEqual(matching("demo"), available)
+            self.assertIn(name, menu("demo"))
             self.assertEqual(invoke(term=False)["code"], "bad_request")
             client.call_tool.assert_not_awaited()
             reply = invoke(term="test")
@@ -14125,7 +13740,6 @@ class TicketPathTest(TicketFixture):
             self.ctx.cfg["mcp"]["servers"]["docs"]["url"] = "https://example.net/mcp"
             self.assertEqual(invoke(term="test")["code"], "stale_tool")
             self.assertNotIn(name, menu("demo"))
-            self.assertEqual(matching("demo"), [])
             self.assertEqual(client.call_tool.await_count, 3)
 
     @scripted_tools("fetch_url")
@@ -14221,7 +13835,7 @@ class TicketPathTest(TicketFixture):
                     asyncio.run(self.ctx.api.acall("tools.execute", dict(session=session, name=operation, args={}), caller=None))
                 self.assertEqual(refused.exception.code, "no_tool")
 
-    def test_project_exec_routes_retire_with_the_command(self):
+    def test_removed_command_rejects_calls_from_the_previous_menu(self):
         import asyncio
         import sys
         bind_case(self)
@@ -14241,13 +13855,9 @@ class TicketPathTest(TicketFixture):
         self.assertEqual(observed, dict(name="sample", changed=True, revision=saved["revision"]))
         before = catalog()
         self.assertNotIn("print(17)", str(_schema.signatures([before["sample"]])))
-        self.assertNotIn("print(17)", _recall.tool_document(self.ctx, before["sample"], {})["text"])
-        label = dict(action="save", name="sample", labels=["example"])
-        result = _recall.labels.operate(self.ctx, label, dict(session, catalog=before))
-        self.assertTrue(result["ok"], result)
+        self.assertNotIn("print(17)", _recall.tool_document(self.ctx, before["sample"])["text"])
         after = catalog()
         self.assertEqual(after["sample"]["binding"], saved)
-        self.assertEqual(after["sample"]["route"]["labels"], ["example"])
         invocation = dict(name="sample", args={}, session=dict(session, catalog=after))
         run = asyncio.run(self.ctx.api.acall("tools.execute", invocation, caller=None))
         self.assertEqual(run.get("out", "").strip(), "17", run)
@@ -14257,24 +13867,20 @@ class TicketPathTest(TicketFixture):
         self.assertNotIn("sample", catalog())
         rejected = asyncio.run(self.ctx.api.acall("tools.execute", invocation, caller=None))
         self.assertEqual(rejected["code"], "stale_tool")
-        stale = _recall.labels.operate(self.ctx, label, dict(session, catalog=before))
-        self.assertEqual(stale["code"], "conflict")
         self.assertTrue(change(**args)["ok"])
-        self.assertNotIn("route", catalog()["sample"])
-        eligible = _recall.labels.eligible(dict(catalog=before, controls=_execute.controls_for(before)))
-        self.assertEqual(set(_recall.labels.read(self.ctx)["tools"]), set(eligible) - {"sample"})
+        self.assertEqual(catalog()["sample"]["binding"], saved)
 
     def test_unknown_field_describes_only_the_selected_tool(self):
         bind_case(self)
         catalog = {t["name"]: t for t in self.ctx.api.call("tools.pick", dict(project="demo"))["items"]}
         call = dict(function=dict(name="project_tool", arguments=dict(
-            action="save", name="probe", description="Report", argv=["alpha"], labels=["sample"])))
-        for names in (["project_tool"], ["project_tool", "tool_labels"]):
+            action="save", name="probe", description="Report", argv=["alpha"], unexpected=["sample"])))
+        for names in (["project_tool"], ["project_tool", "checklist"]):
             tools = _schema.signatures([catalog[name] for name in names])
             with self.assertRaises(_graph.Gap) as error:
                 _format.parse_native([call], tools, {})
-            self.assertNotIn("tool_labels(", str(error.exception))
-            self.assertIn("labels", str(error.exception))
+            self.assertNotIn("checklist(", str(error.exception))
+            self.assertIn("unexpected", str(error.exception))
             self.assertIn("project_tool", str(error.exception))
             self.assertEqual(call["function"]["name"], "project_tool")
 
@@ -14349,7 +13955,7 @@ class TicketPathTest(TicketFixture):
         self.assertEqual(second["definition"]["argv"], ["alpha"])
         self.assertIn(first["revision"], self.requests[3])
 
-    def test_command_and_labels_transfer_between_tickets_without_copying_the_first_receipt(self):
+    def test_command_transfers_between_tickets_without_copying_the_first_receipt(self):
         import sys
         self.ctx.cfg["todos"]["embedding_model"] = ""
         self.invoke("projects-create", name="demo")
@@ -14370,21 +13976,13 @@ class TicketPathTest(TicketFixture):
         first = run("Register a command", [
             ("means", dict(collection="tools", query="project_tool.save")),
             ("project_tool", register),
-            ("means", dict(collection="tools", query="tool_labels.save")),
-            ("tool_labels", dict(action="save", name="echo_probe", labels=["sample tag"])),
             ("echo_probe", dict(argv=["private-first-argument"]))])
         self.assertIn("private-first-argument", first[-1])
-        other = self.invoke("ticket-create", project="demo", goal="Check a label")
-        self.steps = iter([dict(here=[dict(name="means", arguments=dict(collection="manual", query="sample tag"))]), "returned"])
-        self.run_ticket(other["pm"])
-        self.assertIn("Active names for this label: echo_probe", self.requests[-1])
         second_start = len(self.requests)
         second = run("Find and reuse a command", [
-            ("means", dict(collection="tools", query="tool_labels.find")),
-            ("tool_labels", dict(action="find", query="sample tag")),
             ("means", dict(collection="tools", query="echo_probe")),
             ("echo_probe", dict(argv=["independent-input"]))])
-        self.assertIn("echo_probe", second[1])
+        self.assertIn("echo_probe", second[0])
         self.assertEqual(json.loads(second[-1])["out"].strip(), "independent-input")
         self.assertNotIn("private-first-argument", str(self.requests[second_start:]))
 
@@ -14495,6 +14093,45 @@ class TicketPathTest(TicketFixture):
         self.assertNotRegex(self.systems[3], prompt_pattern("system.guidance.publication"))
         self.assertEqual(self.invoke("ticket-files", id=ticket["id"])["total"], 0)
 
+    def test_renderer_contract_follows_the_installed_binding(self):
+        import asyncio
+        import sys
+        from scripts import local
+        from ai_new.modules.agent_common.tools.private import _commands
+        bind_case(self)
+        self.invoke("projects-create", name="demo")
+        image = load(self.directory / "agent_common/demand_engine/demands/ticket-models.yaml")["installation"]["image"]
+        name = image["name"]
+        def pick():
+            return {t["name"]: t for t in self.ctx.api.call("tools.pick", dict(project="demo"))["items"]}
+        files = self.directory / "local-image-model"
+        for filename in (image["server"], *image["weights"].values()):
+            dependency = files / filename
+            dependency.parent.mkdir(parents=True, exist_ok=True)
+            dependency.touch()
+        local.bind_renderer(self.directory, self.directory, files, image)
+        catalog = pick()
+        self.assertEqual(catalog[name]["params"], _commands.image_parameters(catalog["exec"], image))
+        schema = _schema.native_signatures([catalog[name]])[0]["function"]["parameters"]
+        self.assertIn("argv", schema["required"])
+        argv = schema["properties"]["argv"]
+        for key in ("minItems", "maxItems", "items"):
+            self.assertEqual(argv[key], image["argv"][key])
+        self.assertEqual((argv["minItems"], argv["maxItems"]), (1, 1))
+        self.assertNotRegex("  ", argv["items"]["pattern"])
+        self.assertRegex("An image", argv["items"]["pattern"])
+        def invoke(args):
+            session = dict(project="demo", ticket="T-20261223-0001", catalog=catalog)
+            return asyncio.run(self.ctx.api.acall("tools.execute", dict(name=name, session=session, args=args), caller=None))
+        for args in ({}, dict(argv=[]), dict(argv=[" "]), dict(argv=["one", "two"])):
+            self.assertEqual(invoke(args)["code"], "bad_request")
+        dependency.unlink()
+        self.assertNotIn(name, pick())
+        self.assertEqual(invoke(dict(argv=["An image"]))["code"], "stale_tool")
+        ordinary = _commands.definition(self.ctx, "demo", name, dict(description="Other tool", argv=[sys.executable]))
+        self.ctx.api.call("store.write", dict(_commands.STORE, value={"demo": {name: ordinary}}))
+        self.assertEqual(pick()[name]["params"], _commands.parameters(catalog["exec"]))
+
     def test_local_renderer_preserves_plain_base64_and_data_urls(self):
         import base64
         from scripts import local, local_image
@@ -14590,8 +14227,8 @@ class TicketPathTest(TicketFixture):
                     argv=[sys.executable, "-c", "import sys; print('private-output'); sys.exit(int(sys.argv[1]))"])
         saved = change(**args)["definition"]
         original = pick()
-        signature = _recall.labels.signature(self.ctx, original["probe"])
-        doc = _recall.tool_document(self.ctx, original["probe"], {})
+        signature = _tool_search.signature(self.ctx, original["probe"])
+        doc = _recall.tool_document(self.ctx, original["probe"])
         self.assertIn(prompt("project_command.unobserved"), _recall.manual(original["probe"]))
         def run(ticket, number):
             payload = dict(session=dict(project="demo", ticket=ticket, catalog=original),
@@ -14606,8 +14243,8 @@ class TicketPathTest(TicketFixture):
         self.assertIn(prompt("project_command.observed", calls=1, ok_count=0, last_code=7), _recall.manual(spec))
         self.assertNotIn("private-output", native)
         self.assertIn(native, _recall.manual(spec))
-        self.assertEqual(_recall.labels.signature(self.ctx, spec), signature)
-        self.assertEqual(_recall.tool_document(self.ctx, spec, {}), doc)
+        self.assertEqual(_tool_search.signature(self.ctx, spec), signature)
+        self.assertEqual(_recall.tool_document(self.ctx, spec), doc)
         hint = _recall.failure_details(self.ctx, dict(name="probe", arguments={}), spec, failure)
         self.assertIn('project_tool · action=show · name="probe"', hint)
         self.assertTrue(run("T-20261223-0002", 0)["ok"])
@@ -14616,9 +14253,6 @@ class TicketPathTest(TicketFixture):
         self.assertEqual(details["definition"], saved)
         self.assertEqual(details["activity"], dict(calls=2, ok_count=1, last_code=0, by_code={"7": 1, "0": 1}))
         self.assertNotIn("probe", [s["name"] for s in self.ctx.api.call("tools.pick", dict(project="elsewhere"))["items"]])
-        label = _recall.labels.operate(self.ctx, dict(action="save", name="probe", labels=["sample"]),
-                                       dict(project="demo", catalog=pick()))
-        self.assertTrue(label["ok"])
         self.assertEqual(pick()["probe"]["activity"], details["activity"])
         update = dict(args, description="Inspect another sample.")
         conflict = asyncio.run(self.ctx.api.acall("tools.execute", dict(name="project_tool",
@@ -14635,27 +14269,8 @@ class TicketPathTest(TicketFixture):
         self.assertEqual(run("T-20261223-0002", 0)["code"], "stale_tool")
         revised = pick()["probe"]
         self.assertEqual(revised["activity"]["calls"], 0)
-        self.assertNotEqual(revised["route"]["signature"], _recall.labels.signature(self.ctx, revised))
-        self.assertNotIn("probe", _recall.labels.active(self.ctx, [revised], {}))
-        shown = _recall.labels.operate(self.ctx, dict(action="show", name="probe"), dict(project="demo", catalog=pick()))
-        self.assertEqual(shown["stale"]["labels"], ["sample"])
-        self.assertEqual(shown["name"], "probe")
-        self.assertNotIn("tool", shown)
-        def route(**args):
-            return asyncio.run(self.ctx.api.acall("tools.execute", dict(name="tool_labels",
-                               args=args, session=dict(project="demo", catalog=pick())), caller=None))
-        unknown = route(action="save", name="not-registered", labels=["sample"])
-        self.assertFalse(unknown["ok"])
-        self.assertEqual(unknown["tools"], sorted(pick()))
-        self.assertEqual(route(action="show", name="probe", full=True)["tool"]["binding"], revised["binding"])
-        mismatch = route(action="save", name="probe", revision="wrong", labels=["other"])
-        self.assertEqual(mismatch["code"], "conflict")
-        self.assertEqual(mismatch["revision"], shown["revision"])
-        self.assertEqual(mismatch["stale"], shown["stale"])
-        self.assertIsNone(shown["learned"])
-        self.assertTrue(_recall.labels.operate(self.ctx, dict(action="save", name="probe", labels=["sample"], revision=shown["revision"]),
-                                               dict(project="demo", catalog=pick()))["ok"])
-        self.assertIn("probe", _recall.labels.active(self.ctx, [pick()["probe"]], {}))
+        self.assertNotEqual(_tool_search.signature(self.ctx, revised), signature)
+        self.assertNotEqual(_recall.tool_document(self.ctx, revised), doc)
 
     def test_command_failure_reaches_the_next_ticket_without_replaying_private_input(self):
         import asyncio
@@ -14754,14 +14369,6 @@ class TicketPathTest(TicketFixture):
 
         self.bind_private_archive()
         catalog = self.ctx.api.call("tools.pick", dict(project="demo"))["items"]
-        stored = _recall.labels.read(self.ctx)
-        regular = {t["name"]: t for t in catalog}
-        eligible = _recall.labels.eligible(dict(catalog=regular, controls=_execute.controls_for(regular)))
-        active = _recall.labels.active(self.ctx, eligible.values(), stored)
-        self.assertEqual(set(active), set(eligible),
-                         "Review changed routes and rebind only the signatures that still match their labels.")
-        self.assertEqual(set(stored["tools"]), set(active),
-                         "Remove labels for retired tools before rebuilding the vector index.")
         for path in MODULES.glob("agent*/*/data/builtins.yaml"):
             for name, definition in load(path).items():
                 from hive_policy import tool_parameters
@@ -14805,8 +14412,6 @@ class TicketPathTest(TicketFixture):
                                     receive_from=[""], receive_to=["s"])
                         if "focus" in args:
                             args["focus"] = [f"Point {i}" for i, _ in enumerate((args["step"], *args["steps"]), 1)]
-                    if "path_lengths" in args:
-                        args.update(path_segments=["One", "Two", "Three"], path_lengths=[2, 1])
                     covered.update(args)
                     for key, field in form["properties"].items():
                         pattern = parameters[key].get("pattern")
@@ -15304,7 +14909,7 @@ class TicketPathTest(TicketFixture):
                          text=f"value {i}", offset=0, limit=len(f"value {i}"), chars=len(f"value {i}"))
                     for i in range(1, total + 1)]
             trace = dict(collection=collection, ranking=rows, population=total, ranking_kind="vector")
-            info = _recall.labels.record_search(self.ctx, session, trace, 29, "1/0/0")
+            info = _tool_search.record_search(self.ctx, session, trace, 29, "1/0/0")
             self.assertEqual(info["method"], marker)
             self.assertIn(prompt("search_guidance.scores"), info["guidance"])
             if collection == "tools":
@@ -15312,12 +14917,12 @@ class TicketPathTest(TicketFixture):
                 ranked = _recall.tool_matches(self.ctx, "query", tools, info)
                 self.assertIn(prompt("tool_matches.ranking"), ranked)
                 exact = dict(trace, ranking_kind="exact", ranking=[dict(rows[0], exact=True)])
-                found = _recall.labels.record_search(self.ctx, session, exact, 30, "1/0/1")
+                found = _tool_search.record_search(self.ctx, session, exact, 30, "1/0/1")
                 self.assertEqual(found["method"], marker)
                 self.assertIn(prompt("search_guidance.exact"), found["guidance"])
                 self.assertIn(prompt("tool_matches.exact", name="1"), _recall.tool_matches(self.ctx, "1", tools, found))
             if collection == "practices":
-                listing = _recall.labels.record_search(self.ctx, session, dict(trace, ranking_kind="listing"), 31, "1/0/2")
+                listing = _tool_search.record_search(self.ctx, session, dict(trace, ranking_kind="listing"), 31, "1/0/2")
                 self.assertEqual(listing["method"], marker)
                 self.assertEqual(listing["guidance"], prompt("search_guidance.listing"))
                 self.assertEqual(len(listing["matches"]), total)
@@ -15330,16 +14935,6 @@ class TicketPathTest(TicketFixture):
                 return asyncio.run(self.ctx.api.acall("tools.execute", dict(name=name, args=args, session=session), caller=None))
             last = execute("context", args)
             self.assertEqual(last["guidance"], info["guidance"])
-            compact = execute("tool_labels", dict(action="inspect", search=29))
-            self.assertEqual(compact["ranking"][-1]["rank"], total)
-            if collection == "tools":
-                self.assertEqual(compact["ranking"][:width], info["matches"])
-                self.assertNotIn("details", compact)
-                full = execute("tool_labels", dict(action="inspect", search=29, full=True))
-                self.assertNotIn("digest", compact)
-                self.assertTrue(full["digest"])
-                self.assertEqual(full["ranking"], rows)
-            self.assertIsInstance(execute("tool_labels", dict(action="open"))["children"], dict)
             self.assertEqual(last["ranked"], total)
             self.assertEqual(last["match"]["text"], f"value {total}")
             self.assertIsNone(last["next"])
@@ -15348,11 +14943,11 @@ class TicketPathTest(TicketFixture):
             self.assertEqual(execute("context", args), dict(last, guidance=prompt("search_guidance.fallback")))
 
     def test_checklist_saves_cannot_embed_tool_bindings(self):
-        from ai_new.modules.agent.todos.private import _label_tree as library
+        from ai_new.modules.agent.todos.private import _checklists as library
         bind_case(self)
         self.scripted_notes("P.what")
         method = dict(action="save", path=["Test"], overview="Consider exec.", step="Inspect a record.", focus=["Inputs"])
-        before = (self.directory / "agent/todos/label-tree.yaml").read_bytes()
+        before = (self.directory / "agent/todos/checklists.yaml").read_bytes()
         spec = next(t for t in self.ctx.tools.list_tools() if t["name"] == "checklist")
         fields = _schema.native_signatures([spec])[0]["function"]["parameters"]["properties"]
         for name in ("tools", "linked_tools"):
@@ -15363,7 +14958,7 @@ class TicketPathTest(TicketFixture):
             refused = library.operate(self.ctx, call["arguments"])
             self.assertFalse(refused["ok"])
             self.assertIn(name, refused["error"])
-        self.assertEqual((self.directory / "agent/todos/label-tree.yaml").read_bytes(), before)
+        self.assertEqual((self.directory / "agent/todos/checklists.yaml").read_bytes(), before)
         initial = library.operate(self.ctx, method)
         self.assertTrue(initial["ok"], initial)
         self.assertNotIn("tools", initial)
@@ -15376,7 +14971,7 @@ class TicketPathTest(TicketFixture):
 
     def test_checklist_address_feedback_preserves_the_requested_operation(self):
         import asyncio
-        from ai_new.modules.agent.todos.private import _label_tree
+        from ai_new.modules.agent.todos.private import _checklists
         bind_case(self)
         session = dict(id="S", project="demo", ticket="T")
         def execute(**args):
@@ -15387,7 +14982,7 @@ class TicketPathTest(TicketFixture):
         before = execute(action="list")
         error = execute(**item["arguments"])
         self.assertFalse(error["ok"])
-        self.assertEqual(error["code"], "unknown_label")
+        self.assertEqual(error["code"], "unknown_checklist")
         self.assertEqual(error["checklist_id"], key)
         self.assertNotIn("read_revisions", error)
         text = _recall.observation(self.ctx, item, error, False)
@@ -15406,14 +15001,14 @@ class TicketPathTest(TicketFixture):
         self.assertNotIn("checklist_id", execute(action="open", path=[key], checklist_id=key))
         rows = {key: dict(path=["Reading"], step="By ID", overview="Read by identifier", focus="Which ID?"),
                 "other": dict(path=[key], step="By label", overview="Read by label", focus="Which label?")}
-        via_label = _label_tree.open_branch(self.ctx, rows, [key])
+        via_label = _checklists.open_branch(self.ctx, rows, [key])
         self.assertEqual(list(via_label["read_revisions"]), ["other"])
         self.assertIn(key, execute(action="open", checklist_id=key)["read_revisions"])
 
     def test_checklist_directory_budget_and_exact_label_ties_follow_the_active_policy(self):
         import asyncio
         from hive_policy import load_policy
-        from ai_new.modules.agent.todos.private import _label_tree
+        from ai_new.modules.agent.todos.private import _checklists
         bind_case(self)
         session = dict(id="S", project="demo", ticket="T")
 
@@ -15421,7 +15016,7 @@ class TicketPathTest(TicketFixture):
             return asyncio.run(self.ctx.api.acall("tools.execute", dict(
                 name="checklist", args=dict(action="list", **args), session=session), caller=None))
 
-        path = self.directory / "agent/todos/label-tree.yaml"
+        path = self.directory / "agent/todos/checklists.yaml"
         labels = ["Saved", 'same / "quoted" label']
         ids = ["z.last", "a.first"]
         method = dict(path=labels, overview="A situation.", step="Check.", focus="Which label?")
@@ -15429,14 +15024,15 @@ class TicketPathTest(TicketFixture):
         self.assertEqual(list(browse()["checklists"]), sorted(ids))
         demands = self.directory / "agent_common/demand_engine/demands"
         settings = load(demands / "platform-contract.yaml")
-        settings["settings"]["recall"]["page_chars"] = len(json.dumps({ids[1]: dict(path=labels)}))
+        address = dict(path=labels, revision=_checklists.revision(self.ctx, method))
+        settings["settings"]["recall"]["page_chars"] = len(json.dumps({ids[1]: address}))
         (demands / "platform-contract.yaml").write_text(yaml.safe_dump(settings), encoding="utf8")
-        with patch.object(_label_tree, "policy", load_policy(demands)):
+        with patch.object(_checklists, "policy", load_policy(demands)):
             page = browse()
-            self.assertEqual(page["checklists"], {ids[1]: dict(path=labels)})
+            self.assertEqual(page["checklists"], {ids[1]: address})
             self.assertEqual(page["next_offset"], 1)
             last = browse(offset=page["next_offset"])
-            self.assertEqual(last["checklists"], {ids[0]: dict(path=labels)})
+            self.assertEqual(last["checklists"], {ids[0]: address})
             self.assertIsNone(last["next_offset"])
             self.assertEqual(browse(offset=len(ids))["count"], 0)
             self.assertFalse(browse(offset=-1)["ok"])
@@ -15452,7 +15048,7 @@ class TicketPathTest(TicketFixture):
             return {item["name"]: item for item in self.ctx.api.call("tools.pick", dict(project="demo"))["items"]}
         def execute(name, /, **args):
             return asyncio.run(self.ctx.api.acall("tools.execute", dict(name=name, args=args, session=session), caller=None))
-        rows = load(self.directory / "agent/todos/label-tree.yaml")["checklists"]
+        rows = load(self.directory / "agent/todos/checklists.yaml")["checklists"]
         keys = sorted(rows, key=lambda key: (rows[key]["path"], key))
         budget = load(self.directory / "agent_common/demand_engine/demands/platform-contract.yaml")["settings"]["recall"]["page_chars"]
         index = []
@@ -15464,7 +15060,7 @@ class TicketPathTest(TicketFixture):
             if len(entries) > 1:
                 self.assertLessEqual(len(json.dumps(entries, ensure_ascii=False)), budget)
             for key, address in entries.items():
-                self.assertEqual(address, dict(path=rows[key]["path"]))
+                self.assertEqual(address, dict(path=rows[key]["path"], revision=_checklists.revision(self.ctx, rows[key])))
                 index.append(key)
             if page["next_offset"] is None:
                 break
@@ -15502,9 +15098,8 @@ class TicketPathTest(TicketFixture):
             frame["history"] = [dict(owner=1, returns=[reply])]
             text, parts = _frames.assemble(self.ctx, frame)
             self.assertNotIn(command, text)
-            lookup = _recall.triggers(dict(frame, previous=1), [receipt], text, parts, ctx=self.ctx)
+            self.assertEqual(_recall.triggers(dict(frame, previous=1), text, parts), [])
             self.assertEqual(_context.receipt_arguments(self.ctx, receipt), item["arguments"])
-            self.assertEqual(lookup, [dict(origin="activity", invocation="1/0", query="summary")])
             self.assertNotIn(command, json.dumps(parts))
 
     def test_interrupted_dispatch_remains_readable_and_has_no_fabricated_return(self):
@@ -15566,6 +15161,11 @@ class TicketPathTest(TicketFixture):
                 self.assertIn("memory failed", body)
                 self.assertIn(prompt("user.reply", batch=1, position=1, number=3), body)
                 self.assertIn("It worked", body)
+                for number in (3, 4):
+                    detail = self.invoke("ticket-replay", id=ticket["id"], number=number)["detail"]
+                    self.assertEqual(detail["input"]["messages"][0]["content"].count(
+                        prompt("system.state.empty_files", file_count=0)), 1,
+                        "Tool and child returns must each expose a confirmed zero independently of the reply.")
                 mapping = log.read("practice", 4)["4"]["input_map"]
                 parts = [p for section in mapping["message_parts"].values() for p in section]
                 self.assertEqual([part["ok"] for part in parts if part["kind"] == "evidence" and "invocation" in part], [False])
@@ -15621,9 +15221,15 @@ class TicketPathTest(TicketFixture):
         self.assertEqual([a["path"] for a in self.invoke("ticket-files", id=tid)["items"]], ["parent.txt"])
         self.assertNotIn("collected_after", str(self.turn_messages))
         self.assertNotIn("sha256", str(self.turn_messages))
-        # The child took an empty snapshot in round 3 before the parent publication ran.
-        self.assertEqual(self.invoke("ticket-replay", id=tid, number=3)["detail"]["file_count"], 0)
-        self.assert_fork_inventory(tid, 4, None)
+        # The child claimed delivery without publishing. The caller's later
+        # publication is reflected only when it actually ran.
+        for number, count in ((1, 0), (2, 0), (3, 0), (4, 1), (5, 1), (6, 1)):
+            detail = self.invoke("ticket-replay", id=tid, number=number)["detail"]
+            self.assertEqual(detail["file_count"], count)
+            key = "ticket_files" if count else "empty_files"
+            self.assertEqual(detail["input"]["messages"][0]["content"].count(
+                prompt("system.state." + key, file_count=count)), 1)
+        self.assert_fork_inventory(tid, 4, ["parent.txt"])
         # The new user input observed the file and a confirmed failed copy changed nothing.
         self.assert_fork_inventory(tid, 6, ["parent.txt"])
 
@@ -15724,16 +15330,12 @@ class TicketPathTest(TicketFixture):
         replay = self.invoke("ticket-replay", id=tid)
         self.assertEqual([turn["depth"] for turn in replay["turns"]], [0, 1, 0])
         self.assertEqual([msg["content"] for msg in replay["messages"]], ["delivered"])
-        review = dict(module="agent/todos", path="reviews/" + _recall.labels.revision(self.ctx, "demo") + ".yaml")
-        self.ctx.api.call("store.write", dict(review, value=dict(example=True)))
-        self.assertTrue(self.ctx.api.call("store.read", review).get("value"))
         uid = rec["journal"]["id"]
         summary = self.directory / "agent/logs/summaries" / (uid + ".yaml")
         summary.parent.mkdir(parents=True, exist_ok=True)
         summary.write_text("rows: {}", encoding="utf8")
         self.invoke("projects-delete", id="demo", purge=True, confirm="demo", owners={tid: ticket["pm"]})
         self.assertFalse(summary.exists())
-        self.assertFalse(self.ctx.api.call("store.read", review).get("value"))
         self.assertEqual([f for f in self.directory.rglob("*") if f.is_file()
                           and tid.lower() in str(f).lower() and f.suffix != ".lock"], [])
 
@@ -16168,8 +15770,8 @@ class TicketPathTest(TicketFixture):
     def test_automatic_ranking_is_inspectable_by_its_actual_search_id(self):
         self.invoke("projects-create", name="demo")
         ticket = self.invoke("ticket-create", project="demo", goal="Inspect a ranking")
-        self.steps = iter([dict(here=[dict(name="means", arguments=dict(collection="tools", query="tool_labels"))]),
-                           dict(here=[dict(name="tool_labels", arguments=dict(action="inspect", search=1))]),
+        self.steps = iter([dict(here=[load_tool("context.match")]),
+                           dict(here=[dict(name="context", arguments=dict(action="match", source="search/1", rank=1))]),
                            "returned"])
         self.run_ticket(ticket["pm"])
         turn = self.invoke("ticket-replay", id=ticket["id"], number=1)["detail"]
@@ -16179,19 +15781,18 @@ class TicketPathTest(TicketFixture):
         self.assertNotIn("Saved search 1", self.systems[0])
         self.assertNotIn("automatic tool search:", self.systems[0])
         self.assertIn(prompt("system.tools.search", names=""), self.systems[0])
-        self.assertNotIn("tool_labels", self.offered[0])
-        self.assertIn("tool_labels", self.offered[1])
-        inspector = self.offered[1]["tool_labels"]
-        self.assertIn("inspect", inspector["parameters"]["properties"]["action"]["enum"])
+        self.assertNotIn("context", self.offered[0])
+        inspector = self.offered[1]["context"]
+        self.assertEqual(inspector["parameters"]["properties"]["action"]["enum"], ["match"])
         self.assertIn(prompt("disclosure.previous_tool_search", number=1), inspector["description"])
-        self.assertNotIn("tool_labels", turn["tool_lookup"]["matches"])
+        self.assertNotIn("context", turn["tool_lookup"]["matches"])
         self.assertTrue(turn["observations"]["1/0"]["ok"])
         self.assertIn("Inspect a ranking", self.requests[2])
         inspection = self.invoke("ticket-replay", id=ticket["id"], number=2, pair=True)["detail"]["observations"]["2/1"]
         self.assertTrue(inspection["ok"])
         result = json.loads(inspection["output"])
-        self.assertEqual((result["search"], result["collection"], result["query"]),
-                         (turn["tool_lookup"]["search"], "tools", "Inspect a ranking"))
+        self.assertEqual((result["source"], result["collection"], result["match"]["rank"]),
+                         ("search/1", "tools", 1))
 
     @scripted_tools("publish")
     def test_direct_publication_uses_literal_bytes_and_never_falls_back_to_a_workspace_copy(self):

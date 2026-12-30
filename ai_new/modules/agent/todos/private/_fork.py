@@ -7,7 +7,7 @@ from copy import deepcopy
 from threading import Lock, Timer
 
 from . import _compare, _completion, _context, _contract, _execute, _frames, _journal
-from . import _checkpoint, _graph, _inputs, _label_tree, _messages, _recall, _replay, _rerank, _runner
+from . import _checkpoint, _graph, _inputs, _checklists, _messages, _recall, _replay, _rerank, _runner
 
 
 CRITERIA = {"note_criterion": "notes", "tool_criterion": "tools"}
@@ -110,14 +110,26 @@ async def receipt_layout(ctx, request, turn, frame, layout):
     notes = parts[-1:] if parts and parts[-1]["kind"] == "checklist_notes" else []
     if notes:
         parts = parts[:-1]
-    if (len(messages) != user + 1 or messages[user]["role"] != "user" or len(parts) < 3
-            or [p["kind"] for p in parts[-2:]] != ["return_guide", "input"]):
+    if (len(messages) != user + 1 or messages[user]["role"] != "user" or not parts
+            or parts[0]["kind"] != "input" or not any(p["kind"] == "result" for p in parts)):
         return "No separate local results to move."
     content = messages[user]["content"]
     text = content[:-notes[0]["length"]] if notes else content
     suffix = content[len(text):]
-    pages, start = [], 0
-    for section in parts[:-2]:
+    if sum(p["length"] for p in parts) != len(text):
+        return "The recorded input has different section boundaries."
+    entry = parts[0]
+    if text[entry["prefix"]:entry["length"] - entry.get("suffix", 0)] != frame["input"]:
+        return "The recorded assignment differs from the checkpoint."
+    if layout == "task_first":
+        return None
+    first = next(i for i, p in enumerate(parts) if p["kind"] not in ("input", "memory_quote", "knowledge_quote"))
+    task_map = parts[:first]
+    start = sum(p["length"] for p in task_map)
+    task = text[:start]
+    guide = parts[-1:] if parts[-1]["kind"] == "return_guide" else []
+    pages = []
+    for section in parts[first:len(parts)-len(guide)]:
         part = section.get("original", section)
         if part["kind"] != "result" or (section["kind"] == "pointer" and not part.get("same_content")):
             return "This input includes a non-local or paged result."
@@ -129,28 +141,16 @@ async def receipt_layout(ctx, request, turn, frame, layout):
         receipt = frame["results"][index]
         if receipt["invocation"] != part["invocation"] or item["name"] != part["name"]:
             raise ValueError("Recorded tool and receipt differ.")
-        if layout == "native":
-            if receipt.get("argument_ref"):
-                archived = _context.resolve(ctx, receipt["argument_ref"])
-                recorded = ctx.codec.loads(archived)
-                if ctx.codec.dumps(recorded, sort_keys=True) != ctx.codec.dumps(item["arguments"], sort_keys=True):
-                    raise ValueError("Stored call arguments differ from the checkpoint.")
-            elif receipt.get("argument_source") or receipt.get("visible_args", {}) != item["arguments"]:
-                return "Full call arguments could not be verified."
+        if receipt.get("argument_ref"):
+            archived = _context.resolve(ctx, receipt["argument_ref"])
+            recorded = ctx.codec.loads(archived)
+            if ctx.codec.dumps(recorded, sort_keys=True) != ctx.codec.dumps(item["arguments"], sort_keys=True):
+                raise ValueError("Stored call arguments differ from the checkpoint.")
+        elif receipt.get("argument_source") or receipt.get("visible_args", {}) != item["arguments"]:
+            return "Full call arguments could not be verified."
         end = start + section["length"]
         pages.append((section, part, item, text[start:end]))
         start = end
-    task = text[start:]
-    if not task.startswith("\n\n") or not task.endswith(frame["input"]) or sum(p["length"] for p in parts) != len(text):
-        return "The recorded input has different section boundaries."
-    task_map = [dict(parts[-2], length=parts[-2]["length"]-2), parts[-1]]
-    if layout == "task_first":
-        candidate = [*messages[:user], dict(messages[user], content=task[2:] + text[:start] + suffix)]
-        if reason := await _compare.layout_budget(ctx, request, turn, candidate):
-            return reason
-        messages[:] = candidate
-        mapping["parts"] = task_map + parts[:-2] + notes
-        return None
     additions, sources = [], {}
     for section, part, item, page in pages:
         function = (dict(name="next_page", arguments={}) if item.get("continued_from")
@@ -165,8 +165,11 @@ async def receipt_layout(ctx, request, turn, frame, layout):
         additions.append(dict(role="assistant", content="", tool_calls=[call]))
         sources[f"messages.{len(messages)+len(additions)}.tool"] = section
         additions.append(dict(role="tool", tool_call_id=part["invocation"], tool_name=function["name"], content=page))
-    candidate = [*messages[:user], dict(messages[user], content=task[2:]), *additions]
+    candidate = [*messages[:user], dict(messages[user], content=task), *additions]
     sections = {f"messages.{user}.user": task_map, **{k: [p] for k, p in sources.items()}}
+    if guide:
+        candidate[-1]["content"] += text[start:]
+        sections[f"messages.{len(candidate)-1}.tool"].extend(guide)
     if notes:
         _messages.append_notes(candidate, sections, suffix)
     if reason := await _compare.layout_budget(ctx, request, turn, candidate):
@@ -257,7 +260,7 @@ class Branch:
 
     def reflect(self, ctx):
         key = _contract.text("recall", "reflection_method")
-        _, rows = _label_tree.snapshot(ctx)
+        _, rows = _checklists.snapshot(ctx)
         if key not in rows:
             raise ValueError("The reflection Checklist is absent from the private library.")
         method = rows[key]
@@ -270,7 +273,7 @@ class Branch:
                               failed={name: n for (name, ok), n in receipts.items() if ok is False},
                               unconfirmed={name: n for (name, ok), n in receipts.items() if ok is None},
                               overview=method["overview"],
-                              steps="\n".join(_label_tree.focus_fields(method)["focus"]))
+                              steps="\n".join(_checklists.focus_fields(method)["focus"]))
         self.rec["meta"]["before_done"] = []
         _completion.reset(self.rec["meta"])
         frame = _frames.create(dict(input=text, tools=[], authored=spans))
@@ -330,8 +333,8 @@ class Branch:
         if candidates:
             visible = _context.visible_notes(turn)
             row["notes"] = [dict(id=m["id"], revision=m["revision"], source=m["source"],
-                                 **{k: m[k] for k in ("tools", "unavailable_tools", "via_tools", "candidate_number") if k in m},
-                                 **(dict(index=m["index"], overview=_label_tree.situation(m["overview"]),
+                                 **(dict(candidate_number=m["candidate_number"]) if "candidate_number" in m else {}),
+                                 **(dict(index=m["index"], overview=_checklists.situation(m["overview"]),
                                          **(dict(focus=m["focus"]) if m.get("focus") else {}))
                                     if m in visible else {}),
                                  shown=m in visible)
@@ -450,14 +453,14 @@ class Forks:
                     else:
                         previous = branch
                         with previous.space.activate():
-                            library = _label_tree.read(ctx, _label_tree.STORE)
+                            library = _checklists.read(ctx, _checklists.STORE)
                         branch = Branch(ctx, dict(payload, rebuild=True, target_profile=previous.profile,
                                                   prompts=previous.prompts, execution=previous.policy))
                         await asyncio.to_thread(previous.space.close)
                         if branch.revision != previous.revision or branch.model != previous.model:
                             raise ValueError("The checkpoint or selected model changed during the experiment.")
                         with branch.space.activate():
-                            _execute.call(ctx, "store.write", module=_label_tree.MODULE, path=_label_tree.STORE, value=library)
+                            _execute.call(ctx, "store.write", module=_checklists.MODULE, path=_checklists.STORE, value=library)
                         branch.phase, branch.step = "repeat", previous.step
                     row.update(state="ready", next_phase=branch.phase)
                 if row["state"] == "ready":

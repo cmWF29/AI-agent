@@ -470,7 +470,6 @@ body:has(#detail:not([hidden])) #open{display:none}
 .methodLinks{border-left:2px solid var(--line);padding-left:12px;margin:12px 0;font-size:13px;overflow-wrap:anywhere}
 .methodLinks ul{margin:6px 0;padding:0;list-style:none}
 .methodLinks li{margin:6px 0;color:var(--sub)}
-.methodLinks .missingTool{color:var(--red)}
 #context{font-size:11px}
 }
 @media(max-width:{{dialog_px}}px){

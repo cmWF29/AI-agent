@@ -14,6 +14,16 @@ what:
     The current contract supplies the fixed wording of result and error messages.
     A receipt keeps the actual operation values separate from its YAML instructions.
   promise: >-
+    Validate each submitted native call against the closed form offered in that decision.
+    Use the same ticket verdict enumeration at admission and execution. Require nonnegative
+    process limits, nonblank identifiers and required prose, preserving literal text, empty
+    lines and optional arguments where allowed. For Memory time filters require a calendar
+    date, T, hours and minutes, optional seconds with optional fractional seconds, then Z
+    or a signed hour and minute offset. Share one syntax in both fields. Reject malformed
+    syntax before dispatch and return the affected parameter and its documentation.
+    Check calendar validity and interval ordering at execution. Check deployment-specific
+    length limits, filesystem state, revisions and cross-call relationships in their owners.
+    No syntactic constraint decides which operation or business content is appropriate.
     Use one API failure boundary when reading evidence and recording actions.
     Preserve a returned error message, otherwise its code, otherwise the route.
     For an offered MCP tool recheck its project, endpoint and contract at execution.
@@ -51,9 +61,8 @@ what:
     Keep the original invocation record for diagnostics. Exclude internal plans and storage
     locations from model receipts, including later returns, Memory and Archive.
     A Checklist Note offers a method. Open and read inspect it. Explicit checklist adapt
-    uses the local model to propose a method from complete Markdown and optional
-    paths retrieved from eligible tools. Share Library preview's retrieval and window
-    fitting. Never require the full catalog to fit. Both the shipped Skill onboarding method and the preview
+    uses the local model to propose a method from complete Markdown. Share the
+    Library preview and window fitting. Both the shipped Skill onboarding method and the preview
     accept Checklist text in any language without requiring translation. Keep the
     Skill installation example aligned with the registered save form.
     The optional onboarding method asks the model to compare existing methods,
@@ -85,9 +94,8 @@ what:
     Reject incomplete responses, invalid links and malformed steps.
     Return an editable save proposal and prerequisites without performing either.
     Show the proposal with the same flat columns accepted by checklist.save.
-    Validate the alignment of step and dependency columns and require path_lengths
-    to cover every submitted path segment before dispatch. Restore ordered steps,
-    parents, dependency links and label routes at the tool boundary only.
+    Validate the alignment of step and dependency columns before dispatch. Restore
+    ordered steps, parents and dependency links at the tool boundary only.
     A successful preview offers the save form beside that receipt. Offer it
     only for eligible tools. Disclosing a form never schedules an operation.
     In both the model schema and tool manual, create a Checklist without an ID or

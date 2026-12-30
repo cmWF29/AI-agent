@@ -116,8 +116,6 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
                 return dict(ok=False)
         if route == "codec.digest":
             return dict(hex=hashlib.sha256(p["text"].encode()).hexdigest())
-        if route == "store.read" and p == _execute.labels.STORE:
-            return dict(value=load(MODULES / "agent/todos/data/tool-labels.yaml"))
         if route == "store.write_text":
             self.files[p["path"]] = p["text"]
             return dict(ok=True)
@@ -350,9 +348,9 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(retry["window"]["truncated_at"], truncated["usage"]["completion_tokens"])
         parts = retry["input_map"]["parts"]
         self.assertEqual(sum(p["length"] for p in parts), len(message))
-        self.assertEqual({p["kind"] for p in parts}, {"input", "diagnostic", "memory_quote"})
-        self.assertEqual(retry["memory_lookup"]["state"], "no_new_text")
-        self.assertIn(prompt("recall.memory_vector_error"), message)
+        self.assertEqual({p["kind"] for p in parts}, {"input", "diagnostic"})
+        self.assertNotIn("memory_lookup", retry)
+        self.assertNotIn(prompt("recall.memory_vector_error"), message)
         self.assertNotIn("result_sources", retry)
         restored = await self.page(21, view="input", offset=len(task), limit=500)
         self.assertIn("Latest command did not run", restored["text"])
@@ -530,9 +528,8 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
         with patch.object(_execute.recall, "active_memory", wraps=_execute.recall.active_memory) as lookup:
             await self.simulate(*calls, dict(finish="stop", content=""), self.done("final"))
         excerpt = task[:edge] + "\n" + task[-edge:]
-        queries = [excerpt, *pages, excerpt + "\n\n" + prompt("recall.selector_protocol")]
-        self.assertEqual(len(self.prompts), len(queries))
-        self.assertEqual([call.args[3] for call in lookup.await_args_list], queries)
+        self.assertEqual(len(self.prompts), len(calls) + 2)
+        self.assertEqual([call.args[3] for call in lookup.await_args_list], [excerpt])
         for index, message in enumerate(self.prompts):
             self.assertIn(task[:edge], message)
             self.assertIn(task[-edge:], message)

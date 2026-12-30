@@ -29,10 +29,6 @@ structures:
   LibrarySourceAttachment:
     provenance: LibrarySource
     markdown: str
-  LibraryRoute:
-    path: str[]
-    available: str[]
-    unavailable: str[]
   LibraryChange:
     revision: str
     confirm: bool
@@ -43,7 +39,6 @@ structures:
     method: LibraryMethod?
     methods: LibraryMethod[]?
     sources: LibrarySourceAttachment[]?
-    paths: list?
     group: str?
     text: str?
     query: str?
@@ -70,8 +65,6 @@ structures:
     description: str
     params: map[]
     returns: map?
-    paths: list
-    stale: bool
     workspace_files: bool?
     requires_args: bool?
   LibraryMemory:
@@ -651,7 +644,6 @@ structures:
     result_reader: str?
     returns: ToolReturns?
     binding: map?
-    route: map?
   McpBinding:
     server: str
     tool: str
@@ -755,7 +747,6 @@ structures:
     guidance: str
     started: number
   ChecklistReceipt:
-    result_spans: InputSpan[]?
     index_status: str?
     indexed: int?
     reused: int?
@@ -792,56 +783,6 @@ structures:
     changed: bool?
     child_steps: int?
     change: value?
-  LabelReceipt:
-    ok: bool
-    name: str?
-    changed: bool?
-    revision: str?
-    review: str?
-    version: int?
-    reviews: list?
-    kind: str?
-    tool: map?
-    indexable: bool?
-    total: int?
-    learned: value?
-    pending: list?
-    stale: value?
-    hits: list?
-    path: list?
-    children: map?
-    tools: list?
-    history: list?
-    digest: str?
-    search: int?
-    query: str?
-    candidates: list?
-    selected: value?
-    signature: str?
-    origin: map?
-    invocation: str?
-    project: str?
-    ticket: str?
-    session: str?
-    collection: str?
-    population: int?
-    method: str?
-    ranking: map[]?
-    ranked: int?
-    more_ranked: bool?
-    matches: map[]?
-    guidance: value?
-    details: map?
-    read: str?
-    source: str?
-    next: map?
-    automatic: bool?
-    vector_error: str?
-    catalog_error: str?
-    label_error: str?
-    passages: int?
-    view: str?
-    before: int?
   FileInfo:
     path: str
     size: int
@@ -886,7 +827,6 @@ structures:
     prior_history: bool?
     lookup_failed: bool?
     tool_search: bool?
-    label_error: bool?
     notes: bool?
     note_error: bool?
     child: bool?

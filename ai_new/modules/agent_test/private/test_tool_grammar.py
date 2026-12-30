@@ -18,7 +18,7 @@ from hive_policy import tool_parameters
 def _language(grammar):
     """Expand this acyclic GBNF subset independently for positive and negative samples."""
     rules = dict(row.split(" ::= ", 1) for row in grammar.splitlines())
-    tokens = re.compile(r'"(?:[^"\\]|\\.)*"|\[(?:[^\]\\]|\\.)*\]|[a-z][a-z0-9-]*|\{\d+,\d*\}|[ |()*+?]')
+    tokens = re.compile(r'"(?:[^"\\]|\\.)*"|\[(?:[^\]\\]|\\.)*\]|[a-z][a-z0-9-]*|\{\d+(?:,\d*)?\}|[ |()*+?]')
 
     def expand(name):
         parts = []
@@ -133,6 +133,41 @@ class NativeToolGrammarTest(unittest.TestCase):
         duplicate = self.packet(work).replace('"argv":', '"argv": ["x"], "argv":')
         self.assertIsNone(grammar.fullmatch(duplicate))
 
+    def test_registry_constraints_reach_both_the_grammar_and_the_native_schema(self):
+        from ai_new.modules.agent_common.tools.private import _commands
+        runner = self.catalog["exec"]
+        skill = dict(name="sample_skill", params=_commands.parameters(runner))
+        tools = [runner, skill, self.catalog["memory"], self.catalog["ticket_close"]]
+        grammar = self.grammar(*tools)
+        signatures = _schema.native_signatures(tools)
+        validators = {row["function"]["name"]: fastjsonschema.compile(row["function"]["parameters"], use_default=False)
+                      for row in signatures}
+        examples = [
+            (True, _call("exec", argv=["x"], timeout=0)),
+            (True, _call("sample_skill", timeout=0.25)),
+            (False, _call("sample_skill", timeout=-1)),
+            (False, _call("exec", argv=["x"], max_out_chars=-1)),
+            (True, _call("ticket_close", verdict="accepted")),
+            (True, _call("ticket_close", verdict="rejected")),
+            (False, _call("ticket_close", verdict="complete")),
+        ]
+        valid = ["2026-01-01T00:00Z", "2026-01-01T00:00:00Z", "2026-12-31T23:59:00.125-05:30",
+                 "2026-01-01T08:00+08:00"]
+        invalid = ["2026-01-01Z", "2026-01-01T00:00", "2026-13-01T00:00Z", "2026-01-01T24:00Z",
+                   "2026-01-01T00:00+08:61", "2026-01-01T00:00Z applicable"]
+        for key in ("since", "until"):
+            for value in valid + invalid:
+                examples.append((value in valid, _call("memory", action="find", query="x", **{key: value})))
+        for allowed, call in examples:
+            with self.subTest(call=call):
+                self.assertEqual(self.accepts(grammar, call), allowed, "Check the emitted native grammar")
+                validate = validators[call["name"]]
+                if allowed:
+                    validate(call["arguments"])
+                else:
+                    with self.assertRaises(fastjsonschema.JsonSchemaValueException):
+                        validate(call["arguments"])
+
     def test_grammar_tracks_the_fitted_schema_and_rejects_unsupported_constraints(self):
         spec = deepcopy(self.catalog["exec"])
         grammar = self.grammar(spec)
@@ -155,6 +190,21 @@ class NativeToolGrammarTest(unittest.TestCase):
         menu[0]["function"]["parameters"]["properties"]["argv"]["uniqueItems"] = True
         with self.assertRaisesRegex(ValueError, "uniqueItems"):
             _tool_grammar.compile_grammar(menu, self.start, self.end)
+        field = dict(name="items", type="list", items=dict(type="string", maxLength=3),
+                     maxItems=1, required=True)
+        bounded = dict(name="bounded", params=[field])
+        grammar = self.grammar(bounded)
+        self.assertTrue(self.accepts(grammar, _call("bounded", items=["abc"])))
+        self.assertFalse(self.accepts(grammar, _call("bounded", items=["abcd"])))
+        self.assertFalse(self.accepts(grammar, _call("bounded", items=["a", "b"])))
+        with self.assertRaisesRegex(ValueError, "maxItem"):
+            self.grammar(dict(name="typo", params=[dict(field, maxItem=1)]))
+        for branch in (False, True):
+            signatures = _schema.native_signatures([self.catalog["memory"]])
+            params = signatures[0]["function"]["parameters"]
+            del (params["anyOf"][0] if branch else params)["additionalProperties"]
+            with self.assertRaisesRegex(ValueError, "memory"):
+                _schema.check_parameters(signatures)
 
     def test_native_batches_only_offer_prior_siblings_after_delegation(self):
         grammar = self.grammar(*(self.catalog[k] for k in ("exec", "todo", "done", "ticket_close")))
@@ -207,16 +257,17 @@ class NativeToolGrammarTest(unittest.TestCase):
                     _frames.schedule([dict(name=name, arguments={}), dict(name="todo", arguments={})])
 
     def test_disclosed_variants_use_only_their_own_parameters_and_enumerations(self):
-        tool = _schema.disclose(self.catalog["checklist"], ["list", "open"])
+        tool = _schema.disclose(self.catalog["checklist"], ["list", "open"], hits=[dict(id="a", revision="v")])
         grammar = self.grammar(tool)
         for call in (_call("checklist", action="list"), _call("checklist", action="list", offset=2),
                      _call("checklist", action="open", checklist_id="a")):
             self.assertTrue(self.accepts(grammar, call))
         for call in (_call("checklist", action="run"), _call("checklist", action="list", checklist_id="a"),
                      _call("checklist", action="open", offset=2), _call("checklist", action="list", offset=-1),
-                     _call("checklist", action="open", checklist_id=" ")):
+                     _call("checklist", action="open", checklist_id=" "),
+                     _call("checklist", action="open", checklist_id="unseen")):
             self.assertFalse(self.accepts(grammar, call))
-        indexed = _schema.disclose(self.catalog["checklist"], [], bindings=[dict(index=3)])
+        indexed = _schema.disclose(self.catalog["checklist"], ["open", "run"], bindings=[dict(index=3)])
         grammar = self.grammar(indexed)
         base = dict(action="run", index=3)
         current = dict(base, assignment="current")
@@ -224,6 +275,7 @@ class NativeToolGrammarTest(unittest.TestCase):
         for args in (dict(action="open", index=3), dict(base, **custom)):
             self.assertTrue(self.accepts(grammar, _call("checklist", **args)), args)
         for args in (base, current, dict(base, index=1, **custom), dict(current, action="open"), dict(current, assignment="other"),
+                     dict(action="run", checklist_id="unseen", **custom), dict(action="open", checklist_id="unseen"),
                      dict(current, **custom), dict(base, goal="partial"), dict(current, goal="extra")):
             self.assertFalse(self.accepts(grammar, _call("checklist", **args)), args)
 

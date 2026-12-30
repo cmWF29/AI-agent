@@ -5,7 +5,7 @@ import struct
 
 from hive_policy import knowledge_path, knowledge_revision, policy, project_record_path
 
-from . import _contract, _graph, _journal, _recall, _rerank
+from . import _contract, _graph, _inputs, _journal, _recall, _rerank
 
 
 MODULE = "agent/projects"
@@ -63,7 +63,7 @@ def reusable(ctx, old, digest, rows):
     store.existing = True
     try:
         with store as db:
-            keys = {db.content_key(row): row for row in rows}
+            keys = {db.content_key(_recall.vector_key_text(ctx, row)): row for row in rows}
             return {keys[key]: struct.unpack(f"<{size}f", blob) for key, blob in db.embeddings(keys).items()}
     except Exception:
         # Missing index, changed embedding identity or corrupted cache. Rebuild
@@ -101,7 +101,7 @@ def commit(ctx, record, old, doc, digest, vectors):
             if vectors:
                 dimensions = len(next(iter(vectors.values())))
                 with _recall._vector_store(ctx, "knowledge", {}, dimensions, digest, [project, revision]) as db:
-                    db.update({db.content_key(key): vector for key, vector in vectors.items()})
+                    db.update({db.content_key(_recall.vector_key_text(ctx, key)): vector for key, vector in vectors.items()})
             result = ctx.api.call("store.cas", dict(module=MODULE, path=knowledge_path(project),
                                                    expected=old, value=doc), caller=None)
             if not result.get("ok"):
@@ -170,7 +170,7 @@ async def select(ctx, doc, query, audit):
         with index as db:
             if _journal.is_private():
                 await _recall.index_documents(ctx, db, {i: searchable(row) for i, row in enumerate(rows)}, audit["cache"])
-            keys = [db.content_key(searchable(row)) for row in rows]
+            keys = [db.content_key(_recall.vector_key_text(ctx, searchable(row))) for row in rows]
             known = db.known(keys)
             audit["cache"]["hits"] = len(known)
             scores = db.scores(target, set(known.values()))
@@ -224,9 +224,7 @@ def render(rows, *, evidence=None):
 
 def quotes(focus, messages, mapped):
     if rows := focus.get("knowledge"):
-        prefix = render(rows)
-        messages[1]["content"] = prefix + messages[1]["content"]
-        mapped.insert(0, dict(kind="knowledge_quote", length=len(prefix)))
+        _inputs.insert_reference(messages, mapped, "knowledge_quote", render(rows).rstrip("\n"))
 
 
 async def lookup(ctx, doc, query, *, evidence=None):

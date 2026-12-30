@@ -18,7 +18,6 @@ from . import _doclock, _xlock
 # vec0 limits a single KNN query to 4096 neighbors. Search every partition
 # to preserve historical full rankings, including ties across partitions.
 PARTITION = policy.storage.vector_partition
-CENTROID = "centroid:"
 
 
 def index_identity(collection, identity, dimensions):
@@ -355,21 +354,11 @@ class VectorIndex:
     def merge_managed(self, managed):
         known = self.known(managed)
         previous = self.embeddings(known)
-        changed = False
         for digest, data in managed.items():
             if digest not in known:
                 self._insert(digest, data)
             elif previous[digest] != data:
                 self.db.execute("UPDATE vectors SET embedding=? WHERE rowid=?", (data, known[digest]))
-                if not digest.startswith(CENTROID):
-                    changed = True
-        # Derived group keys encode member digests, not their vector bytes.
-        # Custom groups are recomputed on demand from the retained label rows.
-        if changed and self.collection == "tools":
-            groups = self.db.execute("SELECT id,digest FROM content WHERE digest LIKE ?", (CENTROID + "%",))
-            stale = [(i,) for i, digest in groups if digest not in managed]
-            self.db.executemany("DELETE FROM vectors WHERE rowid=?", stale)
-            self.db.executemany("DELETE FROM content WHERE id=?", stale)
 
     def update(self, vectors, *, expected=None, revision=None, owners=(), passages=(),
                expected_pending=None, pending=None, observe_progress=False, seen_failure=None, promote=False,
@@ -455,36 +444,6 @@ class VectorIndex:
                 self.db.execute("UPDATE state SET range_failure=NULL WHERE range_failure=?", (seen_failure,))
             if pending is not None:
                 self.db.execute("UPDATE state SET pending=?", (json.dumps(pending) if pending else None,))
-
-    def centroids(self, groups):
-        members = {}
-        keys = {}
-        for name, digests in groups.items():
-            parts = sorted(set(digests))
-            if len(parts) < 2:
-                continue
-            key = CENTROID + self.content_key(json.dumps(parts))
-            members[key] = parts
-            keys[name] = key
-        missing = members.keys() - self.known(members).keys()
-        if missing:
-            ids = self.known({part for k in missing for part in members[k]})
-            new = {}
-            for k in missing:
-                if any(d not in ids for d in members[k]):
-                    raise ValueError(module_text("agent_common/store", "cursor_race"))
-                rows = [self.db.execute("SELECT embedding FROM vectors WHERE rowid=?", (ids[d],)).fetchone()
-                        for d in members[k]]
-                if any(row is None for row in rows):
-                    raise ValueError(module_text("agent_common/store", "cursor_race"))
-                vectors = [struct.unpack(f"<{self.dimensions}f", row[0]) for row in rows]
-                total = list(map(sum, zip(*vectors)))
-                norm = math.hypot(*total)
-                if norm:
-                    new[k] = [x / norm for x in total]
-            self.update(new)
-            keys = {name: k for name, k in keys.items() if k not in missing or k in new}
-        return keys
 
     def scores(self, target, ids=None):
         packed = self._pack(target)

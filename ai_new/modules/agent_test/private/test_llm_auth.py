@@ -207,7 +207,7 @@ class RelayTest(unittest.TestCase):
         markers = ctx.cfg["llm"]["profiles"]["pc"]["tool_delimiters"]
         begin, end = markers["start"], markers["end"]
 
-        def generate(pieces, *, finish="eos", **options):
+        def generate(pieces, *, finish="eos", merged=False, **options):
             reader = Reader([b"HTTP/1.1 200 OK\r\n", b"\r\n"])
             writer = Writer()
 
@@ -222,6 +222,11 @@ class RelayTest(unittest.TestCase):
                                 preserved_tokens=list(kept.values()))
                 rows = [dict(content=s, tokens=[kept[s]] if s in kept and not tokens else tokens, stop=False)
                         for s, tokens in pieces]
+                if merged:
+                    predicted = 0
+                    for item in rows:
+                        predicted += len(item["tokens"])
+                        item.update(tokens=item["tokens"][-1:], tokens_predicted=predicted)
                 rows.append(dict(content="", tokens=[], stop=True, stop_type=finish, generation_settings=settings,
                                  tokens_predicted=sum(len(row["tokens"]) for row in rows), tokens_evaluated=30))
                 reader.lines.extend((json.dumps(e) + "\n").encode() for e in native_chat.stream(body, rows))
@@ -295,7 +300,7 @@ class RelayTest(unittest.TestCase):
         loop = [head, *unit * 6, tail, ("answer", [9])]
         self.assertEqual(generate(loop)["content"], "answer")
         configured = load_policy(root / "agent_common/demand_engine/demands",
-                                 {"policy.context.repeated_reasoning_tokens": 6, "policy.context.repetition_count": 4})
+                                 {"policy.context.repeated_generation_tokens": 6, "policy.context.repetition_count": 4})
         with mock.patch.object(llm, "policy", configured):
             cut = generate(loop)
             self.assertEqual((cut["finish"], cut["content"], cut.get("tool_calls")), ("intercepted", "", None))
@@ -319,9 +324,6 @@ class RelayTest(unittest.TestCase):
                 self.assertEqual(result["content"], "reply")
             long = generate([head, *[("part", [n]) for n in range(40)], tail, *unit * 6])
             self.assertEqual(long["content"], "partother" * 6)
-            calls = generate([(begin, []), ('{"name":"done","arguments":{', [5]),
-                              *[(" ", [7])] * 12, ("}}", [6]), (end, [])])
-            self.assertEqual(calls["tool_calls"][0]["function"]["name"], "done")
             limited = generate([head, *unit], finish="limit")
             self.assertEqual(limited["finish"], "length")
             self.assertNotEqual(limited["generation_digest"], info["digest"])
@@ -329,6 +331,94 @@ class RelayTest(unittest.TestCase):
             self.assertNotIn("digest", generate([head, ("gap", []), *unit * 5])["interruption"])
             self.assertEqual(generate([head, *unit, tail, ("visible", [9])],
                                       stop_when=lambda text: text)["interruption"], "visible")
+
+    def test_native_tool_repetition_rejects_batch_without_crossing_call_boundaries(self):
+        from hive_policy import load_policy
+
+        ctx, root, generate, head, tail, begin, end = self._resident_stream()
+        call = [(begin, []), ('{"name":"done","arguments":{}}', [6]), (end, [])]
+        prefix = [(begin, []), ('{"name":"means","arguments":{"query":"', [7])]
+        suffix = [('"}}', [8]), (end, [])]
+        period = [("part", [9]), ("word", [10])]
+        repeated = [*call, *prefix, *period * 9, *suffix]
+        self.assertEqual(len(generate(repeated)["tool_calls"]), 2)
+        settings = load_policy(root / "agent_common/demand_engine/demands",
+                               {"policy.context.repeated_generation_tokens": 8})
+        with mock.patch.object(llm, "policy", settings):
+            for think in (True, False):
+                model = ctx.cfg["llm"]["profiles"]["pc"]["model"]
+                with mock.patch.dict(ctx.cfg["llm"]["ollama_reasoning_effort"], {model: think}):
+                    cut = generate(repeated)
+                    self.assertEqual(cut["finish"], "intercepted")
+                    self.assertFalse(cut.get("tool_calls") or cut["content"])
+                    self.assertEqual(cut["interruption"]["kind"], "tool_repetition")
+                    self.assertEqual(cut["interruption"]["period_tokens"], 2)
+                    self.assertEqual(len(generate(call * 6)["tool_calls"]), 6)
+            joint = [("joint", [1, 2]), ("other", [3, 4])]
+            cut = generate([*prefix, *joint * 5, *suffix], merged=True)
+            self.assertEqual(cut["interruption"]["period_tokens"], 4)
+            self.assertEqual(cut["usage"]["completion_tokens"], 14)
+            different = [(str(n), [n, 2]) for n in range(12)]
+            self.assertTrue(generate([*prefix, *different, *suffix], merged=True)["tool_calls"])
+            self.assertTrue(generate([*prefix, *period * 3, ("gap", []), *period * 3, *suffix])["tool_calls"])
+            self.assertEqual(generate([head, tail, *period * 5])["content"], "partword" * 5)
+
+    def test_native_chat_waits_before_transport_and_releases_cancelled_waiters(self):
+        import yaml
+        from ai_new.modules.agent_test.private._prompt_fixture import decoder_evidence
+        from hive_policy import load_policy
+
+        ctx, root, _, tools = self._registered_window()
+        platform = root / "agent_common/demand_engine/demands/platform-contract.yaml"
+        config = yaml.safe_load(platform.read_bytes())
+        config["settings"]["pc"]["resident"]["parallel"] = 1
+        platform.write_text(yaml.safe_dump(config), encoding="utf8")
+        limits = load_policy(platform.parent, {})
+        sent = []
+
+        async def exercise():
+            listening, release = asyncio.Event(), asyncio.Event()
+
+            async def stream(ctx, request):
+                wire = json.loads(request["body"])
+                tag = wire["messages"][-1]["content"]
+                sent.append(tag)
+                if tag == "first":
+                    listening.set()
+                    await release.wait()
+                events = [dict(message=dict(content="Reply"), done=True, done_reason="stop")]
+                decoder_evidence(wire, events)
+                return dict(ok=True, status=200, items=events, raw=json.dumps(events),
+                            timing_ms={"prior_attempts": 0})
+
+            ctx.api.substitute("net.request_stream", stream)
+
+            def call(tag):
+                return asyncio.create_task(ctx.api.acall("llm.chat", dict(
+                    llm_profile="pc", tools=tools, cancel=dict(id=tag, since=0),
+                    messages=[dict(role="user", content=tag)]), caller=None))
+
+            first = call("first")
+            await listening.wait()
+            interrupted, next_call, cancelled, last = map(call, ("interrupted", "next", "cancelled", "last"))
+            await asyncio.sleep(0)
+            self.assertEqual(sent, ["first"], "Queued native calls started transport before admission")
+            interrupted.cancel()
+            with self.assertRaises(asyncio.CancelledError):
+                await interrupted
+            ctx.runtime.signal_stop("cancelled")
+            release.set()
+            answers = await asyncio.gather(first, next_call, cancelled, last)
+            self.assertEqual(sent, ["first", "next", "last"])
+            self.assertEqual(answers[2]["code"], "cancelled")
+            for answer in (answers[0], answers[1], answers[3]):
+                self.assertEqual(answer["content"], "Reply")
+                timings = answer["wire"]["timing_ms"]
+                self.assertEqual(timings["prior_attempts"], 0)
+                self.assertGreaterEqual(timings["queue_ms"], 0)
+
+        with mock.patch.object(llm, "policy", limits):
+            asyncio.run(asyncio.wait_for(exercise(), timeout=limits.defaults.runtime.future_timeout))
 
     def test_native_thinking_sampling_follows_the_demand_only_for_main_decisions(self):
         import tempfile
@@ -909,6 +999,12 @@ class RelayTest(unittest.TestCase):
                 self.assertEqual(command["backend"], str(backend))
                 args = command["arguments"]
                 self.assertIn(str(blob), args)
+                self.assertNotIn("--gpu-layers", args)
+                self.assertNotIn("--no-host", args)
+                self.assertNotIn("--op-offload", args)
+                for flag in ("--cont-batching", "--no-kv-unified", "--slots"):
+                    self.assertEqual(flag in args.split(), slots > 1,
+                                     "Only override the backend's default slot options for parallel contexts.")
                 for flag, value in (("ctx-size", window*slots), ("batch-size", batch),
                                     ("ubatch-size", min(batch, micro)), ("fit-target", target),
                                     ("fit", "on"), ("fit-ctx", window*slots),
@@ -1089,7 +1185,14 @@ class RelayTest(unittest.TestCase):
         decoder = source.index("Start-HiveModelServer $profileData.decoder $ports.decoder")
         self.assertLess(rank, source.index("Start-HiveResidentChild $Ollama"))
         self.assertLess(rank, decoder, "Fit the decoder after the ranker has reserved its memory.")
-        self.assertLess(decoder, source.index("$ports.native 'health'"))
+        warm = source.index("Start-HiveEmbedding $profileData.embedding")
+        listen = source.index("Start-HiveResidentChild $Ollama")
+        self.assertLess(decoder, listen, "Prevent embedding loads while the chat decoder fits its window.")
+        self.assertLess(listen, warm)
+        self.assertLess(warm, source.index("$ports.native 'health'"),
+                        "Probe the embedding GPU assignment before declaring the native adapter ready.")
+        self.assertIn("$env:OLLAMA_NUM_PARALLEL = [string]$resident.embedding_parallel", source)
+        self.assertLess(decoder, source.index("Confirm-HiveDecoder", decoder))
         self.assertIn("} else {\n        $body = $profileData.warmup", source)
         self.assertIn("WaitAny(", source)
         cleanup = source[source.rindex("foreach ($handle in $handles)"):]
@@ -1154,6 +1257,44 @@ foreach ($key in @('model_path', 'model_alias')) {
         if ($_.Exception.Message -notlike '*did not load*') { throw }
     }
 }
+$resident = @{probe_timeout=1;parallel=2}
+$profileData = @{timeout=7;warmup=@{options=@{num_ctx=4096}}}
+$ports = @{decoder=4321}
+$env:OLLAMA_HOST = '127.0.0.1:1234'
+$embedding = @{model='local:embed';options=@{num_ctx=2048;num_gpu=3};input=@('probe');truncate=$false}
+$loaded = @{name='local:embed';digest='abc';size_vram=100;context_length=2048}
+$slots = @(@{n_ctx=4096},@{n_ctx=4096})
+function Invoke-RestMethod($Uri, $TimeoutSec, $Method, $ContentType, $Body) {
+    switch ($Uri) {
+        'http://127.0.0.1:1234/api/tags' { return @{models=@(@{name='local:embed';digest='abc'})} }
+        'http://127.0.0.1:1234/api/embed' {
+            $request = $Body | ConvertFrom-Json
+            if ($Method -ne 'Post' -or $request.options.num_gpu -ne 3 -or $request.truncate -ne $false) { exit 7 }
+            return @{embeddings=@(, @(1,0))}
+        }
+        'http://127.0.0.1:1234/api/ps' { return @{models=@($loaded)} }
+        'http://127.0.0.1:4321/slots' { return $slots }
+        default { throw 'unexpected probe' }
+    }
+}
+$inventory = Start-HiveEmbedding $embedding
+Confirm-HiveDecoder
+foreach ($key in @('size_vram','context_length','digest','name')) {
+    $saved = $loaded[$key]
+    $loaded[$key] = 0
+    try { Confirm-HiveEmbedding $embedding $inventory; exit 8 }
+    catch { if ($_.Exception.Message -notmatch 'Ollama') { throw } }
+    $loaded[$key] = $saved
+}
+$embedding.options.num_gpu = 0
+$loaded.size_vram = 0
+Confirm-HiveEmbedding $embedding $inventory
+$slots[0].n_ctx = 2048
+try { Confirm-HiveDecoder; exit 9 }
+catch { if ($_.Exception.Message -notlike '*native decoder slots*') { throw } }
+$slots = @($slots[1])
+try { Confirm-HiveDecoder; exit 10 }
+catch { if ($_.Exception.Message -notlike '*native decoder slots*') { throw } }
 """)
                 result = subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy",
                                          "Bypass", "-File", str(script)], capture_output=True,

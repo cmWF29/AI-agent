@@ -12,7 +12,7 @@ import yaml
 
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from hive_policy import module_text, policy
+from hive_policy import module_text, policy, valid_image_arguments
 
 
 
@@ -73,7 +73,7 @@ def main(argv):
     config = yaml.safe_load(path.read_bytes())
     if mode == "serve":
         return serve(path.parent, config)
-    if mode != "render" or len(values) != 1 or not values[0].strip():
+    if mode != "render" or not valid_image_arguments(values):
         raise ValueError(module_text("agent_common/tools", "renderer_input"))
     print(json.dumps(render(path.parent, config, values[0])))
     return 0

@@ -1255,7 +1255,7 @@ checklists:
     - Registration
     overview: A method or working command could be reused in future tasks.
     focus: What should persist, where and under which name?
-    step: Distinguish a reusable method from a registered command and its search labels. Check existing
+    step: Distinguish a reusable method from a registered command and its definition. Check existing
       definitions and revisions in the intended project and host. Return what is worth saving or changing
       and why.
     tree:
@@ -1278,8 +1278,7 @@ checklists:
       - definition
       - exercise
       focus: Can someone who does not know the name discover and use it?
-      step: Inspect existing search labels. If a change is needed and authorized, use terms a different
-        caller would try. Search by purpose and return what the search found and what was actually exercised.
+      step: Compare the registered description with words another caller might use. Search by purpose and return what the search found and what was actually exercised.
   practice.command_change:
     path: [Tools, Revision, Project commands]
     overview: "A revision conflict while changing a registered command."
@@ -1295,19 +1294,19 @@ checklists:
       focus: "Does the record confirm a saved definition, an actual run or the intended effect?"
       step: Does the receipt confirm a definition, an execution or an effect? How could I check the effect with different inputs?
   practice.route:
-    path: [Tools, Retrieval, Labels]
+    path: [Tools, Retrieval, Match a capability]
     overview: "Missing or repeatedly unhelpful tool suggestions."
     focus: "Did the search suggest the wrong tool, or did a suitable tool fail when used?"
-    step: "What would distinguish an unsuitable label from a usable tool invoked under the wrong conditions? What matched the query? Compare the route with the actual definition and receipts. Does the problem concern discovery, the command, its inputs or this environment?"
+    step: Compare the requested capability with the returned definitions and receipts. Separate discovery from actual execution.
     tree:
     - id: inspect
       receive: [""]
-      focus: "Which tool definition and search labels are currently in effect?"
-      step: Use the search number to inspect candidates. Which definition and label revision does show return now?
+      focus: "Which definitions matched and what does each tool actually accept and return?"
+      step: Inspect the search results and compare the relevant manuals with the requested capability.
     - id: verify
       receive: ["","inspect"]
-      focus: "Which useful search paths should remain, and can different wording still find the tool?"
-      step: If a route merits an edit, which existing paths should survive replacement? Try a different description of the capability and compare matches. Evaluation alone changes no routes.
+      focus: "Can someone describing the same capability in different words still find it?"
+      step: Search by purpose using a second description. Compare the matches and report differences in coverage.
   practice.repeat:
     path:
     - Tools
@@ -2043,7 +2042,7 @@ checklists:
         Reuse a complete match without writing. For complementary methods, consider an edit retaining distinct checks and dependencies from both. Explain what work would justify a separate method.
         Return the decision, reasons, source attribution and any matching ID and revision. For a change, include the complete proposed arguments as text. The method can be written in any language.
         Example for a different task: {"action":"save","path":["Text","Word counts"],"overview":"Requests for word frequency reports.","focus":["What counts as a word?","How often does each word occur?"],"step":"Read and tokenize the supplied text.","step_ids":["count"],"steps":["Count occurrences of each token and return the frequency table."],"receive_from":[""],"receive_to":["count"]}.
-        Include the chosen label path, situation, focus questions, procedure and step dependencies.
+        Include the chosen category path, situation, focus questions, procedure and step dependencies.
       receive:
       - ''
       - stage1
@@ -2051,11 +2050,10 @@ checklists:
       parent: ''
       focus: "Which revision and checks confirm reuse without writing, a merge or a separate method?"
       step: For reuse, verify the existing revision and its checks without saving.
-        For an authorized change, compare the committed labels, Note, steps and dependencies in the save receipt with the proposal.
+        For an authorized change, compare the committed path, Note, steps and dependencies in the save receipt with the proposal.
         Report the decision, verified revision and any discrepancy.
         To create a method use checklist.save with path, overview, step and focus. Give one nonblank single-line focus question per step in execution order, root first.
         Pair step_ids with steps and receive_from with receive_to for dependencies.
-        A tool with the same complete label path can be offered alongside the optional Note if permitted.
         To edit a method include its checklist_id and revision. This retains existing provenance and any original source.
         Report new sources separately. Omit focus only when every step keeps an existing title by ID.
       receive:

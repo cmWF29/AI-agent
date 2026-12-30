@@ -27,8 +27,16 @@ what:
     submitted messages, available tool signatures and allowed reply forms.
     Send native tools with JSON Schema on their arguments for every decision,
     including retries, continuations and forks. Exclude whole-response grammars.
+    Close every argument object and variant to undeclared fields. Preserve
+    scalar and array constraints from registration to dispatch. Reject an
+    unknown declaration rather than silently weakening it. Apply the same
+    process option bounds to saved command tools. Validate restored MCP
+    arguments against the pinned remote schema before execution.
     The managed PC native decoder compiles each offered schema into one lazy
     argument grammar per request. Keep reasoning and ordinary replies free.
+    Compile anchored grouped alternatives such as zoned timestamp syntax and
+    nonnegative numeric bounds from the offered schema. Calendar validity,
+    time ordering and changing resource state remain execution checks.
     Activate the grammar at the reserved tool-start token. The managed Qwen3
     adapter uses ChatML with a separate JSON envelope per native call and
     ordered tool responses for the next decision. Keep the native template
@@ -121,7 +129,10 @@ what:
     replay and comparison.
     A correction must never reintroduce a terminal branch absent from the request.
     A Todo return is a new decision with the current assignment and its latest receipts.
-    For DeepSeek Messages, present detached receipts through the mapped input path.
+    For DeepSeek Messages, present detached receipts and rejections through the
+    mapped input path. Preserve assignment, selected references and fresh evidence
+    in that order, with optional Notes last. Keep the rejected proposal distinct
+    from the model's current assignment. State that the batch did not execute.
     Keep each invocation's argument preview, long argument reader and result guidance
     when no native call accompanies the receipt.
     Do not fabricate a native assistant tool-use turn or replay private thinking
@@ -142,7 +153,11 @@ what:
     resident.native_model setting. Each generation slot receives the configured context capacity.
     Keep the adapter local. Apply the configured positive slot_prompt_similarity
     for longest-prefix matching across idle slots. Keep parallelism and per-slot
-    capacity independent. No request reserves a slot. Use timings.cache_n for
+    capacity independent. Before connecting, admit managed native chat requests in arrival
+    order up to pc.resident.parallel per endpoint across worker loops. Time waiting as
+    queue_ms separately from transport inactivity and release permits on all exits.
+    A cancelled queued request sends nothing. Other backends remain independent.
+    Use timings.cache_n for
     prompt hits, never tokens_cached, which includes generation. Reject an
     unclosed reasoning channel at normal stop separately from a length limit.
     Never dispatch apparent calls inside reasoning. With managed Qwen3
@@ -153,10 +168,12 @@ what:
     Keep the original decoder events in order. Preserve direct replies,
     split or inline marker text, content after a closed channel and
     subsequent native calls. Leave thinking-off output untouched.
-    On an exact repeated reasoning suffix reported by the managed decoder,
+    On an exact repeated suffix within reasoning or a single native tool call,
     reject the whole generation through the existing correction transition
-    before validation or dispatch. Return only the measured token count,
-    period and consecutive copy count to the same Todo. Preserve thinking,
+    before validation or dispatch. Report the affected channel and measured token count,
+    period and consecutive copy count to the same Todo. Where a decoder packet
+    coalesces UTF-8 pieces, compare its content and token count delta as well as
+    the IDs and count all predicted tokens. Preserve thinking,
     the recorded stream and measured usage. Never submit private reasoning,
     its internal digest or an invented tool call in a correction. Apply the
     same rule to restored requests and checkpoint forks. For intercepted or
@@ -237,14 +254,14 @@ what:
     item types. Expose each tool argument at the top level as a scalar or a one-dimensional
     array of scalars. Never require JSON text to transport a nested argument.
     Remove private annotations. Check arguments locally.
-    Transport only this Todo's latest completed calls and matching results in order.
+    On return, transport only this Todo's latest completed calls and matching results in order.
     Send argument objects to Ollama and tool names on its result messages. Use JSON strings
     for Chat Completions arguments and paired tool_use and tool_result blocks for Messages.
     Return a malformed decision or bare tool-shaped text to the same frame for correction.
-    Include the current assignment and latest rejection. For a sole copy of
-    this assignment, the task already supplies the submitted fields. For a copy
-    of another caller's assignment or a mixed batch, and for other failures, show rejected native
-    calls in order. Retain rejected reply text in Replay and Archive. Give its
+    Include the current assignment and latest rejection. Apply the native pairing
+    and detached diagnostic rules in todo-prompt to the entire rejected batch,
+    even when its only call repeats the current assignment exactly.
+    Retain rejected reply text in Replay and Archive. Give its
     reason and Archive address without echoing a tool imitation into the next
     decision. Keep this correction independent of provider delimiters. The
     managed Qwen template shows the required opening and closing tags around
@@ -268,9 +285,9 @@ what:
     Decoding valid JSON in the outer native arguments string is normal protocol handling.
     Preserve the wire value and omit that decoding from the repair log, including on rejection.
     Record actual repairs such as single-quote conversion, removing a duplicate call wrapper
-    and decoding a string in a declared array position. For declared
-    label path fields accept one nonblank string as one literal label. Never split labels,
-    coerce other arrays, or treat malformed JSON containers as labels. Record each conversion.
+    and decoding a string in a declared array position. For a Checklist path,
+    accept one nonblank string as one literal segment. Never split segments,
+    coerce other arrays or treat malformed JSON containers as segments. Record each conversion.
     Report malformed native arguments at the original call, line and column.
     Keep the parser reason and submitted text. A failed alternate decoding
     must not replace the original location. Execute none of the rejected batch.
