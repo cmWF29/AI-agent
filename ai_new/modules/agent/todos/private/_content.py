@@ -93,7 +93,7 @@ def assignment_text(part, raw):
 
 def current_assignment(frame, text, part):
     """Read the configured fields in assignment order, excluding presentation and dependencies."""
-    scope = ("reflection" if frame.get("reflection") else "step" if frame.get("step_method")
+    scope = ("child" if frame.get("handoff_from") else "reflection" if frame.get("reflection") else "step" if frame.get("step_method")
              else "child" if part.get("number") else "root")
     spans = part.get("authored") or ()
     if scope == "root" and not spans:
@@ -560,7 +560,7 @@ def digests(turn, parts, limit, *, effects=()):
 def _memory_briefs(turn):
     visible = {p["assignment_source"] for p in turn.get("input_map", {}).get("parts", ())
                if p.get("assignment_source")}
-    if turn.get("todo", {}).get("role") == "step" and turn.get("destination"):
+    if turn.get("todo", {}).get("role") == "step" and turn.get("destination") and not turn.get("handoff_from"):
         visible.add(turn["destination"])
     return visible
 

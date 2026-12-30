@@ -6,7 +6,8 @@ from . import _contract as contract
 def bind(focus):
     """Bind each action to its recorded position before any window reductions."""
     positions = {}
-    for part in focus["parts"]:
+    for mapped in focus["parts"]:
+        part = mapped.get("original", mapped)
         if part["kind"] not in ("result", "assignment") or not part.get("invocation"):
             continue
         owner = part["number"]
@@ -62,6 +63,7 @@ def rejected_actions(diagnostic, prior):
 def action_for(focus, part):
     if "rejection_index" in part:
         return focus["rejected_actions"][part["rejection_index"]]
+    part = part.get("original", part)
     if part["kind"] in ("result", "assignment"):
         return focus.get("actions", {}).get(part.get("invocation"))
 
@@ -78,8 +80,8 @@ def fragments(focus):
 
 def visible_fragments(focus):
     rows = list(fragments(focus))
-    # Correction has just the assignment, reason and submitted batch. If either
-    # diagnostic was paged, retain its Archive reference rather than re-expanding it.
+    # A correction follows completed batches. If either diagnostic was paged,
+    # retain its Archive reference rather than re-expanding it.
     if actions := focus.get("rejected_actions"):
         reason, text = rows[-2]
         submitted = rows[-1][0]
@@ -92,14 +94,14 @@ def visible_fragments(focus):
             carrier = target if target is not None else len(actions)-1
             rows[-2:] = [(dict(reason, rejection_index=i), text if i == carrier else skipped)
                          for i in range(len(actions))]
-            return rows
     latest = {}
     for index in range(len(rows)-1, -1, -1):
         part, value = rows[index]
         if part["kind"] != "result" or not part.get("invocation") or not part.get("prefix"):
             continue
         body = value[part["prefix"]:]
-        key = (part["name"], part["ok"], body)
+        # A later submission must never rewrite an earlier batch's receipts.
+        key = (part["number"], part["name"], part["ok"], body)
         if key not in latest:
             latest[key] = part["invocation"]
             continue
@@ -110,21 +112,11 @@ def visible_fragments(focus):
     return rows
 
 
-def input_origin(focus):
-    """The frame can continue without receipts or start with sibling outputs."""
-    origin = focus.get("origin")
-    if origin and focus.get("input_kind") in ("resume", "retry"):
-        return contract.text("user", "standing", origin=origin)
-    return origin
-
-
 def append_notes(messages, sections, suffix):
-    """Keep optional guidance outside native receipts, including on layout changes."""
-    if messages[-1]["role"] != "user":
-        messages.append(dict(role="user", content=""))
-        sections[f"messages.{len(messages)-1}.user"] = []
-    messages[-1]["content"] += suffix
-    sections[f"messages.{len(messages)-1}.user"].append(dict(kind="checklist_notes", length=len(suffix)))
+    """Keep Notes with the task, before any continuation messages."""
+    index = next(i for i, message in enumerate(messages) if message["role"] == "user")
+    messages[index]["content"] += suffix
+    sections[f"messages.{index}.user"].append(dict(kind="checklist_notes", length=len(suffix)))
 
 
 def compose(focus, system):
@@ -146,21 +138,22 @@ def compose(focus, system):
 
     for index, (part, value) in enumerate(visible_fragments(focus)):
         if index == 0:
-            if origin := input_origin(focus):
+            if origin := focus.get("origin"):
                 value, prefix, suffix = contract.input_block(origin, value)
                 part = dict(part, prefix=prefix, suffix=suffix)
             add("user", value, part)
             continue
         action = action_for(focus, part)
-        checklist_call = part.get("original", part).get("checklist_call")
+        source = part.get("original", part)
+        checklist_call = source.get("checklist_call")
         if checklist_call and messages[-1]["role"] == "tool":
             items = sections[f"messages.{len(messages)-1}.tool"]
-            if items[0].get("invocation") == checklist_call:
+            if items[0].get("original", items[0]).get("invocation") == checklist_call:
                 messages[-1]["content"] += value
                 items.append(part)
                 continue
         if action:
-            owner = part["number"]
+            owner = source["number"]
             if owner != batch:
                 batch = owner
                 assistant = dict(role="assistant", content=action["text"], tool_calls=[])
@@ -169,13 +162,13 @@ def compose(focus, system):
             key = action["id"]
             if not key or key in used:
                 identity = (f"rejected_{owner}_{part['rejection_index']}" if "rejection_index" in part
-                            else part["invocation"].replace("/", "_"))
+                            else source["invocation"].replace("/", "_"))
                 key = "call_" + identity
                 while key in used:
                     key += "_"
             used.add(key)
             assistant["tool_calls"].append(dict(id=key, type="function", function=action["function"]))
-            if part["kind"] == "assignment":
+            if source["kind"] == "assignment":
                 pending = (key, owner)
             else:
                 add("tool", value, part, owner=owner, tool_call_id=key, tool_name=action["function"]["name"])
@@ -186,7 +179,7 @@ def compose(focus, system):
             else:
                 messages[-1]["content"] += value
                 sections[f"messages.{len(messages)-1}.tool"].append(part)
-            if part.get("original", part)["kind"] == "done":
+            if source["kind"] == "done":
                 pending = None
         else:
             batch = None

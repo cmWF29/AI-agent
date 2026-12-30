@@ -483,7 +483,7 @@ audit.update([('state', 'failed')])
         prompts, _, _ = fixture()
         for name, spec in tools.items():
             self.assertTrue(spec["returns"]["summary"].strip(), name)
-        self.assertEqual(set(prompts["system"]["base"]), {"always"})
+        self.assertEqual(set(prompts["system"]["base"]), {"always", "window_note"})
         for former in ("result_use", "result_guidance", "parameter_hints", "history_examples"):
             self.assertNotIn(former, prompts)
         controls = {row["name"]: row for row in prompts["controls"]}
@@ -497,8 +497,9 @@ audit.update([('state', 'failed')])
                               "and revise or retire its shipped Checklist.")
         self.assertEqual(controls["todo"]["desc"], prompts["descriptions"]["todo"])
         fields = {p["name"]: p for p in controls["todo"]["params"]}
-        self.assertEqual(set(fields), {"goal", "context", "constraints", "expected_output", "receive"})
+        self.assertEqual(set(fields), {"goal", "context", "constraints", "expected_output", "receive", "handoff"})
         self.assertEqual(fields["receive"]["desc"], prompts["descriptions"]["receive"])
+        self.assertEqual(fields["handoff"]["desc"], prompts["descriptions"]["handoff"])
         self.assertTrue(all(p["desc"].strip() for p in fields.values()))
 
     def test_prompt_fragments_are_addressable(self):
@@ -819,9 +820,10 @@ class Decisions(unittest.TestCase):
             part = dict(kind="evidence", length=1200, name="exec", invocation="4/1/0", ok=ok)
             focus = dict(first=9, text="task" + "x"*1200, parts=[dict(kind="input", length=4), part])
             self.assertTrue(_context._reduce(focus, only=1))
-            self.assertIn(f"Receipt 4/1/0 from exec {label}", focus["text"])
-            self.assertIn('"number":9', focus["text"])
-            self.assertIn('"offset":4', focus["text"])
+            status = prompt("notice.receipt", invocation="4/1/0", item_name="exec", status=prompt("receipt." + label))
+            self.assertIn(prompt("recall.pointer_unavailable", label=status, chars=1200), focus["text"])
+            pointer = focus["parts"][1]
+            self.assertEqual((pointer["number"], pointer["original"]["start"]), (9, 4))
 
     def test_child_is_not_a_replayed_root(self):
         data, _, _ = fixture()

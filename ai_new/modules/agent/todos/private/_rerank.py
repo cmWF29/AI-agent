@@ -165,7 +165,7 @@ def _scores(reply, count):
     return scores
 
 
-async def rerank_documents(ctx, query, documents, audit, *, kind="knowledge", cache=None):
+async def rerank_documents(ctx, query, documents, audit, *, kind="knowledge", cache=None, check=None):
     """Return one-based positions, an empty match, or None for unavailable evidence."""
     started = contract.now()
     endpoint = ctx.cfg["todos"].get("reranker_url")
@@ -201,6 +201,8 @@ async def rerank_documents(ctx, query, documents, audit, *, kind="knowledge", ca
         for batch in _score_batches(query, documents, fixed[:position], fixed[position:]):
             _journal.require_owner()
             audit["batches"].append(batch)
+            if check:
+                check()
             payload = batch["request"]
             body = contract.codec().dumps(payload, ensure_ascii=False, separators=(",", ":"))
             key = (endpoint, expected_model, contract.codec().digest(body)["hex"])
@@ -212,6 +214,8 @@ async def rerank_documents(ctx, query, documents, audit, *, kind="knowledge", ca
                 queued = contract.now()
                 async with _slot(endpoint):
                     _journal.require_owner()
+                    if check:
+                        check()
                     sent = contract.now()
                     batch["queued_ms"] = round((sent - queued) * 1000)
                     event = _journal.recall_event(kind)
@@ -252,17 +256,12 @@ async def rerank_documents(ctx, query, documents, audit, *, kind="knowledge", ca
         cache.clear()
         cache.update(recorded)
     selected = sorted((n for n in ranked if ranked[n] >= threshold), key=lambda n: (-ranked[n], n))
-    audit.update(state="selected", selected=selected, scores=[dict(number=n, score=ranked[n]) for n in sorted(ranked)])
+    scores = [dict(number=n, score=ranked[n]) for n in sorted(ranked)]
+    audit.update(state="selected", selected=selected, scores=scores)
     return selected
 
 
-def _candidate_text(kind, row, capabilities):
-    if kind == "notes":
-        return _content.join([row["name"], row["situation"], *row.get("focus", ())])
-    if kind == "tools":
-        name = row["name"]
-        description = capabilities.get(name, row["description"])
-        return _content.join(dict.fromkeys((name, contract.tool_purpose(name), description)))
+def _memory_text(row):
     header = contract.text("recall", "selector_memory_record", practice=row["practice"],
                            origin=_inputs.memory_origin(row), scope=row["scope"])
     parts = [header]
@@ -335,46 +334,33 @@ def _memory_mmr(candidates, scores, limit, trace):
     return chosen
 
 
-async def rank_candidates(ctx, kind, query, candidates, trace, cache):
-    capabilities = contract.section("selector_capabilities") if kind == "tools" else {}
-    documents = [_candidate_text(kind, row, capabilities) for row in candidates]
+async def rank_memory(ctx, query, candidates, trace, cache, *, check=None):
+    documents = [_memory_text(row) for row in candidates]
     mapping = [dict(number=row["number"]) for row in candidates]
-    if kind == "memory":
-        for row in candidates:
-            if row["origin"] == "tool_receipt":
-                continue
-            body = row["description"]
-            offset = row.get("offset", 0)
-            for start, end in _sentence_ranges(body):
-                part = dict(row, description=body[start:end], offset=offset + start,
-                            chars=row.get("chars", len(body)))
-                documents.append(_candidate_text(kind, part, capabilities))
-                mapping.append(dict(number=row["number"], start=offset + start, end=offset + end))
-    if kind == "tools":
-        for row in candidates:
-            for operation, hint in row.get("operations", {}).items():
-                documents.append(capabilities.get(operation, hint or operation))
-                mapping.append(dict(number=row["number"], operation=operation))
+    for row in candidates:
+        if row["origin"] == "tool_receipt":
+            continue
+        body = row["description"]
+        offset = row.get("offset", 0)
+        for start, end in _sentence_ranges(body):
+            part = dict(row, description=body[start:end], offset=offset + start,
+                        chars=row.get("chars", len(body)))
+            documents.append(_memory_text(part))
+            mapping.append(dict(number=row["number"], start=offset + start, end=offset + end))
     trace["documents"] = mapping
-    ranked = await rerank_documents(ctx, query, documents, trace, kind=kind, cache=cache)
+    ranked = await rerank_documents(ctx, query, documents, trace, kind="memory", cache=cache, check=check)
     if ranked is None:
         return None
     trace["ranked_documents"] = ranked
-    limit = trace["limit"] = selection_limit(kind, len(candidates))
+    limit = trace["limit"] = selection_limit("memory", len(candidates))
     # Documents are score-ordered. The first match supplies its owner's best score.
     owners = {}
     for n in ranked:
         owners.setdefault(mapping[n-1]["number"], n)
-    if kind == "memory":
-        scores = {row["number"]: row["score"] for row in trace["scores"]}
-        qualified = {owner: scores[n] for owner, n in owners.items()}
-        selected = _memory_mmr(candidates, qualified, limit, trace)
-    else:
-        selected = list(owners)[:limit]
+    scores = {row["number"]: row["score"] for row in trace["scores"]}
+    qualified = {owner: scores[n] for owner, n in owners.items()}
+    selected = _memory_mmr(candidates, qualified, limit, trace)
     trace["selected"] = selected
-    if kind == "tools":
-        trace["operations"] = [mapping[n-1]["operation"] for n in ranked
-                               if "operation" in mapping[n-1] and mapping[n-1]["number"] in selected]
     return selected
 
 
@@ -382,17 +368,11 @@ def request(profile, kind, query, candidates, sources, *, trace=None):
     lines = [contract.codec().dumps(item, ensure_ascii=False, separators=(",", ":")) for item in candidates]
     key = "selector_notes" if kind == "notes" else "selector_memory" if kind == "memory" else "selector"
     limit = selection_limit(kind, len(candidates))
-    operations = [op for row in candidates for op in row.get("operations", ())] if kind == "tools" else []
     path = f"selector_collections.{kind}"
     try:
         criterion = contract.template("selector_collections", kind)
         validate(criterion, ())
         collection = criterion.substitute({})
-        if operations:
-            path = "recall.selector_operations"
-            extra = contract.template("recall", "selector_operations")
-            validate(extra, ())
-            collection += "\n" + extra.substitute({})
         path = "recall." + key
         template = contract.template("recall", key)
         values = dict(query=query, candidates="\n".join(lines), collection=collection, limit=limit)
@@ -409,9 +389,6 @@ def request(profile, kind, query, candidates, sources, *, trace=None):
         item = dict(type="object", properties=fields, required=list(fields), additionalProperties=False)
     selected = dict(type="array", maxItems=limit, uniqueItems=True, items=item)
     fields = dict(selected=selected)
-    if operations:
-        fields["operations"] = dict(type="array", uniqueItems=True, maxItems=len(operations),
-                                    items=dict(type="string", enum=operations))
     schema = dict(type="object", properties=fields, required=["selected"], additionalProperties=False)
     return dict(local_only=True, llm_profile=profile, messages=[dict(role="user", content=text)],
                 response_format=dict(type="json_schema",
@@ -485,25 +462,7 @@ def positions(picks, spec, trace, sources):
     return accepted
 
 
-def _operations(values, candidates, picks, trace):
-    """A qualified operation can only extend its own selected candidate on this page."""
-    owners = {op: row["number"] for row in candidates for op in row.get("operations", ())}
-    accepted = []
-    for position, op in enumerate(values, 1):
-        if not isinstance(op, str) or op not in owners:
-            reason = "unknown_operation"
-        elif owners[op] not in picks:
-            reason = "unselected_tool"
-        elif op in accepted:
-            reason = "duplicate_operation"
-        else:
-            accepted.append(op)
-            continue
-        trace.setdefault("unresolved_operations", []).append(dict(position=position, reason=reason))
-    trace["operations"] = accepted
-
-
-def selection(result, schema, trace, sources, candidates):
+def selection(result, schema, trace, sources):
     choice = contract.recall_object(result, schema, trace, "invalid_selection")
     if isinstance(result, dict) and result.get("finish") in ("stop", "length", "tool_calls", "intercepted"):
         trace["finish"] = result["finish"]
@@ -514,13 +473,11 @@ def selection(result, schema, trace, sources, candidates):
                 trace["reason"] = code
         return None
     picks = positions(choice["selected"], schema["properties"]["selected"], trace, sources)
-    if picks is None or not isinstance(choice.get("operations", []), list):
+    if picks is None:
         trace["reason"] = "invalid_selection"
         return None
-    if "operations" in choice:
-        _operations(choice["operations"], candidates, picks, trace)
     trace.update(state="selected", selected=picks)
-    if "unresolved_sources" not in trace and "unresolved_operations" not in trace:
+    if "unresolved_sources" not in trace:
         trace["response"] = result["content"]
     return picks
 
@@ -576,12 +533,12 @@ async def choose_batch(ctx, kind, query, candidates, options, trace, cache, sour
         trace["usage"] = _journal.reported_usage(result)
         if trace["usage"]:
             event["usage"] = trace["usage"]
-        picks = selection(result, schema, trace, sources, candidates[:trace["fitted"]])
+        picks = selection(result, schema, trace, sources)
         if picks is not None:
             event["state"] = "answered"
         if digest and picks is not None and "response" in trace:
             cache.update(signature=payload, digest=digest, selection={k: trace[k] for k in
-                         ("response", "selected", "state", "cited_sources", "operations") if k in trace})
+                         ("response", "selected", "state", "cited_sources") if k in trace})
         return picks
     except _journal.WriteError:
         raise
@@ -745,18 +702,6 @@ async def choose(ctx, kind, query, candidates, options, trace, cache=None, *, so
             if refs is not None and not refs:
                 continue
         picks = await choose_batch(ctx, kind, material, candidates, options, batch, cache, refs)
-        if "primary_count" in trace and "omitted_supplemental" not in trace:
-            # Extra nominations can use spare room in the first call only.
-            # Under pressure carry forward just the ordinary primary queue.
-            keep = max(trace["primary_count"], batch.get("fitted", 0))
-            trace["omitted_supplemental"] = len(pool) - keep
-            pool = candidates = pool[:keep]
-            if "fitted" not in batch and "request" not in batch:
-                # If sizing the extended request failed, try the original
-                # candidates alone. Never retry a submitted selector call.
-                trace["supplemental_sizing_failure"] = batch
-                pending.append((candidates, page))
-                continue
         if compact and not batches and page is None and batch.get("fitted") == 0:
             # No generation ran. Refit with the same literal material and fewer source labels.
             trace["line_measurements"] = batch["measurements"]
@@ -829,15 +774,11 @@ async def choose(ctx, kind, query, candidates, options, trace, cache=None, *, so
         if "template" in batches[-1]:
             trace["template"] = batches[-1]["template"]
         return None
-    # Keep provisional pages in diagnostics. Only the deciding answers grant forms or citations.
+    # Keep provisional pages in diagnostics. Only the deciding answers select references or citations.
     deciding = batches[-1:] if batches[-1].get("comparison") else batches
     if len(batches) > 1 and sources is not None:
         cited = _citations(deciding, selected)
         if cited:
             trace["cited_sources"] = cited
-    if len(batches) > 1 and kind == "tools":
-        eligible = {op for row in pool if row["number"] in selected for op in row.get("operations", ())}
-        trace["operations"] = list(dict.fromkeys(op for batch in deciding
-                                                 for op in batch.get("operations", ()) if op in eligible))
     trace.update(state="selected", selected=selected)
     return selected

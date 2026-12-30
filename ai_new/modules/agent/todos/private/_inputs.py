@@ -32,6 +32,7 @@ def projection(frame, fresh):
     scope = scope_of(frame)
     origin = policy["scopes"][scope]
     return dict(event=event, phase=policy["preparing"][event], scope=scope, origin=origin,
+                **({"handoff_from": frame["handoff_from"]} if frame.get("handoff_from") else {}),
                 caller=frame.get("caller"), previous=frame.get("previous"),
                 received=[r["number"] for r in frame.get("received", [])],
                 returned=[r["number"] for r in frame["history"][-1]["returns"]]
@@ -39,9 +40,9 @@ def projection(frame, fresh):
                 receipts=[dict(id=r["invocation"], **contract.status_fields(r)) for r in fresh])
 
 
-def system(focus, prefix, notes, hint):
+def system(focus, prefix, notes):
     state = focus.get("state", "")
-    guidance = hint + focus.get("decision", "")
+    guidance = focus.get("decision", "")
     if "prefix_ends" not in focus:
         return prefix + ("\n" + notes if notes else "") + state + guidance
     base, rules = focus["prefix_ends"]
@@ -64,6 +65,16 @@ def native_prefix(mapping):
         stable = contract.input_policy()["native_prefix"]
         if stable and mapping["system_order"][:len(stable)] == stable:
             return mapping["system_ends"][len(stable) - 1]
+
+
+def native_tail_tools(names, sources):
+    """Place explicit search results after receipts while leaving direct tools in the prefix."""
+    tail = []
+    for name in names:
+        kinds = {reason["kind"] for reason in sources.get(name, ())}
+        if "direct" not in kinds and kinds.intersection(("lookup", "lookup_action", "previous_lookup")):
+            tail.append(name)
+    return tail
 
 
 def split_system(messages, focus, profile):
@@ -105,9 +116,12 @@ def check(messages, mapping, channel, *, recorded=None):
         key = f"messages.{index}.{message['role']}"
         for part in parts:
             if part["kind"] == "checklist_notes":
-                # Only an unchanged archived request retains its recorded message order.
-                if (not expected_notes or not part["length"] or part is not parts[-1]
-                        or index != len(messages)-1 and not (exact_replay and index == user)):
+                # Current requests keep Notes beside the assignment. A historical
+                # replay may have sent them as a final user message instead.
+                trailing = parts[parts.index(part)+1:]
+                if (not expected_notes or not part["length"]
+                        or any(item["kind"] != "return_guide" for item in trailing)
+                        or index != user and not (exact_replay and index == len(messages)-1)):
                     raise ValueError(contract.text("input_errors", "checklist"))
                 expected_notes = False
             limit = part["length"] - part.get("prefix", 0) - part.get("suffix", 0)
@@ -246,10 +260,15 @@ def _same_memory_range(candidate, shown):
             and (length == candidate["limit"] or shown.get("excerpt") is True))
 
 
+def memory_bindings(turn):
+    """The current native menu binds the quotes actually shown on this decision."""
+    return turn.get("memory_lookup") or turn.get("input_map", {}).get("state", {}).get("retained_memory", {})
+
+
 def check_memory_selection(audit, definitions, *, recorded=None):
     """Window fitting can shorten and reorder the selected prefix for display."""
     shown = audit.get("shown", [])
-    choices = audit.get("rerank", {}).get("selected", [])
+    choices = audit.get("positions", audit.get("rerank", {}).get("selected", []))
     candidates = {r["position"]: r for r in audit.get("candidates", ()) if "position" in r}
     expected = choices[:len(shown)]
     displayed = {r.get("position") for r in shown}
@@ -305,6 +324,12 @@ def check_request(turn, request, *, recorded=None):
     channel = "native"
     definitions = request["tools"]
     names = [tool["function"]["name"] for tool in definitions]
+    if recorded is None:
+        expected_tail = native_tail_tools(names, turn.get("tool_sources", {}))
+    else:
+        expected_tail = recorded.get("native_tail_tools", [])
+    if request.get("native_tail_tools", []) != expected_tail:
+        raise ValueError(contract.text("input_errors", "tail"))
     choices = mapping["state"].get("checklist_choices", [])
     indices = [b["index"] for b in choices]
     schema = next((t["function"]["parameters"] for t in definitions if t["function"]["name"] == "checklist"), {})
@@ -319,12 +344,15 @@ def check_request(turn, request, *, recorded=None):
         raise ValueError(contract.text("input_errors", "grammar"))
     if "tool_directory" in mapping["state"]:
         directory = mapping["state"]["tool_directory"]
-        if (references.keys() & set(names) or len(directory) != len(set(directory))
+        selection_grant = recorded is None and any(
+            reason["kind"] in ("selected", "entry_selection")
+            for reasons in turn.get("tool_sources", {}).values() for reason in reasons)
+        if (selection_grant or references.keys() & set(names) or len(directory) != len(set(directory))
                 or set(directory) - references.keys() or set(turn.get("tool_sources", {})) != set(names)
                 or any(not any(r["kind"] == "lookup_reference" for r in references[name])
                        for name in references.keys() - set(directory))):
             raise ValueError(contract.text("input_errors", "directory"))
-    audit = turn.get("memory_lookup", {})
+    audit = memory_bindings(turn)
     shown = audit.get("shown", [])
     check_memory_selection(audit, definitions, recorded=recorded)
     check_memory_records(shown, messages, mapping, recorded=recorded)

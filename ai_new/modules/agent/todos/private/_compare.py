@@ -77,6 +77,9 @@ def _request(ctx, payload, *, rebuild=False):
     boundary = recorded.get("native_prefix_chars") if "native" in body else None
     if body.get("native_prefix_chars") != boundary:
         raise ValueError("The recorded tool menu boundary does not match the archived request.")
+    tail = recorded.get("native_tail_tools") if "native" in body else None
+    if body.get("native_tail_tools") != tail:
+        raise ValueError("Loaded tool placement does not match the archived request.")
     if rebuild:
         # Only the model anchors a rebuild. The fitted request supplies fresh tools and syntax.
         return dict(llm_profile="pc", model=body.get("model"))
@@ -101,6 +104,8 @@ def _request(ctx, payload, *, rebuild=False):
         field[key] = edit["text"]
     if "native_prefix_chars" in body:
         request["native_prefix_chars"] = body["native_prefix_chars"]
+    if "native_tail_tools" in recorded:
+        request["native_tail_tools"] = recorded["native_tail_tools"]
     body["tools"] = wire_tools(request["tools"])
     request["replay_request"] = body
     return request
@@ -113,10 +118,10 @@ def target(ctx, payload, request):
     config = _context.model_config(ctx, dict(llm_profile=profile))
     if not config.get("model") or not config.get("base_url"):
         raise ValueError("The selected model profile is not configured.")
-    # The target provider supplies its own sampling options.
+    # The target supplies sampling options. Retain the fitted layout for
+    # profiles sharing a decoder. Only the native adapter puts it on the wire.
     request.pop("model", None)
     request.pop("replay_request", None)
-    request.pop("native_prefix_chars", None)
     request.pop("output_tokens", None)
     request.pop("temperature", None)
     request["llm_profile"] = profile
@@ -129,6 +134,8 @@ async def layout_budget(ctx, request, turn, candidate=None):
                    tools=request["tools"], llm_profile=profile)
     if "native_prefix_chars" in request:
         measure["native_prefix_chars"] = request["native_prefix_chars"]
+    if "native_tail_tools" in request:
+        measure["native_tail_tools"] = request["native_tail_tools"]
     size = await ctx.api.acall("llm.input_size", measure, caller=None)
     # A different provider supplies its own options. Only the sizing route
     # can identify a target sharing the managed local decoder.

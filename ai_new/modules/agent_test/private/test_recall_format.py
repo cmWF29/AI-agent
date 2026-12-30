@@ -1,5 +1,6 @@
 """Compare the public recall contract with actual ranked requests and their fitted native forms."""
 import json
+import sys
 from copy import deepcopy
 from string import Template
 import unittest
@@ -41,8 +42,8 @@ class RecallFormatTest(unittest.TestCase):
         contract = formats()
         self.assertEqual(set(contract), {"notes", "tools", "memory", "knowledge"})
         criteria = prompt("reranker_instructions")
-        self.assertEqual(set(criteria), set(contract))
-        self.assertEqual(len({text.strip() for text in criteria.values() if text.strip()}), len(contract))
+        self.assertEqual(set(criteria), {"memory", "knowledge"})
+        self.assertEqual(len({text.strip() for text in criteria.values() if text.strip()}), len(criteria))
         self.check_slots("recall.reranker_query", ["instruction", "query"], prompt("recall.reranker_query"))
         for kind, spec in contract.items():
             self.assertTrue(spec["templates"], kind)
@@ -62,6 +63,10 @@ class RecallWireTest(tickets.TicketFixture):
                 continue
             lookup = row[kind + "_lookup"]
             self.assertEqual(lookup["query"], expected, f"{kind} vector query changed the active source")
+            if kind in ("tool", "note"):
+                self.assertEqual(lookup["rerank"]["backend"], "vector")
+                self.assertNotIn("batches", lookup["rerank"])
+                continue
             self.assertTrue(lookup["rerank"]["batches"], kind)
             for batch in lookup["rerank"]["batches"]:
                 self.assertEqual(batch["request"]["query"], ranker_query(collection, expected),
@@ -69,25 +74,24 @@ class RecallWireTest(tickets.TicketFixture):
                 self.assertIn(batch["request"], self.ranking, f"{kind} request was not sent")
             self.assertEqual(lookup["rerank"]["instruction"], prompt("reranker_instructions." + collection))
 
-    def check_notes(self, row, wire, opened):
+    def check_notes(self, row, wire, opened, retained=()):
         lookup = row["note_lookup"]
         matches = lookup.get("matches", [])
         if not opened:
             self.assertEqual([r["candidate_number"] for r in matches], lookup["rerank"]["selected"], "Note rank order")
             self.assertEqual([lookup["shortlist"][r["candidate_number"] - 1]["id"] for r in matches],
                              [r["id"] for r in matches], "Note candidate identity")
-            candidates = [self.methods[item["id"]] for item in lookup["shortlist"]]
-            self.assertEqual(documents(lookup),
-                             ["\n".join([" / ".join(m["path"]), m["overview"], *self.method_focus(m)]) for m in candidates],
-                             "Note candidates need the method, situation and ordered points without procedural text")
+            for item in lookup["shortlist"]:
+                m = self.methods[item["id"]]
+                self.assertIn("\n".join([*m["path"], m["overview"]]), self.embedding_inputs)
         self.assertEqual([r["id"] for r in lookup.get("opened", [])], ["P.what"] if opened else [],
                          "An opened Note keeps its own binding outside the new ranking")
-        ordered = [*lookup.get("opened", []), *matches]
-        expected = ["P.what"] if opened else ["P.what", "P.how"]
+        ordered = [*lookup.get("opened", []), *matches, *retained]
+        expected = ["P.what", "P.how"]
         self.assertEqual([r["id"] for r in ordered], expected, "Opened and ranked Note order")
         bindings = [{k: r[k] for k in self.spec["notes"]["binding"]} for r in ordered]
         self.assertEqual(bindings, row["origins"]["state"]["checklist_choices"], "Note execution bindings")
-        self.assert_optional_notes(wire, [1] if opened else [1, 2], entry=True)
+        self.assert_optional_notes(wire, [1, 2], opened_ids=["P.what"] if opened else [])
         lines = [prompt("recall.notes")]
         for index, match in enumerate(ordered, 1):
             method = self.methods[match["id"]]
@@ -97,10 +101,10 @@ class RecallWireTest(tickets.TicketFixture):
             lines.append(prompt("recall.note", link=prompt("recall.method_link", index=index), headings=heading,
                                 title=" / ".join(method["path"]), overview=method["overview"]))
             lines.extend(prompt("recall.focus", items=point) for point in points)
-        actual = wire["messages"][-1]["content"]
+        actual = wire["messages"][1]["content"]
         self.assertEqual(actual[actual.index(lines[0]):], "\n".join(lines), "Note situation, title or focus order")
 
-    def check_tools(self, row, wire):
+    def check_tools(self, row, wire, vector_inputs=None):
         menu = self.recorded_tools(wire)
         self.assert_recall_menu(row, menu, indices=[1, 2])
         for name, form in menu.items():
@@ -110,27 +114,24 @@ class RecallWireTest(tickets.TicketFixture):
             self.assertEqual(form["parameters"]["type"], "object", name)
         source = builtin("fetch_url")
         lookup = row["tool_lookup"]
-        candidates = documents(lookup)
         self.assertNotIn("memory", lookup["shortlist"])
         self.assertIn("memory", menu)
-        for name, group in (("fetch_url", "directory.briefs"), ("checklist", "directory.briefs"),
-                            ("publish", "deferred_tools")):
-            purpose = prompt(group + "." + name)
-            capability = prompt("selector_capabilities.checklist") if name == "checklist" else builtin(name)["desc"]
+        for name in ("fetch_url", "checklist", "publish"):
             self.assertIn(name, lookup["shortlist"])
-            self.assertEqual(candidates[lookup["shortlist"].index(name)], "\n".join([name, purpose, capability]),
-                             f"Tool candidate {name} needs only its name, directory purpose and capability")
-            if name not in menu:
-                self.assertIn(prompt("directory.item", name=name, purpose=purpose), wire["messages"][0]["content"])
-        self.assertEqual(sum(doc.startswith("fetch_url\n") for doc in candidates), 1)
-        form = menu["fetch_url"]
-        self.assertEqual(form["description"], source["desc"], "Selected tool purpose")
-        self.assertEqual(form["parameters"]["required"], ["url"])
-        field = source["params"][0]
-        self.assertEqual(form["parameters"]["properties"]["url"],
-                         dict(type=field["type"], description=field["desc"], pattern=field["pattern"]),
-                         "Selected tool parameter definition")
-        self.assertNotIn("ticket_note", menu)
+            expected = name + "\n" + builtin(name)["desc"]
+            self.assertTrue(any(doc.startswith(expected) for doc in self.embedding_inputs),
+                            f"Vector input lost the declared purpose of {name}")
+        url = source["params"][0]
+        inputs = self.embedding_inputs if vector_inputs is None else vector_inputs
+        self.assertEqual([doc for doc in inputs if doc.startswith("fetch_url\n")],
+                         ["\n".join(["fetch_url", source["desc"], url["name"], url["desc"]])],
+                         "Tool candidate fetch_url must preserve its own description and argument")
+        self.assertNotIn("fetch_url", menu, "Automatic references cannot grant native forms")
+        self.assertIn("fetch_url", row["tool_references"])
+        directory = load(self.directory / "agent/todos/prompts.yaml")["directory"]
+        marker = prompt("directory.item", name="fetch_url", purpose=directory["briefs"]["fetch_url"])
+        self.assertIn(marker, wire["messages"][0]["content"], "Missing the ranked brief")
+        self.assertEqual(len(lookup["matches"]), tickets._recall.policy.recall.automatic_tools)
 
     def check_memory(self, row, wire, records):
         lookup = row["memory_lookup"]
@@ -254,13 +255,9 @@ class RecallWireTest(tickets.TicketFixture):
         original, reply, goal = "Source A", "Claim B", "Compare the methods."
 
         def score(doc):
-            if doc.startswith("fetch_url\n"):
-                return .99
             if doc.startswith("beta.md\n") or reply in doc:
                 return .99
-            if doc.startswith("what\n"):
-                return .98
-            if doc.startswith(("checklist\n", "alpha.md\n", "how\n")):
+            if doc.startswith("alpha.md\n"):
                 return .91
             if original in doc:
                 # Keep the quote eligible, but leave both distinct receipt projections in the later sample.
@@ -276,9 +273,13 @@ class RecallWireTest(tickets.TicketFixture):
             return ranker_response(results)
 
         calls = [dict(name="checklist", arguments=dict(action="open", index=1)),
-                 dict(name="checklist", arguments=dict(action="list", offset=len(self.methods)))]
+                 dict(name="exec", arguments=dict(argv=[sys.executable, "-c", "pass"]))]
         main, _ = self.provider_traffic("local", iter(["Claim A", reply, calls, "Answered", "Last"]),
                                         rerank_transport=rank)
+        def embedding(text):
+            axis = {"fetch_url": 0, "checklist": .1, "what": 0, "how": .1}.get(text.splitlines()[0], .5)
+            return [1., axis if text not in (original, goal, "Source B") else 0.]
+        self.embedding_vector = embedding
         ticket = self.invoke("ticket-create", project="demo", goal=original)
         self.run_ticket(ticket["pm"])
         for text in ("Source B", goal, "Review the previous results."):
@@ -288,17 +289,17 @@ class RecallWireTest(tickets.TicketFixture):
         first, second, history = rows
         self.assertEqual(main[2:], [json.loads(r["wire"][0]["request"]) for r in rows])
         receipts = list(first["observations"].values())
-        self.assertEqual([(r["operation"], r["ok"]) for r in receipts], [("checklist.open", True), ("checklist.list", True)])
-        self.assertEqual(json.loads(receipts[-1]["output"])["count"], 0, "Expected a successful empty catalog page")
+        self.assertEqual([(r["operation"], r["ok"]) for r in receipts], [("checklist.open", True), ("exec", True)])
+        self.assertEqual(json.loads(receipts[-1]["output"])["out"], "", "Expected successful empty stdout")
         self.assert_no_automatic_recall(second, opened=True)
-        self.assertEqual(first["origins"]["state"]["checklist_choices"][:1], second["origins"]["state"]["checklist_choices"])
-        self.assertEqual(first["tool_lookup"]["matches"], ["fetch_url", "checklist"])
+        self.assertEqual(first["origins"]["state"]["checklist_choices"], second["origins"]["state"]["checklist_choices"])
+        self.assertEqual(first["tool_lookup"]["matches"][:2], ["fetch_url", "checklist"])
         self.assertIn(goal, self.embedding_inputs)
         records = [(1, "user_input", original), (2, "model_output", reply)]
         self.assertIn(goal, main[3]["messages"][1]["content"])
         self.check_query(first, goal)
         self.check_notes(first, main[2], opened=False)
-        self.check_notes(second, main[3], opened=True)
+        self.check_notes(second, main[3], opened=True, retained=first["note_lookup"]["matches"][1:])
         self.check_memory(first, main[2], records)
         self.check_knowledge(first, main[2])
         self.check_tools(first, main[2])
@@ -311,23 +312,21 @@ class RecallWireTest(tickets.TicketFixture):
 
         # Corrupt copies of the captured requests and diagnostics independently.
         bad = deepcopy(first)
-        bad["note_lookup"]["rerank"]["batches"][0]["request"]["query"] += receipts[-1]["output"]
-        with self.assertRaisesRegex(AssertionError, "note selector query"):
+        bad["note_lookup"]["query"] += receipts[-1]["output"]
+        with self.assertRaisesRegex(AssertionError, "note vector query"):
             self.check_query(bad, goal)
         bad = deepcopy(main[2])
-        next(t["function"] for t in bad["tools"] if t["function"]["name"] == "fetch_url").pop("description")
+        next(t["function"] for t in bad["tools"] if t["function"]["name"] == "exec").pop("description")
         with self.assertRaisesRegex(AssertionError, "missing native description"):
             self.check_tools(first, bad)
         for leak in (False, True):
-            bad = deepcopy(first)
-            for batch in bad["tool_lookup"]["rerank"]["batches"]:
-                docs = batch["request"]["documents"]
-                for i, doc in enumerate(docs):
-                    if doc.startswith("fetch_url\n"):
-                        docs[i] = doc + "\n" + self.methods["P.what"]["overview"] if leak else doc.replace(
-                            prompt("directory.briefs.fetch_url") + "\n", "", 1)
+            inputs = list(self.embedding_inputs)
+            for i, doc in enumerate(inputs):
+                if doc.startswith("fetch_url\n"):
+                    inputs[i] = doc + "\n" + self.methods["P.what"]["overview"] if leak else doc.replace(
+                        builtin("fetch_url")["desc"] + "\n", "", 1)
             with self.assertRaisesRegex(AssertionError, "Tool candidate fetch_url"):
-                self.check_tools(bad, main[2])
+                self.check_tools(first, main[2], inputs)
         for before, after, error, check in (
             (self.methods["P.what"]["overview"], "", "Note situation", lambda w: self.check_notes(first, w, False)),
             (original, reply, "Memory source", lambda w: self.check_memory(first, w, records)),

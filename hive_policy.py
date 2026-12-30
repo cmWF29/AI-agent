@@ -87,6 +87,16 @@ def ticket_owner(ticket_id):
     return "run-" + ticket_id
 
 
+WORKSPACE_EXCERPTS = ".hive-results"
+
+
+def workspace_excerpt_path(digest):
+    """A stable relative name. Only the complete SHA-256 can verify a saved result."""
+    if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
+        return None
+    return f"{WORKSPACE_EXCERPTS}/{digest:.12}.txt"
+
+
 def skill_sources(row):
     """All sources of one method, starting with its primary entry."""
     return (row, *row.get("additional_sources", ()))
@@ -448,8 +458,12 @@ def provider_tools(tools, codec):
             args = []
             for name, detail in form["properties"].items():
                 label = name if name in required else name + "?"
-                if isinstance(detail, dict) and detail.get("enum"):
-                    label += "=" + "|".join(codec.dumps(v, ensure_ascii=False) for v in detail["enum"])
+                values = detail.get("enum") if isinstance(detail, dict) else None
+                shared = params["properties"].get(name, {})
+                if not values and isinstance(shared, dict) and shared.get("type") == "boolean":
+                    values = shared.get("enum")
+                if values:
+                    label += "=" + "|".join(codec.dumps(v, ensure_ascii=False) for v in values)
                 args.append(label)
             calls.append(fn["name"] + "(" + ", ".join(args) + ")")
         forms = module_text("agent_common/llm", "provider_forms", calls=" | ".join(calls))
@@ -571,7 +585,8 @@ def valid_image_arguments(values):
 def _batch_roles(path):
     roles = Settings(yaml.safe_load(path.read_bytes())["batch"])
     names = {roles.delegate, roles.exclusive, roles.final}
-    if len(names) != 3 or not all(isinstance(k, str) and k for k in (*names, roles.earlier_siblings)):
+    fields = {roles.earlier_siblings, roles.handoff}
+    if len(names) != 3 or len(fields) != 2 or not all(isinstance(k, str) and k for k in names | fields):
         raise ValueError(path)
     return roles
 
@@ -668,7 +683,7 @@ def _validate(values, prefix=""):
             if (key.endswith("keep_alive") or key == "renderer.render.seed") and value >= -1:
                 continue
             if key in {"defaults.llm.temperature", "pc.decoder.temperature", "net.retries", "storage.claim_wait_seconds",
-                       "recall.clause_candidates", "reranker.gpu_layers",
+                       "reranker.gpu_layers",
                        "pc.decoder.thinking.min_p",
                        "context.schema_padding_percent", "pc.todos.embedding_gpu_layers",
                        "pc.decoder.resolved_trigger_type"} and value == 0:
@@ -763,9 +778,6 @@ def load_policy(directory, overrides=None):
         raise ValueError("Reserve reranker context beyond its template and fit each microbatch in its batch.")
     if rank.request_pair_bytes < rank.context_tokens:
         raise ValueError("Set reranker.request_pair_bytes high enough for one complete ranking window.")
-    recall = result.recall
-    if recall.clause_min_chars > recall.clause_max_chars:
-        raise ValueError("recall.clause_min_chars must not exceed recall.clause_max_chars.")
     if result.context.reserve_divisor <= 1 or result.context.repetition_count <= 1:
         raise ValueError("Reserve part of the window and require repeated output before interception.")
     if not result.session.nonce_floor <= result.fork.cursor_bytes <= result.session.nonce_ceiling:
@@ -786,7 +798,7 @@ def console_settings(settings):
     return dict(settings.console.values(), title_chars=settings.tickets.title_chars,
                 note_chars=settings.tickets.note_chars, until_return=settings.fork.until_return,
                 sample_decisions=settings.fork.sample_decisions, comparison_pairs=settings.fork.comparison_pairs,
-                idle_minutes=settings.fork.idle_minutes)
+                idle_minutes=settings.fork.idle_minutes, selector_backend=settings.reranker.backend)
 
 
 _startup_directory = demand_directory()

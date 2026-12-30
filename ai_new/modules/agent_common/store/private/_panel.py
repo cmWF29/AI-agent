@@ -3,7 +3,8 @@ from __future__ import annotations
 
 
 from hive_policy import (NamedRecords, TicketRecords, checklist_index_revision, creation_digest, deletion_path, ticket_owner, knowledge_path, knowledge_revision,
-                         data_text, module_text, policy, project_record_path, scope_directory, valid_execution_lease)
+                         data_text, module_text, policy, project_record_path, scope_directory, valid_execution_lease,
+                         WORKSPACE_EXCERPTS, workspace_excerpt_path)
 
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -1232,26 +1233,80 @@ def _route_write_bytes(ctx, payload):
     return {"written": True, "path": str(path), "bytes": len(raw)}
 
 
+def _private_workspace_root(ctx, ws):
+    """Only a private ticket or branch may supply an execution directory."""
+    ticket = ws.get("ticket")
+    if (ws.get("mode") not in ("default", "checkpoint") or not ticket or not ws.get("cwd_allowed")
+            or not ws.get("cwd") or Path(ticket).name != ticket):
+        return None
+    if ws["mode"] == "checkpoint":
+        root = Path(ws["root"])
+    else:
+        base = Path(ws["dirs"]["tickets"]).absolute()
+        project = ws["project"]
+        private = TicketRecords(ctx.cfg).directory(project["id"] if isinstance(project, dict) else project, ticket)
+        if base.name != ticket or base != _p("agent/tickets", private, ctx.data_root).absolute():
+            return None
+        root = base / "workspace"
+    if Path(ws["cwd"]) != root or not root.is_absolute():
+        return None
+    if root.is_symlink() or root.is_junction() or root.resolve() != root:
+        return None
+    return root
+
+
+def _route_workspace_excerpt(ctx, payload):
+    """Validate or create a private UTF-8 copy. Never write to the publication store."""
+    unavailable = dict(state="unavailable")
+    ticket, project, digest = payload["ticket"], payload["project"], payload["digest"]
+    try:
+        rel = workspace_excerpt_path(digest)
+        if not rel:
+            return unavailable
+        ws = ctx.api.call("projects.workspace", dict(id=project, ticket=ticket), caller=None)
+        if not ws.get("ok") or ws.get("ticket") != ticket or ws["project"]["id"] != project:
+            return unavailable
+        root = _private_workspace_root(ctx, ws)
+        if root is None:
+            return unavailable
+        path = root / rel
+        folder = path.parent
+        if folder.is_symlink() or folder.is_junction() or folder.resolve() != folder:
+            return unavailable
+        try:
+            info = path.stat(follow_symlinks=False)
+        except FileNotFoundError:
+            if payload.get("text") is None:
+                return dict(state="missing")
+            data = payload["text"].encode("utf-8")
+            if hashlib.sha256(data).hexdigest() != digest:
+                return unavailable
+            folder.mkdir(parents=True, exist_ok=True)
+            if folder.is_junction() or folder.resolve(strict=True) != folder:
+                return unavailable
+            try:
+                _files.create_bytes_atomic(path, data)
+            except FileExistsError:
+                pass
+            info = path.stat(follow_symlinks=False)
+        if not _regular_file(path, info):
+            return unavailable
+        with path.open("rb") as source:
+            if (_same_file(source, info) and hashlib.file_digest(source, "sha256").hexdigest() == digest
+                    and _same_file(source, info)):
+                return dict(state="ready", path=rel)
+    except (OSError, ValueError):
+        return unavailable
+    return unavailable
+
+
 def _workspace_snapshot(ctx, ws):
     """A bounded observation at return time, independent of published revisions."""
     scope = {"checkpoint": "checkpoint", "default": "private", "root": "project"}.get(ws.get("mode"), "unknown")
     report = dict(scope=scope, state="unavailable", files=[])
-    ticket = ws.get("ticket")
-    if (scope not in ("private", "checkpoint") or not ticket or not ws.get("cwd_allowed")
-            or not ws.get("cwd") or Path(ticket).name != ticket):
-        return report
-    if scope == "checkpoint":
-        root = Path(ws["root"])
-    else:
-        base = Path(ws["dirs"]["tickets"]).absolute()
-        private = TicketRecords(ctx.cfg).directory(ws["project"], ticket)
-        if base.name != ticket or base != _p("agent/tickets", private, ctx.data_root).absolute():
-            return report
-        root = base / "workspace"
-    if Path(ws["cwd"]) != root or not root.is_absolute():
-        return report
     try:
-        if root.is_symlink() or root.is_junction() or root.resolve() != root:
+        root = _private_workspace_root(ctx, ws)
+        if root is None:
             return report
         if not root.exists():
             return dict(report, state="absent")
@@ -1271,6 +1326,9 @@ def _workspace_snapshot(ctx, ws):
                 continue
             with os.scandir(folder) as entries:
                 for entry in entries:
+                    if (folder == root and Path(entry.path) == root / WORKSPACE_EXCERPTS
+                            and entry.is_dir(follow_symlinks=False)):
+                        continue
                     if not remaining:
                         return dict(report, state="partial")
                     remaining -= 1
@@ -1324,6 +1382,7 @@ ROUTES = {
     "store.remove_dir": _route_remove_dir, "store.read_page": _route_read_page,
     "store.read_bytes": _route_read_bytes, "store.ticket_output": _route_ticket_output,
     "store.write_bytes": _route_write_bytes, "store.workspace": _route_workspace,
+    "store.workspace_excerpt": _route_workspace_excerpt,
 }
 
 

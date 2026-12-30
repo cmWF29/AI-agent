@@ -59,15 +59,12 @@ class ExecutionMutations(unittest.TestCase):
                                 "Native tool repetition reached the end of the simulated stream",
                                 check="ticket-path", owner="NativeProviderTicketTest")
 
-    def test_conflating_checklist_search_views_fails_the_catalog_gate(self):
+    def test_adding_focus_to_the_search_cue_fails_the_catalog_gate(self):
         from ai_new.modules.agent.todos.private import _recall
         key = _recall.checklist_document
         case = "test_shipped_vectors_cover_current_catalog_and_checklist_cues"
         with patch.object(_recall, "checklist_document", lambda row: key(row) + "\n" + row["focus"]):
             self.verify_failure(case, "Checklist search key must contain only path and situation",
-                                check="tool-retrieval", owner="ToolRetrievalTest")
-        with patch.object(_recall, "checklist_focus_document", key):
-            self.verify_failure(case, "Supplemental Checklist view must append the ordered focus titles",
                                 check="tool-retrieval", owner="ToolRetrievalTest")
 
     def test_reweighting_a_single_trigger_fails_the_vector_gate(self):
@@ -83,6 +80,25 @@ class ExecutionMutations(unittest.TestCase):
         with patch.object(_recall, "query_embedding", duplicate_prefix):
             self.verify_failure("test_multiline_trigger_is_embedded_once_without_prefix_weight",
                                 "The single trigger vector was reweighted", check="vectors", owner="VectorIndexTest")
+
+    def test_losing_entry_memory_or_removing_the_first_batch_fails_the_provider_gate(self):
+        from ai_new.modules.agent_common.llm.private import _client
+        from ai_new.modules.agent_test.private._prompt_fixture import prompt
+        sanitize = _client._sanitize
+
+        def omit(messages, local=False):
+            clean = sanitize(messages, local)
+            if clean and [m["role"] for m in clean] == ["system", "user"] + ["assistant", "tool"] * depth:
+                if depth == 1:
+                    clean[1]["content"] = clean[1]["content"].partition(prompt("recall.memory_title"))[0]
+                else:
+                    del clean[2:4]
+            return clean
+
+        for depth, diagnosis in ((1, "Lost entry Memory on continuation"), (2, "Missing earlier batch in same Todo")):
+            with patch.object(_client, "_sanitize", omit):
+                self.verify_failure("test_todo_keeps_entry_memory_and_appends_batches_through_recovery_and_rebuild",
+                                    diagnosis, check="ticket-path", owner="NativeProviderTicketTest")
 
     def test_receipt_selection_fails_the_provider_gate(self):
         from ai_new.modules.agent.todos.private import _recall
@@ -190,17 +206,31 @@ class ExecutionMutations(unittest.TestCase):
                                 "An edited replay needs one count of its final rendering",
                                 check="ticket-path", owner="NativeProviderTicketTest")
 
+    def test_extra_fragment_embedding_fails_the_provider_gate(self):
+        from ai_new.modules.agent.todos.private import _recall
+        embed = _recall.query_embedding
+
+        async def split(ctx, query, scope, trace):
+            if scope in ("tools", "checklists") and "?" in query:
+                await embed(ctx, query.partition("?")[0], scope, {})
+            return await embed(ctx, query, scope, trace)
+
+        with patch.object(_recall, "query_embedding", split):
+            self.verify_failure("test_full_query_cosine_drives_root_child_and_rebuilt_requests",
+                                "A fragment of the authored request was independently embedded",
+                                check="ticket-path", owner="NativeProviderTicketTest")
+
     def test_shared_reranker_instruction_fails_the_provider_gate(self):
         from ai_new.modules.agent.todos.private import _contract
         section = _contract.section
 
         def shared(name):
             data = section(name)
-            return dict(data, tools=data["memory"]) if name == "reranker_instructions" else data
+            return dict(data, memory=data["knowledge"]) if name == "reranker_instructions" else data
 
         with patch.object(_contract, "section", shared):
-            self.verify_failure("test_default_reranker_maps_each_document_to_current_tools_notes_and_memory",
-                                "Incorrect tools ranking instruction",
+            self.verify_failure("test_default_recall_separates_vectors_from_memory_reranking",
+                                "Incorrect memory ranking instruction",
                                 check="ticket-path", owner="NativeProviderTicketTest")
 
     def test_ignoring_the_vector_file_limit_fails_the_memory_gate(self):
@@ -243,44 +273,41 @@ class ExecutionMutations(unittest.TestCase):
                                 "A sentence score must nominate its parent passage exactly once",
                                 check="ticket-path", owner="NativeProviderTicketTest")
 
-    def test_dropped_ranked_operation_fails_the_provider_gate(self):
-        from ai_new.modules.agent.todos.private import _rerank
-        rank = _rerank.rank_candidates
+    def test_rounded_rank_order_fails_the_vector_gate(self):
+        from ai_new.modules.agent.todos.private import _recall
 
-        async def drop(ctx, kind, query, candidates, trace, cache):
-            positions = await rank(ctx, kind, query, candidates, trace, cache)
-            if kind == "tools":
-                trace["operations"] = []
-            return positions
+        def rounded(scores):
+            return sorted(scores, key=lambda key: (-round(scores[key], 4), key))
 
-        with patch.object(_rerank, "rank_candidates", drop):
-            self.verify_failure("test_default_reranker_maps_each_document_to_current_tools_notes_and_memory",
-                                "Dropped independently ranked operation",
-                                check="ticket-path", owner="NativeProviderTicketTest")
+        with patch.object(_recall, "vector_order", rounded):
+            self.verify_failure("test_vector_order_and_automatic_limits_follow_the_contract",
+                                "Use full precision, then deterministic ties",
+                                check="vectors", owner="VectorIndexTest")
 
-    def test_dropped_operation_schema_or_unselected_form_fails_the_provider_gate(self):
-        from ai_new.modules.agent.todos.private import _schema
+    def test_automatic_operation_schema_or_missing_brief_fails_the_provider_gate(self):
+        from ai_new.modules.agent.todos.private import _contract
         from ai_new.modules.agent_common.llm.private import _client
         grammar = _client.ollama_grammar
-        disclose = _schema.disclose
-        case = "test_selected_operations_reach_only_the_fitted_native_forms"
+        reference = _contract.tool_reference
 
-        def stripped(schema):
+        def widened(schema):
             wire = grammar(schema)
-            if isinstance(wire, dict):
-                wire.get("properties", {}).pop("operations", None)
+            if isinstance(wire, dict) and "selected" in wire.get("properties", {}):
+                wire["properties"]["operations"] = dict(type="array", items=dict(type="string"))
             return wire
 
-        def widened(spec, requested=(), **kwargs):
-            if spec["name"] == "checklist" and kwargs.get("automatic"):
-                requested = [*requested, "remove"]
-            return disclose(spec, requested, **kwargs)
+        def bare_name(spec):
+            if spec["name"] == "context" and reference(spec).startswith("ITEM "):
+                return spec["name"]
+            return reference(spec)
 
-        with patch.object(_client, "ollama_grammar", stripped):
-            self.verify_failure(case, "The local adapter lost the optional operation list",
+        with patch.object(_client, "ollama_grammar", widened):
+            self.verify_failure("test_automatic_tool_choices_are_references_without_operation_authority",
+                                "Automatic selection only accepts candidate positions",
                                 check="ticket-path", owner="NativeProviderTicketTest")
-        with patch.object(_schema, "disclose", widened):
-            self.verify_failure(case, "The native menu lost or widened a selected operation",
+        with patch.object(_contract, "tool_reference", bare_name):
+            self.verify_failure("test_selected_capabilities_and_note_indices_share_one_directory",
+                                "Missing ranked brief in the rebuilt directory",
                                 check="ticket-path", owner="NativeProviderTicketTest")
 
     def test_losing_a_ranked_knowledge_quote_fails_the_provider_gate(self):
@@ -435,6 +462,20 @@ class ExecutionMutations(unittest.TestCase):
         with patch.object(_recall, "triggers", replay_rejection):
             self.verify_failure("test_automatic_recall_tracks_only_current_triggers_on_provider_and_rebuild",
                                 "Unexpected automatic tool_lookup after entry",
+                                check="ticket-path", owner="NativeProviderTicketTest")
+
+    def test_wrong_memory_file_path_fails_the_provider_gate(self):
+        from ai_new.modules.agent.todos.private import _context
+        render = _context._notice
+
+        def wrong_file(focus, part, file=None, **options):
+            if part.get("name") == "memory" and file and file.get("path"):
+                file = dict(file, path="wrong-receipt.txt")
+            return render(focus, part, file, **options)
+
+        with patch.object(_context, "_notice", wrong_file):
+            self.verify_failure("test_oversized_memory_result_stays_readable_by_exec_after_correction_and_rebuild",
+                                "Missing workspace path for the original receipt on the provider request",
                                 check="ticket-path", owner="NativeProviderTicketTest")
 
     def test_shortened_receipt_coordinates_and_detached_ranges_fail_the_window_gate(self):
@@ -766,7 +807,8 @@ class ExecutionMutations(unittest.TestCase):
             issued = {call["function"]["name"] for message in wire["messages"]
                       for call in message.get("tool_calls", ())}
             if fault == "selected":
-                wire["tools"] = [tool for tool in tools if tool["function"]["name"] != "fetch_url"]
+                extra = dict(name="fetch_url", parameters=dict(type="object", properties={}))
+                wire["tools"] = [*tools, dict(type="function", function=extra)]
             elif fault == "reference":
                 extra = dict(name="ticket_note", parameters=dict(type="object", properties={}))
                 wire["tools"] = [*tools, dict(type="function", function=extra)]
@@ -942,7 +984,7 @@ class ExecutionMutations(unittest.TestCase):
                                 "Reader expanded unrelated Checklist operations",
                                 check="ticket-path", owner="NativeProviderTicketTest")
 
-    def test_lost_failure_entries_and_stale_entry_grants_fail_the_provider_gate(self):
+    def test_lost_failure_entries_and_stale_entry_references_fail_the_provider_gate(self):
         from ai_new.modules.agent.todos.private import _execute, _schema
 
         with patch.object(_schema, "issued_entries", return_value=()):
@@ -950,28 +992,35 @@ class ExecutionMutations(unittest.TestCase):
                                 "The failed operation lost or expanded its issued entry actions",
                                 check="ticket-path", owner="NativeProviderTicketTest")
         with patch.object(_execute, "entry_signature", return_value="unchanged"):
-            self.verify_failure("test_automatic_context_entry_changes_without_narrowing_explicit_lookup",
-                                "Changed action policy silently widened a previous automatic grant",
+            self.verify_failure("test_automatic_context_reference_requires_explicit_lookup",
+                                "Stale entry reference survived a changed brief",
                                 check="ticket-path", owner="NativeProviderTicketTest")
 
-    def test_ignoring_automatic_entry_actions_fails_the_provider_gate(self):
-        from ai_new.modules.agent.todos.private import _schema
-        original = _schema.disclose
+    def test_reusing_the_retired_todo_identity_fails_the_handoff_gate(self):
+        from ai_new.modules.agent.todos.private import _frames
+        successor = _frames.successor
 
-        def bypass(spec, requested=(), **options):
-            options["automatic"] = False
-            return original(spec, requested, **options)
+        def reuse(frame, assignment, number):
+            return dict(successor(frame, assignment, number), todo_id=frame["todo_id"])
 
-        with patch.object(_schema, "disclose", bypass):
-            self.verify_failure("test_automatic_context_entry_changes_without_narrowing_explicit_lookup",
-                                "Context must expose the current entry actions",
+        with patch.object(_frames, "successor", reuse):
+            self.verify_failure("test_root_handoffs_replace_the_frame_keep_files_and_recall_only_new_fields",
+                                "Every handoff needs a new Todo identity",
+                                check="ticket-path", owner="NativeProviderTicketTest")
+
+    def test_losing_the_explicit_lookup_tail_fails_the_provider_gate(self):
+        from ai_new.modules.agent.todos.private import _inputs
+
+        with patch.object(_inputs, "native_tail_tools", return_value=[]):
+            self.verify_failure("test_automatic_context_reference_requires_explicit_lookup",
+                                "Explicit lookup must reach the resident tail",
                                 check="ticket-path", owner="NativeProviderTicketTest")
 
     def test_losing_an_opened_note_fails_the_provider_gate(self):
         from ai_new.modules.agent.todos.private import _execute
         with patch.object(_execute, "opened_notes", return_value=[]):
             self.verify_failure("test_opened_note_keeps_its_index_on_return_and_rebuild",
-                                "Opened Note index changed at the next decision",
+                                "Missing explicitly opened Note on return",
                                 check="ticket-path", owner="NativeProviderTicketTest")
 
     def test_nested_catalog_arguments_fail_the_provider_gate(self):
@@ -1016,7 +1065,7 @@ class ExecutionMutations(unittest.TestCase):
         from ai_new.modules.agent.todos.private import _execute
         with patch.object(_execute, "correction_tools", lambda previous, granted, calls: previous):
             self.verify_failure("test_repeated_action_rejections_keep_only_current_grants_and_named_tools",
-                                "Unexpected correction menu in practice 2", "checklist",
+                                "Unexpected correction menu in practice 4", "context",
                                 check="ticket-path", owner="OptionalNoteTest")
 
     def test_line_clipping_fails_the_assignment_range_check(self):

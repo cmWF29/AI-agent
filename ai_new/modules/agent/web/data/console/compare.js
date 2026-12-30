@@ -233,8 +233,9 @@ function selectorTrace(row){
     const details=row.request?[piece("Model input","",publicRequest(row.request),"forkInput",false)]:[];
     function selection(source,label,lookup){
         const trace=lookup?.rerank, batches=trace?.batches||[trace];
-        if(trace?.backend==="reranker")details.push(fold(label+" reranker",plural(trace.document_count,"document"),rankEvidence(trace),"piece"));
-        for(const [index,batch] of (trace?.backend==="reranker"?[]:batches).entries()){
+        if(trace?.backend==="vector"||trace?.backend==="reranker")
+            details.push(fold(label+" ranking",trace.backend,rankEvidence(trace,lookup),"piece"));
+        for(const [index,batch] of (trace?.backend==="reranker"||trace?.backend==="vector"?[]:batches).entries()){
             const stage=selectionStage(trace,batch,index);
             const name=label+(stage.label?" · "+stage.label:"");
             if(batch?.reason)details.push(piece(name+" · Reason","",selectionReason(batch),"bad",false));
@@ -261,7 +262,8 @@ function selectorTrace(row){
             trace?.reason==="disabled"||lookup.state==="disabled"?"Selection disabled":
             trace?.state==="unavailable"||lookup.state==="failed"?"Selection unavailable":"No selection";
         const activity=[];
-        if(trace?.backend)activity.push(trace.backend==="reranker"?"Dedicated reranker":"Chat selector");
+        if(trace?.backend)activity.push(trace.backend==="vector"?"Full-query cosine similarity":
+            trace.backend==="reranker"?"Dedicated reranker":trace.backend==="chat"?"Chat selector":trace.backend);
         if(calls.length){
             activity.push(plural(calls.length,"request"));
             const modes=new Set(batches.filter(b=>b?.request&&!b.reused).map(b=>b.request.local_think));
@@ -311,7 +313,13 @@ function forkTrace(row,selector=false){
         if(r.cursor)status.push("Next "+r.cursor.field+" "+r.cursor.value);
     }
     let html=selector?selectorTrace(row):piece("Model input","",row.request,"",false)+selectorActions(row,true);
-    if(!selector&&row.memory_lookup)html+=piece("Memory · before this decision",row.memory_lookup.state,row.memory_lookup,"",false);
+    if(!selector){
+        for(const [label,lookup] of [["Tools",row.tool_lookup],["Notes",row.note_lookup]]){
+            if(lookup?.rerank?.backend==="vector")
+                html+=fold(label+" ranking","Cosine",rankEvidence(lookup.rerank,lookup),"piece");
+        }
+        if(row.memory_lookup)html+=piece("Memory · before this decision",row.memory_lookup.state,row.memory_lookup,"",false);
+    }
     if(selector){
         const decision=names||(row.operation==="text"?"Reply":row.operation);
         html+='<p class="decisionAction"><b>Decision</b> '+esc(decision||"No decision recorded")+
@@ -381,7 +389,7 @@ function checkpointFork(dialog,session,origin,runFork,rebuildOnly){
         const rows=[branch("Control",source)];
         if(edits.open&&prompt.value.trim())rows.push(branch("Prompt",{...source,prompt:prompt.value}));
         if(edits.open&&note.value.trim())rows.push(branch("Note",{...source,note:note.value}));
-        if(edits.open&&source.rebuild&&criterion.value.trim()){
+        if(edits.open&&source.rebuild&&hiveSettings.selector_backend==="chat"&&criterion.value.trim()){
             const tools=collection.value==="tools";
             rows.push(branch(tools?"Tool selection":"Note selection",
                 {...source,[tools?"tool_criterion":"note_criterion"]:criterion.value}));
@@ -394,7 +402,9 @@ function checkpointFork(dialog,session,origin,runFork,rebuildOnly){
     }
     function studyOptions(){
         edits.open=false;
-        criterionEdit.hidden=study.value!=="rebuild";
+        const chat=hiveSettings.selector_backend==="chat";
+        criterionEdit.hidden=study.value!=="rebuild"||!chat;
+        $("forkVector").hidden=study.value!=="rebuild"||chat;
         $("forkText").hidden=!["control","rebuild"].includes(study.value);
         $("forkSelector").hidden=study.value!=="selector";
         $("forkLearning").hidden=study.value!=="learn";

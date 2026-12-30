@@ -564,6 +564,7 @@ class RelayTest(unittest.TestCase):
         for changed in (False, True):
             if changed:
                 catalog.update(qwen_tools="BOUNDARY " + catalog["qwen_tools"],
+                               qwen_tail_tools="TAIL " + catalog["qwen_tail_tools"],
                                qwen_parameter="PARAM $key $detail", qwen_argument="ARG $field $detail",
                                qwen_array="LIST($item)",
                                qwen_nonblank="FILLED", qwen_boolean="FLAG", qwen_nonempty="SOME $kind")
@@ -604,6 +605,14 @@ class RelayTest(unittest.TestCase):
             self.assertEqual(mixed["prompt"].count(props["mode"]["description"]), 1)
             self.assertIn(definitions.removesuffix("\n" + notes), mixed["prompt"])
             self.assertNotIn(notes, mixed["prompt"])
+            with bind_messages(mock.Mock(message_catalog=lambda _: catalog)):
+                loaded = request([system, task, action, receipt], tools=[one, *tools], native_tail_tools=["example"])
+            appendix = section("qwen_tail_tools", definitions=definitions.removesuffix("\n" + notes))
+            self.assertEqual(loaded["grammar"], mixed["grammar"])
+            self.assertTrue(loaded["prompt"].endswith(prior + evidence + turn("system", appendix) + suffix))
+            self.assertEqual(loaded["prompt"].count(props["mode"]["description"]), 1)
+            self.assertEqual(loaded["prompt"].count("example\n(mode:"), 1)
+            self.assertLess(loaded["prompt"].index("single("), loaded["prompt"].index(task["content"]))
             other_mode = dict(props["mode"], description="A different use for mode.")
             other = dict(type="function", function=dict(name="other", parameters=dict(
                 type="object", properties={"mode": other_mode}, required=["mode"])))
@@ -618,6 +627,10 @@ class RelayTest(unittest.TestCase):
                 request([system, task], tools=[one])
         for boundary in (False, -1, 0, len(stable), len(stable) + 1):
             invalid = dict(llm_profile="pc", messages=[system, task], tools=tools, native_prefix_chars=boundary)
+            self.assertFalse(llm._encode_call(ctx, invalid, True)["ok"])
+            self.assertFalse(asyncio.run(llm._input_size(ctx, invalid))["ok"])
+        for tail in ("example", [], [None], ["unknown"], ["example", "example"], ["example", "single"]):
+            invalid = dict(llm_profile="pc", messages=[system, task], tools=[one, *tools], native_tail_tools=tail)
             self.assertFalse(llm._encode_call(ctx, invalid, True)["ok"])
             self.assertFalse(asyncio.run(llm._input_size(ctx, invalid))["ok"])
         props["slot"]["enum"] = [7]

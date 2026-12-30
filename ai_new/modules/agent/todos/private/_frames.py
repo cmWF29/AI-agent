@@ -233,6 +233,9 @@ def validate(children):
 def schedule(items):
     """Group consecutive calls by the number of preceding delegates."""
     roles = native_batch()
+    if len(items) != 1 and any(item["name"] == roles.delegate and item["arguments"].get(roles.handoff)
+                               for item in items):
+        raise graph.Gap(contract.text("validate", "handoff_exclusive"))
     children = []
     groups = [[]]
     seen = {}
@@ -516,6 +519,23 @@ def return_invocation(number, path):
     return f"{number}{path}/done"
 
 
+def _assignment_goal(args):
+    for span in args.get("authored") or ():
+        if span["field"] == "goal":
+            start = span["start"]
+            return args["input"][start:start + span["length"]]
+
+
+def successor(frame, assignment, number):
+    """Replace the current owner of a return address. Only the new brief enters its request."""
+    recipient = create(assignment, frame["caller"], frame["path"])
+    for field in ("destination", "todo_parent", "todo_role", "todo_index", "step_method", "reflection"):
+        if field in frame:
+            recipient[field] = frame[field]
+    recipient.update(todo_id=f"handoff-{number}", todo_goal=_assignment_goal(assignment), handoff_from=number)
+    return recipient
+
+
 def child(frame):
     index = len(frame["returns"])
     if frame.get("waiting") or index >= len(frame["batch"]):
@@ -535,14 +555,8 @@ def child(frame):
     else:
         mark_repeated_brief(frame, recipient)
         parent_id = frame.get("todo_id", f"todo-{frame['owner']}")
-        goal = None
-        for span in args.get("authored") or ():
-            if span["field"] == "goal":
-                start = span["start"]
-                goal = args["input"][start:start + span["length"]]
-                break
         recipient.update(todo_id=parent_id + f"/{frame['owner']}-{index + 1}", todo_parent=parent_id,
-                         todo_role="child", todo_goal=goal, todo_index=index + 1)
+                         todo_role="child", todo_goal=_assignment_goal(args), todo_index=index + 1)
     recipient["received"] = [dict(frame["returns"][k-1], slot=k-1)
                              for k in args.get(native_batch().earlier_siblings, [])]
     return recipient
@@ -550,7 +564,7 @@ def child(frame):
 
 def same_brief(frame, assignment):
     """Compare only the submitted fields, independently of their rendered labels or a step instruction."""
-    if not frame.get("destination") or not frame.get("authored") or not assignment.get("authored"):
+    if not frame.get("authored") or not assignment.get("authored"):
         return False
     def values(source):
         fields = {}
@@ -566,7 +580,7 @@ def same_brief(frame, assignment):
 def mark_repeated_brief(frame, assignment):
     """Record source identity for matching authored fields without copying any content."""
     if same_brief(frame, assignment):
-        assignment.update(assignment_source=frame.get("assignment_source", frame["destination"]),
+        assignment.update(assignment_source=frame.get("assignment_source") or frame["destination"] or frame["todo_id"],
                           waiting_callers=frame.get("waiting_callers", 0) + 1)
 
 
@@ -599,6 +613,8 @@ def dependencies(frame):
             if receipt["number"] == previous:
                 links.extend(dict(source=r["number"], kind="return") for r in receipt.get("step_returns", []))
         return links
+    if frame.get("handoff_from"):
+        return [dict(source=frame["handoff_from"], kind="handoff")]
     if not frame.get("caller"):
         return []
     return [dict(source=frame["caller"], kind="delegate"),
@@ -606,7 +622,7 @@ def dependencies(frame):
 
 
 def current_input(frame):
-    """Select the batch returning to this Todo before resolving any archived bodies."""
+    """Only newly returned evidence can bind tools or change the current receipt state."""
     owner = frame.get("previous")
     if not owner and "diagnostic" not in frame:
         return frame
@@ -620,6 +636,38 @@ def current_input(frame):
                 history=[entry for entry in frame["history"] if entry["owner"] == owner],
                 submissions=[entry for entry in frame.get("submissions", []) if entry["number"] == owner],
                 received=[])
+
+
+def continued_input(ctx, frame, current, previous, *, detached):
+    """Append the returning batch to this Todo's fitted history, excluding old diagnostics."""
+    if not frame.get("previous"):
+        return assemble(ctx, current, detached=detached)
+    if previous.get("todo") != todo_identity(frame) or previous.get("practice_id") != frame["previous"]:
+        raise graph.Gap(contract.text("interpret", "mismatch"))
+    if "history_ref" not in previous:
+        # A checkpoint from before fitted history was recorded still owns its complete local timeline.
+        return assemble(ctx, dict(frame, diagnostic=current["diagnostic"]) if "diagnostic" in current
+                        else frame, detached=detached)
+    text, parts = assemble(ctx, current, detached=detached, slot_base=len(frame["results"])-len(current["results"]))
+    if ref := previous["history_ref"]:
+        history = contract.codec().loads(window.resolve(ctx, ref))
+        boundary = parts[0]["length"]
+        text = text[:boundary] + history["text"] + text[boundary:]
+        parts[1:1] = history["parts"]
+    return text, parts
+
+
+def save_history(ctx, turn, focus):
+    """Store only the fitted continuation, never re-read oversized or evicted results on each turn."""
+    parts = []
+    for part in focus["parts"][1:]:
+        if part.get("original", part)["kind"] == "diagnostic":
+            break
+        parts.append({k: v for k, v in part.items() if k != "start"})
+    start = focus["parts"][0]["length"]
+    end = start + sum(part["length"] for part in parts)
+    turn["history_ref"] = (window.archive(ctx, window.encode(ctx, dict(text=focus["text"][start:end], parts=parts)))
+                           if parts else None)
 
 
 def _timeline(frame):
@@ -650,6 +698,44 @@ def evidence(frame):
             receipts.append(item)
         else:
             receipts.extend(item.get("evidence", []))
+    return receipts
+
+
+def same_handoff_source(turn, frame=None):
+    """A missing link on just one side is corruption, never the start of an evidence chain."""
+    mapping = turn.get("input_map")
+    state = mapping.get("state") if isinstance(mapping, dict) else None
+    if not isinstance(state, dict):
+        return False
+    records = (turn, state) if frame is None else (turn, state, frame)
+    if not any("handoff_from" in record for record in records):
+        return True
+    source = turn.get("handoff_from")
+    return (type(source) is int and 0 < source < turn["practice_id"]
+            and all(type(record.get("handoff_from")) is int and record["handoff_from"] == source
+                    for record in records))
+
+
+def return_evidence(frame, before, read_turn):
+    """Read each retired owner's evidence once at return. No growing history in a live frame."""
+    predecessor = frame.get("handoff_from")
+    owner = frame.get("todo_id")
+    segments = []
+    while predecessor is not None:
+        turn = read_turn(predecessor) if type(predecessor) is int and 0 < predecessor < before else {}
+        events = turn.get("transitions")
+        if (turn.get("practice_id") != predecessor or turn.get("status") != "done"
+                or turn.get("handoff") != owner or turn.get("caller") != frame.get("caller")
+                or turn.get("destination") != frame.get("destination") or not events or not same_handoff_source(turn)
+                or not recorded(events[-1], "waiting_model", "handoff", "returned",
+                                practice=predecessor, successor=owner)
+                or not isinstance(turn.get("handoff_evidence"), list)):
+            raise graph.Gap(contract.text("journal_errors", "handoff", number=predecessor))
+        segments.append(turn["handoff_evidence"])
+        before, owner = predecessor, turn["todo"]["id"]
+        predecessor = turn.get("handoff_from")
+    receipts = [row for segment in reversed(segments) for row in segment]
+    receipts.extend(evidence(frame))
     return receipts
 
 
@@ -721,7 +807,7 @@ def validate_stack(stack, pending_tool, revision):
         raise graph.Gap(contract.text("journal_errors", "frame", index=0, revision=revision))
 
 
-def collect(ctx, parent, destination, number, ref, child_frame=None, *, authored_chars=None):
+def collect(ctx, parent, destination, number, ref, child_frame=None, *, authored_chars=None, receipts=None):
     index = child_slot(parent, destination, child_frame)
     assignment = window.archive(ctx, parent["batch"][index]["input"])
     transition(parent, "child_result", invocation=destination, practice=number)
@@ -732,7 +818,7 @@ def collect(ctx, parent, destination, number, ref, child_frame=None, *, authored
     if authored_chars is not None:
         row["authored_chars"] = authored_chars
     if child_frame:
-        row["evidence"] = evidence(child_frame)
+        row["evidence"] = evidence(child_frame) if receipts is None else receipts
         row["delivered"] = bool(child_frame.get("delivered"))
     parent["returns"].append(row)
     return dict(caller=parent["owner"], slot=index, path=parent["path"], invocation=destination)
@@ -783,14 +869,14 @@ def paired(receipt, detached):
             and not receipt.get("continued_from"))
 
 
-def assemble(ctx, frame, *, detached=False):
+def assemble(ctx, frame, *, detached=False, slot_base=0):
     if len(frame["tools"]) != len(frame["results"]):
         raise graph.Gap(contract.text("assemble", "unresolved"))
     def heading_for(key, **values):
         return "\n\n" + contract.text("user", key, **values) + "\n"
 
     text = [frame["input"]]
-    parts = [dict(kind="input", number=frame["caller"], length=len(text[0]), prefix=0)]
+    parts = [dict(kind="input", number=frame.get("handoff_from", frame["caller"]), length=len(text[0]), prefix=0)]
     if frame.get("authored"):
         parts[0]["authored"] = frame["authored"]
     if frame.get("assignment_source"):
@@ -839,15 +925,15 @@ def assemble(ctx, frame, *, detached=False):
         name = receipt["name"]
         body = window.resolve(ctx, receipt["ref"])
         if paired(receipt, detached):
-            header = contract.text("user", "result", position=index+1, name=name, target="",
+            header = contract.text("user", "result", position=slot_base+index+1, name=name, target="",
                                    status=contract.receipt_status(receipt), id=receipt["invocation"])
             if receipt.get("detail"):
                 header += "\n" + receipt["detail"]
         else:
-            header = receipt.get("header") or result_header(index, frame["tools"][index], receipt)
+            header = receipt.get("header") or result_header(slot_base+index, frame["tools"][index], receipt)
         heading = "\n\n" + header + "\n"
         append("result", heading + body, prefix=len(heading),
-               name=name, number=receipt["number"], slot=index, invocation=receipt["invocation"],
+               name=name, number=receipt["number"], slot=slot_base+index, invocation=receipt["invocation"],
                **contract.result_fields(receipt), **step_sources(receipt),
                continued_from=receipt.get("continued_from"), arguments=receipt.get("visible_args", {}), offered=receipt.get("offered", []))
 

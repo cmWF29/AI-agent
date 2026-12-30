@@ -1,7 +1,7 @@
 exec:
   process: true
   returns:
-    summary: code is the process exit status. out and err are stdout and stderr. stdout is captured, not saved to a file.
+    summary: code is the process exit status. out and err capture stdout and stderr in this result. No separate stdout file is created by exec.
     truncated: Process output was cut before archiving. dropped_chars counts removed characters per stream.
     host: Check the executable path or omit cwd to use the default workspace.
     interrupted: The process was interrupted. Partial effects are possible; inspect the workspace before retrying.

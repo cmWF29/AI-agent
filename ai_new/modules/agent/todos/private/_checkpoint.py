@@ -90,6 +90,7 @@ def _waiting(ctx, rec, ref, frame):
             or not frame.get("todo_id") or active.get("todo") != _frames.todo_identity(frame)
             or active.get("destination") != frame.get("destination") or active.get("caller") != frame.get("caller")
             or active.get("previous_in_frame") != frame.get("previous")
+            or not _frames.same_handoff_source(active, frame)
             or origin.get("caller") != frame.get("caller") or origin.get("previous") != frame.get("previous")
             or origin.get("event") != frame.get("prepared_by")
             or f"input/{number}" not in rec["sources"]

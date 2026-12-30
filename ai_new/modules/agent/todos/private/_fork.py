@@ -57,7 +57,8 @@ def amend(request, turn, prompt, note):
             systems[0]["content"] = body
             if "native_prefix_chars" in request:
                 request["native_prefix_chars"] = _inputs.native_prefix(mapping)
-                request["replay_request"]["native_prefix_chars"] = request["native_prefix_chars"]
+                if "replay_request" in request:
+                    request["replay_request"]["native_prefix_chars"] = request["native_prefix_chars"]
 
 
 async def receipt_layout(ctx, request, turn, frame, layout):
@@ -212,7 +213,9 @@ class Branch:
             if (criterion := payload.get(key)) is None:
                 continue
             # The operator supplies literal text, not a template with bindings.
-            group = "reranker_instructions" if _rerank.use_ranker(ctx) else "selector_collections"
+            if _rerank.use_ranker(ctx):
+                raise ValueError("Tools and Notes use vector similarity. Editing a selection instruction requires the chat selector.")
+            group = "selector_collections"
             self.prompts = {**self.prompts, group: {**self.prompts[group], kind: criterion.replace("$", "$$")}}
         self.prompt = payload.get("prompt") or ""
         self.note = payload.get("note") or ""
@@ -296,6 +299,17 @@ class Branch:
             raise ValueError("The selected model changed during this fork.")
         return dict(prompt=self.prompt, extra_note=self.note, recorded_inventory=self.inventory)
 
+    def restore_files(self, ctx, session):
+        """An assigned section can refer to a file shown only to its caller."""
+        turn, written = self.first, set()
+        if not self.rebuild:
+            _context.restore_files(ctx, session, turn, written)
+        while owner := turn.get("handoff_from") or turn.get("caller"):
+            if not 0 < owner < turn["practice_id"]:
+                raise _graph.Gap(_contract.text("interpret", "mismatch"))
+            turn = self.rec["practices"][owner - 1]
+            _context.restore_files(ctx, session, turn, written)
+
     async def edit(self, ctx, turn, request, frame):
         amended = self.step == 0 and not self.rebuild and (self.prompt or self.note or "replay_request" not in request)
         before = list(request["messages"]) if amended else None
@@ -326,7 +340,8 @@ class Branch:
             row["prepared_at"] = turn["started_at"]
         if self.inventory is not None:
             row["rebuilt"] = True
-        for key in ("memory_lookup", "note_lookup", "knowledge_lookup", "tool_lookup", "tool_references"):
+        for key in ("memory_lookup", "note_lookup", "knowledge_lookup", "tool_lookup", "tool_references",
+                    "timings_ms", "retrieval_ms"):
             if key in turn:
                 row[key] = turn[key]
         candidates = list(turn.get("note_matches", []))
@@ -352,6 +367,9 @@ class Branch:
 
     def answered(self, turn):
         rec, row = self.rec, self.row
+        for key in ("handoff", "handoff_from"):
+            if key in turn:
+                row[key] = turn[key]
         if turn.get("reused_contracts"):
             row["reused_contracts"] = turn["reused_contracts"]
         if turn.get("delivery"):

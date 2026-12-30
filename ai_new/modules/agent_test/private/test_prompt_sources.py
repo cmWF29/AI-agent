@@ -31,7 +31,7 @@ class ModelText(unittest.TestCase):
         prompts = MODULES / "agent/todos/data/prompts.yaml"
         read = Path.read_bytes
         data = yaml.safe_load(read(prompts))
-        keys = ("reranker_query", "selector", "selector_operations", "selector_notes", "selector_memory",
+        keys = ("reranker_query", "selector", "selector_notes", "selector_memory",
                 "selector_source", "selector_source_id",
                 "selector_range", "selector_range_id", "selector_merge",
                 "selector_memory_record")

@@ -101,6 +101,8 @@ async def model(ctx, rec, policy, live, step):
     turn = rec.get("in_flight") or execute.new_turn(rec, frame)
     number = turn["practice_id"]
     session = await execute.environment(ctx, rec, policy, number, frame)
+    if step and not step.step:
+        step.restore_files(ctx, session)
     if rec.get("in_flight"):
         request = step.request
     else:

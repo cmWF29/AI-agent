@@ -81,13 +81,9 @@ what:
     requested run access with list access, including for pending requirements.
     Derive both selectors from the same declaration for lookup,
     manuals, native menus, compact signatures and dispatch validation.
-    Index the current tool definitions. Keep two Checklist views in the same index.
-    The cue joins the method path segments and the one-line situation overview
-    with newlines. The other view appends the nonblank focus questions in execution
-    order, one per line. Reuse the cue if the texts coincide. Score the full
-    query and explicit lookups only against the cue. For each supplemental
-    clause alone, use the higher cosine for each method, preferring the cue
-    on ties. Record the winning view with each supplementary nomination.
+    Index the current tool definitions. For each runnable Checklist, join its
+    path segments and one-line situation overview with newlines as its only
+    retrieval document. Use this same document for automatic and explicit lookup.
     Use one ordered sequence of focus questions for selection, Note display
     and execution. Every step including the root receives its own focus
     as its complete assigned question. Authors must supply separate
@@ -104,7 +100,7 @@ what:
     text and reject clearing or missing titles. Keep headings attached during
     inclusion, reordering and moves. Bind title edits
     to the method revision, stale reference checks and next lookup. Reuse
-    each unchanged view. Editing only a heading changes the extended view alone.
+    the embedding when only headings or guidance change.
     Return questions with their corresponding guidance on open, read and save and
     as a positional list in search. Preserve branch isolation.
     checklist.list returns exact IDs mapped to complete method paths and revisions in path then ID order.
@@ -125,8 +121,7 @@ what:
     count only against the composed tree. Never fabricate an ID, title or link.
     Reject multiline saves with guidance on where to put the procedure. Do not classify prose.
     Use the bounded Input defined in todo-prompt for automatic discovery and
-    selection only when a Todo starts. Use the same primary text for vector
-    retrieval and the dedicated reranker. Keep explicit searches independent.
+    selection only when a Todo starts. Keep explicit searches independent.
     Neither a match nor a score executes an operation. Keep ticket memories out of
     the shared seeds.
     Identify shared or branch-private Checklist writes in the tool description. New and
@@ -157,21 +152,16 @@ what:
     that fork's catalogs. Disabling exec also blocks the commands it would run.
     Never expand permissions. Show each method's Note once as optional context.
     Require no acknowledgment, explanation or call in response to a Note.
-    Rank Tools and Notes independently. The local selector may skip every
+    Rank Tools and Notes independently. The chat selector may skip every
     candidate. Explicit lookup remains independent of the selector.
-    Keep up to recall.candidates primary matches per collection, in their original order.
-    For one complete authored assignment within recall.clause_trigger_chars, nominate
-    further Tools and Notes from up to recall.clause_count distinct literal clauses
-    delimited by punctuation or line breaks. Use only clauses of recall.clause_min_chars
-    through recall.clause_max_chars. A window excerpt keeps its original search
-    alone, even when its joined edges fit these bounds. Batch complete clause
-    embeddings and interleave distinct
-    unseen matches from each clause's first recall.candidates in source order
-    up to recall.clause_candidates. Keep source
-    offsets and both ranks in the diagnostics. Clause failure leaves primary hits intact.
-    Do not split explicit searches or Memory queries for clause matching.
-    A separate local model matches the numbered Tools, Checklist Notes and Memory
-    descriptions to the same current fragments by meaning. Honor its order and empty choices.
+    For each automatic Tool and Note lookup, embed the entire bounded
+    Input as a single query. Rank eligible entries by descending cosine
+    similarity, breaking ties by ascending catalog key before rounding for
+    display. Keep the first recall.candidates entries with one-based positions.
+    Never generate additional queries from individual fields or sentences.
+    Only in chat mode does a separate local model match the numbered
+    Tools, Notes and Memory candidates to the same current fragments.
+    Honor its order and empty choices.
     Apply recall.automatic_tools, recall.automatic_notes and recall.automatic_memory across all pages of
     each automatic selection. A valid selection can include the last candidate.
     Keep direct and explicitly requested operations outside these limits.
@@ -201,7 +191,7 @@ what:
     Use zero-based step_index for read. For the registered Checklist step reader
     only, a successful result with a next step on the same ID and revision binds
     its read action for the receiving decision. Verify the submitted position,
-    count and exact next call. A terminal page adds no form. Never grant arbitrary
+    count and exact next call. A terminal page adds no further read form. Its registered receipt actions still apply. Never grant arbitrary
     operations from result fields. Specific receipt actions replace the generic
     entry forms for that receipt. A preview therefore adds only the save action.
     An invalid Note index alone requests no additional ID or path form.
@@ -231,22 +221,18 @@ what:
     replay rebuild, empty history or overflow. Preserve a recorded fork's
     original menu exactly when it does not request a rebuild.
     Project each eligible name once after fitting. Begin with direct_tools.
-    Offer the entry forms of tools selected by the independent Tools selector
-    in the same native request, without a second lookup or automatic execution.
-    Apply automatic_entry_actions, falling back to the entry_actions of a tool search hit.
-    Offer remaining eligible variants to the Tools selector in the same numbered
-    candidate. Add only its selected operations to the automatic entry forms.
-    Project them through the ordinary qualified action schema and record each
-    fitted operation with its selected candidate. Window eviction removes the
-    automatic operations together with their entry. In subsequent requests of
-    this Todo, retain only the selected tools and operations actually offered
-    on entry, subject to the current permissions, registered signatures and
-    window. Check retrieval.offered and retrieval.contracts on the entry
-    practice. Missing signatures grant nothing. Distinguish entry_selection
-    from a fresh selection. A rank,
-    reference or unfitted choice gives no such grant. Preserve independently
-    granted operations, including explicit search hits and result readers.
-    Never copy entry selections to another Todo or the recent lookup list.
+    Automatic Tools matches supply references only. In both vector and chat
+    modes, show an eligible match once with its exact name and brief purpose
+    when means.tools is available. Keep parameter definitions and operation
+    variants out of the reference. The main Todo can load a form by name via
+    means. Selection does not execute a tool or grant an entry or action.
+    Record fitted references separately from native offers. On a continuation
+    recheck the Todo's own entry references against retrieval.referenced,
+    retrieval.contracts, current access and the available window. A missing or
+    changed signature invalidates that reference. Use entry_selection for a
+    retained match. Never transfer matches to another Todo or to recent lookups.
+    If an independent binding supplies a callable form, show the form once
+    with its actual source. Automatic discovery cannot widen that form.
     Other current bindings include an owner requirement, an explicit search,
     a current tool receipt, a receipt reader, a file or delivery, a step, a registered
     revision, a visible index, overflow or correction. Use short references
@@ -294,14 +280,13 @@ what:
     on lookup or use. Prefer earlier ranks within a single lookup. Skip fixed
     tools and variable_schemas. Recheck access and signature on each decision.
     After the receiving decision, a prior lookup or use alone contributes only
-    a short reference with the exact name and purpose. An independent entry
-    selection, exact lookup or correction still grants the appropriate
-    parameters. A matching successful local use can
+    a short reference with the exact name and purpose. An explicit lookup or
+    correction can grant parameters. A matching successful local use can
     renew its entry for the immediate return. Rebuild all grants from current
     evidence and keep the same-name validation of previously disclosed full contracts.
     Shed the oldest recent references first under window pressure. If the request
-    still exceeds the window without optional Memory quotes, replace selected
-    entry forms with references from the end of the selector's order. Preserve
+    still exceeds the window without optional Memory quotes, shed optional
+    references from the end of the selector's order. Preserve
     independently bound forms and refit Memory against the actual menu. An evicted
     tool can still use its independently validated full-contract fingerprint.
     A qualified lookup narrows its tool to the requested operations.
@@ -313,11 +298,8 @@ what:
     on every path, including Note indices, steps, receipts and corrections.
     Omit callable actions, unavailable actions and all deferred parameters.
     Without means.tools, omit the lookup hint.
-    A bound step action must not exclude an eligible tool from automatic
-    discovery on entry while variants remain undisclosed. Preserve explicit
-    lookup narrowing. Only a fitted selector choice adds missing automatic entries
-    and selected variants alongside the bound action. If the choice is removed to
-    fit the window, keep the bound action without crediting an automatic grant.
+    A bound step action keeps its independent form. Automatic tool matching
+    supplies no additional actions for it. Preserve explicit lookup narrowing.
     Resolve exact names before vector lookup, including when embeddings
     are unavailable. Registered names take precedence over qualified actions.
     Loading an operation never executes it.
@@ -331,7 +313,7 @@ what:
     decision. Do not retain failure or suggestion grants this way.
     A failed receipt offers the same tool and action for the receiving decision
     if still eligible. For a confirmed local failure also offer the ordinary
-    automatic entry actions present as direct actions in that call's actual
+    entry actions present as direct actions in that call's actual
     fitted request. Record them before adding index-only variants. Keep only
     the submitted tools' entries with their batch and intersect them with the
     current eligible entry policy. Record the issuing receipt and each additional action.
@@ -356,7 +338,7 @@ what:
     child's temporary tool grants to its caller or a sibling.
     Record each disclosure reason at its binding, including explicit discovery,
     successful publications, result readers, registration, failures, unconfirmed results, correction,
-    automatic selection and retained entry tools. Record tool_sources for
+    automatic references and retained entry references. Record tool_sources for
     native forms and tool_references for discovery separately. Save the selector's
     ordered choices, referenced names and actual offers separately after fitting. These diagnostics grant
     no access and are never part of a model request.
@@ -435,7 +417,8 @@ what:
     Without a number or Memory reference, Archive reads or searches only the active Todo's original input.
     With number, read the specified practice. Never infer another source after a failed read.
     Report the source practice status separately from the read receipt.
-    Never require reading a newly archived wrapper to retrieve a requested oversized page.
+    Keep explicit Memory paging available independently of any workspace copy
+    of a returned page. Reading that copy requires no new Memory operation.
     Capture exec stdout and stderr for Archive without an implicit character cutoff. Honor explicit stream limits and report dropped characters.
     Return the executable catalog for this ticket. Preserve parameter forms through selection.
     Derive signatures, manuals, accepted wire shapes and usage errors from those same declarations.

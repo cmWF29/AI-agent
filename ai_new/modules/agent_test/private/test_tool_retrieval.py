@@ -218,9 +218,8 @@ class ToolSourcesTest(TicketFixture):
         sources = turn["origins"]["tools"]
         self.assertEqual(turn["tool_lookup"]["shortlist"][0], "checklist")
         self.assertNotIn("checklist", turn["tool_references"])
-        self.assertCountEqual(sources["checklist"], [
-            dict(kind="checklist_index", index=1),
-            dict(kind="selected", candidate=1, search=turn["tool_lookup"]["search"])])
+        self.assertEqual(sources["checklist"], [dict(kind="checklist_index", index=1)])
+        self.assertNotIn("list", self.offered[0]["checklist"]["parameters"]["properties"]["action"]["enum"])
         self.assertEqual(sources["exec"], [dict(kind="direct")])
         self.assertIn("action", self.offered[0]["checklist"]["parameters"]["properties"])
         self.assertNotIn("internal_method", str((sources, turn["tool_references"], self.turn_messages)))
@@ -257,7 +256,7 @@ class ToolSourcesTest(TicketFixture):
 
     def test_replay_never_borrows_an_earlier_explanation_for_an_unattributed_offer(self):
         from ai_new.modules.agent.todos.private import _replay
-        previous = dict(practice_id=1, offered=["alpha"], tool_sources=dict(alpha=[dict(kind="selected")]))
+        previous = dict(practice_id=1, offered=["alpha"], tool_sources=dict(alpha=[dict(kind="direct")]))
         turn = dict(practice_id=2, previous_in_frame=1, input_map={"first": 2}, offered=["alpha"])
         for broken in (None, "invalid", {}, dict(alpha="invalid"), dict(alpha=[None]), dict(alpha=[])):
             with self.subTest(broken=broken):
@@ -520,10 +519,6 @@ class ToolRetrievalTest(unittest.IsolatedAsyncioTestCase):
             cues[key] = "\n".join([*item["path"], item["overview"].strip()])
             self.assertEqual(_recall.checklist_document(item), cues[key],
                              f"Checklist search key must contain only path and situation for {key}")
-            focus = "\n".join([cues[key], *filter(None, TicketFixture.method_focus(item))])
-            cues[f"{key}/focus"] = focus
-            self.assertEqual(_recall.checklist_focus_document(item), focus,
-                             f"Supplemental Checklist view must append the ordered focus titles for {key}")
             self.assertNotIn("tools", item, f"Unexpected embedded tool list in method {key}")
         for scope, rows in (("tools", documents), ("checklists", cues)):
             seeds = list((MODULES / "agent/logs/data/vectors" / scope).glob("*.sqlite3"))

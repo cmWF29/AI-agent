@@ -157,17 +157,25 @@ def opened_notes(rec, frame):
     return [row for row in choices if row["index"] in indices]
 
 
-def returned_notes(ctx, rec, turn, frame, catalog, prior):
+def returned_notes(ctx, rec, turn, frame, catalog, prior, entry):
+    """Keep the entry's visible positions only while their exact methods remain accessible."""
+    bindings = {row["index"]: row for row in window.visible_notes(entry)}
+    opened = []
     if "diagnostic" in frame:
         indices = set(formatting.rejected_note_indices(prior))
-        bindings = [row for row in window.visible_notes(prior) if str(row["index"]) in indices]
-        return recall.bound_notes(ctx, catalog, turn, bindings, opened=False)
-    return recall.bound_notes(ctx, catalog, turn, opened_notes(rec, frame), opened=True)
+        bindings.update((row["index"], row) for row in window.visible_notes(prior) if str(row["index"]) in indices)
+    else:
+        opened = opened_notes(rec, frame)
+        bindings.update((row["index"], dict(row, source="opened", method="opened")) for row in opened)
+    matches = recall.bound_notes(ctx, catalog, turn, bindings.values())
+    if opened and (shown := [row for row in matches if row.get("source") == "opened"]):
+        turn["note_lookup"] = dict(state="opened", opened=shown)
+    return matches
 
 
 async def initial_notes(ctx, rec, turn, frame, catalog, query):
     kind = turn["input_kind"]
-    source = "todo" if kind == "child" else kind
+    source = "todo" if kind in ("child", "handoff") else kind
     matches = await recall.recall_notes(ctx, catalog, frame, turn, source=source, query=query,
                                         prior=bool(rec.get("practices")))
     if kind == "child":
@@ -184,25 +192,22 @@ def search_number(rec, number):
 
 
 def entry_signature(spec):
-    """Bind automatic reuse to the registered form and the effective entry policies."""
+    """Bind a reference to the tool revision and purpose, independently of directory layout."""
     return contract.fingerprint([_tool_search.signature_data(spec), spec.get("input_schema"),
-                                 _schema.entry_actions(spec), _schema.entry_actions(spec, automatic=True)])
+                                 contract.tool_purpose(spec["name"])])
 
 
 def save_suggestions(ctx, rec, session, turn, trace):
     """Persist the selection and its actual disclosure only after final fitting."""
     number = turn["practice_id"]
     search = turn["tool_lookup"]["search"]
-    trace["offered"] = [name for name in trace["selected"]
-                        if any(r["kind"] == "selected" for r in turn["tool_sources"].get(name, ()))]
-    trace["referenced"] = [name for name in trace["selected"] if name in turn["tool_references"]]
+    trace["offered"] = []
+    trace["referenced"] = [name for name in trace["selected"]
+                           if any(r["kind"] == "selected" for r in turn["tool_references"].get(name, ()))]
     _tool_search.record_search(ctx, session, trace, search, f"input/{number}")
     rec["meta"]["search_seq"] = search
     eligible = _tool_search.eligible(session)
-    # A simultaneous independent binding can narrow the entry actions that reached the menu.
-    issued = turn["issued_entries"]
-    contracts = {name: entry_signature(eligible[name]) for name in trace["offered"]
-                 if _schema.entry_actions(eligible[name], automatic=True) == tuple(issued.get(name, ()))}
+    contracts = {name: entry_signature(eligible[name]) for name in trace["referenced"]}
     turn["retrieval"] = dict(search=search, collection="tools", automatic=True, contracts=contracts,
                              selected=trace["selected"], offered=trace["offered"], referenced=trace["referenced"])
 
@@ -397,14 +402,6 @@ def correction_tools(previous, granted, calls):
     return [name for name in previous if name in keep]
 
 
-def partial_entries(spec, actions, *, entry):
-    """A step, local use or receipt can leave additional variants undisclosed."""
-    bound = set(actions)
-    if entry:
-        bound.update(_schema.entry_actions(spec))
-    return bool(_schema.variant_actions(spec).keys() - bound)
-
-
 def handoff_notice(positions):
     labels = [contract.text("decision_text", "todo", position=pos) for pos in positions]
     return ", ".join(labels) + "\n" + contract.text("validate", "unchanged_handoff")
@@ -441,7 +438,8 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
     model_cfg = window.model_config(ctx, session)
     endpoint = (model_cfg.get("base_url") or "").rstrip("/")
     detached = endpoint in contract.input_policy()["detached_receipt_endpoints"]
-    text, parts = frames.assemble(ctx, current, detached=detached)
+    previous_turn = (prior or recall.decision_record(rec, frame["previous"])) if frame.get("previous") else {}
+    text, parts = frames.continued_input(ctx, frame, current, previous_turn, detached=detached)
     with_results = bool(current.get("received") or current["results"] or current["history"])
     turn["with_results"] = with_results
     if frame.get("step_method"):
@@ -528,16 +526,17 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
         if turn.get("file_error") or turn.get("file_count"):
             frame["available"]["ticket_read_doc"] = number
             tool_source(sources, "ticket_read_doc", "inventory_error" if turn.get("file_error") else "ticket_files")
-    focus = dict(first=number, input_kind=turn["input_kind"], text=text, parts=parts, calls=current["tools"], receipts=current["results"],
-                 submissions={s["number"]: s for s in current.get("submissions", [])},
+    focus = dict(first=number, input_kind=turn["input_kind"], text=text, parts=parts,
+                 calls=frame["tools"], receipts=frame["results"], previous=frame.get("previous"),
+                 evicted_batches=dict(previous_turn.get("window", {}).get("evicted_batches", {})),
+                 submissions={s["number"]: s for s in frame.get("submissions", [])},
                  detached_receipts=detached)
     if not detached and "diagnostic" in current:
         focus["rejected_actions"] = _messages.rejected_actions(current["diagnostic"], prior)
-    if current["results"]:
-        turn["result_sources"] = ["result/" + row["invocation"] for row in current["results"]]
-    if turn["input_kind"] == "resume" and current["history"]:
-        latest = current["history"][-1]["owner"]
-        focus["resume"] = contract.text("recall", "resumed", batch=latest)
+    # Preserve lookup by receiving decision for historical Archive requests.
+    returned = frame if previous_turn and "history_ref" not in previous_turn else current
+    if returned["results"]:
+        turn["result_sources"] = ["result/" + row["invocation"] for row in returned["results"]]
     note = None
     session["capacity_tokens"] = (await window.status(ctx, session))["capacity_tokens"]
     assignment = frame["input"]
@@ -633,18 +632,10 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
             del retained[name]
     focus["recent_tools"] = list(retained)
     excluded = recall.automatic_exclusions(turn, bool(rec.get("practices")), "tools")
-    targeted = {choice["name"] for choice in frame.get("lookup_actions", ())}
-    targeted.update(choice["name"] for receipt in local_results for choice in receipt.get("disclosed_actions", ()))
-    targeted.update(name for receipt in frame["results"] if receipt["name"] == "means"
-                    for name in receipt.get("offered", ()) if frame["available"].get(name) == receipt["number"])
-    deferred = {}
-    for name, spec in menu_catalog.items():
-        if name in excluded or name in targeted or name in direct:
-            continue
-        if (name in names or name in renewed) and not partial_entries(
-                spec, selections.get(name, ()), entry=name in entries or name in renewed):
-            continue
-        deferred[name] = spec
+    # Directory entries describe whole tools. A tool already callable on its own
+    # authority cannot gain more actions through a matching directory reference.
+    deferred = {name: spec for name, spec in menu_catalog.items()
+                if name not in excluded and name not in names and name not in renewed}
     fragments = recall.triggers(current, text, parts)
     for fragment in fragments:
         if focus["assignment_fits"]:
@@ -690,13 +681,16 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
             turn["tool_lookup"]["search"] = search_number(rec, number)
         selection = turn
     else:
-        matches = returned_notes(ctx, rec, turn, current, eligible, prior)
         first = focus["assignment_number"]
         selection = recall.decision_record(rec, first) if first < number else {}
-        retrieval = selection.get("retrieval", {}) if selection.get("todo") == turn.get("todo") else {}
-        # Reuse only forms that survived fitting when this Todo opened. Recheck
+        if selection.get("todo") != turn.get("todo"):
+            selection = {}
+        matches = returned_notes(ctx, rec, turn, current, eligible, prior, selection)
+        recall.retain_entry_quotes(ctx, focus, state, selection)
+        retrieval = selection.get("retrieval", {})
+        # Reuse only references that survived fitting when this Todo opened. Recheck
         # the live catalog, access and signature before each new projection.
-        suggested = [name for name in retrieval.get("offered", ()) if name in deferred
+        suggested = [name for name in retrieval.get("referenced", ()) if name in deferred
                      and retrieval.get("contracts", {}).get(name) == entry_signature(deferred[name])]
     if matches:
         turn["note_matches"] = matches
@@ -726,6 +720,7 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
     capacity = session["capacity_tokens"]
     if type(capacity) is int and capacity > 0:
         values["capacity"] = capacity
+        facts["window_note"] = True
     if prior_turns:
         facts["prior_history"] = True
         values["prior_turns"] = len(prior_turns)
@@ -744,12 +739,12 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
         note_error=bool(turn.get("note_error")),
         child=state["scope"] == "child", root=state["origin"] == "root",
         interrupt=state["scope"] == "interrupt",
-        no_history=turn.get("memory_lookup", {}).get("state") == "no_history",
-        step=state["scope"] == "step", restored=state["phase"] in ("resume", "retry"),
+        no_history=selection.get("memory_lookup", {}).get("state") == "no_history",
+        step=state["scope"] == "step",
         reflection=state["scope"] == "reflection", required=bool(required),
         no_calls=with_results and not receipts,
         rejected="diagnostic" in frame)
-    values.update(caller=caller, received=len(current.get("received", [])),
+    values.update(caller=caller, received=len(frame.get("received", [])),
                   position=int(frame["path"].rsplit("/", 1)[1]) + 1 if caller else 0)
     if frame.get("waiting_callers"):
         facts["step_brief" if facts["step"] else "same_brief"] = True
@@ -786,13 +781,16 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
     for name, at in frame["available"].items():
         if name not in sources:
             tool_source(sources, name, "frame", number=at)
+    # A lookup's placement can follow the same local correction or tool return.
+    # Never carry a grant forward just because it was present in the last menu.
+    previous_input = prior or previous_turn
+    previous_tail = _inputs.native_tail_tools(previous_input.get("offered", ()),
+                                              previous_input.get("tool_sources", {}))
+    returning = {r["name"] for r in local_results}
     lookup = selection.get("tool_lookup", {})
     selection_kind = "selected" if selection is turn else "entry_selection"
     selection_number = None if selection is turn else selection.get("practice_id")
     positions = {name: i for i, name in enumerate(lookup.get("shortlist", ()), 1)}
-    operations = lookup.get("rerank", {}).get("operations", ())
-    selected_actions = {name: [action for action in _schema.actions(menu_catalog[name])
-                               if f"{name}.{action}" in operations] for name in suggested}
     fitted, references, entry_actions = {}, {}, {}
     has_methods = any(row.get("checklist_hits") for row in recall.input_receipts(current, receipts).values())
 
@@ -806,11 +804,11 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
         for name in focus["recent_tools"]:
             grant = retained[name]
             tool_source(fitted, name, "recent_tool", number=grant["number"], invocation=grant["invocation"])
-        for name in focus["selected_tools"]:
-            # A receipt may already have bound a cursor to this reader.
-            offered.setdefault(name, menu_catalog[name])
-        if overflow and "memory" in offered:
-            tool_source(fitted, "memory", "window")
+        for name in previous_tail:
+            if name in offered and name not in expired and (name in restored or name in returning):
+                tool_source(fitted, name, "previous_lookup", number=previous_input["practice_id"])
+        if overflow and "exec" in offered:
+            tool_source(fitted, "exec", "window")
         if focus.get("memories") and "memory" in offered:
             indexed = dialogue.indexed(focus["memories"])
             offered["memory"] = _schema.memory_reader(offered["memory"], focus["memories"], indexed)
@@ -834,31 +832,25 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
             offered.setdefault("checklist", catalog["checklist"])
             for binding in bindings:
                 tool_source(fitted, "checklist", "checklist_index", index=binding["index"])
-        for name in suggested:
-            if name in focus["selected_tools"] or name not in offered:
+        for name in focus["selected_tools"]:
+            if name not in offered:
                 tool_source(fitted, name, selection_kind, search=lookup.get("search"),
                             number=selection_number, candidate=positions.get(name))
         deferred, entry_actions = {}, {}
         flags, menu = recall.tool_facts(turn, offered.values())
+        late = set(_inputs.native_tail_tools(offered, fitted))
         for name, spec in offered.items():
             indexed_retry = name == "checklist" and bindings and name in restored
             step_only = (name == "checklist" and frame.get("step_method")
                          and name not in entries and name not in selections and name not in requested)
-            explicit = (name in entries or name in focus["selected_tools"]
+            explicit = (name in entries
                         or (name in original and name not in selections and not indexed_retry and not step_only))
             actions = (contract.input_policy()["step_actions"] if step_only and not bindings
                        else selections.get(name, ()))
             if name in page_actions:
                 actions = [*actions, page_actions[name]]
-            if name in focus["selected_tools"]:
-                actions = [*actions, *selected_actions[name]]
-                for action in selected_actions[name]:
-                    tool_source(fitted, name, selection_kind, search=lookup["search"], number=selection_number,
-                                candidate=positions[name], action=action)
-            looked_up = any(row["kind"] in ("lookup", "lookup_action") for row in fitted.get(name, ()))
-            automatic = name in focus["selected_tools"] and name not in entries and name not in renewed
-            projected = _schema.disclose(spec, actions, explicit=explicit, lookup=looked_up,
-                                         automatic=automatic, discover=flags["tool_search"],
+            projected = _schema.disclose(spec, actions, explicit=explicit, lookup=name in late,
+                                         discover=flags["tool_search"],
                                          issued=entry_actions, deferred=deferred,
                                          bindings=bindings if name == "checklist" else (), hits=hits)
             if projected is not spec:
@@ -868,7 +860,6 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
         state["checklist_choices"] = bindings
         todo_available = "todo" in offered
         facts["organize"] = todo_available and not facts["reflection"]
-        facts["window_note"] = "capacity" in values and todo_available
         if "checklist" in offered and {"save", "move", "remove"}.intersection(_schema.actions(offered["checklist"])):
             spec = offered["checklist"]
             scope = "private_library" if journal.is_private() else "shared_library"
@@ -878,10 +869,13 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
             name = retry["tool"]
             offered[name] = dict(offered[name], confirm_retry=retry["field"])
         top[:] = _schema.ordered(offered, direct, previous)
+        if late:
+            top.sort(key=lambda spec: spec["name"] in late)
+        focus["native_tail_tools"] = [spec["name"] for spec in top if spec["name"] in late]
         references, state["tool_directory"] = {}, []
         if flags["tool_search"]:
             references, state["tool_directory"], menu["names"] = tool_directory(
-                menu_catalog, offered, fitted, focus["parts"], suggested)
+                menu_catalog, offered, fitted, focus["parts"], focus["selected_tools"])
         flags["pending_native" if required else "native"] = True
         if required:
             menu["required_forms"] = _schema.required_forms(required, offered)
@@ -901,7 +895,8 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
 
     if extra_note:
         focus["note_variant"] = contract.text("recall", "note_variant", text=extra_note)
-    focus["origin"] = contract.text("user", state["origin"])
+    focus["origin"] = (contract.text("user", "handoff", number=state["handoff_from"])
+                       if state.get("handoff_from") else contract.text("user", state["origin"]))
     if "diagnostic" in frame:
         diagnostic = current["diagnostic"]
         if diagnostic.get("repeated_suffix"):
@@ -909,6 +904,8 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
         elif diagnostic.get("truncated"):
             focus["retry_output"] = diagnostic.get("output_tokens", 0)
     await window.fit(ctx, session, focus, turn, "", top, note, render=render, select_memory=deferred_memory)
+    if "retained_knowledge" in state:
+        state["retained_knowledge"]["shown"] = [row["ref"] for row in focus["knowledge"]]
     turn["retrieval_ms"] = {
         name: {k: row[k] for k in recall.QUERY_TIMINGS if k in row}
         for name, row in (("tools", trace), ("memory", turn.get("memory_lookup")), ("checklists", turn.get("note_lookup")),
@@ -943,6 +940,9 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
         raise graph.Gap(contract.text("input_errors", "checklist"))
     _inputs.check_request(turn, request)
     frame["schema_order"] = actions
+    frames.save_history(ctx, turn, focus)
+    if fragments:
+        recall.save_entry_quotes(ctx, focus, turn)
     recall.record(ctx, turn, request)
     rec["sources"][f"input/{number}"] = window.archive(ctx, text)
     frames.transition(frame, "request", practice=number)
@@ -1046,7 +1046,7 @@ async def invoke(ctx, rec, frame, session, item, invocation):
     name, args = item["name"], deepcopy(item["arguments"])
     if name == "means":
         owner = recall.decision_record(rec, session["practice_id"])
-        return await search(ctx, frame, session, args, invocation, shown=owner.get("memory_lookup", {}).get("shown", ()))
+        return await search(ctx, frame, session, args, invocation, shown=_inputs.memory_bindings(owner).get("shown", ()))
     if name == "publish" and name in session["controls"]:
         source = "lines" if "lines" in args else "text" if "text" in args else "workspace"
         if "lines" in args:
@@ -1077,7 +1077,7 @@ async def invoke(ctx, rec, frame, session, item, invocation):
         if action == "conversation":
             if "indexed" in args:
                 owner = practice_by_id(rec, session["practice_id"])
-                return dialogue.read_index(rec, owner.get("memory_lookup", {}).get("shown", ()), args)
+                return dialogue.read_index(rec, _inputs.memory_bindings(owner).get("shown", ()), args)
             return await recall.conversation(ctx, rec, args, session=session)
         if action == "read":
             return await recall.archive_page(ctx, rec, args, session, assignment=frame["input"])
@@ -1283,6 +1283,8 @@ def interpret(ctx, rec, turn, result, request, session=None):
     frame = rec["stack"][-1]
     if rec.get("in_flight", {}).get("practice_id") != number or not frames.pending_request(frame, number):
         raise graph.Gap(contract.text("interpret", "mismatch"))
+    if ("input_map" in turn or "handoff_from" in frame or "handoff_from" in turn) and not frames.same_handoff_source(turn, frame):
+        raise graph.Gap(contract.text("journal_errors", "handoff", number=number))
     turn["responded_at"] = contract.timestamp()
     if turn.get("main_status") == "answered":
         _record_visible_receipts(rec, turn, request["messages"])
@@ -1312,7 +1314,8 @@ def interpret(ctx, rec, turn, result, request, session=None):
     elif result.get("finish") not in ("tool_calls", "stop", "length", "intercepted"):
         raise graph.Gap(contract.text("interpret", "invalid"))
     truncated = False
-    handoff = None
+    repeated_briefs = None
+    successor = None
     confirm_retry = None
     rejected_at = None
     try:
@@ -1378,9 +1381,11 @@ def interpret(ctx, rec, turn, result, request, session=None):
                         raise graph.Gap(contract.text("validate", "confirm_retry", **target))
                     turn["retry_of"] = target["last"]
             if children:
-                handoff = frames.unchanged_handoffs(journal.active_frames(rec["stack"]), children)
-                if handoff:
-                    raise graph.Gap(handoff_notice(handoff))
+                repeated_briefs = frames.unchanged_handoffs(journal.active_frames(rec["stack"]), children)
+                if repeated_briefs:
+                    raise graph.Gap(handoff_notice(repeated_briefs))
+                if children[0].get(native_batch().handoff):
+                    successor = frames.successor(frame, children[0], number)
         else:
             done = dict(input=text)
         if done and "append_full_output" in done:
@@ -1391,7 +1396,7 @@ def interpret(ctx, rec, turn, result, request, session=None):
             frames.check_completion(remaining(rec))
     except graph.Gap as exc:
         previous = frame.get("diagnostic", {}).get("number")
-        if previous and not (handoff or confirm_retry) and rec.get("practices"):
+        if previous and not (repeated_briefs or confirm_retry) and rec.get("practices"):
             prior = practice_by_id(rec, previous)
             if (prior.get("status") == "rejected" and prior.get("messages")
                     and (not turn.get("provider_error") or turn.get("parser_digest"))
@@ -1403,20 +1408,23 @@ def interpret(ctx, rec, turn, result, request, session=None):
         frame["diagnostic"] = rejection(turn, str(exc), truncated=truncated)
         if confirm_retry:
             frame["diagnostic"]["confirm_retry"] = confirm_retry
-        if handoff:
-            frame["diagnostic"]["unchanged_handoffs"] = handoff
+        if repeated_briefs:
+            frame["diagnostic"]["unchanged_handoffs"] = repeated_briefs
             # Todo positions skip tools. The response belongs to a call in the whole batch.
             positions = [i for i, item in enumerate(items) if item["name"] == "todo"]
-            rejected_at = positions[handoff[0]-1]
+            rejected_at = positions[repeated_briefs[0]-1]
         if rejected_at is not None:
             frame["diagnostic"]["rejected_at"] = rejected_at
         turn.update(operation="rejected", status="rejected", error=str(exc))
     else:
+        if done:
+            # A journal read can fail. Leave the request retryable until its entire return is available.
+            receipts = frames.return_evidence(frame, number, lambda n: recall.decision_record(rec, n))
         frame.pop("diagnostic", None)
         frame.pop("action_requests", None)
         frame.pop("registrations", None)
         frame["available"] = {}
-        if items and not done:
+        if items and not done and successor is None:
             frame.setdefault("submissions", []).append(dict(
                 number=number, ids=[str(call.get("id") or "") for call in calls],
                 content=(result.get("content") or "") if result.get("tool_calls") else "",
@@ -1432,7 +1440,13 @@ def interpret(ctx, rec, turn, result, request, session=None):
                 turn["return_text"] = done["input"][:done.get("authored_chars")]
             turn.update(tool="done" if calls else "", operation="done" if calls else "text")
             frames.transition(frame, "done", practice=number)
-            finish(ctx, rec, frame, turn, done)
+            finish(ctx, rec, frame, turn, done, receipts=receipts)
+        elif successor is not None:
+            frames.transition(frame, "handoff", practice=number, successor=successor["todo_id"])
+            turn.update(tool="todo", operation="todo.handoff", handoff=successor["todo_id"], status="done",
+                        handoff_evidence=frames.evidence(frame))
+            rec["stack"].pop()
+            rec["stack"].append(successor)
         elif children:
             frames.transition(frame, "accept", practice=number, count=len(children))
             frame.update(owner=number, batch=children, returns=[], local_groups=[dict(calls=calls) for calls in groups])
@@ -1453,8 +1467,9 @@ def interpret(ctx, rec, turn, result, request, session=None):
     frame["previous"] = number
 
 
-def delivery_record(ctx, rec, frame, number, invocation, output):
-    evidence = frames.evidence(frame)
+def delivery_record(ctx, rec, frame, number, invocation, output, *, evidence=None):
+    if evidence is None:
+        evidence = frames.return_evidence(frame, number, lambda n: recall.decision_record(rec, n))
     published = {path: r.get("attachment") for r in evidence if (path := contract.publish_path(r))}
     attachments = [item for item in published.values() if item]
     message = dict(role="assistant", kind="delivery", at=call(ctx, "clock.now")["ts"],
@@ -1474,18 +1489,20 @@ def delivery_record(ctx, rec, frame, number, invocation, output):
     return message
 
 
-def finish(ctx, rec, frame, turn, args):
+def finish(ctx, rec, frame, turn, args, *, receipts=None):
     number = turn["practice_id"]
     invocation = frames.return_invocation(number, frame["path"])
     output = args["input"]
     deliver = len(rec["stack"]) == 1 or args.get("deliver", False)
+    if receipts is None:
+        receipts = frames.return_evidence(frame, number, lambda n: recall.decision_record(rec, n))
     if deliver:
-        message = delivery_record(ctx, rec, frame, number, invocation, output)
+        message = delivery_record(ctx, rec, frame, number, invocation, output, evidence=receipts)
     if len(rec["stack"]) > 1:
         parent = rec["stack"][-2]
         frame["delivered"] = deliver
         turn["return_to"] = frames.collect(ctx, parent, frame["destination"], number, window.archive(ctx, output), frame,
-                                           authored_chars=args.get("authored_chars"))
+                                           authored_chars=args.get("authored_chars"), receipts=receipts)
     if deliver:
         turn["delivery"] = dict(operation="done", via=turn["operation"], invocation=invocation)
         rec["messages"].append(message)
@@ -1638,6 +1655,8 @@ def new_turn(rec, frame):
     kind = "child" if frame["path"] else "user"
     if frame.get("previous"):
         kind = "retry" if "diagnostic" in frame else "resume"
+    elif frame.get("handoff_from"):
+        kind = "handoff"
     elif frame.get("reflection"):
         kind = "reflection"
     if not frame.get("todo_id"):
@@ -1653,6 +1672,8 @@ def new_turn(rec, frame):
                 todo=frames.todo_identity(frame))
     if frame["caller"]:
         turn["caller"] = frame["caller"]
+    if frame.get("handoff_from"):
+        turn["handoff_from"] = frame["handoff_from"]
     turn["dependencies"] = frames.dependencies(frame)
     if frame.get("previous"):
         turn["previous_in_frame"] = frame["previous"]
@@ -1870,7 +1891,7 @@ def resume_truncated(rec):
 
 
 def unanswered(turn):
-    return not any(turn.get(key) for key in ("executed", "delivery", "dispatch", "observations", "return_to"))
+    return not any(turn.get(key) for key in ("executed", "delivery", "dispatch", "handoff", "observations", "return_to"))
 
 
 async def run_serial(ctx, payload, before, policy):

@@ -107,12 +107,11 @@ what:
     Keep disabled selectors disabled. Preserve the main profile,
     ticket contract and other branches. Never reuse selections across branches.
     Reject combinations with prompt, note, layout or learn.
-    On a fresh rebuild offer a choice of Notes or Tools for a separate
-    relevance comparison with an unedited control. Accept only one nonblank
-    note_criterion or tool_criterion. Replace only the selected collection's
-    reranker_instructions entry for the dedicated ranker or selector_collections
-    entry for chat in that branch. Treat it as literal text. Repeat it on every
-    dedicated ranking batch without changing the query or source ranges.
+    With the chat backend on a fresh rebuild offer Notes or Tools for a
+    separate relevance comparison with an unedited control. Accept only
+    one nonblank note_criterion or tool_criterion. Reject such edits in
+    vector selection mode. Replace only the selected selector_collections
+    entry for chat in that branch. Treat it as literal text.
     Keep the ordinary selector,
     its source labels, candidates, schemas and empty choice. Do not combine
     this edit with other edits, selector_think or a discard. Keep the edit in
@@ -133,6 +132,8 @@ what:
     On a definitive invalid continuation hide retry for that branch, explain
     how to restart at the checkpoint and keep the cleanup reference for closing
     the dialog or starting fresh. Exclude cleanup references from exports.
+    Export recorded per-phase timings_ms and per-collection retrieval_ms
+    as separate maps when present. Keep overlapping times distinct.
     Export the explicit override on each step, actual local_think in each selector
     request, measured usage and elapsed time, failures, reuse, displayed Note and
     Memory positions and separate reasons for native tools and discovery references.

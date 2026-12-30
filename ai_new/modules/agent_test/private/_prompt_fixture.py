@@ -161,8 +161,6 @@ def selector_text(prompts, kind, limit, rows, query):
     template = prompts["recall"][{"tools": "selector", "notes": "selector_notes", "memory": "selector_memory"}[kind]]
     data = "\n".join(json.dumps(row, ensure_ascii=False, separators=(",", ":")) for row in rows)
     collection = prompts["selector_collections"][kind]
-    if kind == "tools" and any(row.get("operations") for row in rows):
-        collection += "\n" + prompts["recall"]["selector_operations"]
     return Template(template).substitute(collection=collection, limit=limit, candidates=data, query=query)
 
 

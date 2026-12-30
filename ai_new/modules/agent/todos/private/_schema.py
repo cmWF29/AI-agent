@@ -81,7 +81,7 @@ def variant_actions(spec):
     return {} if "binding" in spec or "forms" in spec else actions(spec)
 
 
-def entry_actions(spec, *, automatic=False):
+def entry_actions(spec):
     """Return the ordinary entry actions, excluding already bound forms."""
     name = spec["name"]
     variants = variant_actions(spec)
@@ -89,36 +89,23 @@ def entry_actions(spec, *, automatic=False):
         return ()
     policy = contract.input_policy()
     entry = policy["entry_actions"].get(name, variants)
-    if automatic:
-        entry = policy["automatic_entry_actions"].get(name, entry)
     if set(entry) - variants.keys():
         raise ValueError(contract.text("schema_errors", "action", name=name))
     return tuple(entry)
 
 
 def issued_entries(spec, direct):
-    return [action for action in entry_actions(spec, automatic=True) if action in direct]
+    return [action for action in entry_actions(spec) if action in direct]
 
 
-def deferred_operations(spec):
-    """Only name the variants that can extend an ordinary automatic offer."""
-    variants = variant_actions(spec)
-    if not variants:
-        return {}
-    entry = entry_actions(spec, automatic=True)
-    name = spec["name"]
-    hints = contract.section("disclosure")["operations"].get(name, {})
-    return {f"{name}.{action}": hints.get(action, "") for action in variants if action not in entry}
-
-
-def disclose(spec, requested=(), *, bindings=(), hits=(), explicit=False, lookup=False, automatic=False, issued=None,
+def disclose(spec, requested=(), *, bindings=(), hits=(), explicit=False, lookup=False, issued=None,
              discover=False, deferred=None):
     """A name requests entry forms, an action requests its own form and a Note binds only its index."""
     name = spec["name"]
     variants = variant_actions(spec)
     if not variants:
         return spec
-    entry = entry_actions(spec, automatic=automatic)
+    entry = entry_actions(spec)
     indexed = name == "checklist" and bindings
     addresses = checklist_addresses(hits) if name == "checklist" else {}
     direct = variants.keys() & requested
@@ -280,7 +267,7 @@ def usage(form):
         choices = keywords(prop).get("enum", [])
         text = key
         if choices:
-            text += "=" + "|".join(repr(v) for v in choices)
+            text += "=" + "|".join(str(v).lower() if isinstance(v, bool) else repr(v) for v in choices)
         fields.append(text if key in required else f"[{text}]")
     return ", ".join(fields)
 
@@ -325,6 +312,8 @@ def required_forms(pending, offered):
         name, _, action = operation.partition(".")
         spec = offered.get(name)
         forms = _forms(spec, action or None, exact=operation not in aliases) if spec else []
+        if name == native_batch().delegate and (operation == policy["accepted_batch"] or operation in aliases):
+            forms = [f for f in forms if native_batch().handoff not in f["properties"]]
         if not forms:
             if operation == policy["collection"] and spec and (browse := synopsis(spec, "list", exact=True)):
                 lines.append(contract.text("requirements", "discover_run", forms=" | ".join(browse)))

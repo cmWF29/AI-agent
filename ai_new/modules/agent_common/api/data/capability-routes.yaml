@@ -9,6 +9,7 @@ capabilities:
   todos.fork:
     calls:
     - store.checkpoint_available
+    - store.workspace_excerpt
     - projects.workspace
     - exec.run
     - clock.now
@@ -38,10 +39,14 @@ capabilities:
   store.ticket_output:
     calls:
     - projects.workspace
+  store.workspace_excerpt:
+    calls:
+    - projects.workspace
   todos.run_ticket:
     calls:
     - tickets.journal
     - projects.workspace
+    - store.workspace_excerpt
     - clock.now
     - codec.digest
     - codec.json_decode

@@ -22,6 +22,15 @@ routes:
       path: str
       text: str?
     out: OutputFile
+  store.workspace_excerpt:
+    in:
+      project: str
+      ticket: str
+      digest: str
+      text: str?
+    out:
+      state: str
+      path: str?
   store.exists:
     in:
       module: str

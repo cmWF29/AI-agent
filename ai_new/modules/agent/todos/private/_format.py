@@ -188,6 +188,12 @@ def _other_forms(supplied, spec, name, variants):
     return contract.text("validate_slot", "other_forms", name=name, fields=", ".join(sorted(unknown)), forms=" | ".join(owners))
 
 
+def _missing_fields(tool, field, spec, location, required, supplied):
+    missing = [location + "." + key for key in required if key not in supplied]
+    reason = contract.text("validate_slot", "missing", fields=", ".join(missing))
+    return ValueError(_field_feedback(reason, tool, field, missing, spec))
+
+
 def _validate_slot(slot, spec, path):
     args = spec
     supplied = slot.get("arguments")
@@ -199,6 +205,9 @@ def _validate_slot(slot, spec, path):
             raise ValueError(f"{field}: {contract.text('diagnostics', 'archive_reference')}")
     variants = args.get("anyOf", [])
     if isinstance(supplied, dict) and variants:
+        if slot["name"] == native_batch().delegate and set(spec["required"]) - supplied.keys():
+            # Both forms require the same brief. Identify omissions before reporting form choices.
+            raise _missing_fields(slot["name"], field, spec, field, spec["required"], supplied)
         selected = _matching_forms(supplied, variants)
         if len(selected) != 1:
             forms = [_schema.usage(option) for option in variants]
@@ -215,9 +224,7 @@ def _validate_slot(slot, spec, path):
             reason = contract.text("validate_slot", "array", field=location, items=items)
             raise ValueError(_field_feedback(reason, slot["name"], field, [location], spec)) from exc
         if exc.rule == "required":
-            missing = [location + "." + key for key in exc.definition["required"] if key not in exc.value]
-            reason = contract.text("validate_slot", "missing", fields=", ".join(missing))
-            raise ValueError(_field_feedback(reason, slot["name"], field, missing, spec)) from exc
+            raise _missing_fields(slot["name"], field, spec, location, exc.definition["required"], exc.value) from exc
         if ((exc.rule == "pattern" and exc.definition["pattern"] == r"\S")
                 or (exc.rule == "minLength" and exc.definition["minLength"] == 1)):
             reason = contract.text("validate_slot", "nonblank", field=location)
@@ -238,7 +245,7 @@ def _validate_slot(slot, spec, path):
 def handoffs(batch, *, shared=False):
     """Render accepted fields into the child input, leaving submitted arguments intact."""
     todo = next(t for t in contract.section("controls") if t["name"] == native_batch().delegate)
-    schema = _schema.arguments(todo)
+    schema = _schema.signatures([todo])[0]["function"]["parameters"]
     validate = fastjsonschema.compile(schema, use_default=False)
     children = []
     for index, item in enumerate(batch, 1):
@@ -451,7 +458,13 @@ def parse_native(calls, tools, turn):
             if (name == "checklist" and args.get("action") == "run"
                     and "run" not in spec["properties"]["action"].get("enum", ())):
                 raise ValueError(contract.text("recall", "invalid_method"))
-            if name == roles.delegate and isinstance(args, dict) and args.get(roles.earlier_siblings, []) is None:
+            if name == roles.delegate:
+                # Validate exclusivity before an empty sibling reference can be repaired away.
+                keys = {_name(k, spec["properties"]): v for k, v in args.items()}
+                if roles.handoff in keys and (len(calls) != 1 or roles.earlier_siblings in keys
+                                               or keys[roles.handoff] is not True):
+                    raise ValueError(contract.text("validate", "handoff_exclusive"))
+            if name == roles.delegate and args.get(roles.earlier_siblings, []) is None:
                 args = {k: v for k, v in args.items() if k != roles.earlier_siblings}
                 changes.append(contract.text("decode", "receive"))
             if isinstance(args, dict) and args.get("action") in turn.get("deferred_actions", {}).get(name, ()):

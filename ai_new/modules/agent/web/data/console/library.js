@@ -632,11 +632,8 @@ window.openLibrary=async function(){
             '<label>Collection<select name="collection"><option value="tools">Tools</option><option value="checklists">Checklists</option></select></label>'+
             input("query","Test query")+btn("sync","Sync and search","primary")+
             (result.ranking?'<p>'+result.indexed+' newly indexed · '+result.reused+' reused</p>'+
-                (result.clause_error?'<p>Showing full-query matches only. Additional matching failed. '+esc(result.clause_error)+'</p>':'')+
-                result.ranking.map(row=>'<div class="lib-index">'+esc(row.rank)+'. '+esc(row.label)+'<small>'+
-                    (row.clause?'Clause “'+esc(row.clause)+'” · rank '+esc(row.clause_rank)+' · full query rank '+esc(row.full_rank)+' · ':'')+
-                    (row.matched_view==='cue_focus'?'Path, situation and check points · ':row.matched_view==='cue'?'Path and situation · ':'')+
-                    'Cosine '+esc(row.score)+'</small></div>').join(""):"")+'</div>';
+                result.ranking.map(row=>'<div class="lib-index">'+esc(row.rank)+'. '+esc(row.label)+'<small>Cosine '+
+                    esc(row.score)+'</small></div>').join(""):"")+'</div>';
         bind("sync",async()=>{
             const query=val("query"), name=val("collection");
             if(!query.trim()){message("Enter a test query.",true);return;}

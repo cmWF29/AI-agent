@@ -89,14 +89,14 @@ def wires(ctx, turn, sid, issues):
 
 
 _INPUT_FIELDS = (
-    "practice_id", "input_kind", "page_from", "previous_in_frame", "caller", "task", "window", "retrieval_ms",
+    "practice_id", "input_kind", "page_from", "previous_in_frame", "caller", "task", "window", "retrieval_ms", "handoff_from",
     "file_count", "file_error", "note_matches", "note_omitted", "notes_outside_window", "count_probes",
     "guidance_omitted", "retrieval", "offered", "with_results",
     "note_error", "decision_mode", "retry_after_repetition", "note_lookup", "memory_lookup", "knowledge_lookup", "tool_lookup",
     "operation_names", "inserted_note", "tool_sources", "tool_references", "matched_documents", "destination", "dependencies", "todo",
 )
 _DETAIL_FIELDS = _INPUT_FIELDS + (
-    "status", "operation", "error", "dispatch", "return_to", "delivery", "usage", "timings_ms",
+    "status", "operation", "error", "dispatch", "handoff", "return_to", "delivery", "usage", "timings_ms",
     "messages", "reused_contracts", "provider_error", "repeated_suffix", "repeated_rejection", "paged", "action", "transitions",
     "copied_receipt", "closure_transitions", "observations", "format_changes", "format_repairs",
 )
@@ -153,7 +153,7 @@ def _archive(ctx, turn, rec, *, input_only=False, pair=False):
             else:
                 detail["delivery"] = dict(delivery, output=output)
         raw_input = detail.get("input") or {}
-        kept = {k: raw_input[k] for k in ("messages", "tools", "native_prefix_chars", "response_format")
+        kept = {k: raw_input[k] for k in ("messages", "tools", "native_prefix_chars", "native_tail_tools", "response_format")
                 if k in raw_input}
         kept["messages"] = raw_input.get("messages", [])
         detail["input"] = kept
@@ -199,7 +199,8 @@ class Deliveries:
             if last is None or number != last + 1 or turn.get("input_kind") in ("user", "reflection"):
                 active = {}
             last = number
-            previous = turn.get("previous_in_frame")
+            # Delivery provenance follows a handoff. The model's previous_in_frame never does.
+            previous = turn.get("previous_in_frame") or turn.get("handoff_from")
             if previous:
                 span = active.get(previous)
             elif turn.get("input_kind") in ("user", "child", "reflection"):
@@ -327,7 +328,7 @@ def replay(ctx, payload):
                              inference=t.get("inference"), failures=t.get("failures"), unconfirmed=t.get("unconfirmed"),
                              slots=t.get("slots"), collected=t.get("collected"),
                              delivered=t.get("delivered"), caller=caller, operation=t.get("operation"),
-                             returned=t.get("returned")))
+                             returned=t.get("returned"), handoff=t.get("handoff"), handoff_from=t.get("handoff_from")))
     deliveries = Deliveries(turns)
     messages = [deliveries.message(entry) for entry in rec.get("messages", [])
                 if entry.get("kind") in ("human", "delivery")]

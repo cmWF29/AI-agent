@@ -75,6 +75,18 @@ class SetupTest(unittest.TestCase):
         self.assertEqual((caught.exception.code, caught.exception.status), ("no_asset", 404))
 
 
+def use_chat_comparison(case):
+    """Serve the same selector policy used by the registered comparison fixture."""
+    from unittest.mock import patch
+    from hive_policy import load_policy
+    from ai_new.modules.agent.web.private import _panel
+    cfg = case.ctx.cfg["todos"]["recall_selector"]
+    case.assertEqual(cfg["backend"], "chat")
+    settings = load_policy(case.directory / "agent_common/demand_engine/demands",
+                           {"policy.reranker.backend": cfg["backend"]})
+    case.enterContext(patch.object(_panel, "policy", settings))
+
+
 def browser_transport(case):
     """Exercise the registered chat route and answer only the encoded Ollama requests."""
     import json
@@ -87,6 +99,7 @@ def browser_transport(case):
     config = _loader.resolve({}, {"pc_route": "local"}, profile)
     case.ctx.cfg.update(pc_route=config["pc_route"], llm=config["llm"])
     case.ctx.cfg["todos"]["recall_selector"] = dict(config["todos"]["recall_selector"], backend="chat")
+    use_chat_comparison(case)
     case.ctx.cfg["llm"]["profiles"]["alternate"] = dict(config["llm"]["profiles"]["pc"], model="fixture-alternate")
     case.browser_select = lambda numbers, limit: numbers[:limit]
     case.browser_answer = None
@@ -203,23 +216,29 @@ def browser_note_sources(page, case):
 
 
 def browser_reranker_diagnostics(page, case):
-    matched, mismatch, legacy = page.evaluate("""expected => {
+    matched, mismatch, legacy, vector = page.evaluate("""expected => {
         const trace={backend:"reranker",model:"source.gguf",instruction:"Compare <capabilities>",
                      documents:[{number:1},{number:1,start:0,end:37}],
-                     scores:[{number:1,score:0.1},{number:2,score:0.95}],
+                     scores:[{number:1,score:0.1,query_ranges:[[0,8]]},
+                             {number:2,score:0.95,query_ranges:[[2,8]]}],
                      expected_model_sha256:expected};
-        function view(fields,batch){
+        function view(fields,batch,lookup){
             const div=document.createElement("div");
-            div.innerHTML=rankEvidence({...fields,batches:[batch]});
+            div.innerHTML=rankEvidence({...fields,batches:[batch]},lookup);
             return {headings:Array.from(div.querySelectorAll("summary"),el=>el.textContent),
                     closed:Array.from(div.querySelectorAll("details:not([open]) .value"),el=>el.textContent)};
         }
         return [
-            view(trace,{state:"selected",response:JSON.stringify({model:expected})}),
+            view(trace,{state:"selected",response:JSON.stringify({model:expected})},{query:"🖼;<save>"}),
             view({...trace,reason:"reranker_model_mismatch"},{state:"unavailable",response:'{"model":"old"}'}),
-            view({backend:"reranker",model:"legacy.gguf"},{state:"selected",response:"{}"})
+            view({backend:"reranker",model:"legacy.gguf"},{state:"selected",response:"{}"}),
+            view({backend:"vector", scores:[{number:1,score:.7},{number:2,score:.3}]}, {},
+                 {shortlist:["example",{name:"<second>"}]})
         ];
     }""", policy.reranker_model.derived_sha256)
+    case.assertIn("Full-query cosine similarity", " ".join(vector["headings"]))
+    for field in ("example", "0.7", "<second>", "0.3"):
+        case.assertIn(field, "\n".join(vector["closed"]))
     for result in (matched, mismatch):
         headings = " ".join(result["headings"])
         case.assertIn("Base model · source.gguf", headings)
@@ -228,6 +247,9 @@ def browser_reranker_diagnostics(page, case):
         case.assertIn("Compare <capabilities>", result["closed"])
         case.assertIn("Document 2 → candidate 1 · source [0, 37) · 0.95", "\n".join(result["closed"]))
     case.assertIn("Model alias verified", " ".join(matched["headings"]))
+    case.assertIn("0.1 · Full query [0, 8)", "\n".join(matched["closed"]))
+    case.assertIn("0.95 · Fragment [2, 8) · “<save>”", "\n".join(matched["closed"]))
+    case.assertIn("0.95 · Query range [2, 8)", "\n".join(mismatch["closed"]))
     case.assertIn("Restart the PC resident", " ".join(mismatch["closed"]))
     for result in (mismatch, legacy):
         case.assertNotIn("Model alias verified", " ".join(result["headings"]))
@@ -464,10 +486,12 @@ def browser_acceptance():
                 for detail in ("Queue wait · 81 ms", "Transport · 60000 ms", "timed out", "Full text rank 1"):
                     case.assertIn(detail, selection[1])
                 replay = page.evaluate("""() => ({
-                    origins: methodLinks({offered:["memory"],origins:{tools:{memory:[
-                        {kind:"selected",search:7,candidate:2},
-                        {kind:"search_reader",number:8,invocation:"8/0",search:5}
-                    ]}}}),
+                    origins: methodLinks({offered:["memory"],tool_lookup:{rerank:{backend:"vector"}},
+                        origins:{tools:{memory:[{kind:"search_reader",number:8,invocation:"8/0",search:5}]},
+                                 references:{sample:[{kind:"selected",search:7,candidate:2}]}}}),
+                    chat: methodLinks({offered:["memory"],tool_lookup:{rerank:{backend:"chat"}},
+                        origins:{tools:{memory:[{kind:"direct"}]},
+                                 references:{sample:[{kind:"selected",search:9,candidate:1}]}}}),
                     missing: [null,"Old string",{source:"old"},[],[null],[{}],[{kind:"checklist_index",index:"bad"}]].map(value=>{
                         const detail={offered:["alpha"],origins:{tools:{alpha:value}}};
                         return [methodLinks(detail),toolRow(detail,{name:"alpha",description:"Saved request"},0)];
@@ -505,8 +529,10 @@ def browser_acceptance():
                     tool: modelText('{"calls":[{"name":"example","arguments":{}}]}')
                 })""")
                 check = unittest.TestCase()
-                for item in ("Candidate 2", "Search 7", "Receipt 8/0", "Search 5", 'data-round="8"'):
+                for item in ("Reference · sample", "Vector match", "Candidate 2", "Search 7", "Receipt 8/0", "Search 5", 'data-round="8"'):
                     check.assertIn(item, replay["origins"])
+                for item in ("Reference · sample", "Chat selector match", "Direct tool"):
+                    check.assertIn(item, replay["chat"])
                 for reasons, raw in replay["missing"]:
                     check.assertIn("Source not recorded", reasons)
                     check.assertIn("Source not recorded", raw)
@@ -565,6 +591,7 @@ def browser_acceptance():
                 check.assertIn("quoted text", replay["recall"])
                 check.assertIn("Original model output", replay["reply"])
                 check.assertIn("Requested example", replay["tool"])
+                # Existing archives can contain operation hints from the former selector.
                 actions = page.evaluate("""() => {
                     const row={number:1,request:{},calls:[],receipts:[],tool_sources:{example:[
                         {kind:"selected",candidate:1},{kind:"selected",candidate:1,action:"open"},
@@ -602,7 +629,7 @@ def browser_acceptance():
                     const views=()=>[recallSelections(failed),forkTrace(failed),forkTrace(failed,true)];
                     const failures=views();
                     batches[0].template="unused-key";
-                    Object.assign(batches[1],{reason:"missing_template",template:"recall.selector_operations"});
+                    Object.assign(batches[1],{reason:"missing_template",template:"recall.selector"});
                     failed.tool_lookup.rerank.reason=batches[1].reason;
                     const missing=views();
                     failed.tool_lookup.rerank={state:"unavailable",reason:"invalid_template",template:"selector_collections.tools"};
@@ -611,7 +638,7 @@ def browser_acceptance():
                 check.assertIn(">None</div>", limited)
                 check.assertIn("context.match · Suggested · No offer from this selection", limited)
                 check.assertIn("Failed call · Action read", inventory)
-                check.assertNotIn("Selected by the local model", inventory)
+                check.assertNotIn("Automatic match", inventory)
                 check.assertEqual(heading, "Tool discovery")
                 check.assertIn("context\nReference · fetch_url", fitted)
                 check.assertIn("1 tool offered", branch)
@@ -624,7 +651,7 @@ def browser_acceptance():
                     check.assertNotIn("context.match", view)
                     check.assertNotIn("Offered by this selection", view)
                 for view in missing:
-                    check.assertEqual(view.count("missing_template · Template recall.selector_operations"), 1)
+                    check.assertEqual(view.count("missing_template · Template recall.selector"), 1)
                     check.assertNotIn("unused-key", view)
                 for view in invalid:
                     check.assertEqual(view.count("invalid_template · Template selector_collections.tools"), 1)
@@ -937,9 +964,8 @@ def browser_benchmark(case):
     tasks = {}
     for source, values in (("root", [*questions, follow, last]), ("child", [delegated])):
         origin = labels[source]
-        for heading in (origin, Template(labels["standing"]).substitute(origin=origin)):
-            for value in values:
-                tasks[Template(labels["input"]).substitute(origin=heading, text=value)] = value
+        for value in values:
+            tasks[Template(labels["input"]).substitute(origin=origin, text=value)] = value
     contents = {questions[0]: "First QP-125", follow: "Updated QP-125"}
 
     def expected(text):
@@ -1067,6 +1093,7 @@ def browser_checkpoints(browser):
     case = NativeProviderTicketTest("test_default_ticket_uses_only_native_tool_parameters_on_entry_and_continuation")
     try:
         case.setUp()
+        use_chat_comparison(case)
         case.invoke("projects-create", name="demo")
         host = case.ctx.http
         case.assertEqual(host.server_address[0], "127.0.0.1")

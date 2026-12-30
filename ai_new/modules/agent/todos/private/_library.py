@@ -6,7 +6,7 @@ from hive_policy import project_record_path, skill_sources
 
 from . import _contract, _execute, _frames, _journal, _checklists, _recall, _replay, _tool_search
 from ._context import call
-from . import _flat, _knowledge, _skill
+from . import _flat, _inputs, _knowledge, _skill
 
 SOURCE_FIELDS = ("source", "version", "adaptation", "license_url", "license")
 
@@ -260,7 +260,7 @@ async def methods(ctx, project, change):
 
 def prompts(ctx, data, execution, change):
     system = data["system"]
-    keys = ("note", "focus", "method_link", "reranker_query", "selector", "selector_operations",
+    keys = ("note", "focus", "method_link", "reranker_query", "selector",
             "selector_notes", "selector_memory", "selector_source", "selector_source_id", "ranked", "opened")
 
     def fragments(group, names):
@@ -270,7 +270,7 @@ def prompts(ctx, data, execution, change):
         return {key: data[group][key] for key in names}
 
     groups = dict(system, skill=data["skill"],
-                  reranker_instructions=fragments("reranker_instructions", ("tools", "notes", "memory", "knowledge")),
+                  reranker_instructions=fragments("reranker_instructions", ("memory", "knowledge")),
                   selector_collections=data["selector_collections"], recall=fragments("recall", keys),
                   controls={row["name"]: row["desc"] for row in data["controls"]})
     revision = check(ctx, change, data)
@@ -321,7 +321,7 @@ def memory(ctx, project, ticket, change):
     def practices():
         for turn in rec.get("practices", []):
             if turn.get("main_status") == "answered":
-                for hit in turn.get("memory_lookup", {}).get("shown", ()):
+                for hit in _inputs.memory_bindings(turn).get("shown", ()):
                     shown.setdefault(passage_key(hit), set()).add(turn["practice_id"])
             yield turn
 
@@ -362,17 +362,9 @@ async def indexes(ctx, project, tools, visible, change):
         ranking = []
         for row in trace["ranking"]:
             label = " / ".join(row["path"]) if name == "checklists" else row["candidate"]
-            match = dict(rank=row["rank"], score=row["cosine"], label=label)
-            if "clause_rank" in row:
-                match.update(clause=query[row["start"]:row["end"]], clause_rank=row["clause_rank"],
-                             full_rank=row["full_rank"])
-                if "matched_view" in row:
-                    match["matched_view"] = row["matched_view"]
-            ranking.append(match)
+            ranking.append(dict(rank=row["rank"], score=row["cosine"], label=label))
         result = dict(indexed=0 if empty else cache["indexed"], reused=0 if empty else cache["hits"],
                       ranking=ranking)
-        if trace.get("clause_error"):
-            result["clause_error"] = trace["clause_error"]
     return dict(revision=revision, model=model, result=result,
                 indexes=ctx.storage.vector_inventory("agent/logs", collections))
 

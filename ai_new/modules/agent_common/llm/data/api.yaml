@@ -13,6 +13,7 @@ routes:
       llm_profile: str?
       messages: Message[]
       native_prefix_chars: int?
+      native_tail_tools: str[]?
       tools: map[]?
       tool_choice: str|map?
       response_format: map?
@@ -40,6 +41,7 @@ routes:
       timeout: number?
       messages: Message[]
       native_prefix_chars: int?
+      native_tail_tools: str[]?
       temperature: number?
       tool_choice: str|map?
       tools: map[]?

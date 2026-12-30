@@ -107,11 +107,20 @@ what:
     Show Memory shortlist positions in retrieval order. Present the full-text rank
     and vector rank separately when recorded, including both for a combined
     match. Never invent a cosine score for a text-only result. Preserve zero scores.
+    For vector selection, display each Tool and Note candidate number,
+    name, cosine and selected positions separately from model calls.
+    Keep execution and visible forms distinct from ranking. Report the
+    same evidence on forks.
     Show the actual reranking query per batch including its instruction.
     When recorded, display the task instruction separately and identify the
     base file. Keep the expected derived model digest in collapsed diagnostics.
     Mark a verified model alias only for validated responses under this contract.
-    Relate source ranges to the original query and documents. Show each
+    Relate source ranges to the original query and documents. When a score
+    records query_ranges, identify the full query or quote each winning
+    fragment beside the score. Use half-open Unicode character offsets into
+    the original lookup query. With missing text show the recorded range
+    alone. Never infer the winner from the instruction or the batch order.
+    Show each
     Memory sentence group's original half-open character range beside its
     score and candidate number. Explain how
     to correct a resident model mismatch. Label the vector query independently
@@ -133,7 +142,10 @@ what:
     final candidate positions that survived fitting, using their visible indices.
     Use the same recorded lookup sources in private checkpoint comparisons.
     Never display hidden reasoning or the candidate and reservation storage keys.
-    Show a read-only dependency graph from recorded delegation, sibling receipt, continuation and return links.
+    Show a read-only dependency graph from recorded delegation, handoff, sibling receipt, continuation and return links.
+    Display a handoff at the same depth, with its successor's authored goal
+    and the round that transferred control. Never label it a new user message
+    or a completed delivery. Follow handoff links for delivery evidence only.
     A new user input has no implicit predecessor. Preserve triggering and receiving round IDs and show
     the owner of each tool duration. Expose committed revision, depth, recovery count, queue and pending
     invocation separately from the worker's current activity. A checkpoint proves persistence only.
@@ -147,15 +159,14 @@ what:
     Return origins.tools as a mapping from each offered tool name to its list of reasons.
     Return origins.references for names visible only in the fitted directory or search receipts.
     Record selector choices separately from both and preserve historical requests.
-    In replay and checkpoint details, attribute native tools, actions and references
-    to this decision's automatic selection only when their fitted sources record
-    selected. Label entry_selection as retained from this Todo's entry. A tool
-    retained for a failed call alone stays visible without that attribution.
-    Keep unresolved action positions and reasons by batch even when a later batch
-    or comparison fails before dispatch. A failed selection grants nothing.
+    In replay and checkpoint details, distinguish callable forms from
+    references. Label selected as an automatic match without attributing vector
+    rankings to a chat model. Label entry_selection as retained from this Todo's
+    entry. A tool offered for a failed call alone stays visible without selection
+    credit. Preserve the recorded sources of historical requests.
     Each reason has a kind and, when relevant, the source round number, invocation,
     operation, search number, candidate position, visible Note index or action.
-    Show every recorded reason in this request, including concurrent selection and receipt grants.
+    Show every recorded reason in this request, including concurrent receipt and lookup grants.
     Distinguish receipt readers from retained offers and link the issuing rounds.
     Keep the original reply and show its execution evidence before expanding anything.
     On a conversation redraw preserve each reply, activity, snapshot and per-file
@@ -196,7 +207,9 @@ what:
     results associated with the issuing call even in a user-role envelope. Read typed
     response blocks and their streamed deltas in order. Show the observed effect and
     next round before diagnostics. Keep a missing result distinct from a failed call.
-    Under current-prompt checkpoint rebuild edits, offer a private Note
+    Read the active selector_backend from the console settings. Hide
+    criterion edits in vector selection mode and omit those fields on submission.
+    Under chat selector checkpoint rebuild edits, offer a private Note
     relevance criterion alongside the prompt and Note fields. A filled criterion
     creates its own branch and leaves the current control untouched. Show each
     branch's selector inputs and answers and retain them in the export.

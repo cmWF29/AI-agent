@@ -55,11 +55,11 @@ what:
     Windows retries a busy destination. Propagate the final permission error.
     Apply recall.query_chars to the combined authored Input fields at Todo
     entry. Explicit searches keep their original text.
-    Use recall.candidates for each primary automatic Tools, Checklist Notes and Memory
-    shortlist on local and relay routes. Tools and Notes may append up to
-    recall.clause_candidates extra nominations for one compound assignment.
-    Apply recall.automatic_tools,
-    recall.automatic_notes and recall.automatic_memory only to the local model's automatic selections.
+    Use recall.candidates for each automatic Tools, Checklist Notes and Memory
+    shortlist on local and relay routes. Rank Tools and Notes independently by
+    cosine similarity to one query per collection as defined in todo-tools.
+    Apply recall.automatic_tools, recall.automatic_notes and
+    recall.automatic_memory to automatic selections only.
     Set recall.memory_relevance_weight to balance reranker relevance against
     repeated wording when qualified Memory passages compete for automatic slots.
     Explicit lookup counts are independent of automatic selection.
@@ -327,13 +327,8 @@ settings:
     threads: 4
   recall:
     candidates: 10
-    clause_candidates: 15
-    clause_count: 4
-    clause_min_chars: 1
-    clause_max_chars: 256
-    clause_trigger_chars: 2048
     query_chars: 1024
-    automatic_tools: 3
+    automatic_tools: 5
     automatic_notes: 3
     automatic_memory: 3
     memory_relevance_weight: 0.75

@@ -170,18 +170,13 @@ controls:
         policy.recall.checklists: {label: "Checklist search results", description: "Number of matches in an explicit Checklist lookup.", unit: "methods"}
         todos.recall_selector.enabled: {label: "Automatic recall", description: "Match Tools, Notes and Memory only when a user message or new Todo starts work, including each Checklist step. Explicit lookups and fixed entries remain available."}
         todos.recall_selector.think: {label: "Chat selector thinking", description: "Enable reasoning for the chat selector only. The dedicated reranker has no thinking channel."}
-        policy.reranker.backend: {label: "Recall selector", description: "Select Tools, Notes and Memory with the local reranker or the PC chat model. No automatic fallback. Project Knowledge always uses the local reranker."}
-        policy.reranker.threshold: {label: "Reranker cutoff", description: "Minimum relevance score for automatic selections. The score measures a match to the current input, not correctness.", unit: "score"}
+        policy.reranker.backend: {label: "Recall selector", description: "Reranker mode ranks Tools and Notes by cosine similarity to the full query and uses the local reranker for Memory. Chat mode selects all three with the PC chat model. Knowledge always uses the local reranker."}
+        policy.reranker.threshold: {label: "Reranker cutoff", description: "Minimum relevance score for Knowledge and reranked Memory. Tool and Note ranks use no cutoff.", unit: "score"}
         policy.reranker.timeout_seconds: {label: "Reranker request timeout", description: "Wait for one ranking batch after acquiring a local scoring slot.", unit: "seconds"}
         policy.reranker.request_pair_bytes: {label: "Reranker batch budget", description: "Total UTF-8 bytes per request. Each pair includes the query, document and ranking template allowance. Larger inputs use multiple requests.", unit: "bytes"}
-        policy.recall.candidates: {label: "Primary candidates per collection", description: "Primary query matches for each of Tools, Notes and Memory. The PC may select none.", unit: "candidates"}
-        policy.recall.clause_candidates: {label: "Additional assignment matches", description: "Extra Tool or Note candidates from literal clauses, only in spare selector space. Zero disables these matches.", unit: "candidates"}
-        policy.recall.clause_count: {label: "Assignment clauses", description: "Maximum distinct clauses considered alongside the entire current assignment.", unit: "clauses"}
-        policy.recall.clause_min_chars: {label: "Shortest clause", description: "Ignore shorter pieces for extra matches. The full assignment still participates.", unit: "characters"}
-        policy.recall.clause_max_chars: {label: "Longest clause", description: "Ignore longer pieces for extra matches. No clause is truncated.", unit: "characters"}
-        policy.recall.clause_trigger_chars: {label: "Assignment length for clause matching", description: "Longer assignments use only their primary query.", unit: "characters"}
+        policy.recall.candidates: {label: "Candidates per ranking", description: "Maximum matches per collection before automatic selection of Tools, Notes or Memory.", unit: "candidates"}
         policy.recall.query_chars: {label: "Automatic query length", description: "Maximum combined length of the authored Input fields for retrieval and reranking on Todo entry. Results, corrections and retries start no automatic search. Explicit searches keep their original text.", unit: "characters"}
-        policy.recall.automatic_tools: {label: "Automatic tool selections", description: "Maximum extra tools selected on Todo entry. Direct tools and explicit lookups are independent.", unit: "tools"}
+        policy.recall.automatic_tools: {label: "Automatic tool selections", description: "Maximum tool references on Todo entry. Each shows a name and purpose. Use means to load a tool or a specific action.", unit: "tools"}
         policy.recall.automatic_notes: {label: "Automatic Note selections", description: "Maximum methods selected on Todo entry. Each selected Note offers an optional method.", unit: "methods"}
         policy.recall.automatic_memory: {label: "Automatic memory selections", description: "Maximum past records selected on Todo entry. Explicit searches keep their own page size.", unit: "records"}
         policy.recall.memory_relevance_weight: {label: "Memory relevance weight", description: "When more passages clear the reranker cutoff than fit the selection limit, 1 keeps score order. Lower values favor less repeated wording after the top match. Explicit searches and chat selection are unchanged.", unit: "weight"}
@@ -447,11 +442,6 @@ controls:
       recall.archive: count
       recall.prior_turns: count
       recall.candidates: count
-      recall.clause_candidates: padding
-      recall.clause_count: count
-      recall.clause_min_chars: size
-      recall.clause_max_chars: size
-      recall.clause_trigger_chars: size
       recall.query_chars: size
       recall.automatic_tools: count
       recall.automatic_notes: count

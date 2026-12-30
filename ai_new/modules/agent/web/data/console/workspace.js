@@ -851,7 +851,7 @@ function drawFiles(){
 }
 const pageSize=hiveSettings.timeline_page;
 function graphRow(t){
-    const labels={delegate:"Assigned by",receive:"Sibling reply",return:"Returned from",continue:"Continues",retry:"Retries"};
+    const labels={delegate:"Assigned by",handoff:"Takes over from",receive:"Sibling reply",return:"Returned from",continue:"Continues",retry:"Retries"};
     const sources=t.dependencies?.map(edge=>'<button class="edge" data-round="'+edge.source+'">'+
         esc(labels[edge.kind]||edge.kind)+' <b>#'+edge.source+'</b></button>').join("");
     const note=sources||(t.dependencies==null?"No recorded links":"User input");
@@ -928,6 +928,7 @@ function todoTree(turns,matches){
         const node=nodes.get(id);
         if(!matches||matches.has(t))node.rounds.push(t);
         node.first=Math.min(node.first,t.number);
+        if(t.handoff_from)node.handoffFrom=t.handoff_from;
         if(meta.role&&meta.role!=="run")node.role=meta.role;
         if(meta.role==="root")node.role="root";
         if(meta.goal)node.goal=meta.goal;
@@ -949,10 +950,10 @@ function todoTree(turns,matches){
 function todoNode(node,tr,depth){
     const rounds=node.rounds,last=rounds.at(-1)||{};
     const role=node.role==="root"?"Root Todo":node.role==="step"?"Checklist step":node.role==="child"?"Child Todo":node.role==="run"?"Checklist run":"Todo";
-    // A root Todo is the user message that opened it; never borrow another root's or the ticket's goal.
-    const bound=node.role==="root"?((tr.messages||[]).find(m=>m.kind==="human"&&m.root_round===node.first)?.content||(node.first<=1?tr.input:"")):"";
+    // Only the initial owner of this request takes its goal from the user's message.
+    const bound=node.role==="root"&&!node.handoffFrom?((tr.messages||[]).find(m=>m.kind==="human"&&m.root_round===node.first)?.content||(node.first<=1?tr.input:"")):"";
     const goal=node.goal||bound||"";
-    const label=node.role==="root"?"Request":node.role==="child"?"Goal":"Label";
+    const label=node.handoffFrom?"Handoff from #"+node.handoffFrom:node.role==="root"?"Request":node.role==="child"?"Goal":"Label";
     const title=goal.trim(),preview=automaticTitle(title);
     const input=goal?'<details class="todoGoal"><summary>'+label+'<span dir="auto">'+
         esc(preview)+(preview.length<title.length?"…":"")+'</span></summary>'+
@@ -962,7 +963,7 @@ function todoNode(node,tr,depth){
         return '<button type="button" class="todoRound '+(roundIssue(t)?"bad ":"")+(state.number===t.number?"selected":"")+'" data-round="'+t.number+'" title="Round #'+t.number+' · '+esc(label)+'">#'+t.number+'<span>'+esc(label)+'</span></button>';
     }).join("");
     const children=node.children.map(child=>todoNode(child,tr,depth+1)).join("");
-    const summary=rounds.length?plural(rounds.length,"round")+(last.status?" · "+last.status:""):"";
+    const summary=rounds.length?plural(rounds.length,"round")+(last.handoff?" · handed off":last.status?" · "+last.status:""):"";
     return '<article class="todoNode '+(rounds.some(roundIssue)?"bad ":"")+'" data-todo="'+esc(node.id)+'" style="--todo-depth:'+depth+'">'+
         '<header class="todoHead"><span class="todoRole" data-role="'+esc(node.role||"root")+'">'+esc(chips?role:"Context")+'</span>'+
         '<div class="todoRounds">'+chips+'</div><small>'+esc(summary)+'</small></header>'+input+

@@ -67,6 +67,19 @@ what:
     Advance internal transitions up to one external action or root return through
     the same stack runner in live work, recovery and private forks. Run the
     same preparation, inference, rejection, receipt, failure and return path.
+    A solo Todo handoff consumes the waiting decision and replaces its frame
+    at the same depth. Retire the old Todo immediately. Keep its return address,
+    caller, parent, position, role and existing ticket obligations. Neither
+    dispatch a child nor deliver or count a return on this transition. A new
+    root owns the pending user reply. A replacement child or Checklist step
+    completes the original slot exactly once on its eventual return. Preserve
+    each outgoing frame's operation evidence and publications in the handoff
+    practice. Keep only a link in the successor. At return, traverse those
+    links back to the original owner, verify each transfer against the same
+    return address and restore execution order. Do not project this history
+    into the replacement's request. Start a fresh assignment and tool selection
+    from its own four fields. Keep the predecessor link distinct from a continuation.
+    Validate the same assignment provenance on a restored or forked request.
     Submit exact archived requests and new decisions through todo-infer. The live
     driver owns claims, cancellation, metering, checkpoints and ticket updates.
     A waiting model request belongs to one preparing event and practice. Rewind
@@ -104,7 +117,8 @@ what:
     Earlier user roots, selected sibling context and file inventory are never evidence
     for a new delivery. A root return and a requested child delivery follow the same rule.
     At delivery time record a bounded read-only snapshot of regular files under the
-    private ticket or checkpoint workspace. Include relative paths, byte sizes and
+    private ticket or checkpoint workspace. Exclude Hive's temporary copies
+    of text omitted from model requests. Include relative paths, byte sizes and
     small-file SHA-256 values within the shared digest budget. Never follow links,
     inspect shared project roots or create missing directories. Record incomplete,
     absent or unavailable evidence honestly. Snapshots do not prove authorship or

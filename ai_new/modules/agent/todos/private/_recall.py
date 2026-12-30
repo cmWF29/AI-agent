@@ -18,7 +18,7 @@ from . import _memory_text as literal
 from . import _content as content
 from . import _dialogue as dialogue
 from . import _rerank
-from ._schema import actions, deferred_operations, description, form_fields, operation_available, operation_choices, synopsis
+from ._schema import actions, description, form_fields, operation_available, operation_choices, synopsis
 from . import _graph as graph
 from . import _checklists as checklists
 from . import _tool_search
@@ -168,10 +168,13 @@ async def _send_embeddings(ctx, texts):
         raise graph.Gap(str(exc)) from exc
     track = getattr(getattr(ctx, "runtime", None), "embedding_call", None)
     meter = _query_meter.get()
-    queued = contract.now()
+    # Only foreground queries own a timing meter and a Todo clock. Detached
+    # index pages share admission and cancellation without inheriting the ticket.
+    if meter is not None:
+        queued = contract.now()
     async with listener_slot(embedding_endpoint(ctx), policy.pc.resident.embedding_parallel, check=check_cancelled):
-        started = contract.now()
         if meter is not None:
+            started = contract.now()
             queued_ms = round((started - queued) * 1000)
             meter["embedding_queue_ms"] += queued_ms
         if track:
@@ -408,55 +411,13 @@ def current_query(query):
     return dict(query=query, query_mode="combined", triggers=_triggers.get())
 
 
-def assignment_clauses(query):
-    """Return source spans, never rewritten queries or additional selector evidence."""
-    cfg = policy.recall
-    fragments = _triggers.get()
-    if (not cfg.clause_candidates or len(query) > cfg.clause_trigger_chars or len(fragments) != 1
-            or fragments[0].get("excerpted") or fragments[0]["origin"] != "assignment"
-            or fragments[0]["query"] != query):
-        return []
-    spans = {}
-    offset = 0
-    for match in re.finditer(contract.input_policy()["recall_clause_boundary"], query):
-        raw = query[offset:match.start()]
-        start = offset + len(raw) - len(raw.lstrip())
-        offset = match.end()
-        part = raw.strip()
-        if not part or part in spans:
-            continue
-        spans[part] = dict(start=start, end=start+len(part))
-    if len(spans) <= 1:
-        return []
-    return [span for text, span in spans.items()
-            if cfg.clause_min_chars <= len(text) <= cfg.clause_max_chars][:cfg.clause_count]
+def dedicated_ranker(ctx):
+    return _selector_think.get() is None and _rerank.use_ranker(ctx)
 
 
-async def clause_vectors(ctx, query, scope, clauses):
-    prefix = capability_prefix(ctx, scope)
-    texts = [prefix + query[item["start"]:item["end"]] for item in clauses]
-    vectors = []
-    for start in range(0, len(texts), policy.recall.embedding_batch):
-        check_cancelled()
-        batch = texts[start:start+policy.recall.embedding_batch]
-        vectors.extend(await shared(("clauses", tuple(batch)), _foreground_embed, ctx, batch))
-    return vectors
-
-
-async def dense_scores(ctx, query, documents, scope, trace, *, clauses=None, catalog=None, detached=False):
+async def dense_scores(ctx, query, documents, scope, trace, *, catalog=None, detached=False):
     started = contract.now()
     target, index = await vector_queries(ctx, query, scope, trace)
-    if clauses:
-        try:
-            vectors = await clause_vectors(ctx, query, scope, clauses)
-            if any(len(vector) != len(target) for vector in vectors):
-                raise graph.Gap(contract.text("vector_messages", "dimensions"))
-        except _journal.WriteError:
-            raise
-        except Exception as exc:
-            check_cancelled()
-            trace["clause_error"] = str(exc) or type(exc).__name__
-            clauses.clear()
     embedded = contract.now()
     trace["query_ms"] = round(1000 * (embedded - started))
     if detached and not index.private:
@@ -466,102 +427,42 @@ async def dense_scores(ctx, query, documents, scope, trace, *, clauses=None, cat
         ids = db.known(set(keys.values()))
         selected = set(ids.values())
         scores = db.scores(target, selected)
-        if clauses:
-            try:
-                for part, vector in zip(clauses, vectors, strict=True):
-                    similarities = db.scores(vector, selected)
-                    part["scores"] = {k: similarities[ids[v]] for k, v in keys.items()}
-            except _journal.WriteError:
-                raise
-            except Exception as exc:
-                trace["clause_error"] = str(exc) or type(exc).__name__
-                clauses.clear()
         trace["index_ms"] = round(1000 * (contract.now() - embedded))
         return {k: scores[ids[v]] for k, v in keys.items()}
 
 
-async def score_documents(ctx, query, documents, scope, trace, *, clauses=None, catalog=None):
+async def score_documents(ctx, query, documents, scope, trace, *, catalog=None):
     texts = {k: v.get("retrieval", v["text"]) for k, v in documents.items()}
-    focus_routes = {}
-    if scope == "checklists" and (clauses or trace.get("automatic")):
-        for key, doc in documents.items():
-            if (rich := doc.get("focus_text")) and rich != texts[key]:
-                alias = f"{key}\0focus"
-                texts[alias] = rich
-                focus_routes[alias] = key
     # Only the revision from which these documents were built may publish them.
-    # Supplied documents without a source snapshot can still be ranked privately.
     options = dict(catalog=catalog, detached=catalog is None) if scope == "checklists" else {}
-    try:
-        scores = await dense_scores(ctx, query, texts, scope, trace, clauses=clauses, **options)
-    except _journal.WriteError:
-        raise
-    except Exception as exc:
-        # A live search can still use the original cue if indexing the optional
-        # view failed. Library sync must report failure to build either view.
-        if not focus_routes or trace.get("automatic"):
-            raise
-        check_cancelled()
-        trace["clause_error"] = str(exc) or type(exc).__name__
-        clauses.clear()
-        for alias in focus_routes:
-            del texts[alias]
-        focus_routes.clear()
-        scores = await dense_scores(ctx, query, texts, scope, trace, **options)
-    for alias in focus_routes:
-        del scores[alias]
-    for item in clauses or ():
-        if scope == "checklists":
-            item["focus_matches"] = set()
-            for alias, key in focus_routes.items():
-                value = item["scores"].pop(alias)
-                if value > item["scores"][key]:
-                    item["scores"][key] = value
-                    item["focus_matches"].add(key)
-    return scores
+    return await dense_scores(ctx, query, texts, scope, trace, **options)
 
 
-def nominations(rankings):
-    """Take the next distinct candidate from each ranking in trigger order."""
-    streams = [iter(rows) for rows in rankings]
-    seen = set()
-    while streams:
-        previous = len(seen)
-        for index, stream in enumerate(streams, 1):
-            for key in stream:
-                if key not in seen:
-                    seen.add(key)
-                    yield index, key
-                    break
-        if len(seen) == previous:
-            break
+def vector_order(scores):
+    """Order once at full precision. Round only the recorded display values."""
+    if not all(math.isfinite(value) for value in scores.values()):
+        raise ValueError(contract.text("vector_messages", "dimensions"))
+    return sorted(scores, key=lambda key: (-scores[key], key))
 
 
-def supplement(clauses, primary, ordered, trace):
-    if not clauses or len(ordered) <= len(primary):
-        return []
-    seen = set(primary)
-    full = {k: n for n, k in enumerate(ordered, 1)}
-    rankings = []
-    for part in clauses:
-        scores = part["scores"]
-        ranking = sorted(scores, key=lambda k: (-scores[k], k))[:policy.recall.candidates]
-        part["positions"] = {k: n for n, k in enumerate(ranking, 1)}
-        rankings.append([k for k in ranking if k not in seen])
-    hits = []
-    for source, key in nominations(rankings):
-        part = clauses[source - 1]
-        hit = dict(candidate=key, start=part["start"], end=part["end"],
-                   clause_rank=part["positions"][key], full_rank=full[key],
-                   cosine=round(part["scores"][key], policy.recall.score_decimals))
-        if "focus_matches" in part:
-            hit["matched_view"] = "cue_focus" if key in part["focus_matches"] else "cue"
-        hits.append(hit)
-        if len(hits) >= policy.recall.clause_candidates:
-            break
-    if hits:
-        trace["clause_hits"] = hits
-    return hits
+def select_vector(ctx, kind, scores, audit):
+    """Expose the beginning of an ordered shortlist without a second scoring pass."""
+    check_cancelled()
+    started = contract.now()
+    limit = _rerank.selection_limit(kind, len(scores))
+    trace = audit["rerank"] = dict(
+        backend="vector", shortlisted=len(scores), limit=limit, selected=[],
+        scores=[dict(number=i, score=value) for i, value in enumerate(scores, 1)])
+    options = ctx.cfg["todos"].get("recall_selector")
+    if not options or not options["enabled"]:
+        trace.update(state="unavailable", reason="disabled" if options else "not_configured")
+    elif not scores:
+        trace.update(state="no_candidates", reason="no_candidates")
+    else:
+        trace.update(state="selected", selected=list(range(1, limit + 1)))
+    trace["elapsed_ms"] = round(1000 * (contract.now() - started))
+    check_cancelled()
+    return None if trace["state"] == "unavailable" else trace["selected"]
 
 
 async def ranked(ctx, query, documents, scope, trace, *, revision=None):
@@ -571,20 +472,19 @@ async def ranked(ctx, query, documents, scope, trace, *, revision=None):
         trace.update(population=len(documents), selected=names, ranking_kind="exact",
                      ranking=[dict(candidate=exact, rank=1, exact=True, **documents[exact]["origin"])])
         return names
-    clauses = (assignment_clauses(query) if trace.get("automatic") and scope in ("tools", "checklists")
-               and len(documents) > policy.recall.candidates else [])
-    scores = {}
+    names = []
     if documents:
         try:
             if settings(ctx):
-                scores = await score_documents(ctx, query, documents, scope, trace, clauses=clauses, catalog=revision)
+                scores = await score_documents(ctx, query, documents, scope, trace, catalog=revision)
+                names = vector_order(scores)
             else:
                 trace["vector_error"] = contract.text("vector_messages", "missing_model")
         except asyncio.CancelledError:
             raise
         except Exception as exc:
             trace["vector_error"] = str(exc) or type(exc).__name__
-    names, hits = sorted(scores, key=lambda k: (-scores[k], k)), []
+    hits = []
     for rank, key in enumerate(names, 1):
         row = dict(candidate=key, rank=rank, vector_rank=rank,
                    cosine=round(scores[key], policy.recall.score_decimals), **documents[key]["origin"])
@@ -592,17 +492,7 @@ async def ranked(ctx, query, documents, scope, trace, *, revision=None):
     if trace.get("collection") == "practices":
         trace["passages"] = len(documents)
     if trace.get("automatic"):
-        primary = names[:policy.recall.candidates]
-        extra = supplement(clauses, primary, names, trace)
-        if extra:
-            nominated = {item["candidate"] for item in extra}
-            rows = [dict(**item, vector_rank=item["full_rank"], **documents[item["candidate"]]["origin"])
-                    for item in extra]
-            hits = hits[:len(primary)] + rows + [hit for hit in hits[len(primary):] if hit["candidate"] not in nominated]
-            for n, row in enumerate(hits, 1):
-                row["rank"] = n
-            names = [row["candidate"] for row in hits]
-        trace["shortlist"] = names[:len(primary)+len(extra)]
+        trace["shortlist"] = names[:policy.recall.candidates]
     else:
         trace["selected"] = names[:policy.recall.checklists if scope == "checklists" else policy.recall.tools]
     trace.update(population=len(documents), ranking_kind="vector", ranking=hits)
@@ -634,22 +524,10 @@ def checklist_document(row):
     return content.join([*row["path"], checklists.situation(row["overview"])])
 
 
-def checklist_focus_document(row):
-    return content.join([checklist_document(row), *checklists.focus_fields(row)["focus"]])
-
-
-def checklist_views(row, include_focus):
-    doc = dict(text=checklist_document(row))
-    if include_focus:
-        doc["focus_text"] = checklist_focus_document(row)
-    return doc
-
-
 def _checklist_snapshot(ctx):
     raw, rows = checklists.snapshot(ctx)
     version = checklist_index_revision(raw)
-    texts = {(key, view): text for key, row in checklists.runnable(rows, {}).items()
-             for view, text in checklist_views(row, True).items()}
+    texts = {key: checklist_document(row) for key, row in checklists.runnable(rows, {}).items()}
     return version, texts
 
 
@@ -707,7 +585,7 @@ async def suggest_tools(ctx, catalog, text, turn):
         await candidates(ctx, list(catalog.values()), text, lookup, automatic=True)
         trace = lookup["retrieval"]
         audit.update(current_query(text), population=trace["population"], shortlist=trace["shortlist"])
-        for key in ("clause_hits", "clause_error", "query_prefix", "vector_error"):
+        for key in ("query_prefix", "vector_error"):
             if key in trace:
                 audit[key] = trace[key]
         trace["selected"] = audit["matches"] = []
@@ -717,11 +595,11 @@ async def suggest_tools(ctx, catalog, text, turn):
             audit.update(state="failed", error=trace["vector_error"])
             return [], trace
         pool = trace["ranking"][:len(trace["shortlist"])]
-        descriptions = [dict(name=row["candidate"], description=row["description"]) for row in pool]
-        for item in descriptions:
-            if operations := deferred_operations(catalog[item["name"]]):
-                item["operations"] = operations
-        picks = await select_recall(ctx, "tools", text, descriptions, audit)
+        if dedicated_ranker(ctx):
+            picks = select_vector(ctx, "tools", [row["cosine"] for row in pool], audit)
+        else:
+            descriptions = [dict(name=row["candidate"], description=row["description"]) for row in pool]
+            picks = await select_recall(ctx, "tools", text, descriptions, audit)
         if picks is None:
             audit.update(state="failed", error=audit["rerank"]["reason"])
             return [], trace
@@ -737,7 +615,7 @@ async def suggest_tools(ctx, catalog, text, turn):
 
 
 def rank_notes(primary, source):
-    ordered = sorted(primary, key=lambda key: (-primary[key], key))
+    ordered = vector_order(primary)
     return [dict(id=k, source=source, cosine=round(primary[k], policy.recall.score_decimals))
             for k in ordered[:policy.recall.candidates]]
 
@@ -795,11 +673,9 @@ def triggers(frame, text, parts):
 
 async def select_recall(ctx, kind, query, descriptions, audit):
     """Return ordered one-based positions. Only a successful selector may admit a match."""
-    limit = policy.recall.candidates + len(audit.get("clause_hits", ()))
+    limit = policy.recall.candidates
     candidates = [dict(number=n, **item) for n, item in enumerate(descriptions[:limit], 1)]
     trace = audit["rerank"] = dict(state="unavailable", shortlisted=len(candidates))
-    if len(candidates) > policy.recall.candidates:
-        trace["primary_count"] = policy.recall.candidates
     if not candidates:
         trace.update(state="no_candidates", reason="no_candidates")
         return []
@@ -812,7 +688,7 @@ async def select_recall(ctx, kind, query, descriptions, audit):
         options = dict(options, think=override)
     fragments = _triggers.get() or [dict(origin="assignment", query=query)]
     run = _run_queries.get()
-    if override is None and _rerank.use_ranker(ctx):
+    if dedicated_ranker(ctx):
         check_cancelled()
         cache = run[0].setdefault(("ranker", kind), {}) if run is not None else None
         start = 0
@@ -821,7 +697,10 @@ async def select_recall(ctx, kind, query, descriptions, audit):
             end = start + len(fragment["query"])
             trace["sources"].append(dict(number=i, start=start, end=end, origin=fragment["origin"]))
             start = end + len("\n\n")
-        selected = await _rerank.rank_candidates(ctx, kind, query, candidates, trace, cache)
+        if kind != "memory":
+            trace.update(reason="missing_vector_ranking")
+            return None
+        selected = await _rerank.rank_memory(ctx, query, candidates, trace, cache, check=check_cancelled)
         check_cancelled()
         return selected
     if override is None and options.get("backend") != "chat":
@@ -848,23 +727,23 @@ async def select_recall(ctx, kind, query, descriptions, audit):
     return selected
 
 
-async def choose_notes(ctx, rows, audit, primary, *, clauses=None):
+async def choose_notes(ctx, rows, audit, primary):
     pool = rank_notes(primary, audit["source"])
-    if clauses:
-        extra = supplement(clauses, [item["id"] for item in pool],
-                           sorted(primary, key=lambda k: (-primary[k], k)), audit)
-        pool.extend(dict(id=item["candidate"], source=audit["source"], cosine=item["cosine"])
-                    for item in extra)
     audit["shortlist"] = [dict(item, name=" / ".join(rows[item["id"]]["path"])) for item in pool]
-    descriptions = []
-    for item in audit["shortlist"]:
-        row = rows[item["id"]]
-        descriptions.append(dict(name=item["name"], situation=checklists.situation(row["overview"]),
-                                 **checklists.focus_fields(row)))
-    picks = await select_recall(ctx, "notes", audit["query"], descriptions, audit)
+    if dedicated_ranker(ctx):
+        method = "vector"
+        picks = select_vector(ctx, "notes", [item["cosine"] for item in pool], audit)
+    else:
+        method = "reranked"
+        descriptions = []
+        for item in audit["shortlist"]:
+            row = rows[item["id"]]
+            descriptions.append(dict(name=item["name"], situation=checklists.situation(row["overview"]),
+                                     **checklists.focus_fields(row)))
+        picks = await select_recall(ctx, "notes", audit["query"], descriptions, audit)
     if picks is None:
         raise graph.Gap(contract.text("recall", "selector_unavailable"))
-    return [dict(pool[n - 1], method="reranked", candidate_number=n) for n in picks]
+    return [dict(pool[n - 1], method=method, candidate_number=n) for n in picks]
 
 
 async def select_note(ctx, catalog, rows, todo, audit, source="todo", *, query="", revision=None):
@@ -873,13 +752,10 @@ async def select_note(ctx, catalog, rows, todo, audit, source="todo", *, query="
         audit["state"] = "no_query"
         return []
     if settings(ctx):
-        clauses = assignment_clauses(query) if len(rows) > policy.recall.candidates else []
-        documents = {k: checklist_views(row, clauses) for k, row in rows.items()}
+        documents = {k: dict(text=checklist_document(row)) for k, row in rows.items()}
         audit["population"] = len(documents)
-
-        primary = await score_documents(ctx, query, documents, "checklists", audit,
-                                        clauses=clauses, catalog=revision)
-        return await choose_notes(ctx, rows, audit, primary, clauses=clauses)
+        primary = await score_documents(ctx, query, documents, "checklists", audit, catalog=revision)
+        return await choose_notes(ctx, rows, audit, primary)
 
     audit["state"] = "disabled"
     return []
@@ -895,8 +771,8 @@ def automatic_exclusions(turn, prior, kind):
     return excluded
 
 
-def bound_notes(ctx, catalog, turn, bindings, *, opened):
-    """Recheck exactly the visible positions that were opened or submitted for correction."""
+def bound_notes(ctx, catalog, turn, bindings):
+    """Recheck the visible methods without reranking or reassigning their positions."""
     if not bindings or "checklist" not in catalog:
         return []
     matches = []
@@ -905,17 +781,12 @@ def bound_notes(ctx, catalog, turn, bindings, *, opened):
         for binding in bindings:
             row = rows.get(binding["id"])
             if row and checklists.revision(ctx, row) == binding["revision"]:
-                match = dict(binding, path=row["path"], step_count=1 + len(row.get("tree", [])),
-                             **checklists.note_fields(row))
-                if opened:
-                    match.update(source="opened", method="opened")
-                matches.append(match)
+                matches.append(dict(binding, path=row["path"], step_count=1 + len(row.get("tree", [])),
+                                    **checklists.note_fields(row)))
     except _journal.WriteError:
         raise
     except Exception as exc:
         turn["note_error"] = str(exc) or type(exc).__name__
-    if opened and matches:
-        turn["note_lookup"] = dict(state="opened", opened=matches)
     return matches
 
 
@@ -966,7 +837,7 @@ async def candidates(ctx, tools, intent, turn, collection="tools", *, automatic=
             for key, item in checklists.runnable(saved, trace).items():
                 path = item["path"]
                 docs["checklist/" + key] = dict(
-                    **checklist_views(item, automatic),
+                    text=checklist_document(item),
                     origin=dict(path=path, checklist_id=key, revision=checklists.revision(ctx, item),
                                 **checklists.note_fields(item)))
         except (ValueError, KeyError, TypeError) as exc:
@@ -974,7 +845,7 @@ async def candidates(ctx, tools, intent, turn, collection="tools", *, automatic=
     else:
         docs = {k: tool_document(ctx, t) for k, t in by_name.items()}
     query = intent
-    if collection == "checklists" and "checklist/" + intent.strip() in docs:
+    if not automatic and collection == "checklists" and "checklist/" + intent.strip() in docs:
         query = "checklist/" + intent.strip()
     await ranked(ctx, query, docs, collection, trace,
                  revision=checklist_index_revision(raw) if raw is not None else None)
@@ -1346,8 +1217,45 @@ def observation(ctx, item, value, ok):
 
 
 def record(ctx, turn, request):
-    decision = {k: request[k] for k in ("messages", "tools", "native_prefix_chars") if k in request}
+    decision = {k: request[k] for k in ("messages", "tools", "native_prefix_chars", "native_tail_tools")
+                if k in request}
     turn["input_ref"] = window.archive(ctx, encode(ctx, decision))
+
+
+def save_entry_quotes(ctx, focus, turn):
+    """Freeze the fitted entry passages, independently of later library or index changes."""
+    memories = window.ordered_quotes(focus.get("memories", []))
+    knowledge = focus.get("knowledge", [])
+    if memories or knowledge:
+        turn["entry_quotes"] = window.archive(ctx, encode(ctx, dict(memories=memories, knowledge=knowledge)))
+
+
+def retain_entry_quotes(ctx, focus, state, entry):
+    """Replay visible passages in display order. No query, ranking or selection occurs here."""
+    if not (ref := entry.get("entry_quotes")):
+        return
+    quotes = contract.codec().loads(window.resolve(ctx, ref))
+    number = entry["practice_id"]
+    audit = entry.get("memory_lookup", {})
+    if memories := quotes["memories"]:
+        shown = audit["shown"]
+        positions = [hit["position"] for hit in shown]
+        if (len(memories) != len(shown) or any(hit["position"] != row["position"]
+                or not _inputs._same_memory_range(row, hit) for hit, row in zip(memories, shown))):
+            raise graph.Gap(contract.text("input_errors", "memory_snapshot"))
+        focus["memories"] = memories
+        retained = dict(source=number, state="retained", positions=positions, shown=[],
+                        candidates=[row for row in audit["candidates"] if row.get("position") in positions])
+        if audit.get("vector_error"):
+            retained["vector_error"] = audit["vector_error"]
+        if audit.get("fulltext", {}).get("error"):
+            retained["fulltext"] = dict(error=audit["fulltext"]["error"])
+        if pending := audit.get("cache", {}).get("pending_ranges"):
+            retained["cache"] = dict(pending_ranges=pending)
+        state["retained_memory"] = focus["retained_memory"] = retained
+    if knowledge := quotes["knowledge"]:
+        focus["knowledge"] = knowledge
+        state["retained_knowledge"] = dict(source=number)
 
 
 def entries(rec, *, include_waiting=False, number=None):
@@ -1983,6 +1891,8 @@ def decision_record(rec, number):
 
 
 def memory_scope(source):
+    if predecessor := source.get("handoff_from"):
+        return contract.text("recall", "memory_handoff", number=predecessor), not source.get("caller")
     if source.get("caller"):
         return contract.text("recall", "memory_step" if source.get("active_checklist") else "memory_child",
                              caller=source["caller"]), False
@@ -1999,7 +1909,7 @@ def automatic_quote(passage, source, present, assignments):
     if kind == "todo_assignment":
         brief = source.get("destination")
         step = source.get("todo", {}).get("role") == "step"
-        if not step and brief and brief in assignments:
+        if not step and brief and brief in assignments and not source.get("handoff_from"):
             return None
         hit["fields"] = content.memory_fields(source)
     if kind == "tool_receipt":
@@ -2366,7 +2276,7 @@ def archive_scope(rec, turn, view):
         scope = dict(user_turn=row["turn"], current_turn=len(rows),
                      scope=contract.text("read_archive", "current" if current else "earlier"))
         if current:
-            indexed = dialogue.indexed(turn.get("memory_lookup", {}).get("shown", ()))
+            indexed = dialogue.indexed(_inputs.memory_bindings(turn).get("shown", ()))
             if indexed:
                 scope["earlier_user_turns"] = indexed
         return scope
@@ -2393,7 +2303,7 @@ def bind_memory(ctx, turn, item, session):
         rows = trace.get("ranking", [])
         field = "rank"
     else:
-        rows = turn.get("memory_lookup", {}).get("shown", [])
+        rows = _inputs.memory_bindings(turn).get("shown", [])
         field = "index"
     if index > len(rows) or rows[index - 1].get(field) != index:
         raise graph.Gap(contract.text("read_archive", "bad_index"))

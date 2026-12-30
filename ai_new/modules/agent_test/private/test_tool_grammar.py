@@ -207,14 +207,24 @@ class NativeToolGrammarTest(unittest.TestCase):
                 _schema.check_parameters(signatures)
 
     def test_native_batches_only_offer_prior_siblings_after_delegation(self):
+        from hive_policy import provider_tools
+        menu = _schema.native_signatures([self.catalog["todo"]])
+        self.assertIn("handoff:true", _tool_grammar.menu(menu, json.dumps))
+        provider = provider_tools(menu, json)[0]["function"]
+        self.assertIn("expected_output, handoff=true)", provider["description"])
+        self.assertEqual(provider["parameters"], menu[0]["function"]["parameters"])
         grammar = self.grammar(*(self.catalog[k] for k in ("exec", "todo", "done", "ticket_close")))
         work = _call("exec", argv=["x"])
         first, empty, next_call = _todo(), _todo(receive=[]), _todo(receive=[1])
+        transfer = _todo(handoff=True)
         close, done = _call("ticket_close", verdict="accepted"), _call("done", input="ok")
-        for batch in ([work, empty], [first, next_call], [work, first, work, next_call, close],
+        for batch in ([transfer], [work, empty], [first, next_call], [work, first, work, next_call, close],
                       [empty, empty, _todo(receive=[1, 2])], [close], [done], [work, close]):
             self.assertTrue(self.accepts(grammar, *batch), batch)
         for batch in ([next_call], [work, next_call], [work, work, next_call], [done, work], [work, done],
+                      [transfer, work], [work, transfer], [first, transfer], [transfer, first], [transfer, close],
+                      [_todo(handoff=False)], [_todo(handoff=1)], [_todo(handoff="true")], [_todo(handoff=None)],
+                      [_todo(handoff=True, receive=[])], [_todo(receive=[], handoff=True)],
                       [first, done], [done, done], [close, first], [work, close, work], [first, close, next_call]):
             self.assertFalse(self.accepts(grammar, *batch), batch)
         todo = self.grammar(self.catalog["todo"])
@@ -238,14 +248,21 @@ class NativeToolGrammarTest(unittest.TestCase):
         self.assertNotIn(refs, fields["required"])
         self.assertEqual(fields["properties"][refs]["type"], "array")
         self.assertEqual(fields["properties"][refs]["items"], {"type": "integer", "minimum": 1})
-        roles.update(earlier_siblings="from_slots", final="commit", exclusive="return_only")
+        roles.update(earlier_siblings="from_slots", handoff="replace", final="commit", exclusive="return_only")
         source = deepcopy(self.catalog["todo"])
-        next(p for p in source["params"] if p["name"] == "receive")["name"] = roles["earlier_siblings"]
+        for key, field in (("receive", roles["earlier_siblings"]), ("handoff", roles["handoff"])):
+            next(p for p in source["params"] if p["name"] == key)["name"] = field
+            for form in source["forms"]:
+                for group in ("required", "optional"):
+                    if key in form.get(group, ()):
+                        form[group][form[group].index(key)] = field
         final = dict(self.catalog["ticket_close"], name=roles["final"])
         exclusive = dict(self.catalog["done"], name=roles["exclusive"])
         with TemporaryDirectory() as root, patch("hive_policy.demand_directory", return_value=Path(root)):
             (Path(root) / "todo-infer.yaml").write_text(yaml.safe_dump(dict(batch=roles)), encoding="utf8")
             grammar = self.grammar(source, final, exclusive)
+            self.assertTrue(self.accepts(grammar, _todo(replace=True)))
+            self.assertFalse(self.accepts(grammar, _todo(), _todo(replace=True)))
             self.assertFalse(self.accepts(grammar, _todo(from_slots=[1])))
             self.assertTrue(self.accepts(grammar, _todo(), _todo(from_slots=[1])))
             with self.assertRaises(_graph.Gap):

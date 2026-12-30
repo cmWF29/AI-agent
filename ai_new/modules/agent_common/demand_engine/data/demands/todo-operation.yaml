@@ -15,6 +15,11 @@ what:
     A receipt keeps the actual operation values separate from its YAML instructions.
   promise: >-
     Validate each submitted native call against the closed form offered in that decision.
+    A Todo with handoff enabled is a single transfer of the current return
+    address. Reject a mixed batch or a sibling dependency before any operation.
+    Only ordinary Todo calls allocate child slots. A handoff in a Checklist
+    step preserves the enclosing run and the active step's slot. Collect its
+    successor's final reply and the slot's evidence before advancing.
     Use the same ticket verdict enumeration at admission and execution. Require nonnegative
     process limits, nonblank identifiers and required prose, preserving literal text, empty
     lines and optional arguments where allowed. For Memory time filters require a calendar

@@ -183,6 +183,7 @@ class VectorIndexTest(unittest.IsolatedAsyncioTestCase):
     async def test_stopped_background_page_withdraws_from_embedding_queue(self):
         import asyncio
         import threading
+        from contextvars import Context
         from unittest.mock import Mock
         from hive_policy import listener_slot
 
@@ -195,7 +196,7 @@ class VectorIndexTest(unittest.IsolatedAsyncioTestCase):
         endpoint = _recall.embedding_endpoint(self.ctx)
         with patch.object(_recall, "embed", self.transport):
             async with listener_slot(endpoint, policy.pc.resident.embedding_parallel):
-                blocked = asyncio.create_task(page(stop.is_set))
+                blocked = asyncio.create_task(page(stop.is_set), context=Context())
                 await asyncio.sleep(0)
                 self.assertFalse(blocked.done())
                 stop.set()
@@ -204,6 +205,25 @@ class VectorIndexTest(unittest.IsolatedAsyncioTestCase):
         db.range_failed.assert_not_called()
         db.resume.assert_not_called()
         self.assertIsNone(_recall._run_queries.get())
+
+        # The runtime starts each page on a worker without the originating Todo's context.
+        async def network(name, payload, caller):
+            self.assertEqual(name, "net.request")
+            self.assertIsNone(_contract._active.get(None))
+            self.assertIsNone(_recall._query_meter.get())
+            self.assertEqual(_recall._triggers.get(), ())
+            self.assertFalse(_recall._run_queries.get()[1]())
+            return dict(ok=True, text='{"embeddings":[[1,0]]}')
+
+        self.ctx.api.acall = AsyncMock(side_effect=network)
+        with patch.object(_recall, "embed", self.transport), _recall.run_queries(lambda: True), \
+                _recall.query_batch([dict(origin="assignment", query="foreground")]):
+            fresh = _recall._pending_page(self.ctx, db, None, "model-a", {"cold": ("text", [])}, {})
+            self.assertFalse(await asyncio.create_task(fresh(lambda: False), context=Context()))
+            self.assertTrue(_recall._run_queries.get()[1]())
+        self.ctx.api.acall.assert_awaited_once()
+        db.resume.assert_called_once_with({"cold": [1., 0.]}, staging=None)
+        db.range_failed.assert_not_called()
 
     async def test_capabilities_share_a_query_but_memory_uses_unmodified_text(self):
         model, prefix = next(iter(load(MODULES / "agent/todos/data/prompts.yaml")["capability_queries"].items()))
@@ -352,32 +372,41 @@ class VectorIndexTest(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn("selected", trace)
             self.assertEqual(cache, {})
 
-    async def test_reranker_keeps_custom_tool_descriptions_distinct_from_operation_hints(self):
-        import json
-        self.ctx.cfg["todos"].update(
-            reranker_url=f"http://127.0.0.1:{policy.pc.ports.reranker}{policy.reranker_model.path}",
-            recall_selector=dict(enabled=True, backend=policy.reranker.backend))
-        description = "Read a report. Retain the source heading."
-        hint = "Read the first section."
-        tool = dict(name="custom_report", description=description,
-                    operations={"custom_report.read": hint})
-        neighbor = dict(name="other_tool", description="Inspect a directory.")
-        response = ranker_response([dict(index=i, relevance_score=int(i == 1)) for i in range(3)])
-        with patch.object(self.ctx.api, "acall", AsyncMock(return_value=response), create=True) as send:
-            for purpose in (None, description, "Inspect reports"):
-                edit = {} if purpose is None else {tool["name"]: purpose}
-                candidate = dict(tool)
-                audit = {}
-                with patch.dict(_contract.section("directory")["briefs"], edit):
-                    result = await _recall.select_recall(self.ctx, "tools", "Report", [neighbor, candidate], audit)
-                self.assertEqual(result, [2], "Only the declared capability qualified")
-                self.assertEqual(audit["rerank"]["operations"], [])
-                body = json.loads(send.await_args.args[1]["body"])
-                lines = [tool["name"], description]
-                if purpose and purpose != description:
-                    lines.insert(1, purpose)
-                self.assertEqual(body["documents"], ["other_tool\nInspect a directory.", "\n".join(lines), hint])
-            self.assertEqual(send.await_count, 3)
+    async def test_vector_order_and_automatic_limits_follow_the_contract(self):
+        from hive_policy import load_policy
+        from ai_new.modules.agent.todos.private import _rerank
+        directory = MODULES / "agent_common/demand_engine/data/demands"
+        query = "Read. Write"
+        docs = {k: dict(text=k, origin={}) for k in "zyxw"}
+        rows = {k: dict(path=[k]) for k in docs}
+        # y and z tie only at display precision. x and w actually tie.
+        scores = {"z": .99, "y": .9899999999, "x": -.4, "w": -.4}
+        for count, depth in ((1, 2), (2, 3)):
+            config = load_policy(directory, {"policy.recall.candidates": depth,
+                                            "policy.recall.automatic_tools": count, "policy.recall.automatic_notes": 1,
+                                            "policy.recall.automatic_memory": 1})
+            self.ctx.cfg["todos"]["recall_selector"] = dict(enabled=True, backend=config.reranker.backend)
+            with patch.object(_recall, "policy", config), patch.object(_rerank, "policy", config), \
+                    patch.object(_recall, "score_documents", AsyncMock(return_value=scores)):
+                trace = dict(automatic=True)
+                ordered = await _recall.ranked(self.ctx, query, docs, "tools", trace)
+                self.assertEqual(ordered, ["z", "y", "w", "x"], "Use full precision, then deterministic ties")
+                self.assertEqual(trace["shortlist"], ordered[:depth])
+                audit = dict(query=query, source="todo")
+                matches = await _recall.choose_notes(self.ctx, rows, audit, scores)
+                self.assertEqual([item["id"] for item in matches], ["z"])
+                self.assertEqual([item["id"] for item in audit["shortlist"]], ordered[:depth])
+                for kind, size in (("tools", count), ("notes", 1)):
+                    values = [scores[k] for k in ordered[:depth]]
+                    evidence = {}
+                    chosen = _recall.select_vector(self.ctx, kind, values, evidence)
+                    self.assertEqual(chosen, list(range(1, size+1)))
+                    self.assertEqual(evidence["rerank"]["operations"], [])
+                    self.assertEqual(_recall.select_vector(self.ctx, kind, [], evidence), [])
+                    self.assertFalse(evidence["rerank"]["selected"])
+                self.ctx.cfg["todos"]["recall_selector"]["enabled"] = False
+                self.assertIsNone(_recall.select_vector(self.ctx, "tools", values, evidence))
+                self.assertFalse(evidence["rerank"]["selected"])
 
     async def test_memory_relevance_weight_only_reorders_qualified_competitors(self):
         from hive_policy import load_policy
@@ -571,7 +600,6 @@ class VectorIndexTest(unittest.IsolatedAsyncioTestCase):
                 docs[name] = dict(text=name, origin=dict(description=name))
                 rows[name] = dict(path=[name], overview="cue", focus="point", step="private step", tree=[])
                 self.vectors[name] = self.vectors[_recall.checklist_document(rows[name])] = direction
-                self.vectors[_recall.checklist_focus_document(rows[name])] = direction
         self.ctx.cfg["todos"]["recall_selector"] = dict(enabled=True, profile="pc", think=False, backend="chat")
         return query, parts, docs, rows
 
@@ -580,16 +608,12 @@ class VectorIndexTest(unittest.IsolatedAsyncioTestCase):
         from ._prompt_fixture import selector_numbers, selector_choices
         query, parts, docs, rows = self.compound_assignment()
         primary = [k for k in docs if k.startswith("p")]
-        # A lexically earlier title view ties the best full cue. It must not
-        # displace a single primary result or replace its own clause cue.
-        self.vectors[_recall.checklist_focus_document(rows["a01"])] = self.vectors[query]
-        extra = [f"{prefix}{i:02}" for i in range(1, 6) for prefix in "abc"]
-        expected = primary + extra
+        expected = primary[:policy.recall.candidates]
         audit, trace, calls = {}, dict(automatic=True), []
         async def answer(name, request, caller=None):
             calls.append((name, request))
             kind = request["response_format"]["json_schema"]["name"].removesuffix("_selection")
-            selected = selector_choices(kind, [expected.index("b05")+1])
+            selected = selector_choices(kind, [len(expected)])
             return dict(ok=True, finish="stop", content=json.dumps(dict(selected=selected)))
 
         room = dict(ok=True, input_tokens=500, capacity=16384)
@@ -603,14 +627,10 @@ class VectorIndexTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(trace["shortlist"], expected)
         self.assertCountEqual(names, docs)
         self.assertEqual([item["id"] for item in audit["shortlist"]], expected)
-        self.assertEqual([item["id"] for item in notes], ["b05"])
-        self.assertEqual([names[n-1] for n in picked], ["b05"])
-        self.assertEqual([dict(hit, matched_view="cue") for hit in trace["clause_hits"]], audit["clause_hits"])
-        for name in [query, *parts]:
-            self.assertEqual(self.sent.count(name), 1)
-        hit = next(x for x in audit["clause_hits"] if x["candidate"] == "b05")
-        self.assertEqual(query[hit["start"]:hit["end"]], parts[1])
-        self.assertEqual((hit["clause_rank"], hit["full_rank"]), (5, 25))
+        self.assertEqual([item["id"] for item in notes], expected[-1:])
+        self.assertEqual([names[n-1] for n in picked], expected[-1:])
+        self.assertEqual(self.sent.count(query), 1)
+        self.assertFalse(set(parts) & set(self.sent), "Only the complete assignment is a retrieval query")
         self.assertEqual(len(calls), 2)
         for api, request in calls:
             self.assertEqual(api, "llm.chat")
@@ -618,103 +638,52 @@ class VectorIndexTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(selector_numbers(fields), list(range(1, len(expected)+1)))
             text = request["messages"][0]["content"]
             self.assertIn(query, text)
-            self.assertIn("b05", text)
+            self.assertIn(expected[-1], text)
+            self.assertNotIn("b05", text)
             self.assertNotIn("private step", text)
-            self.assertNotIn("clause_rank", text)
 
     async def test_compound_assignment_limits_and_selector_pressure(self):
         import json
-        from hive_policy import load_policy
         from ._prompt_fixture import selector_numbers
-        query, parts, docs, rows = self.compound_assignment()
-        directory = MODULES / "agent_common/demand_engine/data/demands"
-        for budget in (0, 2):
-            settings = load_policy(directory, {"policy.recall.clause_candidates": budget})
-            self.sent.clear()
-            with patch.object(_recall, "policy", settings), \
-                    _recall.query_batch([dict(origin="assignment", query=query)]):
-                trace = dict(automatic=True)
-                await _recall.ranked(self.ctx, query, docs, "tools", trace)
-                self.assertEqual(len(trace["shortlist"]), policy.recall.candidates + budget)
-                self.assertEqual(parts[0] in self.sent, bool(budget))
+        query, parts, _, rows = self.compound_assignment()
+        depth = policy.recall.candidates
+
         def cost(ctx, request):
             fields = request["response_format"]["json_schema"]["schema"]["properties"]
             count = len(selector_numbers(fields))
             return dict(ok=True, input_tokens=500 if count <= room else 16384, capacity=16384)
-        for room in (6, 10, 12):
+        for room in (depth - 1, depth, depth + 1):
             audit = {}
             empty = dict(ok=True, finish="stop", content=json.dumps(dict(selected=[])))
             with _recall.query_batch([dict(origin="assignment", query=query)]), \
                     patch.object(self.ctx.api, "acall", AsyncMock(return_value=empty), create=True) as calls, \
                     patch.object(_recall._rerank, "measure", AsyncMock(side_effect=cost)):
                 self.assertEqual(await _recall.select_note(self.ctx, {}, rows, {}, audit, query=query), [])
-            self.assertEqual(calls.await_count, 2 if room < 10 else 1)
+            self.assertEqual(calls.await_count, 2 if room < depth else 1)
             offered = [n for call in calls.await_args_list for n in selector_numbers(
                 call.args[1]["response_format"]["json_schema"]["schema"]["properties"])]
-            self.assertEqual(offered, list(range(1, max(room, 10)+1)))
-            self.assertEqual(audit["rerank"]["omitted_supplemental"], 25-len(offered))
-        for failure in (False, True):
-            multiline = query.replace("。 ", "\n")
-            self.vectors[multiline] = self.vectors[query]
-            audit = {}
-            def recover(ctx, request):
-                if failure and sizing.await_count == 1:
-                    return dict(ok=False, code="measurement failed")
-                if not failure and "S2" in request["messages"][0]["content"]:
-                    return dict(ok=True, input_tokens=16384, capacity=16384)
-                return dict(ok=True, input_tokens=500, capacity=16384)
-            with _recall.query_batch([dict(origin="assignment", query=multiline)]), \
-                    patch.object(self.ctx.api, "acall", AsyncMock(return_value=empty), create=True) as calls, \
-                    patch.object(_recall._rerank, "measure", AsyncMock(side_effect=recover)) as sizing:
-                self.assertEqual(await _recall.select_note(self.ctx, {}, rows, {}, audit, query=multiline), [])
-            self.assertEqual(calls.await_count, 1)
-            self.assertEqual(audit["rerank"]["omitted_supplemental"], 15)
-            self.assertIn("supplemental_sizing_failure" if failure else "line_measurements", audit["rerank"])
+            self.assertEqual(offered, list(range(1, depth+1)))
+            self.assertFalse(set(parts) & set(self.sent))
 
-    async def test_compound_assignment_excludes_non_assignment_and_survives_failure(self):
+    async def test_compound_assignment_fails_without_secondary_queries(self):
         query, parts, docs, rows = self.compound_assignment()
-        short = "x, x"
-        compact = "A,  ,B; A, C"
-        with _recall.query_batch([dict(origin="assignment", query=compact)]):
-            spans = _recall.assignment_clauses(compact)
-            self.assertEqual([compact[span["start"]:span["end"]] for span in spans], ["A", "B", "C"])
-        long = query + "x" * policy.recall.clause_trigger_chars
-        edges = parts[0] + "\n" + parts[-1]
-        with _recall.query_batch([dict(origin="assignment", query=edges, excerpted=True)]):
-            self.assertEqual(_recall.assignment_clauses(edges), [])
-        for text, origin in [(short, "assignment"), (long, "assignment"), (parts[0], "assignment"),
-                             (query, "receipt"), (query, "rejection"), (query, "activity")]:
-            with _recall.query_batch([dict(origin=origin, query=text)]):
-                self.assertEqual(_recall.assignment_clauses(text), [])
         embed = _recall.embed
-        async def fail(ctx, texts):
-            if parts[0] in texts:
-                raise RuntimeError("secondary batch unavailable")
-            return await embed(ctx, texts)
-        with _recall.query_batch([dict(origin="assignment", query=query)]):
-            explicit = await _recall.ranked(self.ctx, query, docs, "tools", {})
-            self.assertNotIn(parts[0], self.sent)
-            trace = dict(automatic=True)
-            with patch.object(_recall, "embed", fail):
-                names = await _recall.ranked(self.ctx, query, docs, "tools", trace)
-            self.assertEqual(names, explicit)
-            self.assertEqual(trace["shortlist"], explicit[:policy.recall.candidates])
-            self.assertEqual(trace["clause_error"], "secondary batch unavailable")
 
-        async def fail_index(ctx, texts):
-            if any(text.endswith("\npoint") for text in texts):
-                raise RuntimeError("extended view unavailable")
+        async def fail(ctx, texts):
+            if query in texts:
+                raise RuntimeError("primary query unavailable")
             return await embed(ctx, texts)
-        audit = {}
-        empty = dict(ok=True, finish="stop", content='{"selected":[]}')
+
         with _recall.query_batch([dict(origin="assignment", query=query)]), \
-                patch.object(_recall, "embed", fail_index), \
-                patch.object(self.ctx.api, "acall", AsyncMock(return_value=empty), create=True), \
-                patch.object(_recall._rerank, "measure", AsyncMock(return_value=dict(
-                    ok=True, input_tokens=500, capacity=16384))):
-            self.assertEqual(await _recall.select_note(self.ctx, {}, rows, {}, audit, query=query), [])
-        self.assertEqual(audit["clause_error"], "extended view unavailable")
-        self.assertEqual([row["id"] for row in audit["shortlist"]], explicit[:policy.recall.candidates])
+                patch.object(_recall, "embed", fail):
+            trace = dict(automatic=True)
+            names = await _recall.ranked(self.ctx, query, docs, "tools", trace)
+            self.assertEqual(names, [])
+            self.assertEqual(trace["shortlist"], [])
+            self.assertEqual(trace["vector_error"], "primary query unavailable")
+            with self.assertRaisesRegex(RuntimeError, "primary query unavailable"):
+                await _recall.select_note(self.ctx, {}, rows, {}, {}, query=query)
+        self.assertFalse(set(parts) & set(self.sent))
 
     def memory_sources(self, rows):
         turns = {}

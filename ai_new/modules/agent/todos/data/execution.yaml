@@ -11,7 +11,7 @@ transitions:
     block: blocked
   waiting_tool: {result: slots, error: slots, closed: closed, block: blocked}
   preparing: {request: waiting_model, block: blocked}
-  waiting_model: {here: slots, resume_request: preparing, accept: children, done: returning, reject: preparing, block: blocked}
+  waiting_model: {here: slots, resume_request: preparing, accept: children, handoff: returned, done: returning, reject: preparing, block: blocked}
   children: {run_local: slots, dispatch: waiting_child, collected: preparing, block: blocked}
   waiting_child: {child_result: children, block: blocked}
   returning: {return: returned, block: blocked}
@@ -53,7 +53,6 @@ model_input:
     child: [goal, context, constraints, expected_output]
     step: [goal, context, constraints, expected_output, step]
     reflection: [overview, steps]
-  recall_clause_boundary: '[,;!?\u3002\uff01\uff1f\uff1b\uff0c\uff1a\r\n]+|[.:](?=\s|$)|\Z'
   # In preference order, keep the separator with the preceding Memory passage.
   memory_passage_boundaries:
     - '\n(?:[^\S\r\n]*\r?\n)+'
@@ -91,8 +90,6 @@ model_input:
   entry_actions:
     checklist: [list, open, run]
     project_tool: [list, show]
-  automatic_entry_actions:
-    context: [status, list]
   # Related controls are references. A declared result or argument reader
   # has its own binding to the returned source.
   receipt_references: [search_reader, manager]

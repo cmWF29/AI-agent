@@ -610,7 +610,8 @@ def proxy_route(name, storage, ctx, payload):
     """Apply branch isolation before consulting the executing node's workspace."""
     if name == "store.read_text" and payload.get("module") == "agent/web":
         return _local_route(name, ctx, payload)
-    if _branch.active.get() or name in ("store.workspace", "store.ticket_output", "store.write_workspace_text"):
+    if _branch.active.get() or name in ("store.workspace", "store.workspace_excerpt",
+                                        "store.ticket_output", "store.write_workspace_text"):
         result = _local_route(name, ctx, payload)
         if (name == "store.read_text" and not result.get("exists")
                 and payload.get("module") == "agent/logs" and _branch.active.get()):

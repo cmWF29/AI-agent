@@ -2,7 +2,7 @@
 
 from hive_policy import policy
 
-from . import _schema, _messages, _inputs
+from . import _schema, _messages, _inputs, _workspace
 from . import _dialogue
 from . import _content as content
 from . import _graph as graph
@@ -21,7 +21,7 @@ def search_guidance(collection, ranking_kind):
         "tools": contract.text("search_guidance", "tools"),
         "checklists": contract.text("search_guidance", "checklists"),
     }
-    guide = contract.text("search_guidance", "scores" if ranking_kind == "vector" else "exact")
+    guide = contract.text("search_guidance", "scores" if ranking_kind == "vector" else ranking_kind)
     return guide + " " + purpose.get(collection, contract.text("search_guidance", "fallback"))
 
 
@@ -414,38 +414,89 @@ def estimate(text):
     return (ascii_chars + width - 1) // width + len(text) - ascii_chars
 
 
-def _notice(focus, part):
-    args = dict(action="read", number=focus["first"], view="input")
+def _file_text(ctx, session, file):
+    source = file["source"]
+    entry = session.get("sources", {}).get(source)
+    if not entry:
+        raise graph.Gap(contract.text("context_messages", "source_missing"))
+    original = resolve(ctx, entry)
+    start = file.get("offset", 0)
+    body = original[start:start + file["chars"]]
+    if len(body) != file["chars"]:
+        raise graph.Gap(contract.text("context_messages", "source_missing"))
+    return body
+
+
+def restore_files(ctx, session, turn, written):
+    """Recreate a recorded request's file bindings in the active private workspace."""
+    mapping = turn.get("input_map", {})
+    for parts in (mapping.get("parts", ()), *mapping.get("message_parts", {}).values()):
+        for part in parts:
+            if not (file := part.get("workspace_file")) or file["digest"] in written:
+                continue
+            digest = file["digest"]
+            if "exec" not in session["catalog"] or file["path"] != _workspace.excerpt_path(digest):
+                raise graph.Gap(contract.text("context_messages", "source_missing"))
+            _workspace.write_excerpt(ctx, session, digest, lambda: _file_text(ctx, session, file))
+            written.add(digest)
+
+
+def _file_binding(focus, part, number):
+    """Describe the original characters, never the fitted notice or a replayed query."""
+    if part["kind"] in ("result", "evidence") and part.get("invocation"):
+        file = dict(source="result/" + part["invocation"], chars=part["length"] - part.get("prefix", 0))
+        start = part["start"] + part.get("prefix", 0)
+    else:
+        file = dict(source=f"input/{number}", offset=part["start"], chars=part["length"])
+        start = part["start"]
+    if not focus.get("workspace"):
+        return file
+    if number == focus["first"] or part["kind"] == "input":
+        text = focus["original_text"][start:start + file["chars"]]
+    else:
+        # Older checkpoints saved pointer coordinates before files were available.
+        try:
+            text = focus["file_text"](file)
+        except graph.Gap:
+            return file
+    digest = contract.codec().digest(text)["hex"]
+    if digest not in focus["unavailable"]:
+        file.update(digest=digest, path=_workspace.excerpt_path(digest))
+    return file
+
+
+def _notice(focus, part, file=None, *, paired=False):
+    if file is None:
+        file = _file_binding(focus, part, focus["first"])
+    fields = dict(chars=file["chars"])
+    if file.get("path"):
+        fields["path"] = file["path"]
     if part["kind"] == "input":
-        args["number"] = focus.get("assignment_number", focus["first"])
-        values = contract.codec().dumps(args, separators=(",", ":"))
-        return "\n\n" + contract.text("recall", "assignment_source", args=values)
-    if part["kind"] == "result":
+        key = "assignment_source" if "path" in fields else "assignment_unavailable"
+        return "\n\n" + contract.text("recall", key, **fields)
+    if part["kind"] == "result" and part.get("invocation"):
         slot = part["slot"]
-        args["result"] = slot + 1
         receipt = focus["receipts"][slot]
-        if (part["name"] == "memory" and part["ok"] and slot < len(focus.get("calls", []))
-                and focus["calls"][slot]["arguments"].get("action") == "read"):
-            source = dict(focus["calls"][slot]["arguments"])
-            source.pop("limit", None)
-            args = contract.codec().dumps(source, separators=(",", ":"))
-            return "\n\n" + contract.text("recall", "archive_page", args=args, value=slot+1)
-        label = receipt.get("header")
-        if not label:
-            status = contract.receipt_status(part)
-            label = contract.text("notice", "result", value=slot + 1, item_name=part["name"], status=status)
-            if slot < len(focus.get("calls", [])):
-                raw = contract.codec().dumps(focus["calls"][slot]["arguments"], ensure_ascii=False)
-                if len(raw) <= policy.recall.inline_chars:
-                    label += " " + raw
-        label += contract.text("notice", "size", chars=receipt['ref']['chars'])
+        target = receipt.get("visible_args") if not paired else None
+        encode = contract.codec().dumps
+        inline = " " + encode(target, ensure_ascii=False, separators=(",", ":")) if target else ""
+        label = contract.text("notice", "result", value=slot+1, item_name=part["name"], id=part["invocation"],
+                              status=contract.receipt_status(part), target=inline)
+        if not paired and receipt.get("argument_source") and slot < len(focus.get("calls", ())):
+            omitted = [key for key in focus["calls"][slot]["arguments"] if key not in (target or {})]
+            label += "\n" + contract.text("notice", "arguments", fields=encode(omitted, ensure_ascii=False),
+                                          source=receipt["argument_source"])
         dropped = receipt.get("dropped_chars")
         if dropped and any(dropped.values()):
             label += contract.text("notice", "dropped", value=dropped.get('out', 0), value1=dropped.get('err', 0))
+    elif part["kind"] == "evidence" and part.get("invocation"):
+        label = contract.text("notice", "receipt", invocation=part["invocation"], item_name=part["name"],
+                              status=contract.receipt_status(part))
     else:
-        args["offset"] = part["start"]
         origin = part["kind"]
-        if origin in ("evidence", "done", "history", "diagnostic"):
+        if origin == "result":
+            origin = contract.text("notice", "history")
+        elif origin in ("evidence", "done", "history", "diagnostic"):
             origin = contract.text("notice", origin)
             if part.get("evidence_count"):
                 origin = contract.text("notice", "evidence_group", count=part["evidence_count"])
@@ -453,9 +504,6 @@ def _notice(focus, part):
             origin = contract.text("notice", "received_label")
         if part.get("submitted"):
             origin = contract.text("notice", "submitted", number=part["number"])
-        if part["kind"] == "evidence" and part.get("invocation"):
-            origin = contract.text("notice", "receipt", invocation=part["invocation"], item_name=part["name"],
-                                   status=contract.receipt_status(part))
         if part["kind"] in ("received", "done"):
             origin += contract.text("notice", "received", value=part['slot'] + 1, number=part['number'])
         elif part["kind"] == "assignment":
@@ -465,20 +513,35 @@ def _notice(focus, part):
             origin = contract.text("notice", "outputs", count=part["count"], source=source)
             if part.get("assignments"):
                 origin += contract.text("notice", "includes")
-        label = contract.text("notice", "reference", origin=origin, start=part['start'], length=part['length'])
-    values = contract.codec().dumps(args, separators=(",", ":"))
-    return "\n\n" + contract.text("recall", "pointer", label=label, args=values)
+        label = contract.text("notice", "reference", origin=origin, start=part['start'])
+    key = "pointer" if "path" in fields else "pointer_unavailable"
+    return "\n\n" + contract.text("recall", key, label=label, **fields)
 
 
-def _archive_span(focus, first, end, **fields):
+def _archive_span(focus, first, end, *, batch=None, **fields):
     """Always address the original input, even when regrouping shorter notices."""
-    if end <= first + 1:
+    if end <= first + 1 and batch is None:
         return False
-    originals = [part.get("original", part) for part in focus["parts"][first:end]]
+    group = focus["parts"][first:end]
+    if any(p["kind"] == "pointer" and p["number"] != focus["first"] for p in group):
+        return False
+    # Preserve native actions and the final boundary of every child return.
+    # Only a complete batch can be replaced when its arguments alone cannot fit.
+    originals = [part.get("original", part) for part in group]
+    if len(originals) == 1 and originals[0]["kind"] == "history":
+        return False
+    if batch is None and focus.get("actions") and any(
+            p["kind"] == "done" or _messages.action_for(focus, p) for p in originals):
+        return False
     start, last = originals[0]["start"], originals[-1]
     if all((p["kind"] == "evidence" and p.get("invocation")) or p.get("evidence_count") for p in originals):
         fields["evidence_count"] = sum(p.get("evidence_count", 1) for p in originals)
     source = dict(kind="history", start=start, length=last["start"] + last["length"] - start)
+    if batch is not None:
+        source["batch"] = batch
+        if len(originals) == 1 and originals[0]["kind"] == "result":
+            # The result's own Archive notice also identifies its saved arguments.
+            source["single_receipt"] = originals[0]
     return _replace(focus, first, end, {**source, **fields})
 
 
@@ -539,7 +602,11 @@ def assignment_excerpt(text, part):
 def _replace(focus, first, end, source):
     text, parts = focus["text"], focus["parts"]
     size = sum(p["length"] for p in parts[first:end])
-    notice = _notice(focus, source)
+    item = source.get("single_receipt", source)
+    number = focus.get("assignment_number", focus["first"]) if source["kind"] == "input" else focus["first"]
+    file = _file_binding(focus, item, number)
+    notice = _notice(focus, item, file, paired=_messages.action_for(focus, source))
+    binding = dict(workspace_file=file) if file.get("path") else {}
     if source["kind"] == "input":
         if source.get("excerpt"):
             return False
@@ -549,17 +616,77 @@ def _replace(focus, first, end, source):
         focus["text"] = excerpt + notice + focus["text"][size:]
         parts[first:end] = [dict(source, length=len(excerpt)+len(notice), authored=spans,
                                  excerpt=True, original=source,
-                                 source_number=focus.get("assignment_number", focus["first"]))]
+                                 source_number=number, **binding)]
         return True
-    action = _messages.action_for(focus, source)
-    overhead = len(contract.codec().dumps(action, ensure_ascii=False)) + policy.context.action_overhead if action else 0
+    if source["kind"] == "assignment" and _messages.action_for(focus, source):
+        # Native calls already carry the assignment. A pointer saves no space.
+        return False
+    overhead = 0
+    if "batch" in source:
+        for part in parts[first:end]:
+            if action := _messages.action_for(focus, part):
+                overhead += len(contract.codec().dumps(action, ensure_ascii=False)) + policy.context.action_overhead
     if len(notice) >= size + overhead:
         return False
     offset = sum(p["length"] for p in parts[:first])
     focus["text"] = text[:offset] + notice + text[offset+size:]
     parts[first:end] = [dict(kind="pointer", number=focus["first"], length=len(notice),
-                             start=source["start"], original=source)]
+                             start=source["start"], original=source, **binding)]
     return True
+
+
+def _refresh_files(focus):
+    """Bind retained pointers from their recorded ranges, including pre-file checkpoints."""
+    _ranges(focus)
+    chunks = []
+    for part, text in _messages.fragments(focus):
+        if part["kind"] == "pointer" and not part.get("shared_failure") or part.get("excerpt"):
+            original = part["original"]
+            item = original.get("single_receipt", original)
+            file = part.pop("workspace_file", None)
+            if file and (not focus["workspace"] or file["digest"] in focus["unavailable"]):
+                file = dict(chars=file["chars"])
+            if not file:
+                number = part.get("source_number", part.get("number"))
+                file = _file_binding(focus, item, number)
+            if file.get("path"):
+                part["workspace_file"] = file
+            notice = _notice(focus, item, file, paired=_messages.action_for(focus, original))
+            if part.get("excerpt"):
+                prefix = focus["original_text"][:item["length"]]
+                excerpt, spans = focus.get("assignment_excerpt") or assignment_excerpt(prefix, item)
+                part["authored"] = spans
+                text = excerpt + notice
+            else:
+                text = notice
+            part["length"] = len(text)
+        chunks.append(text)
+    focus["text"] = "".join(chunks)
+
+
+def _write_files(ctx, session, focus):
+    """Only the final fitted ranges become workspace files. A failed write removes its claim."""
+    failed = False
+    for part in focus["parts"]:
+        if not (file := part.get("workspace_file")) or file["digest"] in focus["written"]:
+            continue
+        digest = file["digest"]
+        item = part["original"].get("single_receipt", part["original"])
+        def body():
+            if part.get("number") == focus["first"] or part.get("excerpt"):
+                start = item["start"] + (item.get("prefix", 0) if "offset" not in file else 0)
+                return focus["original_text"][start:start + file["chars"]]
+            return focus["file_text"](file)
+        try:
+            path = _workspace.write_excerpt(ctx, session, digest, body)
+        except graph.Gap:
+            path = None
+        if path != file["path"]:
+            failed = True
+            focus["unavailable"].add(digest)
+        else:
+            focus["written"].add(digest)
+    return not failed
 
 
 def _ranges(focus):
@@ -570,6 +697,46 @@ def _ranges(focus):
         for part in parts:
             part["start"] = start
             start += part["length"]
+
+
+def _batches(parts):
+    """Yield complete issuing practices, including all of their child and step evidence."""
+    owner = None
+    for index, part in enumerate(parts):
+        source = part.get("original", part)
+        if source["kind"] == "diagnostic":
+            break
+        if source["kind"] in ("result", "assignment"):
+            number = source.get("number")
+        else:
+            number = source.get("batch")
+        if number is not None and number != owner:
+            if owner is not None:
+                yield owner, first, index
+            owner, first = number, index
+    else:
+        index = len(parts)
+    if owner is not None:
+        yield owner, first, index
+
+
+def _evict_oldest(focus):
+    """Keep the opening input and latest return intact. The Archive keeps the originals."""
+    parts = focus["parts"]
+    batch = next(_batches(parts), None)
+    if not batch or not focus.get("previous") or batch[0] >= focus["previous"]:
+        return False
+    owner, first, end = batch
+    # Later paging still addresses this round's complete pre-fit input.
+    _ranges(focus)
+    start = sum(p["length"] for p in parts[:first])
+    stop = start + sum(p["length"] for p in parts[first:end])
+    focus["text"] = focus["text"][:start] + focus["text"][stop:]
+    del parts[first:end]
+    evicted = focus.setdefault("evicted_batches", {})
+    evicted.setdefault("first", owner)
+    evicted.update(last=owner, count=evicted.get("count", 0) + 1)
+    return True
 
 
 def _reduce(focus, *, only=None):
@@ -632,6 +799,10 @@ def _reduce(focus, *, only=None):
         return True
     if _group_outputs(focus) or _archive_span(focus, 1, latest+1):
         return True
+    if focus.get("actions"):
+        for owner, first, end in _batches(parts):
+            if _archive_span(focus, first, end, batch=owner):
+                return True
     return shorten(0)
 
 
@@ -681,12 +852,8 @@ def compact_notes(matches):
     return "\n".join([contract.text("recall", "notes"), *blocks]) if blocks else ""
 
 
-def has_returns(focus):
-    return bool(focus.get("resume")) and any(part["kind"] == "done" for part in focus["parts"])
-
-
 def input_text(focus):
-    origin = _messages.input_origin(focus)
+    origin = focus.get("origin")
     if not origin:
         return focus["text"], list(focus["parts"])
     parts = [dict(part) for part in focus["parts"]]
@@ -748,8 +915,8 @@ def _quoted_body(index, hit):
     return "\n".join(lines)
 
 
-def _memory_notice(turn):
-    lookup = turn.get("memory_lookup", {})
+def _memory_notice(focus, turn):
+    lookup = turn.get("memory_lookup") or focus.get("retained_memory") or {}
     state = lookup.get("state")
     if state == "unavailable":
         return contract.text("recall", "memory_error")
@@ -767,7 +934,7 @@ def _memory_notice(turn):
 
 def memory_quotes(focus, turn, messages, mapped, tools=()):
     matches = focus.get("memories", [])
-    notice = None if focus.get("omit_memory_notice") else _memory_notice(turn)
+    notice = None if focus.get("omit_memory_notice") else _memory_notice(focus, turn)
     if matches:
         lines = [contract.text("recall", "memory_title"),
                  contract.text("recall", "memory_count", count=len(matches), limit=policy.recall.automatic_memory)]
@@ -812,10 +979,15 @@ async def _memory_levels(ctx, session, matches):
 
 def _share_failed_evidence(focus):
     """Keep each delegated invocation addressable and the latest copy of its failure intact."""
+    if not any(p.get("failure_origin") and p["kind"] == "evidence" for p in focus["parts"]):
+        return
     latest = {}
     rows = list(_messages.fragments(focus))
+    boundaries = {first for _, first, _ in _batches(focus["parts"])}
     for index in reversed(range(len(rows))):
         part, value = rows[index]
+        if index in boundaries:
+            latest.clear()
         if part["kind"] != "evidence" or not (origin := part.get("failure_origin")):
             continue
         if origin not in latest:
@@ -827,8 +999,7 @@ def _share_failed_evidence(focus):
             _ranges(focus)
             rows[index] = dict(kind="pointer", number=focus["first"], length=len(ref), start=part["start"],
                                original=part, shared_failure=latest[origin]), ref
-    if latest:
-        focus.update(parts=[p for p, _ in rows], text="".join(text for _, text in rows))
+    focus.update(parts=[p for p, _ in rows], text="".join(text for _, text in rows))
 
 
 def recorded_file_listing(turn):
@@ -854,7 +1025,19 @@ async def fit(ctx, session, focus, turn, system, tools, note=None, *, render=Non
     capacity = session.get("capacity_tokens")
     counts = {}
     previous = None
-    archive_note = ""
+    focus.update(workspace=any(tool["name"] == "exec" for tool in tools),
+                 file_text=lambda file: _file_text(ctx, session, file),
+                 original_text=focus["text"], written=set(), unavailable=set())
+
+    def archive_guidance(has_workspace_file):
+        if has_workspace_file:
+            if not any(tool["name"] == "todo" for tool in tools):
+                return contract.text("recall", "overflow_local")
+            return contract.text("recall", "overflow_short" if compact_archive else "overflow")
+        if any(p["kind"] == "pointer" and not p.get("shared_failure") or p.get("excerpt") for p in focus["parts"]):
+            return contract.text("recall", "overflow_unavailable")
+        return ""
+
     deferred = ""
     held = level = None
     ticket_paths = _ticket_paths(turn)
@@ -862,34 +1045,38 @@ async def fit(ctx, session, focus, turn, system, tools, note=None, *, render=Non
     _share_failed_evidence(focus)
     if not focus.get("detached_receipts"):
         _messages.bind(focus)
+    if any(p["kind"] == "pointer" for p in focus["parts"]):
+        _refresh_files(focus)
     offset = 0
     for index, part in enumerate(focus["parts"]):
         length = part["length"]
         fits = focus.get("assignment_fits") if index == 0 and part["kind"] == "input" else None
         if fits is None and part["kind"] != "pointer":
             fits = await block_fits(ctx, session, focus["text"][offset:offset+length], counts=counts)
-        if fits is False and _reduce(focus, only=index) and not archive_note:
-            archive_note = contract.text("recall", "overflow")
+        if fits is False:
+            _reduce(focus, only=index)
         offset += focus["parts"][index]["length"]
     outside = contract.text("recall", "outside")
     compact_archive = False
     while True:
+        has_workspace_file = any(part.get("workspace_file") for part in focus["parts"])
+        archive_note = archive_guidance(has_workspace_file)
         visible = [] if deferred else list(turn.get("note_matches", ()))
-        configuration = (bool(deferred), bool(archive_note), len(focus.get("memories", ())),
+        configuration = (bool(deferred), has_workspace_file, focus.get("evicted_batches", {}).get("last"),
+                         len(focus.get("memories", ())),
                          len(focus.get("recent_tools", ())), len(focus.get("selected_tools", ())),
                          tuple((p.get("invocation"), p["length"], p.get("archived"))
                                for p in focus["parts"] if p["kind"] in ("result", "evidence")))
         if configuration != previous:
             previous = configuration
             if render:
-                system = render(visible, bool(archive_note))
+                system = render(visible, has_workspace_file)
             schemas = _schema.native_signatures(tools)
             tool_cost = estimate(encode(ctx, schemas))
-        hint = "\n" + focus["resume"] if has_returns(focus) else ""
         candidates = note if visible else ""
         variant = focus.get("note_variant")
         notices = "\n".join(n for n in (variant, note if not candidates else "", archive_note) if n)
-        background = _inputs.system(focus, system, notices, hint)
+        background = _inputs.system(focus, system, notices)
         if focus.get("actions") or focus.get("rejected_actions"):
             messages, mapped = _messages.compose(focus, background)
             sections = focus["message_map"]["message_parts"]
@@ -906,11 +1093,17 @@ async def fit(ctx, session, focus, turn, system, tools, note=None, *, render=Non
             mapped.append(dict(kind="ticket_paths", length=len(ticket_paths)))
         if candidates:
             _messages.append_notes(messages, sections, "\n\n" + candidates)
+        if evicted := focus.get("evicted_batches"):
+            omitted = "\n\n" + contract.text("recall", "evicted", **evicted)
+            messages[1]["content"] += omitted
+            mapped.append(dict(kind="return_guide", length=len(omitted)))
         if schemas:
             _inputs.split_system(messages, focus, session.get("llm_profile"))
         measure = dict(messages=messages, tools=schemas)
         if schemas and (boundary := _inputs.native_prefix(focus.get("system_map"))):
             measure["native_prefix_chars"] = boundary
+        if schemas and focus.get("native_tail_tools"):
+            measure["native_tail_tools"] = focus["native_tail_tools"]
         if "llm_profile" in session:
             measure["llm_profile"] = session["llm_profile"]
         size = await contract.measure(ctx, measure, counts=counts)
@@ -925,6 +1118,8 @@ async def fit(ctx, session, focus, turn, system, tools, note=None, *, render=Non
             fits = used < capacity and capacity - used >= reserve
         else:
             fits = True
+        if not fits and _evict_oldest(focus):
+            continue
         if not fits and ticket_paths:
             ticket_paths = ""
             continue
@@ -940,8 +1135,7 @@ async def fit(ctx, session, focus, turn, system, tools, note=None, *, render=Non
             held, focus["memories"] = focus["memories"], []
             continue
         if not fits and level is None and focus.get("selected_tools"):
-            # Leave a directory reference for the last choice. Independent bindings
-            # (e.g. an indexed Checklist) are re-projected on the next pass.
+            # Shed the last optional reference. Independent grants are re-projected.
             focus["selected_tools"].pop()
             continue
         if fits and select_memory is not None:
@@ -986,11 +1180,15 @@ async def fit(ctx, session, focus, turn, system, tools, note=None, *, render=Non
                     # Re-enter ordinary fitting with the cached count for this layout.
                     level = None
                     continue
+            if not _write_files(ctx, session, focus):
+                _refresh_files(focus)
+                level = None
+                continue
             if deferred:
                 turn["notes_outside_window"] = True
                 turn["note_omitted"] = contract.text("fit", "note_full")
             break
-        if not focus.get("omit_memory_notice") and _memory_notice(turn):
+        if not focus.get("omit_memory_notice") and _memory_notice(focus, turn):
             focus["omit_memory_notice"] = True
             continue
         # A short Note can introduce a much larger native tool menu. Measure the
@@ -1001,26 +1199,20 @@ async def fit(ctx, session, focus, turn, system, tools, note=None, *, render=Non
         if deferred and note:
             note = ""
             continue
-        if hint:
-            focus.pop("resume", None)
-            turn["guidance_omitted"] = contract.text("fit", "optional")
-            continue
         if not _reduce(focus):
             if archive_note and not compact_archive:
-                archive_note = contract.text("recall", "overflow_short")
                 compact_archive = True
                 continue
             raise graph.Gap(contract.text("fit", "capacity", used=used, capacity=capacity, value=max(reserve, 1)))
         if deferred:
             note, deferred = deferred, ""
-        if not archive_note:
-            archive_note = contract.text("recall", "overflow")
+    for key in ("original_text", "file_text", "written", "unavailable", "workspace"):
+        focus.pop(key)
     focus["request"] = measure
     focus["mapped_parts"] = mapped
     if "knowledge_lookup" in turn:
         turn["knowledge_lookup"]["shown"] = [row["ref"] for row in focus.get("knowledge", ())]
-    if "memory_lookup" in turn:
-        audit = turn["memory_lookup"]
+    if (audit := turn.get("memory_lookup") or focus.get("retained_memory")) is not None:
         audit["shown"] = [dict({k: v for k, v in hit.items() if k != "text"}, index=i,
                                observations=hit.get("observations", []))
                           for i, hit in enumerate(ordered_quotes(focus.get("memories", [])), 1)]
@@ -1033,6 +1225,8 @@ async def fit(ctx, session, focus, turn, system, tools, note=None, *, render=Non
     turn["window"] = dict(capacity=capacity, input_tokens=used, exact=size.get("exact", False),
                           removed=sum(p["kind"] == "pointer" or p.get("excerpt", False) for p in focus["parts"]),
                           first=focus["first"])
+    if evicted:
+        turn["window"]["evicted_batches"] = dict(evicted)
     if size.get("method"):
         turn["window"]["method"] = size["method"]
     if capacity:

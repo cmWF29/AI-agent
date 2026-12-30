@@ -71,6 +71,22 @@ def ensure_dir(path):
 
 
 
+def create_bytes_atomic(path, data):
+    """Expose only a complete file and never replace an existing name."""
+    fd, tmp = tempfile.mkstemp(dir=path.parent, suffix=".tmp")
+    try:
+        with os.fdopen(fd, "wb") as target:
+            target.write(data)
+            target.flush()
+            os.fsync(target.fileno())
+        if os.name == "nt":
+            os.rename(tmp, path)
+        else:
+            os.link(tmp, path)
+    finally:
+        Path(tmp).unlink(missing_ok=True)
+
+
 def write_text_atomic(path, text):
 
     """Flush the staged file before replacing its destination."""

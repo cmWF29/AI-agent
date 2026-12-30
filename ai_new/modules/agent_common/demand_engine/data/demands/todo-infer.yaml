@@ -8,11 +8,13 @@ inherit: [platform-contract]
 batch:
   delegate: todo
   earlier_siblings: receive
+  handoff: handoff
   exclusive: done
   final: ticket_close
 input:
   messages: Message[]
   native_prefix_chars: int?
+  native_tail_tools: str[]?
   tools: map[]
   llm_profile: str?
   output_tokens: int?
@@ -39,7 +41,12 @@ what:
     time ordering and changing resource state remain execution checks.
     Activate the grammar at the reserved tool-start token. The managed Qwen3
     adapter uses ChatML with a separate JSON envelope per native call and
-    ordered tool responses for the next decision. Keep the native template
+    ordered tool responses for the next decision. For the resident renderer,
+    move definitions loaded via means to a separate system turn after receipts
+    and before generation. Preserve the other definitions at the front. Use the
+    same layout for sizing and generation. Reject duplicate, missing or reordered
+    names in the placement list. Compile all fitted definitions together once.
+    Other providers receive only their ordinary tools array. Keep the native template
     on the resident boundary, outside the shared Todo instructions. Use the
     same compact signatures for budgeting and decoder input. Show each
     tool name once. For a single annotated form, put parameter meanings
@@ -53,7 +60,7 @@ what:
     place in every form. Group adjacent fields only if all variants preserve
     that adjacency and order. Keep variant requirements and literal choices
     distinct. This display must never change the wire schemas or grammar.
-    Insert the ordered menu between the stable rules and variable state in
+    Insert the initial menu between the stable rules and variable state in
     the same ChatML system turn, using the fitted character boundary for
     both sizing and sampling. Keep this field off other providers' wires.
     Enable prompt caching on the decoder request. Explain the delegated
@@ -79,7 +86,10 @@ what:
     Preserve ordered native calls including batches. The first delegate in a batch has no prior
     siblings, even after ordinary tools. Permit no sibling field or an empty
     list there. Subsequent delegates may reference earlier delegates by their
-    one-based positions. Validate each position at scheduling. Exclusive calls
+    one-based positions. Validate each position at scheduling. The handoff
+    variant is the sole call and takes no sibling field, even empty or null.
+    Only the literal boolean true selects it. Omission delegates normally.
+    Preserve all four required assignment fields on both forms. Exclusive calls
     stand alone and final calls must end the batch. The sampler and scheduler
     share the roles declared in batch. Never reinterpret text as a function.
     A final ticket call requires the root scope. Reject the entire submission
@@ -94,6 +104,7 @@ what:
     sibling assignments and changed fields eligible. Never match by meaning.
     Return the offending Todo positions to this caller for correction even
     on repetition. Recovery and checkpoint rebuild use the same rule.
+    The same check applies when handing off or taking over the root.
     No submission flag authorizes an unchanged handoff.
     Carry the originating assignment and the number of waiting callers sharing
     its exact brief along consecutive delegations and Checklist runs. Start a
@@ -133,8 +144,9 @@ what:
     mapped input path. Preserve assignment, selected references and fresh evidence
     in that order, with optional Notes last. Keep the rejected proposal distinct
     from the model's current assignment. State that the batch did not execute.
-    Keep each invocation's argument preview, long argument reader and result guidance
-    when no native call accompanies the receipt.
+    Keep each invocation's argument preview and long argument reader
+    when no native call accompanies the receipt. Keep result guidance with
+    a visible body. A file reference follows the same rules as a paired receipt.
     Do not fabricate a native assistant tool-use turn or replay private thinking
     from a different request. Use the same representation for sizing and submission.
     Keep the raw response. Before accepting decoded JSON or native arguments, check that
@@ -269,8 +281,8 @@ what:
     Preserve the failing field path
     and JSON parser location or UTF-8 diagnostic. The fitted request supplies its
     own return options.
-    Never reattach accepted calls, prior rejections or earlier receipts. Earlier practice
-    remains retrievable through Memory and Archive. Except for unchanged
+    Keep the fitted history of accepted calls and earlier receipts from this Todo.
+    Attach only the current rejection after it. Preserve originals in Archive. Except for unchanged
     handoffs and pending tool retry confirmations, stop when the same frame
     rejects the same submission again. Compare finish, content, ordered functions with typed
     arguments and provider code. Ignore call IDs and rendered diagnostics. For an
@@ -323,6 +335,7 @@ how:
     with:
       messages: {get: input.messages}
       native_prefix_chars: {get: input.native_prefix_chars}
+      native_tail_tools: {get: input.native_tail_tools}
       tools: {get: input.tools}
       llm_profile: {get: input.llm_profile}
       output_tokens: {get: input.output_tokens}

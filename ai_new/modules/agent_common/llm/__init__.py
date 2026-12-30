@@ -48,6 +48,19 @@ def _native_prefix(request):
     return boundary
 
 
+def _native_tail(request):
+    """Layout only. Never add, remove, reorder or replace a fitted definition."""
+    tail = request.get("native_tail_tools")
+    if tail is None:
+        return []
+    if isinstance(tail, list) and tail and all(isinstance(name, str) and name for name in tail):
+        names = [tool["function"]["name"] for tool in request.get("tools") or ()]
+        wanted = set(tail)
+        if len(wanted) == len(tail) and [name for name in names if name in wanted] == tail:
+            return tail
+    raise ValueError(module_text("agent_common/llm", "native_tail"))
+
+
 def native_prompt(request, markers, codec):
     """Render the same Qwen3 ChatML for budgeting and for the resident sampler."""
     def serialize(value):
@@ -61,12 +74,17 @@ def native_prompt(request, markers, codec):
 
     messages = list(request["messages"])
     boundary = _native_prefix(request)
+    late = set(_native_tail(request))
+    initial_tools, loaded_tools = [], []
+    for tool in request.get("tools") or ():
+        (loaded_tools if tool["function"]["name"] in late else initial_tools).append(tool)
+    shown = set()
     header = []
     if boundary:
         header.append(messages[0]["content"][:boundary])
-    if request.get("tools"):
+    if initial_tools:
         header.append(module_text("agent_common/llm", "qwen_tools",
-                                  definitions=_tool_grammar.menu(request["tools"], serialize),
+                                  definitions=_tool_grammar.menu(initial_tools, serialize, shown=shown),
                                   example=wrap(module_text("agent_common/llm", "qwen_example"))))
     if messages and messages[0]["role"] == "system":
         system = messages.pop(0)["content"]
@@ -95,6 +113,14 @@ def native_prompt(request, markers, codec):
                     lines.append(wrap(serialize(dict(name=fn["name"], arguments=args))))
                 body = "\n".join(lines)
             parts.append(turn(role, body))
+    if loaded_tools:
+        definitions = _tool_grammar.menu(loaded_tools, serialize, shown=shown)
+        if initial_tools:
+            loaded = module_text("agent_common/llm", "qwen_tail_tools", definitions=definitions)
+        else:
+            loaded = module_text("agent_common/llm", "qwen_tools", definitions=definitions,
+                                 example=wrap(module_text("agent_common/llm", "qwen_example")))
+        parts.append(turn(module_text("agent_common/llm", "qwen_system"), loaded))
     parts.append(module_text("agent_common/llm", "qwen_generate"))
     if request.get("think") is False:
         opening, closing = thinking_markers()
@@ -341,6 +367,8 @@ def _encode_request(ctx, payload, stream, cfg, *, local_think=None):
             try:
                 if boundary := _native_prefix(payload):
                     enc["payload"]["native_prefix_chars"] = boundary
+                if tail := _native_tail(payload):
+                    enc["payload"]["native_tail_tools"] = tail
                 enc["payload"]["native"] = native_sampling(
                     data.get("tools"), cfgv.get("tool_delimiters") or {}, enc["payload"].get("think"),
                     policy.pc.decoder, options.get("temperature"))

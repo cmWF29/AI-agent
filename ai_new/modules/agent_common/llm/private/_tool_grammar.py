@@ -281,13 +281,14 @@ def _signatures(name, forms):
     return [name, *calls, *definitions]
 
 
-def menu(tools, serialize):
+def menu(tools, serialize, *, shown=None):
     """Show only the fitted forms. Share argument notes across alternatives."""
     validators = {}
     lines = []
     signature_only = set(module_text("agent_common/llm", "qwen_signature_only").split())
     described = set(module_text("agent_common/llm", "qwen_described_patterns").split())
-    shown = set()
+    if shown is None:
+        shown = set()
     for tool in tools:
         fn = tool["function"]
         params = fn["parameters"]
@@ -394,6 +395,14 @@ def compile_grammar(tools, start, end):
             if form is not params and "anyOf" in form:
                 raise _invalid("anyOf")
             targets = ("delegate", "first") if role == "delegate" else (role,)
+            if role == "delegate" and roles.handoff in form.get("properties", {}):
+                fields = {k: (prop, required) for k, prop, required in _fields(params, form)}
+                flag, required = fields[roles.handoff]
+                values = flag.get("enum", ())
+                if (not required or roles.earlier_siblings in fields or flag.get("type") != "boolean"
+                        or len(values) != 1 or values[0] is not True):
+                    raise _invalid(roles.handoff)
+                targets = ("exclusive",)
             for target in targets:
                 empty = roles.earlier_siblings if target == "first" else None
                 args = _arguments(params, form, validators, empty=empty)

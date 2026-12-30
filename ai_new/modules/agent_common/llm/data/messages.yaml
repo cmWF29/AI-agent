@@ -72,6 +72,7 @@ pc_unavailable: PC model request failed. Check that the PC is awake and the conf
   No fallback was used. $detail
 native_schema: 'Cannot compile the offered native tool parameters. No inference ran. $detail'
 native_prefix: The fitted tool menu boundary is outside the leading system message.
+native_tail: Loaded tool names must identify distinct offered forms in menu order.
 native_mismatch: The resident decoder and the request disagree on the profile, window, sampling or tool grammar. Restart the matching services.
 native_incomplete: The native stream ended without the requested sampling constraints. No operation ran.
 native_prompt_mismatch: The resident did not confirm the same rendered tool prompt. No operation ran. Restart HiveNode and HiveResident together using the same release and message catalog.
@@ -96,6 +97,11 @@ qwen_tools: |-
   </tools>
   Wrap each JSON call in these tags:
   ${example}
+qwen_tail_tools: |-
+  Additional tools loaded by means for this turn:
+  <tools>
+  ${definitions}
+  </tools>
 qwen_example: '{"name": <function-name>, "arguments": <args-json-object>}'
 qwen_parameter: '$key: $detail'
 qwen_argument: '$field  $detail'

@@ -111,8 +111,8 @@ function systemRows(d,value,path,index=0){
     return fold(index?"Current system context":"System prompt",path,system,"group");
 }
 const toolReasonLabels={
-    direct:"Direct tool",selected:"Selected by the local model",checklist_index:"Checklist for Note",
-    entry_selection:"Selected when this Todo started",
+    direct:"Direct tool",selected:"Automatic match",checklist_index:"Checklist for Note",
+    entry_selection:"Match retained from this Todo's entry",
     active_checklist:"Active Checklist step",reflection:"Private reflection",lookup:"Offered by an explicit lookup",
     lookup_action:"Action from an explicit lookup",previous_lookup:"Action kept from the previous lookup",
     recent_tool:"Recently loaded or used in this Todo",
@@ -136,8 +136,13 @@ function toolReasons(d,name,section="tools"){
         ["operation","invocation","action"].every(k=>!(k in r)||typeof r[k]==="string"&&r[k].length>0);
     return reasons.every(valid)?reasons:[];
 }
-function toolReason(reason){
+function toolReason(reason,lookup){
     const fields=[toolReasonLabels[reason.kind]||"Source not recorded"];
+    if(reason.kind==="selected"){
+        const backend=lookup?.rerank?.backend;
+        if(backend==="vector")fields[0]="Vector match";
+        if(backend==="chat")fields[0]="Chat selector match";
+    }
     if(reason.index)fields[0]+=" "+reason.index;
     if(reason.action)fields.push("Action "+reason.action);
     if(reason.candidate)fields.push("Candidate "+reason.candidate);
@@ -149,11 +154,12 @@ function toolReason(reason){
 function toolRow(d,tool,i){
     const fn=tool.function?.name??tool.name;
     const reasons=toolReasons(d,fn);
-    const label=reasons.map(r=>fromRound(r.number)+toolReason(r)).join(" / ")||"Source not recorded";
+    const label=reasons.map(r=>fromRound(r.number)+toolReason(r,d.tool_lookup)).join(" / ")||"Source not recorded";
     return piece(fn+" \u00b7 "+label,"tools["+i+"]",tool,reasons.some(r=>r.kind==="selected")?"recall schema":"schema",false);
 }
 function messageRows(d,list,system,split=-1,tools=""){
     const o=d.origins||{},input=d.input?.messages||[];
+    const handoff=o.state?.handoff_from;
     const user=o.system_split?2:1;
     let cursor=system!=null?user:0;
     function matches(m,role){
@@ -166,7 +172,7 @@ function messageRows(d,list,system,split=-1,tools=""){
         const path="messages["+i+"] · "+m.role;
         if(m.role==="user"&&Array.isArray(m.content)){
             return m.content.map(block=>{
-                if(block.type!=="tool_result")return piece(block.type==="text"?"User input":"Input block",path,block.text??block);
+                if(block.type!=="tool_result")return piece(block.type==="text"?(handoff?"Handoff from #"+handoff:"User input"):"Input block",path,block.text??block);
                 const call=byId.get(block.tool_use_id);
                 const src=o.messages?.[matches({tool_call_id:block.tool_use_id},"tool")]||{};
                 const name=call?.name||src.operation||"Tool";
@@ -187,7 +193,7 @@ function messageRows(d,list,system,split=-1,tools=""){
             const rows=spans.map(part=>{
                 const content=chars.slice(offset,offset+=part.length).join("");
                 const labels={
-                    input:part.number?"Todo input":"User input",
+                    input:handoff?"Handoff assignment":part.number?"Todo input":"User input",
                     evidence:part.name?"Execution receipt · "+part.name:"No operation ran",
                     memory_quote:"Memory · earlier practices",
                     knowledge_quote:"Knowledge · project documents",
@@ -216,6 +222,7 @@ function messageRows(d,list,system,split=-1,tools=""){
             });
             if(offset===chars.length)return rows.join("");
         }
+        if(m.role==="user"&&k===user&&handoff)return piece("Handoff from #"+handoff,path,text,"user");
         if(m.role==="user"&&k===user&&o.caller){
             const label=fromRound(o.caller)+(o.task==="memory"?"Memory query":"Delegated task");
             if(plain&&o.evidence_start&&!o.shortened&&text===input[k].content){
@@ -550,6 +557,7 @@ function roundActionLabel(t){
     if(t.status==="rejected")return "Submission rejected";
     if(t.status==="failed")return "Round failed";
     if(t.status==="interrupted")return "Interrupted";
+    if(t.handoff)return "Handed off";
     if(t.delivered)return "Reply sent";
     if(t.collected)return "Returned to #"+t.caller;
     if(t.slots)return "Planned "+plural(t.slots,"Todo");
@@ -565,7 +573,7 @@ function step(t){
     const branch=t.depth?"↳":"";
     const timings=t.timings_ms;
     const elapsed=timings?.model!=null?" · "+(Object.values(timings).reduce((s,n)=>s+n,0)/1000).toFixed(2)+"s":"";
-    const meta=(t.caller?"From #"+t.caller:"Root")+elapsed;
+    const meta=(t.kind==="handoff"?"Handoff from #"+t.handoff_from:t.caller?"From #"+t.caller:"Root")+elapsed;
     const extra=(t.failures?.length&&action!=="Tool error"?" · Tool error":t.status==="waiting"?" · Waiting":"")+
         (t.unconfirmed?.length&&action!=="Unconfirmed result"?" · Unconfirmed result":"");
     const role=t.todo?.role&&t.todo.role!=="root"?" · "+t.todo.role:"";
@@ -946,7 +954,8 @@ function jump(n,text){
     return n?'<button class="jump" data-round="'+n+'">'+esc(text+" #"+n)+'</button>':"";
 }
 function memoryRows(d,content,label){
-    const shown=d.memory_lookup?.shown||[];
+    const retained=d.origins?.state?.retained_memory;
+    const shown=d.memory_lookup?.shown||retained?.shown||[];
     if(!shown.length)return piece(label,"",content,"recall",false);
     const refs=shown.map(row=>{
         const name=Number.isInteger(row.index)?"Memory "+row.index:"Source";
@@ -954,7 +963,8 @@ function memoryRows(d,content,label){
     }).join("");
     const rounds=[...new Set(shown.map(r=>r.number).filter(Boolean))];
     const sources=rounds.length?"From "+(rounds.length===1?"round ":"rounds ")+rounds.join(", "):"";
-    return fold("Memory · "+shown.length+" recalled",sources,'<ul>'+refs+'</ul><div class="value" dir="auto">'+
+    const status=retained?" retained from round "+retained.source:" recalled";
+    return fold("Memory · "+shown.length+status,sources,'<ul>'+refs+'</ul><div class="value" dir="auto">'+
         esc(content).replaceAll("\r","&#13;")+'</div>',"recall");
 }
 function wireChannel(body){
@@ -1000,7 +1010,7 @@ function methodLinks(d){
         const reference=references.has(name);
         const reasons=toolReasons(d,name,reference?"references":"tools").map(r=>{
             const source=Number.isInteger(r.number)&&r.number!==d.practice_id?jump(r.number,"Round"):"";
-            return "<div>"+esc(toolReason(r))+(source?" "+source:"")+"</div>";
+            return "<div>"+esc(toolReason(r,d.tool_lookup))+(source?" "+source:"")+"</div>";
         });
         const title=reference?"Reference · "+name:name;
         rows.push('<li><b>'+esc(title)+'</b>'+(reasons.join("")||" Source not recorded")+'</li>');
@@ -1008,7 +1018,8 @@ function methodLinks(d){
     if(!rows.length)return "";
     const title=offered.size+" available tools"+(references.size?" · "+plural(references.size,"reference"):"");
     return fold(title,[...offered].join(", "),'<section class="methodLinks"><ul>'+rows.join("")+
-        '</ul><small>Availability does not indicate execution.</small></section>',"inventory");
+        '</ul><small>'+(references.size?"References name tools without callable forms. ":"")+
+        'Check receipts for execution.</small></section>',"inventory");
 }
 function selectionStage(trace,batch,i){
     const final=trace?.batches?.at(-1)?.comparison;
@@ -1017,18 +1028,47 @@ function selectionStage(trace,batch,i){
     return {label:trace?.batches?label:"",preliminary};
 }
 function selectionReason({reason,template}){
+    if(reason==="disabled")return "Automatic selection is disabled.";
+    if(reason==="not_configured")return "Automatic selection is not configured.";
+    if(reason==="no_candidates")return "No candidates to select.";
     if(reason==="no_local_reranker")return "The dedicated reranker needs a local PC endpoint. Check the node's local model settings.";
     if(reason==="reranker_unavailable")return "The local reranker did not return a successful response.";
     if(reason==="reranker_model_mismatch")return "The local reranker did not identify the expected model and template. Restart the PC resident from the same Hive release.";
     if(reason==="invalid_ranking"||reason==="incomplete_ranking")return "The reranker response did not provide one valid score for every document.";
     return reason&&typeof template==="string"&&template.trim()?reason+" · Template "+template:reason;
 }
-function rankEvidence(trace){
+function rankEvidence(trace,lookup={}){
+    if(trace?.backend==="vector"){
+        const rows=(trace.scores||[]).map(({number,score})=>{
+            const entry=lookup.shortlist?.[number-1];
+            const name=typeof entry==="string"?entry:entry?.name;
+            const selected=trace.selected?.includes(number)?" · Selected":"";
+            return "Candidate "+number+(name?" · "+name:"")+" · cosine "+score+selected;
+        });
+        return piece("Full-query cosine similarity","Highest score first · No scoring model call",
+            rows.join("\n")||"No scores recorded","",false)+
+            (trace.reason?piece("Reason","",selectionReason(trace),"",false):"");
+    }
     if(trace?.backend!=="reranker")return "";
-    const scores=(trace.scores||[]).map(({number,score})=>{
+    // Stored offsets count Unicode code points in the unformatted lookup query.
+    const query=typeof lookup.query==="string"&&trace.scores?.some(row=>row.query_ranges?.length)
+        ?Array.from(lookup.query):null;
+    function bestMatch(ranges){
+        if(!Array.isArray(ranges))return "";
+        return ranges.map(span=>{
+            if(!Array.isArray(span))return "";
+            const [start,end]=span;
+            if(!Number.isInteger(start)||!Number.isInteger(end)||start<0||end<=start)return "";
+            const label=" ["+start+", "+end+")";
+            if(!query||end>query.length)return " · Query range"+label;
+            if(start===0&&end===query.length)return " · Full query"+label;
+            return " · Fragment"+label+" · “"+query.slice(start,end).join("")+"”";
+        }).join("");
+    }
+    const scores=(trace.scores||[]).map(({number,score,query_ranges})=>{
         const item=trace.documents?.[number-1];
         const range=item?.start===undefined?"":" · source ["+item.start+", "+item.end+")";
-        return "Document "+number+" → candidate "+(item?.number??number)+(item?.operation?" · "+item.operation:"")+range+" · "+score;
+        return "Document "+number+" → candidate "+(item?.number??number)+(item?.operation?" · "+item.operation:"")+range+" · "+score+bestMatch(query_ranges);
     });
     const expected=trace.expected_model_sha256;
     const model=trace.model?(expected?"Base model · "+trace.model:trace.model):"Model not recorded";
@@ -1146,10 +1186,10 @@ function recallSelection(label,lookup,candidates,shown,times,actions=""){
     }else if(lookup.query)body+=piece("Vector query","",lookup.query,"",false);
     if(lookup.failure?.query)body+=piece("Failure query","",lookup.failure.query,"",false);
     if(lookup.repeat?.query)body+=piece("Repeat query","",lookup.repeat.query,"",false);
-    if(candidates.length)body+=piece(label==="Memory"?"Memory candidates":"Vector candidates","Shortlist positions in retrieval order",candidates.join("\n"));
+    if(candidates.length&&trace?.backend!=="vector")body+=piece(label==="Memory"?"Memory candidates":"Vector candidates","Shortlist positions in retrieval order",candidates.join("\n"));
     if(trace?.oversized?.length)body+=piece("Too large to review","Candidate numbers",trace.oversized,"bad");
-    body+=rankEvidence(trace);
-    for(const [i,batch] of (trace?.backend==="reranker"?[]:trace?.batches||(trace?[trace]:[])).entries()){
+    body+=rankEvidence(trace,lookup);
+    for(const [i,batch] of (trace?.backend==="reranker"||trace?.backend==="vector"?[]:trace?.batches||(trace?[trace]:[])).entries()){
         const stage=selectionStage(trace,batch,i);
         const prefix=stage.label?stage.label+" · ":"";
         if(batch.reason)body+=piece(prefix+"Reason","",selectionReason(batch),"bad");

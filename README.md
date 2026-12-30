@@ -60,9 +60,10 @@ Open a practice in the console to compare the model request with the receipts.
 Hive searches automatically only when a user message or new Todo arrives,
 including each Checklist step. The query uses the authored input fields.
 Results and corrections return to that Todo without another automatic search.
-Tools offered on entry can remain available in the same Todo while access
-and signatures still match. The main model chooses which tools to call. A short reference
-names a capability the model can load with `means`. A capability search
+It keeps its entry Memory and appends each batch of calls and results in order.
+When space runs short, older batches remain readable in Archive.
+Automatic tool matches show a name and brief purpose. The main model can
+load parameters by name with `means` or search by capability. A search
 loads the returned tools' entry forms on the next decision of that Todo.
 A Checklist Note offers a choice to inspect or
 run a method, and the model can ignore it. Follow the

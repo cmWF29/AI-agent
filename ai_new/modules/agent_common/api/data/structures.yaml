@@ -250,6 +250,7 @@ structures:
     invocation: str
     number: int
   Frame:
+    handoff_from: int?
     recent_tools: RecentTool[]?
     action_requests: ToolAction[]?
     lookup_actions: ToolAction[]?
@@ -438,6 +439,8 @@ structures:
     source: int
     kind: str
   Turn:
+    handoff: str?
+    handoff_from: int?
     started_at: str?
     responded_at: str?
     inference: InferenceStats?
@@ -482,9 +485,13 @@ structures:
     sha256: str
     content: str
   ForkStep:
+    handoff: str?
+    handoff_from: int?
     delivery: ConversationMessage?
     selector_think: bool?
     recall_events: RecallEvent[]?
+    timings_ms: map?
+    retrieval_ms: map?
     tool_sources: map?
     tool_references: map?
     reused_contracts: str[]?
@@ -980,6 +987,7 @@ structures:
     owner: int
     returns: TodoReturn[]
   Transition:
+    successor: str?
     state: str
     event: str
     target: str

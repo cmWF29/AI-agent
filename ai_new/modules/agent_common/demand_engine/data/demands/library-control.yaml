@@ -25,13 +25,12 @@ what:
     decoded books are reusable only while the current stored content matches.
     The browser marks Knowledge imports for the dedicated HTTP body allowance.
     Include the answered rounds that actually showed each Memory record, matching
-    its source practice, side, part, offset and length within this ticket. Use the final fitted selection.
-    A candidate, a selection outside the window or a prepared request is insufficient.
-    Sync and search previews the same primary and supplementary assignment nominations
-    as automatic Tool and Note discovery. Report clause locations and ranking sources.
-    Prime both Checklist views even for a single query with no additional clauses.
-    Count indexed texts separately from methods. Show one row per method and name
-    the matching view for supplementary nominations.
+    its source practice, side, part, offset and length within this ticket. Count each
+    answered round with a fitted entry or retained quote once. Exclude candidates
+    outside the window, interrupted requests and private forks.
+    Sync and search previews the same full-query cosine ranking as automatic
+    Tool and Note discovery. Report the rank, name and cosine of each match.
+    Show one row per method. Count unique indexed texts separately from methods.
     No selector or task runs during this preview. Read the current data root.
     Inspect without inference. Bind each edit to a confirmed
     revision, reject stale submissions and preserve unrelated fields. Allow tab changes,
@@ -168,7 +167,7 @@ what:
     Explain that checking it requires additional arguments in argv beyond the fixed prefix
     on every call. Otherwise argv may be omitted. Reflect the saved choice when
     replacing a command and allow the owner to turn it off independently of file output.
-    Expose the dedicated reranker instructions for Tools, Notes, Memory and
+    Expose the dedicated reranker instructions for Memory and
     Knowledge and the shared reranker query template in Library. Keep the
     chat selector criteria, prompts, extra operation, Note source ID and
     citation templates separate. Identify a missing recall template or
@@ -186,9 +185,9 @@ what:
     ranking and zero indexed or reused records without requesting an embedding.
     Preserve errors from catalog access, validation and nonempty index updates.
     After a committed method change from Library or the Checklist tool, reconcile
-    the shared index for both retrieval views. Embed only missing texts. Report
+    the shared index for current paths and situation overviews. Embed only missing texts. Report
     new and reused unique text counts on success. Never embed source Markdown,
-    provenance, instructions or ticket data as Checklist views. Remove each
+    provenance, steps or ticket data in the Checklist index. Remove each
     unreferenced text from every recognized Checklist model cache before
     contacting the embedding service, including after release seed merges at
     startup and before explicit Checklist sync. Leave unrecognized files
