@@ -396,6 +396,21 @@ def _step_continuation(receipt, spec, frame, value):
         receipt["disclosed_action"] = dict(name=item["name"], action=args["action"])
 
 
+def _page_cursor(spec, receipt):
+    """Use the dispatched operation's return contract both when recording and offering a page."""
+    returns = (spec or {}).get("returns") or {}
+    action = receipt.get("operation", "").partition(".")[2]
+    details = returns.get(action)
+    key = (details if isinstance(details, dict) else returns).get("cursor")
+    if not key:
+        return None
+    if (spec or {}).get("forms"):
+        return key if any(action in form.get("enum", {}).get("action", ())
+                          and key in _schema.form_fields(form) for form in spec["forms"]) else None
+    variants = _schema.actions(spec or {})
+    return key if not variants or key in _schema.form_fields(variants.get(action, {})) else None
+
+
 def receipt_state(ctx, frame, spec, value):
     receipt = frame["results"][-1]
     if attributes := contract.result_attributes(receipt, value):
@@ -408,11 +423,8 @@ def receipt_state(ctx, frame, spec, value):
                 and prior["ref"].get("digest") and prior["ref"]["digest"] == receipt["ref"].get("digest")):
             receipt["repeat_of"] = prior["invocation"]
             break
-    key = ((spec or {}).get("returns") or {}).get("cursor")
-    variants = _schema.actions(spec or {}) if key else {}
-    action = receipt.get("operation", "").partition(".")[2]
-    receipt["page_reader"] = key in ("offset", "start") and (
-        not variants or key in _schema.form_fields(variants.get(action, {})))
+    key = _page_cursor(spec, receipt)
+    receipt["page_reader"] = key in ("offset", "start")
     if not receipt["page_reader"] or not receipt["ok"] or not isinstance(value, dict):
         return
     if not any(p["name"] == key and p["type"] == "integer" for p in spec["params"]):
@@ -421,7 +433,7 @@ def receipt_state(ctx, frame, spec, value):
     body = value["result"] if isinstance(value.get("result"), dict) else value
     pos = args.get(key, 1 if key == "start" else 0)
     cursor = body.get("next_" + key)
-    line_page = receipt["name"] == "archive" and body.get("matched") is True
+    line_page = receipt.get("operation") == "memory.read" and body.get("matched") is True
     if (("keyword" in args and not line_page) or "indexed" in args or body.get("has_more") is False
             or type(pos) is not int or type(cursor) is not int or cursor <= pos):
         return
@@ -445,7 +457,7 @@ def page_offer(ctx, frame, operations, turn, catalog):
     retained = reader is None
     if retained:
         reader = catalog.get(receipt["name"])
-    if (not reader or (reader.get("returns") or {}).get("cursor") != page["field"]
+    if (not reader or _page_cursor(reader, receipt) != page["field"]
             or page.get("signature") != tool_labels.signature(ctx, reader)):
         return None
     if retained:
@@ -760,7 +772,7 @@ def result_header(index, item, receipt, *, ctx=None, sources=None):
             receipt["argument_source"] = source
             reader = dict(name="context", arguments=dict(action="read", source=source))
         else:
-            reader = dict(name="archive", arguments=dict(number=receipt["number"], view="output"))
+            reader = dict(name="memory", arguments=dict(action="read", number=receipt["number"], view="output"))
         header += "\n" + contract.text("receipt", "long", fields=encode(omitted, ensure_ascii=False),
                                        call=encode(reader, separators=(",", ":")))
     return header

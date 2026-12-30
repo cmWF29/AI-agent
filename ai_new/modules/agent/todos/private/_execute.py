@@ -157,14 +157,13 @@ def opened_notes(rec, frame):
     return [row for row in choices if row["index"] in indices]
 
 
-async def initial_notes(ctx, rec, turn, frame, catalog, query, failed_tools, repeated_tools, returned_tools,
-                        rejection_event):
+async def initial_notes(ctx, rec, turn, frame, catalog, query, rejection_event):
     kind = turn["input_kind"]
     source = "todo" if kind == "child" else kind
     opened = opened_notes(rec, frame)
     matches = await recall.label_note(ctx, catalog, frame, turn, source=source, query=query, opened=opened,
                                       project=rec.get("project"), prior=bool(rec.get("practices")), rejection=rejection_event,
-                                      failed_tools=failed_tools, repeated_tools=repeated_tools, returned_tools=returned_tools)
+                                      returned_tools=tuple(dict.fromkeys(item["name"] for item in frame["results"])))
     if kind == "child":
         slot = len(rec["stack"][-2]["returns"]) + 1
         return [dict(match, slot=slot) for match in matches or ()]
@@ -193,12 +192,6 @@ def save_suggestions(ctx, rec, session, turn, trace):
     rec["meta"]["search_seq"] = search
     turn["retrieval"] = dict(search=search, collection="tools", automatic=True,
                              selected=trace["selected"], offered=trace["offered"], referenced=trace["referenced"])
-
-
-def with_index(controls):
-    spec = deepcopy(controls["session_recall"])
-    spec["params"].append(contract.section("indexed"))
-    controls["session_recall"] = spec
 
 
 def tool_source(sources, name, kind, receipt=None, **fields):
@@ -381,17 +374,14 @@ def note_tools(matches, menu_catalog):
     return links
 
 
-def tool_directory(catalog, offered, sources, parts, selected, *, history, conversation):
+def tool_directory(catalog, offered, sources, parts, selected):
     """Project the remaining references once, accounting for fitted search receipts."""
     references = {}
     in_results = {part.get("invocation") for part in parts if part["kind"] in ("result", "evidence")}
     for name in dict.fromkeys([*selected, *sources]):
         if name in catalog and name not in offered:
             references[name] = list(sources[name])
-    defaults = list(contract.section("deferred_tools"))
-    if history:
-        defaults.extend(name for name in contract.section("history_tools") if name != "session_recall" or conversation)
-    for name in defaults:
+    for name in contract.section("deferred_tools"):
         if name in catalog and name not in offered and name not in references:
             tool_source(references, name, "directory")
     lines = {}
@@ -563,16 +553,11 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
         focus["assignment_excerpt"] = window.assignment_excerpt(assignment, parts[0])
     state = _inputs.projection(current, receipts)
     failed = [r for r in receipts if contract.outcome(r) is False]
-    repeated_tools = list(dict.fromkeys(r["name"] for r in receipts if r.get("repeat_of")))
-    failed_tools = list(dict.fromkeys(r["name"] for r in failed))
     begin = contract.now()
-    returned = dict.fromkeys(item["name"] for item in receipts)
-    if "resume" in focus:
-        returned["todo"] = None
     eligible = labels.eligible(session)
     direct = contract.direct_tools(eligible)
     prior_turns = {}
-    if state["origin"] == "root" and "session_recall" in controls and rec["meta"].get("request_number", 1) > 1:
+    if state["origin"] == "root" and "memory" in controls and rec["meta"].get("request_number", 1) > 1:
         prior_turns = {row["practice"]: row["turn"] for row in dialogue.turns(rec)[:-1]}
     previous = frame.get("schema_order", ())
     registrations = {grant["name"]: grant for grant in frame.get("registrations", [])}
@@ -642,12 +627,10 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
         restored = correction_tools(previous, names, calls)
         names.update(dict.fromkeys(restored))
     if "diagnostic" in frame:
-        names["archive"] = None
-        tool_source(sources, "archive", "rejection", number=frame["diagnostic"].get("number"))
+        tool_source(sources, "memory", "rejection", number=frame["diagnostic"].get("number"))
     for receipt in receipts:
-        if receipt["name"] == "memory":
-            names["archive"] = None
-            tool_source(sources, "archive", "memory_search", receipt)
+        if receipt.get("operation") == "memory.search":
+            tool_source(sources, "memory", "memory_search", receipt)
     retained = {item["name"]: item for item in recent if item["name"] not in names}
     # A current local use can renew the entry once. Historical lookups remain
     # discoverable through the directory and the ordinary selector.
@@ -698,8 +681,7 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
     deferred_memory = None
     with recall.query_batch(fragments) as query:
         entry = not current.get("previous") and not current.get("diagnostic")
-        lookups = [initial_notes(ctx, rec, turn, current, eligible, query, failed_tools, repeated_tools,
-                                 tuple(returned), rejection_event),
+        lookups = [initial_notes(ctx, rec, turn, current, eligible, query, rejection_event),
                    recall.suggest_tools(ctx, deferred, query, turn),
                    _knowledge.automatic(ctx, rec.get("project"), query if entry else "", turn)]
         if any(part.get("step_practices") or part.get("assignment_source") or part["kind"] == "assignment"
@@ -831,16 +813,14 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
         for name in focus["selected_tools"]:
             # A receipt may already have bound a cursor to this reader.
             offered.setdefault(name, menu_catalog[name])
-        if overflow and "archive" in eligible:
-            offered.setdefault("archive", eligible["archive"])
-            tool_source(fitted, "archive", "window")
-        if focus.get("memories"):
-            if "session_recall" in offered and dialogue.indexed(focus["memories"]):
-                with_index(offered)
-                tool_source(fitted, "session_recall", "conversation_index")
-            offered["archive"] = _schema.memory_archive(offered.get("archive", eligible["archive"]), focus["memories"],
-                                                        compact="archive" not in offered)
-            tool_source(fitted, "archive", "memory_index")
+        if overflow and "memory" in offered:
+            tool_source(fitted, "memory", "window")
+        if focus.get("memories") and "memory" in offered:
+            indexed = dialogue.indexed(focus["memories"])
+            offered["memory"] = _schema.memory_reader(offered["memory"], focus["memories"], indexed)
+            tool_source(fitted, "memory", "memory_index")
+            if indexed:
+                tool_source(fitted, "memory", "conversation_index")
         bindings = window.note_bindings(visible)
         if bindings:
             offered.setdefault("checklist", catalog["checklist"])
@@ -880,7 +860,6 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
         turn["deferred_actions"] = deferred
         recall.inspection_menu(rec, turn, offered, requested=original)
         state["checklist_choices"] = bindings
-        facts["notes"] = bool(bindings)
         todo_available = "todo" in offered
         facts["organize"] = todo_available and not facts["reflection"]
         facts["window_note"] = "capacity" in values and todo_available
@@ -896,8 +875,7 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
         references, state["tool_directory"] = {}, []
         if flags["tool_search"]:
             references, state["tool_directory"], menu["names"] = tool_directory(
-                menu_catalog, offered, fitted, focus["parts"], suggested,
-                history=bool(rec.get("practices")), conversation=bool(prior_turns))
+                menu_catalog, offered, fitted, focus["parts"], suggested)
         flags["pending_native" if required else "native"] = True
         if required:
             menu["required_forms"] = _schema.required_forms(required, offered)
@@ -929,9 +907,7 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
         name: {k: row[k] for k in recall.QUERY_TIMINGS if k in row}
         for name, row in (("tools", trace), ("memory", turn.get("memory_lookup")), ("checklists", turn.get("note_lookup")),
                           ("knowledge", turn.get("knowledge_lookup")),
-                          ("failed_calls", turn.get("note_lookup", {}).get("failure")),
-                          ("rejected_submission", turn.get("note_lookup", {}).get("rejection")),
-                          ("repeated_calls", turn.get("note_lookup", {}).get("repeat"))) if row}
+                          ("rejected_submission", turn.get("note_lookup", {}).get("rejection"))) if row}
     for name, part in (("tools_selector", (turn.get("tool_lookup") or {}).get("rerank")),
                        ("notes_selector", (turn.get("note_lookup") or {}).get("rerank")),
                        ("memory_selector", (turn.get("memory_lookup") or {}).get("rerank")),
@@ -998,10 +974,8 @@ async def search(ctx, frame, session, args, invocation, *, shown=()):
     def display(spec):
         # Only the issuing decision's guide can describe its temporary Memory reader.
         # Route lookup, edits and paging use the registered definition.
-        if spec["name"] == "session_recall" and dialogue.indexed(shown):
-            controls = dict(session["controls"])
-            with_index(controls)
-            return controls["session_recall"]
+        if spec["name"] == "memory" and shown:
+            return _schema.memory_reader(spec, shown, dialogue.indexed(shown))
         return spec
 
     if collection == "tools" and target not in lookup:
@@ -1045,7 +1019,8 @@ async def search(ctx, frame, session, args, invocation, *, shown=()):
     if names:
         session["offered_by_lookup"] = names
     if collection == "tools" and matches:
-        return recall.tool_matches(ctx, target, matches, info)
+        session["result_spans"] = []
+        return recall.tool_matches(ctx, target, matches, info, sources=session["result_spans"])
     return dict(query=target, executed=False, available=names, **info)
 
 
@@ -1094,15 +1069,22 @@ async def invoke(ctx, rec, frame, session, item, invocation):
         if "text" in args:
             result.update(line_breaks=args["text"].count("\n"), literal_backslash_n=args["text"].count("\\n"))
         return result
-    if name == "session_recall":
-        if "indexed" in args:
-            owner = practice_by_id(rec, session["practice_id"])
-            return dialogue.read_index(rec, owner.get("memory_lookup", {}).get("shown", ()), args)
-        return await recall.conversation(ctx, rec, args, session=session)
-    if name == "archive":
-        return await recall.archive_page(ctx, rec, args, session, assignment=frame["input"])
     if name == "memory":
-        return await recall.lookup(ctx, rec, args, session, invocation)
+        action = args.pop("action")
+        if action == "conversation":
+            if "indexed" in args:
+                owner = practice_by_id(rec, session["practice_id"])
+                return dialogue.read_index(rec, owner.get("memory_lookup", {}).get("shown", ()), args)
+            return await recall.conversation(ctx, rec, args, session=session)
+        if action == "read":
+            return await recall.archive_page(ctx, rec, args, session, assignment=frame["input"])
+        if action == "find":
+            return await recall.find_memory(ctx, rec, args, session)
+        if action == "search" and not args["query"].strip():
+            raise graph.Gap(contract.text("lookup", "query"))
+        if action in ("search", "browse"):
+            return await recall.lookup(ctx, rec, args, session, invocation)
+        raise graph.Gap(contract.text("invoke", "unavailable", item_name=name))
     if name not in session["catalog"]:
         raise graph.Gap(contract.text("invoke", "unavailable", item_name=name))
     if name not in session.get("offered", frame["available"]):
@@ -1792,10 +1774,15 @@ def receive_slot(ctx, rec, frame, session, invocation, value, began, ticket_path
     if "submission_index" in item:
         receipt["submission_index"] = item["submission_index"]
     frames.receipt_state(ctx, frame, spec, value)
+    spans = session.pop("result_spans", None)
+    if ok and receipt["operation"] == "checklist.open" and isinstance(value, dict):
+        spans = value.get("result_spans")
+    if ok and spans is not None:
+        receipt.setdefault("recall_preview", {})["result"] = dict(digest=receipt["ref"]["digest"], sources=spans)
     knowledge = session.pop("knowledge_result", None)
     if ok and receipt["operation"] == "means.knowledge" and knowledge:
         receipt["attributes"] = dict(matched=knowledge["matched"])
-    if (ok and name in ("memory", "session_recall") and isinstance(value, dict)
+    if (ok and name == "memory" and isinstance(value, dict)
             and value.get("matches") == [] and not value.get("vector_error") and not value.get("user_leads")):
         receipt["attributes"] = dict(matched=False)
     if receipt.get("cursor") and name in session["catalog"]:
@@ -1830,7 +1817,6 @@ def receive_slot(ctx, rec, frame, session, invocation, value, began, ticket_path
         if isinstance(value, dict) and value.get("dropped_chars"):
             receipt["dropped_chars"] = value["dropped_chars"]
     frames.failure_run(frame, owner, spec, value)
-    recall.content.capture_preview(receipt, item["arguments"], text)
     if ok and receipt["operation"] == "means.knowledge" and knowledge and knowledge.get("sources"):
         receipt.setdefault("recall_preview", {})["knowledge"] = dict(
             digest=receipt["ref"]["digest"], sources=knowledge["sources"])

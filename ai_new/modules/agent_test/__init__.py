@@ -1,7 +1,13 @@
 """Run the offline acceptance manifest or an explicitly selected console benchmark."""
 import argparse
-from collections import Counter
+from collections import Counter, defaultdict
+from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures.process import BrokenProcessPool
+from contextlib import redirect_stderr, redirect_stdout
+from dataclasses import dataclass, field
 import hashlib
+from io import StringIO
+import multiprocessing
 import os
 import subprocess
 from pathlib import Path
@@ -32,7 +38,7 @@ def _validate_fields(entry, where, fields, demands):
         raise ValueError(f"{where}.demands outside the declared demands: {sorted(unknown)}")
 
 
-def checks():
+def _manifest():
     manifest = yaml.safe_load(CHECKS.read_text(encoding="utf-8"))
     if not isinstance(manifest, dict) or not isinstance(manifest.get("checks"), list):
         raise ValueError("checks must be a list")
@@ -46,9 +52,11 @@ def checks():
         _validate_fields(row, key, ("id", "module", "title", "kind", "expect", "on_failure", "forbidden_fix"), demands)
         if key in seen:
             raise ValueError(f"duplicate check {key}")
-        for flag in ("enabled", "browser"):
+        for flag in ("enabled", "browser", "parallel"):
             if flag in row and not isinstance(row[flag], bool):
                 raise ValueError(f"{key}.{flag} requires a boolean")
+        if row.get("parallel") and row.get("browser"):
+            raise ValueError(f"{key}.parallel requires an offline check without browser acceptance")
         seen.add(key)
         cases = row.get("cases", [])
         if not isinstance(cases, list) or not cases:
@@ -72,7 +80,15 @@ def checks():
                         or not events or not all(isinstance(event, str) and event.strip() for event in events)
                         or len(set(events)) != len(events)):
                     raise ValueError(f"{where}.observes requires distinct events, demands and asserts")
-    return [row for row in rows if row.get("enabled", True)]
+    jobs = manifest.get("jobs")
+    if "jobs" in manifest or any(row.get("parallel") for row in rows):
+        if type(jobs) is not int or jobs < 1:
+            raise ValueError("jobs requires a positive integer for parallel checks")
+    return [row for row in rows if row.get("enabled", True)], jobs
+
+
+def checks():
+    return _manifest()[0]
 
 
 def coverage_issues(rows, modules, demands, transitions):
@@ -181,7 +197,68 @@ def bind_cases(row, ids):
     return bound
 
 
-def _run(row, selectors):
+@dataclass
+class _Outcome:
+    """Keep only counts and diagnostics. Test fixtures need not be pickleable."""
+    testsRun: int = 0
+    skipped: int = 0
+    problems: dict = field(default_factory=lambda: defaultdict(list))
+
+    @property
+    def failed(self):
+        return bool(self.problems)
+
+
+def _execute(suite, bound):
+    result = GateResult(bound)
+    suite.run(result)
+    return _Outcome(result.testsRun, len(result.skipped), result.problems(set(bound)))
+
+
+def _worker(key, case):
+    output = StringIO()
+    with redirect_stdout(output), redirect_stderr(output):
+        loader = unittest.TestLoader()
+        suite = loader.loadTestsFromName(key)
+        ids = [test.id() for test in iter_tests(suite)]
+        if loader.errors or ids != [key]:
+            raise ValueError(f"Worker expected {key}, discovered {ids}. " + "\n".join(loader.errors))
+        outcome = _execute(suite, {key: case})
+    return outcome, output.getvalue()
+
+
+def _parallel(module, bound, jobs):
+    total = _Outcome()
+    # Spawn on every platform to keep parent patches and background threads out of workers.
+    try:
+        pool = ProcessPoolExecutor(max_workers=jobs, mp_context=multiprocessing.get_context("spawn"))
+    except ValueError as exc:
+        total.problems[module].append(
+            f"Cannot start {jobs} workers. {exc}. Reduce --jobs or use --jobs 1 for serial execution.")
+        return total
+    print(f"  Running {len(bound)} cases in up to {jobs} worker processes.", flush=True)
+    with pool:
+        pending = {key: pool.submit(_worker, key, case) for key, case in bound.items()}
+        # Collect in discovery order even if later cases finish first.
+        for key, task in pending.items():
+            try:
+                outcome, output = task.result()
+            except BrokenProcessPool as exc:
+                # One worker exit can invalidate every pending future.
+                total.problems[key].append(f"No worker result. BrokenProcessPool: {exc}")
+                continue
+            except Exception:
+                total.problems[key].append("No worker result. " + traceback.format_exc())
+                continue
+            print(output, end="")
+            total.testsRun += outcome.testsRun
+            total.skipped += outcome.skipped
+            for name, details in outcome.problems.items():
+                total.problems[name].extend(details)
+    return total
+
+
+def _run(row, selectors, jobs=None):
     loader = unittest.TestLoader()
     try:
         suite = loader.loadTestsFromName(row["module"])
@@ -226,17 +303,28 @@ def _run(row, selectors):
     if invalid:
         return None
 
-    result = GateResult(bound)
-    suite.run(result)
-    problems = result.problems(required)
-    if not problems and not result.testsRun:
-        problems[row["module"]].append("No discovered test ran. Check the suite and fixture setup.")
-    for key, details in problems.items():
+    selected = {key: bound[key] for key in ids if key in required}
+    workers = min(jobs, len(selected)) if row.get("parallel") and jobs is not None else 1
+    if workers > 1:
+        try:
+            result = _parallel(row["module"], selected, workers)
+        except Exception:
+            result = _Outcome()
+            result.problems[row["module"]].append("Worker pool failed. " + traceback.format_exc())
+    else:
+        result = _execute(suite, selected)
+    if not result.failed and not result.testsRun:
+        result.problems[row["module"]].append("No discovered test ran. Check the suite and fixture setup.")
+    for key, details in result.problems.items():
         selector = ".".join(key.split(".")[-2:]) if key in ids else None
         if selector and sum(name.endswith("." + selector) for name in ids) > 1:
             selector = key
         report(row, key, "\n".join(details), bound.get(key), selector)
-    result.failed = bool(problems)
+    if result.failed and workers > 1:
+        repeat = ["--only", row["id"]]
+        for selector in selectors or ():
+            repeat.extend(["--case", selector])
+        print("  Repeat in parallel", repeat_command([*repeat, "--jobs", str(workers)]))
     return result
 
 
@@ -272,6 +360,8 @@ def main(argv=None, *, extra=None):
     parser = argparse.ArgumentParser(allow_abbrev=False)
     parser.add_argument("--only", action="append", help="Run an enabled check ID. Repeat to run several checks.")
     parser.add_argument("--case", action="append", help="With one --only, select a method or Class.method. Repeat for more.")
+    parser.add_argument("--jobs", type=int, metavar="N",
+                        help="Limit workers for parallel checks (checks.yaml default). Use 1 for serial execution.")
     parser.add_argument("--inspect-demand", help="Show declared links to this demand without running tests.")
     live = parser.add_argument_group("Live browser benchmark (separate from all offline checks)")
     live.add_argument("--benchmark", metavar="CASES.json", type=Path, help="Read fresh ticket goals, optional follow-ups and private delivery checks.")
@@ -283,16 +373,20 @@ def main(argv=None, *, extra=None):
     for name in extra:
         parser.add_argument("--" + name, action="store_true")
     args = parser.parse_args(argv)
+    if args.jobs is not None and args.jobs < 1:
+        print("--jobs requires a positive integer.")
+        return 2
     additional = [key for key in extra if getattr(args, key)]
+    offline = args.only or args.case or additional or args.jobs is not None
     required = (args.benchmark, args.base_url, args.project, args.profile, args.results)
     if any(value is not None for value in required) or args.allow_self_signed:
-        if not all(required) or args.only or args.case or additional or args.inspect_demand is not None:
+        if not all(required) or offline or args.inspect_demand is not None:
             print("Use --benchmark CASES.json --base-url URL --project ID --profile PROFILE --results RUN.json "
                   "separately from offline checks. Use --allow-self-signed only for a trusted test endpoint.")
             return 2
         from .private import _benchmark
         return _benchmark.main(args)
-    if args.inspect_demand is not None and (args.only or args.case or additional):
+    if args.inspect_demand is not None and offline:
         print("--inspect-demand cannot be combined with test execution options.")
         return 2
     if args.case and len(args.only or []) != 1:
@@ -300,7 +394,8 @@ def main(argv=None, *, extra=None):
         return 2
     try:
         before = None if args.inspect_demand is not None else source_snapshot(ROOT)
-        available = {row["id"]: row for row in checks()}
+        rows, jobs = _manifest()
+        available = {row["id"]: row for row in rows}
         if issues := repository_issues(available.values()):
             raise ValueError("\n".join(issues))
     except (ValueError, OSError, yaml.YAMLError, subprocess.CalledProcessError) as exc:
@@ -328,14 +423,14 @@ def main(argv=None, *, extra=None):
         if row.get("browser") and "browser" not in additional:
             print("  Browser acceptance not run. Include it with", command(row, browser=True))
             outcomes["browser"] = "not run"
-        result = _run(row, args.case)
+        result = _run(row, args.case, args.jobs or jobs)
         if result is None and args.case:
             return 1
         if result is not None:
             count += result.testsRun
-            skipped += len(result.skipped)
+            skipped += result.skipped
             if not result.failed:
-                print(f"  PASS ({result.testsRun} unittest cases, {len(result.skipped)} skipped)")
+                print(f"  PASS ({result.testsRun} unittest cases, {result.skipped} skipped)")
                 continue
         failures.append(key)
     extra_flags = {"--" + name for name in additional}

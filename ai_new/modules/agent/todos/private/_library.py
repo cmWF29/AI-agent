@@ -2,7 +2,7 @@
 
 from string import Template
 
-from hive_policy import project_record_path
+from hive_policy import project_record_path, skill_sources
 
 from . import _contract, _execute, _frames, _journal, _label_tree, _recall, _replay, _tool_labels
 from ._context import call
@@ -109,68 +109,185 @@ def update_tool(ctx, project, tools, stored, disabled, change):
         raise ValueError(reply["error"])
 
 
+def original(ctx, markdown, additions):
+    if not isinstance(markdown, str) or not markdown.strip():
+        raise ValueError("Provide the complete nonempty Skill Markdown.")
+    digest = ctx.codec.digest(markdown)
+    if not digest["ok"]:
+        raise ValueError("Skill Markdown must be UTF-8.")
+    key = digest["hex"]
+    if key not in additions:
+        additions[key] = ctx.codec.pack_text(markdown)
+    return key
+
+
+def attach_sources(ctx, rows, sources, additions):
+    if not sources:
+        raise ValueError("Select at least one source to attach.")
+    count = 0
+    for position, item in enumerate(sources, 1):
+        url = item["provenance"].get("source")
+        version = item["provenance"].get("version")
+        targets = [(key, source) for key, row in rows.items() for source in skill_sources(row)
+                   if url and url.strip() and (source.get("provenance") or {}).get("source") == url
+                   and (not version or source["provenance"].get("version") == version)]
+        if not targets:
+            raise ValueError(f"Source {position} does not match any installed method.")
+        digest = original(ctx, item["markdown"], additions)
+        for key, source in targets:
+            prior = source.get("source_sha256")
+            if prior and prior != digest:
+                raise ValueError(f"Source {position} already has different Markdown. Edit that method instead.")
+            if not prior:
+                rows[key] = dict(rows[key], source_sha256=digest)
+                count += 1
+    return count
+
+
+def source_metadata(row):
+    provenance = row.get("provenance") or {}
+    return {k: provenance[k] for k in SOURCE_FIELDS if isinstance(provenance.get(k), str)}
+
+
+def save_originals(ctx, item, changed, prior, additions):
+    def verified_digest(entry, existing=None):
+        digest = original(ctx, entry["markdown"], additions) if "markdown" in entry else existing
+        if "source_sha256" in entry and entry["source_sha256"] != digest:
+            raise ValueError("The Markdown does not match its source digest. Review the original and try again.")
+        return digest
+
+    primary = verified_digest(item, prior.get("source_sha256"))
+    if primary:
+        changed["source_sha256"] = primary
+    if "additional_sources" in item:
+        known = {s["source_sha256"] for s in prior.get("additional_sources", [])}
+        extra = []
+        for source in item["additional_sources"]:
+            provenance = source_metadata(source)
+            if not provenance.get("source", "").strip():
+                raise ValueError("Include the source of each additional original.")
+            digest = source.get("source_sha256")
+            digest = verified_digest(source, digest if digest in known else None)
+            if not digest:
+                raise ValueError("Provide the Markdown for each new original.")
+            extra.append(dict(provenance=provenance, source_sha256=digest))
+        if extra:
+            changed["additional_sources"] = extra
+        else:
+            changed.pop("additional_sources", None)
+    if changed.get("additional_sources") and not primary:
+        raise ValueError("Include the primary Markdown before adding more originals.")
+    digests = [s["source_sha256"] for s in skill_sources(changed) if s.get("source_sha256")]
+    if len(set(digests)) != len(digests):
+        raise ValueError("List each original only once per method.")
+    return set(digests)
+
+
+def save_method(ctx, rows, method, key, additions):
+    item = dict(method)
+    prior = rows.get(key, {})
+    if key is not None:
+        item.update(checklist_id=key, revision=_label_tree.revision(ctx, prior))
+    size = len(rows)
+    target = _label_tree.save(ctx, rows, item, None)
+    if key is None and len(rows) == size:
+        raise ValueError("This method already exists. Open it to review changes.")
+    source = {k: v for k, v in (item.get("provenance") or {}).items() if v}
+    if source and not source.get("source", "").strip():
+        raise ValueError("Include the source of this adaptation.")
+    changed = dict(rows[target])
+    if item.get("provenance") is not None:
+        extra = {k: v for k, v in (prior.get("provenance") or {}).items()
+                 if k not in SOURCE_FIELDS or not isinstance(v, str)}
+        if source or extra:
+            changed["provenance"] = {**extra, **source}
+        else:
+            changed.pop("provenance", None)
+    digests = save_originals(ctx, item, changed, prior, additions)
+    if key is None and digests and not item.get("allow_shared_source"):
+        for row in rows.values():
+            if any(s.get("source_sha256") in digests for s in skill_sources(row)):
+                path = " / ".join(row["path"])
+                raise ValueError(f"Original already installed under {path}. Edit it or confirm a distinct adaptation.")
+    rows[target] = changed
+
+
 async def methods(ctx, project, tools, stored, visible, change):
     old, rows = _label_tree.snapshot(ctx)
     keys = list(rows)
     links = _tool_labels.associations(ctx, tools, stored, project=project)
     routes = [dict(path=list(path), available=[n for n in names if n in tools],
                    unavailable=[n for n in names if n not in tools]) for path, names in links.items()]
-    revision = check(ctx, change, [project, keys, old, visible, routes])
+    revision = check(ctx, change, [project, keys, old["checklists"], visible, routes])
     if change is None:
         items = []
         for row in rows.values():
-            source = row.get("provenance") or {}
             items.append(dict(path=row["path"], overview=row["overview"], **_label_tree.focus_field(row), step=row["step"],
                               tree=row.get("tree", []),
-                              provenance={k: source[k] for k in SOURCE_FIELDS if isinstance(source.get(k), str)}))
+                              provenance=source_metadata(row)))
+            if digest := row.get("source_sha256"):
+                items[-1]["source_sha256"] = digest
+            if extra := row.get("additional_sources"):
+                items[-1]["additional_sources"] = [dict(provenance=source_metadata(s), source_sha256=s["source_sha256"])
+                                                    for s in extra]
         return dict(revision=revision, methods=items, tools=visible, routes=routes)
     action = change["action"]
     if action == "adapt":
         return dict(revision=revision, result=await _skill.preview(ctx, change.get("text"), tools, stored))
     position = change.get("position")
-    if action == "install" and position is None:
+    if action in ("install", "install_batch", "attach_sources") and position is None:
         key = None
-    elif action in ("edit", "remove") and position and 0 < position <= len(keys):
+    elif action in ("edit", "remove", "source") and position and 0 < position <= len(keys):
         key = keys[position - 1]
     else:
         raise ValueError("Choose a method from the current library or install a new one.")
-    if action == "remove":
+    if action == "source":
+        digest = change.get("source_sha256", rows[key].get("source_sha256"))
+        if not digest:
+            raise ValueError("This method has no stored Skill Markdown.")
+        if not any(s.get("source_sha256") == digest for s in skill_sources(rows[key])):
+            raise ValueError("Choose an original attached to this method.")
+        markdown = ctx.codec.unpack_text(old["originals"][digest])
+        if ctx.codec.digest(markdown)["hex"] != digest:
+            raise ValueError("Stored Skill Markdown failed its integrity check.")
+        return dict(revision=revision, result=dict(markdown=markdown, sha256=digest))
+    additions = {}
+    count = 1
+    if action == "attach_sources":
+        count = attach_sources(ctx, rows, change.get("sources"), additions)
+    elif action == "remove":
         del rows[key]
     else:
-        item = dict(change.get("method") or {})
-        if key is not None:
-            item.update(checklist_id=key, revision=_label_tree.revision(ctx, rows[key]))
-        prior = rows.get(key, {})
-        target = _label_tree.save(ctx, rows, item, None)
-        if key is None and target in old["checklists"]:
-            raise ValueError("This method already exists. Open it to review changes.")
-        source = {k: v for k, v in (item.get("provenance") or {}).items() if v}
-        if source and not source.get("source", "").strip():
-            raise ValueError("Include the source of this adaptation.")
-        changed = dict(rows[target])
-        if item.get("provenance") is not None:
-            extra = {k: v for k, v in (prior.get("provenance") or {}).items()
-                     if k not in SOURCE_FIELDS or not isinstance(v, str)}
-            if source or extra:
-                changed["provenance"] = {**extra, **source}
-            else:
-                changed.pop("provenance", None)
-        rows[target] = changed
-    commit(ctx, "agent/todos", _label_tree.STORE, old, dict(checklists=rows))
-    return dict(revision=revision, result=dict(saved=True))
+        batch = change.get("methods") if action == "install_batch" else [change.get("method") or {}]
+        if not batch:
+            raise ValueError("Select at least one reviewed method.")
+        count = len(batch)
+        for number, method in enumerate(batch, 1):
+            try:
+                save_method(ctx, rows, method, key, additions)
+            except ValueError as exc:
+                if action == "install_batch":
+                    raise ValueError(f"Method {number} could not be installed. {exc}") from exc
+                raise
+    _label_tree.commit(ctx, old, rows, additions=additions)
+    status = {} if action == "attach_sources" else await _recall.reconcile_checklists(ctx)
+    return dict(revision=revision, result=dict(saved=True, count=count, **status))
 
 
 def prompts(ctx, data, execution, change):
     system = data["system"]
-    keys = ("note", "focus", "method_link", "selector", "selector_operations",
+    keys = ("note", "focus", "method_link", "reranker_query", "selector", "selector_operations",
             "selector_notes", "selector_memory", "selector_source", "selector_source_id", "ranked", "opened", "unavailable")
-    recall = {}
-    for key in keys:
-        if key not in data.get("recall", {}):
-            raise ValueError(f"Missing recall.{key} in agent/todos/prompts.yaml. Stage the matching templates.")
-        recall[key] = data["recall"][key]
+
+    def fragments(group, names):
+        for key in names:
+            if key not in data.get(group, {}):
+                raise ValueError(f"Missing {group}.{key} in agent/todos/prompts.yaml. Stage the matching templates.")
+        return {key: data[group][key] for key in names}
+
     groups = dict(system, skill=data["skill"],
-                  selector_collections=data["selector_collections"], recall=recall,
+                  reranker_instructions=fragments("reranker_instructions", ("tools", "notes", "memory", "knowledge")),
+                  selector_collections=data["selector_collections"], recall=fragments("recall", keys),
                   controls={row["name"]: row["desc"] for row in data["controls"]})
     revision = check(ctx, change, data)
     if change is None:
@@ -247,6 +364,8 @@ async def indexes(ctx, project, tools, visible, change):
         query, name = change.get("query"), change.get("name")
         if change["action"] != "sync" or name not in collections or not query or not query.strip():
             raise ValueError("Choose Tools or Checklists and enter a search query.")
+        if name == "checklists":
+            _recall.prune_checklists(ctx)
         turn = {}
         with _recall.query_batch([dict(origin="assignment", query=query)]):
             await _recall.candidates(ctx, list(tools.values()), query, turn, name, automatic=True)
@@ -280,8 +399,8 @@ async def manage(ctx, payload):
     try:
         with _contract.bind(data, ctx.demand_engine, execution, ctx.codec, ctx.clock):
             rec = project_record(ctx, project)
-            if change is not None and rec.get("archived") and not (
-                    section == "knowledge" and change["action"] == "search"):
+            if change is not None and rec.get("archived") and (section, change["action"]) not in (
+                    ("knowledge", "search"), ("methods", "source")):
                 raise ValueError("Archived projects are read only.")
             if section == "memory":
                 return memory(ctx, project, payload.get("ticket"), change)

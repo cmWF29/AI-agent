@@ -77,7 +77,7 @@ class TicketExecution(TicketFixture):
         self.assertNotIn("Inspect the second source.", str(messages))
         self.assertEqual(after[-2]["tool_calls"][0]["function"], failed)
         self.assertEqual(after[-1]["tool_call_id"], after[-2]["tool_calls"][0]["id"])
-        self.assertIn("session_recall failed", after[-1]["content"])
+        self.assertIn("memory failed", after[-1]["content"])
         self.assertIn("Does the second source agree?", str(second))
         self.assertIn("first observation", str(second))
         self.assertNotIn("second observation", str(second))
@@ -93,7 +93,7 @@ class TicketExecution(TicketFixture):
                         f"Initiating Checklist call collected replies out of order: {result}")
         self.assertEqual(delivery["content"], "collected")
         self.assertEqual([(e["name"], e["state"]) for e in delivery["evidence"]["events"]],
-                         [("session_recall", "failed"), ("checklist.run", "succeeded")])
+                         [("memory.conversation", "failed"), ("checklist.run", "succeeded")])
 
     def test_missing_historical_rows_cannot_use_the_current_revision(self):
         # Current admission can still validate its anchors. Only the selected
@@ -141,7 +141,7 @@ class TicketExecution(TicketFixture):
         self.assertEqual((restored["revision"], restored["output"]), (revision, "first private reply"))
         self.assertEqual(self.invoke("ticket-replay", id=tid), current)
 
-    @scripted_tools("checklist", "session_recall")
+    @scripted_tools("checklist")
     def test_one_revision_through_run_recovery_and_forks(self):
         # Observe the actual producer and consumer on every entry. A syntactically
         # present call in a dead branch cannot satisfy this check.
@@ -169,7 +169,7 @@ class TicketExecution(TicketFixture):
         tid, owner = ticket["id"], ticket["pm"]
         run = dict(name="checklist", arguments=dict(action="run", checklist_id="test.sequence",
                                                      **assignment("Inspect the sources.")))
-        failed = dict(name="session_recall", arguments=dict(turns=[99]))
+        failed = dict(name="memory", arguments=dict(action="conversation", turns=[99]))
         replies = [dict(here=[failed]), "first observation", "second observation", "collected"]
         snapshot = Path(self.enterContext(TemporaryDirectory()))
 
@@ -255,7 +255,7 @@ class TicketExecution(TicketFixture):
             self.assertTrue(call.args[3] is result and call.args[4] is request,
                             f"Decision {index} replaced the todo-infer request or response before interpretation")
 
-    @scripted_tools("publish", "ticket_read_doc", "archive")
+    @scripted_tools("publish", "ticket_read_doc")
     def test_overlapping_tickets_keep_source_receipts_and_delivery_private(self):
         self.invoke("projects-create", name="shared")
         markers = ("private-alder-417", "private-copper-829")
@@ -263,7 +263,7 @@ class TicketExecution(TicketFixture):
         name = "source.txt"
         publish = dict(name="publish", arguments=dict(path=name))
         read = dict(name="ticket_read_doc", arguments=dict(action="read", path=name))
-        original = dict(name="archive", arguments=dict(number=1, view="output", part="1/1"))
+        original = dict(name="memory", arguments=dict(action="read", number=1, view="output", part="1/1"))
         for marker in markers:
             ticket = self.invoke("ticket-create", project="shared", goal="Read and publish the private file.")
             owner = ticket["pm"]
@@ -330,7 +330,7 @@ class TicketExecution(TicketFixture):
                     self.assertEqual(detail["input"]["messages"], submitted[owner][number - 1])
                     actions.extend(detail["observations"].values())
                 self.assertEqual([(r["name"], r["ok"]) for r in actions],
-                                 [("publish", True), ("ticket_read_doc", True), ("archive", True)])
+                                 [("publish", True), ("ticket_read_doc", True), ("memory", True)])
                 self.assertEqual(json.loads(actions[1]["output"])["text"], marker)
                 self.assertEqual(json.loads(actions[2]["output"])["text"], actions[1]["output"])
                 self.steps = plans[owner]

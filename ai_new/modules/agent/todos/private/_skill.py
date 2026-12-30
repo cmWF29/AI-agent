@@ -83,7 +83,10 @@ async def preview(ctx, markdown, tools, stored):
 
 async def operate(ctx, args, session=None):
     if args.get("action") != "adapt":
-        return _label_tree.operate(ctx, args, session)
+        result = _label_tree.operate(ctx, args, session)
+        if result.get("ok") and args.get("action") in ("save", "move", "remove"):
+            result.update(await _recall.reconcile_checklists(ctx))
+        return result
     try:
         if set(args) - {"action", "markdown"}:
             raise ValueError(contract.text("skill", "missing"))

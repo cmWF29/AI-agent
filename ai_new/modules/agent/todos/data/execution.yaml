@@ -2,7 +2,6 @@
 transitions:
   slots:
     memory: waiting_tool
-    archive: waiting_tool
     means: waiting_tool
     exec: waiting_tool
     checklist: waiting_tool
@@ -23,14 +22,14 @@ transitions:
 completion:
   accepted_batch: todo
   returned_roles: {child: todo.delegate}
-  receipt_names: {memory: memory.query}
+  receipt_names: {}
   qualifiers: {means: collection}
   dependencies: {means.checklists: [checklist]}
   collection: checklist.run
   lookup_errors: [vector_error, catalog_error]
   terminal: [done, ticket_close]
 
-direct_tools: [todo, means, exec]
+direct_tools: [todo, means, exec, memory]
 skill_preview:
   profile: pc
   think: false
@@ -44,9 +43,7 @@ model_input:
   receipt_flags:
     ticket_read_doc: [exists, matched]
     means: [matched]
-    archive: [matched]
     memory: [matched]
-    session_recall: [matched]
     context: [matched]
     project_tool: [changed]
     tool_labels: [changed]
@@ -57,13 +54,34 @@ model_input:
   # In preference order, keep the separator with the preceding Memory passage.
   memory_passage_boundaries:
     - '\n(?:[^\S\r\n]*\r?\n)+'
-    - '[\r\n]'
-    - '(?:[\u3002\uff01\uff1f]["''\u201d\u2019\u300d\u300f\uff09\u3011]*|[.!?]["''\u201d\u2019)\]]*(?=\s))[^\S\r\n]*'
+    - &line_break '[\r\n]'
+    - &sentence_end '(?:[\u3002\uff01\uff1f]["''\u201d\u2019\u300d\u300f\uff09\u3011]*|[.!?]["''\u201d\u2019)\]]*(?=\s))[^\S\r\n]*'
     - '\s+'
-  # Public, authored call fields that can explain the current action in a search.
-  recall_event_arguments: [query, goal, keyword, argv, path, url, text]
-  recall_omitted_arguments:
-    checklist: [context, constraints, expected_output]
+  # Only the dedicated reranker groups shortlisted prose. Leave the index unchanged.
+  memory_sentence_boundaries: [*line_break, *sentence_end]
+  memory_abbreviation: '(?i)\b(?:[a-z]|dr|prof|mr|mrs|ms|jr|sr|vs|etc)\.$'
+  memory_sources: {user: user_input, assistant: model_output, todo: todo_assignment, tool: tool_receipt}
+  # Recorded provenance only. Historical readers here grant no callable capability.
+  memory_readbacks:
+    readers: [memory, archive, session_recall]
+    operations: [context.read, context.match]
+  memory_words: '\w+'
+  # Only public outcomes can trigger automatic recall on a direct return.
+  # Keep nested result content separate from request echoes and transport metadata.
+  recall_result_fields:
+    # Archive readers return the page beside its coordinates. In memory.read
+    # "result" is the requested slot, while another tool may return a result value.
+    by_operation:
+      memory.read: &read_page [error, observation, text]
+      context.read: *read_page
+      ticket_read_doc.read: *read_page
+      checklist.read: [error, text, focus]
+    body: [out, err, error, observation, text, result, output, content, message, note, focus,
+           items, files, match, matches, user_leads, ranking, checklists, controls, direct,
+           discoverable, actions, ids, change, proposal, tools, names, definition, reviews,
+           history, pending, stale, vector_error, catalog_error, label_error]
+    item: [text, name, path, paths, user, replies, candidate, overview, focus, description,
+           content, message, assessment, latest]
   # Only the process runner owns these timing fields. All other result fields participate.
   process_timing_fields: [seconds]
   # Only public return fields and recorded call parameters are eligible for excerpts.
@@ -81,7 +99,7 @@ model_input:
     notes: [tools.ticket_read_doc, practice.transform]
     tools: [ticket_read_doc]
   requires_prior_practice:
-    notes: [practice.lookup, practice.recall_scope, practice.lookup_more]
+    notes: [practice.lookup, practice.recall_scope]
     tools: [memory]
   entry_actions:
     checklist: [list, open, run]
@@ -117,7 +135,7 @@ model_input:
   system: [base, rules, tools, notes, state, guidance]
   native_prefix: [base, rules]
   split_system_after: {}
-  variable_schemas: [todo, checklist, done, next_page, session_recall, archive]
+  variable_schemas: [todo, checklist, done, next_page, memory]
   messages:
     user: [memory_quote, knowledge_quote, input, received, pointer, result, assignment, evidence, done, return_guide, diagnostic, ticket_paths, checklist_notes]
     assistant: [submission]

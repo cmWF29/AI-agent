@@ -66,6 +66,12 @@ try {
                 $env:GGML_BACKEND_PATH = $Server.backend
             }
             Start-HiveResidentChild $Server.binary $Server.arguments $Port 'health'
+            if ($Server.model_path) {
+                $loaded = Invoke-RestMethod "http://127.0.0.1:$Port/props" -TimeoutSec $resident.probe_timeout
+                if ($loaded.model_path -ne $Server.model_path -or $loaded.model_alias -cne $Server.model_alias) {
+                    throw "The rank server on port $Port did not load the verified GGUF. Check its model path and alias."
+                }
+            }
         } finally {
             $env:PATH = $savedPath
             $env:GGML_BACKEND_PATH = $savedBackend

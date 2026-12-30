@@ -68,20 +68,34 @@ def install_skills(root, names):
     if not (root / "agent_common/config/config.yaml").is_file():
         raise ValueError(f"Missing Hive configuration in {root}")
     source = ROOT / "ai_new/modules/agent/todos/data/label-tree.yaml"
-    rows = yaml.safe_load(source.read_bytes())["checklists"]
+    release = yaml.safe_load(source.read_bytes())
     from ai_new.modules.agent.todos.private import _label_tree
+    from hive_policy import skill_sources
 
     def normalized(row):
         return dict(row, tree=_label_tree.ordered_tree(row.get("tree", [])))
 
+    def locate(state, method):
+        matches = [(i, row) for i, row in enumerate(state["methods"], 1) if row["path"] == method["path"]]
+        if not matches:
+            return None
+        position, row = matches[0]
+        if len(matches) != 1 or normalized(row) != method:
+            raise ValueError(f"Existing method differs: {method['path']}")
+        return position
+
     requested = []
     for name in dict.fromkeys(names):
-        matches = [v for v in rows.values() if v["path"][-1] == name]
+        matches = [v for v in release["checklists"].values() if v["path"][-1] == name]
         if len(matches) != 1:
             raise ValueError(f"Expected one built-in Skill named {name}")
         row = normalized(matches[0])
-        requested.append({k: row[k] for k in ("path", "overview", "focus", "step", "tree")})
-        requested[-1]["provenance"] = row.get("provenance", {})
+        method = {k: row[k] for k in ("path", "overview", "focus", "step", "tree")}
+        method["provenance"] = row.get("provenance", {})
+        method.update({k: row[k] for k in ("source_sha256", "additional_sources") if k in row})
+        originals = {entry["source_sha256"]: _codec.unpack_text(release["originals"][entry["source_sha256"]])
+                     for entry in skill_sources(method) if entry.get("source_sha256")}
+        requested.append((method, originals))
     os.environ["AI_NEW_DATA"] = str(root)
     from ai_new.modules.agent_common.boot.private._boot import Context, _build
 
@@ -91,19 +105,32 @@ def install_skills(root, names):
         def library(section, **kwargs):
             response = ctx.demand_engine.run_callable("library-control", dict(section=section, **kwargs))
             if not response["ok"]:
-                raise RuntimeError(response.get("error") or response.get("code"))
+                failure = response.get("failed") or response
+                detail = failure.get("result") or failure
+                raise RuntimeError(detail.get("error") or failure.get("error") or failure.get("code"))
             return response["result"]
 
-        for method in requested:
+        for method, originals in requested:
             state = library("methods")
-            existing = [normalized(m) for m in state["methods"] if m["path"] == method["path"]]
-            if existing and existing != [method]:
-                raise ValueError(f"Existing method differs: {method['path']}")
+            existing = locate(state, method)
             if not existing:
+                payload = dict(method)
+                if extra := method.get("additional_sources"):
+                    payload["additional_sources"] = [dict(entry) for entry in extra]
+                for entry in skill_sources(payload):
+                    if digest := entry.get("source_sha256"):
+                        entry["markdown"] = originals[digest]
                 library("methods", change=dict(action="install", confirm=True,
-                                               revision=state["revision"], method=method))
-            if not any(m["path"] == method["path"] and normalized(m) == method for m in library("methods")["methods"]):
+                                               revision=state["revision"], method=payload))
+                state = library("methods")
+            position = existing or locate(state, method)
+            if not position:
                 raise RuntimeError(f"Method could not be verified: {method['path']}")
+            for digest, markdown in originals.items():
+                original = library("methods", change=dict(action="source", confirm=True,
+                                   revision=state["revision"], position=position, source_sha256=digest))["result"]
+                if original != dict(sha256=digest, markdown=markdown):
+                    raise RuntimeError(f"Original could not be verified: {method['path']}")
             result = library("indexes", change=dict(action="sync", name="checklists", confirm=True,
                              revision=library("indexes")["revision"], query=method["overview"]))["result"]
             print(method["path"], "existing" if existing else "installed", "indexed", result["indexed"],

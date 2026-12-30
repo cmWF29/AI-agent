@@ -68,6 +68,14 @@ def fixture():
     return data, [load(f) for f in DEMANDS.glob("todo-*.yaml")], load(MODULES / "agent/todos/data/execution.yaml")
 
 
+def fixture_store(case):
+    """Provide the ordinary detached journal for per-request full-text lookups."""
+    from tempfile import TemporaryDirectory
+    from ai_new.modules.agent_common.store.private._panel import Storage
+    from ai_new.modules.agent_common.api.private._errors import ApiError
+    return Storage(SimpleNamespace(data_root=Path(case.enterContext(TemporaryDirectory())), ApiError=ApiError))
+
+
 def bind_case(case):
     data, rows, execution = deepcopy(fixture())
     case.enterContext(_contract.bind(data, engine_for(rows, case), execution, _codec, _clock))
@@ -81,6 +89,20 @@ def prompt(path, /, **values):
         value = value[key]
     value = value[path]
     return Template(value).substitute(values) if values else value
+
+
+def ranker_query(kind, query, *, instruction=None):
+    """Render the expected scoring request from the independent release YAML."""
+    if instruction is None:
+        instruction = Template(prompt("reranker_instructions." + kind)).substitute()
+    return prompt("recall.reranker_query", instruction=instruction, query=query)
+
+
+def ranker_response(rows, **fields):
+    from hive_policy import policy
+    result = dict(model=policy.reranker_model.derived_sha256, results=rows)
+    result.update(fields)
+    return dict(ok=True, status=200, text=json.dumps(result))
 
 
 def memory_result(name, position, state):

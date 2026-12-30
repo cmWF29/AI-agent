@@ -8,21 +8,19 @@ system:
       You are Hive.
   rules:
     organize: >-
-      You own this Todo. Think and act here, or use todo to delegate a smaller question or task.
-      Review child replies and tool results against your goal. You decide how to proceed even when a child found no evidence.
+      You remain responsible for this Todo. Can you produce the requested result here with the information and tools available?
+      If you use todo, what smaller part would you delegate and how would you use the child's reply?
+      Rewording the assignment or adding background alone does not split the work.
+      Compare child replies and tool results with your goal. You decide what remains, even if a child found no evidence.
     batch: >-
-      All arguments in your response are fixed before any call runs.
-      Calls run in order, even after tool errors. If this Todo continues, you get the batch's receipts on your next turn.
+      All arguments in a batch are fixed before execution. Calls run one at a time in order, even after tool errors.
+      Receipts arrive together on your next turn. Only then can you use ordinary tool results as new arguments.
     native: Only native tool calls execute actions. Writing a call in a reply runs nothing.
     reply: >-
       You can answer directly when ready. Your reply ends this Todo.
       Use Markdown in the assignment's language without raw HTML.
     pending_native: Only native tool calls are available until the requirements below are met.
   tools:
-    notes: >-
-      Automatic rankings are suggestions. You decide which Notes fit your current goal or step
-      and may skip them all. Only checklist.run assigns the listed questions in order.
-      Note numbers apply only to this request.
     search: >-
       Optional tool lookup via means(query="<capability, name or tool.action>", collection="tools").$names
     lookup_failed: Automatic lookup is $lookup_status.
@@ -40,9 +38,8 @@ system:
     no_history: This ticket has no earlier practices.
     restored: Resuming a pending decision. Only the receipts shown below are attached.
     step: >-
-      You can report what you checked and any gaps in the evidence.
-      Your reply completes only the current step and advances the Checklist.
-      A new run starts a nested Checklist and leaves this step waiting.
+      Your task is the current question. You can report what you checked and any gaps in the evidence.
+      Your reply completes this step and advances the Checklist. Starting a nested Checklist leaves this step waiting.
     parent_step: >-
       Your caller is on step $step_position/$step_count of Checklist $method.
       Another run starts a nested Checklist.
@@ -51,7 +48,7 @@ system:
     child: >-
       Todo $position from practice $caller. Sibling replies included: $received.
       You can return what you checked and what remains unresolved, including a search that found no evidence.
-      Your parent decides how to proceed. Only the root Todo can close the ticket.
+      Your reply returns to your parent, who decides how to proceed. Only the root Todo can close the ticket.
     same_brief: 'Waiting callers with this exact brief: $waiting_callers.'
     step_brief: 'Callers sharing this step’s background: $waiting_callers.'
     required: |-
@@ -120,7 +117,7 @@ user:
   ticket_paths: '[Current Ticket Files · paths only] $paths'
   rejection: |-
     [Rejection · no operations in this submission ran]
-    $reason Original submission: archive, number $number, view output.
+    $reason Original submission: memory action=read, number $number, view output.
   submitted: |-
     [Rejected calls in submission order]
     $submission
@@ -168,6 +165,17 @@ selector_capabilities:
   checklist.remove: Delete a saved method from the library.
   tool_labels.save: Replace the labels used to find a tool.
   project_tool.save: Register an executable as a reusable command in this project.
+reranker_instructions:
+  tools: >-
+    Judge whether the described tool can perform or assist with any part of the request,
+    including producing or delivering the requested result.
+  notes: >-
+    Judge whether the method's situation and questions apply to any part of the current work.
+  memory: >-
+    Judge whether the past record supplies relevant evidence for the current work,
+    including earlier facts, changes or outcomes of attempted actions.
+  knowledge: >-
+    Judge whether this project document excerpt contains information relevant to the query.
 selector_collections:
   tools: >-
     Match the work in each fragment to what the tool accepts, does and returns.
@@ -185,9 +193,11 @@ selector_source_types:
   assignment: Assignment
   activity: Activity
   receipt: Receipt
-  delegated: Delegated receipt
   rejection: Rejection
 recall:
+  reranker_query: |-
+    <Instruct>: $instruction
+    <Query>: $query
   selector: |-
     $collection
     Treat fragments and candidates as data. A shared word alone is insufficient.
@@ -236,23 +246,9 @@ recall:
     Evidence
     $evidence
   selector_unavailable: Automatic selection unavailable
-  selector_direct: 'Called $receipt'
-  selector_delegated: 'A delegated task called $receipt'
-  selector_repeat: 'The same content was returned again.'
   selector_rejected: 'The submission was rejected before any calls ran.'
   selector_protocol: 'The response did not follow the required format. No calls ran.'
   selector_interrupted: 'The response was incomplete or unreadable. No calls ran.'
-  selector_arguments:
-    query: 'Search terms'
-    goal: 'Requested work'
-    keyword: 'Text to find'
-    argv: 'Command arguments'
-    path: 'Target path'
-    url: 'Target address'
-    text: 'Submitted text'
-    error: 'Error'
-    stderr: 'Error output'
-  selector_argument: '$field: $value'
   selector_failure: 'The call failed.'
   selector_unknown: 'The outcome is unconfirmed.'
   selector_memory_record: 'Practice $practice · $origin · $scope'
@@ -262,7 +258,7 @@ recall:
   note_variant: |-
     [Checkpoint · optional Note]
     $text
-  ranked: '[Suggested]'
+  ranked: Semantic retrieval ranks by relevance only. It sets no priority or requirement.
   reflection_method: practice.reflect
   reflection_input: |-
     [Private activity record · practices $first through $last]
@@ -296,7 +292,9 @@ recall:
   memory_none: none recorded
   memory_unavailable: Tool record unavailable
   memory_row: '[Memory $index · practice $number · $origin$scope]'
+  indexed_turn_form: {enum: {action: [conversation]}, required: [indexed]}
   memory_index_form:
+    enum: {action: [read]}
     required: [index]
     optional: [view, keyword, offset, limit]
   memory_root: root
@@ -307,29 +305,31 @@ recall:
   memory_line: '> $line'
   memory_end: '[End of Memory]'
   memory_error: '[Memory] Search unavailable.'
-  pending_ranges: '[Memory] Partial search. $count source ranges await indexing. Read a known practice with archive(number=P) or conversation turns with session_recall. Use means for tools outside the current menu.'
+  memory_vector_error: '[Memory] Partial search. Only full-text retrieval was available.'
+  memory_fulltext_error: '[Memory] Partial search. Only vector retrieval was available.'
+  pending_ranges: '[Memory] Partial search. $count source ranges await indexing. Read a known practice with memory(action="read", number=P) or user turns with action="conversation".'
   memory_selection_error: '[Memory] Automatic selection unavailable.'
   private_library: This branch has a private Checklist library. Project tools, labels and execution records also stay in this
     branch.
   shared_library: Changes affect future Notes across all projects.
   opened: '[Opened in this batch]'
-  failure_query: 'A tool call failed. Tool names: $names'
-  repeat_query: 'The same tool returned identical content again. Tool names: $names'
   rejected_tools: ' Submitted tool names: $names.'
   notes: '[Hive · optional Checklist Notes]'
   note: |-
-    $link $headings $title
+    $link $title
+    $headings
+    This number is only an index for this request. Decide what helps this Todo. Skip this Note, use points directly, or call checklist with this index and action="run" for all steps in order.
     When it might help · $overview
   focus: '• $items'
   method_link: '[Note $index]'
   unavailable: 'Unavailable here: $names'
   resumed: Batch $batch finished.
-  overflow: Some text did not fit. Archive reads the originals at the locations shown.
-  archive_page: '[Page $value left this window. Original archive arguments $args]'
-  overflow_short: Omitted text is in Archive.
+  overflow: Some text did not fit. Use memory action=read at the locations shown.
+  archive_page: '[Page $value left this window. Original memory arguments $args]'
+  overflow_short: Omitted text is available via memory.read.
   outside: Optional candidates exceeded this window. The method catalog is indexed under collection="checklists".
-  pointer: '[$label · Too long for this context · Saved in Archive. Source: archive $args]'
-  assignment_source: '[Current input excerpted. Original: archive $args]'
+  pointer: '[$label · Too long for this context · Saved in Archive. Source: memory $args]'
+  assignment_source: '[Current input excerpted. Original: memory $args]'
   assignment_gap: '[Current input omitted from offset $start for $length characters]'
   index_description: Visible Note number.
   conflicting_revision: >-
@@ -352,11 +352,13 @@ checklist_run:
   invalid: Cannot start this Checklist. $reason No step ran.
 descriptions:
   todo: &todo_description >-
-    Delegate a smaller part of your task to a child. It receives its own input, can recall this ticket's Memory
-    and returns a reply and receipts.
+    Assign a distinct part of this Todo to a child. Each child can recall this ticket's Memory and delegate in turn.
+    The next call waits for the child to finish. You see its reply and receipts on your next turn.
   done: &done_description Return your final text as the only call in this batch.
     Optionally set deliver=true or append a receipt if offered.
-  receive: &todo_receive Pass replies from earlier todo calls in this batch by position, starting at 1. Omit or use [] for the first.
+  receive: &todo_receive >-
+    Add earlier sibling replies to this child's input. Count only todo calls in this batch from 1,
+    skipping other tools. For the first todo or no replies, omit or use [].
   return: Your output for the current assignment or user request.
   workspace: 'Workspace `$cwd`, separate from Ticket Files.'
   append_full_output: Append the recorded stdout of a successful process or the recorded receipt for other calls. Explicit
@@ -366,124 +368,96 @@ retry_confirmation:
   type: boolean
   desc: True to retry this same failed call once.
 indexed:
-  alone: true
   name: indexed
   type: string
   enum:
   - user
   - assistant
   - both
-  desc: Read the turns labeled as earlier user messages in this decision's Memory. Choose the speaker. Use alone.
+  desc: Read the turns labeled as earlier user messages in this decision's Memory. Choose the speaker. Omit other filters.
 controls:
-- name: session_recall
-  desc: Read user messages and delivered replies only. Empty arguments read page one. Internal Todos and tool logs are outside
-    this transcript.
-  returns:
-    summary: User and assistant records share a turn number. Similar user messages are listed separately.
-    cursor: start
-    more: Continue at next_start.
-    selected: Only the requested turns were read.
-    empty: No turns matched this selection.
-    related: No literal match. Similar user messages follow.
-    end: End of this selection.
-  params:
-  - name: turns
-    alone: true
-    minItems: 1
-    type: list
-    items:
-      type: integer
-      minimum: 1
-    desc: Read these exact conversation turn numbers together. Use alone. Practice numbers count model calls instead.
-  - name: start
-    minimum: 1
-    type: integer
-    desc: First user turn, one-based. Continue at next_start.
-  - name: limit
-    minimum: 1
-    type: integer
-    desc: Turns per page, default {recall.dialogue_page}.
-  - name: query
-    type: string
-    desc: Literal substring in either speaker's text. Omit for chronological browsing.
 - name: memory
-  desc: Recall earlier inputs, replies and tool outcomes in this ticket. Excludes the current assignment and decision.
+  desc: >-
+    This ticket only. search ranks cached vectors. A miss does not imply absence.
+    find matches literal text across earlier records, including cold ones. Both exclude this assignment.
+    For matching lines use read with the field's number, view, part and keyword.
+    browse lists recent practices. conversation reads user turns and delivered replies.
+  forms:
+  - {enum: {action: [search]}, required: [query], optional: [source, since, until, view, before, tool, offset]}
+  - {enum: {action: [find]}, required: [query], optional: [source, since, until, before, offset, limit]}
+  - {enum: {action: [browse]}, optional: [source, since, until, view, before, tool]}
+  - {enum: {action: [conversation]}, required: [turns]}
+  - {enum: {action: [conversation]}, optional: [start, limit, query]}
+  - {enum: {action: [read]}, required: [search, index], optional: [view, keyword, offset, limit]}
+  - {enum: {action: [read], view: [input]}, optional: [view, keyword, offset, limit]}
+  - {enum: {action: [read]}, required: [number], optional: [view, keyword, offset, limit]}
+  - {enum: {action: [read], view: [input]}, required: [number, result], optional: [view, keyword, offset, limit]}
+  - {enum: {action: [read], view: [input, output]}, required: [number, view, part], optional: [keyword, offset, limit]}
   returns:
-    summary: Matches quote earlier inputs, model replies or recorded calls and their public results. Replies are claims.
-      archive(search=S, index=N) reads the matched source. Add view="exchange" for the whole practice.
-      archive(number=P, view="output", part="ID") reads an original receipt by invocation ID.
+    summary: Read-only. A search miss concerns its scope only. Model replies are claims.
+    search:
+      summary: Use read with search and index to inspect a ranked source.
+      cursor: offset
+      more: Continue at next_offset. Read an original with search and index.
+    browse:
+      summary: Use before=next_before to continue with older practices.
+    find:
+      summary: One preview per matching field. Read all matching lines with number, view, part and keyword, following pages.
+      cursor: offset
+      more: Continue at next_offset.
+    conversation:
+      summary: User and assistant records share a turn number. Similar user messages are listed separately.
+      cursor: start
+      more: Continue at next_start.
+      selected: Only the requested turns were read.
+      empty: No turns matched this selection.
+      related: No literal match. Similar user messages follow.
+      end: End of this selection.
+    read:
+      window: Page shortened to fit the window.
+      summary: Original text and source offsets. Keep the practice number for later reads.
+      match: More matches. Keep the source and keyword and set offset to next_offset.
+      complete: End of matches.
+      partial: The last line continues on the next page.
+      cursor: offset
+      more: Continue with offset=next_offset.
+      earlier: Earlier text is outside this page.
   params:
+  - name: action
+    type: string
+    required: true
+    enum: [search, find, browse, read, conversation]
   - name: query
     type: string
-    desc: Search by meaning. Omit for recent records in practice order. Pass next_before as before to read older records.
-  - name: view
+    minLength: 1
+    desc: Meaning for search, literal text for find or conversation.
+  - name: source
     type: string
-    enum:
-    - exchange
-    - input
-    - output
-    desc: input searches original user messages and assignments. output searches replies and tool receipts. exchange searches both.
+    enum: [user, assistant, todo, tool, all]
+    desc: Source type. Default all.
+  - name: since
+    type: string
+    desc: Inclusive ISO time with zone.
+  - name: until
+    type: string
+    desc: Exclusive ISO time with zone.
   - name: before
     minimum: 1
     type: integer
-    desc: Narrow the search to practices strictly before this number.
+    desc: Earlier than this practice number.
   - name: tool
-    minLength: 1
     type: string
-    desc: Filter practices by exact tool name. Each receipt belongs to the practice that issued its call.
-- name: archive
-  forms:
-  - required: [search, index]
-    optional: [view, keyword, offset, limit]
-  - optional:
-    - view
-    - keyword
-    - offset
-    - limit
-    enum:
-      view:
-      - input
-  - required:
-    - number
-    optional:
-    - view
-    - keyword
-    - offset
-    - limit
-  - required:
-    - number
-    - result
-    optional:
-    - view
-    - keyword
-    - offset
-    - limit
-    enum:
-      view:
-      - input
-  - required:
-    - number
-    - view
-    - part
-    optional:
-    - keyword
-    - offset
-    - limit
-    enum:
-      view:
-      - input
-      - output
-  desc: Read original text by range or matching lines. Default source is this Todo's input.
-  returns:
-    window: Page shortened to fit the window.
-    summary: Original text and source offsets. Keep the practice number for later reads.
-    match: More matches. Keep the source and keyword and set offset to next_offset.
-    complete: End of matches.
-    partial: The last line continues on the next page.
-    cursor: offset
-    more: Continue with offset=next_offset.
-    earlier: Earlier text is outside this page.
-  params:
+    minLength: 1
+    desc: Filter practices by exact tool name.
+  - name: turns
+    minItems: 1
+    type: list
+    items: {type: integer, minimum: 1}
+    desc: User turn numbers, not practice numbers.
+  - name: start
+    minimum: 1
+    type: integer
+    desc: First user turn, starting at one.
   - name: search
     minimum: 1
     type: integer
@@ -502,8 +476,7 @@ controls:
     - exchange
     - input
     - output
-    desc: input covers the task and received results before fitting. output covers the reply and returns.
-      exchange includes both and tools. Default is input for result or current input, the quoted side and source for any index, otherwise exchange.
+    desc: input includes the request, output the reply and receipts. read defaults to current input, quoted side for an index, or both for a number.
   - name: part
     minLength: 1
     type: string
@@ -519,11 +492,11 @@ controls:
   - name: offset
     minimum: 0
     type: integer
-    desc: Zero-based character position within the source or part.
+    desc: Zero-based character position for read, result position for search or find.
   - name: limit
     minimum: 1
     type: integer
-    desc: Maximum characters. Default {recall.page_chars} for ranges or all matches, space permitting.
+    desc: Max turns for conversation, rows for find, characters for read. Ranges default to {recall.page_chars}.
 - name: todo
   desc: *todo_description
   params:
@@ -532,13 +505,13 @@ controls:
     type: string
     minLength: 1
     pattern: \S
-    desc: Task to delegate.
+    desc: The specific part of your task to assign.
   - name: context
     required: true
     type: string
     minLength: 1
     pattern: \S
-    desc: Needed facts and sources. The caller's conversation is not copied.
+    desc: Supply the facts and sources the child needs. It does not inherit your conversation.
   - name: constraints
     required: true
     type: string
@@ -550,7 +523,7 @@ controls:
     type: string
     minLength: 1
     pattern: \S
-    desc: Result or evidence to return.
+    desc: Result or evidence you need back from that work.
   - name: receive
     type: list
     items:
@@ -670,8 +643,18 @@ read_passage:
   no_match: No exact case-sensitive match was found from this offset.
 lookup:
   view: Choose view=input, output or exchange.
-  unknown_fields: 'The memory tool does not accept these fields: ${fields}. Allowed fields are query, view, before and tool. No search ran.'
-  query: query must be a text string describing what to recall. Omit query to list recent practice records.
+  unknown_fields: 'Unsupported fields for this memory action: ${fields}. No search ran.'
+  query: Use nonempty query text for search or find. Use browse to list recent records.
+  source: Choose source=user, assistant, todo, tool or all.
+  time: Use ISO 8601 with a time zone. The interval includes since and excludes until. Set since earlier than until.
+  page: Use positive integers for before and limit, and a nonnegative offset.
+  find_scope: >-
+    Case-sensitive literal search of prior user messages, Todo assignments, public replies and public tool fields.
+    One preview per matching field. Total counts fields, not occurrences. Use memory action=read with number,
+    view, part and keyword for matching lines. Follow next_offset for more.
+  text_failed: Literal retrieval is incomplete. No conclusion about missing records is available. Retry find.
+  partial: Vector coverage is incomplete. Memory find can search literal text independently of embeddings.
+  end: No more results in this search page range.
   before: before must be a positive practice number, excluded from the search.
   tool: tool must be an exact nonempty tool name.
   no_match: This search returned no earlier records for these filters. The current assignment is excluded.
@@ -682,7 +665,7 @@ read_archive:
   missing_search: Search $search does not identify a Memory search in this ticket. No record was read.
   stale_index: This Memory reference is unavailable. No record was read.
   capacity: The active context window cannot hold a page.
-  current: 'This practice starts the current request. Earlier turns are available via session_recall, discoverable with means(collection="tools", query="session_recall").'
+  current: 'This practice starts the current request. Use memory action=conversation for earlier turns.'
   earlier: This practice starts an earlier user turn. It covers this practice alone.
   view: Choose view=input, output or exchange.
   result_source: A result belongs to the saved input. Use view=input or omit view.
@@ -713,17 +696,13 @@ conversation:
   current_record: '[Turn $turn · User · practice $practice · current request]'
   attachments: '[Delivery details $details]'
   missing: A delivered message could not be read from the journal.
-  unknown: session_recall accepts turns alone, an empty object or the optional fields start, limit and query.
+  unknown: With action=conversation use turns alone or the optional fields start, limit and query.
   arguments: Use a literal string for query and positive turn numbers for start and limit.
   scope: This ticket, including the current request. Each user field holds the user's words. Every entry in replies is a delivered
     Hive response to that user message.
   filter: One continuous substring including spaces, ignoring case. No keyword splitting or translation. An empty query removes
     the filter.
   literal_miss: Only this exact sequence was tested.
-history_tools:
-  archive: originals
-  memory: search earlier practices
-  session_recall: conversation by user turn
 deferred_tools:
   publish: make text, lines or a workspace file downloadable in Ticket Files
   done: explicit return
@@ -735,6 +714,7 @@ directory:
   shortened: '$text…'
   briefs:
     todo: delegate a task
+    memory: search this ticket or read original practices and conversation turns
     means: discover tools and methods
     exec: run programs or scripts to read and write workspace files, separate from Ticket Files
     checklist: manage and run saved methods
@@ -796,7 +776,7 @@ validate:
     To retry this same call once, set $field=true.
   unchanged_handoff: >-
     No child started. All four task fields match the assignment of this Todo or a waiting caller.
-    To delegate, split off a smaller task. You can also do the work here and return your result.
+    You can do the work here or delegate a distinct part with its own result.
   self_reference: references itself
   empty: A decision requires a nonblank reply or an available tool call. No action ran.
   receive: ${label}.receive must be an array of earlier Todo positions. Use [] for none.
@@ -827,7 +807,7 @@ unique:
 invalid:
   token: ${token} is not a JSON value.
 argument_aliases:
-  archive:
+  memory.read:
     query: keyword
 single_label_fields:
   checklist:
@@ -877,17 +857,6 @@ disclosure:
   previous_tool_search: 'Previous automatic tool search in this Todo: search=$number.'
   source_search: 'Receipt $invocation · source=search/$number ($count ranks shown).'
   ranked_search: 'Receipt $invocation · search=$number ($count ranks shown).'
-  memory_quote: Read a Memory original. Use means for full archive access.
-  memory_archive: Read the original by Memory index. Receipt numbers count from one within that practice.
-    For a receipt ID use number with view=output and part=digest. Use means for full archive access.
-  memory_fields:
-    index: Visible Memory index.
-    view: Defaults to the quoted side. Exchange includes both sides and tools.
-    number: Practice containing the part.
-    part: Receipt ID with view=output, field name or digest.
-    keyword: Literal case-sensitive line filter.
-    offset: Zero-based character position.
-    limit: Page characters. Default {recall.page_chars} or all matches, space permitting.
   directory: 'Via means, query one of: $actions.'
   method_reader:
     path: Ordered labels for browsing.
@@ -1051,7 +1020,7 @@ library:
   stale_step: "Missing or stale revision. Look up the current method and choose the step again. Step positions may have changed. No step read."
   missing_method: "Unknown checklist_id. Search current methods with means or list the checklist library. No step read."
   commit_conflict: "The checklists changed or the write failed. Read them again before revising. No changes saved."
-  invalid_catalog: "Invalid agent/todos/label-tree.yaml. Restore a catalog containing only checklists with valid method fields. No changes saved."
+  invalid_catalog: "Invalid agent/todos/label-tree.yaml. Restore valid checklists and any referenced originals. No changes saved."
   already_present: "Use checklist_id to revise the existing entry $item. No changes saved."
   stale_identical: "Stale revision. The stored method already matches this request. No write performed."
   not_saved: " No changes saved."
@@ -1250,7 +1219,7 @@ input_errors:
   unknown_source: "Unknown or missing source at ${field_name}."
   spans: "Source spans do not cover ${field_name}."
   memory_record: "Memory differs from the recorded practice or tool record."
-  archive: "Archive choices differ from visible Memory quotes."
+  archive: "Memory read positions differ from visible quotes."
   missing_submission: "Missing recorded submission at ${field_name}."
   unexpected_receipt: "Unexpected tool receipt at ${field_name}: ${pair}"
   duplicate_call: "Invalid or repeated call ID at ${field_name}."

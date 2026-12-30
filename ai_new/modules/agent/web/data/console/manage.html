@@ -132,16 +132,16 @@
 <p id="forkSelector" hidden>Both branches use the PC chat selector for Tools, Notes and Memory, once with thinking off and once with it on. Main model settings stay unchanged. Candidates can change between rounds. Compare positions within the same shortlist.</p>
 <p id="forkLearning" hidden>Run the task, apply the reflection Checklist, then repeat from the same checkpoint. Only private Checklist changes carry over. No new files, messages or Memory carry over.</p>
 <div id="forkText"><p id="forkSource"></p>
-<details id="forkEdits"><summary>Compare prompt or Note changes</summary>
+<details id="forkEdits"><summary>Compare prompt, Note or selection changes</summary>
 <p>Each filled field adds one branch to compare with the unedited input. The change applies at every decision.</p>
 <div class="comparison">
 <label>Prompt only · add to response rules<textarea id="forkPrompt" spellcheck="false" dir="auto"></textarea></label>
 <label>Note only · add after retrieved Notes<textarea id="forkNote" spellcheck="false" dir="auto"></textarea></label>
 </div>
 <div id="forkCriterionEdit" hidden>
-<label>Note selection only · relevance criterion<textarea id="forkNoteCriterion" spellcheck="false" dir="auto"></textarea></label>
-<p>The dedicated reranker receives this text before the current Note query. With the chat selector, this replaces the Note criterion. Both branches retain the configured backend.</p>
-<p>This separate branch changes how the local selector judges relevance. The control uses the current criterion. Shared prompts stay unchanged.</p>
+<label>Compare relevance for <select id="forkCriterionCollection"><option value="notes">Notes</option><option value="tools">Tools</option></select></label>
+<label>Replacement criterion<textarea id="forkNoteCriterion" spellcheck="false" dir="auto"></textarea></label>
+<p>One private branch uses this instruction for the selected collection. The control uses the current instruction. Both keep the configured selector and the same retrieval settings. Shared prompts stay unchanged.</p>
 </div>
 </details>
 </div>

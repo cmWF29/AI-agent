@@ -1,7 +1,7 @@
 """Compile the same operation forms for model transport, validation and human-readable usage."""
 from copy import deepcopy
 
-from hive_policy import native_batch, tool_parameters
+from hive_policy import native_batch
 
 from . import _contract as contract, _flat, _journal
 
@@ -135,21 +135,16 @@ def disclose(spec, requested=(), *, bindings=(), explicit=False, lookup=False, a
     return checklist_choices(projected, bindings, direct=direct) if indexed else projected
 
 
-def memory_archive(spec, memories, *, compact):
-    """Bind the fitted quotes and their receipt reader without loading unrelated search forms."""
+def memory_reader(spec, memories, indexed):
+    """Only current visible quotes and their originating user turns provide short addresses."""
     indices = list(range(1, len(memories) + 1))
-    quote = dict(contract.section("recall")["memory_index_form"], enum=dict(index=indices))
-    if not compact:
-        return dict(spec, forms=[*spec["forms"], quote])
-    forms = [quote]
-    receipts = any(hit.get("observations") for hit in memories)
-    if receipts:
-        forms.extend(form for form in spec["forms"] if "part" in form.get("required", ()))
-    help_fields = tool_parameters(contract.section("disclosure")["memory_fields"])
-    params = [dict(p, desc=help_fields[p["name"]]) if p["name"] in help_fields else p
-              for p in _form_params(spec["params"], forms)]
-    help_key = "memory_archive" if receipts else "memory_quote"
-    return dict(spec, forms=forms, params=params, desc=contract.text("disclosure", help_key))
+    quote = contract.section("recall")["memory_index_form"]
+    forms = [*spec["forms"], dict(quote, enum=dict(quote["enum"], index=indices))]
+    params = list(spec["params"])
+    if indexed:
+        params.append(contract.section("indexed"))
+        forms.append(contract.section("recall")["indexed_turn_form"])
+    return dict(spec, forms=forms, params=params)
 
 
 def checklist_choices(spec, bindings, *, direct=None):

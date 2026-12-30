@@ -180,10 +180,11 @@ controls:
         policy.recall.clause_min_chars: {label: "Shortest clause", description: "Ignore shorter pieces for extra matches. The full assignment still participates.", unit: "characters"}
         policy.recall.clause_max_chars: {label: "Longest clause", description: "Ignore longer pieces for extra matches. No clause is truncated.", unit: "characters"}
         policy.recall.clause_trigger_chars: {label: "Assignment length for clause matching", description: "Longer assignments use only their primary query.", unit: "characters"}
-        policy.recall.query_chars: {label: "Automatic query length", description: "Maximum text shared by the current assignment and new evidence for vector retrieval and reranking. Explicit searches keep their original text.", unit: "characters"}
+        policy.recall.query_chars: {label: "Automatic query length", description: "Maximum query length for retrieval and reranking. Entry uses the current assignment. Continuation uses only new direct returns in call order, including public tool results and replies authored by child Todos or Checklist steps. Correction uses the entry text plus rejection details. Explicit searches keep their original text.", unit: "characters"}
         policy.recall.automatic_tools: {label: "Automatic tool selections", description: "Maximum extra tools selected per decision. Direct tools, Note links and explicit lookups are independent.", unit: "tools"}
         policy.recall.automatic_notes: {label: "Automatic Note selections", description: "Maximum methods selected per decision. Eligible tools linked to visible Notes remain available.", unit: "methods"}
         policy.recall.automatic_memory: {label: "Automatic memory selections", description: "Maximum past records selected per decision. Explicit searches keep their own page size.", unit: "records"}
+        policy.recall.memory_sentence_groups: {label: "Memory sentence groups", description: "Maximum extra groups scored per shortlisted passage by the dedicated reranker. One scores only the original passage. Larger values can find short details at higher ranking cost. No new vectors are stored.", unit: "groups"}
         policy.recall.automatic_knowledge: {label: "Project excerpts per Todo", description: "Maximum whole Knowledge excerpts shown on entry after local reranking.", unit: "excerpts"}
         policy.recall.knowledge_chars: {label: "Knowledge segment length", description: "Maximum characters per original excerpt. Applies when importing or replacing a project document.", unit: "characters"}
         selector: {label: "Chat selector profile", description: "The PC profile used when chat is selected for automatic recall."}
@@ -209,12 +210,13 @@ controls:
       advanced: true
       fields:
         policy.recall.memory_list: {label: "Memory browsing page", description: "Target record count when browsing without a query. The newest complete round stays together even when it exceeds this target.", unit: "records"}
+        policy.recall.memory_terms: {label: "Memory lexical query size", description: "Maximum terms sampled evenly from the immediate trigger for automatic full-text retrieval. Does not limit explicit literal search.", unit: "terms"}
         policy.recall.page_chars: {label: "Recall text page size", description: "Default page size for recalled text and Checklist directory entries. A longer entry stays whole.", unit: "characters"}
         policy.recall.inline_chars: {label: "Inline recall preview", description: "Length of a source excerpt included directly in a list.", unit: "characters"}
         policy.recall.source_list: {label: "Source list length", description: "Default number of source records on each list page.", unit: "sources"}
         policy.recall.dialogue_page: {label: "Conversation recall page", description: "Default number of matching user turns per page. Each turn includes its replies.", unit: "turns"}
         policy.recall.digest_chars: {label: "Memory passage length", description: "Maximum length of a passage from an earlier assignment, reply or long receipt field. Memory prefers natural text boundaries.", unit: "characters"}
-        policy.recall.receipt_preview_chars: {label: "Receipt preview", description: "Space per call for argument and public result excerpts in Memory. Current matching uses permitted arguments and failure previews.", unit: "characters"}
+        policy.recall.receipt_preview_chars: {label: "Receipt preview", description: "Space per call for the public result in a return query and for argument and result excerpts in Memory.", unit: "characters"}
         policy.recall.batch_preview_chars: {label: "Batch previews", description: "Space shared by public receipt previews from a practice in Memory. Status labels remain separate.", unit: "characters"}
         policy.recall.receipt_source_chars: {label: "Receipt source limit", description: "Memory can index public fields of a larger result only after a model answered a request containing its full body. Authored arguments remain separate.", unit: "characters"}
     - section: Model behavior
@@ -289,6 +291,8 @@ controls:
         policy.storage.retry_multiplier: {label: "Storage retry multiplier", description: "Scales the delay after a failed file operation.", unit: "multiplier"}
         policy.storage.sqlite_seconds: {label: "Vector index lock timeout", description: "How long the vector index connection waits for a busy SQLite database.", unit: "seconds"}
         policy.storage.mmap_bytes: {label: "Vector index memory mapping", description: "Requested size of the SQLite memory map for a vector index.", unit: "bytes"}
+        policy.storage.memory_hot_bytes: {label: "Vector file per ticket", description: "Maximum size of the Memory SQLite file, including vectors, metadata and indexes. Full text and originals stay in the journal. A budget smaller than the schema disables the vector file.", unit: "bytes"}
+        policy.storage.memory_release_divisor: {label: "Memory eviction divisor", description: "Divide the number of stored vectors by this value for the first eviction batch. Larger values retain more vectors per pass.", unit: "divisor"}
     - section: Ticket display
       advanced: false
       fields:
@@ -450,9 +454,11 @@ controls:
       recall.automatic_tools: count
       recall.automatic_notes: count
       recall.automatic_memory: count
+      recall.memory_sentence_groups: count
       recall.automatic_knowledge: count
       recall.knowledge_chars: count
       recall.memory_list: count
+      recall.memory_terms: count
       recall.page_chars: size
       recall.inline_chars: size
       recall.source_list: count
@@ -525,6 +531,8 @@ controls:
       storage.retry_multiplier: count
       storage.sqlite_seconds: timeout
       storage.mmap_bytes: size
+      storage.memory_hot_bytes: size
+      storage.memory_release_divisor: count
     Display and transfer:
       http.gzip_level: compression
       http.queue_size: count

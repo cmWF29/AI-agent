@@ -307,6 +307,29 @@ class RemoteStoreTest(unittest.TestCase):
         self.assertEqual(self.storage.vector_inventory("agent/logs", ["memory"], ["demo", "other", "session"]), [])
         self.assertEqual(self.storage.vector_inventory("agent/logs", ["memory"]), [])
 
+    def test_checklist_vectors_require_the_active_storage_revision(self):
+        from hive_policy import checklist_index_revision
+        path = Path(self.directory.name) / "agent/todos/label-tree.yaml"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        doc = dict(checklists={"x": {"step": "Original"}})
+        stamp = checklist_index_revision(doc)
+        path.write_text(yaml.safe_dump(doc), encoding="utf8")
+        profiles = [["checklists", "loopback", name] for name in ("current", "previous")]
+        for identity in profiles:
+            with self.storage.vectors("agent/logs", "checklists", identity, 2) as db:
+                self.assertTrue(self.storage.publish_checklists(stamp, db, {"a": [1, 0], "b": [0, 1]}))
+        self.assertCountEqual([k for k, size in self.storage.prune_checklists(stamp, ["b"])], profiles)
+        updated = dict(checklists={})
+        path.write_text(yaml.safe_dump(updated), encoding="utf8")
+        self.assertIsNone(self.storage.prune_checklists(stamp, []))
+        for identity in profiles:
+            with self.storage.vectors("agent/logs", "checklists", identity, 2) as db:
+                self.assertFalse(self.storage.publish_checklists(stamp, db, {"a": [1, 0]}))
+                self.assertEqual(list(db.known(["a", "b"])), ["b"])
+        self.storage.prune_checklists(checklist_index_revision(updated), [])
+        self.assertEqual([row["vectors"] for row in self.storage.vector_inventory("agent/logs", ["checklists"])],
+                         [0, 0])
+
     def test_vector_index_round_trip(self):
         index = self.storage.vectors("agent/logs", "memory", [["p", "t", "s"], "local", "model"], 3)
         with index as db:
@@ -344,12 +367,26 @@ class RemoteStoreTest(unittest.TestCase):
         with index as db:
             self.assertEqual(tuple(db.progress()), (2, {}))
             self.assertNotIn("stale", db.known(["stale"]))
+            self.assertEqual(db.warm(["beta"], 1), 0)
+            self.assertEqual(db.warm(["beta"], 2), 1)
+            self.assertEqual(db.ranking(vector, "input", {"_tier": "hot", "_take": 1}, revision=2)[0], 1)
+            self.assertFalse(db.disabled)
+            self.assertEqual(db.promote({other: vector}, page, revision=2), 1)
             self.assertEqual(db.ranking(vector, "input", {}, revision=2)[0], 1)
             progress = db.update({}, expected=2, revision=3, expected_pending={"1": 1}, pending={},
                                  owners=[1], observe_progress=True)
             self.assertEqual(progress, {"advanced": {}})
             self.assertEqual(tuple(db.progress()), (2, {}))
             self.assertEqual(db.ranking(vector, "input", {}, revision=2)[0], 1)
+            frontier = dict(owner=2, digest=other, cursor=2, count=3)
+            db.resume({}, staging=frontier)
+            db.resume({}, staging=dict(frontier, count=2))
+            self.assertEqual(db.progress(include_staging=True)[-1], frontier)
+            retry = db.update({}, expected=2, revision=3, observe_progress=True)
+            self.assertEqual(retry, dict(staging_changed=True))
+            db.update({}, expected=2, revision=3, observe_progress=True, expected_staging=frontier)
+            db.resume({}, staging=dict(frontier, count=4))
+            self.assertEqual(tuple(db.progress(include_staging=True)), (3, {}, frontier))
         _Handler.server_ctx.storage.erase_session_indexes("p", "t", "s", None)
         root = Path(self.directory.name, "agent/logs/vectors/memory")
         self.assertEqual(list(root.iterdir()), [])
@@ -357,6 +394,12 @@ class RemoteStoreTest(unittest.TestCase):
             index.existing_known([other])
         with self.assertRaises(_remote.RpcError):
             index.range_failed()
+        with self.assertRaises(_remote.RpcError):
+            index.warm(["beta"], 2)
+        with self.assertRaises(_remote.RpcError):
+            index.promote({other: vector}, page, revision=2)
+        with self.assertRaises(_remote.RpcError):
+            index.ranking(vector, "input", dict(_take=1), revision=2)
         with self.assertRaises(_remote.RpcError):
             index.resume({other: vector}, expected=2, revision=2, expected_pending={}, pending={}, passages=page)
         self.assertEqual(list(root.iterdir()), [])
@@ -425,6 +468,32 @@ class StorageNodeTest(unittest.TestCase):
             self.assertEqual(sorted(pool.map(reserve, range(12))), list(range(4, 16)))
         self.assertEqual(_panel.Storage(self.host).next_seq("day", 0), 16)
         self.assertEqual(self.storage.next_seq("day", 20), 21)
+
+    def test_large_method_catalog_cas_uses_only_authenticated_storage_transfer(self):
+        from hive_policy import knowledge_transfer
+        target = dict(module="agent/todos", path="label-tree.yaml")
+        width = policy.defaults.server.max_body_bytes // 2
+        previous = dict(checklists=dict(sample=dict(step="a" * width)))
+        replacement = dict(checklists=dict(sample=dict(step="b" * width)))
+        self.host.api.call("store.write", dict(target, value=previous))
+        payload = dict(target, expected=previous, value=replacement)
+        size = len(json.dumps(payload).encode())
+        self.assertGreater(size, policy.defaults.server.max_body_bytes)
+        self.assertLess(size, policy.http.knowledge_transfer_bytes)
+        self.assertFalse(knowledge_transfer("store.cas", payload, node=False))
+        self.assertFalse(knowledge_transfer("library-control",
+                         dict(section="methods", change=dict(action="install_batch")), node=False))
+        self.assertTrue(self.worker.api.call("store.cas", payload)["ok"])
+        self.assertTrue(self.worker.api.call("store.cas", payload)["conflict"])
+        for route, body in (("store.cas", dict(payload, module="agent/projects")),
+                            ("store.cas", dict(payload, path="other.yaml")),
+                            ("store.cas", dict(payload, expected={"fake": "x" * width})),
+                            ("store.write", payload)):
+            self.assertFalse(knowledge_transfer(route, body, node=True))
+            with patch.object(_remote, "knowledge_transfer", return_value=True):
+                with self.assertRaisesRegex(_remote.RpcError, "exceeds server.max_body_bytes"):
+                    self.storage.rpc(route, body)
+        self.assertEqual(self.host.api.call("store.read", target)["value"], replacement)
 
     def test_cold_vector_page_fits_the_http_request_limit(self):
         row = [0.123456789123456] * 1024

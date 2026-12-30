@@ -52,8 +52,8 @@ what:
     Treat an interrupted stream as incomplete, never as a stop, length or valid call.
     Require a positive integer attempt count before replacing a file. Only
     Windows retries a busy destination. Propagate the final permission error.
-    Share recall.query_chars between the current work and new evidence
-    in each automatic primary query. Explicit searches keep their original text.
+    Apply recall.query_chars to the active assignment, returning batch or
+    assignment with rejection. Explicit searches keep their original text.
     Use recall.candidates for each primary automatic Tools, Checklist Notes and Memory
     shortlist on local and relay routes. Tools and Notes may append up to
     recall.clause_candidates extra nominations for one compound assignment.
@@ -61,8 +61,11 @@ what:
     recall.automatic_notes and recall.automatic_memory only to the local model's automatic selections.
     Explicit lookup counts and tool links derived from shared Label paths are independent.
     Use the configured second stage only. The Windows resident verifies the pinned
-    reranker weights before starting its dedicated loopback listener, independently
-    of chat and embedding. A missing local reranker is an explicit failure.
+    reranker weights and a separate local GGUF derived from them. Replace only
+    tokenizer.chat_template.rerank and its alignment padding. Keep the original
+    immutable and supply the complete instruction and query once per pair.
+    Launch only the verified derivative on its dedicated loopback listener and
+    check the loaded model path and alias. A missing local reranker is an explicit failure.
     Reserve ranking memory first. Bind CUDA explicitly for nonzero ranking
     offload and require the configured backend. Only zero opts into CPU ranking.
     Apply the pinned ranker's GPU cache compatibility list before launching it.
@@ -208,8 +211,10 @@ what:
     Apply the server's max_body_bytes to each complete request. Only an
     authenticated node or an authorized console declaring the Knowledge transfer
     header can use the larger http.knowledge_transfer_bytes allowance. Verify
-    the decoded JSON targets a Knowledge import, Knowledge document CAS or
-    its vector transfer before dispatch. Keep unrelated requests on the
+    the decoded JSON targets a Knowledge import, Knowledge document CAS,
+    its vector transfer or an internal node store.cas for agent/todos
+    label-tree.yaml with both expected and proposed Checklist catalogs.
+    Console Skill imports still use the normal cap. Keep unrelated requests on the
     ordinary limit. Report the received byte count and effective limit on
     HTTP 413. Never split a revision or apply a partial update.
 how:
@@ -225,6 +230,21 @@ reranker_model:
   revision: eb9ad47d4e53c2a6abd6158b505f1539d1c5650c
   filename: Qwen3-Reranker-0.6B.Q8_0.gguf
   sha256: 6ddab39a36c6c87fdb76f0e5f05657012d5dbc97034c0983c157f17ef9f34d55
+  # End of this GGUF's tensor directory before padding, and tensor alignment.
+  header_bytes: 5946100
+  alignment: 32
+  derived_sha256: dc6660daf9f13b0199692ad698735ca2306ec7efa81f2e39124cd532591fd19b
+  template: |+
+    <|im_start|>system
+    Judge whether the Document meets the requirements based on the Query and the Instruct provided. Note that the answer can only be "yes" or "no".<|im_end|>
+    <|im_start|>user
+    {query}
+    <Document>: {document}<|im_end|>
+    <|im_start|>assistant
+    <think>
+
+    </think>
+
   path: /v1/rerank
 settings:
   console:
@@ -307,6 +327,7 @@ settings:
     automatic_tools: 3
     automatic_notes: 3
     automatic_memory: 3
+    memory_sentence_groups: 20
     automatic_knowledge: 3
     knowledge_chars: 700
     tools: 3
@@ -314,6 +335,7 @@ settings:
     archive: 3
     prior_turns: 3
     memory_list: 20
+    memory_terms: 32
     page_chars: 1000
     inline_chars: 160
     source_list: 20
@@ -427,6 +449,9 @@ settings:
     retry_ceiling: 0.05
     retry_multiplier: 2
     vector_partition: 4096
+    fts_trigram: 3  # SQLite FTS5 trigram tokenizer format
+    memory_hot_bytes: 268435456
+    memory_release_divisor: 20
     sqlite_seconds: 30
     mmap_bytes: 268435456
   web_relay:
@@ -515,6 +540,9 @@ settings:
       repeat_penalty: 1.05
       grammar_trigger_type: 1
       resolved_trigger_type: 0
+      # Qwen3-14B reasoning boundary when the opening token is absent.
+      # https://huggingface.co/Qwen/Qwen3-14B#quickstart
+      thinking_end_token: 151668
       cache_prompt: true
     resident:
       # Tickets can overlap while the decoder queues requests for its KV slot.

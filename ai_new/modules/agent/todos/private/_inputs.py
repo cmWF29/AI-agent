@@ -228,7 +228,7 @@ def _same_memory_range(candidate, shown):
             and (length == candidate["limit"] or shown.get("excerpt") is True))
 
 
-def check_memory_selection(audit, definitions):
+def check_memory_selection(audit, definitions, *, recorded=None):
     """Window fitting can shorten and reorder the selected prefix for display."""
     shown = audit.get("shown", [])
     choices = audit.get("rerank", {}).get("selected", [])
@@ -236,11 +236,15 @@ def check_memory_selection(audit, definitions):
     expected = choices[:len(shown)]
     displayed = {r.get("position") for r in shown}
     reader = next((t["function"]["parameters"] for t in definitions
-                   if t["function"]["name"] == "session_recall"), {})
+                   if t["function"]["name"] == "memory"), {})
     indexed = "indexed" in reader.get("properties", {})
+    # A historical fork can edit text, never the archived native menu. Its
+    # original bindings need not use the current tool names or grammar.
+    if recorded is not None and definitions != recorded["tools"]:
+        raise ValueError(contract.text("input_errors", "memory_snapshot"))
     if (len(displayed) != len(shown) or set(expected) != displayed or not displayed <= candidates.keys()
             or any(not _same_memory_range(candidates[r["position"]], r) for r in shown)
-            or indexed != bool(reader and _dialogue.indexed(shown))):
+            or (recorded is None and indexed != bool(reader and _dialogue.indexed(shown)))):
         raise ValueError(contract.text("input_errors", "memory_selection"))
 
 
@@ -273,15 +277,15 @@ def check_request(turn, request, *, recorded=None):
             raise ValueError(contract.text("input_errors", "directory"))
     audit = turn.get("memory_lookup", {})
     shown = audit.get("shown", [])
-    check_memory_selection(audit, definitions)
+    check_memory_selection(audit, definitions, recorded=recorded)
     check_memory_records(shown, messages, mapping, recorded=recorded)
     if any("index" in hit for hit in shown):
         slots = [hit.get("index") for hit in shown]
         archive = next((t["function"]["parameters"] for t in definitions
-                        if t["function"]["name"] == "archive"), {})
+                        if t["function"]["name"] == "memory"), {})
         menus = [f["properties"]["index"].get("enum") for f in archive.get("anyOf", [archive])
-                 if f.get("required") == ["index"]]
-        if slots != list(range(1, len(shown) + 1)) or menus != [slots]:
+                 if f.get("required") == ["action", "index"]]
+        if slots != list(range(1, len(shown) + 1)) or (recorded is None and menus != [slots]):
             raise ValueError(contract.text("input_errors", "archive"))
     if mapping["state"]["channel"] != channel or names != turn["offered"] or len(names) != len(set(names)):
         raise ValueError(contract.text("input_errors", "definitions", channel=channel))

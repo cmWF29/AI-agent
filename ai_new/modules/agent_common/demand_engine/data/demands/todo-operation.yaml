@@ -56,6 +56,18 @@ what:
     fitting. Never require the full catalog to fit. Both the shipped Skill onboarding method and the preview
     accept Checklist text in any language without requiring translation. Keep the
     Skill installation example aligned with the registered save form.
+    The optional onboarding method asks the model to compare existing methods,
+    including built-ins, by purpose, expected result and checks. Pass its decision
+    and any draft to verification. Allow reuse without a write, a revision-checked
+    edit preserving distinct checks, dependencies, provenance and any original,
+    or a separate method for distinct work. Verify reuse against the existing
+    revision and any change against the save receipt. Report new sources separately.
+    On creation use the same exact method comparison as Library installation.
+    Return an existing ID and revision as unchanged without rewriting the
+    catalog. Derive new IDs from the complete method, not just its path and
+    first step. Reject a conflicting creation key. Keep explicit edits bound to
+    the selected ID and revision. Check all final paths before committing a
+    branch move or edit. An exact duplicate rejects the whole change.
     The shipped reflection method covers routine work as well as successes and
     setbacks. Pass observations to the assessment of what transfers. Compare
     existing methods without assuming a visible Note. Supply the conditions and

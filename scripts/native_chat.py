@@ -96,6 +96,9 @@ def stream(body, events):
     """Preserve raw sampler evidence. Only an actual native start token opens a call."""
     markers = SETTINGS["tool_delimiters"]
     opening, closing = thinking_markers()
+    # Until the first boundary, Qwen can still close an implicit thought.
+    # Do not send its prefix to visible-text callbacks, even temporarily.
+    pending = [] if opening in body["preserved_tokens"] else None
     thought = False
     token = None
     block = []
@@ -105,10 +108,24 @@ def stream(body, events):
         if not index:
             event["decoder_request"] = body
         if item.get("error"):
+            yield from pending or ()
             event.update(done=True, error=item["error"])
             yield event
             return
         piece = item.get("content") or ""
+        tool_start = "grammar" in body and piece == markers["start"] and len(item.get("tokens", [])) == 1
+        if pending is not None:
+            implicit = piece == closing and item.get("tokens") == [policy.pc.decoder.thinking_end_token]
+            if not (implicit or piece == opening or tool_start or item.get("stop")):
+                pending.append(event)
+                continue
+            channel = "thinking" if implicit else "content"
+            for prior in pending:
+                prior["message"][channel] = prior["decoder_event"].get("content") or ""
+                yield prior
+            pending = None
+            if implicit:
+                piece = ""
         if token is not None:
             block.append(piece)
         elif thought:
@@ -118,7 +135,7 @@ def stream(body, events):
                 message["thinking"] = piece
         elif piece == opening and opening in body["preserved_tokens"]:
             thought = True
-        elif "grammar" in body and piece == markers["start"] and len(item.get("tokens", [])) == 1:
+        elif tool_start:
             token = item["tokens"][0]
             event["tool_start_token"] = token
         else:
@@ -141,6 +158,7 @@ def stream(body, events):
                 event["error"] = module_text("agent_common/llm", "native_parse")
         yield event
         return
+    yield from pending or ()
     yield dict(done=True, error=module_text("agent_common/llm", "native_incomplete"))
 
 

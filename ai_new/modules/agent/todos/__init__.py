@@ -1,6 +1,6 @@
 """Compose, run and replay the serial Todo stack of a ticket."""
 from .private import _compare, _fork, _context, _execute, _label_tree, _contract, _replay, _tool_labels
-from .private import _library, _skill
+from .private import _library, _recall, _skill
 
 
 def purge_reviews(ctx, payload):
@@ -23,3 +23,12 @@ def setup(ctx):
     ctx.tools.install("agent/todos", context=_context.operate, tool_labels=_tool_labels.operate,
                       checklist=_skill.operate)
     return True
+
+
+def start(ctx):
+    """Prune seed vectors for local edits or removals after the release merge."""
+    import logging
+    try:
+        _recall.prune_checklists(ctx)
+    except Exception as exc:
+        logging.getLogger(__name__).warning("Checklist index cleanup pending (%s)", type(exc).__name__)

@@ -39,6 +39,34 @@ def ticket_owner(ticket_id):
     return "run-" + ticket_id
 
 
+def skill_sources(row):
+    """All sources of one method, starting with its primary entry."""
+    return (row, *row.get("additional_sources", ()))
+
+
+def checklist_sources(rows, *archives):
+    """Keep one original per live digest through owner edits, tool writes and release merges."""
+    originals = {}
+    for row in rows.values():
+        for source in skill_sources(row):
+            if not (key := source.get("source_sha256")) or key in originals:
+                continue
+            for archive in archives:
+                if key in archive:
+                    originals[key] = archive[key]
+                    break
+            else:
+                raise ValueError(module_text("agent_common/store", "missing_skill_original"))
+    return originals
+
+
+def checklist_index_revision(catalog):
+    """Guard a cache write against catalog replacement without transporting source archives."""
+    rows = {k: {name: v for name, v in row.items() if name not in ("source_sha256", "additional_sources")}
+            for k, row in catalog["checklists"].items()}
+    return hashlib.sha256(json.dumps(rows, sort_keys=True).encode()).hexdigest()
+
+
 def node_record_key(value):
     text = re.sub(r"[^\w.-]", "-", str(value or "").strip())
     return text.strip(".-") or "node"
@@ -267,6 +295,10 @@ def knowledge_transfer(route, args, *, node):
                 and isinstance(change, dict) and change.get("action") == "save")
     if route == "store.cas":
         value = args.get("value")
+        if args.get("module") == "agent/todos" and args.get("path") == "label-tree.yaml":
+            return all(isinstance(doc, dict) and not set(doc) - {"checklists", "originals"}
+                       and isinstance(doc.get("checklists"), dict) and isinstance(doc.get("originals", {}), dict)
+                       for doc in (args.get("expected"), value))
         return (args.get("module") == "agent/projects" and isinstance(value, dict)
                 and isinstance(value.get("project"), str) and value["project"]
                 and args.get("path") == knowledge_path(value["project"]))

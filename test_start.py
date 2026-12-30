@@ -1,4 +1,4 @@
-"""Run acceptance checks with python test_start.py [--only CHECK [--case NAME]] [--smoke] [--browser].
+"""Run acceptance checks with python test_start.py [--only CHECK [--case NAME]] [--jobs N] [--smoke] [--browser].
 
 Use --inspect-demand ID alone to read the declared checks without running them.
 Use --benchmark CASES.json --base-url URL --project ID --profile PROFILE --results RUN.json
@@ -108,4 +108,8 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
+    # Keep diagnostic output readable when a console's encoding lacks characters from evidence.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="backslashreplace")
     raise SystemExit(main(sys.argv[1:]))

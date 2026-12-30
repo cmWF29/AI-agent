@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 
-from hive_policy import (NamedRecords, TicketRecords, creation_digest, deletion_path, ticket_owner, knowledge_path, knowledge_revision,
+from hive_policy import (NamedRecords, TicketRecords, checklist_index_revision, creation_digest, deletion_path, ticket_owner, knowledge_path, knowledge_revision,
                          data_text, module_text, policy, project_record_path, scope_directory, valid_execution_lease)
 
 from contextlib import contextmanager
@@ -180,6 +180,33 @@ class Storage:
         root = _source_dir(module, self.ctx.data_root) / "vectors"
         index = VectorIndex(root, collection, identity, dimensions)
         return index.detached() if _branch.active.get() else index
+
+    @contextmanager
+    def _checklist_guard(self, expected):
+        """Fence both pruning and late embedding batches with the catalog's CAS lock."""
+        record = dict(module="agent/todos", path="label-tree.yaml")
+        _guard(self.ctx, "agent/logs", "vectors")
+        _guard(self.ctx, record["module"], record["path"])
+        with cas_lock(_p(**record, root=self.ctx.data_root)):
+            row = _route_read(self.ctx, record)
+            yield not row.get("bad") and row["exists"] and checklist_index_revision(row["value"]) == expected
+
+    def prune_checklists(self, expected, keep):
+        from ._vectors import prune_checklists
+        if _branch.active.get():
+            return None
+        with self._checklist_guard(expected) as current:
+            if current:
+                root = _source_dir("agent/logs", self.ctx.data_root) / "vectors"
+                return prune_checklists(root, set(keep))
+
+    def publish_checklists(self, expected, db, vectors):
+        if _branch.active.get() or db.collection != "checklists" or db.private or db.transient:
+            return False
+        with self._checklist_guard(expected) as current:
+            if current:
+                db.update(vectors)
+            return current
 
     def prune_knowledge(self, project, keep_revision=None):
         if _branch.active.get():

@@ -7,7 +7,7 @@ import uuid
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from ai_new.modules.agent_test.private._prompt_fixture import DEMANDS, bind_case, load
+from ai_new.modules.agent_test.private._prompt_fixture import fixture_store, DEMANDS, bind_case, load
 from ai_new.modules.agent.todos.private import _content, _context, _contract, _journal, _recall
 
 
@@ -70,7 +70,7 @@ class MemorySourcesTest(unittest.IsolatedAsyncioTestCase):
         bind_case(self)
         self.api = Api()
         selector = dict(enabled=True, profile="pc", think=False, backend="chat")
-        self.ctx = SimpleNamespace(cfg=dict(todos=dict(recall_selector=selector)), api=self.api)
+        self.ctx = SimpleNamespace(storage=fixture_store(self), cfg=dict(todos=dict(recall_selector=selector)), api=self.api)
 
     def test_literal_ranges_preserve_equal_and_similar_records_without_copying_continuations(self):
         width = _recall.policy.recall.digest_chars
@@ -137,11 +137,24 @@ class MemorySourcesTest(unittest.IsolatedAsyncioTestCase):
         row = dict(name="reader", number=1, invocation="1/0", ok=True, ref=ref,
                    visible_args=dict(query="probe", token="SAMPLE_TOKEN"))
         reads = {"1/0": row, "copy": row, "1/1": dict(row, invocation="1/1"),
-                 "1/2": dict(row, invocation="1/2", name="archive")}
+                 "1/2": dict(row, invocation="1/2", name="memory")}
+        for n, record in enumerate((dict(name="archive"), dict(name="session_recall"),
+                                    dict(operation="memory.query"), dict(operation="memory.read"),
+                                    dict(operation="memory.find"), dict(operation="context.read"),
+                                    dict(name="context", arguments=dict(action="match"))), start=3):
+            key = f"1/{n}"
+            reads[key] = dict(number=1, invocation=key, ok=True, ref=ref, **record)
         opening = dict(practice_id=1, status="done", input_ref=True, observations=reads)
         replay = dict(opening, practice_id=2, input_kind="resume")
         with patch.object(_context, "resolve", return_value=raw):
             docs = _recall.memory_documents(self.ctx, dict(id="s"), [opening, replay], "output", {})
+            literal = _recall.literal.public_tool_fields(self.ctx, opening)
+        self.assertEqual({key.split("/public/")[0] for key in literal}, {"1/0", "1/1"},
+                         "Literal and vector indexes must exclude the same replayed public evidence")
+        version = _content.memory_identity()
+        with patch.dict(_contract.input_policy(), memory_readbacks={"readers": [], "operations": []}):
+            self.assertNotEqual(_content.memory_identity(), version)
+            self.assertEqual(set(dict(_content.own_receipts(opening))), {row["invocation"] for row in reads.values()})
         self.assertCountEqual([r["origin"]["invocation"] for r in docs.values()], ["1/0", "1/1"])
         for row in docs.values():
             for key in ("retrieval", "text"):
@@ -199,17 +212,17 @@ class MemorySourcesTest(unittest.IsolatedAsyncioTestCase):
     def test_large_body_stays_in_archive_and_process_status_remains_available(self):
         ref = dict(digest="fixture", chars=len("Found A"))
         batch = {"3/1": dict(name="exec", ref=ref),
-                 "3/2": dict(name="archive", ok=True, ref=ref),
+                 "3/2": dict(name="memory", ok=True, ref=ref),
                  "3/3": dict(name="exec", ok=False, process=True, process_code=9, ref=dict(ref, chars=500000)),
                  "3/4": dict(name="exec", text="Claim"),
-                 "3/5": dict(name="archive", ok=False, outcome_unknown=True)}
+                 "3/5": dict(name="memory", ok=False, outcome_unknown=True)}
         prior = dict(observations=batch)
         with patch.object(_context, "resolve", return_value="Found A") as read:
             quotes = list(_context.receipt_facts(self.ctx, prior))
             read.assert_called_once_with(self.ctx, ref)
             self.assertEqual([q["receipt"] for q in quotes], [
                 "exec 3/1 unknown", "exec 3/3 failed · exit status 9", "exec 3/4 unknown",
-                "archive 3/5 unknown"])
+                "memory 3/5 unknown"])
             self.assertFalse(any(q["fields"] for q in quotes))
             self.assertEqual([q["archived"] for q in quotes], [True, True, False, False])
 
@@ -242,11 +255,12 @@ class MemorySourcesTest(unittest.IsolatedAsyncioTestCase):
         prior = [plain_turn(i, "same words") for i in (3, 4)]
         for item in prior:
             item["messages"][0]["content"] = "same words"
+            item.update(input_kind="user", todo=dict(role="root", goal="same words"))
             map_turn(item)
         rec = dict(id="s", practices=prior)
         async def search(ctx, rec, filters, view, trace):
             trace["ranking"] = [
-                dict(number=n, view=side, origin="user_input" if side == "input" else "model_output",
+                dict(candidate=f"practice/{n}/{side}/digest/0", number=n, view=side, origin="user_input" if side == "input" else "model_output",
                      part="digest", offset=0, rank=i, cosine=.9, text="same words")
                 for i, (n, side) in enumerate(((3, "input"), (3, "output"), (4, "input")), 1)]
         with patch.object(_recall, "settings", return_value=True), patch.object(_recall, "search_memory", search):

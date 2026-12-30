@@ -133,6 +133,22 @@ def annotated(group, key, fields, /, **values):
     return spec.substitute(values), spans
 
 
+class ResultText:
+    """Bind public values to their positions while rendering a multiline tool result."""
+    def __init__(self):
+        self.lines = []
+        self.spans = []
+        self.offset = 0
+
+    def append(self, line, spans=(), *, prefix=""):
+        self.lines.append(prefix + line)
+        self.spans.extend(dict(s, start=self.offset + len(prefix) + s["start"]) for s in spans)
+        self.offset += len(prefix) + len(line) + 1
+
+    def render(self):
+        return "\n".join(self.lines)
+
+
 def input_block(origin, text):
     """Return the rendered assignment and its exact boundaries, including any trailing label."""
     rendered, [span] = annotated("user", "input", {"text"}, origin=origin, text=text)
@@ -234,11 +250,16 @@ def direct_tools(catalog):
     return [name for name in _active.get()[2]["direct_tools"] if name in catalog]
 
 
+def tool_purpose(name):
+    """The shared directory purpose, when one exists independently of the description."""
+    return (section("deferred_tools").get(name)
+            or section("directory")["briefs"].get(name))
+
+
 def tool_reference(spec):
     """One short, literal capability reference for the prompt and search receipts."""
     name = spec["name"]
-    purpose = (section("deferred_tools").get(name) or section("history_tools").get(name)
-               or section("directory")["briefs"].get(name))
+    purpose = tool_purpose(name)
     if not purpose and (description := spec.get("binding", {}).get("desc") or spec.get("desc")):
         # Keep an author's description quoted and use its first line only.
         line = description.strip().partition("\n")[0].partition(". ")[0]

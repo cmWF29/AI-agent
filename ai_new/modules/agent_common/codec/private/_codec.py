@@ -8,6 +8,7 @@ import hashlib
 import json
 import secrets
 import uuid
+import zlib
 
 import yaml
 
@@ -21,6 +22,18 @@ _YAML_DUMPER = getattr(yaml, "CSafeDumper", yaml.SafeDumper)
 loads = json.loads
 dumps = json.dumps
 JSONDecodeError = json.JSONDecodeError
+
+
+def pack_text(text):
+    """Store UTF-8 text without normalizing its contents or line endings."""
+    return base64.b64encode(zlib.compress(text.encode("utf-8"))).decode("ascii")
+
+
+def unpack_text(blob):
+    try:
+        return zlib.decompress(base64.b64decode(blob, validate=True)).decode("utf-8")
+    except (TypeError, zlib.error, ValueError):
+        raise ValueError("Invalid compressed UTF-8 text.") from None
 
 
 def uuid_text(value):

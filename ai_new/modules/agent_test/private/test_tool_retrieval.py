@@ -51,7 +51,6 @@ class ToolSourcesTest(TicketFixture):
     def call(self, name, **args):
         return dict(here=[dict(name=name, arguments=args)])
 
-    @scripted_tools("memory")
     def test_generation_records_follow_real_calls_and_explicit_memory(self):
         calls = []
 
@@ -67,7 +66,7 @@ class ToolSourcesTest(TicketFixture):
         self.ctx.api.substitute("llm.chat", measured)
         self.invoke("projects-create", name="demo")
         ticket = self.invoke("ticket-create", project="demo", goal="Original", meta=dict(limits=dict(tokens=100)))
-        self.steps = iter(["First", self.call("memory", query="Original"), "Done"])
+        self.steps = iter(["First", self.call("memory", action="search", query="Original"), "Done"])
         self.run_ticket(ticket["pm"])
         self.invoke("ticket-message", id=ticket["id"], text="Recall prior work")
         self.run_ticket(ticket["pm"])
@@ -91,7 +90,7 @@ class ToolSourcesTest(TicketFixture):
         self.steps = iter(["Branch"])
         branch = self.invoke("ticket-fork", id=ticket["id"], number=1, exchange=0, rebuild=True)
         self.assertEqual(branch["state"], "returned")
-        self.steps = iter([self.call("memory", query="Original"), "Branch"])
+        self.steps = iter([self.call("memory", action="search", query="Original"), "Branch"])
         branch = self.invoke("ticket-fork", id=ticket["id"], number=2, exchange=0)
         self.assertEqual(branch["state"], "ready")
         self.assertNotIn("summaries", branch["memory_lookup"])
@@ -164,12 +163,12 @@ class ToolSourcesTest(TicketFixture):
         self.assertEqual(error["main_status"], "failed")
         self.assertEqual(error["usage"], dict(prompt_tokens=0))
 
-    @scripted_tools("publish", "memory")
+    @scripted_tools("publish")
     def test_first_readers_identify_publication_and_memory_receipts_then_expire(self):
         self.select_candidates = lambda kind, numbers: []
         published, searched, inspected, end = self.decisions(
             self.call("publish", path="answer.txt", text="Example"),
-            self.call("memory", query="Earlier"),
+            self.call("memory", action="search", query="Earlier"),
             self.call("means", collection="manual", query="memory"), "Done")
         self.assertNotIn("ticket_read_doc", published["offered"])
         key, = published["observations"]
@@ -181,12 +180,12 @@ class ToolSourcesTest(TicketFixture):
         self.assertTrue(searched["observations"][key]["ok"])
         search = searched["observations"][key]["search"]
         for name, reason in (("context", "search_reader"), ("tool_labels", "search_inspection"),
-                             ("archive", "memory_search")):
-            expected = dict(kind=reason, number=2, invocation=key, operation="memory.query", search=search)
-            group = "tools" if name == "archive" else "references"
+                             ("memory", "memory_search")):
+            expected = dict(kind=reason, number=2, invocation=key, operation="memory.search", search=search)
+            group = "tools" if name == "memory" else "references"
             self.assertIn(expected, inspected["origins"][group][name])
-            self.assertNotIn(name, end["origins"]["tools"])
-            self.assertNotIn(expected, end["origins"]["references"].get(name, []))
+            self.assertNotIn(expected, end["origins"][group].get(name, []))
+        self.assertIn(dict(kind="direct"), end["origins"]["tools"]["memory"])
         self.assertNotIn("ticket_read_doc", inspected["origins"]["tools"])
         self.assertNotIn("published_file", str(self.turn_messages))
 
@@ -217,16 +216,15 @@ class ToolSourcesTest(TicketFixture):
         self.select_candidates = lambda kind, numbers: numbers[:1]
         method = dict(overview="Read a practice.", path=["Test"], step="Inspect.", focus="What happened?")
         with patch.object(_recall.checklists, "snapshot", return_value=(None, {"internal_method": method})):
-            turn, = self.decisions("Done", routes=dict(archive=["Test"], exec=["Test"]))
+            turn, = self.decisions("Done", routes=dict(checklist=["Test"], exec=["Test"]))
         sources = turn["origins"]["tools"]
-        self.assertEqual(turn["tool_lookup"]["shortlist"][0], "archive")
-        self.assertNotIn("archive", turn["tool_references"])
-        self.assertCountEqual(sources["archive"], [
+        self.assertEqual(turn["tool_lookup"]["shortlist"][0], "checklist")
+        self.assertNotIn("checklist", turn["tool_references"])
+        self.assertCountEqual(sources["checklist"], [
+            dict(kind="checklist_index", index=1),
             dict(kind="selected", candidate=1, search=turn["tool_lookup"]["search"]), dict(kind="note", index=1)])
         self.assertCountEqual(sources["exec"], [dict(kind="direct"), dict(kind="note", index=1)])
-        self.assertNotIn("archive (originals)", self.systems[0])
-        self.assertIn("keyword", self.offered[0]["archive"]["parameters"]["properties"])
-        self.assertEqual(sources["checklist"], [dict(kind="checklist_index", index=1)])
+        self.assertIn("action", self.offered[0]["checklist"]["parameters"]["properties"])
         self.assertNotIn("internal_method", str((sources, turn["tool_references"], self.turn_messages)))
 
     def test_note_selection_diagnostics_bind_facts_to_candidates_before_display_numbering(self):
@@ -237,7 +235,7 @@ class ToolSourcesTest(TicketFixture):
         }
         self.select_candidates = lambda kind, numbers: [3, 1] if kind == "notes" else []
         with patch.object(_recall.checklists, "snapshot", return_value=(None, methods)):
-            turn, = self.decisions("Done", routes=dict(archive=["Compare"], publish=["Save"], tool_labels=["Inspect"]))
+            turn, = self.decisions("Done", routes=dict(memory=["Compare"], publish=["Save"], tool_labels=["Inspect"]))
         lookup = turn["note_lookup"]
         trace = lookup["rerank"]
         self.assertEqual(trace["selected"], [3, 1])
@@ -255,7 +253,7 @@ class ToolSourcesTest(TicketFixture):
         self.assertNotIn("S1 · Assignment", str((self.turn_messages, lookup["matches"], lookup["query"])))
         self.assertEqual([(row["candidate_number"], row["index"]) for row in turn["note_matches"]],
                          [(3, 1), (1, 2)])
-        self.assert_recall_menu(turn, self.offered[0], links={1: ["tool_labels"], 2: ["archive"]})
+        self.assert_recall_menu(turn, self.offered[0], links={1: ["tool_labels"], 2: ["memory"]})
         self.assertNotIn(methods["private_b"]["overview"], self.systems[0])
         self.assertFalse(turn.get("observations"))
 
@@ -483,20 +481,63 @@ class ToolRetrievalTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(path.read_bytes(), before, "Named installation must reuse each released method.")
 
     def test_named_install_preserves_each_heading_and_repeats_without_changes(self):
+        from hashlib import sha256
+
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp) / "fresh"
             local.provision(root)
             path = root / "agent/todos/label-tree.yaml"
             catalog = load(path)
-            method = catalog["checklists"].pop("practice.reflect")
+            plain = catalog["checklists"].pop("practice.reflect")
+            backed = catalog["checklists"].pop("office.office.minutes")
+            combined = catalog["checklists"].pop("82835592773a002b")
+            secondary, = combined["additional_sources"]
+            other_digest = secondary["source_sha256"]
+            other = _codec.unpack_text(catalog["originals"].pop(other_digest))
+            self.assertEqual(sha256(other.encode()).hexdigest(), other_digest)
+            catalog["originals"].pop(combined["source_sha256"])
+            digest = backed["source_sha256"]
+            markdown = _codec.unpack_text(catalog["originals"].pop(digest))
+            self.assertEqual(sha256(markdown.encode()).hexdigest(), digest)
             local.write_yaml(path, catalog)
-            name = method["path"][-1]
-            local.install_skills(root, [name])
-            installed, = [m for m in load(path)["checklists"].values() if m["path"] == method["path"]]
-            self.assertEqual([m["focus"] for m in (installed, *installed["tree"])],
-                             [m["focus"] for m in (method, *method["tree"])])
+            names = [m["path"][-1] for m in (plain, combined, backed)]
+            local.install_skills(root, names)
+            catalog = load(path)
+            methods = {tuple(m["path"]): m for m in catalog["checklists"].values()}
+            for method in (plain, combined, backed):
+                installed = methods[tuple(method["path"])]
+                self.assertEqual([m["focus"] for m in (installed, *installed["tree"])],
+                                 [m["focus"] for m in (method, *method["tree"])])
+                self.assertEqual(installed.get("source_sha256"), method.get("source_sha256"))
+                self.assertEqual(installed.get("additional_sources"), method.get("additional_sources"))
+            self.assertEqual(_codec.unpack_text(catalog["originals"][digest]), markdown)
+            self.assertEqual(_codec.unpack_text(catalog["originals"][other_digest]), other)
             before = path.read_bytes()
-            local.install_skills(root, [name])
+            local.install_skills(root, names)
+            self.assertEqual(path.read_bytes(), before)
+
+            replacement = markdown + "\r\nLocal revision\r\n"
+            catalog["originals"][other_digest] = _codec.pack_text(replacement)
+            local.write_yaml(path, catalog)
+            before = path.read_bytes()
+            with self.assertRaisesRegex(RuntimeError, "integrity check"):
+                local.install_skills(root, [names[1]])
+            self.assertEqual(path.read_bytes(), before)
+            catalog["originals"][other_digest] = _codec.pack_text(other)
+            catalog["originals"][digest] = _codec.pack_text(replacement)
+            local.write_yaml(path, catalog)
+            before = path.read_bytes()
+            with self.assertRaisesRegex(RuntimeError, "integrity check"):
+                local.install_skills(root, [names[-1]])
+            self.assertEqual(path.read_bytes(), before)
+
+            changed = sha256(replacement.encode()).hexdigest()
+            methods[tuple(backed["path"])]["source_sha256"] = changed
+            catalog["originals"][changed] = catalog["originals"].pop(digest)
+            local.write_yaml(path, catalog)
+            before = path.read_bytes()
+            with self.assertRaisesRegex(ValueError, "Existing method differs"):
+                local.install_skills(root, [names[-1]])
             self.assertEqual(path.read_bytes(), before)
 
     def test_release_rebuild_starts_empty_and_indexes_optional_renderer_without_a_binding(self):
@@ -551,7 +592,10 @@ class ToolRetrievalTest(unittest.IsolatedAsyncioTestCase):
             catalog.update((tool["name"], tool) for tool in exposed)
             self.assertIn(image["name"], catalog)
         catalog = _tool_labels.eligible(dict(catalog=catalog, controls=_execute.controls_for(catalog)))
-        routes, stale = _tool_labels.route_status(self.ctx, catalog.values(), load(data / "tool-labels.yaml"))
+        stored = load(data / "tool-labels.yaml")
+        self.assertEqual(set(stored["tools"]), set(catalog) - {image["name"]},
+                         "Label routes must match the current non-optional tool catalog")
+        routes, stale = _tool_labels.route_status(self.ctx, catalog.values(), stored)
         self.assertFalse(stale, "Reconcile changed tool declarations with their label routes before release.")
         documents, centroids = {}, set()
         for name, spec in catalog.items():

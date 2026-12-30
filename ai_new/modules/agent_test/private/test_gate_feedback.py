@@ -1,6 +1,8 @@
 """Exercise the acceptance entry point with isolated declarations and real unittest outcomes."""
 from contextlib import redirect_stderr, redirect_stdout
+from importlib import import_module
 from io import StringIO
+import os
 from pathlib import Path
 import sys
 import logging
@@ -71,15 +73,29 @@ class ExecutionMutations(unittest.TestCase):
 
     def test_dropping_command_observations_fails_the_selector_gate(self):
         from ai_new.modules.agent.todos.private import _content
-        original = _content.trigger_receipts
+        original = _content.return_query
 
-        def metadata_only(rows):
-            for row in original(rows):
-                yield dict(row, indexed="")
+        def metadata_only(receipt, raw):
+            return "Exit status only" if receipt.get("name") == "exec" else original(receipt, raw)
 
-        with patch.object(_content, "trigger_receipts", metadata_only):
+        with patch.object(_content, "return_query", metadata_only):
             self.verify_failure("test_catalog_page_and_command_observations_reach_local_selectors_on_rebuild",
-                                "Current goal and command evidence missing from retrieval", check="ticket-path", owner="NativeProviderTicketTest")
+                                "Expected only direct catalog and process results", check="ticket-path", owner="NativeProviderTicketTest")
+
+    def test_delegated_receipts_cannot_enter_the_return_query(self):
+        from ai_new.modules.agent.todos.private import _recall
+        original = _recall.triggers
+
+        def leak(frame, receipts, text, parts, **kwargs):
+            rows = original(frame, receipts, text, parts, **kwargs)
+            if any(part["kind"] == "evidence" for part in parts) and any(r["origin"] == "activity" for r in rows):
+                rows.append(dict(origin="receipt", query="Descendant outcome", invocation="child/0"))
+            return rows
+
+        with patch.object(_recall, "triggers", leak):
+            self.verify_failure("test_checklist_recall_uses_each_step_and_returns_only_authored_answers",
+                                "Only the immediate caller may recall Checklist step replies",
+                                check="ticket-path", owner="NativeProviderTicketTest")
 
     def test_background_in_the_selector_fails_the_provider_gate(self):
         from ai_new.modules.agent.todos.private import _rerank
@@ -163,6 +179,38 @@ class ExecutionMutations(unittest.TestCase):
                                 "An edited replay needs one count of its final rendering",
                                 check="ticket-path", owner="NativeProviderTicketTest")
 
+    def test_shared_reranker_instruction_fails_the_provider_gate(self):
+        from ai_new.modules.agent.todos.private import _contract
+        section = _contract.section
+
+        def shared(name):
+            data = section(name)
+            return dict(data, tools=data["memory"]) if name == "reranker_instructions" else data
+
+        with patch.object(_contract, "section", shared):
+            self.verify_failure("test_default_reranker_maps_each_document_to_current_tools_notes_and_memory",
+                                "Incorrect tools ranking instruction",
+                                check="ticket-path", owner="NativeProviderTicketTest")
+
+    def test_ignoring_the_vector_file_limit_fails_the_memory_gate(self):
+        from ai_new.modules.agent_common.store.private import _vectors
+
+        def unlimited(index):
+            index.db.execute("PRAGMA auto_vacuum=FULL")
+            return True
+
+        with patch.object(_vectors.VectorIndex, "_fit_file", unlimited):
+            self.verify_failure("test_memory_hot_budget_reheats_cold_vectors_without_losing_occurrences",
+                                "A full SQLite file must evict rather than exceed its limit",
+                                check="vectors", owner="VectorIndexTest")
+
+    def test_missing_memory_sentence_evidence_fails_the_provider_gate(self):
+        from ai_new.modules.agent.todos.private import _rerank
+        with patch.object(_rerank, "_sentence_ranges", lambda text: ()):
+            self.verify_failure("test_sentence_score_nominates_one_original_memory_passage_on_entry_and_rebuild",
+                                "A sentence score must nominate its parent passage exactly once",
+                                check="ticket-path", owner="NativeProviderTicketTest")
+
     def test_dropped_ranked_operation_fails_the_provider_gate(self):
         from ai_new.modules.agent.todos.private import _rerank
         rank = _rerank.rank_candidates
@@ -236,7 +284,11 @@ class ExecutionMutations(unittest.TestCase):
 
         with patch.object(_recall, "memory_documents", discard):
             self.verify_failure("test_rejected_first_decision_preserves_one_authored_request_for_later_selection",
-                                "Missing or duplicate original user input after a rejected first decision",
+                                "Missing vector_rank for the original user input after a rejected first decision",
+                                check="ticket-path", owner="NativeProviderTicketTest")
+        with patch.object(_recall.literal, "hybrid", return_value=None):
+            self.verify_failure("test_rejected_first_decision_preserves_one_authored_request_for_later_selection",
+                                "Missing lexical_rank for the original user input after a rejected first decision",
                                 check="ticket-path", owner="NativeProviderTicketTest")
 
     def test_lost_command_argument_requirement_fails_the_provider_gate(self):
@@ -315,7 +367,7 @@ class ExecutionMutations(unittest.TestCase):
                                 "Detached lookups must index exactly one range batch per decision",
                                 check="ticket-path", owner="NativeProviderTicketTest")
         with patch.object(_recall, "conversation", swallow):
-            self.verify_failure("test_session_recall_propagates_owner_loss_but_preserves_literal_hits_on_outage",
+            self.verify_failure("test_memory_conversation_propagates_owner_loss_but_preserves_literal_hits_on_outage",
                                 "A failed owner check must stop session recall",
                                 check="ticket-path", owner="NativeProviderTicketTest")
 
@@ -534,24 +586,28 @@ class ExecutionMutations(unittest.TestCase):
     def test_single_source_monopoly_fails_the_automatic_memory_gate(self):
         from ai_new.modules.agent.todos.private import _recall
 
-        def rank_only(ranking, considered):
+        nominate = _recall._memory_nominations
+
+        def rank_only(ranking, considered, further=None):
             for index, hit in enumerate(ranking):
-                considered[index] = dict(hit)
+                considered[index] = _recall._nomination(hit)
                 yield hit, considered[index]
+            if further:
+                yield from nominate(ranking, considered, further)
 
         with patch.object(_recall, "_memory_nominations", rank_only):
             self.verify_failure("test_automatic_memory_interleaves_sources_without_changing_explicit_ranks",
                                 "Long ranges must share selector positions with other ranked sources",
                                 check="ticket-path", owner="NativeProviderTicketTest")
 
-        nominate = _recall._memory_nominations
-
-        def practice_sides_only(ranking, considered):
+        def practice_sides_only(ranking, considered, further=None):
             sides = [dict(hit, origin=None) for hit in ranking]
             for hit, row in nominate(sides, considered):
                 original = ranking[hit["rank"]-1]
                 row["origin"] = original.get("origin")
                 yield original, row
+            if further:
+                yield from nominate(ranking, considered, further)
 
         with patch.object(_recall, "_memory_nominations", practice_sides_only):
             self.verify_failure("test_ranked_origins_share_automatic_memory_across_crowded_practices",
@@ -605,6 +661,19 @@ class ExecutionMutations(unittest.TestCase):
             self.verify_failure("test_natural_ranges_preserve_boundaries_and_literal_coordinates",
                                 "Use natural boundaries and preserve original character offsets",
                                 check="memory-sources", owner="MemorySourcesTest")
+
+    def test_dropped_literal_hit_fails_the_memory_gate(self):
+        from ai_new.modules.agent.todos.private import _memory_text
+        lookup = _memory_text.lookup
+
+        def omit(*args, **kwargs):
+            result = lookup(*args, **kwargs)
+            return result if kwargs["automatic"] else dict(total=0, matches=[])
+
+        with patch.object(_memory_text, "lookup", omit):
+            self.verify_failure("test_literal_memory_fields_survive_cold_search_and_fork",
+                                "Literal search lost an original across passage boundaries",
+                                check="ticket-path", owner="NativeProviderTicketTest")
 
     def test_collapsing_equal_ranges_fails_the_memory_gate(self):
         from ai_new.modules.agent.todos.private import _recall
@@ -720,7 +789,9 @@ class ExecutionMutations(unittest.TestCase):
                     self.verify_failure(case, evidence, check="ticket-path", owner="NativeProviderTicketTest")
 
     def test_extra_required_call_fails_the_optional_note_gate(self):
+        from ai_new.modules.agent.todos.private import _context
         from ai_new.modules.agent_common import llm
+        from _prompt_fixture import prompt
         encode = llm._encode_request
 
         def inject(ctx, payload, stream, cfg, **options):
@@ -734,6 +805,17 @@ class ExecutionMutations(unittest.TestCase):
         with patch.object(llm, "_encode_request", inject):
             self.verify_failure("test_visible_notes_allow_direct_text_and_native_actions",
                                 "Unexpected or missing schemas in the main request",
+                                check="ticket-path", owner="NativeProviderTicketTest")
+
+        blocks = _context._note_blocks
+
+        def omit_one_heading(matches):
+            for match, note in blocks(matches):
+                yield match, note.replace(prompt("recall.ranked"), "") if match["index"] == 2 else note
+
+        with patch.object(_context, "_note_blocks", omit_one_heading):
+            self.verify_failure("test_visible_notes_allow_direct_text_and_native_actions",
+                                "Each automatic Note needs its own guidance and ordered questions",
                                 check="ticket-path", owner="NativeProviderTicketTest")
 
     def test_delivering_bare_parameter_lists_fails_the_correction_gate(self):
@@ -1180,13 +1262,13 @@ class GateFeedback(unittest.TestCase):
     def test_changed_source_invalidates_the_final_result(self):
         directory = self.manifest.parent / "source"
         directory.mkdir()
-        policy = directory / "rules.yaml"
-        policy.write_text("version: original")
+        rules_path = directory / "rules.yaml"
+        rules_path.write_text("version: original")
 
         def change_source(case):
-            policy.write_text("version: changed")
+            rules_path.write_text("version: changed")
             (directory / "new.py").write_text("pass")
-            case.assertEqual(policy.read_text(), "version: changed")
+            case.assertEqual(rules_path.read_text(), "version: changed")
 
         self.snapshot.side_effect = lambda root: source_snapshot(directory)
         self.suite(test_change=change_source)
@@ -1210,12 +1292,154 @@ class GateFeedback(unittest.TestCase):
         self.calls.append(case.id())
         case.assertEqual(type(case).__module__, self.fixture.__name__)
 
-    def cli(self, *args):
-        self.manifest.write_text(yaml.safe_dump(dict(checks=self.rows)), encoding="utf-8")
+    def cli(self, *args, **settings):
+        self.manifest.write_text(yaml.safe_dump(dict(checks=self.rows, **settings)), encoding="utf-8")
         output = StringIO()
         with redirect_stdout(output), redirect_stderr(output):
             code = test_start.main(args)
         return code, output.getvalue()
+
+    def parallel_probe(self):
+        # Spawned workers need an importable suite. Exclusive records also detect duplicate execution.
+        directory = self.manifest.parent
+        name = "_parallel_probe"
+        self.enterContext(patch.object(sys, "path", [str(directory), *sys.path]))
+        (directory / f"{name}.py").write_text("""
+import os
+from pathlib import Path
+import sys
+import time
+import unittest
+from hive_policy import policy
+
+root = Path(__file__).parent
+if (root / "block-import").exists():
+    raise RuntimeError("worker import failed")
+
+class Probe(unittest.TestCase):
+    def setUp(self):
+        with (root / self._testMethodName).open("x") as record:
+            record.write(str(os.getpid()))
+
+    def meet(self, other):
+        deadline = time.monotonic() + policy.acceptance.process_seconds
+        while not (root / other).exists() and time.monotonic() < deadline:
+            time.sleep(policy.acceptance.probe_interval)
+        self.assertTrue((root / other).exists(), "No overlapping peer")
+
+    def test_first(self):
+        self.meet("test_second")
+        print("first stdout")
+
+    def test_second(self):
+        self.meet("test_first")
+        print("second stderr", file=sys.stderr)
+
+    def test_a_fail(self):
+        self.meet("test_c_pass")
+        self.fail("late failure")
+
+    def test_b_skip(self):
+        self.skipTest("fixture unavailable")
+
+    def test_c_pass(self):
+        self.assertTrue((root / "test_c_pass").exists())
+
+    def test_d_empty(self):
+        pass
+""", encoding="utf-8")
+        self.fixture = import_module(name)
+        self.row.update(module=name, parallel=True)
+        self.bind_fixture()
+        return directory
+
+    def test_parallel_selection_overlaps_in_distinct_processes(self):
+        directory = self.parallel_probe()
+        with patch.object(test_start, "smoke", return_value=[]) as smoke:
+            code, text = self.cli("--only", "probe", "--case", "test_second", "--case", "test_first",
+                                  "--jobs", "3", "--smoke", jobs=1)
+        self.assertEqual(code, 0, text)
+        records = {path.name: int(path.read_text()) for path in directory.glob("test_*")}
+        self.assertEqual(set(records), {"test_first", "test_second"}, text)
+        self.assertEqual(len({os.getpid(), *records.values()}), 3, records)
+        self.assertIn("2 cases in up to 2 worker processes", text)
+        self.assertLess(text.index("first stdout"), text.index("second stderr"), text)
+        self.assertIn("1 checks, 2 unittest cases, 0 skipped, smoke PASS, browser not run, failed []",
+                      text.splitlines()[-1])
+        smoke.assert_called_once_with()
+        self.assertEqual(self.snapshot.call_count, 2)
+
+    def test_parallel_failures_keep_discovery_order_evidence_and_totals(self):
+        self.parallel_probe()
+        # With two workers, B finishes before C can release A.
+        selection = ["--only", "probe", "--case", "test_a_fail", "--case", "test_b_skip",
+                     "--case", "test_d_empty", "--case", "test_c_pass"]
+        code, text = self.cli(*selection, jobs=2)
+        self.assertEqual(code, 1, text)
+        self.assertIn("4 cases in up to 2 worker processes", text)
+        self.assertEqual(text.count("test_start.py " + " ".join(selection) + " --jobs 2"), 1, text)
+        self.assertIn("1 checks, 4 unittest cases, 1 skipped, smoke not run, browser not run, failed ['probe']",
+                      text.splitlines()[-1])
+        for fragment in ("late failure", "Skipped. fixture unavailable", "No unittest assertion ran"):
+            self.assertIn(fragment, text)
+        reports = text.split("FAIL case")[1:]
+        self.assertEqual(len(reports), 3, text)
+        for report, case in zip(reports, ("test_a_fail", "test_b_skip", "test_d_empty"), strict=True):
+            for fragment in ("Required evidence", "Group location", "Group boundary",
+                             f"test_start.py --only probe --case Probe.{case}"):
+                self.assertIn(fragment, report)
+
+    def test_worker_import_failure_cannot_credit_unexecuted_cases(self):
+        directory = self.parallel_probe()
+        (directory / "block-import").touch()
+        code, text = self.cli("--only", "probe", "--case", "test_first", "--case", "test_second", jobs=2)
+        self.assertEqual(code, 1, text)
+        self.assertIn("worker import failed", text)
+        self.assertIn("0 unittest cases, 0 skipped", text.splitlines()[-1])
+        self.assertIn("failed ['probe']", text.splitlines()[-1])
+        for case in ("test_first", "test_second"):
+            self.assertIn(f"test_start.py --only probe --case Probe.{case}", text)
+        self.assertEqual(list(directory.glob("test_*")), [])
+
+    def test_parallel_opt_in_and_serial_overrides_preserve_local_execution(self):
+        self.suite(test_first=lambda case: self.record_call(case), test_second=lambda case: self.record_call(case))
+        for enabled, jobs, args in ((False, 2, ["--jobs", "2"]), (True, 2, ["--jobs", "1"]), (True, 1, []),
+                                    (True, 2, ["--case", "test_first"])):
+            with self.subTest(enabled=enabled, jobs=jobs, args=args):
+                self.row["parallel"] = enabled
+                self.calls.clear()
+                code, text = self.cli("--only", "probe", *args, jobs=jobs)
+                self.assertEqual(code, 0, text)
+                wanted = ["test_first"] if "--case" in args else ["test_first", "test_second"]
+                self.assertEqual(self.calls, [f"_feedback_probe.Probe.{name}" for name in wanted])
+
+    def test_invalid_parallel_settings_and_mode_conflicts_block_execution(self):
+        self.suite(test_first=lambda case: self.record_call(case), test_second=lambda case: self.record_call(case))
+        self.row["parallel"] = True
+        for settings in ({}, {"jobs": True}, {"jobs": 0}, {"jobs": -1}, {"jobs": "2"}):
+            with self.subTest(settings=settings):
+                code, text = self.cli("--only", "probe", **settings)
+                self.assertEqual(code, 2, text)
+                self.assertIn("jobs", text)
+        for args in (("--jobs", "0"), ("--jobs", "-1"), ("--jobs", "2", "--inspect-demand", "ticket-run")):
+            code, text = self.cli(*args, jobs=2)
+            self.assertEqual(code, 2, text)
+        with patch("ai_new.modules.agent_test.private._benchmark.main") as benchmark:
+            code, text = self.cli("--jobs", "2", "--benchmark", "unused.json", "--base-url", "https://example.org",
+                                  "--project", "probe", "--profile", "pc", "--results", "unused-results.json", jobs=2)
+            self.assertEqual(code, 2, text)
+            benchmark.assert_not_called()
+        with patch.object(agent_test, "ProcessPoolExecutor", side_effect=ValueError("platform worker limit")):
+            code, text = self.cli("--only", "probe", "--jobs", "2", jobs=1)
+        self.assertEqual(code, 1, text)
+        for message in ("platform worker limit", "Reduce --jobs", "test_start.py --only probe --jobs 2"):
+            self.assertIn(message, text)
+        for invalid in (dict(parallel="false"), dict(parallel=True, browser=True)):
+            self.row.update(invalid)
+            code, text = self.cli("--only", "probe", jobs=2)
+            self.assertEqual(code, 2, text)
+            self.assertIn("parallel", text)
+        self.assertEqual(self.calls, [])
 
     def test_subtests_keep_diff_and_case_guidance_once(self):
         def mismatch(case):

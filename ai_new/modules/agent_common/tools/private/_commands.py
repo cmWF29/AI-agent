@@ -5,7 +5,7 @@ import re
 
 STORE = dict(module="agent_common/tools", path="project-commands.yaml")
 SHARED = "*"
-RESERVED = {"memory", "todo", "means", "done", "session_recall", "archive", "publish"}
+RESERVED = {"memory", "todo", "means", "done", "publish"}
 
 
 def read(ctx):

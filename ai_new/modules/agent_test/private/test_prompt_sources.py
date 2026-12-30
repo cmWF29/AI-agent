@@ -31,10 +31,10 @@ class ModelText(unittest.TestCase):
         prompts = MODULES / "agent/todos/data/prompts.yaml"
         read = Path.read_bytes
         data = yaml.safe_load(read(prompts))
-        keys = ("selector", "selector_operations", "selector_notes", "selector_memory", "selector_source", "selector_source_id",
+        keys = ("reranker_query", "selector", "selector_operations", "selector_notes", "selector_memory",
+                "selector_source", "selector_source_id",
                 "selector_range", "selector_range_id", "selector_merge",
-                "selector_direct", "selector_delegated", "selector_repeat", "selector_protocol",
-                "selector_rejected", "selector_interrupted", "rejected_tools", "selector_argument",
+                "selector_protocol", "selector_rejected", "selector_interrupted", "rejected_tools",
                 "selector_failure", "selector_unknown", "selector_memory_record")
         for key in keys:
             data["recall"][key] += " $typo"

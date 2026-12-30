@@ -350,6 +350,8 @@ function checkpointFork(dialog,session,origin,runFork,rebuildOnly){
     const current=()=>dialog.open&&dialog.comparison===session;
     const automatic=$("forkAuto"),study=$("forkStudy"),edits=$("forkEdits"),profile=$("compareProfile");
     const criterion=$("forkNoteCriterion"),criterionEdit=$("forkCriterionEdit");
+    const collection=$("forkCriterionCollection");
+    const hasCriterion=b=>b.edit.note_criterion||b.edit.tool_criterion;
     $("forkLifetime").textContent=hiveSettings.idle_minutes;
     automatic.checked=hiveSettings.until_return;
     automatic.onchange=()=>{count.disabled=automatic.checked;};
@@ -364,6 +366,7 @@ function checkpointFork(dialog,session,origin,runFork,rebuildOnly){
     for(const option of study.options)option.disabled=rebuildOnly?["control","layout"].includes(option.value):
         origin.exchange!==0&&["rebuild","learn","selector"].includes(option.value);
     study.value=rebuildOnly?"rebuild":"control";
+    collection.value="notes";
     prompt.value=note.value=criterion.value=status.textContent="";
     function plan(){
         const target=profile.value==="pc"?{}:{target_profile:profile.value};
@@ -378,8 +381,11 @@ function checkpointFork(dialog,session,origin,runFork,rebuildOnly){
         const rows=[branch("Control",source)];
         if(edits.open&&prompt.value.trim())rows.push(branch("Prompt",{...source,prompt:prompt.value}));
         if(edits.open&&note.value.trim())rows.push(branch("Note",{...source,note:note.value}));
-        if(edits.open&&source.rebuild&&criterion.value.trim())
-            rows.push(branch("Note selection",{...source,note_criterion:criterion.value}));
+        if(edits.open&&source.rebuild&&criterion.value.trim()){
+            const tools=collection.value==="tools";
+            rows.push(branch(tools?"Tool selection":"Note selection",
+                {...source,[tools?"tool_criterion":"note_criterion"]:criterion.value}));
+        }
         return rows;
     }
     function updateCount(){
@@ -403,7 +409,8 @@ function checkpointFork(dialog,session,origin,runFork,rebuildOnly){
     studyOptions();
     function controls(on){
         busy=on;start.hidden=on;stop.hidden=!on;stop.disabled=false;
-        profile.disabled=single.disabled=study.disabled=automatic.disabled=prompt.disabled=note.disabled=criterion.disabled=on;
+        profile.disabled=single.disabled=study.disabled=automatic.disabled=on;
+        prompt.disabled=note.disabled=criterion.disabled=collection.disabled=on;
         count.disabled=on||automatic.checked;
         save.hidden=on||!branches.some(b=>b.rows.length);
         more.hidden=on||!branches.some(b=>b.cursor);
@@ -430,7 +437,7 @@ function checkpointFork(dialog,session,origin,runFork,rebuildOnly){
         if(fresh){
             discard();
             branches=plan();
-            const onlyCriterion=branches.some(b=>b.edit.note_criterion)&&!branches.some(b=>b.edit.prompt||b.edit.note);
+            const onlyCriterion=branches.some(hasCriterion)&&!branches.some(b=>b.edit.prompt||b.edit.note);
             results.classList.toggle("paired",study.value==="selector"||onlyCriterion);
             results.innerHTML=branches.map(()=>"<section><h2></h2></section>").join("");
             branches.forEach(paint);
@@ -452,7 +459,7 @@ function checkpointFork(dialog,session,origin,runFork,rebuildOnly){
                         if(!current()){discard();return;}
                         b.rows.push(row);
                         dest.insertAdjacentHTML("beforeend",forkTrace(row,branches.some(branch=>
-                            typeof branch.edit.selector_think==="boolean"||branch.edit.note_criterion)));
+                            typeof branch.edit.selector_think==="boolean"||hasCriterion(branch))));
                         for(const file of row.files||[]){
                             const download=document.createElement("button");
                             download.textContent="Download · "+file.path+" · "+file.size+" bytes";

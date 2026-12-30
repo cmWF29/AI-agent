@@ -8,7 +8,8 @@ from . import _contract as contract
 def memory_identity():
     """Version the projection independently from the embedding model and journal."""
     return contract.fingerprint(dict(
-        format="natural-ranges-and-public-receipts", width=policy.recall.digest_chars,
+        format="timestamped-ranges-with-full-public-fields-and-nul-safe-postings", width=policy.recall.digest_chars,
+        readbacks=contract.input_policy()["memory_readbacks"],
         boundaries=contract.input_policy()["memory_passage_boundaries"],
         preview=contract.input_policy()["receipt_preview"], flags=contract.input_policy()["receipt_flags"],
         receipt=policy.recall.receipt_preview_chars, batch=policy.recall.batch_preview_chars,
@@ -64,11 +65,14 @@ def replayed_input(turn, part):
         return True
     if kind not in ("result", "evidence") or part.get("ok") is False:
         return False
-    if part["name"] in ("memory", "memory.query", "session_recall", "archive"):
-        return True
-    return part["name"] == "context" and (
-        part.get("operation") in ("context.match", "context.read")
-        or part.get("arguments", {}).get("action") in ("match", "read"))
+    if part.get("process") or part.get("command_ref"):
+        return False
+    readbacks = contract.input_policy()["memory_readbacks"]
+    operation = part.get("operation") or part.get("name") or ""
+    reader = (part.get("name") or operation).partition(".")[0]
+    action = (part.get("arguments") or {}).get("action")
+    return (reader in readbacks["readers"] or operation in readbacks["operations"]
+            or (action is not None and f"{reader}.{action}" in readbacks["operations"]))
 
 
 def assignment_text(part, raw):
@@ -102,11 +106,11 @@ def current_assignment(frame, text, part):
 
 
 def bounded_fragments(fragments):
-    """Reserve room for the current goal even when many replies arrive at once."""
+    """Share the query budget among returns or between work and its rejection."""
     work = [r for r in fragments if r["origin"] == "assignment"]
     events = fragments[len(work):]
     gap = len("\n\n")
-    # Under very small limits retain a literal prefix of the current work.
+    # Under very small limits keep the first fragments in order.
     groups = (work, events)
     if policy.recall.query_chars < len(fragments) * (gap + 1) - gap:
         keep = (policy.recall.query_chars + gap) // (gap + 1)
@@ -251,13 +255,17 @@ def _lookup_fields(receipt, arguments, data):
 
 
 def _preview_fields(receipt, arguments, data, raw):
+    return _project_fields(receipt, arguments, data, raw, compact=True)
+
+
+def _project_fields(receipt, arguments, data, raw, *, compact):
     """Project structured fields only. A receipt header, model claim or tool guide is never parsed."""
     spec = contract.input_policy()["receipt_preview"]
     name = receipt.get("name") or (receipt.get("operation") or "").partition(".")[0]
-    omit = spec["omitted_arguments"].get(name, ())
+    omit = spec["omitted_arguments"].get(name, ()) if compact else ()
     args = {k: v for k, v in _recall_arguments(name, arguments).items() if contract.public_recall_text(k)
             and k.casefold() not in spec["private_arguments"] and k not in omit and _flat_value(v)}
-    if args.get("path") and args["path"] == contract.publication(receipt).get("file"):
+    if compact and args.get("path") and args["path"] == contract.publication(receipt).get("file"):
         del args["path"]
     if args:
         yield "arguments", args
@@ -308,6 +316,27 @@ def _preview_fields(receipt, arguments, data, raw):
         yield "result" if ok else "error", raw
 
 
+def public_receipt_fields(receipt, arguments, raw):
+    """Keep public argument and result addresses independent of vector preview layout."""
+    data, literal = _body(raw)
+    fields = dict(_project_fields(receipt, arguments, data, literal, compact=False))
+    fields["operation"] = receipt.get("operation") or receipt["name"]
+    fields["status"] = contract.status_fields(receipt)
+    details = {**contract.publication(receipt, data), **contract.result_attributes(receipt, data)}
+    code = receipt.get("process_code", data.get("code"))
+    if type(code) in (str, int):
+        details["code"] = code
+    if type(data.get("errno")) is int:
+        details["errno"] = data["errno"]
+    if receipt.get("process"):
+        fields["status"]["process"] = True
+    if type(receipt.get("dropped_chars")) is int:
+        details["dropped_chars"] = receipt["dropped_chars"]
+    if details:
+        fields["details"] = {k: v for k, v in details.items() if _flat_value(v)}
+    return fields
+
+
 def _body(raw):
     if raw:
         try:
@@ -321,57 +350,96 @@ def _body(raw):
     return {}, raw
 
 
-def _preview_signature(receipt, fields, *, trigger=False):
-    """A preview cannot cross invocations, Archive revisions or disclosure policies."""
-    codec = contract.codec()
-    refs = [ref.get("digest") if isinstance(ref, dict) else None
-            for ref in (receipt.get("ref"), receipt.get("argument_ref"))]
-    key = dict(refs=refs, invocation=receipt.get("invocation"), operation=receipt.get("operation"),
-               name=receipt.get("name"), ok=contract.outcome(receipt), fields=fields,
-               policy=contract.input_policy()["receipt_preview"], omitted=contract.text("memory_labels", "omitted"))
-    if trigger:
-        key.update(trigger=contract.input_policy()["recall_omitted_arguments"],
-                   allowed=contract.input_policy()["recall_event_arguments"], limit=policy.recall.receipt_preview_chars)
-    if receipt.get("name") == "means":
-        key["lookup"] = [receipt.get(k) for k in ("offered", "lookup_contracts", "disclosed_actions")]
-    return codec.digest(codec.dumps(key, ensure_ascii=False, sort_keys=True))["hex"]
+def _outcome_details(receipt, data, process):
+    details = []
+    code = receipt.get("process_code", data.get("code"))
+    if process:
+        if reason := process_result(code):
+            details.append(reason)
+    elif type(code) in (str, int):
+        details.append(contract.text("memory_labels", "code", code=code))
+    if type(data.get("errno")) is int:
+        details.append(contract.text("memory_labels", "errno", value=data["errno"]))
+    if published := contract.publication(receipt, data):
+        details.append(contract.text("memory_labels", "file",
+                                     value=contract.codec().dumps(published["file"], ensure_ascii=False)))
+        for field in ("location", "source"):
+            if field in published:
+                details.append(contract.text("memory_labels", field, value=published[field]))
+        if "workspace_written" in published:
+            key_name = "workspace_written" if published["workspace_written"] else "workspace_unchanged"
+            details.append(contract.text("memory_labels", key_name))
+    for field, value in contract.result_attributes(receipt, data).items():
+        details.append(contract.text("memory_labels", field,
+                                     value=contract.codec().dumps(value) if type(value) is bool else value))
+    return details
 
 
-def _trigger_fields(receipt, arguments, data, literal):
-    """Retain authored search terms and call targets before formatting any receipt."""
-    spec = contract.input_policy()
-    omitted = spec["recall_omitted_arguments"].get(receipt.get("name"), ())
-    preview = dict(_preview_fields(receipt, arguments, data, literal))
-    fields = {}
-    for key in spec["recall_event_arguments"]:
-        value = preview.get("arguments", {}).get(key)
-        if isinstance(value, list):
-            value = " ".join(str(v) for v in value)
-        if key == "query" and receipt.get("name") == "means" and isinstance(value, str) and value.strip() == "*":
+def _return_values(value, fields):
+    """Keep only public payload values, ignoring enclosing receipt and paging fields."""
+    if isinstance(value, dict):
+        for key in fields:
+            if key in value:
+                yield from _return_values(value[key], fields)
+    elif isinstance(value, list):
+        for item in value:
+            yield from _return_values(item, fields)
+    elif contract.public_recall_text(value):
+        yield value
+    elif type(value) in (int, float, bool):
+        yield field_text(value)
+
+
+def _return_body(receipt, raw):
+    """Read bindings from the returned revision, never from the current catalog or displayed headings."""
+    if contract.outcome(receipt) is True:
+        preview = receipt.get("recall_preview") or {}
+        source = preview.get("result") or preview.get("knowledge")
+        if source:
+            if source["digest"] != receipt["ref"]["digest"]:
+                return {}, None
+            return {}, join(raw[s["start"]:s["start"] + s["length"]] for s in source["sources"])
+        if receipt.get("operation") == "means.tools":
+            if actions := receipt.get("disclosed_actions"):
+                return {}, join(item["name"] + "." + item["action"] for item in actions)
+            if contracts := receipt.get("lookup_contracts"):
+                return {}, join(name for name in receipt.get("offered", ()) if name in contracts)
+        if receipt.get("operation") in ("checklist.open", contract.completion_policy()["collection"]):
+            # Older recordings cannot identify authored ranges in the rendered method or run.
+            return {}, None
+    return _body(raw)
+
+
+def return_query(receipt, raw):
+    """Use the public result before fitting. Never read a call, header or saved argument preview."""
+    data, literal = _return_body(receipt, raw)
+    spec = contract.input_policy()["recall_result_fields"]
+    values = []
+    if contract.public_recall_text(literal):
+        values.append(literal)
+    for key in spec["by_operation"].get(receipt.get("operation"), spec["body"]):
+        if key not in data:
             continue
-        if key not in omitted and isinstance(value, str) and value.strip():
-            fields[key] = value
-    if contract.outcome(receipt) is False:
-        for key in ("error", "stderr"):
-            if preview.get(key):
-                fields[key] = preview[key]
-    return {k: _excerpt(v, policy.recall.receipt_preview_chars) for k, v in fields.items()}
+        value = data[key]
+        if key == "checklists" and isinstance(value, dict):
+            # The list result uses the method ID as the key of each returned address.
+            value = [part for pair in value.items() for part in pair]
+        values.append(join(_return_values(value, spec["item"])))
+    outcome = contract.outcome(receipt)
+    if outcome is False:
+        values.append(contract.text("recall", "selector_failure"))
+    elif outcome is None:
+        values.append(contract.text("recall", "selector_unknown"))
+    values.extend(_outcome_details(receipt, data, receipt.get("process") or receipt.get("name") == "exec"))
+    values = [v for v in values if contract.public_recall_text(v) and v.strip()]
+    space = policy.recall.receipt_preview_chars
+    values = values[:(space + 1) // 2]
+    sizes = _shares([len(v) for v in values], space - len(values) + 1)
+    return join(v[:size] if size <= len(contract.text("memory_labels", "omitted")) else _excerpt(v, size)
+                for v, size in zip(values, sizes))
 
 
-def capture_preview(receipt, arguments, raw):
-    """Save only bounded fields when reading their complete Archive source later would be too costly."""
-    large = len(raw) > policy.recall.receipt_source_chars
-    ref = receipt.get("argument_ref")
-    if not large and not (isinstance(ref, dict) and ref["chars"] > policy.recall.receipt_source_chars):
-        return
-    data, literal = _body(raw)
-    # A hidden large result can supply a trigger, never a new Memory body.
-    preview = _trigger_fields(receipt, arguments, data, literal)
-    receipt["recall_preview"] = dict(trigger=dict(
-        signature=_preview_signature(receipt, preview, trigger=True), fields=preview))
-
-
-def _field_text(value):
+def field_text(value):
     return value if isinstance(value, str) else contract.codec().dumps(value, ensure_ascii=False, separators=(",", ":"))
 
 
@@ -394,9 +462,9 @@ def project_receipts(rows):
                 extra[key] = text
             elif isinstance(value, dict):
                 for field, item in value.items():
-                    passages[key + "." + field] = _field_text(item)
+                    passages[key + "." + field] = field_text(item)
             else:
-                passages[key] = _field_text(value)
+                passages[key] = field_text(value)
         suffix = "".join(separator + contract.text("memory_labels", key, value=value) for key, value in extra.items())
         yield dict(row, suffix=suffix, indexed=row["retrieval"] + suffix, passages=passages)
 
@@ -407,30 +475,7 @@ def memory_receipt(row, position):
     return " · ".join([label, *row["details"]]) + row["suffix"]
 
 
-def trigger_receipts(rows):
-    """Use current public call evidence only. A page of counts supplies no search text."""
-    labels = contract.section("recall")["selector_arguments"]
-    for row in rows:
-        values = []
-        for field, value in row["preview"].items():
-            values.append(contract.text("recall", "selector_argument", field=labels[field], value=value))
-        if row["ok"] is False:
-            values.append(contract.text("recall", "selector_failure"))
-        elif row["ok"] is None:
-            values.append(contract.text("recall", "selector_unknown"))
-        if row.get("process_result"):
-            values.append(row["process_result"])
-        if row.get("repeat_of"):
-            values.append(contract.text("recall", "selector_repeat"))
-        body = join(values)
-        if body:
-            label = contract.text("recall", "selector_delegated" if row["delegated"] else "selector_direct",
-                                  receipt=row["operation"])
-            body = join((label, body))
-        yield dict(row, indexed=body)
-
-
-def receipt_fact(key, receipt, raw=None, *, arguments=None, trigger=False):
+def receipt_fact(key, receipt, raw=None, *, arguments=None):
     """Status comes from the receipt. Public fields may explain it, never override it."""
     name = receipt.get("operation") or receipt.get("name") or contract.text("memory_labels", "unnamed_tool")
     ok = contract.outcome(receipt)
@@ -442,43 +487,13 @@ def receipt_fact(key, receipt, raw=None, *, arguments=None, trigger=False):
     invocation = receipt.get("invocation") or key
     label = contract.text("memory_labels", "receipt", name=name, invocation=invocation, status=status)
     data, literal = _body(raw)
-    details = []
-    code = receipt.get("process_code", data.get("code"))
-    if process:
-        if reason := process_result(code):
-            details.append(reason)
-    elif type(code) in (str, int):
-        details.append(contract.text("memory_labels", "code", code=code))
-    if type(data.get("errno")) is int:
-        details.append(contract.text("memory_labels", "errno", value=data["errno"]))
-    if published := contract.publication(receipt, data):
-        details.append(contract.text("memory_labels", "file",
-                                     value=contract.codec().dumps(published["file"], ensure_ascii=False)))
-        for field in ("location", "source"):
-            if field in published:
-                details.append(contract.text("memory_labels", field, value=published[field]))
-        if "workspace_written" in published:
-            key_name = "workspace_written" if published["workspace_written"] else "workspace_unchanged"
-            details.append(contract.text("memory_labels", key_name))
-    for field, value in contract.result_attributes(receipt, data).items():
-        details.append(contract.text("memory_labels", field,
-                                     value=contract.codec().dumps(value) if type(value) is bool else value))
+    details = _outcome_details(receipt, data, process)
     args = arguments if arguments is not None else receipt.get("visible_args", {})
-    fields = (_trigger_fields(receipt, args, data, literal) if trigger
-              else dict(_preview_fields(receipt, args, data, literal)))
-    preview = fields if trigger else {k: contract.codec().dumps(v, ensure_ascii=False, separators=(",", ":"))
-                                       for k, v in fields.items()}
-    saved = (receipt.get("recall_preview") or {}).get("trigger") if trigger else None
-    if (saved and isinstance(saved.get("fields"), dict)
-            and saved.get("signature") == _preview_signature(receipt, saved["fields"], trigger=True)):
-        preview = saved["fields"]
-    fact = dict(invocation=invocation, operation=name, status=status, details=details,
+    fields = dict(_preview_fields(receipt, args, data, literal))
+    preview = {k: contract.codec().dumps(v, ensure_ascii=False, separators=(",", ":")) for k, v in fields.items()}
+    return dict(invocation=invocation, operation=name, status=status, details=details,
                 receipt=" · ".join([label, *details]), ok=ok,
-                retrieval=" ".join([name, status, *details]), preview=preview,
-                fields=fields if not trigger else {})
-    if trigger:
-        fact.update(process_result=process_result(code) if process else "")
-    return fact
+                retrieval=" ".join([name, status, *details]), preview=preview, fields=fields)
 
 
 def recorded_receipts(turn):

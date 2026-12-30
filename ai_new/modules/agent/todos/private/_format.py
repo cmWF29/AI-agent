@@ -192,7 +192,8 @@ def _validate_slot(slot, spec, path):
     args = spec
     supplied = slot.get("arguments")
     field = f"{path}.{slot['name']}.arguments"
-    if slot["name"] == "archive" and isinstance(supplied, dict) and "number" in supplied:
+    if (slot["name"] == "memory" and isinstance(supplied, dict) and supplied.get("action") == "read"
+            and "number" in supplied):
         number = supplied.get("number")
         if type(number) is not int or number < 1:
             raise ValueError(f"{field}: {contract.text('diagnostics', 'archive_reference')}")
@@ -340,9 +341,16 @@ def decision(result, request, turn):
 
 
 def canonical_fields(name, args, spec, field, changes):
-    aliases = contract.section("argument_aliases").get(name, {})
+    if not isinstance(args, dict):
+        return args
+    action = args.get("action")
+    aliases = contract.section("argument_aliases").get(f"{name}.{action}" if action else name, {})
     fields = spec["properties"]
-    if not aliases or not isinstance(args, dict):
+    if aliases and action and spec.get("anyOf"):
+        fields = {key: prop for row in spec["anyOf"]
+                  if action in row["properties"].get("action", {}).get("enum", ())
+                  for key, prop in row["properties"].items()}
+    if not aliases:
         return args
     renamed = dict(args)
     for alias, dest in aliases.items():

@@ -78,7 +78,7 @@ def recall(rec, args):
     mark_repeats(page, rows)
     if needle and not matches and start <= len(rows):
         page.update(observation=contract.text("conversation", "literal_miss"),
-                    unfiltered=dict(name="session_recall", arguments=dict(start=start, limit=limit)))
+                    unfiltered=dict(name="memory", arguments=dict(action="conversation", start=start, limit=limit)))
     return page
 
 
@@ -119,7 +119,8 @@ def read_index(rec, memories, args):
 
 
 def _page(part, value):
-    if (part.get("name") != "session_recall" or part["kind"] not in ("result", "evidence")
+    if (part.get("name") != "memory" or part.get("operation") != "memory.conversation"
+            or part["kind"] not in ("result", "evidence")
             or not part.get("ok") or part.get("archived")):
         return None
     try:
@@ -134,7 +135,7 @@ def _page(part, value):
 
 def present(text, parts):
     """Project only visible receipts. Keep the saved input and the raw tool results intact."""
-    if not any(part.get("name") == "session_recall" for part in parts):
+    if not any(part.get("operation") == "memory.conversation" for part in parts):
         return text, parts
     chunks, mapped, records = [], [], {}
     current = 0

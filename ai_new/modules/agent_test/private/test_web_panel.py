@@ -140,7 +140,7 @@ def browser_note_sources(page, case):
         const origins = {parts, messages:[], system_order:["notes"], system_ends:[Array.from(notice).length],
                          state:{checklist_choices:[{index:1}]}};
         if(state==="receipt"){
-            messages.push({role:"assistant",tool_calls:[{id:"a",function:{name:"archive"}}]},
+            messages.push({role:"assistant",tool_calls:[{id:"a",function:{name:"memory",arguments:{action:"read",number:1}}}]},
                           {role:"tool",tool_call_id:"a",content:"Receipt"},{role:"user",content:note});
             origins.messages[messages.length-1] = {parts:[suffix]};
         }else{
@@ -184,6 +184,38 @@ def browser_note_sources(page, case):
         case.assertEqual(row["edits"], [dict(message=4 if state == "receipt" else 1,
                                              original=prefix + pieces[-1][1], text=prefix + "Edited")])
         case.assertIn("1 of 2 shown", row["fork"])
+
+
+def browser_reranker_diagnostics(page, case):
+    matched, mismatch, legacy = page.evaluate("""expected => {
+        const trace={backend:"reranker",model:"source.gguf",instruction:"Compare <capabilities>",
+                     documents:[{number:1},{number:1,start:0,end:37}],
+                     scores:[{number:1,score:0.1},{number:2,score:0.95}],
+                     expected_model_sha256:expected};
+        function view(fields,batch){
+            const div=document.createElement("div");
+            div.innerHTML=rankEvidence({...fields,batches:[batch]});
+            return {headings:Array.from(div.querySelectorAll("summary"),el=>el.textContent),
+                    closed:Array.from(div.querySelectorAll("details:not([open]) .value"),el=>el.textContent)};
+        }
+        return [
+            view(trace,{state:"selected",response:JSON.stringify({model:expected})}),
+            view({...trace,reason:"reranker_model_mismatch"},{state:"unavailable",response:'{"model":"old"}'}),
+            view({backend:"reranker",model:"legacy.gguf"},{state:"selected",response:"{}"})
+        ];
+    }""", policy.reranker_model.derived_sha256)
+    for result in (matched, mismatch):
+        headings = " ".join(result["headings"])
+        case.assertIn("Base model · source.gguf", headings)
+        case.assertNotIn(policy.reranker_model.derived_sha256, headings)
+        case.assertIn(policy.reranker_model.derived_sha256, result["closed"])
+        case.assertIn("Compare <capabilities>", result["closed"])
+        case.assertIn("Document 2 → candidate 1 · source [0, 37) · 0.95", "\n".join(result["closed"]))
+    case.assertIn("Model alias verified", " ".join(matched["headings"]))
+    case.assertIn("Restart the PC resident", " ".join(mismatch["closed"]))
+    for result in (mismatch, legacy):
+        case.assertNotIn("Model alias verified", " ".join(result["headings"]))
+    case.assertIn("legacy.gguf", " ".join(legacy["headings"]))
 
 
 def browser_acceptance():
@@ -235,6 +267,7 @@ def browser_acceptance():
                 page.goto(f"http://127.0.0.1:{host.server_address[1]}/#project/demo")
                 expect(page.locator("#scopeFilter")).to_be_visible()
                 browser_note_sources(page, case)
+                browser_reranker_diagnostics(page, case)
                 expect(page.locator("#storedStatus")).to_have_count(0)
                 expect(page.locator("#account")).to_contain_text("Login disabled")
                 page.evaluate("""()=>showAccount({enabled:true,username:"owner",
@@ -401,7 +434,7 @@ def browser_acceptance():
                 for label in ("Tools selection", "Notes selection", "Memory selection", "Selection input"):
                     expect(page.locator("#trace")).to_contain_text(label)
                 replay = page.evaluate("""() => ({
-                    origins: methodLinks({offered:["archive"],origins:{tools:{archive:[
+                    origins: methodLinks({offered:["memory"],origins:{tools:{memory:[
                         {kind:"selected",search:7,candidate:2},{kind:"note",index:3},
                         {kind:"search_reader",number:8,invocation:"8/0",search:5}
                     ]}}}),
@@ -415,10 +448,13 @@ def browser_acceptance():
                         shortlist:["alpha","beta"],shortlist_triggers:[2,1],
                         triggers:[{origin:"receipt",invocation:"9/0",query:"read <table>\\nrow"},
                                   {origin:"activity",query:"compare columns"}]}}),
-                    combined: recallSelections({memory_lookup:{query_mode:"combined",query:"Work <a>\\n\\nchild reply",
-                        triggers:[{origin:"assignment",query:"Work <a>"},{origin:"activity",invocation:"2/0",query:"child reply"}],
+                    combined: recallSelections({memory_lookup:{query_mode:"combined",
+                        candidates:[{position:1,number:9,origin:"user_input",lexical_rank:1},
+                            {position:2,number:8,origin:"todo_assignment",vector_rank:1,cosine:0},
+                            {position:3,number:6,origin:"model_output",vector_rank:2,lexical_rank:4,cosine:0.9}],query:"child <reply>",
+                        triggers:[{origin:"activity",invocation:"2/0",query:"child <reply>"}],
                         rerank:{backend:"reranker",state:"selected",selected:[],batches:[
-                            {request:{query:"Work <a>",documents:["choice"]},response:""}]}}}),
+                            {request:{query:"child <reply>",documents:["choice"]},response:""}]}}}),
                     historical: recallSelections({memory_lookup:{state:"no_history",query:"whole\\nquery"}}),
                     notes: recallSelections({note_lookup:{shortlist:[{name:"Name",id:"private_id",source:"user",cosine:.5}],
                         failure:{query:"failed read"},repeat:{query:"same output"},
@@ -458,10 +494,18 @@ def browser_acceptance():
                 for item in ("Failure query", "failed read", "Repeat query", "same output"):
                     check.assertIn(item, replay["notes"])
                 combined = replay["combined"]
-                for value in ("Vector query", "Work &lt;a&gt;\n\nchild reply", "Query sources", "activity · 2/0",
+                for value in ("Vector query", "Text for matching", "child &lt;reply&gt;", "Query sources",
+                              "1 source", "Source 1", "activity · 2/0",
                               "Reranker query", "Reranker output", "Empty selection"):
                     check.assertIn(value, combined)
+                check.assertNotIn("child <reply>", combined)
+                check.assertNotIn("Source 2", combined)
                 check.assertNotIn("Vector queries", combined)
+                check.assertIn("Memory candidates", combined)
+                check.assertNotIn("undefined", combined)
+                check.assertIn("1 · Round 9 · user_input · Full text rank 1\n", combined)
+                check.assertIn("2 · Round 8 · todo_assignment · Vector rank 1 · Cosine 0\n", combined)
+                check.assertIn("3 · Round 6 · model_output · Vector rank 2 · Cosine 0.9 · Full text rank 4", combined)
                 check.assertIn("Vector query", replay["historical"])
                 check.assertIn("whole\nquery", replay["historical"])
                 check.assertNotIn("Trigger 1", replay["historical"])
@@ -506,8 +550,8 @@ def browser_acceptance():
                     check.assertIn("Final choice · Unresolved action 3 · unknown_operation", view)
                     check.assertNotIn("example.provisional", view)
                 limited, inventory, heading, fitted, branch, failures, missing, invalid = page.evaluate("""() => {
-                    const tools={context:[{kind:"failed_call",action:"read"}]},references={archive:[{kind:"directory"}]};
-                    const matches=["context","archive"];
+                    const tools={context:[{kind:"failed_call",action:"read"}]},references={fetch_url:[{kind:"directory"}]};
+                    const matches=["context","fetch_url"];
                     const row={number:1,request:{},calls:[],receipts:[],offered:["context"],
                         tool_sources:tools,tool_references:references,
                         origins:{tools,references,parts:[],system_ends:[1],system_order:["tools"]},
@@ -516,9 +560,9 @@ def browser_acceptance():
                     const recorded=[recallSelections(row),methodLinks(row),systemSections(row,"x",0)[0].title];
                     const branch=forkTrace(row,true);
                     tools.context.push({kind:"selected",candidate:1});
-                    references.archive.push({kind:"selected",candidate:2});
+                    references.fetch_url.push({kind:"selected",candidate:2});
                     row.retrieval.offered.push("context");
-                    row.retrieval.referenced.push("archive");
+                    row.retrieval.referenced.push("fetch_url");
                     const fitted=recallSelections(row);
                     const batches=[{state:"selected",selected:[1],request:{},operations:["context.match"],
                         unresolved_operations:[{position:2,reason:"unselected_tool"}]},
@@ -539,7 +583,7 @@ def browser_acceptance():
                 check.assertIn("Failed call · Action read", inventory)
                 check.assertNotIn("Selected by the local model", inventory)
                 check.assertEqual(heading, "Tool discovery")
-                check.assertIn("context\nReference · archive", fitted)
+                check.assertIn("context\nReference · fetch_url", fitted)
                 check.assertIn("1 tool offered", branch)
                 check.assertIn("context.match · Suggested · No offer from this selection", branch)
                 for view in failures:
@@ -584,16 +628,16 @@ def browser_acceptance():
                 evidence = page.evaluate("""()=>{
                     const choices=[{index:2,id:"internal-id",revision:"internal-key"}];
                     const detail={origins:{state:{checklist_choices:choices}},note_matches:[
-                        {...choices[0],path:["Review","Library name"],tools:["archive","exec"]}],
-                        offered:["archive"],messages:[{tool_calls:[
+                        {...choices[0],path:["Review","Library name"],tools:["memory","exec"]}],
+                        offered:["memory"],messages:[{tool_calls:[
                             {function:{name:"checklist",arguments:{action:"open",index:2}}}]}]};
                     return [methodLinks(detail),checklistEvidence(detail),checklistEvidence({...detail,
                         observations:{"1/0":{name:"checklist",operation:"checklist.open",ok:false}}}),
-                        methodLinks({...detail,offered:["archive","todo"],origins:{...detail.origins,
+                        methodLinks({...detail,offered:["memory","todo"],origins:{...detail.origins,
                             references:{exec:[{kind:"note",index:2}],context:[{kind:"directory"}]}}})];
                 }""")
                 check.assertIn("Note 2", evidence[0])
-                check.assertIn("Offered · archive", evidence[0])
+                check.assertIn("Offered · memory", evidence[0])
                 check.assertIn("Not offered in this round · exec", evidence[0])
                 check.assertIn("2 available tools · 2 references", evidence[3])
                 check.assertIn("Reference · exec", evidence[3])
@@ -650,8 +694,8 @@ def browser_acceptance():
                 original = page.locator("#originalPrompt").input_value()
                 page.locator("#editedPrompt").fill("Changed description")
                 page.locator("#pairCount").fill("2")
-                first = dict(here=[dict(name="session_recall", arguments=dict(turns=[1]))])
-                second = dict(here=[dict(name="session_recall", arguments=dict(turns=[2]))])
+                first = dict(here=[dict(name="memory", arguments=dict(action="conversation", turns=[1]))])
+                second = dict(here=[dict(name="memory", arguments=dict(action="conversation", turns=[2]))])
                 case.steps = iter([first, second, "Same", "Same"])
                 page.locator("#samplePrompts").click()
                 expect(page.locator("#compareStatus")).to_contain_text("4 samples")
@@ -1011,7 +1055,8 @@ def browser_checkpoint(page, case):
     lookup = dict(name="means", arguments=dict(collection="manual", query="memory"))
 
     replies = iter([[lookup], "Original reply", [lookup], "Private reply", "Rebuilt reply",
-                    "Current criterion", "Private criterion", "Control answer", "Variant answer"])
+                    "Current criterion", "Private criterion", "Current tool", "Private tool",
+                    "Control answer", "Variant answer"])
     traffic, pc = case.provider_traffic("local", replies, select_notes=True)
     case.ctx.cfg["llm"]["profiles"]["alternate"] = dict(pc, model="fixture-alternate")
 
@@ -1119,7 +1164,9 @@ def browser_checkpoint(page, case):
     case.assertEqual(rebuilt["rows"][0]["revision"], initial["revision"])
 
     criterion = page.locator("#forkNoteCriterion")
+    collection = page.locator("#forkCriterionCollection")
     expect(criterion).to_be_visible()
+    expect(collection).to_have_value("notes")
     example = "Compare the situation and the requested work."
     criterion.fill(example)
     expect(page.locator("#forkNew")).to_have_text("Run two branches")
@@ -1135,6 +1182,24 @@ def browser_checkpoint(page, case):
     case.assertNotIn(example, criteria[0])
     case.assertTrue(criteria[1].startswith(example))
     case.assertNotIn(example, str(private_row["request"]))
+    case.assertTrue(page.locator("#compare").evaluate("el=>el.scrollWidth<=el.clientWidth"))
+
+    collection.select_option("tools")
+    replacement = "Check a tool's capability for this request."
+    criterion.fill(replacement)
+    requests.clear()
+    page.locator("#forkNew").click()
+    before, after = trace()
+    case.assertEqual(requests, [("ticket-fork", dict(origin, rebuild=True)),
+                                ("ticket-fork", dict(origin, rebuild=True, tool_criterion=replacement))])
+    expect(page.locator("#forkResults .selectorTrace")).to_have_count(2)
+    tool_control, tool_variant = before["rows"][0], after["rows"][0]
+    tool_queries = [row["tool_lookup"]["rerank"]["request"]["messages"][0]["content"]
+                    for row in (tool_control, tool_variant)]
+    case.assertNotIn(replacement, tool_queries[0])
+    case.assertTrue(tool_queries[1].startswith(replacement))
+    case.assertEqual(tool_control["note_lookup"]["rerank"]["request"], tool_variant["note_lookup"]["rerank"]["request"])
+    case.assertEqual(tool_control["request"], tool_variant["request"])
     case.assertTrue(page.locator("#compare").evaluate("el=>el.scrollWidth<=el.clientWidth"))
 
     study.select_option("control")
@@ -1155,6 +1220,7 @@ def browser_checkpoint(page, case):
     case.assertEqual(changed["delivery"]["content"], "Variant answer")
     case.assertEqual(traffic, [recorded, continued, initial["request"], final["request"],
                                rebuilt["rows"][0]["request"], current_row["request"], private_row["request"],
+                               tool_control["request"], tool_variant["request"],
                                control["rows"][0]["request"], changed["request"]])
     for body in traffic:
         case.assertEqual(body["model"], pc["model"])
@@ -2056,8 +2122,15 @@ def browser_selector_comparison(page, case, first, profile):
             expect(visible).to_contain_text(f'{len(row["tool_sources"])} tools offered')
             references = row["tool_references"]
             case.assertFalse(set(references).intersection(row["tool_sources"]))
-            expect(visible).to_contain_text(f"{len(references)} references")
-            expect(visible).to_contain_text(f'{sum(n["shown"] for n in row["notes"])} Notes shown')
+            if references:
+                expect(visible).to_contain_text("1 reference" if len(references) == 1 else f"{len(references)} references")
+            else:
+                expect(visible.locator(":scope > summary")).not_to_contain_text("reference")
+            shown = sum(n["shown"] for n in row["notes"])
+            if shown:
+                expect(visible).to_contain_text("1 Note shown" if shown == 1 else f"{shown} Notes shown")
+            else:
+                expect(visible.locator(":scope > summary")).not_to_contain_text("Notes shown")
             expect(visible).to_contain_text(f'Memory shown {len(row["memory_lookup"]["shown"])}')
             expect(visible).to_contain_text("Check receipts for execution")
             expect(visible).not_to_contain_text("undefined")
@@ -2099,7 +2172,7 @@ def browser_selector_comparison(page, case, first, profile):
                     continue
                 case.assertEqual([event["state"] for event in events], ["answered"])
                 lookup = audit["rerank"]
-                case.assertEqual(count, f'{lookup["shortlisted"]} candidates')
+                case.assertEqual(count, "1 candidate" if lookup["shortlisted"] == 1 else f'{lookup["shortlisted"]} candidates')
                 positions = ", ".join(map(str, lookup["selected"]))
                 expect(result.locator("b")).to_have_text("Positions " + positions)
                 expect(result).to_contain_text(f'1 request · {thinking} · {lookup["elapsed_ms"]} ms')
@@ -2278,7 +2351,7 @@ def browser_ticket_options(page, case):
     expect(page.locator("#message")).to_have_value("Goal")
     page.locator("#ticketOptions").click()
     page.locator('#change [name="before_done"]').fill("")
-    page.locator("#requiredTool").select_option("session_recall")
+    page.locator("#requiredTool").select_option("memory.conversation")
     page.locator('#change [type="submit"]').click()
     page.locator("#submit").click()
     expect(page.locator("#title")).to_have_text("Options test")
@@ -2287,7 +2360,7 @@ def browser_ticket_options(page, case):
     expect(page.locator("#editorTitle")).to_have_text("Ticket details")
     expect(page.locator('#editor [data-action="pauseTicket"]')).to_be_visible()
     expect(page.locator("#editor")).to_contain_text("Read tools and context")
-    expect(page.locator("#editor")).to_contain_text("session_recall")
+    expect(page.locator("#editor")).to_contain_text("memory.conversation")
     page.keyboard.press("Escape")
     page.locator("#pause").click()
     page.locator('#change [name="reason"]').fill("Review input")
@@ -2308,7 +2381,7 @@ def browser_ticket_options(page, case):
     page.locator("#advancedTicket summary").click()
     page.locator('#change [name="task"]').fill("Draft task")
     page.locator('#change [name="tool_access"]').select_option("read")
-    page.locator('#change [name="before_done"]').fill("publish\nsession_recall")
+    page.locator('#change [name="before_done"]').fill("publish\nmemory.conversation")
     page.locator('#change [type="submit"]').click()
     expect(page.locator("#draftOptions")).to_contain_text("Draft title")
     page.reload()
@@ -2323,7 +2396,7 @@ def browser_ticket_options(page, case):
     expect(page.locator('#change [name="seconds"]')).to_have_value("42")
     expect(page.locator('#change [name="task"]')).to_have_value("Draft task")
     expect(page.locator('#change [name="tool_access"]')).to_have_value("read")
-    expect(page.locator('#change [name="before_done"]')).to_have_value("publish\nsession_recall")
+    expect(page.locator('#change [name="before_done"]')).to_have_value("publish\nmemory.conversation")
     page.locator("#resetOptions").click()
     page.locator('#change [type="submit"]').click()
     expect(page.locator("#draftOptions")).to_be_hidden()

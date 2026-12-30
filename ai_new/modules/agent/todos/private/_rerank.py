@@ -150,11 +150,11 @@ def _pieces(text, budget):
     yield offset, text[offset:]
 
 
-def _score_batches(query, documents):
-    """Fit each pair and charge the repeated query and template in each HTTP batch."""
+def _score_batches(query, documents, prefix, suffix):
+    """Split only the original text. Charge the full instruction on every pair."""
     limit = policy.reranker.request_pair_bytes
     template = policy.reranker.template_tokens
-    available = policy.reranker.context_tokens - template
+    available = policy.reranker.context_tokens - template - len(prefix.encode()) - len(suffix.encode())
     longest = max(len(doc.encode()) for doc in documents)
     query_room = max(available // 2, available - longest)
     queries = {}
@@ -164,12 +164,13 @@ def _score_batches(query, documents):
     for n, doc in enumerate(documents, 1):
         grouped.setdefault(doc, []).append(n)
     for fragment, ranges in queries.items():
+        wire_query = prefix + fragment + suffix
         room = available - len(fragment.encode())
         unique = {}
         for doc, indices in grouped.items():
             for start, part in _pieces(doc, room):
                 unique.setdefault(part, []).extend(dict(number=n, start=start, end=start+len(part)) for n in indices)
-        overhead = template + len(fragment.encode())
+        overhead = template + len(wire_query.encode())
         batch = None
         for part, positions in unique.items():
             cost = overhead + len(part.encode())
@@ -177,7 +178,7 @@ def _score_batches(query, documents):
                 yield batch
                 batch = None
             if batch is None:
-                batch = dict(request=dict(query=fragment, documents=[]), query_ranges=ranges,
+                batch = dict(request=dict(query=wire_query, documents=[]), query_ranges=ranges,
                              document_ranges=[], pair_bytes=cost)
             else:
                 batch["pair_bytes"] += cost
@@ -208,8 +209,9 @@ async def rerank_documents(ctx, query, documents, audit, *, kind="knowledge", ca
     started = contract.now()
     endpoint = ctx.cfg["todos"].get("reranker_url")
     threshold = policy.reranker.threshold
+    expected_model = policy.reranker_model.derived_sha256
     audit.update(backend="reranker", state="unavailable", threshold=threshold, batches=[], document_count=len(documents),
-                 model=policy.reranker_model.filename)
+                 model=policy.reranker_model.filename, expected_model_sha256=expected_model)
     if not documents or not query.strip():
         audit.update(state="selected", selected=[], scores=[])
         return []
@@ -221,12 +223,26 @@ async def rerank_documents(ctx, query, documents, audit, *, kind="knowledge", ca
     recorded = {}
     batch = None
     try:
-        for batch in _score_batches(query, documents):
+        path = f"reranker_instructions.{kind}"
+        try:
+            criterion = contract.template("reranker_instructions", kind)
+            validate(criterion, ())
+            instruction = audit["instruction"] = criterion.substitute({})
+            path = "recall.reranker_query"
+            prompt = contract.template("recall", "reranker_query")
+            validate(prompt, ("instruction", "query"))
+            fixed, [slot] = contract.annotated("recall", "reranker_query", {"query"},
+                                               instruction=instruction, query="")
+            position = slot["start"]
+        except (KeyError, TypeError, ValueError) as exc:
+            _template_failure(audit, path, exc)
+            return None
+        for batch in _score_batches(query, documents, fixed[:position], fixed[position:]):
             _journal.require_owner()
             audit["batches"].append(batch)
             payload = batch["request"]
             body = contract.codec().dumps(payload, ensure_ascii=False, separators=(",", ":"))
-            key = (endpoint, policy.reranker_model.sha256, contract.codec().digest(body)["hex"])
+            key = (endpoint, expected_model, contract.codec().digest(body)["hex"])
             if cache is not None and key in cache:
                 _journal.recall_event(kind, "reused")
                 batch.update(response=cache[key]["response"], reused=True)
@@ -249,6 +265,8 @@ async def rerank_documents(ctx, query, documents, audit, *, kind="knowledge", ca
                     batch.update({k: reply[k] for k in ("code", "error") if k in reply})
                     raise ValueError("reranker_unavailable")
                 result = contract.codec().loads(batch["response"])
+                if not isinstance(result, dict) or result.get("model") != expected_model:
+                    raise ValueError("reranker_model_mismatch")
                 values = _scores(result, len(payload["documents"]))
                 event["state"] = "answered"
                 if usage := _journal.reported_usage(result):
@@ -281,7 +299,9 @@ def _candidate_text(kind, row, capabilities):
     if kind == "notes":
         return _content.join([row["name"], row["situation"], *row.get("focus", ())])
     if kind == "tools":
-        return _content.join([row["name"], capabilities.get(row["name"], row["description"]), row.get("label")])
+        name = row["name"]
+        description = capabilities.get(name, row["description"])
+        return _content.join(dict.fromkeys((name, contract.tool_purpose(name), description)))
     header = contract.text("recall", "selector_memory_record", practice=row["practice"],
                            origin=_inputs.memory_origin(row), scope=row["scope"])
     parts = [header]
@@ -292,10 +312,46 @@ def _candidate_text(kind, row, capabilities):
     return _content.join(parts)
 
 
+def _sentence_ranges(text):
+    """Partition one candidate only for scoring. Whitespace stays with its source."""
+    settings = contract.input_policy()
+    boundary = re.compile("(?:" + "|".join(settings["memory_sentence_boundaries"]) + ")+")
+    abbreviation = re.compile(settings["memory_abbreviation"])
+    edges = [0]
+    for match in boundary.finditer(text):
+        end = match.end()
+        if match.group().strip() == "." and "\n" not in match.group() and abbreviation.search(text[:end].rstrip()):
+            continue
+        if text[edges[-1]:end].strip():
+            edges.append(end)
+        elif len(edges) > 1:
+            edges[-1] = end
+    if text[edges[-1]:].strip():
+        edges.append(len(text))
+    else:
+        edges[-1] = len(text)
+    sentences = len(edges) - 1
+    groups = min(sentences, policy.recall.memory_sentence_groups)
+    if groups > 1:
+        for i in range(groups):
+            yield edges[i * sentences // groups], edges[(i + 1) * sentences // groups]
+
+
 async def rank_candidates(ctx, kind, query, candidates, trace, cache):
     capabilities = contract.section("selector_capabilities") if kind == "tools" else {}
     documents = [_candidate_text(kind, row, capabilities) for row in candidates]
     mapping = [dict(number=row["number"]) for row in candidates]
+    if kind == "memory":
+        for row in candidates:
+            if row["origin"] == "tool_receipt":
+                continue
+            body = row["description"]
+            offset = row.get("offset", 0)
+            for start, end in _sentence_ranges(body):
+                part = dict(row, description=body[start:end], offset=offset + start,
+                            chars=row.get("chars", len(body)))
+                documents.append(_candidate_text(kind, part, capabilities))
+                mapping.append(dict(number=row["number"], start=offset + start, end=offset + end))
     if kind == "tools":
         for row in candidates:
             for operation, hint in row.get("operations", {}).items():
@@ -307,6 +363,7 @@ async def rank_candidates(ctx, kind, query, candidates, trace, cache):
         return None
     trace["ranked_documents"] = ranked
     limit = trace["limit"] = selection_limit(kind, len(candidates))
+    # Documents are score-ordered. The first match supplies its owner's best score.
     selected = trace["selected"] = list(dict.fromkeys(mapping[n-1]["number"] for n in ranked))[:limit]
     if kind == "tools":
         trace["operations"] = [mapping[n-1]["operation"] for n in ranked

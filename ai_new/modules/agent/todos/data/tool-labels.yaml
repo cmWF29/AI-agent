@@ -68,8 +68,6 @@ tools:
       - Reuse
       - Registration
     - - Tools
-      - Reuse
-    - - Tools
       - Automate repeated work
     - - Learning
       - Consult a reference
@@ -282,7 +280,7 @@ tools:
     ticket: null
     author: teacher
   checklist:
-    signature: 4c8561b575a6dade93572641577fe777f6202859e050e9e38f426fc820ac78a8
+    signature: b4798660418c5a0e9867e880eec5467e5b910b34e608d9a13fb4375d4ef4558a
     labels: []
     path: []
     paths:
@@ -341,8 +339,6 @@ tools:
       - Failed tool call
     - - Reading
       - Follow paged results
-    - - Search
-      - Search coverage
     - ["Evidence", "Interpret an indirect result"]
     - ["Search", "Bound a negative finding"]
     - ["Review", "Resume a long document review"]
@@ -370,8 +366,6 @@ tools:
     - - Tools
       - Reuse
       - Registration
-    - - Tools
-      - Reuse
     - - Tools
       - Revision
       - Project commands
@@ -437,8 +431,7 @@ tools:
     - - Which attachments and published deliverables are available in Ticket Files?
     - - Quote the attached input document for this request
     - - What does the supplied reference document on my ticket say
-    - - Delivery
-      - Evidence
+    - ["Delivery", "Inspect a promised output"]
     - - Reading
       - Long sources
     - - Reading
@@ -473,8 +466,6 @@ tools:
     - - Tools
       - Reuse
       - Registration
-    - - Tools
-      - Reuse
     - - Tools
       - Retrieval
       - Labels
@@ -541,8 +532,7 @@ tools:
     - - Deliver the supplied content verbatim as a downloadable file on this ticket
     - - Delivery
       - Assemble approved slides
-    - - Delivery
-      - Evidence
+    - ["Delivery", "Inspect a promised output"]
     - - Delivery
       - Produce and verify a PowerPoint
     - - Files
@@ -577,32 +567,8 @@ tools:
     - ["Retrospectives", "Synthesize retrospective feedback"]
     ticket: null
     author: teacher
-  archive:
-    signature: a97e0274fc743a6cbf806832fdb126881df0611d1e5daa22b245b455fb078e80
-    labels: []
-    path: []
-    paths:
-    - - Search the entire original input for matching lines
-    - - Read the original text behind a recalled Memory quote by its visible index
-    - - Inspect the exact source for a match in a saved memory search
-    - - Read an exact passage omitted from this task or a long result
-    - - Look up values by keyword in a supplied document
-    - - practice
-      - window
-    - - Memory
-      - Recover an exact statement or past observation in the current ticket
-    - ["Collaboration", "Resolve competing edits"]
-    - ["Collaboration", "Transfer exact references"]
-    - ["Evidence", "Match an observation to a revision"]
-    - ["Delivery", "Return a prior result by reference"]
-    - ["Research", "Separate source text from interpretation"]
-    - ["Experiments", "Explain an interrupted trial"]
-    - ["Evidence", "Validate a confirmation reference"]
-    - ["Review", "Resume a long document review"]
-    ticket: null
-    author: teacher
   memory:
-    signature: 8a587a484fc68490361fcaeada6c0baebb891215a646302588d7c195920df093
+    signature: 5aca5faf3c7ca21f827ff7504af7c816361017e8437e5d2e430bc93519920889
     labels: []
     path: []
     paths:
@@ -613,26 +579,26 @@ tools:
     - - Memory
       - Recover an exact statement or past observation in the current ticket
     - ["Delivery", "Return a prior result by reference"]
-    ticket: null
-    author: teacher
-  session_recall:
-    signature: 87d8e0e1cad11bde8450705bd9a5368876a6ffc722cdf0120c155c6d61b53bdf
-    labels: []
-    path: []
-    paths:
+    - - Search past practice text and receipts for a literal keyword by source or date
+    - - Browse recent practices in order
     - - Read an earlier conversation or the exact words of a participant
-    - - Practice
-      - Revisions
-      - Original and revised versions
-    - - Relay
-      - Handoff
-    - - Memory
-      - Recall a past agreement from conversation history
-    - - Memory
-      - Recover an exact statement or past observation in the current ticket
-    - - Illustration
-      - Storyboards
-      - Wordless comic page
+    - ["Practice", "Revisions", "Original and revised versions"]
+    - ["Relay", "Handoff"]
+    - ["Illustration", "Storyboards", "Wordless comic page"]
+    - - Search the entire original input for matching lines
+    - - Read the original text behind a recalled Memory quote by its visible index
+    - - Inspect the exact source for a match in a saved memory search
+    - - Read an exact passage omitted from this task or a long result
+    - - Look up values by keyword in a supplied document
+    - - practice
+      - window
+    - ["Collaboration", "Resolve competing edits"]
+    - ["Collaboration", "Transfer exact references"]
+    - ["Evidence", "Match an observation to a revision"]
+    - ["Research", "Separate source text from interpretation"]
+    - ["Experiments", "Explain an interrupted trial"]
+    - ["Evidence", "Validate a confirmation reference"]
+    - ["Review", "Resume a long document review"]
     ticket: null
     author: teacher
   done:
@@ -646,7 +612,7 @@ tools:
     ticket: null
     author: teacher
   todo:
-    signature: 424a1a0fc6799573accc6f2e15e9c15685a33cac454b53f9c6f9c07792ac643e
+    signature: 9615aa047349817f5ddc897192394880c7aea872937c7534d07ef4df405b3f23
     labels: []
     path: []
     paths:
@@ -661,14 +627,9 @@ tools:
       - Plan and divide work
     - - Reading
       - Long sources
-    - - Practice
-      - Pass a result to the next step
-    - - Delegation
-      - Giving another AI enough background to work without seeing this conversation
     - - Dependencies
       - Sibling dependencies
-    - - Tools
-      - Command dependencies
+    - ["Tools", "Bind related arguments"]
     ticket: null
     author: teacher
   means:
@@ -685,16 +646,12 @@ tools:
       - Reuse
       - Registration
     - - Tools
-      - Reuse
-    - - Tools
       - Retrieval
       - Labels
     - - Learning
       - Consult a reference
-    - - Tools
-      - Inspect a newly discovered capability
-    - - Search
-      - Search coverage
+    - ["Tools", "Interpret a discovery result"]
+    - ["Search", "Bound a negative finding"]
     - - Engineering
       - Skills
       - Find a development Skill

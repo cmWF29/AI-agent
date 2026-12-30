@@ -22,6 +22,17 @@ what:
     completes ranges while a foreground lookup embeds, reconcile only a
     strictly smaller backlog at that cursor. Reuse the completed vectors
     without embedding the foreground batch again or dropping ready records.
+    Cap the whole persistent Memory vector SQLite file at storage.memory_hot_bytes
+    per ticket. Include metadata, pages, indexes and unbound staged embeddings.
+    Release physical pages on eviction, including on reopen with a smaller cap.
+    If even the schema cannot fit, disable the derived file. Use the least
+    recently read or added vectors first, with storage.memory_release_divisor
+    controlling the initial eviction batch. Keep distinct passage positions
+    even when they share a vector. Preserve journal originals and searchable
+    full text independently of eviction. Promote a text hit only at its journal
+    revision, without changing progress. Filter and page scores in SQLite.
+    Retire older same-owner versions on rebuild, including other models.
+    A late worker cannot recreate deleted indexes. Fork writes stay private.
     Scope Archive sources to the owning journal. Delete them only with that
     journal. Preserve project files and shared resources.
     Store each new journal row, wire exchange and context source independently.

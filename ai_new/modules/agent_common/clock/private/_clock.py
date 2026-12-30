@@ -20,6 +20,14 @@ def iso(ts=None):
     return datetime.datetime.fromtimestamp(value, _CST).strftime("%Y-%m-%dT%H:%M:%S+08:00")
 
 
+def parse_iso(value):
+    """Interpret an absolute time only. An absent zone never assumes host local time."""
+    stamp = datetime.datetime.fromisoformat(value)
+    if stamp.utcoffset() is None:
+        raise ValueError(value)
+    return stamp.timestamp()
+
+
 def iso_value(value):
     """单个时间点：空值原样、已是 ISO 文本不二次转换、其余按 epoch 秒转成 +08:00 ISO。
     非数值又不是 ISO 的原样返回——转换不了的东西不该被悄悄改写成当下时刻。"""

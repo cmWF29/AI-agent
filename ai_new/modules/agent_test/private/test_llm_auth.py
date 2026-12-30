@@ -192,13 +192,15 @@ class RelayTest(unittest.TestCase):
                                  provider["profiles"]["pc"]["tool_delimiters"]["start"])
                 self.assertFalse({"format", "response_format", "tool_choice"}.intersection(encoded["payload"]))
 
-    def test_native_stream_interrupts_only_exact_contiguous_reasoning(self):
+    def _resident_stream(self):
+        import yaml
         from ai_new.modules.agent_test.private.test_net_client import Reader, Writer
         from ai_new.modules.agent_common.net.private import _client as transport
-        from hive_policy import load_policy
         from scripts import native_chat
 
         ctx, root, _, tools = self._registered_window()
+        platform = yaml.safe_load((root / "agent_common/demand_engine/demands/platform-contract.yaml").read_bytes())
+        end_id = platform["settings"]["pc"]["decoder"]["thinking_end_token"]
         demand = ctx.demand_engine.bind_internal()
         request = dict(llm_profile="pc", messages=[dict(role="user", content="Check.")], tools=tools)
         opening, closing = llm.thinking_markers()
@@ -212,11 +214,13 @@ class RelayTest(unittest.TestCase):
             async def drain():
                 wire = json.loads(writer.data.partition(b"\r\n\r\n")[2])
                 body = native_chat.completion(wire)
-                kept = body["preserved_tokens"]
+                kept = {s: i for i, s in enumerate(body["preserved_tokens"])}
+                if closing in kept:
+                    kept[closing] = end_id
                 settings = dict(grammar=body["grammar"], grammar_lazy=True,
-                                grammar_triggers=[dict(body["grammar_triggers"][0], type=0, token=kept.index(begin))],
-                                preserved_tokens=list(range(len(kept))))
-                rows = [dict(content=s, tokens=[kept.index(s)] if s in kept else tokens, stop=False)
+                                grammar_triggers=[dict(body["grammar_triggers"][0], type=0, token=kept[begin])],
+                                preserved_tokens=list(kept.values()))
+                rows = [dict(content=s, tokens=[kept[s]] if s in kept and not tokens else tokens, stop=False)
                         for s, tokens in pieces]
                 rows.append(dict(content="", tokens=[], stop=True, stop_type=finish, generation_settings=settings,
                                  tokens_predicted=sum(len(row["tokens"]) for row in rows), tokens_evaluated=30))
@@ -232,7 +236,61 @@ class RelayTest(unittest.TestCase):
             self.assertEqual(bool(reader.lines), result["finish"] == "intercepted")
             return result
 
-        head, tail = (opening, []), (closing, [])
+        return ctx, root, generate, (opening, []), (closing, []), begin, end
+
+    def test_native_stream_routes_an_implicit_thought_before_visible_callbacks(self):
+        import yaml
+        from hive_policy import load_policy
+        from scripts import native_chat
+
+        ctx, root, generate, head, tail, begin, end = self._resident_stream()
+        closing = tail[0]
+        seen = []
+        prefix = [("\ufffd", [7]), ("private", [8])]
+        answer = [("\n\n", [9]), ("answer", [10])]
+        recovered = generate([*prefix, tail, *answer], stop_when=seen.append)
+        self.assertEqual(seen, [part for part, _ in answer])
+        self.assertEqual(recovered["content"], "\n\nanswer")
+        raw = list(map(json.loads, recovered["wire"]["response"].splitlines()))
+        self.assertEqual([item["decoder_event"]["content"] for item in raw],
+                         [part for part, _ in [*prefix, tail, *answer]] + [""])
+        self.assertEqual([item["message"].get("thinking") for item in raw[:2]], ["\ufffd", "private"])
+        self.assertEqual(recovered["usage"]["completion_tokens"], 5)
+        call = [(begin, []), ('{"name":"done","arguments":{}}', [11]), (end, [])]
+        invoked = generate([*prefix, tail, *call])
+        self.assertEqual(invoked["content"], "")
+        self.assertEqual(invoked["tool_calls"][0]["function"]["name"], "done")
+        for pieces in [answer, [*answer, (closing[:1], [11]), (closing[1:], [12])],
+                       [("quote " + closing, [12])], [*answer, (closing, [12])]]:
+            self.assertEqual(generate(pieces)["content"], "".join(part for part, _ in pieces))
+        self.assertEqual(generate([head, tail, *answer, tail])["content"], "\n\nanswer" + closing)
+        decoder = raw[0]["decoder_request"]
+        opened = dict(content=head[0], tokens=[0])
+        thinking = dict(content="private", tokens=[8])
+        with self.subTest("A normal thinking stream emits each packet without waiting for closure"):
+            source = iter([opened, thinking])
+            stream = native_chat.stream(decoder, source)
+            self.assertEqual(next(stream)["decoder_event"], opened)
+            self.assertEqual(next(source), thinking)
+        for failure in [[], [dict(error="upstream failed")]]:
+            packets = list(native_chat.stream(decoder, [thinking, *failure]))
+            self.assertEqual(packets[0]["decoder_event"], thinking)
+            self.assertEqual(packets[0]["message"]["content"], "")
+            self.assertTrue(packets[-1]["error"])
+        platform = root / "agent_common/demand_engine/demands/platform-contract.yaml"
+        config = yaml.safe_load(platform.read_bytes())
+        config["settings"]["pc"]["decoder"]["thinking_end_token"] = 12
+        platform.write_text(yaml.safe_dump(config), encoding="utf8")
+        with mock.patch.object(native_chat, "policy", load_policy(platform.parent, {})):
+            self.assertEqual(generate([*prefix, (closing, [12]), *answer])["content"], "\n\nanswer")
+        model = ctx.cfg["llm"]["profiles"]["pc"]["model"]
+        with mock.patch.dict(ctx.cfg["llm"]["ollama_reasoning_effort"], {model: False}):
+            self.assertEqual(generate([*answer, tail])["content"], "\n\nanswer" + closing)
+
+    def test_native_stream_interrupts_only_exact_contiguous_reasoning(self):
+        from hive_policy import load_policy
+
+        ctx, root, generate, head, tail, begin, end = self._resident_stream()
         unit = [("part", [7]), ("other", [8])]
         loop = [head, *unit * 6, tail, ("answer", [9])]
         self.assertEqual(generate(loop)["content"], "answer")
@@ -885,6 +943,8 @@ class RelayTest(unittest.TestCase):
         import hashlib
         import io
         import os
+        import struct
+        import subprocess
         import tempfile
         from copy import deepcopy
         import hive_policy
@@ -899,7 +959,13 @@ class RelayTest(unittest.TestCase):
         self.assertEqual(rank["kv_cache"], "q8_0",
                          "Changing the shipped rank cache requires checking actual scores and selections. "
                          "Follow requirements/README.md#check-ranker-compatibility before updating this baseline.")
-        self.assertEqual(pin, hive_policy.policy.reranker_model.values())
+        self.assertEqual(pin, contract["reranker_model"])
+        template = pin["template"]
+        self.assertEqual(template.count("{query}"), 1)
+        self.assertEqual(template.count("{document}"), 1)
+        self.assertNotIn("<Instruct>", template)
+        self.assertNotIn("<Query>", template)
+        self.assertNotEqual(pin["sha256"], pin["derived_sha256"])
         self.assertEqual(rank["backend"], "reranker")
         changed = hive_policy.load_policy(hive_policy.demand_directory(), {
             "policy.reranker.backend": "chat", "policy.reranker.threshold": 0})
@@ -915,8 +981,24 @@ class RelayTest(unittest.TestCase):
             server = root / settings["resident"]["decoder_binary"]
             server.parent.mkdir(parents=True)
             server.touch()
-            source = b"test weights"
+
+            def gguf(text):
+                # One metadata string and a single f32 tensor. Change the string
+                # length across an alignment boundary to exercise padding.
+                key = b"tokenizer.chat_template.rerank"
+                value = text.encode()
+                header = (struct.pack("<4sIQQ", b"GGUF", 3, 1, 1)
+                          + struct.pack("<Q", len(key)) + key + struct.pack("<IQ", 8, len(value)) + value
+                          + struct.pack("<Q1sIQIQ", 1, b"w", 1, 1, 0, 0))
+                blocks, extra = divmod(len(header), pin["alignment"])
+                start = (blocks + bool(extra)) * pin["alignment"]
+                return len(header), header.ljust(start, b"\0") + struct.pack("<f", 1.25)
+
+            pin["header_bytes"], source = gguf("vendor default")
+            _, expected_gguf = gguf(template)
             pin["sha256"] = hashlib.sha256(source).hexdigest()
+            pin["derived_sha256"] = hashlib.sha256(expected_gguf).hexdigest()
+            derived = root / "hive-rerank" / (pin["derived_sha256"] + ".gguf")
             hub = root / ("models--" + pin["repository"].replace("/", "--"))
             path = hub / "snapshots" / pin["revision"] / pin["filename"]
             path.parent.mkdir(parents=True)
@@ -927,9 +1009,23 @@ class RelayTest(unittest.TestCase):
                 pc_model.reranker_command(exe, settings)
             with self.assertRaisesRegex(ValueError, "Unsupported GPU rank cache"):
                 pc_model.reranker_command(exe, dict(settings, reranker=dict(rank, kv_cache="q4_0")))
-            cpu = pc_model.reranker_command(exe, dict(settings, reranker=dict(rank, gpu_layers=0, kv_cache="q4_0")))
+            cpu_settings = dict(settings, reranker=dict(rank, gpu_layers=0, kv_cache="q4_0"))
+            with mock.patch.dict(pin, derived_sha256="a" * 64), self.assertRaisesRegex(ValueError, "SHA-256"):
+                pc_model.reranker_command(exe, cpu_settings)
+            self.assertEqual(list(derived.parent.iterdir()), [], "An unverified derivative must never be published.")
+            cpu = pc_model.reranker_command(exe, cpu_settings)
             self.assertIn("--device none -ngl 0", cpu["arguments"])
             self.assertNotIn("backend", cpu)
+            self.assertEqual(derived.read_bytes(), expected_gguf)
+            self.assertEqual(path.read_bytes(), source)
+            with mock.patch.object(pc_model.shutil, "copyfileobj", side_effect=AssertionError("unexpected rebuild")):
+                self.assertEqual(pc_model.reranker_command(exe, cpu_settings), cpu)
+            with mock.patch.dict(pin, template=template + "changed"), self.assertRaisesRegex(ValueError, "header"):
+                pc_model.reranker_command(exe, cpu_settings)
+            derived.write_bytes(expected_gguf[:-1] + b"!")
+            with self.assertRaisesRegex(ValueError, "SHA-256"):
+                pc_model.reranker_command(exe, cpu_settings)
+            derived.unlink()
             missing.parent.mkdir()
             missing.touch()
             self.assertEqual(pc_model.reranker_command(exe, dict(settings, reranker=changed.reranker.values())),
@@ -944,7 +1040,10 @@ class RelayTest(unittest.TestCase):
                 self.assertEqual(spec["binary"], str(server))
                 self.assertEqual(spec["backend"], str(missing))
                 self.assertEqual(spec["accelerator"], str(missing.parent))
-                self.assertIn(str(path), spec["arguments"])
+                self.assertEqual((spec["model_path"], spec["model_alias"]), (str(derived), pin["derived_sha256"]))
+                self.assertIn(subprocess.list2cmdline(["--model", str(derived), "--alias", pin["derived_sha256"]]),
+                              spec["arguments"])
+                self.assertNotIn(str(path), spec["arguments"])
                 expected = {"--host": "127.0.0.1", "--port": settings["ports"]["reranker"],
                             "--ctx-size": slots * rank["context_tokens"], "--batch-size": rank["batch_tokens"],
                             "--ubatch-size": rank["ubatch_tokens"], "--threads": rank["threads"],
@@ -1037,6 +1136,24 @@ try {
     if ($_.Exception.Message -ne 'expected probe failure') { throw }
 }
 if ($env:PATH -ne $pathBefore -or $env:GGML_BACKEND_PATH -ne 'old') { exit 5 }
+function Start-HiveResidentChild($Executable, $Arguments, $Port, $Probe) {}
+function Invoke-RestMethod($Uri, $TimeoutSec) {
+    if ($Uri -ne 'http://127.0.0.1:1234/props') { throw 'unexpected probe' }
+    return $reported
+}
+$rank = @{binary='C:\server\llama.exe'; model_path='verified.gguf'; model_alias='verified'}
+$reported = $rank.Clone()
+Start-HiveModelServer $rank 1234
+foreach ($key in @('model_path', 'model_alias')) {
+    $reported = $rank.Clone()
+    $reported[$key] = 'stale'
+    try {
+        Start-HiveModelServer $rank 1234
+        exit 6
+    } catch {
+        if ($_.Exception.Message -notlike '*did not load*') { throw }
+    }
+}
 """)
                 result = subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy",
                                          "Bypass", "-File", str(script)], capture_output=True,
@@ -1293,14 +1410,14 @@ class LlmTest(unittest.TestCase):
                    profiles=dict(remote=dict(base_url=_client.DEEPSEEK, model="remote", api_key="test",
                                              context_length=8192)))
         schema = dict(type="object", properties=dict(output=dict(type="string")))
-        tool = dict(type="function", function=dict(name="archive", parameters=schema))
+        tool = dict(type="function", function=dict(name="reader", parameters=schema))
         payload = dict(messages=[dict(role="user", content="Read.")], tools=[tool])
         for profile in ("remote", "default", "remote"):
             request = llm._encode_call(ctx, dict(payload, llm_profile=profile, output_tokens=5000), True)
             body = request["payload"]
             if profile == "remote":
                 self.assertEqual(body["tools"][0]["input_schema"], schema)
-                self.assertEqual(body["tools"][0]["name"], "archive")
+                self.assertEqual(body["tools"][0]["name"], "reader")
                 self.assertNotIn("tool_choice", body)
                 self.assertEqual(body["model"], "remote")
                 self.assertNotIn("options", body)
@@ -1383,7 +1500,7 @@ class LlmTest(unittest.TestCase):
         ctx.cfg["llm"].update(model="gpt-oss:20b", base_url="http://127.0.0.1:11435/v1",
                               context_length=16384, ollama_reasoning_effort={"gpt-oss:20b": "low"})
         tools = [dict(type="function", function=dict(name=name, parameters=dict(type="object")))
-                 for name in ("todo", "archive")]
+                 for name in ("todo", "reader")]
         payload = dict(messages=[dict(role="user", content="Read.")], tools=tools)
         encoded = llm._encode_call(ctx, payload, True)
         self.assertEqual(encoded["url"], "http://127.0.0.1:11435/api/chat")
@@ -1778,7 +1895,7 @@ class LlmTest(unittest.TestCase):
         self.addCleanup(decoder.stop)
         ctx.cfg["llm"].update(base_url=_client.DEEPSEEK, context_length=8192, model="deepseek-v4-pro")
         schema = dict(type="object", properties={})
-        tools = [dict(type="function", function=dict(name=n, parameters=schema)) for n in ("archive", "todo")]
+        tools = [dict(type="function", function=dict(name=n, parameters=schema)) for n in ("reader", "todo")]
         payload = dict(messages=[dict(role="user", content="Read.")], tools=tools)
         net = mock.Mock(return_value=dict(ok=True, status=200, items=[]))
         ctx.routes["net"] = net
@@ -1802,7 +1919,7 @@ class LlmTest(unittest.TestCase):
         self.assertEqual(body["max_tokens"], 8192 - measured["input_tokens"])
         self.assertGreater(body["max_tokens"], 1)
         self.assertTrue(body["stream"])
-        self.assertEqual([t["name"] for t in body["tools"]], ["archive", "todo"])
+        self.assertEqual([t["name"] for t in body["tools"]], ["reader", "todo"])
         self.assertNotIn("tool_choice", body)
         self.assertNotIn("response_format", body)
         self.assertEqual(body["messages"], payload["messages"])

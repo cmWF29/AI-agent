@@ -40,8 +40,23 @@ what:
     during saves, imports and previews. Apply the same protections to browser history.
     Keep the current address, content and history entries when navigation is declined.
     Follow the selected destination when accepted. Request the browser's unload warning
-    while edits or operations are pending. Install one reviewed Checklist at a time
-    from structured data. Preserve the language of user-authored
+    while edits or operations are pending. Install one reviewed Checklist or an
+    explicitly reviewed batch from structured data. Apply the same validation
+    to all methods and commit once against the reviewed revision. Reject a stale,
+    duplicated or invalid batch without accepting any of its entries.
+    For a new install, compare the complete method used for revision checks
+    across stored IDs, including named methods and prior edits. An omitted
+    parent means the root. Reject an exact reimport even if its provenance or
+    original differs. Preserve the installed source and require an explicit
+    edit for replacement. A new adaptation that reuses an installed original
+    (primary or additional) must explicitly set allow_shared_source. This
+    consent cannot override an identical method. Apply these checks to each
+    entry in a batch, including earlier entries in that batch. Check the final
+    catalog at the shared commit boundary. Reject an entire branch move or
+    edit when a destination duplicates another complete method. Different
+    checks or dependencies may share a label and initial step. Leave judgments of similarity
+    to the reviewer.
+    Preserve the language of user-authored
     methods and tool labels in storage, loading and retrieval. Require provenance
     to match LibrarySource before accepting any install or edit. Validate the same
     references and revisions in every language. Adapt raw SKILL.md only on explicit
@@ -61,7 +76,27 @@ what:
     ordered columns, with the same storage and revision checks. Keep the original source
     visible in the editor. Preview never installs packages, executes steps or writes
     a method. Require a separate confirmed install against the original revision.
-    Keep provenance outside the model input.
+    Keep provenance outside the model input. Store supplied original Skill
+    Markdown exactly as UTF-8, including line endings, whitespace and BOM.
+    Keep one compressed copy per SHA-256 digest in the owning catalog.
+    A consolidated method keeps its primary original and additional_sources.
+    Each additional original has separate provenance and a distinct source_sha256.
+    Require supplied Markdown for new originals and verify any supplied digest.
+    Return metadata and digests only on the method list. Read an original by
+    current position, revision and optional source_sha256, including for archived
+    projects. Omission selects the primary. Reject a digest outside the selected
+    method. Verify the digest before returning the text.
+    Keep source text and digest out of model inputs, tool results, method
+    execution revisions and vector documents. Preserve an omitted source on
+    edits, including all additional originals if additional_sources is omitted.
+    Replace an explicitly supplied original only for the edited method.
+    Allow confirmed attachment of previously missing originals by exact
+    provenance source and optional version. Never overwrite different stored
+    originals by matching a URL. Reject a conflict or unknown source for the
+    entire batch. Keep only originals referenced after a catalog mutation or
+    release merge, including removals through the Checklist tool. Removing a
+    method retires its Note. Shared or independently registered tools remain
+    separate even if a tool label matched the removed method.
     Require an author-supplied nonblank single-line focus on the root and each
     following step before installation or replacement. Each focus is the
     complete question shown in the Note and assigned on run. Invite authors
@@ -103,16 +138,25 @@ what:
     update or retire unmodified seeds. Preserve runtime methods, local edits and
     local deletions, including when a release drops and later reuses a deleted ID.
     When comparing an installed Checklist to its release digest, treat null and
-    absent ticket and updated_by fields as equivalent. Preserve non-null values
-    and compare every other field exactly, including local wording changes.
+    absent ticket and updated_by fields as equivalent. A locally attached
+    source alone does not freeze an otherwise unchanged seed. Require the old
+    release digest to match after omitting just that attachment. Carry it to
+    an updated seed only if the source and version still match and the update
+    supplies no original. An owner replacement of a release-supplied original
+    remains a local edit. Preserve non-null attribution and compare all other
+    fields exactly, including local wording changes.
     Without a recorded baseline, preserve existing methods and add missing seeds.
     Read the release baseline per Checklist ID. Reject malformed manifests before
     changing the installed library.
     During a release, scripts/local.py --install-skill NAME selects a reviewed
     built-in method by its unique final path label. Include the root heading
     alongside the titles in the tree. Use the same library-control
-    revision and install operation in an existing data root. Never replace an
-    operator edit. Repeating an unchanged install is a no-op. Refresh the
+    revision and install operation in an existing data root. When the release
+    includes originals, supply the exact Markdown and source_sha256 together
+    for each. Verify every original through the Library source read at the listed
+    position and revision on installation and reuse. Reject damaged originals
+    and differing methods or attachments without replacing operator edits.
+    Repeating an unchanged install leaves the catalog untouched. Refresh the
     Checklist vector index after installation without altering model weights.
     Preserve project exclusions, hide fixed command arguments and never execute a command.
     For the Tools view project the exact operation names accepted before completion
@@ -132,21 +176,35 @@ what:
     Explain that checking it requires additional arguments in argv beyond the fixed prefix
     on every call. Otherwise argv may be omitted. Reflect the saved choice when
     replacing a command and allow the owner to turn it off independently of file output.
-    Expose each collection's matching criterion and separate selector prompt in
-    Library, along with the extra operation, Note source ID and citation templates.
-    Identify a missing recall template by its full key and prompt file on read or edit.
+    Expose the dedicated reranker instructions for Tools, Notes, Memory and
+    Knowledge and the shared reranker query template in Library. Keep the
+    chat selector criteria, prompts, extra operation, Note source ID and
+    citation templates separate. Identify a missing recall template or
+    reranker instruction by its full key and prompt file on read or edit.
     Preserve each template variable and its count on edits. Reject malformed templates,
     stale revisions and writes from archived projects. Use saved templates on the next
     selection without changing vector queries or the main Todo prompt.
     Validate system template bindings before updating prompts. Show Memory only for the
     selected project's bound ticket. Retain the journal as evidence. Index updates use
-    the configured local embedding service on explicit request and do not train weights.
+    the configured local embedding service and do not train weights.
     Rank only the current Checklist catalog. Reuse embeddings for unchanged paths and
     overviews even when a method's headings or procedure change. Bind each indexed operation to
     the revision shown in its issuing request. An edited or deleted method cannot
     supply new steps to that operation. A valid empty catalog returns an empty
     ranking and zero indexed or reused records without requesting an embedding.
     Preserve errors from catalog access, validation and nonempty index updates.
+    After a committed method change from Library or the Checklist tool, reconcile
+    the shared index for both retrieval views. Embed only missing texts. Report
+    new and reused unique text counts on success. Never embed source Markdown,
+    provenance, instructions or ticket data as Checklist views. Remove each
+    unreferenced text from every recognized Checklist model cache before
+    contacting the embedding service, including after release seed merges at
+    startup and before explicit Checklist sync. Leave unrecognized files
+    untouched. A damaged cache must not prevent cleanup of other models.
+    Protect deletion and publication with the same catalog revision
+    lock. Preserve shared texts, tool vectors and private branch boundaries.
+    Report an unavailable or superseded refresh separately from a successful
+    save. A later recall or explicit sync can fill missing embeddings.
 how:
   do:
   - call: store.read

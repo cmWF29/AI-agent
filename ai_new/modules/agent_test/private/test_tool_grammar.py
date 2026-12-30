@@ -108,7 +108,11 @@ class NativeToolGrammarTest(unittest.TestCase):
                       _call("fetch_url", url="HTTPS://example.org/a?b=c"),
                       _call("publish", path="a.txt", lines=[""]), _call("means", query="x", collection="tools"),
                       _call("project_tool", action="show", name="a-Z_1"),
-                      _call("session_recall", turns=[1, 2]), _call("done", input="text", deliver=True)):
+                      _call("memory", action="find", query="A", source="user", offset=0, limit=1),
+                      _call("memory", action="read", number=10, view="input", part="user_input", keyword="A"),
+                      _call("memory", action="search", query="A", source="assistant", before=2),
+                      _call("memory", action="browse"),
+                      _call("memory", action="conversation", turns=[1, 2]), _call("done", input="text", deliver=True)):
             self.assertTrue(self.accepts(grammar, valid), valid)
         self.assertTrue(self.accepts(grammar, work, _todo()))
         blank = _todo()
@@ -118,7 +122,10 @@ class NativeToolGrammarTest(unittest.TestCase):
                         _call("publish", path="a", text="b", lines=["c"]), _call("publish", path="a", lines=[]),
                         _call("means", query="x", collection="other"), _call("fetch_url", url="missing"),
                         _call("project_tool", action="show", name="a/b"),
-                        _call("session_recall", turns=[0]), _call("done", input="text", deliver="true"),
+                        _call("memory", query="old"), _call("archive", number=1), _call("session_recall"),
+                        _call("memory", action="read", index=1), _call("memory", action="find"),
+                        _call("memory", action="search", query="A", number=1),
+                        _call("memory", action="conversation", turns=[0]), _call("done", input="text", deliver="true"),
                         _call("unlisted"), [work], {}, dict(name="exec", arguments=json.dumps(work["arguments"]))):
             self.assertFalse(self.accepts(grammar, invalid), invalid)
         self.assertFalse(self.accepts(grammar, work, _call("exec", argv=[])))

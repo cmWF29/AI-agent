@@ -190,7 +190,27 @@ def _matches_checklist_release(row, previous):
     return False
 
 
+def _source_attachment(row, previous):
+    """Only a release that supplied no original can acquire a local attachment."""
+    if not previous or not isinstance(row, dict) or not row.get("source_sha256"):
+        return False
+    without_source = {k: v for k, v in row.items() if k != "source_sha256"}
+    return _matches_checklist_release(without_source, previous)
+
+
+def _carry_attachment(local, upstream):
+    before = local.get("provenance") or {}
+    after = upstream.get("provenance") or {}
+    if ("source_sha256" not in upstream and before.get("source")
+            and before["source"] == after.get("source") and before.get("version") == after.get("version")):
+        return dict(upstream, source_sha256=local["source_sha256"])
+    return upstream
+
+
 def _merge_label_tree(root: Path, source: bytes, state) -> bytes | None:
+    # The runtime policy is safe to load only after _publish stages the demand files.
+    from hive_policy import checklist_sources
+
     path = root / CATALOG
     release = yaml.safe_load(source)
     repo = release["checklists"]
@@ -208,11 +228,15 @@ def _merge_label_tree(root: Path, source: bytes, state) -> bytes | None:
             # A null digest retains the deletion even across a release without this ID.
             current[key] = None
             merged.pop(key, None)
-        elif previous and _matches_checklist_release(local[key], previous):
+            continue
+        installed_row = local[key]
+        untouched = previous and _matches_checklist_release(installed_row, previous)
+        attached = not untouched and _source_attachment(installed_row, previous)
+        if untouched or attached:
             if key not in repo:
                 del merged[key]
             elif current[key] != previous:
-                merged[key] = repo[key]
+                merged[key] = _carry_attachment(installed_row, repo[key]) if attached else repo[key]
         elif key not in repo:
             # The owner can still remove this edited method while the seed is retired.
             current[key] = None
@@ -221,8 +245,14 @@ def _merge_label_tree(root: Path, source: bytes, state) -> bytes | None:
             merged[key] = value
     state["entries"][CATALOG] = current
     state["files"][CATALOG] = digest
-    if merged != local:
-        return yaml.safe_dump(dict(local_doc, checklists=merged), sort_keys=False,
+    originals = checklist_sources(merged, local_doc.get("originals", {}), release.get("originals", {}))
+    if merged != local or originals != local_doc.get("originals", {}):
+        result = dict(local_doc, checklists=merged)
+        if originals:
+            result["originals"] = originals
+        else:
+            result.pop("originals", None)
+        return yaml.safe_dump(result, sort_keys=False,
                               allow_unicode=False).encode("utf-8")
     return None if installed else source
 

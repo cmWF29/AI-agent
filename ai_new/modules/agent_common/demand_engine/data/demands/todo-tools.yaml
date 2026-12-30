@@ -126,11 +126,11 @@ what:
     Offer path_segments and path_lengths
     for multiple tool routes and preserve each submitted label as one segment.
     Reject multiline saves with guidance on where to put the procedure. Do not classify prose.
-    Use the primary work query defined in todo-prompt for automatic discovery
-    and selection. A failed call or repeated receipt can also retrieve methods by
-    event and tool name. Keep raw receipts and successful output bodies out of automatic
-    vector queries. Keep directory paging metadata in the original receipts.
-    Share the current work and bounded public evidence with the dedicated reranker.
+    Use the primary query defined in todo-prompt for automatic discovery and
+    selection. On a return use only the public direct results and authored
+    replies in order. Keep submitted arguments, descendant evidence and
+    directory paging metadata out of the query. Use the same bounded
+    fragments for vector retrieval and the dedicated reranker.
     Neither a match nor a score executes an operation. Keep ticket memories out of
     the shared seeds.
     Identify shared or branch-private Checklist writes in the tool description. New and
@@ -162,7 +162,7 @@ what:
     A single label forms a one-segment route. Ignore prefixes, names, descriptions,
     stale signatures and retired Checklist tool lists. Save no second association.
     Sign the registered definition before adding request-local parameters.
-    When session_recall itself is loaded, limit its indexed speaker selection
+    Limit the indexed speaker selection of memory.conversation
     to earlier user messages still quoted in the fitted request. Keep the same
     base signature for Label lookup, edits and paging with or without a quote.
     A route or method edit takes effect on the next lookup in the same library.
@@ -228,7 +228,7 @@ what:
     An invalid Note index alone requests no additional ID or path form.
     Require nonblank Checklist IDs and revisions when supplied. Keep browsing,
     creation and visible-index forms available without those identifiers.
-    Archive accepts the current Memory index or a saved Memory search and its index.
+    memory.read accepts the current Memory index or a saved Memory search and its index.
     Offer only visible automatic index values. Keep compact parameter descriptions
     specific to the offered forms. A visible index and a saved search with its index
     both default to the matched side and original part. An explicit view can select
@@ -241,16 +241,17 @@ what:
     Project ranking reviews must never copy ticket-private Memory records.
     Offering a definition alone is not a receipt. Links never imply success or require a call.
     Use the same direct_tools list for the catalog summary and each model request. Only todo,
-    means and exec are fixed, subject to eligibility. Bind each control qualifier
+    means, exec and memory are fixed, subject to eligibility. Bind each control qualifier
     to the tools required by execution.yaml completion dependencies. Use the
     resulting enum for tool disclosure, validation, completion options and
     execution on live and rebuilt requests. The Checklists collection requires
     access to its tool. An unavailable collection cannot run or grant credit.
-    Automatically quoted Memory binds a single Archive reader to the visible
-    indices. Receipt IDs enable the number, view and part form. Show stable
-    user turn numbers for conversation lookup without opening a second reader.
-    Keep descriptions and current enums when flattening a single native form.
-    Explicit lookup discloses the full reader.
+    Bind only the visible quote indices for memory.read without a search.
+    Keep the base forms for durable practice numbers, saved search positions
+    and conversation turns independent of automatic selection. One native
+    memory definition carries each eligible form once, even on a rejection,
+    replay rebuild, empty history or overflow. Preserve a recorded fork's
+    original menu exactly when it does not request a rebuild.
     Project each eligible name once after fitting. Begin with direct_tools.
     Offer the entry forms of tools selected by the independent Tools selector
     in the same native request, without a second lookup or automatic execution.
@@ -271,10 +272,11 @@ what:
     the native form or single reference. A fitted search result already showing
     the reference needs no second entry in system guidance. Keep the small
     deferred_tools directory available under the same eligibility checks.
-    Add default history_tools references for Archive and Memory only after an
-    earlier practice exists. Add the default conversation reference only when
-    the root has an earlier user turn. Explicit requests, linked tools, independent
-    selections and real bindings remain available regardless of these defaults.
+    Expose search, find, browse, read and conversation as flat actions of memory.
+    Do not require tool discovery or a matching Memory quote before using them.
+    search and find require a query. Keep source, since, until and before optional
+    on search, find and browse. Keep offsets for search and find separate from
+    character offsets in read. Keep user turn numbers distinct from practice numbers.
     Keep terminal names out of discovery while completion is pending.
     Scope the final ticket operation to root inputs, including follow-ups and
     interruptions. Exclude it before ranking, Note links, exact and wildcard
@@ -452,7 +454,7 @@ what:
     Describe both direct text downloads and workspace file copies when publish is deferred.
     Archive reads page the original source within the active model window. A limit is an upper
     bound. Preserve exact text, source offsets, keyword locations and explicit continuation.
-    Expose keyword in Archive's native form and help. Accept query as a compatibility
+    Expose keyword in memory.read and its help. Accept query only as an explicit read
     alias before validation. Keep the
     original call, record the rename, reject both spellings together and never change
     the value, selected operation, practice number or view. Validate the canonical

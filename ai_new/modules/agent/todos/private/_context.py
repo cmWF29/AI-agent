@@ -415,7 +415,7 @@ def estimate(text):
 
 
 def _notice(focus, part):
-    args = dict(number=focus["first"], view="input")
+    args = dict(action="read", number=focus["first"], view="input")
     if part["kind"] == "input":
         args["number"] = focus.get("assignment_number", focus["first"])
         values = contract.codec().dumps(args, separators=(",", ":"))
@@ -424,7 +424,8 @@ def _notice(focus, part):
         slot = part["slot"]
         args["result"] = slot + 1
         receipt = focus["receipts"][slot]
-        if part["name"] == "archive" and part["ok"] and slot < len(focus.get("calls", [])):
+        if (part["name"] == "memory" and part["ok"] and slot < len(focus.get("calls", []))
+                and focus["calls"][slot]["arguments"].get("action") == "read"):
             source = dict(focus["calls"][slot]["arguments"])
             source.pop("limit", None)
             args = contract.codec().dumps(source, separators=(",", ":"))
@@ -753,12 +754,18 @@ def _quoted_body(index, hit):
 def _memory_notice(turn):
     lookup = turn.get("memory_lookup", {})
     state = lookup.get("state")
-    if pending := lookup.get("cache", {}).get("pending_ranges"):
-        return contract.text("recall", "pending_ranges", count=pending)
     if state == "unavailable":
         return contract.text("recall", "memory_error")
+    notices = []
+    if lookup.get("vector_error"):
+        notices.append(contract.text("recall", "memory_vector_error"))
+    elif lookup.get("fulltext", {}).get("error"):
+        notices.append(contract.text("recall", "memory_fulltext_error"))
+    if pending := lookup.get("cache", {}).get("pending_ranges"):
+        notices.append(contract.text("recall", "pending_ranges", count=pending))
     if state == "selection_unavailable":
-        return contract.text("recall", "memory_selection_error")
+        notices.append(contract.text("recall", "memory_selection_error"))
+    return "\n".join(notices)
 
 
 def memory_quotes(focus, turn, messages, mapped):

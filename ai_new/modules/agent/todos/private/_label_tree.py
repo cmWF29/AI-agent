@@ -1,6 +1,6 @@
 """The checklist tool manages experience under editable label paths."""
 
-from hive_policy import policy
+from hive_policy import checklist_sources, policy, skill_sources
 
 from . import _contract as contract
 from . import _flat, _schema
@@ -106,11 +106,22 @@ def compose(rows, item, key):
     return ordered_tree(tree)
 
 
-def revision(ctx, row):
+def method_body(row):
     body = [row["path"], row["step"], ordered_tree(row.get("tree", [])), row["overview"]]
     if title := focus_field(row):
         body.append(title)
-    return call(ctx, "codec.digest", text=encode(ctx, body))["hex"][:16]
+    return body
+
+
+def matching_method(rows, method):
+    """Compare the same complete executable contract used for revision checks."""
+    body = method_body(method)
+    return next((key for key, other in rows.items() if other["path"] == method["path"]
+                 and method_body(other) == body), None)
+
+
+def revision(ctx, row):
+    return call(ctx, "codec.digest", text=encode(ctx, method_body(row)))["hex"][:16]
 
 
 def branch_revision(ctx, rows, path):
@@ -155,8 +166,8 @@ def focus_fields(row):
 
 
 def step_text(part):
-    return (contract.text("library", "focus_step", focus=part["focus"], step=part["step"])
-            if part.get("focus") else contract.text("library", "unassigned_step", step=part["step"]))
+    return (contract.annotated("library", "focus_step", {"focus", "step"}, focus=part["focus"], step=part["step"])
+            if part.get("focus") else contract.annotated("library", "unassigned_step", {"step"}, step=part["step"]))
 
 
 def note_fields(row):
@@ -211,29 +222,23 @@ def save(ctx, rows, item, ticket):
         raise ValueError(" ".join(issues) + contract.text("library", "not_saved"))
     step = step.strip()
 
-    def identical(existing):
-        return (existing["path"] == path and existing["step"] == step
-                and existing.get("tree", []) == tree and existing.get("overview") == overview
-                and focus_field(existing) == title)
-
+    method = dict(path=path, step=step, tree=tree, overview=overview, **title)
     if key is not None:
         existing = rows[key]
-        if identical(existing):
+        if method_body(existing) == method_body(method):
             if item.get("revision") != revision(ctx, existing):
                 raise ValueError(contract.text("library", "stale_identical"))
             return key
         check_revision(item, revision(ctx, existing))
-    if not key:
-        key = call(ctx, "codec.digest", text=encode(ctx, [path, step]))["hex"][:16]
+    else:
+        # A named or edited method need not have a content-derived ID.
+        current = matching_method(rows, method)
+        if current is not None:
+            return current
+        key = call(ctx, "codec.digest", text=encode(ctx, dict(method=method_body(method))))["hex"][:16]
         if key in rows:
-            existing = rows[key]
-            if identical(existing):
-                return key
             raise ValueError(contract.text("library", "already_present", item=key))
-    rows[key] = dict(previous, path=path, overview=overview, step=step, tree=tree,
-                     ticket=previous.get("ticket", ticket))
-    rows[key].pop("focus", None)
-    rows[key].update(title)
+    rows[key] = dict(previous, **method, ticket=previous.get("ticket", ticket))
     if previous:
         rows[key]["updated_by"] = ticket
     return key
@@ -241,13 +246,26 @@ def save(ctx, rows, item, ticket):
 
 def snapshot(ctx):
     old = read(ctx, STORE)
-    if not isinstance(old, dict) or set(old) != {"checklists"} or not isinstance(old["checklists"], dict):
+    if (not isinstance(old, dict) or set(old) - {"checklists", "originals"}
+            or not isinstance(old.get("checklists"), dict) or not isinstance(old.get("originals", {}), dict)):
         raise ValueError(contract.text("library", "invalid_catalog"))
     # Preserve the original for compare-and-swap. Never consult or persist retired name lists.
     rows = {}
-    fields = {"path", "overview", "focus", "step", "tree", "provenance", "ticket", "author", "updated_by"}
+    fields = {"path", "overview", "focus", "step", "tree", "provenance", "ticket", "author", "updated_by",
+              "source_sha256", "additional_sources"}
     for key, row in old["checklists"].items():
         if not isinstance(row, dict) or set(row) - fields - {"tools"} or not {"path", "step"} <= row.keys():
+            raise ValueError(contract.text("library", "invalid_catalog"))
+        extra = row.get("additional_sources", [])
+        if (not isinstance(extra, list) or (extra and not row.get("source_sha256"))
+                or any(not isinstance(s, dict) or set(s) != {"provenance", "source_sha256"}
+                       or not isinstance(s["provenance"], dict)
+                       or not isinstance(s["provenance"].get("source"), str)
+                       or not s["provenance"]["source"].strip() for s in extra)):
+            raise ValueError(contract.text("library", "invalid_catalog"))
+        digests = [s["source_sha256"] for s in skill_sources(row) if "source_sha256" in s]
+        if (any(not isinstance(k, str) or k not in old.get("originals", {}) for k in digests)
+                or len(set(digests)) != len(digests)):
             raise ValueError(contract.text("library", "invalid_catalog"))
         prefix(row["path"])
         situation(row.get("overview"))
@@ -257,8 +275,18 @@ def snapshot(ctx):
     return old, rows
 
 
-def commit(ctx, old, rows):
-    result = call(ctx, "store.cas", module=MODULE, path=STORE, expected=old, value=dict(checklists=rows))
+def commit(ctx, old, rows, *, additions=None):
+    # Validate the final destinations together, before updating originals or storage.
+    paths = {}
+    for key, row in sorted(rows.items(), key=lambda pair: pair[1] != old["checklists"].get(pair[0])):
+        peers = paths.setdefault(tuple(row["path"]), {})
+        if peers and (other := matching_method(peers, row)) is not None:
+            raise ValueError(contract.text("library", "already_present", item=other))
+        peers[key] = row
+    value = dict(checklists=rows)
+    if originals := checklist_sources(rows, additions or {}, old.get("originals", {})):
+        value["originals"] = originals
+    result = call(ctx, "store.cas", module=MODULE, path=STORE, expected=old, value=value)
     if not result.get("ok"):
         raise ValueError(contract.text("library", "commit_conflict"))
 
@@ -339,17 +367,19 @@ def open_branch(ctx, rows, path, key=None, version=None):
         if version is not None and version != revision(ctx, rows[key]):
             raise ValueError(contract.text("library", "path_stale"))
         leaves = {key: leaves[key]}
-    lines = [" / ".join(path) or contract.text("library", "root")]
+    result = contract.ResultText()
+    result.append(" / ".join(path) or contract.text("library", "root"))
     if key is None:
-        lines.append(contract.text("library", "branch", revision=branch_revision(ctx, rows, path)))
+        result.append(contract.text("library", "branch", revision=branch_revision(ctx, rows, path)))
         if children:
-            lines.append(contract.text("library", "labels", labels=", ".join(children)))
+            result.append(*contract.annotated("library", "labels", {"labels"}, labels=", ".join(children)))
     for entry, root in leaves.items():
         row = rows[entry]
-        lines.extend(["", contract.text("library", "method", entry=entry, revision=revision(ctx, row))])
-        lines.append(row["overview"])
+        result.append("")
+        result.append(contract.text("library", "method", entry=entry, revision=revision(ctx, row)))
+        result.append(row["overview"], [dict(field="overview", start=0, length=len(row["overview"]))])
         if any("{X}" in step for step in (root, *(item["step"] for item in row.get("tree", [])))):
-            lines.append(contract.text("library", "placeholder"))
+            result.append(contract.text("library", "placeholder"))
         for part, depth in steps(row):
             prefix_text = "  " * (depth - 1) + "- " if depth else ""
             if row.get("tree"):
@@ -357,8 +387,9 @@ def open_branch(ctx, rows, path, key=None, version=None):
                 if part.get("receive"):
                     prefix_text += " receive=" + encode(ctx, part["receive"])
                 prefix_text += "] "
-            lines.append(prefix_text + step_text(part))
-    return dict(ok=True, text="\n".join(lines), read_revisions={k: revision(ctx, rows[k]) for k in leaves})
+            result.append(*step_text(part), prefix=prefix_text)
+    return dict(ok=True, text=result.render(), result_spans=result.spans,
+                read_revisions={k: revision(ctx, rows[k]) for k in leaves})
 
 
 def list_page(ctx, rows, args):
@@ -443,7 +474,8 @@ def operate(ctx, args, session=None):
             keys = [key]
             check_revision(args, revision(ctx, rows[key]))
             del rows[key]
-        commit(ctx, old, rows)
+        if action != "save" or rows != previous:
+            commit(ctx, old, rows)
         if action == "save":
             saved = rows[keys[0]]
             prior = previous.get(keys[0])

@@ -207,6 +207,9 @@ class Client:
 
 
 class RemoteJournal(JournalCursor):
+    def lookup_text(self, identity, **request):
+        return self._call("lookup_text", identity=identity, request=request)
+
     def __init__(self, storage, module, ref):
         super().__init__(ref)
         self.storage = storage
@@ -283,7 +286,7 @@ class RemoteVectorIndex:
     def __init__(self, storage, collection, identity, dimensions):
         self.storage = storage
         self.collection = collection
-        self.identity = json.dumps([1, collection, identity, dimensions], separators=(",", ":"))
+        self.identity = _vectors.index_identity(collection, identity, dimensions)
         self.dimensions = dimensions
         self.private = False
         self.existing = False
@@ -309,8 +312,16 @@ class RemoteVectorIndex:
     def cursor(self):
         return self._call("cursor")
 
-    def progress(self, *, include_failure=False):
-        return self._call("cursor", progress=True, include_failure=include_failure)
+    @property
+    def disabled(self):
+        return self._call("cursor", disabled=True)
+
+    @property
+    def evicted(self):
+        return self._call("cursor", evicted=True)
+
+    def progress(self, *, include_failure=False, include_staging=False):
+        return self._call("cursor", progress=True, include_failure=include_failure, include_staging=include_staging)
 
     def range_failed(self):
         return self._call("range_failed")
@@ -333,14 +344,16 @@ class RemoteVectorIndex:
                 self._call("lookup", digests=list(digests)).items()}
 
     def update(self, vectors, *, expected=None, revision=None, owners=(), passages=(),
-               expected_pending=None, pending=None, existing=False, observe_progress=False, seen_failure=None):
-        if not vectors and revision is None:
+               expected_pending=None, pending=None, existing=False, observe_progress=False, seen_failure=None,
+               promote=False, staging=None, expected_staging=None, checklist_catalog=None):
+        if not vectors and revision is None and not staging:
             return
         packed = {key: base64.b64encode(struct.pack(f"<{self.dimensions}f", *vec)).decode("ascii")
                   for key, vec in vectors.items()}
-        return self._call("update", vectors=packed, expected=expected, revision=revision,
+        return self._call("update", vectors=packed, expected=expected, revision=revision, checklist_catalog=checklist_catalog,
                           expected_pending=expected_pending, pending=pending, existing=existing,
-                          observe_progress=observe_progress, seen_failure=seen_failure,
+                          observe_progress=observe_progress, seen_failure=seen_failure, promote=promote,
+                          staging=staging, expected_staging=expected_staging,
                           owners=list(owners), passages=[list(row) for row in passages])
 
     def centroids(self, groups):
@@ -353,6 +366,13 @@ class RemoteVectorIndex:
     def ranking(self, target, view, filters, exact="", revision=None):
         return self._call("ranking", target=list(target), view=view, filters=filters,
                           exact=exact, revision=revision)
+
+    def warm(self, keys, revision=None):
+        return self._call("warm", keys=list(keys), revision=revision)
+
+    def promote(self, vectors, passages, revision):
+        return self.update(vectors, revision=revision, expected=revision, passages=passages,
+                           existing=True, promote=True)
 
 
 class RemoteClaim:
@@ -523,6 +543,14 @@ class RemoteStorage:
         index = RemoteVectorIndex(self, collection, identity, dimensions)
         return index.detached() if _branch.active.get() or index.transient else index
 
+    def prune_checklists(self, expected, keep):
+        if not _branch.active.get():
+            return self.rpc("cluster.store.prune_checklists", dict(expected=expected, keep=list(keep)))
+
+    def publish_checklists(self, expected, db, vectors):
+        if not _branch.active.get():
+            return db.update(vectors, checklist_catalog=expected)
+
     def prune_knowledge(self, project, keep_revision=None):
         if not _branch.active.get():
             return self.rpc("cluster.store.prune_knowledge", dict(project=project, keep_revision=keep_revision))
@@ -648,6 +676,9 @@ def _serve(ctx, route, payload):
     if route == "cluster.store.journal.changes":
         log = _journal(ctx, payload["module"], payload["uid"], payload["revision"])
         return log.changes(payload["bucket"], payload["after"])
+    if route == "cluster.store.journal.lookup_text":
+        log = _journal(ctx, payload["module"], payload["uid"], payload["revision"])
+        return log.lookup_text(payload["identity"], **payload["request"])
     if route == "cluster.store.journal.expand":
         log = _journal(ctx, payload["module"], payload["uid"], payload["revision"])
         return log.expand(payload["records"], payload["bucket"], payload["reference"])
@@ -657,6 +688,8 @@ def _serve(ctx, route, payload):
                                    payload["expected"], payload["head"], payload["changes"])
     if route == "cluster.store.vector_inventory":
         return ctx.storage.vector_inventory("agent/logs", payload["collections"], payload.get("owner"))
+    if route == "cluster.store.prune_checklists":
+        return ctx.storage.prune_checklists(payload["expected"], payload["keep"])
     if route == "cluster.store.prune_knowledge":
         return ctx.storage.prune_knowledge(payload["project"], payload["keep_revision"])
     if route.startswith("cluster.store.vector."):
@@ -678,6 +711,8 @@ def _serve(ctx, route, payload):
             return index.existing_known(payload["digests"])
         if op == "range_failed" and payload["collection"] == "memory":
             return index.range_failed()
+        if op == "warm" and payload["collection"] == "memory":
+            return index.warm(payload["keys"], payload.get("revision"))
         if op == "update":
             vectors = {key: struct.unpack(f"<{index.dimensions}f", base64.b64decode(value, validate=True))
                        for key, value in (payload.get("vectors") or {}).items()}
@@ -685,15 +720,28 @@ def _serve(ctx, route, payload):
                            expected_pending=payload.get("expected_pending"), pending=payload.get("pending"),
                            observe_progress=payload.get("observe_progress") is True,
                            seen_failure=payload.get("seen_failure"),
+                           staging=payload.get("staging"), expected_staging=payload.get("expected_staging"),
                            owners=tuple(payload.get("owners") or ()),
                            passages=tuple(tuple(row) for row in payload.get("passages") or ()))
+            if payload.get("promote"):
+                return index.promote(vectors, options["passages"], options["revision"])
             if payload.get("existing"):
                 return index.resume(vectors, **options)
             with index as db:
+                if payload.get("checklist_catalog") is not None:
+                    return ctx.storage.publish_checklists(payload["checklist_catalog"], db, vectors)
                 return db.update(vectors, **options)
-        with index as db:
+        # Pagination and diagnostics may arrive after the foreground lookup
+        # exited. Read the same persisted snapshot without creating an empty one.
+        existing = payload["collection"] == "memory" and (op == "ranking" or payload.get("evicted"))
+        with (index._reopen() if existing else index) as db:
             if op == "cursor":
-                return db.progress(include_failure=payload.get("include_failure") is True) if payload.get("progress") else db.cursor()
+                if payload.get("disabled"):
+                    return db.disabled
+                if payload.get("evicted"):
+                    return db.evicted
+                return db.progress(include_failure=payload.get("include_failure") is True,
+                                   include_staging=payload.get("include_staging") is True) if payload.get("progress") else db.cursor()
             if op == "known":
                 return db.known(set(payload.get("digests") or []))
             if op == "centroids":

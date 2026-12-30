@@ -145,7 +145,14 @@ what:
     capacity independent. No request reserves a slot. Use timings.cache_n for
     prompt hits, never tokens_cached, which includes generation. Reject an
     unclosed reasoning channel at normal stop separately from a length limit.
-    Never dispatch apparent calls inside reasoning.
+    Never dispatch apparent calls inside reasoning. With managed Qwen3
+    thinking enabled, hold an unframed prefix until the first channel
+    boundary or stop. A standalone reasoning end marker with the configured
+    pc.decoder.thinking_end_token before any opener closes implicit reasoning.
+    Send that prefix only to thinking, including for stream observers.
+    Keep the original decoder events in order. Preserve direct replies,
+    split or inline marker text, content after a closed channel and
+    subsequent native calls. Leave thinking-off output untouched.
     On an exact repeated reasoning suffix reported by the managed decoder,
     reject the whole generation through the existing correction transition
     before validation or dispatch. Return only the measured token count,

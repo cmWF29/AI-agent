@@ -186,6 +186,48 @@ class ChecklistReleaseTest(unittest.TestCase):
         self.assertEqual(self.sync({"shared": updated}), {})
         self.assertEqual(yaml.safe_load(self.target.read_bytes())["metadata"], {"keep": True})
 
+    def test_release_keeps_only_originals_of_live_skills(self):
+        self.sync({"prior": self.seed})
+        local = dict(self.seed, source_sha256="owner")
+        put(self.root, self.catalog, dict(checklists={"local": local, "prior": self.seed},
+                                         originals={"owner": "local bytes"}))
+        fresh = dict(self.seed, source_sha256="shared",
+                     additional_sources=[dict(provenance={"source": "A second Skill"}, source_sha256="second")])
+        put(self.checkout, self.source, dict(checklists={"fresh": fresh, "prior": fresh},
+                                             originals={"shared": "released bytes", "second": "another source"}))
+        _release.sync_root(self.root, self.checkout)
+        current = yaml.safe_load(self.target.read_bytes())
+        self.assertEqual(current["originals"], {"owner": "local bytes", "shared": "released bytes",
+                                                "second": "another source"})
+        self.assertEqual(self.sync({}), {"local": local})
+        self.assertEqual(yaml.safe_load(self.target.read_bytes())["originals"], {"owner": "local bytes"})
+
+    def test_attaching_missing_original_does_not_freeze_bundled_method(self):
+        seed = dict(self.seed, provenance=dict(source="url", version="v1"))
+        with_source = dict(seed, source_sha256="bundled")
+        before = {k: seed for k in ("same", "moved", "version", "released", "retired", "edited")}
+        before["replaced"] = before["intact"] = with_source
+        put(self.checkout, self.source, dict(checklists=before, originals={"bundled": "first"}))
+        _release.sync_root(self.root, self.checkout)
+        attached = dict(seed, source_sha256="local", updated_by=None)
+        own = dict(attached, focus="My local question?")
+        rows = {k: attached for k in before}
+        rows.update(edited=own, intact=with_source)
+        put(self.root, self.catalog, dict(checklists=rows, originals={"local": "owner", "bundled": "first"}))
+        updated = dict(seed, focus="What is new?")
+        fresh = dict(updated, source_sha256="release")
+        moved = dict(updated, provenance=dict(source="other", version="v1"))
+        version = dict(updated, provenance=dict(source="url", version="v2"))
+        after = dict(same=updated, moved=moved, version=version, released=fresh, edited=updated,
+                     replaced=fresh, intact=updated)
+        put(self.checkout, self.source, dict(checklists=after, originals={"release": "second"}))
+        for _ in range(2):
+            _release.sync_root(self.root, self.checkout)
+            actual = yaml.safe_load(self.target.read_bytes())
+            self.assertEqual(actual["checklists"], dict(after, same=dict(updated, source_sha256="local"),
+                                                        replaced=attached, edited=own))
+            self.assertEqual(actual["originals"], {"local": "owner", "release": "second"})
+
     def test_updates_and_retires_only_matching_seeds(self):
         before = dict(old=self.seed, ticket=self.seed, both=self.seed, retired=self.seed,
                       omitted=dict(self.seed, ticket=None, updated_by=None),

@@ -14,6 +14,7 @@ input:
   rebuild: bool?
   selector_think: bool?
   note_criterion: str?
+  tool_criterion: str?
   learn: bool?
   prompt: str?
   note: str?
@@ -105,9 +106,12 @@ what:
     Keep disabled selectors disabled. Preserve the main profile,
     ticket contract and other branches. Never reuse selections across branches.
     Reject combinations with prompt, note, layout or learn.
-    Separately, a nonblank note_criterion on a fresh rebuild prepends the
-    literal operator text and a newline to the dedicated Note ranking query.
-    On chat it replaces only selector_collections.notes for that branch.
+    On a fresh rebuild offer a choice of Notes or Tools for a separate
+    relevance comparison with an unedited control. Accept only one nonblank
+    note_criterion or tool_criterion. Replace only the selected collection's
+    reranker_instructions entry for the dedicated ranker or selector_collections
+    entry for chat in that branch. Treat it as literal text. Repeat it on every
+    dedicated ranking batch without changing the query or source ranges.
     Keep the ordinary selector,
     its source labels, candidates, schemas and empty choice. Do not combine
     this edit with other edits, selector_think or a discard. Keep the edit in
@@ -263,6 +267,7 @@ how:
       rebuild: {get: input.rebuild}
       selector_think: {get: input.selector_think}
       note_criterion: {get: input.note_criterion}
+      tool_criterion: {get: input.tool_criterion}
       learn: {get: input.learn}
       prompt: {get: input.prompt}
       note: {get: input.note}

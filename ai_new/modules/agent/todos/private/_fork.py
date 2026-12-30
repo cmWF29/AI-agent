@@ -7,7 +7,10 @@ from copy import deepcopy
 from threading import Lock, Timer
 
 from . import _compare, _completion, _context, _contract, _execute, _frames, _journal
-from . import _checkpoint, _graph, _inputs, _label_tree, _messages, _recall, _replay, _runner
+from . import _checkpoint, _graph, _inputs, _label_tree, _messages, _recall, _replay, _rerank, _runner
+
+
+CRITERIA = {"note_criterion": "notes", "tool_criterion": "tools"}
 
 
 def restore(ctx, payload):
@@ -202,11 +205,12 @@ class Branch:
         self.discard_after_step = False
         self.policy = payload["execution"]
         self.prompts = payload["prompts"]
-        self.note_criterion = payload.get("note_criterion")
-        if (criterion := self.note_criterion) is not None:
+        for key, kind in CRITERIA.items():
+            if (criterion := payload.get(key)) is None:
+                continue
             # The operator supplies literal text, not a template with bindings.
-            collections = dict(self.prompts["selector_collections"], notes=criterion.replace("$", "$$"))
-            self.prompts = dict(self.prompts, selector_collections=collections)
+            group = "reranker_instructions" if _rerank.use_ranker(ctx) else "selector_collections"
+            self.prompts = {**self.prompts, group: {**self.prompts[group], kind: criterion.replace("$", "$$")}}
         self.prompt = payload.get("prompt") or ""
         self.note = payload.get("note") or ""
         self.texts = {}
@@ -392,13 +396,13 @@ class Forks:
                 with self.lock:
                     cursor = payload.get("cursor")
                     edits = ("prompt", "note", "layout", "learn")
-                    selector = ("selector_think", "note_criterion")
+                    selector = ("selector_think", *CRITERIA)
                     selected = [key for key in selector if payload.get(key) is not None]
                     if selected and (len(selected) != 1 or payload.get("rebuild") is not True
                                      or payload.get("discard") or any(payload.get(k) is not None for k in edits)):
                         raise ValueError("Compare one selector change at a time on a fresh checkpoint rebuild.")
-                    if payload.get("note_criterion") is not None and not payload["note_criterion"].strip():
-                        raise ValueError("Enter a Note relevance criterion or leave the field empty.")
+                    if any(not payload[k].strip() for k in selected if k in CRITERIA):
+                        raise ValueError("Enter a relevance criterion or omit the field.")
                     if cursor:
                         key = cursor
                         running = None
@@ -429,7 +433,7 @@ class Forks:
                     branch = Branch(ctx, payload)
             events = []
             with _contract.bind(branch.prompts, ctx.demand_engine, branch.policy, ctx.codec, ctx.clock), \
-                    _recall.branch_queries(branch.selector_think, branch.note_criterion), \
+                    _recall.branch_queries(branch.selector_think), \
                     _journal.private_archive(branch.texts, archive_id=branch.archive_id, vectors=branch.vectors,
                                              recall_events=events):
                 with branch.space.activate():

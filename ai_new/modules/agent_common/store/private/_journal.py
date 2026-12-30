@@ -61,6 +61,10 @@ class JournalCursor:
 
 
 class Journal(JournalCursor):
+    def lookup_text(self, identity, **request):
+        from . import _fulltext
+        return _fulltext.lookup(self, identity, **request)
+
     def __init__(self, directory, ref):
         super().__init__(ref)
         self.path = (directory / (self.uid + ".sqlite3")).absolute()

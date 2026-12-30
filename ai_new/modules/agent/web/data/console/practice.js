@@ -1032,6 +1032,7 @@ function selectionStage(trace,batch,i){
 function selectionReason({reason,template}){
     if(reason==="no_local_reranker")return "The dedicated reranker needs a local PC endpoint. Check the node's local model settings.";
     if(reason==="reranker_unavailable")return "The local reranker did not return a successful response.";
+    if(reason==="reranker_model_mismatch")return "The local reranker did not identify the expected model and template. Restart the PC resident from the same Hive release.";
     if(reason==="invalid_ranking"||reason==="incomplete_ranking")return "The reranker response did not provide one valid score for every document.";
     return reason&&typeof template==="string"&&template.trim()?reason+" · Template "+template:reason;
 }
@@ -1039,24 +1040,33 @@ function rankEvidence(trace){
     if(trace?.backend!=="reranker")return "";
     const scores=(trace.scores||[]).map(({number,score})=>{
         const item=trace.documents?.[number-1];
-        return "Document "+number+" → candidate "+(item?.number??number)+(item?.operation?" · "+item.operation:"")+" · "+score;
+        const range=item?.start===undefined?"":" · source ["+item.start+", "+item.end+")";
+        return "Document "+number+" → candidate "+(item?.number??number)+(item?.operation?" · "+item.operation:"")+range+" · "+score;
     });
-    const details=[piece("Reranker relevance scores",trace.model+" · threshold "+trace.threshold,
+    const expected=trace.expected_model_sha256;
+    const model=trace.model?(expected?"Base model · "+trace.model:trace.model):"Model not recorded";
+    const threshold=Number.isFinite(trace.threshold)?" · threshold "+trace.threshold:"";
+    const details=[piece("Reranker relevance scores",model+threshold,
         scores.length?scores.join("\n"):"No validated scores","",false)];
+    if(trace.instruction)details.push(piece("Reranker instruction","",trace.instruction,"",false));
+    if(expected)details.push(piece("Expected model and template","SHA-256",expected,"",false));
     if(trace.reason)details.push(piece("Reason","",selectionReason(trace),"bad",false));
     for(const [n,batch] of (trace.batches||[]).entries()){
         const label="Batch "+(n+1)+" · ";
-        const timings=[batch.pair_bytes+" pair bytes",batch.reused?"Reused":"",
+        const timings=[Number.isFinite(batch.pair_bytes)?batch.pair_bytes+" pair bytes":"",batch.reused?"Reused":"",
             Number.isFinite(batch.queued_ms)?"Queue "+batch.queued_ms+" ms":"",
             Number.isFinite(batch.request_ms)?"Request "+batch.request_ms+" ms":""].filter(Boolean).join(" · ");
         if(typeof batch.request?.query==="string")
             details.push(piece(label+"Reranker query","Text in this request",batch.request.query,"",false));
         details.push(piece(label+"Reranker input",timings,batch.request,"selectorInput",false));
         if(batch.error)details.push(piece(label+"Transport error",batch.code||"",batch.error,"bad",false));
-        details.push(piece(label+"Source ranges","Character positions in each document",
+        details.push(piece(label+"Source ranges","Character positions in the original query and documents",
             {sources:trace.sources,query:batch.query_ranges,documents:batch.document_ranges},"",false));
-        if(typeof batch.response==="string")details.push(piece(label+"Reranker output",
-            "Response indices start at zero",batch.response,"selectorAnswer",false));
+        if(typeof batch.response==="string"){
+            const verified=expected&&batch.state==="selected"?"Model alias verified · ":"";
+            details.push(piece(label+"Reranker output",verified+"Response indices start at zero",
+                batch.response,"selectorAnswer",false));
+        }
     }
     return details.join("");
 }
@@ -1112,10 +1122,10 @@ function recallSelection(label,lookup,candidates,shown,actions=""){
         trace?.state==="unavailable"?"Selection unavailable":(trace?.state||lookup.state).replaceAll("_"," ");
     const timing=Number.isFinite(trace?.elapsed_ms)?" · "+trace.elapsed_ms+" ms":"";
     let body="";
-    if(lookup.query_mode==="combined"){
-        body+=piece("Vector query","Current work and new evidence",lookup.query,"",false);
+    if(lookup.query_mode==="combined"&&lookup.query){
+        body+=piece("Vector query","Text for matching",lookup.query,"",false);
         if(lookup.query_prefix)body+=piece("Embedding prefix","Added before the query",lookup.query_prefix,"",false);
-        if(lookup.triggers?.length>1){
+        if(lookup.triggers?.length){
             const sources=lookup.triggers.map((row,i)=>piece("Source "+(i+1),
                 [row.origin,row.invocation,row.excerpted?"Excerpt":""].filter(Boolean).join(" · "),row.query));
             body+=fold("Query sources",plural(sources.length,"source"),sources.join(""),"piece");
@@ -1128,7 +1138,7 @@ function recallSelection(label,lookup,candidates,shown,actions=""){
     }else if(lookup.query)body+=piece("Vector query","",lookup.query,"",false);
     if(lookup.failure?.query)body+=piece("Failure query","",lookup.failure.query,"",false);
     if(lookup.repeat?.query)body+=piece("Repeat query","",lookup.repeat.query,"",false);
-    if(candidates.length)body+=piece("Vector candidates","Shortlist positions in retrieval order",candidates.join("\n"));
+    if(candidates.length)body+=piece(label==="Memory"?"Memory candidates":"Vector candidates","Shortlist positions in retrieval order",candidates.join("\n"));
     if(trace?.oversized?.length)body+=piece("Too large to review","Candidate numbers",trace.oversized,"bad");
     body+=rankEvidence(trace);
     for(const [i,batch] of (trace?.backend==="reranker"?[]:trace?.batches||(trace?[trace]:[])).entries()){
@@ -1156,7 +1166,13 @@ function recallSelections(d){
     const trigger=n=>Number.isSafeInteger(n)?" · Trigger "+n:"";
     const toolRows=(tools?.shortlist||[]).map((name,i)=>(i+1)+" · "+name+trigger(tools.shortlist_triggers?.[i]));
     const noteRows=(notes?.shortlist||[]).map((n,i)=>(i+1)+" · "+n.name+" · "+n.source+" · "+n.cosine+trigger(n.trigger));
-    const memoryRows=(memory?.candidates||[]).filter(c=>c.position).map(c=>c.position+" · Round "+c.number+" · "+c.origin+" · "+c.cosine+trigger(c.trigger));
+    const memoryRows=(memory?.candidates||[]).filter(c=>c.position).map(c=>{
+        const fields=[c.position,"Round "+c.number,c.origin||c.view];
+        if(Number.isSafeInteger(c.vector_rank))fields.push("Vector rank "+c.vector_rank);
+        if(Number.isFinite(c.cosine))fields.push("Cosine "+c.cosine);
+        if(Number.isSafeInteger(c.lexical_rank))fields.push("Full text rank "+c.lexical_rank);
+        return fields.filter(Boolean).join(" · ")+trigger(c.trigger);
+    });
     return recallSelection("Tools",tools,toolRows,selectedTools(d),selectorActions(d))+
         recallSelection("Notes",notes,noteRows,selectedNotes)+
         recallSelection("Memory",memory,memoryRows,selectedMemory.map(m=>"Candidate "+m.position+" → Memory "+m.index+" · Round "+m.number))+

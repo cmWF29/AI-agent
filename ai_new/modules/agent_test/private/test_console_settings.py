@@ -83,7 +83,12 @@ class ConsoleSettings(unittest.TestCase):
             "sessions.reconcile.enabled": ("requires automatic ticket recovery",),
             "runtime.future_timeout": ("stop request", "pending"),
             "policy.recall.dialogue_page": ("user turns",),
-            "policy.recall.query_chars": ("assignment", "evidence", "reranking", "characters"),
+            "policy.recall.query_chars": (
+                "retrieval", "reranking", "characters", "entry", "assignment", "continuation",
+                "only new direct returns", "call order", "public tool results", "authored",
+                "child todos", "checklist steps", "correction", "entry text plus rejection",
+                "explicit searches", "original text",
+            ),
         }.items():
             with self.subTest(key=key):
                 field = self.fields[key]

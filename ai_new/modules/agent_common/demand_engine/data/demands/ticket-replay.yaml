@@ -100,8 +100,19 @@ what:
     actual independent request text and the candidate numbers chosen.
     For query_mode combined show one primary vector query, its recorded embedding
     prefix if present and its ordered sources with origin and invocation.
-    Show the actual reranking query per batch. Keep supplemental failure and
-    repeat queries separate. For historical per-trigger searches show the
+    Show Memory shortlist positions in retrieval order. Present the full-text rank
+    and vector rank separately when recorded, including both for a combined
+    match. Never invent a cosine score for a text-only result. Preserve zero scores.
+    Show the actual reranking query per batch including its instruction.
+    When recorded, display the task instruction separately and identify the
+    base file. Keep the expected derived model digest in collapsed diagnostics.
+    Mark a verified model alias only for validated responses under this contract.
+    Relate source ranges to the original query and documents. Show each
+    Memory sentence group's original half-open character range beside its
+    score and candidate number. Explain how
+    to correct a resident model mismatch. Label the vector query independently
+    of its sources. Keep historical failure and repeat queries separate.
+    For historical per-trigger searches show the
     recorded queries and candidate trigger positions separately. Preserve a
     single saved query as a whole when sources are absent. Never split
     multiline text to infer triggers. For a Note selection

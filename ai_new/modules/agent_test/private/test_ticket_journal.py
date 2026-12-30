@@ -2,7 +2,7 @@
 import tempfile
 import hashlib
 import json
-from ai_new.modules.agent_test.private._prompt_fixture import read_archive, native_reply, assignment, prompt
+from ai_new.modules.agent_test.private._prompt_fixture import fixture_store, read_archive, native_reply, assignment, prompt
 from types import SimpleNamespace
 import unittest
 from ai_new.modules.agent_test.private._prompt_fixture import bind_case, SessionRecord, MODULES, load
@@ -92,7 +92,7 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
         self.limit = 8192
         self.schema_tokens = 0
         self.exact = True
-        self.ctx = SimpleNamespace(cfg={"llm": dict(base_url="http://localhost:11434/v1", context_length=16384)},
+        self.ctx = SimpleNamespace(storage=fixture_store(self), cfg={"llm": dict(base_url="http://localhost:11434/v1", context_length=16384)},
                                    resident_counts=_resident_counts,
                                    api=self, ApiError=ApiError, runtime=SimpleNamespace(cancelled=lambda *_: False))
         self.rec = dict(id="offline", ticket="T", project="P", kind="ticket",
@@ -165,7 +165,7 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(p["tools"])
         self.assertNotIn("response_format", p)
         reply = step if isinstance(step, dict) and "finish" in step else native_reply(step)
-        return dict(reply, wire=dict(request=self.prompts[-1], response=json.dumps(reply)))
+        return dict(reply, wire=dict(request=json.dumps(dict(messages=p["messages"], tools=p["tools"])), response=json.dumps(reply)))
 
     async def simulate(self, *answers, blocked=False, notes=()):
         self.answers = iter(answers)
@@ -350,7 +350,9 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(retry["window"]["truncated_at"], truncated["usage"]["completion_tokens"])
         parts = retry["input_map"]["parts"]
         self.assertEqual(sum(p["length"] for p in parts), len(message))
-        self.assertEqual({p["kind"] for p in parts}, {"input", "diagnostic"})
+        self.assertEqual({p["kind"] for p in parts}, {"input", "diagnostic", "memory_quote"})
+        self.assertEqual(retry["memory_lookup"]["state"], "no_new_text")
+        self.assertIn(prompt("recall.memory_vector_error"), message)
         self.assertNotIn("result_sources", retry)
         restored = await self.page(21, view="input", offset=len(task), limit=500)
         self.assertIn("Latest command did not run", restored["text"])
@@ -429,7 +431,9 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(len(list(expanded["practices"])), 9)
             for number, prompt in enumerate(self.prompts, 1):
                 wire = json.loads(self.files[f"wire/offline/practice-{number}.jsonl"])["wire"]
-                self.assertEqual(wire["request"], prompt)
+                request = json.loads(wire["request"])
+                self.assertTrue(request["tools"])
+                self.assertEqual("".join(m["content"] or "" for m in request["messages"][1:]), prompt)
             self.assertEqual(json.loads(wire["response"]), native_reply("final"))
             from ai_new.modules.agent.todos.private import _replay
             ticket = dict(id="T", pm="offline", project="P")
@@ -497,16 +501,20 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(window["removed"], 1)
         self.assertNotIn("first" * 200, self.prompts[2])
         self.assertIn("child report", self.prompts[3])
-        self.assertEqual(self.prompts[4], prompt("user.input", origin=prompt("user.root"), text="updated requirement"))
+        self.assertEqual(self.rec["practices"][4]["memory_lookup"]["state"], "no_new_text")
+        self.assertEqual(self.prompts[4], prompt("recall.memory_vector_error") + "\n\n"
+                         + prompt("user.input", origin=prompt("user.root"), text="updated requirement"))
 
     async def test_oversize_input_and_new_root(self):
         self.rec["meta"]["request"] = "input" * 7000 + "end"
         await self.simulate(self.done("first"))
-        self.assertIn(prompt("recall.assignment_source", args='{"number":1,"view":"input"}'), self.prompts[0])
+        self.assertIn(prompt("recall.assignment_source", args='{"action":"read","number":1,"view":"input"}'), self.prompts[0])
         self.assertNotIn("input" * 100, self.prompts[0])
         self.rec["messages"].append(dict(kind="human", content="new goal"))
         await self.simulate(self.done("second"))
-        self.assertEqual(self.prompts[1], prompt("user.input", origin=prompt("user.root"), text="new goal"))
+        self.assertEqual(self.rec["practices"][1]["memory_lookup"]["state"], "no_new_text")
+        self.assertEqual(self.prompts[1], prompt("recall.memory_vector_error") + "\n\n"
+                         + prompt("user.input", origin=prompt("user.root"), text="new goal"))
         self.assertIn("end", (await self.page(1, view="input", offset=34900))["text"])
 
     async def test_current_long_input_survives_page_changes_and_correction(self):
@@ -514,32 +522,32 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
         task = first + "\n" + "record\n"*9000 + last
         edge = _execute.window.policy.context.assignment_edge_chars
         self.rec["meta"]["request"] = task
-        self.results = ["previous page", "new page"]
-        calls = [self.direct(("archive", dict(number=n, view="input", offset=n))) for n in (1, 2)]
+        pages = ("previous page", "", "new page")
+        self.results = [json.dumps(dict(number=n, view="input", offset=n, text=page))
+                        for n, page in enumerate(pages, 1)]
+        calls = [self.direct(("memory", dict(action="read", number=n, view="input", offset=n)))
+                 for n in range(1, len(pages) + 1)]
         with patch.object(_execute.recall, "active_memory", wraps=_execute.recall.active_memory) as lookup:
             await self.simulate(*calls, dict(finish="stop", content=""), self.done("final"))
-        self.assertEqual(len(self.prompts), 4)
-        self.assertEqual(lookup.await_count, 4)
+        excerpt = task[:edge] + "\n" + task[-edge:]
+        queries = [excerpt, *pages, excerpt + "\n\n" + prompt("recall.selector_protocol")]
+        self.assertEqual(len(self.prompts), len(queries))
+        self.assertEqual([call.args[3] for call in lookup.await_args_list], queries)
         for index, message in enumerate(self.prompts):
             self.assertIn(task[:edge], message)
             self.assertIn(task[-edge:], message)
-            self.assertIn(prompt("recall.assignment_source", args='{"number":1,"view":"input"}'), message)
-            self.assertEqual(self.rec["practices"][index]["input_map"]["parts"][0]["source_number"], 1)
+            self.assertIn(prompt("recall.assignment_source", args='{"action":"read","number":1,"view":"input"}'), message)
+            parts = self.rec["practices"][index]["input_map"]["parts"]
+            assignment, = [part for part in parts if part["kind"] == "input"]
+            self.assertEqual(assignment["source_number"], 1)
             self.assertNotIn("record\n"*100, message)
-            query = lookup.await_args_list[index].args[3]
-            excerpt = task[:edge] + "\n" + task[-edge:]
-            self.assertIn(excerpt, query)
-            if index < 3:
-                self.assertEqual(query, excerpt)
-            else:
-                self.assertIn(prompt("recall.selector_protocol"), query)
-            for value in ("previous page", "new page", "archive", "offset"):
-                self.assertNotIn(value, query)
+            for number, page in enumerate(pages, 1):
+                if index == number:
+                    self.assertIn(self.results[number - 1], message)
+                elif page:
+                    self.assertNotIn(page, message)
             raw = _execute.window.resolve(self.ctx, self.rec["sources"][f"input/{index+1}"])
             self.assertTrue(raw.startswith(task))
-        self.assertIn("new page", self.prompts[2])
-        self.assertNotIn("previous page", self.prompts[2])
-        self.assertNotIn("new page", self.prompts[3])
 
     async def test_archived_child_uses_its_own_source_on_resume(self):
         child = dict(goal="Find the issue.", context="Long context\n"*4000,
@@ -550,8 +558,10 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
         issued, = self.rec["practices"][0]["messages"][0]["tool_calls"]
         self.assertEqual(issued["function"], dict(name="todo", arguments=child))
         for index, message in enumerate(self.prompts[1:3], 1):
-            self.assertIn(prompt("recall.assignment_source", args='{"number":2,"view":"input"}'), message)
-            self.assertEqual(self.rec["practices"][index]["input_map"]["parts"][0]["source_number"], 2)
+            self.assertIn(prompt("recall.assignment_source", args='{"action":"read","number":2,"view":"input"}'), message)
+            parts = self.rec["practices"][index]["input_map"]["parts"]
+            assignment, = [part for part in parts if part["kind"] == "input"]
+            self.assertEqual(assignment["source_number"], 2)
             self.assertIn(child["goal"], message)
             self.assertIn(child["constraints"], message)
             self.assertIn(child["expected_output"], message)
@@ -572,11 +582,12 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
         method = dict(id="fixture", source="user", method="reranked", revision="1",
                       tools=["memory"], overview="Review past entries.")
         load_memory = self.direct(("means", dict(collection="tools", query="memory")))
-        await self.simulate(self.todo("read"), load_memory, self.direct(("memory", dict(query="goal")), ("exec", {})),
+        await self.simulate(self.todo("read"), load_memory, self.direct(("memory", dict(action="search", query="goal")), ("exec", {})),
                             self.done("memory answer"), self.done("final"), notes=[method])
         _, discovery, reading, child, parent = self.rec["practices"]
-        self.assertNotIn("memory", discovery["offered"])
-        self.assertEqual(discovery["tool_references"]["memory"], [dict(kind="note", index=1)])
+        self.assertIn("memory", discovery["offered"])
+        self.assertIn(dict(kind="direct"), discovery["tool_sources"]["memory"])
+        self.assertIn(dict(kind="note", index=1), discovery["tool_sources"]["memory"])
         lookup, = discovery["observations"].values()
         self.assertEqual((lookup["operation"], lookup["ok"], lookup["offered"]), ("means.tools", True, ["memory"]))
         self.assertIn("exact ID · memory", self.prompts[2])
@@ -585,10 +596,12 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([row["name"] for row in reading["observations"].values()], ["memory", "exec"])
         memory, _ = reading["observations"].values()
         self.assertIn("memory", child["offered"])
-        self.assertIn(dict(kind="receipt_action", operation="memory.query", number=reading["practice_id"], invocation=memory["invocation"]),
-                      child["tool_sources"]["memory"])
-        self.assertNotIn("memory", parent["offered"])
-        self.assertNotIn("memory", parent["tool_sources"])
+        for recipient in (child, parent):
+            self.assertIn("memory", recipient["offered"])
+            self.assertIn(dict(kind="direct"), recipient["tool_sources"]["memory"])
+            self.assertIn(dict(kind="memory_search", operation="memory.search", number=reading["practice_id"],
+                               invocation=memory["invocation"]), recipient["tool_sources"]["memory"])
+            self.assertFalse(any(s["kind"] == "lookup" for s in recipient["tool_sources"]["memory"]))
         for value in outputs.values():
             self.assertNotIn(value, self.prompts[1])
             self.assertNotIn(value, self.prompts[2])

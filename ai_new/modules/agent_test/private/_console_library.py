@@ -150,10 +150,10 @@ def browser_library(page, case, record=None):
         root.locator('[data-op="back"]').click()
         expect(root.locator(".lib-browse")).to_be_visible()
     from unittest.mock import patch
-    markdown = "# Review\nRead the draft. Check the conclusion. <script>fail()</script>"
+    markdown = "# Review\r\nRead the draft. Check the conclusion. <script>fail()</script>\r\n"
     root.locator("input[type=file]").set_input_files(dict(
         name="SKILL.md", mimeType="text/markdown", buffer=markdown.encode()))
-    expect(root.locator('[name="markdown"]')).to_have_value(markdown)
+    expect(root.locator('[name="markdown"]')).to_have_value(markdown.replace("\r\n", "\n"))
     expect(root.locator(".lib-browse")).to_be_hidden()
     async def propose(ctx, payload):
         wire = json.loads(payload["body"])
@@ -183,12 +183,109 @@ def browser_library(page, case, record=None):
     root.locator('[type="search"]').fill("Preview review")
     root.locator(".lib-list button").first.click()
     expect(root.locator(".lib-plan li strong")).to_have_text(["Draft", "Closing claim"])
+    root.locator('[data-op="view-source"]').click()
+    expect(root.locator(".lib-source pre")).to_have_text(markdown)
+    expect(root.locator(".lib-source script")).to_have_count(0)
+    with page.expect_download() as original:
+        root.locator('[data-op="download-source"]').click()
+    case.assertEqual(original.value.path().read_bytes(), markdown.encode(),
+                     "Check Markdown decoding and source storage. The original must retain CRLF and trailing lines.")
+    with patch.dict(case.ctx.api._routes["net.request_stream"], fn=propose, is_async=True):
+        root.locator('[data-op="readapt"]').click()
+        root.locator('[data-op="adapt"]').click()
+        expect(root.locator(".lib-status")).to_contain_text("Draft only")
+    expect(root.locator('[data-op="save"]')).to_have_text("Save Checklist")
+    page.once("dialog", lambda d: d.accept())
+    root.locator('[data-op="back"]').click()
+    expect(root.locator(".lib-plan li strong")).to_have_text(["Draft", "Closing claim"])
     root.locator('[data-op="edit"]').click()
     expect(focus.last).to_have_value("Closing claim")
+    with page.expect_download() as exported:
+        root.locator('[data-op="export"]').click()
+    saved = json.loads(exported.value.path().read_bytes())["row"]
+    case.assertEqual(saved["markdown"], markdown)
+    case.assertNotIn("source_sha256", saved)
     page.once("dialog", lambda d: d.accept())
     root.locator('[data-op="remove"]').click()
     expect(root.locator(".lib-status")).to_contain_text("Saved.")
     expect(root.locator(".lib-list button").first).to_be_visible()
+
+    def batch(entries, op):
+        root.locator('.lib-browse input[type=file]').set_input_files(dict(
+            name="reviewed.json", mimeType="application/json", buffer=json.dumps(entries).encode()))
+        expect(root.locator(".lib-editor script")).to_have_count(0)
+        submit = root.locator(f'[data-op="{op}"]')
+        expect(submit).to_be_visible()
+        page.once("dialog", lambda dialog: dialog.dismiss())
+        submit.click()
+        expect(submit).to_be_visible()
+        page.once("dialog", lambda dialog: dialog.accept())
+        submit.click()
+        expect(root.locator(".lib-status")).to_contain_text("Saved.")
+        expect(root.locator(".lib-status")).to_contain_text("updated")
+
+    attached = dict(saved, path=["Fixture", "Source attachment"], provenance={"source": "fixture/example.md"})
+    attached.pop("markdown")
+    extra = dict(provenance=dict(source="fixture/secondary.md", license="Second license"),
+                 markdown="# Second original\r\n<script>fail()</script>\r\n")
+    saved["additional_sources"] = [extra]
+    batch([saved, attached], "install_batch")
+    replacement = "\ufeff# New revision\r\n<x>plain text</x>\n"
+    batch([dict(markdown=replacement, provenance=attached["provenance"])], "attach_sources")
+    for item in (saved, attached):
+        root.locator('[type="search"]').fill(item["path"][-1])
+        root.locator(".lib-list button").first.click()
+        originals = [item, *item.get("additional_sources", [])]
+        sources = root.locator(".lib-source")
+        expect(sources).to_have_count(len(originals))
+        for index, original in reversed(list(enumerate(originals))):
+            source = sources.nth(index)
+            source.locator('[data-op="view-source"]').click()
+            expected = original.get("markdown", replacement)
+            expect(source.locator("pre")).to_have_text(expected)
+            expect(source.locator("script")).to_have_count(0)
+            if index:
+                source.get_by_text("Source and license", exact=True).click()
+                expect(source).to_contain_text(original["provenance"]["license"])
+            with page.expect_download() as downloaded:
+                source.locator('[data-op="download-source"]').click()
+            case.assertEqual(downloaded.value.path().read_bytes(), expected.encode(),
+                             "Check Library source selection and UTF-8 export for each original.")
+        root.locator('[data-op="edit"]').click()
+        if item is saved:
+            root.locator('[name="replacement"]').set_input_files(dict(
+                name="new.md", mimeType="text/markdown", buffer=replacement.encode()))
+            page.once("dialog", lambda dialog: dialog.accept())
+            root.locator('[data-op="save"]').click()
+            expect(root.locator(".lib-status")).to_contain_text("Saved.")
+            root.locator('[type="search"]').fill(saved["path"][-1])
+            root.locator(".lib-list button").first.click()
+            root.locator('[data-op="edit"]').click()
+            with page.expect_download() as updated:
+                root.locator('[data-op="export"]').click()
+            exported_row = json.loads(updated.value.path().read_bytes())["row"]
+            case.assertEqual(exported_row["markdown"], replacement)
+            case.assertEqual(exported_row["additional_sources"], [extra],
+                             "Replacing the primary must keep the other original and its provenance in exports.")
+        page.once("dialog", lambda dialog: dialog.accept())
+        root.locator('[data-op="remove"]').click()
+        expect(root.locator(".lib-status")).to_contain_text("Saved.")
+        expect(root.locator(".lib-list")).not_to_contain_text(item["path"][-1])
+    root.locator(".lib-browse input[type=file]").set_input_files(dict(
+        name="exported.json", mimeType="application/json", buffer=json.dumps(exported_row).encode()))
+    expect(root.locator('[name="share-source"]')).not_to_be_checked()
+    expect(root.locator(".lib-editor")).to_contain_text(extra["provenance"]["source"])
+    expect(root.locator(".lib-editor script")).to_have_count(0)
+    page.once("dialog", lambda dialog: dialog.accept())
+    root.locator('[data-op="save"]').click()
+    expect(root.locator(".lib-status")).to_contain_text("Saved.")
+    root.locator('[type="search"]').fill(saved["path"][-1])
+    root.locator(".lib-list button").first.click()
+    expect(root.locator(".lib-source")).to_have_count(2)
+    root.locator('[data-op="edit"]').click()
+    page.once("dialog", lambda dialog: dialog.accept())
+    root.locator('[data-op="remove"]').click()
+    expect(root.locator(".lib-status")).to_contain_text("Saved.")
     target = ("methods", "install")
     row = dict(path=["Fixture", "Draft review"], overview="A draft.", step="Read the draft.",
                focus='Review <gaps> and "examples"',

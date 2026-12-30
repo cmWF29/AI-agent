@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -130,6 +131,22 @@ def decoder_command(ollama, models, settings):
     return dict(spec, arguments=subprocess.list2cmdline(command))
 
 
+def hub_cache():
+    cache = Path(os.getenv("XDG_CACHE_HOME", Path.home() / ".cache"))
+    home = Path(os.getenv("HF_HOME", cache / "huggingface"))
+    return Path(os.getenv("HF_HUB_CACHE") or os.getenv("HUGGINGFACE_HUB_CACHE") or home / "hub").expanduser()
+
+
+def verify_weights(path, digest, header=None):
+    with path.open("rb") as stream:
+        if header is not None:
+            if stream.read(len(header)) != header:
+                raise ValueError(f"Reranker header mismatch for {path}. Check the template and derived SHA-256.")
+            stream.seek(0)
+        if hashlib.file_digest(stream, "sha256").hexdigest() != digest:
+            raise ValueError(f"Reranker SHA-256 mismatch for {path}. Check the pinned weights and cache.")
+
+
 def reranker_weights(settings):
     """Reuse the exact Hub snapshot or blob. Publish a download only after verification."""
     pin = settings["reranker_model"]
@@ -138,21 +155,13 @@ def reranker_weights(settings):
             or not re.fullmatch(r"[a-f0-9]{40}", revision) or not re.fullmatch(r"[\w.-]+\.gguf", filename)
             or not re.fullmatch(r"[a-f0-9]{64}", digest)):
         raise ValueError("Invalid reranker model pin in platform-contract.yaml.")
-    cache = Path(os.getenv("XDG_CACHE_HOME", Path.home() / ".cache"))
-    home = Path(os.getenv("HF_HOME", cache / "huggingface"))
-    root = Path(os.getenv("HF_HUB_CACHE") or os.getenv("HUGGINGFACE_HUB_CACHE") or home / "hub")
-    hub = root.expanduser() / ("models--" + repo.replace("/", "--"))
+    hub = hub_cache() / ("models--" + repo.replace("/", "--"))
     snapshot = hub / "snapshots" / revision / filename
     blob = hub / "blobs" / digest
 
-    def verify(path):
-        with path.open("rb") as stream:
-            if hashlib.file_digest(stream, "sha256").hexdigest() != digest:
-                raise ValueError(f"Reranker SHA-256 mismatch for {path}. Check the pinned weights and cache.")
-
     for path in (snapshot, blob):
         if path.is_file():
-            verify(path)
+            verify_weights(path, digest)
             return path
     if os.getenv("HF_HUB_OFFLINE", "").lower() in ("1", "true", "yes", "on"):
         raise FileNotFoundError(f"Offline mode requires the pinned reranker in {snapshot} or {blob}.")
@@ -162,9 +171,48 @@ def reranker_weights(settings):
         pending = Path(temporary) / filename
         with urlopen(url, timeout=settings["reranker"]["download_timeout_seconds"]) as response, pending.open("wb") as target:
             shutil.copyfileobj(response, target)
-        verify(pending)
+        verify_weights(pending, digest)
         pending.replace(blob)
     return blob
+
+
+def reranker_gguf(settings):
+    """Patch only the pinned GGUF v3 string. Tensor offsets are relative to the aligned data start."""
+    pin = settings["reranker_model"]
+    digest, template = pin["derived_sha256"], pin["template"]
+    size, alignment = pin["header_bytes"], pin["alignment"]
+    if (not re.fullmatch(r"[a-f0-9]{64}", digest) or digest == pin["sha256"]
+            or size <= 0 or alignment <= 0 or template.count("{query}") != 1 or template.count("{document}") != 1):
+        raise ValueError("Check the reranker GGUF layout, template and derived SHA-256 in platform-contract.yaml.")
+    target = hub_cache() / "hive-rerank" / f"{digest}.gguf"
+    with reranker_weights(settings).open("rb") as source:
+        header = source.read(size)
+        length = struct.Struct("<Q")
+        key = b"tokenizer.chat_template.rerank"
+        field = length.pack(len(key)) + key + b"\x08\x00\x00\x00"  # GGUF_TYPE_STRING
+        prefix, found, tail = header.partition(field)
+        if (not header.startswith(b"GGUF\x03\x00\x00\x00") or len(header) != size
+                or not found or field in tail or len(tail) < length.size
+                or source.read(-size % alignment) != bytes(-size % alignment)):
+            raise ValueError("Check the pinned GGUF header, rerank metadata and tensor alignment.")
+        end = length.size + length.unpack_from(tail)[0]
+        if end > len(tail):
+            raise ValueError("Truncated GGUF rerank template.")
+        replacement = template.encode("utf-8")
+        header = prefix + field + length.pack(len(replacement)) + replacement + tail[end:]
+        header += bytes(-len(header) % alignment)
+        if target.is_file():
+            verify_weights(target, digest, header)
+        else:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with tempfile.TemporaryDirectory(dir=target.parent) as temporary:
+                pending = Path(temporary) / target.name
+                with pending.open("wb") as output:
+                    output.write(header)
+                    shutil.copyfileobj(source, output)
+                verify_weights(pending, digest, header)
+                pending.replace(target)
+    return target
 
 
 def reranker_command(ollama, settings):
@@ -176,8 +224,9 @@ def reranker_command(ollama, settings):
         raise ValueError(f"Unsupported GPU rank cache for {model['filename']}. "
                          f"Choose reranker.kv_cache from {model['gpu_kv_formats']}.")
     spec = server_installation(ollama, settings["resident"], cuda=cuda)
+    spec.update(model_path=str(reranker_gguf(settings).absolute()), model_alias=model["derived_sha256"])
     command = [
-        "--model", str(reranker_weights(settings)), "--offline", "--host", "127.0.0.1",
+        "--model", spec["model_path"], "--alias", spec["model_alias"], "--offline", "--host", "127.0.0.1",
         "--port", str(settings["ports"]["reranker"]), "--no-webui", "--reranking",
         "--pooling", "rank", "--embedding", "--ctx-size", str(rank["context_tokens"] * rank["parallel"]),
         "--batch-size", str(rank["batch_tokens"]), "--ubatch-size", str(rank["ubatch_tokens"]),

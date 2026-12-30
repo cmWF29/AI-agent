@@ -1,3 +1,4 @@
+missing_skill_original: Restore the referenced Skill original before changing the Checklist catalog.
 checkpoint_mismatch: "Checkpoint $revision is missing or has the wrong owner, project, ticket, practice or stack depth."
 inputs_missing: "Checkpoint $revision is missing its committed ticket and inbox revision references."
 human_mismatch: "The human message count at checkpoint $revision disagrees with assigned, superseded or pending inputs."
@@ -77,6 +78,7 @@ identity_mismatch: Vector index identity mismatch.
 cursor_race: Vector cursor changed concurrently. Retry from the current revision.
 cursor_backwards: Cannot move the vector cursor backwards.
 missing_vector: A vector is missing from the index.
+memory_filter: Invalid Memory tier, source, time or page filter.
 index_advanced: Memory index advanced during retrieval. Retry on the latest journal.
 bad_claim: Cannot establish ownership from a malformed storage claim.
 claim_busy: Another operation owns this record. Refresh and try again.
