@@ -65,17 +65,6 @@ class TicketExecution(TicketFixture):
             self.assertEqual((saved["id"], saved["meta"]["role_state"]), (owner, "completed"),
                              saved["meta"].get("recovery"))
 
-    def stage_data(self):
-        super().stage_data()
-        path = self.directory / "agent/todos/checklists.yaml"
-        library = load(path)
-        library["checklists"]["test.sequence"] = dict(
-            path=["Sequence"], overview="Collect two observations.", step="Inspect the first source.",
-            focus="What does the first source say?",
-            tree=[dict(id="second", step="Inspect the second source.", receive=[""],
-                       focus="Does the second source agree?")])
-        path.write_text(yaml.safe_dump(library), encoding="utf8")
-
     def setUp(self):
         super().setUp()
         self.ctx.cfg["llm"]["profiles"]["pc"].update(model="fixture",
@@ -94,18 +83,17 @@ class TicketExecution(TicketFixture):
         self.assertIn("first observation", str(second))
         self.assertNotIn("second observation", str(second))
         failure = after[-1]["content"].splitlines()[-1]
-        self.assertIn(failure, str(second[-1]["content"]))
-        call, = root[-2]["tool_calls"]
-        self.assertEqual(call["function"], run)
-        self.assertEqual((root[-1]["role"], root[-1]["tool_call_id"]), ("tool", call["id"]))
-        result = root[-1]["content"]
-        for item in ("first observation", "second observation", failure):
-            self.assertEqual(result.count(item), 1, (item, result))
-        self.assertLess(result.index("first observation"), result.index("second observation"),
-                        f"Initiating Checklist call collected replies out of order: {result}")
+        self.assertNotIn(failure, str(second[-1]["content"]), "Sibling receives authored replies only")
+        issued, one, two = root[-3:]
+        self.assertEqual([item["function"] for item in issued["tool_calls"]], run)
+        self.assertEqual([c["id"] for c in issued["tool_calls"]], [one["tool_call_id"], two["tool_call_id"]])
+        self.assertEqual([one["role"], two["role"]], ["tool", "tool"])
+        self.assertIn("first observation", one["content"], "Two Todo replies returned out of order")
+        self.assertIn("second observation", two["content"])
+        self.assertIn(failure, one["content"])
         self.assertEqual(delivery["content"], "collected")
         self.assertEqual([(e["name"], e["state"]) for e in delivery["evidence"]["events"]],
-                         [("memory.conversation", "failed"), ("checklist.run", "succeeded")])
+                         [("memory.conversation", "failed")])
 
     def test_missing_historical_rows_cannot_use_the_current_revision(self):
         # Current admission can still validate its anchors. Only the selected
@@ -174,12 +162,11 @@ class TicketExecution(TicketFixture):
         self.enterContext(patch.object(_contract, "run", observe_demand))
         runner = self.enterContext(patch.object(_runner, "run", wraps=_runner.run))
         consumer = self.enterContext(patch.object(_execute, "interpret", wraps=_execute.interpret))
-        self.scripted_notes("test.sequence", rounds={1})
         self.invoke("projects-create", name="demo")
         ticket = self.invoke("ticket-create", project="demo", goal="Inspect both sources.")
         tid, owner = ticket["id"], ticket["pm"]
-        run = dict(name="checklist", arguments=dict(action="run", index=1,
-                                                     **assignment("Inspect the sources.")))
+        run = [dict(name="todo", arguments=assignment("What does the first source say?")),
+               dict(name="todo", arguments=dict(assignment("Does the second source agree?"), receive=[1]))]
         failed = dict(name="memory", arguments=dict(action="conversation", turns=[99]))
         replies = [dict(here=[failed]), "first observation", "second observation", "collected"]
         snapshot = Path(self.enterContext(TemporaryDirectory()))
@@ -194,7 +181,7 @@ class TicketExecution(TicketFixture):
             return await self.fake_chat(ctx, payload)
 
         self.ctx.api.substitute("llm.chat", capture)
-        self.steps = iter([dict(here=[run]), *replies])
+        self.steps = iter([dict(here=run), *replies])
         head = self.run_ticket(owner)
         live = self.invoke("ticket-replay", id=tid)
         self.check_collection(self.turn_messages[1:], live["messages"][-1], run, failed)
@@ -219,8 +206,8 @@ class TicketExecution(TicketFixture):
                 self.check_collection(submitted, rows[-1]["delivery"], run, failed)
                 self.assertEqual(rows[-1]["delivery"]["evidence"]["events"],
                                  live["messages"][-1]["evidence"]["events"])
-                self.assertEqual([len(row["receipts"]) for row in rows], [1, 0, 1, 0])
-                for index, operation, success in ((0, failed, False), (2, run, True)):
+                self.assertEqual([len(row["receipts"]) for row in rows], [1, 0, 0, 0])
+                for index, operation, success in ((0, failed, False),):
                     receipt, = rows[index]["receipts"]
                     self.assertIs(receipt["ok"], success)
                     self.assertEqual(receipt["arguments"], operation["arguments"])
@@ -234,7 +221,6 @@ class TicketExecution(TicketFixture):
         self.addCleanup(restarted.doCleanups)
         restarted.setUp()
         restarted.addCleanup(restarted.ctx.runtime.shutdown)
-        restarted.scripted_notes("test.sequence", rounds=set())
         shutil.copytree(snapshot, restarted.directory / "agent", dirs_exist_ok=True)
         wait = restarted.ctx.api.call("tickets.journal", dict(id=owner))["value"]
         self.assertEqual(wait["journal"], decision["journal"])

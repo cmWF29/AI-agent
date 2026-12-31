@@ -4,92 +4,14 @@ from copy import deepcopy
 from . import _contract as contract
 
 
-_STEPS = {"step_ids", "steps", "parent_ids", "receive_from", "receive_to"}
 _SCALARS = ("string", "number", "boolean", "null")
 
 
-def _strings(values):
-    return isinstance(values, list) and all(isinstance(v, str) for v in values)
-
-
-def _check_columns(args):
-    """Explain every mismatched column before decoding a replacement tree."""
-    ids, steps = args.get("step_ids"), args.get("steps")
-    issues = []
-    replacing = bool(_STEPS.intersection(args))
-    required = set()
-    if replacing:
-        required.update(("step_ids", "steps"))
-        if not _strings(ids) or not _strings(steps) or len(ids) != len(steps):
-            issues.append(contract.text("flat", "steps"))
-        parents = args.get("parent_ids")
-        if "parent_ids" in args and (not _strings(parents) or not _strings(steps)
-                                    or len(parents) != len(steps)):
-            issues.append(contract.text("flat", "parents"))
-        if "receive_from" in args or "receive_to" in args:
-            required.update(("receive_from", "receive_to"))
-            sources, targets = args.get("receive_from"), args.get("receive_to")
-            if (not _strings(sources) or not _strings(targets) or len(sources) != len(targets)
-                    or targets and (not _strings(ids) or not set(targets).issubset(ids))):
-                issues.append(contract.text("flat", "edges"))
-    if "focus" in args:
-        titles = args["focus"]
-        if not _strings(titles) or not titles or any(not t.strip() or t.splitlines() != [t] for t in titles):
-            issues.append(contract.text("flat", "focus"))
-        if args.get("include"):
-            if issues:
-                issues.append(contract.text("flat", "composed_titles"))
-        elif _strings(steps) or (not replacing and "checklist_id" not in args):
-            extra = len(steps) if replacing else 0
-            if _strings(titles) and len(titles) != extra + 1:
-                issues.append(contract.text("flat", "titles", extra=extra, total=extra + 1))
-    if issues:
-        counts = []
-        for name in ("step_ids", "steps", "parent_ids", "receive_from", "receive_to", "focus", "include"):
-            if name in args:
-                count = len(args[name]) if _strings(args[name]) else contract.text("flat", "invalid_list")
-            elif name in required:
-                count = contract.text("flat", "missing")
-            else:
-                continue
-            counts.append(contract.text("flat", "column", field=name, count=count))
-        raise ValueError(contract.text("flat", "columns", counts=", ".join(counts), issues=" ".join(issues)))
-
-
-def checklist(args):
-    """Omission keeps the tree. Explicit empty step columns replace it with an empty tree."""
-    _check_columns(args)
-    if not _STEPS.intersection(args):
-        return args
-    ids, steps = args["step_ids"], args["steps"]
-    parents = args.get("parent_ids")
-    nodes = [dict(id=key, step=steps[i], parent=parents[i] if parents else "") for i, key in enumerate(ids)]
-    by_id = {node["id"]: node for node in nodes}
-    if "receive_from" in args or "receive_to" in args:
-        for source, target in zip(args["receive_from"], args["receive_to"], strict=True):
-            by_id[target].setdefault("receive", []).append(source)
-    return dict({k: v for k, v in args.items() if k not in _STEPS}, tree=nodes)
-
-
-def proposal(method):
-    """Expose a draft as the same arguments accepted by checklist.save."""
-    result = dict(method)
-    tree = result.pop("tree")
-    result.update(step_ids=[row["id"] for row in tree], steps=[row["step"] for row in tree],
-                  parent_ids=[row.get("parent", "") for row in tree])
-    links = [(source, row["id"]) for row in tree for source in row.get("receive", ())]
-    if links:
-        result.update(receive_from=[source for source, _ in links], receive_to=[target for _, target in links])
-    return result
-
-
 def check(name, args, spec, field):
-    """Reject nested values and mismatched columns before any call in the batch runs."""
+    """Reject nested values before any call in the batch runs."""
     if any(isinstance(v, dict) or isinstance(v, list) and any(isinstance(i, (dict, list)) for i in v)
            for v in args.values()):
         raise ValueError(contract.text("flat", "nested", field=field))
-    if args.get("action") == "save" and name == "checklist":
-        checklist(args)
 
 
 def leaf(prop, *, array=True):

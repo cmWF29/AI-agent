@@ -22,7 +22,7 @@ what:
     Count rejected submissions once per issuing practice, even if they contained
     multiple calls. A submission rejected before execution adds no tool outcome.
     Preserve issuing rounds and operation order within each round. Include returned
-    children and Checklist steps exactly once. Exclude sibling inputs, interrupted
+    children exactly once. Exclude sibling inputs, interrupted
     roots, earlier messages, Memory excerpts and user claims. An empty record has
     zero counts. Omit the evidence if its source or branch boundaries are missing.
     Do not infer task success or modify the reply. Derive evidence using the
@@ -49,7 +49,7 @@ what:
     Use each receipt's recorded search number.
     Keep open and closed histories and attachment references readable after a profile is
     removed. Return its recorded name with no current model or capacity.
-    Distinguish child Todos and Checklist steps across batches by their issuing round
+    Distinguish child Todos across batches by their issuing round
     and slot. Keep the literal delegated goal and the same identity across continuations.
     Keep the model reply separate from recorded actions. In Conversation expose a
     collapsed record for that delivery only, in execution order, with operation names
@@ -70,7 +70,7 @@ what:
     inside details. Apply the same filters in the tree, timeline and dependencies.
     Keep the first round of each Todo ahead of its input, reachable regardless of
     input length on phone and desktop. Offer a compact preview and an independent
-    disclosure for each recorded root request, child goal and Checklist title.
+    disclosure for each recorded root request and child goal.
     Preserve the original text, line breaks and reading position across a refresh.
     Identify ancestors shown only for context. Preserve the active view and filters on
     reload, history navigation and direct links. A newer selection or history entry
@@ -81,7 +81,7 @@ what:
     Show the pause reason and each renewed allowance beside Resume in Conversation,
     Activity and Files. Use the configured usage precision for fractional limits and totals.
     In Activity, keep Token usage collapsed until opened. Separate the main model, Tools,
-    Notes and Memory selectors. For each source show recorded calls,
+    Skills and Memory selectors. For each source show recorded calls,
     failures and reported input and output with their coverage. Divide cached tokens only
     by prompt tokens of calls with consistent cache measurements and show how many calls
     were measured. Preserve zero and distinguish missing counters and unavailable records.
@@ -93,11 +93,11 @@ what:
     Replace the same timeline row when a receipt arrives. Reload, recovery and private
     branches must not charge a saved request again. Never scan historical requests for
     this view or put usage diagnostics into model input.
-    Round details show document vector hits and insertions for Tools, Checklist and Memory
+    Round details show document vector hits and insertions for Tools, Skill and Memory
     separately from selector calls, reuse, inference time and reported token usage.
     Never copy reasoning channels into retrieval diagnostics or comparison text
     views. Preserve original private fields only in the request and response audit.
-    In Diagnostics, show separate Tools, Notes and Memory selections with elapsed time, the
+    In Diagnostics, show separate Tools, Skills and Memory selections with elapsed time, the
     actual independent request text and the candidate numbers chosen.
     Identify selector timing separately from query embedding. Show queue wait and transport
     time even on failed embedding requests. Keep a failed vector path visible when full text
@@ -108,7 +108,7 @@ what:
     Show Memory shortlist positions in retrieval order. Present the full-text rank
     and vector rank separately when recorded, including both for a combined
     match. Never invent a cosine score for a text-only result. Preserve zero scores.
-    For vector selection, display each Tool and Note candidate number,
+    For vector selection, display each Tool and Skill candidate number,
     name, cosine and selected positions separately from model calls.
     Keep execution and visible forms distinct from ranking. Report the
     same evidence on forks.
@@ -129,7 +129,7 @@ what:
     For historical per-trigger searches show the
     recorded queries and candidate trigger positions separately. Preserve a
     single saved query as a whole when sources are absent. Never split
-    multiline text to infer triggers. For a Note selection
+    multiline text to infer triggers. For a Skill selection
     show cited sources with their type, literal text and candidate numbers.
     Distinguish preliminary pages from a final comparison. Attribute visible
     choices to the final selection, keeping page responses separately inspectable.
@@ -137,9 +137,8 @@ what:
     from an empty choice and unavailable selection with its recorded
     cause. Include a failed batch's recorded template key beside the reason in
     replay and checkpoint details. Candidate numbers refer only to this ranking request.
-    Show current offers and visible Note positions from the recorded selections
-    for this decision. Keep Notes retained by indexed open visible in the input
-    and separate from automatic choices. Attribute Notes and Memory only to
+    Show current offers and visible Skill positions from the recorded selections
+    for this decision. Distinguish explicit Skill reads from automatic discovery. Attribute Skills and Memory only to
     final candidate positions that survived fitting, using their visible indices.
     Use the same recorded lookup sources in private checkpoint comparisons.
     Never display hidden reasoning or the candidate and reservation storage keys.
@@ -155,7 +154,7 @@ what:
     as a returned result or show zero calls while it runs.
     Show the last recorded request's thinking setting with its round number, when available.
     Show measured model timing separately from transport time. Missing measurements stay unknown.
-    In the round inspector, show the recorded model and the Notes visible in that request.
+    In the round inspector, show the recorded model and the Skills visible in that request.
     Distinguish native tools, references and execution.
     Return origins.tools as a mapping from each offered tool name to its list of reasons.
     Return origins.references for names visible only in the fitted directory or search receipts.
@@ -166,7 +165,7 @@ what:
     entry. A tool offered for a failed call alone stays visible without selection
     credit. Preserve the recorded sources of historical requests.
     Each reason has a kind and, when relevant, the source round number, invocation,
-    operation, search number, candidate position, visible Note index or action.
+    operation, search number, candidate position, visible Skill index or action.
     Show every recorded reason in this request, including concurrent receipt and lookup grants.
     Distinguish receipt readers from retained offers and link the issuing rounds.
     Keep the original reply and show its execution evidence before expanding anything.
@@ -182,25 +181,24 @@ what:
     Render missing, malformed or empty source records as Source not recorded.
     Preserve the recorded request and response even when diagnostics are unavailable.
     Never fill a missing reason by scanning earlier offers. Keep historical matches
-    distinct from Notes and searches in this request.
+    distinct from Skills and searches in this request.
     Start with the ordered model input, output and observed effects. Keep the reason each
     tool was offered in a collapsed disclosure. For managed native requests show the
     exact decoder_request.prompt from the first response event of that exchange.
     Identify a missing recording without reconstructing it. Keep adapter messages and
     machine-readable tool schemas separate from the prompt. Identify the actual wire channel separately
-    from local validation. Distinguish request-local Memory and Note indices from practice
+    from local validation. Distinguish request-local Memory and Skill indices from practice
     numbers. Keep internal fingerprints out of the navigation and cache counters. Keep
     the full request and response available as recorded, including malformed decisions.
-    Show the actual tool names, matching subset, optional Notes and source rounds for
+    Show the actual tool names, matching subset, optional Skills and source rounds for
     visible Memory before unfolding technical details. Label library paths as console
-    metadata alongside each optional Note. Retain its recorded title, situation,
-    and ordered focus titles without substituting later edits.
+    metadata alongside each optional Skill. Retain its recorded name and description without substituting later edits.
     Label the recorded ticket_paths span as Ticket Files at request start, separately
     from authored input, rejection and Memory. Display the recorded checklist_notes span once at its message position,
     including after a tool result. Show system notices once in the system prompt.
-    Visible Checklist choices cannot identify system text as a Note.
+    Visible Skill choices cannot identify system text as a Skill.
     Preserve the raw call list and match receipts to original call positions.
-    Report Checklist requests and observed open or run receipts separately,
+    Report Skill requests and observed read or save receipts separately,
     including failures and missing results.
     Keep historical whole-response grammars and archived answers readable as recorded.
     Preserve message order. Show a
@@ -210,8 +208,8 @@ what:
     next round before diagnostics. Keep a missing result distinct from a failed call.
     Read the active selector_backend from the console settings. Hide
     criterion edits in vector selection mode and omit those fields on submission.
-    Under chat selector checkpoint rebuild edits, offer a private Note
-    relevance criterion alongside the prompt and Note fields. A filled criterion
+    Under chat selector checkpoint rebuild edits, offer a private Skill
+    relevance criterion alongside the prompt and Skill fields. A filled criterion
     creates its own branch and leaves the current control untouched. Show each
     branch's selector inputs and answers and retain them in the export.
     Never apply a hidden field in another study.
@@ -220,7 +218,7 @@ what:
     target profile. Override only selector_think. Leave the main model and global settings unchanged. Preserve the branch
     settings on continuation through the active branch cursor.
     In each decision show eligible counts, selected positions, timing and reported
-    token usage separately for Tools, Notes and Memory. Distinguish a fresh request,
+    token usage separately for Tools, Skills and Memory. Distinguish a fresh request,
     reuse, failure, an empty choice and no recorded request. Compare positions
     only within the current shortlist. Candidates can change with practice.
     Separate final offers from actual receipts. Let the operator expand the main

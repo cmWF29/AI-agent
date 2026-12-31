@@ -24,25 +24,13 @@ class Reader:
         out, self.body = self.body[:size], self.body[size:]
         return out
 
-    async def read(self):
-        out, self.body = self.body, b""
+    async def read(self, size=-1):
+        if not self.body and self.lines:
+            self.body = self.lines.pop(0)
+        if size < 0:
+            size = len(self.body)
+        out, self.body = self.body[:size], self.body[size:]
         return out
-
-
-class ChunkReader:
-    """Feed HTTP chunks with readline for lengths and CRLF and readexactly for bodies."""
-    def __init__(self, lines, chunks):
-        self.lines = list(lines)
-        self.chunks = list(chunks)
-
-    async def readline(self):
-        return self.lines.pop(0) if self.lines else b""
-
-    async def readexactly(self, size):
-        data = self.chunks.pop(0)
-        if len(data) != size:
-            raise IOError("chunk size mismatch")
-        return data
 
 
 class Writer:
@@ -162,16 +150,78 @@ class NetClientTest(unittest.TestCase):
         ctx = Ctx()
         ctx.api = Api(decode=lambda text: {"ok": True, "value": {"done": True}})
         reader = mock.Mock()
-        reader.readline = mock.AsyncMock(side_effect=[b'{"done":true}\\n', AssertionError("Waited for EOF")])
+        reader.read = mock.AsyncMock(side_effect=[b'{"done":true}\n', AssertionError("Waited for EOF")])
         with mock.patch.object(n, "_open", mock.AsyncMock(return_value=(reader, Writer()))), \
                 mock.patch.object(n, "_read_status", mock.AsyncMock(return_value=(200, {}))):
             out = asyncio.run(n.arequest_stream(ctx, "http://h/api/chat"))
         self.assertTrue(out["ok"])
-        self.assertEqual(reader.readline.await_count, 1)
+        self.assertEqual(reader.read.await_count, 1)
         timing = out["timing_ms"]
         phases = ("prior_attempts", "connect", "send_to_headers", "headers_to_first_event", "first_event_to_end")
         self.assertAlmostEqual(sum(timing[k] for k in phases), timing["total_to_end"], delta=0.005)
         self.assertGreaterEqual(timing["close"], 0)
+
+    def test_registered_stream_frames_preserve_large_events_and_reject_truncation(self):
+        import json
+        from ai_new.modules.agent_common import net
+
+        ctx = Ctx()
+        handlers = {}
+        ctx.api.register = lambda name, fn, *a, **kw: handlers.update({name: fn})
+        def parse(text):
+            try:
+                return dict(ok=True, value=json.loads(text))
+            except ValueError:
+                return dict(ok=False)
+
+        ctx.api.decode = parse
+        net.setup(ctx)
+
+        async def request(head, body, path="/api/chat", *, eof=True):
+            reader = asyncio.StreamReader()
+            reader.feed_data(b"HTTP/1.1 200 OK\r\n" + head + b"\r\n" + body)
+            if eof:
+                reader.feed_eof()
+            writer = Writer()
+            with mock.patch.object(n, "_open", return_value=(reader, writer)) as opened:
+                response = await handlers["net.request_stream"](ctx, {"url": "http://h" + path, "timeout": 2})
+            opened.assert_awaited_once()
+            self.assertTrue(writer.closed)
+            return response
+
+        def length(data):
+            return b"Content-Length: %d\r\n" % len(data)
+
+        async def run():
+            first = b'{"done":false}\r\n'
+            width = n.policy.net.relay_chunk
+            prefix = b'{"done":true,"decoder_event":{"prompt":"'
+            # The first byte of the code point ends an application read.
+            split = width - len(first) - len(prefix) - 1
+            last = prefix + b"x" * split + "\u9648".encode() + b"y" * width + b'"}}'
+            events = [json.loads(first), json.loads(last)]
+            wire = first + last + b"\n"
+            chunked = b"Transfer-Encoding: chunked\r\n"
+            blocks = (wire[:width], wire[width:])
+            chunks = b"".join(b"%x;test=1\r\n" % len(b) + b + b"\r\n" for b in blocks)
+            for head, body in ((b"", wire), (length(wire), wire),
+                               (chunked, chunks + b"0\r\nExtra: ok\r\n\r\n"),
+                               (length(wire[:-1]), wire[:-1])):
+                out = await request(head, body, eof=False)
+                self.assertTrue(out["ok"], out.get("error"))
+                self.assertEqual(out["items"], events)
+                self.assertEqual(out["raw"].encode(), first.rstrip() + b"\n" + last)
+            sse = b"data: " + last + b"\n\ndata: [DONE]\n\n"
+            out = await request(length(sse), sse, "/v1/chat/completions", eof=False)
+            self.assertEqual(out["items"], events[1:])
+            for head, body in ((length(wire + b"x"), wire), (length(wire), first),
+                               (chunked, chunks), (chunked, chunks[:-2] + b"xx0\r\n\r\n"),
+                               (chunked, b"invalid\r\n"), (b"", first + last[:-1])):
+                out = await request(head, body)
+                self.assertFalse(out["ok"])
+                self.assertNotIn("items", out)
+
+        asyncio.run(run())
 
     def test_stream_bad_json_and_retry(self):
         ctx = Ctx()

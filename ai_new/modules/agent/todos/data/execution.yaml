@@ -1,17 +1,21 @@
 # State changes occur only after their event. The current frame owns its wait and return.
+# Ordered Skill IDs. Each configured Skill runs in a child Todo once per root request.
+hooks:
+  before_delivery: []
+
 transitions:
   slots:
     memory: waiting_tool
     means: waiting_tool
     exec: waiting_tool
-    checklist: waiting_tool
+    skill: waiting_tool
     tool: waiting_tool
     continue_batch: children
     assembled: preparing
     block: blocked
   waiting_tool: {result: slots, error: slots, closed: closed, block: blocked}
   preparing: {request: waiting_model, block: blocked}
-  waiting_model: {here: slots, resume_request: preparing, accept: children, handoff: returned, done: returning, reject: preparing, block: blocked}
+  waiting_model: {here: slots, resume_request: preparing, accept: children, before_delivery: children, handoff: returned, done: returning, reject: preparing, block: blocked}
   children: {run_local: slots, dispatch: waiting_child, collected: preparing, block: blocked}
   waiting_child: {child_result: children, block: blocked}
   returning: {return: returned, block: blocked}
@@ -24,15 +28,12 @@ completion:
   returned_roles: {child: todo.delegate}
   receipt_names: {}
   qualifiers: {means: collection}
-  dependencies: {means.checklists: [checklist]}
+  dependencies: {means.skills: [skill]}
   collection: checklist.run
   lookup_errors: [vector_error, catalog_error]
   terminal: [done, ticket_close]
 
 direct_tools: [todo, means, exec, memory]
-skill_preview:
-  profile: pc
-  think: false
 
 # Project the same frame transitions into the next model request. No text matching.
 model_input:
@@ -46,7 +47,7 @@ model_input:
     memory: [matched]
     context: [matched]
     project_tool: [changed]
-    checklist: [saved]
+    skill: [saved]
   # Match only authored Input spans, in order, when this Todo starts.
   recall_assignment_fields:
     root: [input]
@@ -78,9 +79,9 @@ model_input:
     omitted_arguments:
       publish: [text, lines]
     methods:
-      checklist:
-        body_arguments: [step, steps, tree, markdown]
-        result_fields: [count, step_index, child_steps, ids, change]
+      skill:
+        body_arguments: [markdown]
+        result_fields: [name, path, revision, skill_id, saved]
   requires_ticket_files:
     notes: [tools.ticket_read_doc, practice.transform]
     tools: [ticket_read_doc]
@@ -88,22 +89,17 @@ model_input:
     notes: [practice.lookup, practice.recall_scope]
     tools: [memory]
   entry_actions:
-    checklist: [list, open, run]
+    skill: [list, read]
     project_tool: [list, show]
   # Related controls are references. A declared result or argument reader
   # has its own binding to the returned source.
   receipt_references: [search_reader, manager]
   receipt_actions:
-    checklist.adapt: [checklist.save]
-    checklist.list: [checklist.open, checklist.run]
-    checklist.open: [checklist.open, checklist.run]
-    checklist.read: [checklist.open, checklist.run]
-    checklist.save: [checklist.open, checklist.run]
-  # A completed method exposes a reader, including at a delegated return.
-  result_reader_actions:
-    checklist.run: checklist.open
-  step_actions: [open, run]
-  step_reader: checklist.read
+    skill.list: [skill.read]
+    skill.read: [skill.read]
+    skill.save: [skill.read]
+  result_reader_actions: {}
+  step_actions: []
   preparing:
     assembled: ready
     collected: batch_return
@@ -122,7 +118,7 @@ model_input:
   system: [base, rules, tools, notes, state, guidance]
   native_prefix: [base, rules]
   split_system_after: {}
-  variable_schemas: [todo, checklist, done, next_page, memory]
+  variable_schemas: [todo, skill, done, next_page, memory]
   messages:
     user: [memory_quote, knowledge_quote, input, received, pointer, result, assignment, evidence, done, return_guide, diagnostic, ticket_paths, checklist_notes]
     assistant: [submission]

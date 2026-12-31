@@ -273,9 +273,10 @@ class Branch:
 
     def reflect(self, ctx):
         key = _contract.text("recall", "reflection_method")
-        _, rows = _checklists.snapshot(ctx)
+        from . import _skill
+        old, rows = _checklists.snapshot(ctx)
         if key not in rows:
-            raise ValueError("The reflection Checklist is absent from the private library.")
+            raise ValueError("The reflection Skill is absent from the private library.")
         method = rows[key]
         turns = [t for t in self.rec["practices"] if t["practice_id"] >= self.source[1]]
         receipts = Counter((obs["name"], _contract.outcome(obs)) for turn in turns for obs in turn.get("observations", {}).values())
@@ -286,7 +287,7 @@ class Branch:
                               failed={name: n for (name, ok), n in receipts.items() if ok is False},
                               unconfirmed={name: n for (name, ok), n in receipts.items() if ok is None},
                               overview=method["overview"],
-                              steps="\n".join(_checklists.focus_fields(method)["focus"]))
+                              steps=_skill.content(ctx, old, method))
         self.rec["meta"]["before_done"] = []
         _completion.reset(self.rec["meta"])
         frame = _frames.create(dict(input=text, tools=[], authored=spans))
@@ -363,7 +364,7 @@ class Branch:
             visible = _context.visible_notes(turn)
             row["notes"] = [dict(id=m["id"], revision=m["revision"], source=m["source"],
                                  **(dict(candidate_number=m["candidate_number"]) if "candidate_number" in m else {}),
-                                 **(dict(index=m["index"], overview=_checklists.situation(m["overview"]),
+                                 **(dict(index=m["index"], overview=m.get("description", m.get("overview", "")),
                                          **(dict(focus=m["focus"]) if m.get("focus") else {}))
                                     if m in visible else {}),
                                  shown=m in visible)

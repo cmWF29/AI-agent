@@ -319,7 +319,7 @@ def check_memory_selection(audit, definitions, *, recorded=None):
 
 
 def check_method_selectors(schema, indices, hits):
-    """Validate every open/run route. A legal index must not hide an unrestricted alternative."""
+    """Validate every Skill read route. A legal index must not hide an unrestricted alternative."""
     if not schema:
         return
     ids = list(_schema.checklist_addresses(hits))
@@ -330,16 +330,14 @@ def check_method_selectors(schema, indices, hits):
         if (not operations or "action" not in form["required"]
                 or form.get("additionalProperties") is not False):
             raise ValueError(contract.text("input_errors", "checklist"))
-        if not {"open", "run"}.intersection(operations):
-            continue
-        selectors = fields.keys() & {"index", "checklist_id"}
         retry = contract.section("retry_confirmation")
         if retry["name"] in fields and fields[retry["name"]].get("type") != retry["type"]:
             raise ValueError(contract.text("input_errors", "checklist"))
-        if not selectors and operations == ["open"] and fields.keys() <= {"action", "path", retry["name"]}:
+        if "read" not in operations:
             continue
+        selectors = fields.keys() & {"index", "skill_id"}
         if (len(selectors) != 1 or not selectors.issubset(form["required"])
-                or {"revision", "path"}.intersection(fields)):
+                or "revision" in fields):
             raise ValueError(contract.text("input_errors", "checklist"))
         key = next(iter(selectors))
         choices = indices if key == "index" else ids
@@ -365,7 +363,7 @@ def check_request(turn, request, *, recorded=None):
         raise ValueError(contract.text("input_errors", "tail"))
     choices = mapping["state"].get("checklist_choices", [])
     indices = [b["index"] for b in choices]
-    schema = next((t["function"]["parameters"] for t in definitions if t["function"]["name"] == "checklist"), {})
+    schema = next((t["function"]["parameters"] for t in definitions if t["function"]["name"] == "skill"), {})
     enum = schema.get("properties", {}).get("index", {}).get("enum", [])
     if enum != indices or len(indices) != len(set(indices)):
         raise ValueError(contract.text("input_errors", "checklist"))

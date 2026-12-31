@@ -203,7 +203,7 @@ async function showPage(page,initialCatalog,route){
             orphan_memory:"Unowned Memory indexes",unreadable_indexes:"Unreadable indexes",orphan_journals:"Unowned journals",
             orphan_archives:"Unowned archive directories",orphan_wire:"Unowned raw exchanges",detached_archives:"Unowned session archives",unbound:"Unbound unnamed sessions",record_notes:"Ownership notes"};
         element.innerHTML='<dl>'+Object.entries(labels).map(([key,title])=>pairRow(title,String(counts[key]))).join("")+
-            '</dl><p>Snapshot of this server. Saved requests can be paused. Shared tools and checklists are separate. Reopen to refresh.</p>';
+            '</dl><p>Snapshot of this server. Saved requests can be paused. Shared tools and Skills are separate. Reopen to refresh.</p>';
         if(!review)return;
         const button=document.createElement("button");
         button.className="danger";
@@ -377,7 +377,7 @@ function deleteText(id,count,whole){
     return (whole?"Permanently remove project "+id+" and "+list:"Permanently remove "+list+" from "+id)+
         ".\n\nRemoved\nConversations, rounds, ticket memory, notes and Hive-managed ticket files."+
         (whole?" Project records, project commands, knowledge, logs and managed artifacts are also removed.":"")+
-        "\n\nKept\n"+(whole?"":"The project and other tickets. ")+"Workspace files, including program outputs, shared tools and checklists.\n\nPause running tickets first. This cannot be undone.";
+        "\n\nKept\n"+(whole?"":"The project and other tickets. ")+"Workspace files, including program outputs, shared tools and Skills.\n\nPause running tickets first. This cannot be undone.";
 }
 async function goProject(id){
     $("project").value=id;localStorage.setItem("hive.project",id);
@@ -656,7 +656,7 @@ function usageStats(rows){
     return {input:inputs?input:null,output:outputs?output:null,inputs,outputs,hit,count:rows.length,pct,covered,measured};
 }
 function usageBreakdown(turns){
-    const sources={main:"Main model",tools:"Tools selector",notes:"Notes selector",
+    const sources={main:"Main model",tools:"Tools selector",notes:"Skills selector",
         memory:"Memory selector"};
     const groups=Object.fromEntries(Object.keys(sources).map(k=>[k,{calls:[],reused:0}]));
     let missing=0,unresolved=0;
@@ -890,7 +890,7 @@ function runDetails(){
     const retrieval={};
     for(const t of tr.turns)for(const [source,parts] of Object.entries(t.retrieval_ms||{})){
         for(const [key,ms] of Object.entries(parts))if(Number.isFinite(ms)){
-            const label=({tools_selector:"Tools selection",notes_selector:"Notes selection",memory_selector:"Memory selection",tools:"Tools",checklists:"Checklists",memory:"Memory"})[source]||source;
+            const label=({tools_selector:"Tools selection",notes_selector:"Skills selection",memory_selector:"Memory selection",tools:"Tools",checklists:"Skills",memory:"Memory"})[source]||source;
             const name=label+({query_ms:" · query",index_ms:" · index",inventory_ms:" · model lookup",embedding_ms:" · embedding"}[key]||"");
             retrieval[name]=(retrieval[name]||0)+ms;
         }

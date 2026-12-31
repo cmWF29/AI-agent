@@ -62,8 +62,8 @@ what:
     Windows retries a busy destination. Propagate the final permission error.
     Apply recall.query_chars to the combined authored Input fields at Todo
     entry. Explicit searches keep their original text.
-    Use recall.candidates for each automatic Tools, Checklist Notes and Memory
-    shortlist on local and relay routes. Rank Tools and Notes independently by
+    Use recall.candidates for each automatic Tools, Skills and Memory
+    shortlist on local and relay routes. Rank Tools and Skills independently by
     cosine similarity to one query per collection as defined in todo-tools.
     Apply recall.automatic_tools, recall.automatic_notes and
     recall.automatic_memory to automatic selections only.
@@ -233,7 +233,7 @@ what:
     header can use the larger http.knowledge_transfer_bytes allowance. Verify
     the decoded JSON targets a Knowledge import, Knowledge document CAS,
     its vector transfer or an internal node store.cas for agent/todos
-    checklists.yaml with both expected and proposed Checklist catalogs.
+    checklists.yaml with both expected and proposed Skill catalogs.
     Console Skill imports still use the normal cap. Keep unrelated requests on the
     ordinary limit. Report the received byte count and effective limit on
     HTTP 413. Never split a revision or apply a partial update.

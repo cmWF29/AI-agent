@@ -12,7 +12,7 @@ def setup(ctx):
     ctx.api.register("todos.compare", _compare.sample, module="todos", internal=True)
     ctx.api.register("todos.replay", _replay.replay, module="todos", internal=True)
     ctx.api.register("todos.run_ticket", _execute.run_ticket, module="todos", internal=True)
-    ctx.tools.install("agent/todos", context=_context.operate, checklist=_skill.operate)
+    ctx.tools.install("agent/todos", context=_context.operate, skill=_skill.operate)
     return True
 
 

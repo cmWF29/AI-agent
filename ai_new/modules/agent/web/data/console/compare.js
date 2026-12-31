@@ -117,7 +117,7 @@ function comparePrompts(id,detail,exchange,runFork=false){
         if(option.value&&option.value!=="pc")target.add(new Option(option.textContent,option.value));
     }
     const warning=()=>{
-        notice.textContent=target.selectedOptions[0].textContent+" receives the messages, Memory, Notes, tool definitions and receipts. Provider charges may apply for each decision. Continuing a fork keeps its starting profile.";
+        notice.textContent=target.selectedOptions[0].textContent+" receives the messages, Memory, Skills, tool definitions and receipts. Provider charges may apply for each decision. Continuing a fork keeps its starting profile.";
     };
     target.onchange=warning;
     warning();
@@ -288,15 +288,15 @@ function selectorTrace(row){
     const notes=row.notes?.filter(n=>n.shown);
     const visible=[offered?plural(offered.length,"tool")+" offered":"Offers not recorded",
         references.length?plural(references.length,"reference"):"",
-        notes?plural(notes.length,"Note")+" shown":"", memory?"Memory shown "+memory.length:"",
+        notes?plural(notes.length,"Skill")+" shown":"", memory?"Memory shown "+memory.length:"",
         row.retained_memory?.source?"Retained from round "+row.retained_memory.source:""].filter(Boolean);
     const candidate=(lookup,n)=>selectedPosition(lookup,n)?" (candidate "+n+")":"";
     const menu=[offered?.join(", "),references.length?"References · "+references.join(", "):"",
-        notes?.map(n=>"Note "+n.index+
+        notes?.map(n=>"Skill "+n.index+
         (n.source==="opened"?" (opened)":candidate(row.note_lookup,n.candidate_number))+" · "+n.overview).join("\n"),
         memory?.map(m=>"Memory "+m.index+candidate(row.memory_lookup,m.position)+" · Round "+m.number).join("\n")].filter(Boolean).join("\n");
     return '<dl class="selectorTrace" aria-label="Local PC selection">'+selection("tools","Tools",row.tool_lookup)+
-        selection("notes","Notes",row.note_lookup)+selection("memory","Memory",row.memory_lookup)+
+        selection("notes","Skills",row.note_lookup)+selection("memory","Memory",row.memory_lookup)+
         (row.knowledge_lookup?selection("knowledge","Knowledge",row.knowledge_lookup):"")+
         '</dl>'+fold("Visible input",visible.join(" · "),'<p class="decisionAction">Check receipts for execution.</p>'+
             '<div class="value">'+esc(menu)+'</div>'+selectorActions(row)+details.join(""));
@@ -307,7 +307,7 @@ function branchFiles(rows){
 }
 function forkTrace(row,selector=false){
     const names=row.calls.map(c=>(c.function||c).name).join(" → ");
-    const status=[row.rebuilt?"Rebuilt input":"",row.layout==="unchanged"?"Original layout":row.layout,row.layout_reason,row.note_omitted?"Note omitted":"",
+    const status=[row.rebuilt?"Rebuilt input":"",row.layout==="unchanged"?"Original layout":row.layout,row.layout_reason,row.note_omitted?"Skill omitted":"",
         row.returned?"Child returned":"",row.delivered?"Private reply":"",
         row.diagnostic?"Diagnostic":"",row.repairs?.length?"Repaired":""].filter(Boolean);
     for(const r of row.receipts){
@@ -317,7 +317,7 @@ function forkTrace(row,selector=false){
     }
     let html=selector?selectorTrace(row):piece("Model input","",publicRequest(row.request),"",false)+selectorActions(row,true);
     if(!selector){
-        for(const [label,lookup] of [["Tools",row.tool_lookup],["Notes",row.note_lookup]]){
+        for(const [label,lookup] of [["Tools",row.tool_lookup],["Skills",row.note_lookup]]){
             if(lookup?.rerank?.backend==="vector")
                 html+=fold(label+" ranking","Cosine",rankEvidence(lookup.rerank,lookup),"piece");
         }
@@ -333,7 +333,7 @@ function forkTrace(row,selector=false){
         if(row.notes?.length){
             const visibility=row.notes.every(n=>typeof n.shown==="boolean")?
                 row.notes.filter(n=>n.shown).length+" of "+row.notes.length+" shown":"Visibility not recorded";
-            html+=piece("Checklist candidates",visibility,row.notes,"",false);
+            html+=piece("Skill candidates",visibility,row.notes,"",false);
         }
         html+=sampleOutput(row);
     }
@@ -391,10 +391,10 @@ function checkpointFork(dialog,session,origin,runFork,rebuildOnly){
         const source=study.value==="rebuild"?{rebuild:true}:{};
         const rows=[branch("Control",source)];
         if(edits.open&&prompt.value.trim())rows.push(branch("Prompt",{...source,prompt:prompt.value}));
-        if(edits.open&&note.value.trim())rows.push(branch("Note",{...source,note:note.value}));
+        if(edits.open&&note.value.trim())rows.push(branch("Reference",{...source,note:note.value}));
         if(edits.open&&source.rebuild&&hiveSettings.selector_backend==="chat"&&criterion.value.trim()){
             const tools=collection.value==="tools";
-            rows.push(branch(tools?"Tool selection":"Note selection",
+            rows.push(branch(tools?"Tool selection":"Skill selection",
                 {...source,[tools?"tool_criterion":"note_criterion"]:criterion.value}));
         }
         return rows;
@@ -413,7 +413,7 @@ function checkpointFork(dialog,session,origin,runFork,rebuildOnly){
         $("forkLearning").hidden=study.value!=="learn";
         $("forkLayout").hidden=study.value!=="layout";
         $("forkSource").textContent=study.value==="rebuild"?
-            "Rebuild from the same checkpoint with current prompts, tools and Notes, including the first decision.":
+            "Rebuild from the same checkpoint with current prompts, tools and Skills, including the first decision.":
             "Start with the recorded input. Later rounds use current retrieval and tools.";
         updateCount();
     }

@@ -171,21 +171,21 @@ controls:
         policy.net.timeout_seconds: {label: "Network request timeout", description: "Default wait for a network request without a more specific timeout.", unit: "seconds"}
         policy.net.retry_initial: {label: "Initial network retry delay", description: "Wait before retrying an eligible network request.", unit: "seconds"}
         policy.net.retry_ceiling: {label: "Maximum network retry delay", description: "Limits the wait between network retries.", unit: "seconds"}
-    - section: Tools and Notes
+    - section: Tools and Skills
       advanced: false
       fields:
         policy.recall.tools: {label: "Tool search results", description: "Matches per capability search and recent stable tools retained per Todo.", unit: "tools"}
-        policy.recall.checklists: {label: "Checklist search results", description: "Number of matches in an explicit Checklist lookup.", unit: "methods"}
-        todos.recall_selector.enabled: {label: "Automatic recall", description: "Match Tools, Notes and Memory only when a user message or new Todo starts work, including each Checklist step. Explicit lookups and fixed entries remain available."}
+        policy.recall.checklists: {label: "Skill search results", description: "Number of matches in an explicit Skill lookup.", unit: "Skills"}
+        todos.recall_selector.enabled: {label: "Automatic recall", description: "Match Tools, Skills and Memory only when a user message or new Todo starts work. Explicit lookups and fixed entries remain available."}
         todos.recall_selector.think: {label: "Chat selector thinking", description: "Enable reasoning for the chat selector only. The dedicated reranker has no thinking channel."}
-        policy.reranker.backend: {label: "Recall selector", description: "Reranker mode ranks Tools and Notes by cosine similarity to the full query and uses the local reranker for Memory. Chat mode selects all three with the PC chat model. Knowledge always uses the local reranker."}
-        policy.reranker.threshold: {label: "Reranker cutoff", description: "Minimum relevance score for Knowledge and reranked Memory. Tool and Note ranks use no cutoff.", unit: "score"}
+        policy.reranker.backend: {label: "Recall selector", description: "Reranker mode ranks Tools and Skills by cosine similarity to the full query and uses the local reranker for Memory. Chat mode selects all three with the PC chat model. Knowledge always uses the local reranker."}
+        policy.reranker.threshold: {label: "Reranker cutoff", description: "Minimum relevance score for Knowledge and reranked Memory. Tool and Skill ranks use no cutoff.", unit: "score"}
         policy.reranker.timeout_seconds: {label: "Reranker request timeout", description: "Wait for one ranking batch after acquiring a local scoring slot.", unit: "seconds"}
         policy.reranker.request_pair_bytes: {label: "Reranker batch budget", description: "Total UTF-8 bytes per request. Each pair includes the query, document and ranking template allowance. Larger inputs use multiple requests.", unit: "bytes"}
-        policy.recall.candidates: {label: "Candidates per ranking", description: "Maximum matches per collection before automatic selection of Tools, Notes or Memory.", unit: "candidates"}
+        policy.recall.candidates: {label: "Candidates per ranking", description: "Maximum matches per collection before automatic selection of Tools, Skills or Memory.", unit: "candidates"}
         policy.recall.query_chars: {label: "Automatic query length", description: "Maximum combined length of the authored Input fields for retrieval and reranking on Todo entry. Results, corrections and retries start no automatic search. Explicit searches keep their original text.", unit: "characters"}
         policy.recall.automatic_tools: {label: "Automatic tool selections", description: "Maximum tool references on Todo entry. Each shows a name and purpose. Use means to load a tool or a specific action.", unit: "tools"}
-        policy.recall.automatic_notes: {label: "Automatic Note selections", description: "Maximum methods selected on Todo entry. Each selected Note offers an optional method.", unit: "methods"}
+        policy.recall.automatic_notes: {label: "Automatic Skill selections", description: "Maximum name and description pairs shown on Todo entry. Reading a Skill is optional.", unit: "Skills"}
         policy.recall.automatic_memory: {label: "Automatic memory selections", description: "Maximum past records selected on Todo entry. Explicit searches keep their own page size.", unit: "records"}
         policy.recall.memory_relevance_weight: {label: "Memory relevance weight", description: "When more passages clear the reranker cutoff than fit the selection limit, 1 keeps score order. Lower values favor less repeated wording after the top match. Explicit searches and chat selection are unchanged.", unit: "weight"}
         policy.recall.memory_sentence_groups: {label: "Memory sentence groups", description: "Maximum extra groups scored per shortlisted passage by the dedicated reranker. One scores only the original passage. Larger values can find short details at higher ranking cost. No new vectors are stored.", unit: "groups"}
@@ -216,7 +216,7 @@ controls:
       fields:
         policy.recall.memory_list: {label: "Memory browsing page", description: "Target record count when browsing without a query. The newest complete round stays together even when it exceeds this target.", unit: "records"}
         policy.recall.memory_terms: {label: "Memory lexical query size", description: "Maximum terms sampled evenly from the Todo entry query for automatic full-text retrieval. Explicit literal search has no such limit.", unit: "terms"}
-        policy.recall.page_chars: {label: "Recall text page size", description: "Default page size for recalled text and Checklist directory entries. A longer entry stays whole.", unit: "characters"}
+        policy.recall.page_chars: {label: "Recall text page size", description: "Default page size for recalled text and Skill directory entries. A longer entry stays whole.", unit: "characters"}
         policy.recall.inline_chars: {label: "Inline recall preview", description: "Length of a source excerpt included directly in a list.", unit: "characters"}
         policy.recall.source_list: {label: "Source list length", description: "Default number of source records on each list page.", unit: "sources"}
         policy.recall.dialogue_page: {label: "Conversation recall page", description: "Default number of matching user turns per page. Each turn includes its replies.", unit: "turns"}
@@ -330,7 +330,7 @@ controls:
         policy.console.workspace_chars: {label: "Workspace path limit", description: "Longest workspace path accepted by the console form.", unit: "characters"}
         policy.console.confirmation_chars: {label: "Confirmation text limit", description: "Length allowed in confirmation fields.", unit: "characters"}
         policy.console.summary_chars: {label: "Closing summary limit", description: "Length allowed in a ticket closing summary.", unit: "characters"}
-        policy.console.note_rows: {label: "Note editor height", description: "Initial height of the ticket note editor.", unit: "rows"}
+        policy.console.note_rows: {label: "Workspace note editor height", description: "Initial height of the ticket note editor.", unit: "rows"}
     - section: Refresh and animation timing
       advanced: true
       fields:

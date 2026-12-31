@@ -274,27 +274,24 @@ class NativeToolGrammarTest(unittest.TestCase):
                     _frames.schedule([dict(name=name, arguments={}), dict(name="todo", arguments={})])
 
     def test_disclosed_variants_use_only_their_own_parameters_and_enumerations(self):
-        tool = _schema.disclose(self.catalog["checklist"], ["list", "open"], hits=[dict(id="a", revision="v")])
+        tool = _schema.disclose(self.catalog["skill"], ["list", "read"], hits=[dict(id="a", revision="v")])
         grammar = self.grammar(tool)
-        for call in (_call("checklist", action="list"), _call("checklist", action="list", offset=2),
-                     _call("checklist", action="open", checklist_id="a")):
+        for call in (_call("skill", action="list"), _call("skill", action="list", offset=2),
+                     _call("skill", action="read", skill_id="a")):
             self.assertTrue(self.accepts(grammar, call))
-        for call in (_call("checklist", action="run"), _call("checklist", action="list", checklist_id="a"),
-                     _call("checklist", action="open", offset=2), _call("checklist", action="list", offset=-1),
-                     _call("checklist", action="open", checklist_id=" "),
-                     _call("checklist", action="open", checklist_id="unseen")):
+        for call in (_call("skill", action="run"), _call("skill", action="list", skill_id="a"),
+                     _call("skill", action="read", offset=2), _call("skill", action="list", offset=-1),
+                     _call("skill", action="read", skill_id=" "),
+                     _call("skill", action="read", skill_id="unseen")):
             self.assertFalse(self.accepts(grammar, call))
-        indexed = _schema.disclose(self.catalog["checklist"], ["open", "run"], bindings=[dict(index=3)])
+        indexed = _schema.disclose(self.catalog["skill"], ["read"], bindings=[dict(index=3)])
         grammar = self.grammar(indexed)
-        base = dict(action="run", index=3)
-        current = dict(base, assignment="current")
-        custom = _todo()["arguments"]
-        for args in (dict(action="open", index=3), dict(base, **custom)):
-            self.assertTrue(self.accepts(grammar, _call("checklist", **args)), args)
-        for args in (base, current, dict(base, index=1, **custom), dict(current, action="open"), dict(current, assignment="other"),
-                     dict(action="run", checklist_id="unseen", **custom), dict(action="open", checklist_id="unseen"),
-                     dict(current, **custom), dict(base, goal="partial"), dict(current, goal="extra")):
-            self.assertFalse(self.accepts(grammar, _call("checklist", **args)), args)
+        base = dict(action="read", index=3)
+        for args in (base, dict(base, path="references/source.md")):
+            self.assertTrue(self.accepts(grammar, _call("skill", **args)), args)
+        for args in (dict(base, action="run"), dict(base, index=1), dict(base, **_todo()["arguments"]),
+                     dict(base, skill_id="unseen"), dict(action="read", skill_id="unseen")):
+            self.assertFalse(self.accepts(grammar, _call("skill", **args)), args)
 
     def test_enum_intersection_preserves_types_and_mcp_scalar_arrays(self):
         raw = dict(type="object", properties=dict(

@@ -4,7 +4,7 @@ window.openLibrary=async function(){
     const dialog=document.createElement("dialog"), pid=project()||undefined;
     dialog.id="catalog";
     dialog.setAttribute("aria-labelledby","catalog-title");
-    const sections={methods:"Skills & Notes",tools:"Tools",knowledge:"Knowledge",indexes:"Indexes",memory:"Memory",prompts:"Prompts"};
+    const sections={methods:"Skills",tools:"Tools",knowledge:"Knowledge",indexes:"Indexes",memory:"Memory",prompts:"Prompts"};
     dialog.innerHTML='<div class="lib-head"><h1 id="catalog-title">Library</h1><small>'+esc(currentProject()?.name||"Shared")+
         '</small><button data-reload>Reload</button><button data-close aria-label="Close library">'+icon("close")+'</button></div>'+
         '<div class="lib-tabs">'+Object.entries(sections).map(([id,label])=>'<button data-tab="'+id+'">'+label+'</button>').join("")+
@@ -96,7 +96,7 @@ window.openLibrary=async function(){
             message();
             render();
             if(saved){
-                const count=saved.count===undefined?"":plural(saved.count,"Checklist")+" updated. ";
+                const count=saved.count===undefined?"":plural(saved.count,"Skill")+" updated. ";
                 const feedback={
                     ready:"Index ready. "+saved.indexed+" texts embedded, "+saved.reused+" reused.",
                     unavailable:"Index refresh failed. Retry in Indexes → Sync and search or on the next recall.",
@@ -203,53 +203,6 @@ window.openLibrary=async function(){
     }
     const bind=(name,fn)=>{get('[data-op="'+name+'"]').onclick=fn;};
     const edit=()=>{dirty=true;};
-    const sourceFields={source:"Source",version:"Version",adaptation:"Adaptation",license_url:"License URL",license:"License"};
-    const stepFields=["id","focus","step","parent","receive"];
-    const focusField=row=>input("focus","Question shown and assigned · required",row.focus);
-    const stepText=row=>'<strong>'+esc(row.focus||"Missing question · edit before running")+'</strong>'+
-        '<br>Optional guidance · '+esc(row.step);
-    function orderedSteps(tree){
-        const children=new Map(),seen=new Set([""]),ordered=[];
-        for(const row of tree){
-            if(!row.id||seen.has(row.id))throw Error("Check the imported step identifiers. Each must be unique.");
-            seen.add(row.id);
-            const key=row.parent??"";
-            if(!children.has(key))children.set(key,[]);
-            children.get(key).push(row);
-        }
-        const stack=[...(children.get("")||[])].reverse();
-        const positions=new Map([["",1]]);
-        while(stack.length){
-            const row=stack.pop();
-            const missing=(row.receive||[]).find(ref=>!positions.has(ref));
-            if(missing!==undefined)throw Error("An input requires an earlier result. Change the input selection first.");
-            positions.set(row.id,positions.size+1);
-            ordered.push(row);
-            stack.push(...(children.get(row.id)||[]).slice().reverse());
-        }
-        if(ordered.length!==tree.length)throw Error("Each step needs a reachable parent. Move its children first.");
-        return {ordered,positions};
-    }
-    function step(row,i,tree){
-        const parent=row.parent??"",previous=[{id:""},...tree.slice(0,i)];
-        const options=previous.map(({id},at)=>'<option value="'+esc(id)+'" '+(parent===id?'selected':'')+'>Step '+(at+1)+'</option>').join("");
-        const receive=row.receive||[];
-        const prior=[...receive,...previous.map(r=>r.id).filter(id=>!receive.includes(id))];
-        const siblings=tree.filter(r=>(r.parent??"")===parent);
-        return '<fieldset data-id="'+esc(row.id)+'"><legend>Step '+(i+1+1)+'</legend>'+focusField(row)+
-            input("instruction","Guidance for readers · required",row.step,true)+
-            '<label>Parent step<select name="parent">'+options+'</select></label><b>Include results from</b><div class="lib-links">'+
-            prior.map(id=>'<label><input name="receive" type="checkbox" value="'+esc(id)+'" '+(receive.includes(id)?"checked":"")+
-                '>Step '+(previous.findIndex(r=>r.id===id)+1)+'</label>').join("")+'</div>'+
-            (siblings[0]===row?"":btn("earlier","Move up"))+(siblings.at(-1)===row?"":btn("later","Move down"))+
-            btn("drop","Delete step","bad")+'</fieldset>';
-    }
-    function readSteps(){
-        return Array.from(editor().querySelectorAll("fieldset"),el=>({
-            id:el.dataset.id,parent:val("parent",el),focus:val("focus",el),step:val("instruction",el),
-            receive:Array.from(el.querySelectorAll('[name="receive"]:checked'),box=>box.value)
-        }));
-    }
     function download(name,text,type){
         const link=document.createElement("a");
         link.download=name;
@@ -257,298 +210,108 @@ window.openLibrary=async function(){
         link.click();
         URL.revokeObjectURL(link.href);
     }
-    async function readOriginals(i,row,button,sources,show){
-        const current=()=>dialog.open&&!busy&&button.isConnected&&data.methods?.[i]===row;
-        button.disabled=true;
-        message("Loading original Markdown…");
-        try{
-            const originals=[];
-            for(const source of sources){
-                const change={action:"source",position:i+1,revision:data.revision,confirm:true,source_sha256:source.source_sha256};
-                const {result}=await api("library-control",{...read(),change});
-                if(!current())return;
-                if(result.sha256!==source.source_sha256||typeof result.markdown!=="string")
-                    throw Error("This source changed. Reload the Library and try again.");
-                originals.push({provenance:source.provenance,markdown:result.markdown});
-            }
-            message();
-            show(originals);
-        }catch(error){
-            if(current())message(error.message,true);
-        }finally{button.disabled=false;}
-    }
     function readMarkdown(file){
         return file.arrayBuffer().then(bytes=>new TextDecoder("utf-8",{fatal:true,ignoreBOM:true}).decode(bytes));
     }
-    function exportMethod(i,row,button){
-        const {source_sha256,additional_sources=[],...method}=row;
-        const sources=source_sha256?[row,...additional_sources]:additional_sources;
-        readOriginals(i,row,button,sources,originals=>{
-            if(source_sha256)method.markdown=originals.shift().markdown;
-            if(originals.length)method.additional_sources=originals;
-            download("checklist.json",JSON.stringify({row:method},null,2),"application/json");
-        });
-    }
-    function sourceInfo(source){
-        const fields=Object.entries(source.provenance||{}).filter(([name,value])=>Object.hasOwn(sourceFields,name)&&value);
-        return fields.length?'<details><summary>Source and license</summary>'+fields.map(([name,value])=>
-            '<p><b>'+esc(sourceFields[name])+'</b> '+esc(value)+'</p>').join("")+'</details>':"";
-    }
-    function extraOriginals(row){
-        return (row.additional_sources||[]).map(source=>'<details><summary>'+esc(source.provenance.source)+'</summary>'+
-            sourceInfo(source)+(source.markdown!==undefined?'<pre>'+esc(source.markdown)+'</pre>':"")+'</details>').join("");
-    }
-    function shareSource(){
-        return '<div class="lib-links"><label><input type="checkbox" name="share-source">'+
-            'Create a distinct Checklist even if another Checklist uses this exact original.</label></div>';
-    }
-    function plan(row){
-        const {ordered,positions}=orderedSteps(row.tree||[]);
-        return '<ol class="lib-plan"><li>'+stepText(row)+'</li>'+ordered.map(r=>'<li>'+stepText(r)+
-            '<small>Parent · Step '+positions.get(r.parent??"")+(r.receive?.length?' · Uses '+r.receive.map(id=>"step "+positions.get(id)).join(", "):"")+
-            '</small></li>').join("")+'</ol>';
-    }
-    function previewMethod({row,title},i){
-        const sources=[row,...(row.additional_sources||[])];
-        editor().oninput=null;
-        editor().innerHTML='<div class="lib-toolbar">'+btn("back","Back to Skills","lib-return")+btn("edit","Edit Checklist","quiet")+'</div>'+
-            '<h3>'+esc(title)+'</h3><p class="lib-scope">Shared across projects · '+plural(row.tree.length+1,"step")+'</p>'+
-            sources.map((source,index)=>'<div class="lib-source">'+
-                (sources.length>1?'<h4>Source '+(index+1)+' · '+esc(source.provenance?.source||"Primary")+'</h4>':"")+
-                (source.source_sha256?'<div class="lib-original">'+btn("view-source","View original SKILL.md")+'</div>':
-                    '<p class="lib-scope">No original Markdown stored. Attach a source in Edit Checklist.</p>')+
-                sourceInfo(source)+'</div>').join("")+
-            '<h4>When it applies</h4><div class="lib-record">'+esc(row.overview)+'</div>'+
-            '<h4>Checklist</h4><p>Running this method assigns the questions below in order. Guidance is available on request.</p>'+
-            plan(row);
-        bind("edit",()=>method(row,i));
-        editor().querySelectorAll(".lib-source").forEach((panel,index)=>{
-            const box=panel.querySelector(".lib-original");
-            if(!box)return;
-            const source=sources[index],button=box.querySelector("button");
-            button.onclick=()=>readOriginals(i,row,button,[source],([{markdown}])=>{
-                box.innerHTML='<details open><summary>Original SKILL.md</summary>'+
-                    '<p class="lib-scope">This copy is separate from the executable Checklist below.</p>'+
-                    btn("download-source","Download SKILL.md")+(index?"":btn("readapt","Adapt again"))+'<pre></pre></details>';
-                box.querySelector("pre").textContent=markdown;
-                box.querySelector('[data-op="download-source"]').onclick=()=>download("SKILL.md",markdown,"text/markdown");
-                if(!index)bind("readapt",()=>sourceEditor(markdown,source.provenance?.source,i));
-            });
-        });
-    }
-    function method(row={},i,preview){
-        message();
-        const existing=i!==undefined, source=row.provenance||{};
-        let active=orderedSteps(row.tree||[]).ordered;
-        content.classList.add("editing");
-        editor().scrollTop=0;
-        editor().innerHTML=btn("back",existing?"Back to Checklist":"Back to Skills")+'<h3>'+(existing?"Edit Checklist":"Install a Skill")+'</h3>'+
-            (preview?'<details open><summary>Prerequisites · unverified</summary><ul>'+
-                preview.prerequisites.map(s=>'<li>'+esc(s)+'</li>').join("")+'</ul>'+
-                '<p>No commands ran. Check dependencies in a project ticket before relying on this method.</p></details>'+
-                '<details><summary>Original SKILL.md</summary><pre>'+esc(preview.markdown)+'</pre></details>'+
-                btn("revise","Review source"):row.markdown!==undefined?
-                '<details><summary>Original SKILL.md</summary><pre>'+esc(row.markdown)+'</pre></details>':"")+
-            '<p>The situation and focus questions describe the optional Note. Running the Checklist is a separate decision.</p>'+
-            input("path","Path · separate levels with spaced slashes",pathText(row.path||[]))+
-            input("overview","When it applies · one line",row.overview)+
-            '<p>Write a short question in plain English for each step. Hive shows it in the Note and assigns it exactly as written. Each question needs guidance to save. Readers can open it for details. Keep all required work in the question.</p>'+
-            '<h3>Step 1</h3>'+focusField(row)+input("root","Guidance for readers · required",row.step,true)+
-            '<h3>Next steps</h3><p>Each step runs before its children. Choose which earlier results to include.</p>'+
-            '<div class="lib-steps">'+active.map(step).join("")+'</div>'+btn("add","Add step")+
-            '<details '+(existing&&!source.source?"":"open")+'><summary>Source and license</summary>'+
-            (preview?'<p>Saving stores the reviewed Markdown with this Checklist.</p>':
-                '<label>'+(row.source_sha256||row.markdown!==undefined?"Replace":"Attach")+' original SKILL.md'+
-                '<input name="replacement" type="file" accept=".md,text/markdown"></label>'+
-                '<p>Leave blank to keep the current source. Attaching a file does not rewrite the steps. Review the version and license before saving.</p>')+
-            Object.entries(sourceFields).map(([key,label])=>input(key,label,source[key],key==="license")).join("")+'</details>'+
-            ((existing?data.methods[i]:row).additional_sources?.length?
-                '<h4>Additional originals</h4><p>Editing the primary source keeps these originals and their licenses.</p>'+
-                extraOriginals(existing?data.methods[i]:row):"")+
-            (existing?"":shareSource())+
-            '<div class="lib-actions">'+(existing?btn("remove","Remove","bad")+btn("export","Export JSON"):"")+
-            btn("save",existing?"Save Checklist":"Install Checklist","primary")+'</div>';
+    function skillEditor(markdown,i,resources){
+        const existing=i!==undefined;
+        content.classList.add("selected","editing");
+        const row=data.methods[i];
+        editor().innerHTML=btn("back","Back to Skills")+'<h3>'+(existing?"Edit Skill":"Install Skill")+'</h3>'+
+            '<p>SKILL.md starts with YAML front matter containing name and description. Only these appear in discovery. Reading does not run scripts or install dependencies.</p>'+
+            input("markdown","SKILL.md","",true)+
+            '<small>'+esc(resources?plural(resources.length,"resource")+" in this folder":
+                existing?"Attached resources will stay in place.":"No attached resources.")+'</small>'+
+            '<div class="lib-actions">'+(existing?btn("replacePackage","Replace from folder"):"")+
+            btn("save",existing?"Update Skill":"Install Skill","primary")+'</div>';
+        const field=get('[name="markdown"]');
+        field.value=markdown;
+        field.rows=16;
         editor().oninput=edit;
-        if(preview)bind("revise",()=>{if(discard())sourceEditor(preview.markdown,source.source,i);});
-        const steps=get(".lib-steps");
-        function update(tree,id){
-            try{
-                active=orderedSteps(tree).ordered;
-                message();
-                edit();
-            }catch(error){
-                message(error.message,true);
-                return false;
-            }
-            steps.innerHTML=active.map(step).join("");
-            const row=[...steps.children].find(el=>el.dataset.id===id);
-            (row?.querySelector("textarea")||get('[data-op="add"]')).focus({preventScroll:true});
-            (row||get('[data-op="add"]')).scrollIntoView({block:"nearest"});
-            return true;
-        }
-        bind("add",()=>{
-            const tree=readSteps();
-            let next=tree.length+1;
-            while(tree.some(item=>item.id==="step-"+next))next++;
-            const id="step-"+next;
-            update([...tree,{id,step:"",parent:""}],id);
-        });
-        steps.onchange=e=>{
-            if(e.target.name!=="parent")return;
-            const id=e.target.closest("fieldset").dataset.id;
-            if(!update(readSteps(),id))e.target.value=active.find(item=>item.id===id).parent||"";
-        };
-        steps.onclick=e=>{
-            const op=e.target.dataset.op;
-            if(!op)return;
-            const id=e.target.closest("fieldset").dataset.id;
-            const tree=readSteps(),current=tree.find(item=>item.id===id);
-            if(op==="drop")return update(tree.filter(item=>item!==current),id);
-            const siblings=tree.filter(item=>item.parent===current.parent);
-            const other=siblings[siblings.indexOf(current)+(op==="earlier"?-1:1)];
-            if(!other)return;
-            const a=tree.indexOf(current),b=tree.indexOf(other);
-            [tree[a],tree[b]]=[tree[b],tree[a]];
-            update(tree,id);
-        };
-        if(existing){
-            const stored=data.methods[i];
-            bind("remove",()=>save({action:"remove",position:i+1},"Remove "+pathText(stored.path)+
-                " from all projects? This removes the Checklist and its Note. Originals no other Checklist references will also be deleted. Tools stay registered. Export first to keep a copy."));
-            bind("export",event=>exportMethod(i,stored,event.currentTarget));
-        }
-        bind("save",async()=>{
-            const tree=readSteps();
-            const method={path:parts(val("path")),overview:val("overview"),focus:val("focus"),step:val("root"),tree,
-                provenance:Object.fromEntries(Object.keys(sourceFields).map(k=>[k,val(k)]).filter(([,v])=>v))};
-            if(!existing&&row.additional_sources?.length)method.additional_sources=row.additional_sources;
-            if(!existing&&get('[name="share-source"]').checked)method.allow_shared_source=true;
-            const file=get('[name="replacement"]')?.files[0];
-            if(file){
-                const text=await run(()=>readMarkdown(file));
-                if(text===undefined)return;
-                method.markdown=text;
-                message();
-            }else if(preview||row.markdown!==undefined)method.markdown=preview?.markdown??row.markdown;
-            if(method.markdown!==undefined&&!method.provenance.source?.trim())method.provenance.source=file?.name||"SKILL.md";
+        dirty=!existing||resources!==undefined;
+        if(existing)bind("replacePackage",()=>{if(discard())selectFiles(true,i);});
+        bind("save",()=>{
+            const text=field.value===markdown.replace(/\r\n?/g,"\n")?markdown:field.value;
+            const method={markdown:text,resources};
             save({action:existing?"edit":"install",position:existing?i+1:undefined,method},
-                (existing?"Update":"Share")+" this method across all projects? "+
-                (method.markdown!==undefined?"The supplied Markdown will be saved as the original. ":"")+
-                "Review its questions, guidance and category path. Remove secrets and private ticket data. No step runs during installation.");
+                (existing?"Update "+row.path.join(" / "):"Install this Skill")+" across all projects? "+
+                (existing&&resources?"This replaces the entire attached resource set. ":"")+"Review the source before sharing.");
         });
     }
-    function sourceEditor(markdown="",origin="SKILL.md",i){
-        get("[aria-current=true]")?.removeAttribute("aria-current");
-        message();
-        dirty=!!markdown;
-        content.classList.add("editing");
-        editor().innerHTML=btn("back","Back to Skills")+'<h3>Adapt a Skill</h3><p>Review the source before sending it to the local model. Remove private data. Saving shares both the original Markdown and the reviewed Checklist.</p>'+
-            input("origin","Source path or URL",origin)+input("markdown","SKILL.md","",true)+
-            btn("adapt","Preview with local model","primary");
-        const area=get('[name="markdown"]');
-        area.value=markdown;
-        const initial=area.value;
-        editor().scrollTop=0;
-        editor().oninput=edit;
-        bind("adapt",()=>run(async()=>{
-            const text=area.value===initial?markdown:area.value, source=val("origin").trim();
-            if(!source||!text.trim())throw Error("Provide the source and Markdown.");
-            message("Preparing a local draft…");
-            const change={action:"adapt",revision:data.revision,confirm:true,text};
-            const {result}=await api("library-control",{...read(),change});
-            method({...result.proposal,provenance:{...data.methods[i]?.provenance,source}},i,{markdown:text,prerequisites:result.prerequisites});
-            editor().scrollTop=0;
-            dirty=true;
-            message("Draft only. Review the source, prerequisites, questions, guidance and category path before installing.");
-        }));
+    function selectFiles(folder,i){
+        const picker=document.createElement("input");
+        picker.type="file";
+        if(folder)picker.webkitdirectory=true;
+        else picker.accept=".md";
+        picker.onchange=async()=>{
+            if(!picker.files.length||!dialog.open||section!=="methods")return;
+            const result=await run(async()=>{
+                const files=Array.from(picker.files);
+                const path=f=>f.webkitRelativePath.split("/").slice(1).join("/");
+                const file=folder?files.find(f=>path(f)==="SKILL.md"):files[0];
+                if(!file)throw Error("Choose a folder containing SKILL.md at its root.");
+                const markdown=await readMarkdown(file),resources=[];
+                if(folder)for(const f of files){
+                    if(f===file)continue;
+                    const name=path(f);
+                    if(!/^(references|scripts|assets)\//.test(name))throw Error("Unsupported Skill path: "+name);
+                    resources.push({path:name,text:await readMarkdown(f)});
+                }
+                return {markdown,resources};
+            });
+            if(result){message();skillEditor(result.markdown,i,result.resources);}
+        };
+        picker.click();
     }
-    function importMethod(row){
-        const keys=["path","step","overview","focus","tree","provenance","ticket","markdown","additional_sources"];
-        const validSource=source=>!source||(typeof source==="object"&&!Array.isArray(source)&&
-            Object.entries(source).every(([k,v])=>Object.hasOwn(sourceFields,k)&&typeof v==="string"));
-        const validExtra=source=>source&&typeof source.markdown==="string"&&source.provenance?.source&&
-            validSource(source.provenance)&&Object.keys(source).every(k=>["provenance","markdown","source_sha256"].includes(k))&&
-            (!Object.hasOwn(source,"source_sha256")||typeof source.source_sha256==="string");
-        const validFocus=item=>!Object.hasOwn(item,"focus")||
-            (typeof item.focus==="string"&&!/[\r\n]/.test(item.focus));
-        const strings=a=>Array.isArray(a)&&a.every(x=>typeof x==="string");
-        if(!row||!strings(row.path)||typeof row.step!=="string"||typeof row.overview!=="string"||
-            !validFocus(row)||(Object.hasOwn(row,"markdown")&&typeof row.markdown!=="string")||
-            !Array.isArray(row.tree)||row.ticket!=null||Object.keys(row).some(k=>!keys.includes(k))||
-            row.tree.some(node=>!node||!validFocus(node)||Object.keys(node).some(k=>!stepFields.includes(k))||typeof node.id!=="string"||
-                typeof node.step!=="string"||typeof (node.parent??"")!=="string"||!strings(node.receive??[]))||
-            !validSource(row.provenance)||(Object.hasOwn(row,"additional_sources")&&
-                (!Array.isArray(row.additional_sources)||!row.additional_sources.every(validExtra))))
-            throw Error("Choose a structured Checklist JSON file with steps and no private ticket binding.");
-        const {ticket,...method}=row;
-        return method;
-    }
-    function reviewBatch(records){
-        if(!records.length)throw Error("Choose a nonempty JSON array.");
-        const attach=records.every(r=>typeof r?.markdown==="string"&&typeof r.provenance?.source==="string"&&
-            Object.keys(r).every(k=>k==="provenance"||k==="markdown")&&
-            Object.keys(r.provenance).every(k=>k==="source"||k==="version"));
-        const change=attach?{action:"attach_sources",sources:records}:
-            {action:"install_batch",methods:records.map(r=>importMethod(r?.row||r))};
-        const preview=(change.sources||change.methods).map(row=>{
-            const targets=attach?data.methods.filter(m=>!m.source_sha256&&m.provenance?.source===row.provenance.source&&
-                (!row.provenance.version||row.provenance.version===m.provenance.version)):[];
-            return '<details><summary>'+esc(attach?[row.provenance.source,row.provenance.version].filter(Boolean).join(" · "):pathText(row.path))+'</summary>'+
-                (attach?'<p>Matching Checklists without an original</p><ul>'+targets.map(m=>'<li>'+esc(pathText(m.path))+'</li>').join("")+'</ul>':
-                    '<p>'+esc(row.overview)+'</p>'+plan(row)+
-                    '<pre>'+esc(Object.values(row.provenance||{}).join("\n"))+'</pre>')+
-                (row.markdown===undefined?'<p>No original supplied.</p>':'<details><summary>Original Markdown</summary><pre>'+esc(row.markdown)+'</pre></details>')+
-                extraOriginals(row)+(attach?"":shareSource())+'</details>';
-        }).join("");
-        const title=attach?"Attach originals":"Install Checklists";
-        content.classList.add("editing");
+    function showSkill({row,title},i){
+        const files=["SKILL.md",...row.resources];
+        editor().innerHTML=btn("back","Back to Skills")+'<h3>'+esc(title)+'</h3><p>'+esc(row.overview)+'</p>'+
+            '<small>Skill ID · '+esc(row.id)+'</small><div class="lib-actions">'+btn("edit","Edit Skill")+
+            btn("remove","Remove","bad")+'</div><h4>Files</h4>'+
+            files.map((path,index)=>btn("resource"+index,path)).join("")+
+            '<pre data-source></pre><div class="lib-actions">'+btn("download","Download SKILL.md")+'</div>'+
+            (row.source_sha256?'<details><summary>Original sources</summary>'+
+                [row,...(row.additional_sources||[])].map((source,n)=>btn("source"+n,source.provenance?.source||"Original SKILL.md")).join("")+'</details>':"");
         editor().oninput=null;
-        editor().innerHTML=btn("back","Back to Skills")+'<h3>'+title+'</h3><p>'+
-            esc(plural(records.length,attach?"source":"method"))+' · Shared across projects</p><p>'+
-            (attach?"Only Checklists with this exact source and no saved original receive the Markdown. Existing steps stay unchanged.":
-                "Review each method, its dependencies and its source. This imports Checklists only. No tool is registered and no step runs.")+
-            '</p>'+preview+'<div class="lib-actions">'+btn(change.action,title,"primary")+'</div>';
-        editor().scrollTop=0;
-        dirty=true;
-        message("Review all entries before saving. Remove secrets and private ticket data.");
-        bind(change.action,()=>{
-            const confirmations=editor().querySelectorAll('[name="share-source"]');
-            const payload=attach?change:{...change,methods:change.methods.map((method,i)=>
-                confirmations[i].checked?{...method,allow_shared_source:true}:method)};
-            save(payload,title+" across all projects? "+plural(records.length,attach?"source":"method")+" selected.");
+        const loadFile=async(path="SKILL.md",digest)=>{
+            const result=await run(async()=>{
+                const change={revision:data.revision,confirm:true,position:i+1,...(digest?
+                    {action:"source",source_sha256:digest}:{action:"document",resource:path})};
+                return (await api("library-control",{...read(),change})).result;
+            });
+            if(result){message();return result.markdown;}
+        };
+        files.forEach((path,n)=>bind("resource"+n,async()=>{
+            const text=await loadFile(path);
+            if(text===undefined)return;
+            get("[data-source]").textContent=text;
+            get('[data-op="download"]').textContent="Download "+path;
+            bind("download",()=>download(path.split("/").at(-1),text,"text/plain;charset=utf-8"));
+        }));
+        bind("download",async()=>{
+            const text=await loadFile();
+            if(text!==undefined)download("SKILL.md",text,"text/markdown;charset=utf-8");
         });
+        if(row.source_sha256)[row,...(row.additional_sources||[])].forEach((source,n)=>bind("source"+n,async()=>{
+            const text=await loadFile("",source.source_sha256);
+            if(text!==undefined)download("SKILL.md",text,"text/markdown;charset=utf-8");
+        }));
+        bind("edit",async()=>{
+            const text=await loadFile();
+            if(text!==undefined)skillEditor(text,i);
+        });
+        bind("remove",()=>save({action:"remove",position:i+1},
+            "Remove "+title+" from all projects? Unreferenced sources and resources will be deleted. Separately registered tools remain available."));
     }
     function methods(){
-        const stored=new Set(data.methods.flatMap(row=>[row,...(row.additional_sources||[])]).map(s=>s.source_sha256).filter(Boolean));
-        const actions='<div><small>'+plural(data.methods.length,"Checklist")+' · '+plural(stored.size,"original")+'</small>'+
-            '<div>'+btn("source","Paste SKILL.md")+btn("import","Import file")+btn("create","New Checklist")+'</div>'+
-            '<details><summary>Import multiple Skills</summary><small>Choose Import file and select a JSON array of reviewed Checklists. Each can include the original in markdown. To fill missing originals only, import an array of { "provenance": { "source": "…" }, "markdown": "…" }.</small></details>'+
-            '<input hidden type="file" accept=".md,text/markdown,.json,application/json"></div>';
-        browser(data.methods.map(row=>({row,title:pathText(row.path),detail:row.overview,haystack:JSON.stringify(row)})),
-            previewMethod,actions,"Start a Checklist or import a reviewed method JSON file.");
-        const start=row=>{
-            get("[aria-current=true]")?.removeAttribute("aria-current");
-            method(row);
-            editor().scrollTop=0;
-            dirty=true;
-        };
-        bind("create",()=>{if(discard()){message();start({});}});
-        bind("source",()=>{if(discard())sourceEditor();});
-        const file=get('[type="file"]');
-        bind("import",()=>{
-            if(!discard())return;
-            message("Choose SKILL.md, a reviewed Checklist or a JSON batch.");
-            file.value="";
-            file.click();
-        });
-        file.onchange=()=>run(async()=>{
-            const chosen=file.files[0];
-            if(/\.md$/i.test(chosen.name))return sourceEditor(await readMarkdown(chosen),chosen.name);
-            const doc=JSON.parse((await readMarkdown(chosen)).replace(/^\uFEFF/,""));
-            if(Array.isArray(doc))return reviewBatch(doc);
-            start(importMethod(doc?.row||doc));
-            message("Check that each imported question covers the work to assign. Review the guidance, category path and source before installing.");
-        });
+        const actions='<div><small>'+plural(data.methods.length,"Skill")+' · Across projects</small>'+
+            '<div>'+btn("create","New Skill")+btn("import","Import SKILL.md")+btn("folder","Import folder")+'</div>'+
+            '<small>Folders support UTF-8 text in references/, scripts/ and assets/. Nothing runs during import.</small></div>';
+        browser(data.methods.map(row=>({row,title:row.path.join(" / "),detail:row.overview,haystack:row.id})),
+            showSkill,actions,"Install a Skill or import SKILL.md.");
+        bind("create",()=>{if(discard())skillEditor("---\nname: \ndescription: \n---\n\n");});
+        bind("import",()=>{if(discard())selectFiles(false);});
+        bind("folder",()=>{if(discard())selectFiles(true);});
     }
     function command(row){
         const existing=!!row;
@@ -619,7 +382,7 @@ window.openLibrary=async function(){
     }
     function inventory(){
         return '<h3>Stored indexes</h3>'+(data.indexes.length?data.indexes.map(row=>
-            '<div class="lib-index"><b>'+esc(row.collection)+'</b> '+esc(row.model)+
+            '<div class="lib-index"><b>'+esc(row.collection==="checklists"?"Skills":row.collection)+'</b> '+esc(row.model)+
             '<br>'+esc(row.dimensions)+' dimensions · '+esc(row.vectors)+' cached vectors'+(row.collection==="memory"?
                 ' · '+esc(row.passages)+' passages · cursor '+esc(row.cursor):"")+'</div>').join(""):
             '<p>No matching stored indexes.</p>');
@@ -629,7 +392,7 @@ window.openLibrary=async function(){
         content.innerHTML='<div class="lib-editor">'+inventory()+
             '<h3>Sync and test retrieval</h3><p>Active model · '+esc(data.model||"Unavailable")+
             '. Embed missing documents and rank the current catalog against a query. The cache can contain older vectors. No weights change.</p>'+
-            '<label>Collection<select name="collection"><option value="tools">Tools</option><option value="checklists">Checklists</option></select></label>'+
+            '<label>Collection<select name="collection"><option value="tools">Tools</option><option value="checklists">Skills</option></select></label>'+
             input("query","Test query")+btn("sync","Sync and search","primary")+
             (result.ranking?'<p>'+result.indexed+' newly indexed · '+result.reused+' reused</p>'+
                 result.ranking.map(row=>'<div class="lib-index">'+esc(row.rank)+'. '+esc(row.label)+'<small>Cosine '+

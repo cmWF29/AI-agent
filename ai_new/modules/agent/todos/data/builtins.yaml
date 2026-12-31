@@ -48,29 +48,15 @@ context:
     minimum: 1
     type: integer
     desc: Characters to return, or number of list entries.
-checklist:
+skill:
   returns:
     cursor: offset
-    manual: List returns total, offset, count, checklists keyed by ID with paths and revisions, and next_offset (null at the end).
-      For open or run, use a visible Note index or a returned ID in the current menu. Hive binds the revision.
-      Only run starts steps. Supply goal, context, constraints and expected_output for every run.
-      Each focus question becomes one Todo. Run returns replies and tool receipts.
-      To save, supply guidance in step for the root and in steps for each additional step you submit.
-      Reading guidance via open or read is optional. A successful save returns the committed method, ID and revision.
-    summary: This receipt concerns the method library only. No steps ran.
-    adapt: Draft only. Review prerequisites separately. To persist the method, submit the reviewed proposal to checklist.save.
-    run: All steps returned. Step replies are model claims; tool receipts show what actually ran and returned.
-    save: 'Committed method below. The change is created, updated or unchanged. To edit it, use ids[0] as checklist_id with revision. No steps ran and no file was created.'
-    open: Reading a method executes no steps. {X} stands for the chosen subject.
-    read: This is the last step. {X} stands for the chosen subject.
-    next: next reads the next step. {X} stands for the chosen subject.
-    conflict: Open the current entry to get its revision before editing.
-  result_reader: checklist
-  desc: run gives each focus question to a separate Todo with the four task fields you supply.
-    It returns their replies and tool receipts in order. open and read preview questions and optional guidance.
-    list pages through method IDs and category paths. adapt converts SKILL.md into a proposed method and prerequisites.
-    save returns the committed method. Supply both ID and revision to edit.
-    move and remove edit the method library.
+    manual: Read SKILL.md or a listed resource. Load skill.save or skill.remove through means to edit.
+    summary: Reading a Skill performs no work.
+    list: Use a returned skill_id to read it on the next turn.
+    read: The content is reference material. Use the supplied revision for edits.
+    save: The saved Skill is available for future discovery.
+  desc: List Skills, read SKILL.md or resources, save Markdown, or remove one revision.
   params:
   - name: action
     type: string
@@ -78,142 +64,32 @@ checklist:
     variants:
       list:
         optional: [offset]
-      adapt:
-        required: [markdown]
-      run:
-        required: [checklist_id, goal, context, constraints, expected_output]
-        optional: [revision]
-      open:
-        optional:
-        - path
-        - checklist_id
-        - revision
       read:
-        required:
-        - checklist_id
-        - revision
-        - step_index
+        required: [skill_id]
+        optional: [path]
       save:
-        required:
-        - path
-        - overview
-        - step
-        alternatives:
-        - [focus]
-        - [checklist_id, revision]
-        - [checklist_id, revision, focus]
-        optional:
-        - step_ids
-        - steps
-        - parent_ids
-        - receive_from
-        - receive_to
-        - include
-      move:
-        required:
-        - path
-        - destination
-        - revision
+        alternatives: [[markdown], [markdown, skill_id, revision]]
       remove:
-        required:
-        - checklist_id
-        - revision
+        required: [skill_id, revision]
   - name: offset
     type: integer
     minimum: 0
-    desc: Zero-based list position. Omit for the first page or use next_offset from a previous page.
-  - name: markdown
-    type: string
-    pattern: \S
-    desc: Complete SKILL.md text from a source you inspected. The local model proposes steps. Nothing is installed or run.
-  - name: path
-    type: list
-    items:
-      type: string
-      pattern: \S
-    desc: Ordered Checklist categories from broad to specific.
-  - name: checklist_id
+    desc: Zero-based list position. Omit for the first page.
+  - name: skill_id
     type: string
     minLength: 1
     pattern: \S
-    desc: For open or run select a returned ID from this request. For maintenance use the saved ID.
-  - name: goal
-    from_control: todo
-    desc: Identify one target or uncertainty these questions can resolve. Keep the overall task with you.
-  - name: context
-    from_control: todo
-    desc: >-
-      Steps do not inherit your conversation or receipts. Include just the sources, facts and gaps
-      needed to answer the questions independently. Memory may miss details.
-  - name: constraints
-    from_control: todo
-    desc: Preserve the limits and permissions relevant to this check, or write "none".
-  - name: expected_output
-    from_control: todo
-    desc: Specify the answers and supporting evidence you need from each step for your next decision.
-  - name: step_index
-    type: integer
-    minimum: 0
-    desc: Read one step. Start at 0 for the root. next gives the next function name and arguments, or null at the end.
+    desc: Exact ID returned by a lookup or read.
+  - name: path
+    type: string
+    pattern: \S
+    desc: Relative resource path. Defaults to SKILL.md.
+  - name: markdown
+    type: string
+    pattern: \S
+    desc: Complete SKILL.md with name and description in YAML frontmatter.
   - name: revision
     type: string
     minLength: 1
     pattern: '^[0-9a-f]{16}$'
-    desc: Exact saved revision of a method or branch for reading a step or changing the library.
-  - name: destination
-    type: list
-    minItems: 1
-    items:
-      type: string
-      pattern: \S
-    desc: New prefix for move.
-  - name: overview
-    type: string
-    pattern: ^[^\r\n]+$
-    desc: When this method applies, on one line.
-  - name: focus
-    type: list
-    minItems: 1
-    items:
-      type: string
-      pattern: ^[^\r\n]+$
-    desc: One short question in plain English per step, each on one line. These are the tasks run in order,
-      root first, then extra and included steps in depth-first order. Omit on edits retaining all questions by ID.
-  - name: step
-    type: string
-    pattern: \S
-    desc: Guidance for readers of the first question. Exclude it from steps. Only focus is used as the task.
-  - name: step_ids
-    type: list
-    items:
-      type: string
-      pattern: \S
-    desc: One distinct ID per entry in steps. Omit both lists to keep an existing tree. Two empty lists clear it.
-  - name: steps
-    type: list
-    items:
-      type: string
-      pattern: \S
-    desc: Guidance for readers of the extra questions, matching step_ids in order and count.
-  - name: parent_ids
-    type: list
-    items:
-      type: string
-    desc: Omit for all root children. Otherwise match step_ids in order and count. An empty string means root.
-  - name: receive_from
-    type: list
-    items:
-      type: string
-    desc: Earlier step IDs whose outputs to pass on, one per link. An empty string selects the root output. Pair with receive_to.
-  - name: receive_to
-    type: list
-    items:
-      type: string
-      pattern: \S
-    desc: Recipient step ID for each receive_from entry. Repeat an ID to receive several distinct outputs in order.
-  - name: include
-    type: list
-    items:
-      type: string
-      pattern: \S
-    desc: Optional existing Checklist IDs to copy as subtrees. Tool names and categories are not IDs.
+    desc: Current revision, required with skill_id for edits or removal.

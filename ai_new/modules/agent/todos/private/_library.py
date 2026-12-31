@@ -173,6 +173,13 @@ def save_originals(ctx, item, changed, prior, additions):
 def save_method(ctx, rows, method, key, additions):
     item = dict(method)
     prior = rows.get(key, {})
+    if "markdown" in item and "step" not in item:
+        if set(item) - {"markdown", "resources", "provenance"}:
+            raise ValueError("Use SKILL.md front matter for the Skill name and description.")
+        _skill.install(ctx, rows, item, key, additions)
+        return
+    if "resources" in item or prior.get("native"):
+        raise ValueError("Include SKILL.md with every native Skill install or update.")
     if key is not None:
         item.update(checklist_id=key, revision=_checklists.revision(ctx, prior))
     size = len(rows)
@@ -205,9 +212,9 @@ async def methods(ctx, project, change):
     revision = check(ctx, change, [project, keys, old["checklists"]])
     if change is None:
         items = []
-        for row in rows.values():
-            items.append(dict(path=row["path"], overview=row["overview"], **_checklists.focus_field(row), step=row["step"],
-                              tree=row.get("tree", []),
+        for key, row in rows.items():
+            items.append(dict(id=key, path=row["path"], overview=row["overview"],
+                              resources=sorted(row.get("resources", {})),
                               provenance=source_metadata(row)))
             if digest := row.get("source_sha256"):
                 items[-1]["source_sha256"] = digest
@@ -216,15 +223,16 @@ async def methods(ctx, project, change):
                                                     for s in extra]
         return dict(revision=revision, methods=items)
     action = change["action"]
-    if action == "adapt":
-        return dict(revision=revision, result=await _skill.preview(ctx, change.get("text")))
     position = change.get("position")
     if action in ("install", "install_batch", "attach_sources") and position is None:
         key = None
-    elif action in ("edit", "remove", "source") and position and 0 < position <= len(keys):
+    elif action in ("edit", "remove", "source", "document") and position and 0 < position <= len(keys):
         key = keys[position - 1]
     else:
         raise ValueError("Choose a method from the current library or install a new one.")
+    if action == "document":
+        content = _skill.content(ctx, old, rows[key], change.get("resource", "SKILL.md"))
+        return dict(revision=revision, result=dict(markdown=content))
     if action == "source":
         digest = change.get("source_sha256", rows[key].get("source_sha256"))
         if not digest:
@@ -260,8 +268,8 @@ async def methods(ctx, project, change):
 
 def prompts(ctx, data, execution, change):
     system = data["system"]
-    keys = ("note", "focus", "method_link", "reranker_query", "selector",
-            "selector_notes", "selector_memory", "selector_source", "selector_source_id", "ranked", "opened")
+    keys = ("notes", "note", "method_link", "reranker_query", "selector",
+            "selector_notes", "selector_memory", "selector_source", "selector_source_id")
 
     def fragments(group, names):
         for key in names:
@@ -269,7 +277,7 @@ def prompts(ctx, data, execution, change):
                 raise ValueError(f"Missing {group}.{key} in agent/todos/prompts.yaml. Stage the matching templates.")
         return {key: data[group][key] for key in names}
 
-    groups = dict(system, skill=data["skill"],
+    groups = dict(system, skills=data["skills"],
                   reranker_instructions=fragments("reranker_instructions", ("memory", "knowledge")),
                   selector_collections=data["selector_collections"], recall=fragments("recall", keys),
                   controls={row["name"]: row["desc"] for row in data["controls"]})
@@ -347,12 +355,12 @@ async def indexes(ctx, project, tools, visible, change):
     if change is not None:
         query, name = change.get("query"), change.get("name")
         if change["action"] != "sync" or name not in collections or not query or not query.strip():
-            raise ValueError("Choose Tools or Checklists and enter a search query.")
+            raise ValueError("Choose Tools or Skills and enter a search query.")
         if name == "checklists":
             _recall.prune_checklists(ctx)
         turn = {}
         with _recall.query_batch([dict(origin="assignment", query=query)]):
-            await _recall.candidates(ctx, list(tools.values()), query, turn, name, automatic=True)
+            await _recall.candidates(ctx, list(tools.values()), query, turn, "skills" if name == "checklists" else name, automatic=True)
         trace = turn["retrieval"]
         cache = trace.get("cache", {})
         empty = name == "checklists" and trace.get("population") == 0
@@ -361,7 +369,7 @@ async def indexes(ctx, project, tools, visible, change):
             raise ValueError("Index sync incomplete. Check the local embedding service, model digest and catalog.")
         ranking = []
         for row in trace["ranking"]:
-            label = " / ".join(row["path"]) if name == "checklists" else row["candidate"]
+            label = row["name"] if name == "checklists" else row["candidate"]
             ranking.append(dict(rank=row["rank"], score=row["cosine"], label=label))
         result = dict(indexed=0 if empty else cache["indexed"], reused=0 if empty else cache["hits"],
                       ranking=ranking)
@@ -376,7 +384,7 @@ async def manage(ctx, payload):
         with _contract.bind(data, ctx.demand_engine, execution, ctx.codec, ctx.clock):
             rec = project_record(ctx, project)
             if change is not None and rec.get("archived") and (section, change["action"]) not in (
-                    ("knowledge", "search"), ("methods", "source")):
+                    ("knowledge", "search"), ("methods", "source"), ("methods", "document")):
                 raise ValueError("Archived projects are read only.")
             if section == "memory":
                 return memory(ctx, project, payload.get("ticket"), change)

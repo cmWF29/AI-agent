@@ -100,8 +100,7 @@ what:
     before dispatch if another frame issues it, even on a historical request.
     After validating all calls and sibling positions, compare every proposed
     Todo against the active assignment and all waiting callers on this stack.
-    Compare the four authored field values exactly, including a Checklist's
-    shared assignment. A nonempty, valid receive adds a new sibling reply.
+    Compare the four authored field values exactly. A nonempty, valid receive adds a new sibling reply.
     Without it, any exact copy rejects the entire submission before dispatch,
     even beside other calls or after results. Past work, completed siblings
     and free-form root input do not define active assignments. Keep independent
@@ -111,7 +110,7 @@ what:
     The same check applies when handing off or taking over the root.
     No submission flag authorizes an unchanged handoff.
     Carry the originating assignment and the number of waiting callers sharing
-    its exact brief along consecutive delegations and Checklist runs. Start a
+    its exact brief along consecutive delegations. Start a
     separate chain when any field changes. Compare repeated occurrences of
     each submitted field in order, preserving their multiplicity. Keep distinct sibling dispatches.
     Compare consecutive single-call decisions in one Todo using the bound
@@ -146,7 +145,7 @@ what:
     A Todo return is a new decision with the current assignment and its latest receipts.
     For detached batches, present receipts and rejections through the
     mapped input path. Preserve assignment, selected references and fresh evidence
-    in that order, with optional Notes last. Keep the rejected proposal distinct
+    in that order, with optional Skill descriptions last. Keep the rejected proposal distinct
     from the model's current assignment. State that the batch did not execute.
     Keep each invocation's argument preview and long argument reader
     when no native call accompanies the receipt. Keep result guidance with
@@ -207,6 +206,11 @@ what:
     dispatches. Do not extract an executable call from partial output or retry transport failures as syntax errors.
     Archive every decoded provider event in order, including terminal events after long
     generations. The recorded stream and the decoder must see the same events.
+    Reassemble complete native NDJSON and SSE lines across transport buffers,
+    including split UTF-8 characters and events larger than the socket line
+    limit. The relay read width bounds a read, never an event. Honor framed
+    lengths and chunk terminators. Fail truncated frames without dispatch or
+    transport retries. A close-delimited native stream ends on its done event.
     A tool-enabled profile may reserve native stream delimiters. On a normal stop,
     pair whole nonempty content fragments matching the configured start and end
     tokens in order. If a start remains open or the last nonempty fragment is an
@@ -262,7 +266,7 @@ what:
     Verify the recorded provider settings for exact replay without overriding a rebuilt input.
     Keep provider thinking enabled according to the selected profile. Archive its raw
     channel separately from text and calls. Never interpret reasoning as a call or answer.
-    Checklist Notes are optional. Recall leaves all ordinary call and return
+    Skill descriptions are optional. Recall leaves all ordinary call and return
     choices available, subject to the owner's explicit completion requirements.
     Send the same selected signatures and public field descriptions to every provider.
     Use function.parameters for Ollama and Chat Completions and input_schema for Messages.
@@ -329,7 +333,7 @@ what:
     Ollama parser rejection also require a matching digest of the received content,
     functions and raw parser error. Never expose partial calls to dispatch.
     Keep the same native protocol on each attempt. Record only actual structural repairs,
-    including in previews and checkpoint branches. Preserve rejected Checklist positions
+    including in previews and checkpoint branches. Preserve rejected Skill positions
     through the same container and wrapper decoding as dispatch. A new method must never
     inherit an index attempted on a rejected decision.
     Accept plain replies only when the current contract permits them. Never execute a
@@ -337,9 +341,7 @@ what:
     Decoding valid JSON in the outer native arguments string is normal protocol handling.
     Preserve the wire value and omit that decoding from the repair log, including on rejection.
     Record actual repairs such as single-quote conversion, removing a duplicate call wrapper
-    and decoding a string in a declared array position. For a Checklist path,
-    accept one nonblank string as one literal segment. Never split segments,
-    coerce other arrays or treat malformed JSON containers as segments. Record each conversion.
+    and decoding a string in a declared array position. Record each conversion.
     Report malformed native arguments at the original call, line and column.
     Keep the parser reason and submitted text. A failed alternate decoding
     must not replace the original location. Execute none of the rejected batch.
@@ -356,14 +358,12 @@ what:
     Never run a text example. A deliberate literal reply can be supplied as done input when offered.
     Use the same offered operations and validators. Never run rejected text or select between
     conflicting inputs. Journal both attempts and keep the correction contract active.
-    For both todo and checklist.run require goal, context, constraints and
+    For todo require goal, context, constraints and
     expected_output as nonblank top-level strings. The model supplies these
     fields for every run, including nested calls. Never import the caller's
     assignment, infer missing fields or accept an input or assignment wrapper
     alongside the four fields. Name the failing argument and preserve the
-    original submission. Never choose a method. If a run has no selector,
-    describe the offered Note indices, the explicit Checklist ID alternative
-    and the required task fields in the correction.
+    original submission. Never select a Skill or a Todo on behalf of the model.
     Reject incomplete batches before effects. Preserve model thinking settings and never execute reasoning text.
     Require the original offered schema and runtime checks before dispatch. Journal the original
     response and each repair. Never guess an argument, recipient or tool name.

@@ -196,8 +196,8 @@ def browser_note_sources(page, case):
         case.assertEqual([row for row in pieces if row[1] == "Archive / variant 🗂"],
                          [["System notices", "Archive / variant 🗂"]],
                          "A system notice must appear once and never count as a Checklist Note")
-        case.assertEqual([row for row in pieces if "Checklist Note" in row[0]],
-                         [["Checklist Notes · optional candidates", "Optional candidate 🗒"]])
+        case.assertEqual([row for row in pieces if "Skills ·" in row[0]],
+                         [["Skills · optional references", "Optional candidate 🗒"]])
         prefix = "" if state == "receipt" else "Task"
         titles = [pieces[0][0], "Task and receipts"]
         if state == "correction":
@@ -469,7 +469,7 @@ def browser_acceptance():
                 page.locator(".edge").first.click()
                 page.locator('#trace [data-anchor="input"]').first.wait_for()
                 expect(page.locator("#trace")).to_contain_text("Vector cache")
-                for label in ("Tools selection", "Notes selection", "Memory selection", "Selection input"):
+                for label in ("Tools selection", "Skills selection", "Memory selection", "Selection input"):
                     expect(page.locator("#trace")).to_contain_text(label)
                 selection = page.evaluate("""() => {
                     const el=document.createElement("div");
@@ -672,16 +672,16 @@ def browser_acceptance():
                 }""")
                 for index, (selection, menu) in enumerate(note_views):
                     check.assertNotIn("Inspected", selection)
-                    check.assertIn("Note 1 (opened) · Inspected", menu)
+                    check.assertIn("Skill 1 (opened) · Inspected", menu)
                     check.assertNotIn("private-", selection + menu)
                     check.assertIn("Candidate 2 → Memory 1 · Round 5\nCandidate 4 → Memory 2 · Round 7", selection)
                     check.assertNotIn("Candidate 3 → Memory", selection)
-                    check.assertNotIn("Note 5", selection)
+                    check.assertNotIn("Skill 5", selection)
                     if index:
                         check.assertIn(">None</div>", selection)
                     else:
-                        check.assertIn("Candidate 2 → Note 3 · Selected", selection)
-                        check.assertIn("Note 3 (candidate 2) · Selected", menu)
+                        check.assertIn("Candidate 2 → Skill 3 · Selected", selection)
+                        check.assertIn("Skill 3 (candidate 2) · Selected", menu)
                 evidence = page.evaluate("""()=>{
                     const choices=[{index:2,id:"internal-id",revision:"internal-key"}];
                     const detail={origins:{state:{checklist_choices:choices}},note_matches:[
@@ -700,7 +700,7 @@ def browser_acceptance():
                 check.assertNotIn("Reference · memory", evidence[3])
                 check.assertNotIn("internal-", "".join(evidence))
                 check.assertIn("Requested checklist.open", evidence[1])
-                check.assertIn("No Checklist receipt recorded", evidence[1])
+                check.assertIn("No Skill receipt recorded", evidence[1])
                 check.assertIn("checklist.open failed", evidence[2])
                 blocks = page.evaluate("""() => {
                     const body = {
@@ -885,7 +885,7 @@ def browser_acceptance():
                 case.assertIn("Incomplete call", rendered[0])
                 case.assertNotIn("<b>Decision</b> example", rendered[0])
                 case.assertIn("0 receipts", rendered[0])
-                case.assertIn("Note 2", rendered[1])
+                case.assertIn("Skill 2", rendered[1])
                 case.assertIn("&lt;input&gt;", rendered[1])
                 case.assertNotIn("<input>", rendered[1])
                 case.assertIn("1 receipt", rendered[1])
@@ -996,7 +996,7 @@ def browser_benchmark(case):
     seen = []
 
     async def answer(payload):
-        case.assertIn("checklist", case.recorded_tools(payload))
+        case.assertIn("skill", case.recorded_tools(payload))
         body = next(m["content"] for m in payload["messages"] if m["role"] == "user")
         case.assertNotIn("Expected only", json.dumps(payload))
         matches = [value for task, value in tasks.items() if body.startswith(task)]
@@ -2255,9 +2255,9 @@ def browser_selector_comparison(page, case, first, profile):
                 expect(visible.locator(":scope > summary")).not_to_contain_text("reference")
             shown = sum(n["shown"] for n in row["notes"])
             if shown:
-                expect(visible).to_contain_text("1 Note shown" if shown == 1 else f"{shown} Notes shown")
+                expect(visible).to_contain_text("1 Skill shown" if shown == 1 else f"{shown} Skills shown")
             else:
-                expect(visible.locator(":scope > summary")).not_to_contain_text("Notes shown")
+                expect(visible.locator(":scope > summary")).not_to_contain_text("Skills shown")
             expect(visible).to_contain_text(f'Memory shown {len(entry) if step < 2 else 0}')
             if step == 1:
                 expect(visible).to_contain_text(f'Retained from round {child["number"]}')
@@ -2298,11 +2298,12 @@ def browser_selector_comparison(page, case, first, profile):
                 expect(result.locator("b")).to_have_text("Positions " + positions)
                 expect(result).to_contain_text(f'1 request · {thinking} · {lookup["elapsed_ms"]} ms')
                 expect(result).to_contain_text("100 in / 0 out")
-                request = json.loads(expand(visible.locator(".selectorInput").filter(has_text=source.title()+" selector input")))
+                title = "Skills" if source == "notes" else source.title()
+                request = json.loads(expand(visible.locator(".selectorInput").filter(has_text=title+" selector input")))
                 case.assertEqual(request, lookup["request"])
                 case.assertIs(request["local_think"], bool(index))
                 case.assertIn("selected", request["response_format"]["json_schema"]["schema"]["properties"])
-                answer = expand(visible.locator(".selectorAnswer").filter(has_text=source.title()+" public answer"))
+                answer = expand(visible.locator(".selectorAnswer").filter(has_text=title+" public answer"))
                 case.assertEqual(answer, lookup["response"])
                 case.assertEqual(json.loads(answer)["selected"], selector_choices(source, lookup["selected"]))
                 case.assertNotIn("S1 · Assignment", str(row["request"]))
@@ -2545,8 +2546,8 @@ def browser_ticket_options(page, case):
     expect(page.locator(".reply .prose")).to_contain_text("Delivered")
     page.locator('[data-view="activity"]').click()
     page.locator("#activityList [data-round]").first.click()
-    expect(page.locator(".checklistEvidence")).to_contain_text("No Checklist request identified")
-    expect(page.locator(".checklistEvidence")).to_contain_text("No Checklist receipt recorded")
+    expect(page.locator(".checklistEvidence")).to_contain_text("No Skill request identified")
+    expect(page.locator(".checklistEvidence")).to_contain_text("No Skill receipt recorded")
     page.locator("#trace [data-compare]").first.click()
     expect(page.locator("#compareSource")).to_contain_text("Native tools sent · argument schemas")
     page.locator("#compareProfile").select_option("alternate")
@@ -2561,7 +2562,7 @@ def browser_ticket_options(page, case):
     page.locator("#forkStudy").select_option("rebuild")
     page.locator("#forkAuto").uncheck()
     page.locator("#forkCount").fill("1")
-    case.steps = iter([dict(here=[dict(name="checklist", arguments=dict(action="open", index=1))]),
+    case.steps = iter([dict(here=[dict(name="skill", arguments=dict(action="read", index=1))]),
                        "Continued control"])
     page.locator("#forkNew").click()
     expect(page.locator("#forkMore")).to_be_visible()
@@ -2570,8 +2571,8 @@ def browser_ticket_options(page, case):
     branch, = json.loads(saved.value.path().read_text("utf8"))["branches"]
     first, = branch["rows"]
     case.assertTrue(first["rebuilt"])
-    case.assertEqual([call["function"]["name"] for call in first["calls"]], ["checklist"])
-    case.assertEqual(first["receipts"][0]["arguments"]["action"], "open")
+    case.assertEqual([call["function"]["name"] for call in first["calls"]], ["skill"])
+    case.assertEqual(first["receipts"][0]["arguments"]["action"], "read")
     case.assertTrue(first["receipts"][0]["ok"])
     page.locator("#forkMore").click()
     expect(page.locator("#forkResults")).to_contain_text("Continued control")

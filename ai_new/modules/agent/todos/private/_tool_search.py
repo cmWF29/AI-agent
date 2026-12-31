@@ -41,7 +41,7 @@ def revision(ctx, row):
 
 def ranked_entries(rows):
     fields = ("candidate", "rank", "vector_rank", "cosine", "number", "tool", "exact", "path", "revision",
-              "overview", "focus", "checklist_id", "request", "status", "task", "query_source")
+              "name", "description", "skill_id", "request", "status", "task", "query_source")
     return [{k: hit[k] for k in fields if k in hit} for hit in rows]
 
 
@@ -62,7 +62,7 @@ def record_search(ctx, session, trace, number, invocation):
     if trace["collection"] == "practices":
         shown = ranking if kind == "listing" else ranking[:policy.recall.archive]
     else:
-        shown = ranking[:policy.recall.checklists if trace["collection"] == "checklists" else policy.recall.tools]
+        shown = ranking[:policy.recall.checklists if trace["collection"] == "skills" else policy.recall.tools]
     info = dict(search=number, collection=trace["collection"], population=trace["population"],
                 method=trace["method"], ranked=len(ranking), more_ranked=len(ranking) > len(shown),
                 matches=ranked_entries(shown))
@@ -70,7 +70,7 @@ def record_search(ctx, session, trace, number, invocation):
         record = {}
         info["matches"] = [dict(window.candidate(ctx, hit, trace, record=record), index=index)
                            for index, hit in enumerate(shown, 1)]
-    if shown and trace["collection"] in ("practices", "checklists", "tools"):
+    if shown and trace["collection"] in ("practices", "skills", "tools"):
         info["guidance"] = window.search_guidance(trace["collection"], kind)
     elif not shown:
         key_name = "empty_" + trace["collection"]

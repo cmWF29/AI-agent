@@ -1,75 +1,159 @@
-"""One read-only Skill preview shared by the console and the Checklist tool."""
+"""Native Skills. Recall identifies documents, reading never starts another Todo."""
 
+from hive_policy import policy
 from . import _contract as contract
 from . import _checklists, _recall
 
 
-def request(markdown):
-    options = contract.skill_options()
-    string = dict(type="string", pattern=r"\S")
-    strings = dict(type="array", items=string)
-    fields = dict(path=strings, overview=string, steps=strings, focus=strings, prerequisites=strings)
-    schema = dict(type="object", properties=fields, required=list(fields), additionalProperties=False)
-    parts = [contract.text("skill", "system")]
-    parts.append(contract.text("skill", "source", markdown=markdown))
-    return dict(local_only=True, llm_profile=options["profile"], local_think=options["think"],
-                messages=[dict(role="user", content="\n\n".join(parts))],
-                response_format=dict(type="json_schema",
-                                     json_schema=dict(name="skill_preview", strict=True, schema=schema)))
+def _fail(key):
+    raise ValueError(contract.text("skills", key))
 
 
-def parse(ctx, response, schema):
-    codec = contract.codec()
-    try:
-        doc = codec.loads(response, object_pairs_hook=codec.distinct_fields)
-    except (ValueError, TypeError, RecursionError):
-        raise ValueError(contract.text("skill", "invalid")) from None
-    if (not isinstance(doc, dict) or doc.keys() != schema["properties"].keys()
-            or not isinstance(doc["overview"], str)
-            or any(not isinstance(doc[k], list) or any(not isinstance(v, str) or not v.strip() for v in doc[k])
-                   for k in ("steps", "focus", "path", "prerequisites"))
-            or not doc["steps"] or len(doc["steps"]) != len(doc["focus"])
-            or any(title.splitlines() != [title] for title in doc["focus"])):
-        raise ValueError(contract.text("skill", "invalid"))
-    root, *steps = doc["steps"]
-    tree = []
-    for step in steps:
-        tree.append(dict(id=str(len(tree) + 1), parent="", step=step, receive=[tree[-1]["id"] if tree else ""]))
-    proposal = dict(path=_checklists.prefix(doc["path"]), overview=doc["overview"], step=root, tree=tree,
-                    **_checklists.assign_focus(doc, {}, tree))
-    _checklists.save(ctx, {}, proposal, None)
-    return dict(ok=True, proposal=proposal, prerequisites=doc["prerequisites"], saved=False)
+def metadata(ctx, rows):
+    return {key: dict(name=" / ".join(row["path"]), description=row["overview"]) for key, row in rows.items()}
 
 
-async def fits(ctx, payload):
-    size = await ctx.api.acall("llm.input_size", payload, caller=None)
-    used, capacity = size.get("input_tokens"), size.get("capacity")
-    if not size.get("ok") or type(used) is not int or type(capacity) is not int or min(used, capacity) <= 0:
-        raise ValueError(contract.text("skill", "unavailable", reason=size.get("code") or "llm.input_size"))
-    return used <= capacity - contract.output_reserve(capacity)
+def parse(ctx, markdown):
+    if not isinstance(markdown, str):
+        _fail("invalid")
+    lines = markdown.lstrip("\ufeff").splitlines()
+    if not lines or lines[0].rstrip() != "---":
+        _fail("invalid")
+    end = next((i for i, line in enumerate(lines) if i and line.rstrip() == "---"), None)
+    if not end or not any(line.strip() for line in lines[end + 1:]):
+        _fail("invalid")
+    doc = ctx.codec.yaml_decode("\n".join(lines[1:end])).get("value")
+    if not isinstance(doc, dict) or not all(isinstance(doc.get(k), str) and doc[k].strip()
+                                            for k in ("name", "description")):
+        _fail("invalid")
+    name = doc["name"].strip()
+    if name.splitlines() != [name]:
+        _fail("invalid")
+    return dict(name=name, description=" ".join(doc["description"].split()))
 
 
-async def preview(ctx, markdown):
-    if not isinstance(markdown, str) or not markdown.strip():
-        raise ValueError(contract.text("skill", "missing"))
-    payload = request(markdown)
-    if not await fits(ctx, payload):
-        raise ValueError(contract.text("skill", "capacity"))
-    result = await ctx.api.acall("llm.chat", payload, caller=None)
-    if result.get("ok") is False or result.get("finish") != "stop" or result.get("tool_calls"):
-        raise ValueError(contract.text("skill", "unavailable", reason=result.get("code") or result.get("finish")))
-    return parse(ctx, result.get("content"), payload["response_format"]["json_schema"]["schema"])
+def original(ctx, old, digest):
+    text = ctx.codec.unpack_text(old["originals"][digest])
+    if ctx.codec.digest(text)["hex"] != digest:
+        _fail("damaged")
+    return text
+
+
+def content(ctx, old, row, path="SKILL.md"):
+    if path != "SKILL.md":
+        digest = row.get("resources", {}).get(path)
+        if not digest:
+            _fail("resource")
+        return original(ctx, old, digest)
+    if row.get("native"):
+        return original(ctx, old, row["source_sha256"])
+    info = metadata(ctx, {"row": row})["row"]
+    body = []
+    for part, _ in _checklists.steps(row):
+        step = part["step"]
+        body.append(contract.text("skills", "section", title=part["focus"], step=step)
+                    if part.get("focus") else step)
+    return contract.text("skills", "method", body="\n\n".join(body),
+                         **{k: _checklists.encode(ctx, v) for k, v in info.items()})
+
+
+def document(ctx, key, path="SKILL.md"):
+    old, rows = _checklists.snapshot(ctx)
+    if key not in rows:
+        _fail("missing")
+    return content(ctx, old, rows[key], path)
+
+
+def install(ctx, rows, item, key, additions, ticket=None):
+    info = parse(ctx, item.get("markdown"))
+    name = info["name"]
+    previous = rows.get(key, {})
+    if any(row["path"] == [name] and other != key for other, row in rows.items()):
+        _fail("duplicate")
+    if key is None:
+        key = name
+        if key in rows:
+            _fail("duplicate")
+    def pack(text):
+        digest = ctx.codec.digest(text)["hex"]
+        additions[digest] = ctx.codec.pack_text(text)
+        return digest
+
+    assets = previous.get("resources", {}).copy()
+    if "resources" in item:
+        assets = {}
+        for resource in item["resources"]:
+            path = resource["path"]
+            if (not path.startswith(("references/", "scripts/", "assets/"))
+                    or any(p in ("", ".", "..") for p in path.split("/"))
+                    or any(c in path for c in "\\:\x00") or path in assets):
+                _fail("resource")
+            assets[path] = pack(resource["text"])
+    row = {k: previous[k] for k in ("ticket", "author", "updated_by") if k in previous}
+    if ticket:
+        row["updated_by" if previous else "ticket"] = ticket
+    row.update(native=True, path=[name], overview=info["description"], resources=assets,
+               source_sha256=pack(item["markdown"]))
+    # Source attribution belongs to the original bytes. Promoting a stored source
+    # makes it primary and removes that digest from the secondary references.
+    sources = {src["source_sha256"]: src["provenance"] for src in previous.get("additional_sources", [])}
+    prior = previous.get("source_sha256")
+    if prior and (not previous.get("native") or "provenance" in previous):
+        sources = {prior: previous.get("provenance") or {}, **sources}
+    promoted = sources.pop(row["source_sha256"], None)
+    provenance = item.get("provenance") or promoted
+    if provenance is not None:
+        row["provenance"] = provenance
+    if sources:
+        row["additional_sources"] = [dict(source_sha256=digest, provenance=meta)
+                                     for digest, meta in sources.items()]
+    rows[key] = row
+    return key
 
 
 async def operate(ctx, args, session=None):
-    if args.get("action") != "adapt":
-        result = _checklists.operate(ctx, args, session)
-        if result.get("ok") and args.get("action") in ("save", "move", "remove"):
-            result.update(await _recall.reconcile_checklists(ctx))
-        return result
     try:
-        if set(args) - {"action", "markdown"}:
-            raise ValueError(contract.text("skill", "missing"))
-        return await preview(ctx, args.get("markdown"))
+        old, rows = _checklists.snapshot(ctx)
+        action = args.get("action")
+        if action == "list":
+            offset = args.get("offset", ctx.tools.parameter("skill", "offset")["minimum"])
+            menu = {}
+            remaining = policy.recall.page_chars
+            for key in sorted(rows, key=lambda k: (rows[k]["path"], k))[offset:]:
+                item = metadata(ctx, {key: rows[key]})[key]
+                item["revision"] = _checklists.revision(ctx, rows[key])
+                size = len(_checklists.encode(ctx, {key: item}))
+                if menu and size > remaining:
+                    break
+                menu[key] = item
+                remaining -= size
+            end = offset + len(menu)
+            return dict(ok=True, skills=menu, **(dict(next_offset=end) if end < len(rows) else {}))
+        key = args.get("skill_id")
+        if key is not None or action in ("read", "remove"):
+            if key not in rows:
+                _fail("missing")
+            revision = _checklists.revision(ctx, rows[key])
+            if args.get("revision", revision if action == "read" else None) != revision:
+                _fail("stale")
+        elif "revision" in args:
+            _fail("stale")
+        if action == "read":
+            row = rows[key]
+            path = args.get("path", "SKILL.md")
+            return dict(ok=True, skill_id=key, revision=revision, path=path,
+                        **metadata(ctx, {key: row})[key], content=content(ctx, old, row, path),
+                        resources=sorted(row.get("resources", {})))
+        additions = {}
+        if action == "save":
+            key = install(ctx, rows, args, key, additions, (session or {}).get("ticket"))
+            revision = _checklists.revision(ctx, rows[key])
+        elif action == "remove":
+            del rows[key]
+        else:
+            _fail("action")
+        _checklists.commit(ctx, old, rows, additions=additions)
+        status = await _recall.reconcile_checklists(ctx)
+        return dict(ok=True, skill_id=key, revision=revision, saved=True, **status)
     except ValueError as exc:
-        return dict(ok=False, code="skill_preview", error=str(exc), saved=False)
+        return dict(ok=False, code="skill", error=str(exc), saved=False)

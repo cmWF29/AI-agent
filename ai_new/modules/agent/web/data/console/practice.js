@@ -82,7 +82,7 @@ function modelText(value){
     return piece("Model text","",value);
 }
 const fromRound=n=>n?"Round "+n+" · ":"";
-const checklistNoteTitle="Checklist Notes · optional candidates";
+const checklistNoteTitle="Skills · optional references";
 const ticketPathsTitle="Ticket Files · paths at request start";
 function systemSections(d,value,index){
     const o=d.origins||{};
@@ -990,17 +990,17 @@ function checklistEvidence(d){
     const proposals=[];
     for(const [position,item] of calls.entries()){
         const fn=item?.function||item;
-        if(fn?.name!=="checklist")continue;
+        if(!["skill","checklist"].includes(fn?.name))continue;
         const args=json(fn.arguments);
-        proposals.push(piece("Requested checklist"+(args?.action?"."+args.action:""),
-            Number.isInteger(args?.index)?"Note "+args.index:"Call "+(position+1),args,"call",false));
+        proposals.push(piece("Requested "+fn.name+(args?.action?"."+args.action:""),
+            Number.isInteger(args?.index)?"Skill "+args.index:"Call "+(position+1),args,"call",false));
     }
-    const receipts=Object.values(d.observations||{}).filter(r=>r.name==="checklist"||r.operation?.startsWith("checklist."));
+    const receipts=Object.values(d.observations||{}).filter(r=>["skill","checklist"].includes(r.name)||r.operation?.startsWith("skill.")||r.operation?.startsWith("checklist."));
     if(!proposals.length&&!receipts.length&&!d.origins?.state?.checklist_choices?.length)return "";
-    const summary=proposals.length?plural(proposals.length,"Checklist request"):
-        message?"No Checklist request identified":"No recorded decision";
-    const receiptStatus=receipts.length?receipts.map(r=>(r.operation||r.name)+(r.outcome_unknown?" unconfirmed":r.ok===true?" succeeded":r.ok===false?" failed":" unknown")).join(", "):"No Checklist receipt recorded";
-    return '<div class="checklistEvidence"><b>'+esc(summary)+'</b> · '+esc(receiptStatus)+'<small>This round only. Opening a Checklist reads it. Running it starts its steps.</small>'+proposals.join("")+'</div>';
+    const summary=proposals.length?plural(proposals.length,"Skill request"):
+        message?"No Skill request identified":"No recorded decision";
+    const receiptStatus=receipts.length?receipts.map(r=>(r.operation||r.name)+(r.outcome_unknown?" unconfirmed":r.ok===true?" succeeded":r.ok===false?" failed":" unknown")).join(", "):"No Skill receipt recorded";
+    return '<div class="checklistEvidence"><b>'+esc(summary)+'</b> · '+esc(receiptStatus)+'<small>This round only. Reading a Skill does not start a Todo or run a script.</small>'+proposals.join("")+'</div>';
 }
 function methodLinks(d){
     const offered=new Set(d.offered||[]);
@@ -1211,7 +1211,7 @@ function recallSelections(d){
     const selectedNotes=(d.origins?.state?.checklist_choices||[]).flatMap(choice=>{
         const match=noteMatch(d,choice);
         if(match?.source==="opened"||!selectedPosition(notes,match?.candidate_number))return [];
-        return ["Candidate "+match.candidate_number+" → Note "+choice.index+" · "+(match.path?.join(" / ")||"Name unavailable")];
+        return ["Candidate "+match.candidate_number+" → Skill "+choice.index+" · "+(match.path?.join(" / ")||"Name unavailable")];
     });
     const selectedMemory=(memory?.shown||[]).filter(m=>selectedPosition(memory,m.position));
     const trigger=n=>Number.isSafeInteger(n)?" · Trigger "+n:"";
@@ -1226,7 +1226,7 @@ function recallSelections(d){
     });
     const times=d.retrieval_ms||{};
     return recallSelection("Tools",tools,toolRows,selectedTools(d),times.tools,selectorActions(d))+
-        recallSelection("Notes",notes,noteRows,selectedNotes,times.checklists)+
+        recallSelection("Skills",notes,noteRows,selectedNotes,times.checklists)+
         recallSelection("Memory",memory,memoryRows,selectedMemory.map(m=>"Candidate "+m.position+" → Memory "+m.index+" · Round "+m.number),times.memory)+
         recallSelection("Knowledge",knowledge,(knowledge?.candidates||[]).map((ref,i)=>(i+1)+" · "+ref),knowledge?.shown||[],times.knowledge);
 }
@@ -1293,7 +1293,7 @@ function roundView(d,t){
     const repairs=d.format_repairs||d.format_changes;
     if(repairs?.length)html+=piece("Format handling","",repairs,"",false);
     if(d.tool_lookup?.error)html+=piece("Tool lookup error","",d.tool_lookup.error,"bad");
-    if(d.note_error||d.note_omitted)html+=piece("Checklist notice","",d.note_error||d.note_omitted,"bad");
+    if(d.note_error||d.note_omitted)html+=piece("Skill notice","",d.note_error||d.note_omitted,"bad");
     for(const r of Object.values(d.observations||{})){
         const outcome=r.outcome_unknown?"Unconfirmed result for ":r.ok===true?"Executed ":r.ok===false?"Failed ":"Unknown status for ";
         const detail=[submittedCall(r),r.elapsed_ms!=null?r.elapsed_ms+" ms":""].filter(Boolean).join(" · ");

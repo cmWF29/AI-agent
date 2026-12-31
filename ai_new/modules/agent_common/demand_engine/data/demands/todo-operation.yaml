@@ -17,9 +17,7 @@ what:
     Validate each submitted native call against the closed form offered in that decision.
     A Todo with handoff enabled is a single transfer of the current return
     address. Reject a mixed batch or a sibling dependency before any operation.
-    Only ordinary Todo calls allocate child slots. A handoff in a Checklist
-    step preserves the enclosing run and the active step's slot. Collect its
-    successor's final reply and the slot's evidence before advancing.
+    Only ordinary Todo calls allocate child slots.
     Use the same ticket verdict enumeration at admission and execution. Require nonnegative
     process limits, nonblank identifiers and required prose, preserving literal text, empty
     lines and optional arguments where allowed. For Memory time filters require a calendar
@@ -51,10 +49,10 @@ what:
     The invoking frame owns one waiting slot. Match the recorded dispatch,
     arguments and invocation before running it. Recheck the issuing frame's scope
     before a final ticket operation, including a previously scheduled slot on
-    resume or fork. A child or Checklist step cannot close the ticket.
+    resume or fork. A child cannot close the ticket.
     Keep user-initiated ticket management independent of these model permissions.
     Publish the observation under
-    its issuing practice. Feed direct results and completed Checklist collections
+    its issuing practice. Feed direct results and delegated replies
     through the same receipt path before advancing the live stack or the fork.
     Preserve failed lookup fields and unconfirmed effects as evidence.
     An existing observation prevents a second invocation.
@@ -65,84 +63,14 @@ what:
     its unattempted tail distinct from a failed step whose changes are uncertain.
     Keep the original invocation record for diagnostics. Exclude internal plans and storage
     locations from model receipts, including later returns, Memory and Archive.
-    A Checklist Note offers a method. Open and read inspect it. Explicit checklist adapt
-    uses the local model to propose a method from complete Markdown. Share the
-    Library preview and window fitting. Both the shipped Skill onboarding method and the preview
-    accept Checklist text in any language without requiring translation. Keep the
-    Skill installation example aligned with the registered save form.
-    The optional onboarding method asks the model to compare existing methods,
-    including built-ins, by purpose, expected result and checks. Pass its decision
-    and any draft to verification. Allow reuse without a write, a revision-checked
-    edit preserving distinct checks, dependencies, provenance and any original,
-    or a separate method for distinct work. Verify reuse against the existing
-    revision and any change against the save receipt. Report new sources separately.
-    On creation use the same exact method comparison as Library installation.
-    Return an existing ID and revision as unchanged without rewriting the
-    catalog. Derive new IDs from the complete method, not just its path and
-    first step. Reject a conflicting creation key. Keep explicit edits bound to
-    the selected ID and revision. Check all final paths before committing a
-    branch move or edit. An exact duplicate rejects the whole change.
-    The shipped reflection method covers routine work as well as successes and
-    setbacks. Pass observations to the assessment of what transfers. Compare
-    existing methods without assuming a visible Note. Supply the conditions and
-    comparison to the drafting step and both results with the complete proposal
-    to the decision step. Keep tool names and argument details in the tool
-    contract. The model judges value and whether to reuse, write or abstain.
-    Only a successful write receipt establishes a saved change.
-    Ask the local model for one short focus question in plain English per step
-    including the root, naming a concrete point to check without giving the procedure
-    or an answer. Require a parallel focus array with one nonblank single-line
-    entry per proposed step. Bind the entries to their respective nodes for
-    review and flatten them in execution order for the tool receipt. Never
-    derive a missing title from the source or silently repair misalignment.
-    Preserve the selected wording through proposal, review and save.
-    Reject incomplete responses, invalid links and malformed steps.
-    Return an editable save proposal and prerequisites without performing either.
-    Show the proposal with the same flat columns accepted by checklist.save.
-    Validate the alignment of step and dependency columns before dispatch. Restore
-    ordered steps, parents and dependency links at the tool boundary only.
-    A successful preview offers the save form beside that receipt. Offer it
-    only for eligible tools. Disclosing a form never schedules an operation.
-    In both the model schema and tool manual, create a Checklist without an ID or
-    revision and with all focus questions, or update one with both identifiers.
-    Require authors to provide guidance in step for the root and one entry
-    in steps for every additional step submitted. Consulting that guidance
-    is optional at run time. An edit may omit focus when every final step
-    already has a question. Reject a missing or blank question before committing.
-    Never infer a missing reference.
-    Dependency installation uses the existing explicit execution boundary.
-    Only checklist.run binds a method snapshot to the four task fields the
-    model supplies. Reject a missing field, a blank value or a caller-input
-    shortcut without starting a step. Use the submitted goal, context,
-    constraints and expected_output as shared background for this run only.
-    Preserve their literal values, source spans and access to complete long inputs.
-    Each nested run needs a new explicit submission. Do not import a caller's
-    task, received replies, prior steps or receipts into this background.
-    A repeated background is valid because each step has its own question.
-    Run exactly the focus questions recorded for the Note, once each in order,
-    including the root. Bind each question as the sole step instruction.
-    Additional saved guidance is available by explicit open or read only.
-    Require all questions before dispatch. Keep method revision, dependencies
-    and prepared step inputs together through recovery and rebuild.
-    Dispatch the steps in depth-first order using the ordinary serial Todo stack. Pass
-    only declared earlier returns to a step. Declare dependencies in each shipped
-    method. For deck production, carry the brief, prepared content and writer
-    checks to creation, the saved output to inspection, and the creation and
-    inspection results to delivery. The general attachment method covers prepared
-    text or an existing file. Its steps distinguish missing content and format-specific
-    production, inspecting the source and confirming the attachment. Keep these
-    choices in the method. Do not infer dependencies from step order
-    or supply earlier history to every step. Each selected step returns its reply
-    and actual operation receipts together. Mark the absence of operations and do
-    not count a received receipt as the recipient's own action. Preserve call order, nested work, delivery
-    and the pinned revision across checkpoints. Resume the original call with every
-    labeled output and its recorded tool receipts only after all steps return. Keep
-    each operation's invocation, status, body and provenance across nested returns.
-    A completed run reports collection, not success of every tool. No implicit summary,
-    automatic choice of method, or inference of output quality. Invalid dependencies,
-    unknown IDs and stale revisions must fail before the first step. For an unknown
-    direct method ID, report how to list methods and the Note indices offered for
-    that call, if any. Never choose one, translate a title or reuse a previous index.
+    A Skill read returns reference text and the resource directory to the caller.
+    A Skill list returns a bounded page of complete metadata entries and a next offset when more remain.
+    A save stores the authored Markdown, validates front matter and nonempty body,
+    preserves revision checks and updates the shared or branch-private index.
+    A removal requires an exact ID and revision. Never infer installation, execution
+    or completion from reading a Skill. A Skill cannot allocate Todo slots.
+    A waiting pre-upgrade Checklist may collect already issued work only.
+    Return a discontinued-operation receipt to its caller without starting another step.
     A direct handler cannot dispatch another demand through its return fields.
     Name every model-supplied argument in its receipt, including on failure. Preserve long values
     through a readable source. Do not expose fields injected by the runtime. Keep the same call identity

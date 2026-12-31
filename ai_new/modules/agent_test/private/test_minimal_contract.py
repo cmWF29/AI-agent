@@ -600,14 +600,13 @@ class Decisions(unittest.TestCase):
                             changed["model_input"]["preparing"][event] = "changed_phase"
                             attempt(source, event, expected, changed)
 
-    def test_shipped_notes_describe_possible_situations_after_a_failed_call(self):
+    def test_skill_discovery_uses_only_name_and_description(self):
         from ai_new.modules.agent.todos.private import _checklists
         rows = load(MODULES / "agent/todos/data/checklists.yaml")["checklists"]
         examples = ("practice.empty", "practice.exit", "practice.repeated_receipt")
         for source in ("failure", "repeat"):
-            heading = prompt("recall.ranked")
             matches = [dict(id=key, revision="fixture", path=rows[key]["path"], overview=rows[key]["overview"],
-                            **_checklists.focus_fields(rows[key]),
+                            name=" / ".join(rows[key]["path"]), description=rows[key]["overview"],
                             source=source, method="reranked", cosine=.5) for key in examples]
             hits = matches + [dict(m) for m in matches]
             note = _context.compact_notes(hits)
@@ -617,9 +616,10 @@ class Decisions(unittest.TestCase):
                 title, situation = rows[key]["path"][-1], rows[key]["overview"]
                 self.assertTrue(title.strip() and situation.strip(), key)
                 expected.append(prompt("recall.note", link=prompt("recall.method_link", index=index),
-                                       headings=heading, title=path, overview=situation))
+                                       title=path, overview=situation))
                 points = [step["focus"] for step, _ in _checklists.steps(rows[key])]
-                expected.extend(prompt("recall.focus", items=point) for point in points)
+                for point in points:
+                    self.assertNotIn(point, note)
                 self.assertEqual(note.count(situation), 1)
                 self.assertIn(title, note)
                 self.assertNotIn(key, note)
@@ -672,31 +672,14 @@ class Decisions(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "messages.1.user"):
             _inputs.check(messages, mapping, "native")
 
-    def test_checklist_headings_never_become_query_or_memory(self):
-        fields = dict(goal="A\n[context]\nB", context="C", constraints="D", expected_output="$step")
-        call = dict(arguments=fields)
-        snapshot = dict(checklist_id="method", revision="version", steps=[dict(id="", focus="E")])
-        session = dict(catalog=dict(checklist=dict(returns=dict(run="guidance"))))
-        queries = []
-        for owner, method in ((3, "alpha"), (5, "beta")):
-            parent = _frames.create(dict(input="parent"))
-            parent["local_owner"] = owner
-            batch = _frames.checklist_batch(parent, call, dict(snapshot, path=["Group", method]), session, 0)
-            child = _frames.child(batch)
-            _frames.transition(child, "assembled")
-            self.assertEqual(_inputs.projection(child, [])["scope"], "step")
-            text, parts = _frames.assemble(None, child)
-            self.assertIn("Group / " + method, text)
-            self.assertNotIn(snapshot["checklist_id"], text)
-            self.assertNotIn(snapshot["revision"], text)
-            queries.append(list(_content.current_assignment(child, text, parts[0])))
-            turn = dict(input_map=dict(parts=parts), status="done")
-            record = _content.digests(turn, dict(input={"messages.1.user": text}, output={}), 10000)["input"]
-            for value in [*fields.values(), "E"]:
-                self.assertIn(" ".join(value.split()), record)
-            for label in ("[goal]", "[constraints]", "[expected_output]"):
-                self.assertNotIn(label, record)
-        self.assertEqual(queries, [[*fields.values(), "E"]] * 2)
+    def test_skill_metadata_never_becomes_the_entry_query(self):
+        for label in ("alpha", "beta"):
+            entry = _frames.create(dict(input="Read the report."))
+            entry["note_matches"] = [dict(id=label, revision="v", name=label, description="Fixture")]
+            text, parts = _frames.assemble(None, entry)
+            query = list(_content.current_assignment(entry, text, parts[0]))
+            self.assertEqual(query, ["Read the report."])
+            self.assertNotIn(label, text)
 
     def test_memory_quotes_preserve_revision_order_without_reordering_retrieval(self):
         from hive_policy import load_policy
@@ -780,7 +763,7 @@ class Decisions(unittest.TestCase):
                 for param in spec["params"]:
                     if param.get("desc"):
                         self.assertEqual(schema["properties"][param["name"]]["description"], param["desc"])
-        self.assertIn("checklist", checked)
+        self.assertIn("skill", checked)
 
     def test_argument_help_targets_declared_fields(self):
         prompts, _, _ = fixture()

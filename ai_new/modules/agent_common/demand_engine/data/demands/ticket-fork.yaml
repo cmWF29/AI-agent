@@ -28,7 +28,7 @@ settings:
 what:
   claim: Compare private decisions from one checkpoint without changing the original ticket.
   promise: >-
-    Identify prompt and Note variations by source and update the recorded boundaries
+    Identify prompt and Skill variations by source and update the recorded boundaries
     after insertion. Validate current request mappings after layout changes. Preserve
     exact unedited provider requests. Require the archived input and its mapped sections.
     Reuse private tool reasoning only with the issuing Todo's original service,
@@ -36,22 +36,22 @@ what:
     fits the same retained batches as normal execution. Drop incompatible private
     blocks on a new target. Require a rebuild when unsigned tool history cannot
     be sent to a target without converting it to detached evidence.
-    Distinguish Checklist candidates from visible Notes in the branch trace.
+    Distinguish Skill candidates from visible Skills in the branch trace.
     Report visibility counts only when every candidate has a recorded shown flag.
     Measure reordered receipts with the target model, using its configured window
     if no capacity was measured. Never reuse PC window sizes for another target.
     Apply the same local verification as normal fitting to the final rebuilt or
     reordered input, including estimates below the target budget. Preserve any
     explicit output limit, the target reply reserve and the trailing mapped
-    Checklist block. Replay an unedited request with its original generation
+    Skill block. Replay an unedited request with its original generation
     limit without a new sizing probe.
-    For an added prompt or Note on the recorded PC input, measure the amended
+    For an added prompt or Skill on the recorded PC input, measure the amended
     first decision just as for single-round edits. Include the new menu boundary
     and any accepted receipt layout. Even if the layout is unchanged or rejected,
     enforce the recorded output limit and remaining capacity. Reject an amendment
     that would consume the reply reserve before inference. A selected profile
     sharing the local resident uses the same count and its own logical capacity.
-    Check the complete added Note block against the submitted system text, whether carried
+    Check the complete added Skill block against the submitted system text, whether carried
     in a system message or a top-level system field. A mention elsewhere does not count.
     Do not mark a correctly decoded decision as repaired.
     Start at the waiting_model revision of the selected PC decision. Read the prepared turn,
@@ -72,7 +72,7 @@ what:
     the original provider's format before rebuilding a checkpoint,
     resubmitting them or changing the model profile. Reject exact replay of a recorded
     whole-response grammar, obsolete Todo confirmation field, inherited
-    Checklist assignment option or nested tool
+    retired method assignment option or nested tool
     parameter. An explicit rebuild can start from that PC checkpoint
     after verifying its archived and recorded messages match and identifying the
     recorded model. Prepare the new input with current native tools. Never send
@@ -85,7 +85,7 @@ what:
     uses its own current sampling settings.
     Each branch owns its notes, counts and verdict.
     By default preserve the recorded first input. On request, reassemble that decision with
-    the current prompts, tools and retrieved Notes from the same frame. Keep its practice number,
+    the current prompts, tools and retrieved Skills from the same frame. Keep its practice number,
     assignment and recorded ticket inventory. Never read a newer inventory to reconstruct it.
     Recompute the reply reserve and available generation budget for a target
     with a measured output cap. Record the smaller of its remaining context
@@ -99,23 +99,23 @@ what:
     freshness. A confirmed failure leaves the snapshot intact.
     Never open a live file for a branch.
     Label the rebuilt first decision and keep the selected model. Rebuild Tools,
-    Notes and Memory through the same independent selection path as live decisions.
+    Skills and Memory through the same independent selection path as live decisions.
     Export the three lookup records with the actual request and selected positions.
     Keep explicit Memory searches local to their issuing branch.
     An exact replay starts before the recorded answer's tool calls.
-    Keep each validated Note citation with its literal source and candidate
+    Keep each validated Skill citation with its literal source and candidate
     number. Report unresolved references separately. Preserve the ordered numbers in
-    rerank.selected separately from the visible Note indices.
+    rerank.selected separately from the visible Skill indices.
     A selector thinking comparison requires an unedited rebuild. Set selector_think
     once on each branch to explicitly use the chat selector. Omission keeps
     the configured backend and recall_selector.think value.
-    Apply the override only to independent PC selection requests for Tools, Notes
+    Apply the override only to independent PC selection requests for Tools, Skills
     and Memory on Todo entry, including split batches and new child or step inputs.
     A continuation, correction or retry starts no automatic selection.
     Keep disabled selectors disabled. Preserve the main profile,
     ticket contract and other branches. Never reuse selections across branches.
     Reject combinations with prompt, note, layout or learn.
-    With the chat backend on a fresh rebuild offer Notes or Tools for a
+    With the chat backend on a fresh rebuild offer Skills or Tools for a
     separate relevance comparison with an unedited control. Accept only
     one nonblank note_criterion or tool_criterion. Reject such edits in
     vector selection mode. Replace only the selected selector_collections
@@ -143,7 +143,7 @@ what:
     Export recorded per-phase timings_ms and per-collection retrieval_ms
     as separate maps when present. Keep overlapping times distinct.
     Export the explicit override on each step, actual local_think in each selector
-    request, measured usage and elapsed time, failures, reuse, displayed Note and
+    request, measured usage and elapsed time, failures, reuse, displayed Skill and
     Memory positions and separate reasons for native tools and discovery references.
     On a continuation show retained Memory positions from the fitted input
     with their entry round separately from fresh lookup records. An empty
@@ -157,9 +157,9 @@ what:
     Keep private reasoning and unvalidated selector responses out of the export.
     Apply the same public projection to the displayed model input and each
     downloaded request. Preserve the complete original in the internal audit.
-    Show visible Note positions and preserve the situation and ordered focus
-    titles from each decision's fitted method revision. Keep unshown
-    guidance out of the visible Note list. Rebuild from the branch's own catalog.
+    Show visible Skill positions and preserve the name and description
+    of each displayed Skill revision. Keep unshown
+    guidance out of the visible Skill list. Rebuild from the branch's own catalog.
     Preserve native call order and bind each receipt to its original call position.
     Default to the recorded PC profile. Allow explicit selection of another configured
     profile for the whole branch. Disclose the
@@ -191,18 +191,17 @@ what:
     If the full submission would consume the response reserve, skip the change,
     preserve the original messages and mappings and report the reason.
     Bind the same prompt and execution snapshot as ticket-run for the branch lifetime.
-    Render Checklist lookup failures from that binding, including the missing path segment
-    and available parent. Never reopen a prompt file in the private working directory.
+    Render Skill lookup failures from that binding. Never reopen a prompt file in the private working directory.
     Keep the recorded first request for exact replay. Submit each decision through todo-infer, including
     exact requests, rebuilt inputs and retries. Use the same root requirements, recall, validation,
     receipt and return rules as a live ticket. Resume search numbering from the recorded sources.
     Preserve whether the receipt counted toward completion. A partial vector or catalog
     failure cannot satisfy a required action merely because its envelope reported ok.
     Reconstruct pending requirements from this root's checkpoint prefix only.
-    A Checklist step return cannot replace a requested delegation. Clear
+    A Skill read cannot replace a requested delegation. Clear
     prerequisites for a private reflection only. Restore them on the repeat.
-    Snapshot the current Checklist library at branch start. Allow list, open, read, run, save,
-    move and remove against that private version. Apply the same validation, revision
+    Snapshot the current Skill library at branch start. Allow list, read, save
+    and remove against that private version. Apply the same validation, revision
     checks and recall as the live tool. Never write back to the shared library or indexes.
     Rebuild the original preparation event with its own dependencies. Do not project a
     service restart into a checkpoint comparison.
@@ -218,15 +217,15 @@ what:
     Reuse completed embeddings across steps. Keep short records and already
     indexed ranges searchable during a range outage. Never schedule a live
     index update or write to a ticket when preparing a private lookup.
-    On remote workers seed Tools and Checklist vectors from matching shared content
+    On remote workers seed Tools and Skill vectors from matching shared content
     through read-only lookup. Keep new vectors, journal writes, sequence
     counters and workspace text in the branch. Only the original archived inputs
     may be read by reference. Never mirror a private output to the storage node.
     In the opt-in learning experiment, run the unedited task, then use the branch's
-    reflection Checklist as a separate practice on the completed run. Identify its
-    source, range and recorded operations. Include its steps directly, without also
-    suggesting the active method as a Note. Do not require a write or score the reply.
-    Finally rebuild the same checkpoint with only this branch's Checklist library.
+    reflection Skill as a separate practice on the completed run. Identify its
+    source, range and recorded operations. Include its Markdown directly, without also
+    suggesting the active method as a Skill. Do not require a write or score the reply.
+    Finally rebuild the same checkpoint with only this branch's Skill library.
     Carry no new Memory, files, replies or instructions into the repeat. Show all three
     phases, their original output and matched method revisions. A blocked phase stops the experiment.
     Step the same ticket-run action loop through one decision and its receipts.

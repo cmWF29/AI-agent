@@ -12,6 +12,16 @@ input:
 what:
   claim: Run one bound ticket stack
   promise: >-
+    Treat hooks.before_delivery in agent/todos/execution.yaml as an ordered list of
+    installed Skill IDs, empty by default. On the first completion-eligible root
+    reply, bind all configured Skill documents before dispatch. The waiting_model
+    before_delivery event enters children. A missing document blocks delivery.
+    Each child uses the normal Todo path with its Skill, the root assignment and
+    proposed reply. Collect all replies and evidence before returning control
+    to the root. This is a configured dispatch, never a model tool call or proof
+    of task success. Preserve the originating practice across recovery, private
+    branches and same-request handoff. New user inputs start independently.
+    The boundary does not intercept file publication, child deliveries or closure.
     Take the storage session claim before an execution lease. Use the storage
     owner's clock for remote leases and a conservative local deadline for cancellation.
     Serialize journal publication, CAS and record updates with the matching live
@@ -33,7 +43,7 @@ what:
     Restore reasoning only on that Todo's retained complete call batches for
     the same profile, service, model and thinking setting, including recovery.
     Keep it out of user replies, readable Archive sources, Memory, lookups,
-    child assignments, Checklist steps, handoffs and returns to callers.
+    child assignments, handoffs and returns to callers.
     After publishing an admitted long root input, let the bounded worker pool
     precompute user ranges during inference. Check ownership before dispatch.
     Do not wait for range embeddings or mutate the prepared model input.
@@ -76,7 +86,7 @@ what:
     at the same depth. Retire the old Todo immediately. Keep its return address,
     caller, parent, position, role and existing ticket obligations. Neither
     dispatch a child nor deliver or count a return on this transition. A new
-    root owns the pending user reply. A replacement child or Checklist step
+    root owns the pending user reply. A replacement child
     completes the original slot exactly once on its eventual return. Preserve
     each outgoing frame's operation evidence and publications in the handoff
     practice. Keep only a link in the successor. At return, traverse those
@@ -110,9 +120,7 @@ what:
     accepted count, destination path and returning invocation. While siblings
     are pending use the accepted slots. Once collected, require the matching
     child practice in that slot too. A missing or rejected parent grants no
-    delegation. Checklist steps have their own return path.
-    Credit the enclosing run on collection of the entire ordered sequence
-    of dispatched steps. Preserve failed inner operations separately.
+    delegation. Reading a Skill does not count as delegation. Preserve failed inner operations separately.
     Require a matching dispatch edge, invocation, operation and argument binding
     before execution and collection. Refuse a previously observed invocation
     before running its effect. Missing, failed, unconfirmed or mismatched evidence

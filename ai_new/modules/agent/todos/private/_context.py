@@ -19,7 +19,7 @@ def search_guidance(collection, ranking_kind):
     purpose = {
         "practices": contract.text("search_guidance", "practices"),
         "tools": contract.text("search_guidance", "tools"),
-        "checklists": contract.text("search_guidance", "checklists"),
+        "skills": contract.text("search_guidance", "skills"),
     }
     guide = contract.text("search_guidance", "scores" if ranking_kind == "vector" else ranking_kind)
     return guide + " " + purpose.get(collection, contract.text("search_guidance", "fallback"))
@@ -848,14 +848,10 @@ def _note_blocks(matches):
         methods.setdefault(key, []).append(match)
     for group in methods.values():
         first = group[0]
-        opened = any(match.get("source") == "opened" for match in group)
-        headings = contract.text("recall", "opened") if opened else contract.text("recall", "ranked")
         link = contract.text("recall", "method_link", index=first["index"])
-        title = " / ".join(" ".join(label.split()) for label in first.get("path", ()))
-        note = contract.text("recall", "note", headings=headings, link=link, title=title,
-                             overview=checklists.situation(first["overview"]))
-        points = [contract.text("recall", "focus", items=point) for point in first.get("focus", ()) if point]
-        yield first, "\n".join([note, *points])
+        title = " ".join(first["name"].split())
+        yield first, contract.text("recall", "note", link=link, title=title,
+                                   overview=" ".join(first["description"].split()))
 
 
 def compact_notes(matches):

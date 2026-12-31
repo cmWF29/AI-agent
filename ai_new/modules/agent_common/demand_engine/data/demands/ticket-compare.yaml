@@ -24,7 +24,7 @@ what:
     Match the archived resident menu boundary before comparing or forking.
     A free-form replacement of the system message discards its original
     section offsets. Omit resident framing for external providers.
-    Keep visible Note text, tool descriptions and parameter descriptions editable.
+    Keep visible Skill text, tool descriptions and parameter descriptions editable.
     Measure an edited PC replay after applying all changed fields, using the
     same final rendering and local verification as checkpoint edits. If the
     tokenizer is unavailable, use the estimate. Limit generation to the smaller
@@ -32,7 +32,7 @@ what:
     would consume the reply reserve before inference. Leave unchanged fields
     intact and replay an unchanged request without a sizing probe.
     Use the inspector's recorded system section labels. Separate mapped Ticket Files
-    paths and Checklist text from task text and each other in the editor.
+    paths and Skill text from task text and each other in the editor.
     Rejoin each edited message at its original position.
     Default to exact PC replay with original thinking and
     sampling settings. Reject changed PC settings before sending. For managed PC replay,
@@ -55,7 +55,7 @@ what:
     target providers receive the request and may charge for each sample.
     Show the actual submitted request and usage. Preserve the original.
     Reject retired controls, obsolete Todo confirmation fields, inherited
-    Checklist assignment options and legacy nested tool parameters before sending
+    retired method assignment options and legacy nested tool parameters before sending
     any request. An explicit checkpoint rebuild uses current tools.
     Offer a single unchanged sample without
     requiring artificial edits or a second paid request.
@@ -65,7 +65,7 @@ what:
     and repairs. Never dispatch a call, retry, append to a ticket, change its checkpoint,
     write memory or install edits. Both sides start from the same recording.
     Edit either side independently, so a shared change such as a different page can stay
-    fixed while one Note varies. Highlight changed fields. Reset both sides to the recording.
+    fixed while one Skill varies. Highlight changed fields. Reset both sides to the recording.
     Alternate A and B across pairs, keep the recorded output separate, and allow stopping
     before the next sample.
   errors: [Report missing recordings and incompatible profiles without a fallback.]

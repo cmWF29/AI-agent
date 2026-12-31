@@ -10,7 +10,7 @@ routes:
       execution: map
     out:
       revision: str
-      methods: LibraryMethod[]?
+      methods: SkillView[]?
       tools: LibraryTool[]?
       requirements: RequirementOptions?
       access_modes: ToolAccessMode[]?

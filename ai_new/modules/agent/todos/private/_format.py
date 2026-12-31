@@ -120,7 +120,7 @@ def _matching_forms(value, choices):
     return [opt for opt, keys in matched if set(opt["required"]) <= keys.keys() <= opt["properties"].keys()]
 
 
-def _normalize(value, spec, path, changes, *, single_labels=()):
+def _normalize(value, spec, path, changes):
     spec = _schema.keywords(spec)
     if (path.endswith(".arguments") and "anyOf" in spec
             and all(_schema.keywords(s).get("type") == "object" for s in spec["anyOf"])):
@@ -153,10 +153,6 @@ def _normalize(value, spec, path, changes, *, single_labels=()):
             continue
         if key != dest:
             changes.append(contract.text("normalize", "renamed", path=path, item_key=key, dest=dest))
-        if (dest in single_labels and prop.get("type") == "array" and _schema.keywords(prop.get("items")).get("type") == "string"
-                and isinstance(child, str) and child.strip() and not child.lstrip().startswith(("[", "{"))):
-            changes.append(contract.text("normalize", "single_label", path=f"{path}.{dest}"))
-            child = [child]
         result[dest] = _normalize(child, prop, f"{path}.{dest}", changes)
     return result
 
@@ -242,21 +238,19 @@ def _validate_slot(slot, spec, path):
         raise ValueError(_field_feedback(reason, slot["name"], field, [location], spec)) from exc
 
 
-def handoffs(batch, *, shared=False):
+def handoffs(batch):
     """Render accepted fields into the child input, leaving submitted arguments intact."""
     todo = next(t for t in contract.section("controls") if t["name"] == native_batch().delegate)
     schema = _schema.signatures([todo])[0]["function"]["parameters"]
     validate = fastjsonschema.compile(schema, use_default=False)
     children = []
     for index, item in enumerate(batch, 1):
-        if shared and item.keys() & {"assignment", "input"}:
-            raise graph.Gap(contract.text("repair", "run_assignment"))
-        value = {key: item[key] for key in schema["required"] if key in item} if shared else item
+        value = item
         try:
             validate(value)
         except (ValueError, fastjsonschema.JsonSchemaException) as exc:
             raise graph.Gap(contract.text("validate", "handoff", index=index, reason=str(exc))) from exc
-        text, spans = contract.annotated("user", "shared_brief" if shared else "brief",
+        text, spans = contract.annotated("user", "brief",
                                          set(schema["required"]), **value)
         child = {key: val for key, val in value.items() if key not in schema["required"]}
         children.append(dict(child, input=text, authored=spans))
@@ -396,7 +390,7 @@ def _argument_object(fn, name, field, index, changes, *, unwrap):
 def _submitted_arguments(fn, name):
     """Inspect literal fields without scheduling a call or recording a second repair."""
     try:
-        return _argument_object(fn, name, "arguments", 1, [], unwrap=name == "checklist")
+        return _argument_object(fn, name, "arguments", 1, [], unwrap=name == "skill")
     except (ValueError, TypeError, graph.Gap, RecursionError):
         return {}
 
@@ -404,9 +398,9 @@ def _submitted_arguments(fn, name):
 def rejected_note_indices(turn):
     """Reserve explicit positions in submitted calls. Never infer a reference from prose."""
     for fn in rejected_submission(turn):
-        if _name(fn.get("name"), ("checklist",)) != "checklist":
+        if _name(fn.get("name"), ("skill",)) != "skill":
             continue
-        for key, value in _submitted_arguments(fn, "checklist").items():
+        for key, value in _submitted_arguments(fn, "skill").items():
             if _name(key, ("index",)) == "index" and type(value) in (str, int) and str(value).isdecimal():
                 yield str(value)
 
@@ -457,9 +451,6 @@ def parse_native(calls, tools, turn):
             args = _argument_object(fn, name, field, i, changes,
                                     unwrap=not {"name", "arguments"} <= spec["properties"].keys())
             args = canonical_fields(name, args, spec, field, changes)
-            if (name == "checklist" and args.get("action") == "run"
-                    and "run" not in spec["properties"]["action"].get("enum", ())):
-                raise ValueError(contract.text("recall", "invalid_method"))
             if name == roles.delegate:
                 # Validate exclusivity before an empty sibling reference can be repaired away.
                 keys = {_name(k, spec["properties"]): v for k, v in args.items()}
@@ -472,18 +463,9 @@ def parse_native(calls, tools, turn):
             if isinstance(args, dict) and args.get("action") in turn.get("deferred_actions", {}).get(name, ()):
                 turn["requested_actions"] = [dict(name=name, action=args["action"])]
                 raise ValueError(contract.text("disclosure", "retry", name=name, action=args["action"]))
-            run = name == "checklist" and args.get("action") == "run"
-            if run and (wrapper := next((k for k in ("assignment", "input") if k in args), None)):
-                raise ValueError(contract.text("repair", "nested_run", path=f"{field}.{wrapper}",
-                                               choice=contract.text("repair", "run_assignment")))
             if name == roles.delegate and "input" in args:
                 raise ValueError(contract.text("repair", "nested_assignment", path=field))
-            args = _normalize(args, spec, field, changes,
-                              single_labels=contract.section("single_label_fields").get(name, ()))
-            if run and not {"index", "checklist_id"}.intersection(args):
-                indices = spec["properties"].get("index", {}).get("enum", [])
-                allowed = contract.method_indices(indices)
-                raise ValueError(contract.text("repair", "missing_method", path=field, indices=allowed))
+            args = _normalize(args, spec, field, changes)
             item = dict(name=name, arguments=args)
             _validate_slot(item, spec, path)
             _flat.check(name, args, spec, field)

@@ -20,7 +20,7 @@ from . import _dialogue as dialogue
 from . import _rerank
 from ._schema import actions, description, form_fields, operation_available, operation_choices, synopsis
 from . import _graph as graph
-from . import _checklists as checklists
+from . import _checklists as checklists, _skill
 from . import _tool_search
 
 
@@ -630,16 +630,12 @@ def input_receipts(frame, receipts):
 
 def method_receipt(operation, value, fields):
     """Bind IDs to snapshots supplied by the operation, never infer a grant from prose."""
-    if operation == "means.checklists" and (not fields or "matches" in fields):
-        return {hit["checklist_id"]: hit["revision"] for hit in value.get("matches", ()) if hit.get("focus")}
-    if operation == "checklist.list" and (not fields or "checklists" in fields):
-        return {key: item["revision"] for key, item in value["checklists"].items() if item.get("revision")}
-    if operation == "checklist.open" and (not fields or "text" in fields):
-        return value.get("read_revisions", {})
-    if operation == "checklist.read" and (not fields or {"checklist_id", "revision"}.issubset(fields)):
-        return {value["checklist_id"]: value["revision"]}
-    if operation == "checklist.save" and (not fields or {"ids", "revision"}.issubset(fields)):
-        return {key: value["revision"] for key in value["ids"]}
+    if operation == "means.skills":
+        return {hit["skill_id"]: hit["revision"] for hit in value.get("matches", ()) if "skill_id" in hit}
+    if operation == "skill.list":
+        return {key: item["revision"] for key, item in value["skills"].items() if item.get("revision")}
+    if operation in ("skill.read", "skill.save") and value.get("revision") and value.get("skill_id"):
+        return {value["skill_id"]: value["revision"]}
     return {}
 
 
@@ -730,17 +726,14 @@ async def select_recall(ctx, kind, query, descriptions, audit):
 
 async def choose_notes(ctx, rows, audit, primary):
     pool = rank_notes(primary, audit["source"])
-    audit["shortlist"] = [dict(item, name=" / ".join(rows[item["id"]]["path"])) for item in pool]
+    metadata = _skill.metadata(ctx, {item["id"]: rows[item["id"]] for item in pool})
+    audit["shortlist"] = [dict(item, name=metadata[item["id"]]["name"]) for item in pool]
     if dedicated_ranker(ctx):
         method = "vector"
         picks = select_vector(ctx, "notes", [item["cosine"] for item in pool], audit)
     else:
         method = "reranked"
-        descriptions = []
-        for item in audit["shortlist"]:
-            row = rows[item["id"]]
-            descriptions.append(dict(name=item["name"], situation=checklists.situation(row["overview"]),
-                                     **checklists.focus_fields(row)))
+        descriptions = [metadata[item["id"]] for item in pool]
         picks = await select_recall(ctx, "notes", audit["query"], descriptions, audit)
     if picks is None:
         raise graph.Gap(contract.text("recall", "selector_unavailable"))
@@ -774,7 +767,7 @@ def automatic_exclusions(turn, prior, kind):
 
 def bound_notes(ctx, catalog, turn, bindings):
     """Recheck the visible methods without reranking or reassigning their positions."""
-    if not bindings or "checklist" not in catalog:
+    if not bindings or "skill" not in catalog:
         return []
     matches = []
     try:
@@ -782,8 +775,8 @@ def bound_notes(ctx, catalog, turn, bindings):
         for binding in bindings:
             row = rows.get(binding["id"])
             if row and checklists.revision(ctx, row) == binding["revision"]:
-                matches.append(dict(binding, path=row["path"], step_count=1 + len(row.get("tree", [])),
-                                    **checklists.note_fields(row)))
+                key = binding["id"]
+                matches.append(dict(binding, path=row["path"], **_skill.metadata(ctx, {key: row})[key]))
     except _journal.WriteError:
         raise
     except Exception as exc:
@@ -793,25 +786,21 @@ def bound_notes(ctx, catalog, turn, bindings):
 
 async def recall_notes(ctx, catalog, args, turn, source="todo", *, query="", prior=True):
     audit = turn["note_lookup"] = dict(state="unavailable")
-    if "checklist" not in catalog:
+    if "skill" not in catalog:
         return None
     audit["tools"] = [item["name"] for item in args.get("tools", [])]
     matches = []
     try:
         raw, rows = checklists.snapshot(ctx)
         rows = checklists.runnable(rows, audit)
-        rows.pop(turn.get("active_checklist"), None)
         audit["state"] = "no_match"
-        excluded = rows.keys() & automatic_exclusions(turn, prior, "notes")
-        available = {k: row for k, row in rows.items() if k not in excluded}
-        if excluded:
-            audit["excluded_candidates"] = sorted(excluded)
+        available = rows
         selected = await select_note(ctx, catalog, available, args, audit, source, query=query,
                                      revision=checklist_index_revision(raw) if raw is not None else None) if available else []
         for rank, candidate in enumerate(selected, 1):
             row = rows[candidate["id"]]
             matches.append(dict(candidate, rank=rank, path=row["path"], revision=checklists.revision(ctx, row),
-                                **checklists.note_fields(row)))
+                                **_skill.metadata(ctx, {candidate["id"]: row})[candidate["id"]]))
         if matches:
             audit.update(state="partial" if turn.get("note_error") else "selected", matches=matches)
     except _journal.WriteError:
@@ -819,9 +808,6 @@ async def recall_notes(ctx, catalog, args, turn, source="todo", *, query="", pri
     except Exception as exc:
         audit.update(state="partial" if matches else "failed", matches=matches)
         turn["note_error"] = str(exc) or type(exc).__name__
-    for match in matches:
-        entry = rows[match["id"]]
-        match["step_count"] = 1 + len(entry.get("tree", []))
     return matches or None
 
 
@@ -830,30 +816,30 @@ async def candidates(ctx, tools, intent, turn, collection="tools", *, automatic=
     trace = dict(query=intent, collection=collection, automatic=automatic)
     docs = {}
     raw = None
-    if collection == "checklists":
+    if collection == "skills":
         try:
             if not operation_available("means", collection, by_name):
                 raise ValueError(contract.text("candidates", "unavailable"))
             raw, saved = checklists.snapshot(ctx)
             for key, item in checklists.runnable(saved, trace).items():
                 path = item["path"]
-                docs["checklist/" + key] = dict(
+                docs["skill/" + key] = dict(
                     text=checklist_document(item),
-                    origin=dict(path=path, checklist_id=key, revision=checklists.revision(ctx, item),
-                                **checklists.note_fields(item)))
+                    origin=dict(skill_id=key, revision=checklists.revision(ctx, item),
+                                **_skill.metadata(ctx, {key: item})[key]))
         except (ValueError, KeyError, TypeError) as exc:
             trace["catalog_error"] = contract.text("candidates", "invalid_index", reason=str(exc))
     else:
         docs = {k: tool_document(ctx, t) for k, t in by_name.items()}
     query = intent
-    if not automatic and collection == "checklists" and "checklist/" + intent.strip() in docs:
-        query = "checklist/" + intent.strip()
-    await ranked(ctx, query, docs, collection, trace,
+    if not automatic and collection == "skills" and "skill/" + intent.strip() in docs:
+        query = "skill/" + intent.strip()
+    await ranked(ctx, query, docs, "checklists" if collection == "skills" else collection, trace,
                  revision=checklist_index_revision(raw) if raw is not None else None)
     names = list(trace["shortlist" if automatic else "selected"])
     turn["matched_documents"] = {k: docs[k]["text"] for k in names}
-    if collection == "checklists":
-        names = ["checklist"] if names and "checklist" in by_name else []
+    if collection == "skills":
+        names = ["skill"] if names and "skill" in by_name else []
     turn["retrieval"] = trace
     turn["candidates"] = names
     return [by_name[k] for k in names]
@@ -1161,15 +1147,7 @@ def _failure_guidance(spec, value):
     return notes.get("failure") or (notes.get("summary") if type(code) is int else None)
 
 
-def _checklist_id_hint(item, value):
-    return (item.get("name") == "checklist" and isinstance(value, dict)
-            and value.get("code") == "unknown_checklist" and value.get("checklist_id")
-            and value.get("error"))
-
-
 def failure_details(ctx, item, spec, value):
-    if _checklist_id_hint(item, value):
-        return ""
     data = value if isinstance(value, dict) else {}
     lines = []
     if (spec or {}).get("managed_by") == "project_tool":
@@ -1189,22 +1167,13 @@ def failure_details(ctx, item, spec, value):
 
 def observation(ctx, item, value, ok):
     if ok and isinstance(value, dict):
-        if (item["name"] == "checklist" and item["arguments"].get("action") == "adapt"
-                and isinstance(value.get("proposal"), dict) and "tree" in value["proposal"]):
-            proposal = value["proposal"]
-            value = dict(value, proposal=_flat.proposal(dict(proposal, **checklists.focus_fields(proposal))))
         fields = contract.input_policy()["receipt_fields"].get(item["name"])
         if fields:
             return encode(ctx, {key: value[key] for key in fields if key in value})
-    if not ok and _checklist_id_hint(item, value):
-        return value["error"]
     if (ok and item["name"] == "project_tool" and item["arguments"].get("action") == "save"
             and isinstance(value, dict) and isinstance(value.get("definition"), dict)):
         return encode(ctx, dict(name=value["name"], changed=value["changed"],
                                 revision=value["definition"]["revision"]))
-    if (ok and item["name"] == "checklist" and item["arguments"].get("action") in ("open", "run")
-            and isinstance(value, dict) and isinstance(value.get("text"), str)):
-        return value["text"]
     if not ok:
         if not isinstance(value, dict):
             value = dict(ok=False, error=value)

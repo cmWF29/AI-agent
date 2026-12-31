@@ -15,12 +15,24 @@ structures:
     provenance: LibrarySource
     markdown: str?
     source_sha256: str?
-  LibraryMethod:
+  SkillResource:
+    path: str
+    text: str
+  SkillView:
+    id: str
     path: str[]
     overview: str
+    resources: str[]
+    provenance: LibrarySource?
+    source_sha256: str?
+    additional_sources: LibraryAdditionalSource[]?
+  LibraryMethod:
+    path: str[]?
+    overview: str?
     focus: str?
-    step: str
-    tree: LibraryStep[]
+    step: str?
+    tree: LibraryStep[]?
+    resources: SkillResource[]?
     provenance: LibrarySource?
     markdown: str?
     source_sha256: str?
@@ -30,6 +42,7 @@ structures:
     provenance: LibrarySource
     markdown: str
   LibraryChange:
+    resource: str?
     revision: str
     confirm: bool
     action: str
@@ -250,6 +263,7 @@ structures:
     invocation: str
     number: int
   Frame:
+    delivery_hook: int?
     handoff_from: int?
     recent_tools: RecentTool[]?
     action_requests: ToolAction[]?
@@ -755,43 +769,24 @@ structures:
     context_reader: bool
     guidance: str
     started: number
-  ChecklistReceipt:
+  SkillReceipt:
+    ok: bool
+    index: int?
+    skill_id: str?
+    revision: str?
+    name: str?
+    description: str?
+    content: str?
+    path: str?
+    resources: str[]?
+    skills: map?
+    next_offset: int?
+    saved: bool?
     index_status: str?
     indexed: int?
     reused: int?
-    proposal: LibraryMethod?
-    overview: str?
-    focus: str?
-    step: str?
-    tree: LibraryStep[]?
-    prerequisites: str[]?
-    saved: bool?
-    steps: ChecklistStep[]?
-    receive: str[]?
-    ok: bool
-    read_revisions: map?
-    labels: list?
-    text: str?
-    path: list?
-    trees: list?
-    checklists: map?
-    total: int?
-    offset: int?
-    next_offset: int?
-    matched: list?
-    next: value?
-    depth: int?
-    count: int?
-    step_id: str?
-    parent: str?
-    revision: str?
-    step_index: int?
-    checklist_id: str?
-    ids: list?
-    present: bool?
-    changed: bool?
-    child_steps: int?
-    change: value?
+    code: str?
+    error: str?
   FileInfo:
     path: str
     size: int
@@ -816,6 +811,7 @@ structures:
     id: str
     since: number
   PromptFacts:
+    before_delivery: bool?
     organize: bool?
     window_note: bool?
     offline_commands: bool?

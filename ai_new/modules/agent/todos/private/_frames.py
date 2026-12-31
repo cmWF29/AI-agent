@@ -86,7 +86,13 @@ def _slot_binding(name, invocation, operation, call_fingerprint):
 
 
 def tool_dispatch(event, name, invocation, operation, call_fingerprint):
-    return (recorded(event, "slots", _tool_event(name), "waiting_tool", invocation=invocation, operation=operation)
+    # A stored dispatch can finish after the old operation has left the catalog.
+    retired = (operation == contract.completion_policy()["collection"] and name == operation.partition(".")[0]
+               and isinstance(event, dict) and event.get("state") == "slots" and event.get("event") == name
+               and event.get("target") == "waiting_tool" and event.get("invocation") == invocation
+               and event.get("operation") == operation)
+    live = recorded(event, "slots", _tool_event(name), "waiting_tool", invocation=invocation, operation=operation)
+    return ((retired or live)
             and bool(call_fingerprint)
             and event.get("binding") == _slot_binding(name, invocation, operation, call_fingerprint))
 
@@ -278,59 +284,6 @@ def checklist_title(snapshot):
     return " / ".join(snapshot["path"]) if snapshot.get("path") else contract.text("checklist_run", "recorded")
 
 
-def checklist_batch(parent, item, snapshot, session, started):
-    method = snapshot["checklist_id"]
-    version = snapshot["revision"]
-    title = checklist_title(snapshot)
-    steps = snapshot["steps"]
-    positions = {step["id"]: i for i, step in enumerate(steps, 1)}
-    assignment, = formatting.handoffs([item["arguments"]], shared=True)
-    # An explicit method run adds its own questions, even if the submitted background matches.
-    mark_repeated_brief(parent, assignment)
-    refs_key = native_batch().earlier_siblings
-    batch = [{**assignment, refs_key: [positions[key] for key in step.get("receive", [])]}
-             for step in steps]
-    validate(batch)
-    owner = tool_owner(parent)
-    quoted, [background] = contract.annotated(
-        "checklist_run", "scope", {"background"}, caller=owner, background=assignment["input"])
-    shared = quoted + "\n\n"
-    labels = []
-    for i, (args, step) in enumerate(zip(batch, steps), 1):
-        question = step["focus"]
-        label = step["id"]
-        labels.append(label or question)
-        detail = (contract.text("checklist_run", "detail", value=label)
-                  if label and label != question else "")
-        instruction, spans = contract.annotated(
-            "checklist_run", "assignment", {"step"}, position=i, count=len(batch),
-            method=title, label=detail, step=question)
-        args["input"] = shared + instruction
-        args["authored"] = [dict(p, start=p["start"] + background["start"]) for p in args["authored"]]
-        args["authored"].extend(dict(p, start=p["start"] + len(shared)) for p in spans)
-    path = parent["path"] + "/run/" + str(len(parent["results"]))
-    frame = create(dict(input=""), owner, path, parent)
-    frame.update(owner=owner, batch=batch, returns=[], checklist_run=dict(
-        checklist_id=method, revision=version, path=snapshot["path"], step_ids=labels, started=started,
-        context_reader="context" in session["catalog"],
-        guidance=session["catalog"]["checklist"]["returns"]["run"]),
-        todo_id=parent.get("todo_id", f"todo-{owner}") + f"/run-{owner}-{len(parent['results'])}",
-        todo_parent=parent.get("todo_id", f"todo-{owner}"), todo_role="run", todo_goal=method)
-    transition(frame, "continue_batch", practice=owner, count=len(batch))
-    return frame
-
-
-def checklist_output(ctx, frame):
-    run = frame["checklist_run"]
-    if len(frame["returns"]) != len(frame["batch"]):
-        raise graph.Gap(contract.text("complete", "incomplete"))
-    parts = [contract.text("checklist_run", "result", method=checklist_title(run), count=len(frame["returns"]))]
-    for i, (label, reply) in enumerate(zip(run["step_ids"], frame["returns"], strict=True), 1):
-        parts.append(contract.text("checklist_run", "reply", position=i, label=label, number=reply["number"]))
-        parts.append(window.resolve(ctx, reply["ref"]))
-    return "\n".join(parts)
-
-
 def dispatched_operation(frame, invocation, *, allow_blocked=False):
     events = frame.get("events")
     waiting = frame.get("state") == "waiting_tool"
@@ -377,27 +330,6 @@ def receive(ctx, frame, invocation, name, value, number, ok=True, *, closed=Fals
     frame["results"].append(receipt)
 
 
-def _step_continuation(receipt, spec, frame, value):
-    """Only the registered step reader can bind its own next step."""
-    operation = contract.input_policy()["step_reader"]
-    if (receipt.get("operation") != operation or contract.outcome(receipt) is not True
-            or not spec or spec.get("module") != "todos"
-            or not isinstance(value, dict) or value.get("ok") is not True):
-        return
-    item = frame["tools"][len(frame["results"])-1]
-    args = item["arguments"]
-    index, count = args.get("step_index"), value.get("count")
-    if (type(index) is not int or type(count) is not int or not 0 <= index < count - 1
-            or type(value.get("step_index")) is not int
-            or not args.get("checklist_id") or not args.get("revision")
-            or any(value.get(key) != args.get(key) for key in ("checklist_id", "revision", "step_index"))):
-        return
-    target = _checklists.read_call(args["checklist_id"], args["revision"], index + 1)
-    if (value.get("next") == target and type(value["next"]["arguments"]["step_index"]) is int
-            and spec["name"] == receipt["name"] == item["name"] == target["name"]
-            and args["action"] == target["arguments"]["action"]):
-        receipt["disclosed_action"] = dict(name=item["name"], action=args["action"])
-
 
 def _page_cursor(spec, receipt):
     """Use the dispatched operation's return contract both when recording and offering a page."""
@@ -420,7 +352,6 @@ def receipt_state(ctx, frame, spec, value):
         receipt["attributes"] = attributes
     if receipt["ok"] and (spec or {}).get("binding", {}).get("workspace_files"):
         receipt["workspace_files"] = True
-    _step_continuation(receipt, spec, frame, value)
     for prior in reversed(frame["results"][:-1]):
         if (prior["name"] == receipt["name"] and prior["ok"] == receipt["ok"]
                 and prior["ref"].get("digest") and prior["ref"]["digest"] == receipt["ref"].get("digest")):
@@ -514,7 +445,7 @@ def _assignment_goal(args):
 def successor(frame, assignment, number):
     """Replace the current owner of a return address. Only the new brief enters its request."""
     recipient = create(assignment, frame["caller"], frame["path"])
-    for field in ("destination", "todo_parent", "todo_role", "todo_index", "step_method", "reflection"):
+    for field in ("delivery_hook", "destination", "todo_parent", "todo_role", "todo_index", "step_method", "reflection"):
         if field in frame:
             recipient[field] = frame[field]
     recipient.update(todo_id=f"handoff-{number}", todo_goal=_assignment_goal(assignment), handoff_from=number)
@@ -532,16 +463,10 @@ def child(frame):
     recipient = create(args, frame["owner"], path, frame)
     if args.get("assignment_source"):
         recipient.update(assignment_source=args["assignment_source"], waiting_callers=args.get("waiting_callers", 1))
-    if "checklist_run" in frame:
-        recipient["step_method"] = frame["checklist_run"]["checklist_id"]
-        recipient.update(todo_id=frame.get("todo_id", f"todo-{frame['owner']}") + "/step-" + str(index + 1),
-                         todo_parent=frame.get("todo_parent"), todo_role="step",
-                         todo_goal=frame["checklist_run"]["step_ids"][index], todo_index=index + 1)
-    else:
-        mark_repeated_brief(frame, recipient)
-        parent_id = frame.get("todo_id", f"todo-{frame['owner']}")
-        recipient.update(todo_id=parent_id + f"/{frame['owner']}-{index + 1}", todo_parent=parent_id,
-                         todo_role="child", todo_goal=_assignment_goal(args), todo_index=index + 1)
+    mark_repeated_brief(frame, recipient)
+    parent_id = frame.get("todo_id", f"todo-{frame['owner']}")
+    recipient.update(todo_id=parent_id + f"/{frame['owner']}-{index + 1}", todo_parent=parent_id,
+                     todo_role="child", todo_goal=_assignment_goal(args), todo_index=index + 1)
     recipient["received"] = [dict(frame["returns"][k-1], slot=k-1)
                              for k in args.get(native_batch().earlier_siblings, [])]
     return recipient
@@ -982,7 +907,8 @@ def assemble(ctx, frame, *, detached=False, slot_base=0):
                 append_evidence(step, reply, checklist_call=receipt["invocation"])
         else:
             if "assignment" in receipt:
-                heading = heading_for("assignment", batch=group["owner"], position=index+1)
+                key = "hook_assignment" if group["owner"] == frame.get("delivery_hook") else "assignment"
+                heading = heading_for(key, batch=group["owner"], position=index+1)
                 append("assignment", heading + window.resolve(ctx, receipt["assignment"]), prefix=len(heading),
                        number=group["owner"], slot=index, invocation=receipt["invocation"])
                 if receipt.get("assignment_spans"):

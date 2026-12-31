@@ -167,32 +167,48 @@ async def _trailers(reader):
             return
 
 
-async def _read_chunked(reader):
-    """按 HTTP/1.1 chunked 编码逐块解码，直到 0 长度块。"""
-    chunks = []
+def _chunked(headers):
+    return "chunked" in headers.get("transfer-encoding", "").lower()
+
+
+async def _body_blocks(reader, headers, timeout=None):
+    """Remove HTTP framing independently of the size of any model event."""
+    chunked = _chunked(headers)
+    length = headers.get("content-length")
+    if not chunked and length is not None and not (length.isascii() and length.isdigit()):
+        raise IOError(module_text("agent_common/net", "bad_length"))
+    remaining = int(length) if not chunked and length is not None else None
     while True:
-        line = await reader.readline()
-        if not line:
-            raise IOError(module_text("agent_common/net", "bad_header"))
-        size = int(line.split(b";", 1)[0].strip(), 16)
-        if size == 0:
-            await _trailers(reader)
-            break
-        data = await reader.readexactly(size)
-        chunks.append(data)
-        await reader.readline()  # 块尾 CRLF
-    return b"".join(chunks)
+        if chunked:
+            header = await asyncio.wait_for(reader.readline(), timeout)
+            size = header.partition(b";")[0].strip()
+            if not header.endswith(b"\r\n") or not re.fullmatch(rb"[0-9a-fA-F]+", size):
+                raise IOError(module_text("agent_common/net", "bad_header"))
+            remaining = int(size, 16)
+            if not remaining:
+                await asyncio.wait_for(_trailers(reader), timeout)
+                return
+        while remaining is None or remaining:
+            width = policy.net.relay_chunk
+            if remaining is not None:
+                width = min(remaining, width)
+            data = await asyncio.wait_for(reader.read(width), timeout)
+            if not data:
+                if remaining is not None:
+                    raise IOError(module_text("agent_common/net", "short_body"))
+                return
+            if remaining is not None:
+                remaining -= len(data)
+            yield data
+        if not chunked:
+            return
+        end = b"\r\n"
+        if await asyncio.wait_for(reader.readexactly(len(end)), timeout) != end:
+            raise IOError(module_text("agent_common/net", "bad_chunk_end"))
 
 
 async def _read_body(reader, headers):
-    te = (headers.get("transfer-encoding") or "").lower()
-    if "chunked" in te:
-        return await _read_chunked(reader)
-    length = headers.get("content-length")
-    if length and length.isdigit():
-        return await reader.readexactly(int(length))
-    # 无 Content-Length 且非 chunked：读到流结束。
-    return await reader.read()
+    return b"".join([data async for data in _body_blocks(reader, headers)])
 
 
 def _prepare(url, method, headers, body, timeout):
@@ -263,41 +279,18 @@ async def arequest(ctx, url, method="GET", headers=None, body=None, timeout=None
 
 
 async def _iter_stream_lines(reader, headers, timeout):
-    """按 HTTP 传输编码切出 SSE 逻辑行。
-
-    chunked 的块边界与 SSE 行边界无关：直接对原始 socket 逐行读，会把一条 data 帧
-    从块边界截断，JSON 解码失败后整帧丢弃，表现为模型输出随机缺字。这里先按
-    HTTP chunk 解码并拼回连续字节，再按换行切逻辑行；非 chunked 保持逐行透传。
-    """
-    te = (headers.get("transfer-encoding") or "").lower()
-    if "chunked" not in te:
-        while True:
-            line = await asyncio.wait_for(reader.readline(), timeout=timeout)
-            if not line:
-                break
-            yield line
-        return
-    buf = b""
-    while True:
-        line = await asyncio.wait_for(reader.readline(), timeout=timeout)
-        if not line:
-            break
-        size_text = line.decode("utf-8", "replace").strip().split(";")[0].strip()
-        try:
-            size = int(size_text, 16)
-        except ValueError:
-            break
-        if size == 0:
-            await asyncio.wait_for(_trailers(reader), timeout=timeout)
-            break
-        data = await asyncio.wait_for(reader.readexactly(size), timeout=timeout)
-        await asyncio.wait_for(reader.readline(), timeout=timeout)  # 块尾 CRLF
-        buf += data
-        while b"\n" in buf:
-            out, buf = buf.split(b"\n", 1)
-            yield out + b"\n"
-    if buf:
-        yield buf
+    """Decode complete NDJSON/SSE lines, not socket buffers or HTTP chunks."""
+    pending = bytearray()
+    async for block in _body_blocks(reader, headers, timeout):
+        start = 0
+        while (end := block.find(b"\n", start)) >= 0:
+            pending.extend(block[start:end + 1])
+            yield bytes(pending)
+            pending.clear()
+            start = end + 1
+        pending.extend(block[start:])
+    if pending:
+        yield bytes(pending)
 
 
 async def arequest_stream(ctx, url, method="POST", headers=None, body=None, timeout=None,
@@ -341,8 +334,11 @@ async def arequest_stream(ctx, url, method="POST", headers=None, body=None, time
                 native = path == "/api/chat"
                 interruption = None
                 relay = native and key and resp_headers.get("x-hive-relay") == "1"
+                framed = _chunked(resp_headers) or "content-length" in resp_headers
                 complete = False
                 async for raw in _iter_stream_lines(reader, resp_headers, limit):
+                    if complete:
+                        continue  # Drain framing only, never dispatch after the terminal event.
                     try:
                         line = raw.decode("utf-8").strip()
                     except UnicodeDecodeError:
@@ -351,7 +347,10 @@ async def arequest_stream(ctx, url, method="POST", headers=None, body=None, time
                         continue
                     chunk = line if native else line[5:].strip()
                     if chunk == "[DONE]":
-                        break
+                        if not framed:
+                            break
+                        complete = True
+                        continue
                     dec = ctx.api.call("codec.json_decode", {"text": chunk, "unique_keys": True}, caller=None)
                     obj = dec.get("value")
                     if not dec.get("ok") or not isinstance(obj, dict):
@@ -372,7 +371,7 @@ async def arequest_stream(ctx, url, method="POST", headers=None, body=None, time
                             break
                     if native and obj.get("done") is True:
                         complete = True
-                        if not relay:
+                        if not framed:
                             break
                 else:
                     if complete and relay and _reuse(key, resp_headers, reader, writer):
@@ -391,6 +390,8 @@ async def arequest_stream(ctx, url, method="POST", headers=None, body=None, time
         except Exception as exc:  # noqa: BLE001 —— 读帧阶段失败不外抛
             code = "unreachable" if isinstance(exc, (IOError, OSError, asyncio.TimeoutError)) else "stream_error"
             last = {"ok": False, "status": 0, "error": _err_text(exc), "code": code}
+            if connected and raw_lines:
+                last["raw"] = "\n".join(raw_lines)
             if connected or attempt >= retries or not _retryable(code, 0):
                 return last
         finally:

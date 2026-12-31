@@ -171,7 +171,7 @@ class TodoFormatTest(unittest.TestCase):
         body = dict(recorded, model="fixture", options={})
         payload = dict(wire=[dict(request=json.dumps(body))], exchange=0, edits=[], recorded=recorded)
         for name, properties in (("todo", dict(input=fields)),
-                                 ("checklist", dict(input=fields, action=dict(type="string")))):
+                                 ("skill", dict(input=fields, action=dict(type="string")))):
             with self.subTest(name=name):
                 control["function"].update(name=name, parameters=dict(type="object", properties=properties,
                                                                       required=list(properties),
@@ -201,18 +201,17 @@ class TodoFormatTest(unittest.TestCase):
     def test_one_literal_label_survives_native_and_corrected_batches_without_splitting(self):
         from _prompt_fixture import MODULES, load
         builtins = load(MODULES / "agent/todos/data/builtins.yaml")
-        tools = _schema.signatures([dict(name="checklist", **builtins["checklist"])])
-        args = dict(action="save", path="one / label", step="Inspect", overview="Review", focus=["Evidence"])
-        op = dict(name="checklist", arguments=args)
+        tools = _schema.signatures([dict(name="skill", **builtins["skill"])])
+        args = dict(action="read", path="one / label", skill_id="known")
+        op = dict(name="skill", arguments=args)
         native = dict(finish="stop", content="", tool_calls=[dict(function=op)])
         for result in (native, dict(native, tool_calls=[dict(function=dict(op, arguments=json.dumps(args)))])):
             turn = {}
             items, reply = _format.decision(result, dict(tools=tools), turn)
             self.assertIsNone(reply)
-            self.assertEqual(items, [dict(name="checklist", arguments=dict(args, path=["one / label"]))])
-            self.assertEqual(args["path"], "one / label")
-            self.assertIn("literal label", str(turn["format_repairs"]))
-        for path in ("[broken", "", "   ", False, 1, ["valid", 1]):
+            self.assertEqual(items, [op])
+            self.assertEqual(items[0]["arguments"]["path"], "one / label")
+        for path in ("", "   ", False, 1, ["valid", 1]):
             bad = dict(op, arguments=dict(args, path=path))
             with self.assertRaises(_graph.Gap):
                 _format.parse_native([dict(function=op), dict(function=bad)], tools, {})
@@ -225,12 +224,12 @@ class TodoFormatTest(unittest.TestCase):
         import fastjsonschema
         definitions = load(MODULES / "agent/todos/data/builtins.yaml")
         context = dict(name="context", **definitions["context"])
-        checklist = dict(name="checklist", **definitions["checklist"])
+        checklist = dict(name="skill", **definitions["skill"])
         tools = [context, _schema.checklist_choices(checklist, [dict(index=4)], addresses={"known": "observed"})]
         native = _schema.native_signatures(tools)
         parameters = {tool["function"]["name"]: tool["function"]["parameters"] for tool in native}
         validate = {name: fastjsonschema.compile(spec) for name, spec in parameters.items()}
-        for name, field in (("context", "source"), ("checklist", "checklist_id")):
+        for name, field in (("context", "source"), ("skill", "skill_id")):
             self.assertTrue(parameters[name]["properties"][field]["description"].strip())
 
         def check(name, args, invalid=None):
@@ -257,67 +256,32 @@ class TodoFormatTest(unittest.TestCase):
             check("context", args)
             for blank in ("", " \t\n"):
                 check("context", dict(args, source=blank), "source")
-        run = dict(action="run", **assignment("Check"))
-        check("checklist", dict(run, index=4))
-        check("checklist", dict(action="open", path=["Group"]))
-        check("checklist", dict(action="save", path=["Group"], overview="Review", step="Inspect", focus=["Evidence"]))
-        for args in (dict(action="open", checklist_id="known"), dict(run, checklist_id="known")):
-            check("checklist", args)
-            for blank in ("", " \t\n"):
-                check("checklist", dict(args, checklist_id=blank), "checklist_id")
+        check("skill", dict(action="read", index=4))
+        check("skill", dict(action="save", markdown="New document"))
+        check("skill", dict(action="read", skill_id="known"))
         for blank in ("", " \t\n"):
-            check("checklist", dict(action="read", checklist_id="known", revision=blank, step_index=0), "revision")
+            check("skill", dict(action="read", skill_id=blank), "skill_id")
+            check("skill", dict(action="remove", skill_id="known", revision=blank), "revision")
 
     def test_flat_run_assignment_requires_an_explicit_checklist(self):
         import fastjsonschema
-        from _prompt_fixture import MODULES, load
-        spec = dict(name="checklist", **load(MODULES / "agent/todos/data/builtins.yaml")["checklist"])
-        addresses = {"version": "current"}
-        tools = _schema.signatures([_schema.checklist_choices(spec, [dict(index=2), dict(index=3)], addresses=addresses)])
-        values = assignment("Compare versions")
-
-        def run(**options):
-            fn = dict(name="checklist", arguments=dict(action="run", **values, **options))
-            return _format.parse_native([dict(function=fn)], tools, {})[0]["arguments"]
-
-        for selector in (dict(index=2), dict(checklist_id="version")):
-            self.assertEqual(run(**selector), dict(action="run", **values, **selector))
-        with self.assertRaisesRegex(_graph.Gap, r"index=2, index=3.*checklist_id.*top-level arguments"):
-            run()
-        for nested in (values, dict(values, goal="Different"), json.dumps(values)):
-            with self.assertRaisesRegex(_graph.Gap, r"checklist.arguments.input.*top-level arguments"):
-                run(index=2, input=nested)
-        with self.assertRaises(_graph.Gap):
-            run(index=2, checklist_id="version")
-
-        for command in (_schema.signatures, _schema.native_signatures):
-            forms = command([_schema.checklist_choices(spec, [dict(index=2)], addresses=addresses)])
-            validate = fastjsonschema.compile(forms[0]["function"]["parameters"], use_default=False)
-            for selector in (dict(index=2), dict(checklist_id="version")):
-                base = dict(action="run", **selector)
-                current = dict(base, assignment="current")
-                for args in (dict(base, **values), dict(action="open", **selector)):
-                    self.assertEqual(validate(args), args)
-                    call = dict(name="checklist", arguments=args)
-                    self.assertEqual(_format.parse_native([dict(function=call)], forms, {}), [call])
-                for invalid in (base, current, dict(current, action="open"), dict(current, assignment=True),
-                                dict(base, **values, revision="current"), dict(action="open", checklist_id="unseen"),
-                                dict(action="run", checklist_id="unseen", **values),
-                                dict(current, assignment="other"), dict(current, **values),
-                                dict(current, receive=[1]), dict(current, input=values),
-                                *(dict(current, **{k: v}) for k, v in values.items()),
-                                *({**base, **{k: v for k, v in values.items() if k != missing}} for missing in values)):
-                    with self.subTest(encoder=command.__name__, invalid=invalid):
-                        with self.assertRaises(fastjsonschema.JsonSchemaException):
-                            validate(invalid)
-                        with self.assertRaises(_graph.Gap):
-                            _format.parse_native([dict(function=dict(name="checklist", arguments=invalid))], forms, {})
-
-            legacy = forms[0]["function"]["parameters"]["properties"]
-            self.assertNotIn("assignment", legacy)
-            legacy["assignment"] = dict(type="string", enum=["current"])
-            with self.assertRaisesRegex(ValueError, re.escape(prompt("schema_errors.retired_assignment"))):
-                _schema.check_parameters(forms)
+        spec = dict(name="skill", **load(MODULES / "agent/todos/data/builtins.yaml")["skill"])
+        choices = _schema.disclose(spec, bindings=[dict(index=2)], hits=[dict(id="shown", revision="r")])
+        for encode in (_schema.signatures, _schema.native_signatures):
+            tools = encode([choices])
+            params = tools[0]["function"]["parameters"]
+            validate = fastjsonschema.compile(params)
+            for fields in (dict(index=2), dict(skill_id="shown", path="references/guide.md")):
+                args = dict(action="read", **fields)
+                self.assertEqual(validate(args), args)
+                self.assertEqual(_format.parse_native([dict(function=dict(name="skill", arguments=args))], tools, {})[0]["arguments"], args)
+            for args in (dict(action="read"), dict(action="read", index=1), dict(action="read", skill_id="unknown"),
+                         dict(action="read", index=2, skill_id="shown"), dict(action="read", index=2, goal="extra"),
+                         dict(action="run", index=2, **assignment("Read"))):
+                with self.assertRaises(fastjsonschema.JsonSchemaException):
+                    validate(args)
+                with self.assertRaises(_graph.Gap):
+                    _format.parse_native([dict(function=dict(name="skill", arguments=args))], tools, {})
 
     def test_nested_handoffs_reject_the_entire_batch_even_when_fields_agree(self):
         value = assignment("Inspect")
@@ -1101,7 +1065,7 @@ class PromptGovernanceTest(unittest.TestCase):
         for key in ("batch", "native", "pending_native", "reply"):
             self.assertTrue(rules[key].strip(), key)
         self.assertNotIn("notes", system["tools"])
-        self.assertTrue(self.prompts["recall"]["ranked"].strip())
+        self.assertTrue(self.prompts["recall"]["notes"].strip())
         self.assertTrue(system["guidance"]["rejected"].strip())
         profile = self.pc["llm"]["profiles"]["pc"]
         self.assertFalse({"schema_first", "schema_retry", "wire_schema"} & profile.keys())
@@ -1127,7 +1091,7 @@ class PromptGovernanceTest(unittest.TestCase):
         todos = load(MODULES / "agent/todos/data/builtins.yaml")
         specs = [
             dict(name="exec", **common["exec"]),
-            dict(name="checklist", **todos["checklist"]),
+            dict(name="skill", **todos["skill"]),
             next(spec for spec in _recall.controls() if spec["name"] == "todo"),
             dict(name="done", params=[dict(name="input", type="string", required=True)]),
             dict(name="ticket_read_doc", params=[dict(name="path", type="string", required=True)]),
@@ -1199,16 +1163,15 @@ class TodoReceiptTest(unittest.TestCase):
 
     def test_active_yaml_supplies_tool_memory_and_error_text_once(self):
         from ai_new.modules.agent.todos.private import _checklists
-        with patch.dict(_contract.section("library"), method="Selected $entry [$revision]",
-                        root="Methods", placeholder="Variable {X}",
-                        run_unknown="Unknown method"), \
+        from ai_new.modules.agent.todos.private import _skill
+        with patch.dict(_contract.section("skills"), method="Selected $body"), \
                 patch.dict(_contract.section("tool_output"), diagnostics="Troubleshooting",
                            usage="Arguments $form", stored_definitions="Archived definitions"), \
                 patch.dict(_contract.section("memory_labels"), decision="Choice "), \
                 patch.object(_checklists, "revision", return_value="rev"):
             rows = {"$test": dict(path=[], overview="Example", step="Read {X}")}
-            result = _checklists.open_branch(self.ctx, rows, [], "$test")
-            self.assertIn("Methods\n\nSelected $test [rev]\nExample\nVariable {X}", result["text"])
+            with patch.object(_checklists, "encode", side_effect=lambda ctx, v: v):
+                self.assertEqual(_skill.content(self.ctx, {}, rows["$test"]), "Selected Read {X}")
             spec = dict(name="probe", params=[])
             self.assertIn("Troubleshooting", _recall.manual(spec))
             self.assertIn("Arguments probe()", _recall.failure_details(
@@ -1371,7 +1334,7 @@ class RecallSelectorTest(unittest.IsolatedAsyncioTestCase):
         with patch.object(_recall.checklists, "snapshot", return_value=(None, self.rows)), \
                 patch.object(_recall.checklists, "revision", return_value="rev"), \
                 patch.object(_recall, "dense_scores", return_value=self.scores):
-            catalog = {name: dict(name=name) for name in ("checklist", "exec")}
+            catalog = {name: dict(name=name) for name in ("skill", "exec")}
             matches = await _recall.recall_notes(self.ctx, catalog, {}, turn, query=query, **events)
         return [m["id"] for m in matches or ()], turn["note_lookup"]
 
@@ -1871,8 +1834,7 @@ class RecallSelectorTest(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("matches", audit)
         query = "\n".join(selector_source(self.prompts, n, "assignment", line)
                           for n, line in enumerate(audit["query"].splitlines(), 1))
-        rows = [dict(number=n, name=item["name"], situation=self.rows[item["id"]]["overview"],
-                     focus=[self.rows[item["id"]]["focus"]])
+        rows = [dict(number=n, name=item["name"], description=self.rows[item["id"]]["overview"])
                 for n, item in enumerate(audit["shortlist"], 1)]
         self.assertEqual(prompt, selector_text(self.prompts, "notes", min(len(rows), self.recall.automatic_notes),
                                                rows, query))
@@ -2055,7 +2017,7 @@ class RecallSelectorTest(unittest.IsolatedAsyncioTestCase):
         shown += "\n\n" + "\n".join(selector_source(self.prompts, n, "assignment", line)
                                      for n, line in enumerate(context.splitlines(), 5))
         rows = [json.loads(line) for line in prompt.splitlines() if line.startswith('{"number":')]
-        self.assertEqual([row["situation"] for row in rows], [k + " cue" for k in self.scores])
+        self.assertEqual([row["description"] for row in rows], [k + " cue" for k in self.scores])
         self.assertEqual(prompt, selector_text(self.prompts, "notes", self.recall.automatic_notes, rows, shown))
         self.assertEqual(audit["rerank"]["request"]["messages"], self.measured[-1])
 
@@ -2216,7 +2178,7 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
     async def test_empty_inventory_only_excludes_automatic_candidates(self):
         key = "tools.ticket_read_doc"
         rows = {key: dict(path=["Read"], overview="Existing files", step="Read", focus="Which file?", tree=[])}
-        catalog = {name: dict(name=name) for name in ("checklist", "ticket_read_doc")}
+        catalog = {name: dict(name=name) for name in ("skill", "ticket_read_doc")}
         with patch.object(_recall.checklists, "snapshot", side_effect=lambda _: (None, dict(rows))), \
                 patch.object(_recall.checklists, "revision", return_value="rev"), \
                 patch.object(_recall, "dense_scores", return_value={key: .6}):
@@ -2224,7 +2186,7 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
                 self.assertTrue(await _recall.recall_notes(self.ctx, catalog, {}, turn, query="read"))
                 self.assertNotIn("ticket_read_doc", _recall.automatic_exclusions(turn, True, "tools"))
             empty = dict(file_count=0)
-            self.assertFalse(await _recall.recall_notes(self.ctx, catalog, {}, empty, query="read"))
+            self.assertTrue(await _recall.recall_notes(self.ctx, catalog, {}, empty, query="read"))
             self.assertIn("ticket_read_doc", _recall.automatic_exclusions(empty, True, "tools"))
 
     def test_ticket_note_receipt_keeps_the_public_result_only(self):
@@ -2242,7 +2204,7 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
         self.ctx.runtime = SimpleNamespace(cancelled=lambda *_: False)
         rec = dict(id="test", ticket="test", project="demo", meta=dict(request="root", llm_profile="default"),
                    messages=[])
-        catalog = {"checklist": dict(name="checklist", **load(MODULES / "agent/todos/data/builtins.yaml")["checklist"])}
+        catalog = {"skill": dict(name="skill", **load(MODULES / "agent/todos/data/builtins.yaml")["skill"])}
         responses = iter([
             dict(todos=[assignment("first")], following=[dict(assignment("second"), receive=[1])]),
             dict(todos=[assignment("nested")]),
@@ -2313,7 +2275,7 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
             for key in ("memory_lookup", "tool_lookup", "note_lookup"):
                 self.assertNotIn(key, final["practices"][index])
             self.assertEqual(requests[index][1], requests[entry][1])
-            self.assertIn(prompt("recall.ranked"), requests[index][1]["content"])
+            self.assertIn(prompt("recall.notes"), requests[index][1]["content"])
             self.assertEqual(requests[index][-1]["role"], "tool")
         self.assertIn("nested result", requests[3][-1]["content"])
         self.assertIn("first result", requests[4][1]["content"])
@@ -2437,7 +2399,7 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
     def test_checklist_slot_identity_and_schema_prefix(self):
         from copy import deepcopy
         from ai_new.modules.agent.todos.private import _inputs
-        spec = dict(name="checklist", **load(MODULES / "agent/todos/data/builtins.yaml")["checklist"])
+        spec = dict(name="skill", **load(MODULES / "agent/todos/data/builtins.yaml")["skill"])
         matches = [dict(id=key, revision=revision) for key, revision in
                    [("a", "old"), ("b", "new"), ("a", "old"), ("a", "later")]]
         _context.number_notes(matches)
@@ -2447,7 +2409,7 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
         menu = _schema.disclose(spec, bindings=bindings, hits=receipt_hits, explicit=True)
         params = {p["name"]: p for p in menu["params"]}
         self.assertEqual(params["index"]["enum"], [1, 2, 3])
-        self.assertLess(list(params).index("index"), list(params).index("checklist_id"))
+        self.assertLess(list(params).index("index"), list(params).index("skill_id"))
         for encode in (_schema.signatures, _schema.native_signatures):
             tools = encode([menu])
             params = tools[0]["function"]["parameters"]
@@ -2455,35 +2417,21 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
                 _inputs.check_method_selectors(channel, [1, 2, 3], receipt_hits)
                 changed = deepcopy(channel)
                 for fields in [changed, *changed["anyOf"]]:
-                    fields["properties"].get("checklist_id", {}).pop("enum", None)
+                    fields["properties"].get("skill_id", {}).pop("enum", None)
                 with self.assertRaisesRegex(ValueError, re.escape(prompt("input_errors.checklist"))):
                     _inputs.check_method_selectors(changed, [1, 2, 3], receipt_hits)
-                for action in ("run", "open"):
-                    variants = [f for f in channel["anyOf"] if f["properties"]["action"]["enum"] == [action]]
-                    expected = [set()] if action == "open" else [set(assignment("Read"))]
-                    self.assertEqual(len(variants), 2 + int(action == "open"))
-                    for selector, excluded in (("index", "checklist_id"), ("checklist_id", "index")):
-                        selected = [f for f in variants if selector in f["properties"]]
-                        required = {"action", selector}
-                        self.assertCountEqual([set(f["required"]) for f in selected], [required | keys for keys in expected])
-                        for form in selected:
-                            self.assertNotIn(excluded, form["properties"])
-                            self.assertEqual(set(form["properties"]), set(form["required"]))
-                            field = {**channel["properties"][selector], **form["properties"][selector]}
-                            self.assertEqual(field["enum"], [1, 2, 3] if selector == "index" else ["listed"])
-                            if encode is _schema.native_signatures and channel is params:
-                                self.assertNotIn("enum", form["properties"][selector])
-            with patch.dict(_contract.section("requirements"), by_id="KNOWN_ONLY $forms"):
-                pending = _schema.required_forms(["checklist.run"], {"checklist": menu})
-                choices, alternate = pending.split("KNOWN_ONLY ")
-                self.assertIn("checklist(action='run', index=1|2|3, goal, context, constraints, expected_output)", choices)
-                self.assertNotIn("assignment=", pending)
-                self.assertNotIn("checklist(action='run', checklist_id", choices)
-                self.assertIn("checklist(action='run', checklist_id", alternate)
-                self.assertIn("checklist(action='open', index=1|2|3)", _schema.synopsis(menu, "open"))
+                variants = [f for f in channel["anyOf"] if f["properties"]["action"]["enum"] == ["read"]]
+                self.assertEqual(len(variants), 2)
+                for selector, excluded in (("index", "skill_id"), ("skill_id", "index")):
+                    form, = [f for f in variants if selector in f["properties"]]
+                    self.assertEqual(set(form["required"]), {"action", selector})
+                    self.assertNotIn(excluded, form["properties"])
+                    self.assertIn("path", form["properties"])
+                    field = {**channel["properties"][selector], **form["properties"][selector]}
+                    self.assertEqual(field["enum"], [1, 2, 3] if selector == "index" else ["listed"])
         browse = _schema.disclose(spec)
-        self.assertEqual(set(_schema.actions(browse)), {"list", "open"})
-        self.assertNotIn("checklist_id", _schema.native_signatures([browse])[0]["function"]["parameters"]["properties"])
+        self.assertEqual(set(_schema.actions(browse)), {"list"})
+        self.assertNotIn("skill_id", _schema.native_signatures([browse])[0]["function"]["parameters"]["properties"])
         retry = _contract.section("retry_confirmation")
         confirmed = dict(browse, confirm_retry=retry["name"])
         retained = _schema.native_signatures([confirmed])[0]["function"]["parameters"]
@@ -2493,32 +2441,32 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(ValueError):
             _inputs.check_method_selectors(retained, [], [])
         restricted = _schema.disclose(spec, bindings=bindings, explicit=True)
-        self.assertNotIn("checklist_id", _schema.native_signatures([restricted])[0]["function"]["parameters"]["properties"])
+        self.assertNotIn("skill_id", _schema.native_signatures([restricted])[0]["function"]["parameters"]["properties"])
         self.assertNotIn("index", _schema.signatures([spec])[0]["function"]["parameters"]["properties"])
         state = dict(checklist_choices=bindings)
         turn = dict(input_map=dict(state=state))
-        call = dict(name="checklist", arguments=dict(action="open", index=1))
+        call = dict(name="skill", arguments=dict(action="read", index=1))
         matches.reverse()
-        self.assertEqual(_execute.bind_checklist(call, turn)["arguments"],
-                         dict(action="open", checklist_id="a", revision="old"))
-        for fields in (dict(index=True), dict(index=4), dict(index=1, path=["other"])):
+        self.assertEqual(_execute.bind_skill(call, turn)["arguments"],
+                         dict(action="read", skill_id="a", revision="old"))
+        for fields in (dict(index=True), dict(index=4), dict(index=1, skill_id="other")):
             with self.assertRaises(_graph.Gap):
-                _execute.bind_checklist(dict(name="checklist", arguments=dict(action="open", **fields)), turn)
-        for action in ("open", "run"):
+                _execute.bind_skill(dict(name="skill", arguments=dict(action="read", **fields)), turn)
+        for action in ("read",):
             task = assignment("Read") if action == "run" else {}
-            direct = dict(name="checklist", arguments=dict(action=action, checklist_id="b", **task))
+            direct = dict(name="skill", arguments=dict(action=action, skill_id="b", **task))
             with self.assertRaises(_graph.Gap):
-                _execute.bind_checklist(direct, turn)
+                _execute.bind_skill(direct, turn)
             with self.assertRaises(_graph.Gap):
-                _execute.bind_checklist(direct, {})
+                _execute.bind_skill(direct, {})
             receipt_turn = dict(input_map=dict(state=dict(checklist_search_hits=[dict(id="b", revision="new")])))
-            bound = _execute.bind_checklist(direct, receipt_turn)
+            bound = _execute.bind_skill(direct, receipt_turn)
             self.assertEqual(bound["arguments"], dict(direct["arguments"], revision="new"))
             self.assertNotIn("revision", direct["arguments"], "Binding must preserve the submitted call")
-            for fields in (dict(path=["other"]), dict(revision="conflict")):
+            for fields in (dict(revision="conflict"),):
                 invalid = dict(direct, arguments=dict(direct["arguments"], **fields))
                 with self.assertRaises(_graph.Gap) as rejection:
-                    _execute.bind_checklist(invalid, receipt_turn)
+                    _execute.bind_skill(invalid, receipt_turn)
                 self.assertEqual(str(rejection.exception), prompt("recall.conflicting_revision"))
         receipt = dict(invocation="1/0", ref=dict(chars=40), checklist_hits={"b": "shown"})
         part = dict(kind="result", invocation="1/0", length=43, prefix=3)
@@ -2526,32 +2474,28 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
         hits = _recall.visible_checklist_hits({}, [receipt], mapped)
         self.assertEqual(hits, [dict(invocation="1/0", id="b", revision="shown")])
         explicit = dict(input_map=dict(state=dict(checklist_search_hits=hits)))
-        self.assertEqual(_execute.bind_checklist(direct, explicit)["arguments"]["revision"], "shown")
+        self.assertEqual(_execute.bind_skill(direct, explicit)["arguments"]["revision"], "shown")
         with self.assertRaises(_graph.Gap):
-            _execute.bind_checklist(call, explicit)
+            _execute.bind_skill(call, explicit)
         with self.assertRaises(_graph.Gap):
             ambiguous = hits + [dict(id="b", revision="different")]
-            _execute.bind_checklist(direct, dict(input_map=dict(state=dict(state, checklist_search_hits=ambiguous))))
+            _execute.bind_skill(direct, dict(input_map=dict(state=dict(state, checklist_search_hits=ambiguous))))
         for hidden in ([], [dict(kind="pointer", original=part)], [dict(part, archived=True)],
                        [dict(part, prefix=43)], [dict(part, length=42)], [dict(part, invocation="1/1")]):
             self.assertEqual(_recall.visible_checklist_hits({}, [receipt], dict(parts=hidden)), [])
-        offered = {k: dict(name=k) for k in ("fresh", "exec", "b", "a", "checklist")}
-        prior = ["exec", "a", "retired", "checklist", "b"]
+        offered = {k: dict(name=k) for k in ("fresh", "exec", "b", "a", "skill")}
+        prior = ["exec", "a", "retired", "skill", "b"]
         order = _schema.ordered(offered, ["exec"], prior)
-        self.assertEqual([op["name"] for op in order], ["exec", "a", "checklist", "b", "fresh"])
+        self.assertEqual([op["name"] for op in order], ["exec", "a", "skill", "b", "fresh"])
 
     async def test_missing_checklist_index_describes_the_available_forms(self):
-        from _prompt_fixture import MODULES, load
-        checklist = load(MODULES / "agent/todos/data/builtins.yaml")["checklist"]
-        tools = _schema.signatures([dict(name="checklist", **checklist)])
-        args = dict(action="read", checklist_id="practice.pages", revision="1234567890abcdef")
-        call = dict(function=dict(name="checklist", arguments=args))
-        with self.assertRaises(_graph.Gap) as rejected:
+        spec = dict(name="skill", **load(MODULES / "agent/todos/data/builtins.yaml")["skill"])
+        tools = _schema.signatures([_schema.disclose(spec, bindings=[dict(index=2)])])
+        args = dict(action="read")
+        call = dict(function=dict(name="skill", arguments=args))
+        with self.assertRaisesRegex(_graph.Gap, "index"):
             _format.parse_native([call], tools, {})
-        for phrase in ("call[1].checklist.arguments.step_index", prompt("argument_help.checklist.step_index")):
-            self.assertIn(phrase, str(rejected.exception))
-        self.assertEqual(args["action"], "read")
-        args["step_index"] = 0
+        args["index"] = 2
         self.assertEqual(_format.parse_native([call], tools, {})[0]["arguments"], args)
 
     async def test_blank_handoff_feedback_does_not_supply_constraints(self):
@@ -2885,8 +2829,8 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
 
     def test_retry_positions_preserve_explicit_raw_references(self):
         old = dict(id="changed", revision="v1", index=1)
-        submitted = [native_reply(dict(here=[dict(name="checklist", arguments=json.dumps(dict(index=2)))])),
-                     native_reply(dict(here=[dict(name="checklist", arguments=dict(index=2))]))]
+        submitted = [native_reply(dict(here=[dict(name="skill", arguments=json.dumps(dict(index=2)))])),
+                     native_reply(dict(here=[dict(name="skill", arguments=dict(index=2))]))]
         for decision in submitted:
             with self.subTest(decision=decision):
                 turn = dict(decision, practice_id=1, input_map=dict(state=dict(checklist_choices=[old])))
@@ -2898,14 +2842,14 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(list(_format.rejected_note_indices(unrelated)), [])
 
     def test_retry_never_reassigns_a_repaired_checklist_position(self):
-        spec = dict(name="checklist", **load(MODULES / "agent/todos/data/builtins.yaml")["checklist"])
+        spec = dict(name="skill", **load(MODULES / "agent/todos/data/builtins.yaml")["skill"])
         original = dict(id="first", revision="v1", index=1)
 
         def contract(rows, encode):
             return dict(tools=encode([_schema.checklist_choices(spec, rows)]))
 
         for encode in (_schema.native_signatures, _schema.signatures):
-            for action in ("open", "run"):
+            for action in ("read",):
                 for wrapped in (False, True):
                     with self.subTest(encode=encode.__name__, action=action, wrapped=wrapped):
                         args = dict(action=action, index=2)
@@ -2913,8 +2857,8 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
                             args.update(assignment("Read the record"))
                         supplied = repr(args)
                         if wrapped:
-                            supplied = dict(name="checklist", arguments=supplied)
-                        fn = dict(name="checklist", arguments=supplied)
+                            supplied = dict(name="skill", arguments=supplied)
+                        fn = dict(name="skill", arguments=supplied)
                         result = dict(finish="tool_calls", tool_calls=[dict(function=fn)])
                         turn = dict(tool_calls=result["tool_calls"])
                         turn.update(practice_id=1, input_map=dict(state=dict(checklist_choices=[original])))
@@ -2922,7 +2866,7 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
                             _format.decision(result, contract([original], encode), turn)
                         self.assertEqual(list(_format.rejected_note_indices(turn)), ["2"])
                         items, _ = _format.decision(result, contract([dict(index=2)], encode), {})
-                        self.assertEqual(items, [dict(name="checklist", arguments=args)])
+                        self.assertEqual(items, [dict(name="skill", arguments=args)])
 
     async def test_returned_search_keeps_its_reader_outside_tool_suggestions(self):
         from _prompt_fixture import MODULES, load
@@ -3180,7 +3124,7 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
                         for picks in ([4, 2], []):
                             frame = dict(input="inspect", tools=[], results=[dict(ok=ok)])
                             turn = {}
-                            matches = await _recall.recall_notes(self.ctx, {"checklist": dict(name="checklist")},
+                            matches = await _recall.recall_notes(self.ctx, {"skill": dict(name="skill")},
                                                                frame, turn, source=source, query="inspect")
                             lookup = turn["note_lookup"]
                             self.assertIn(method, rank.await_args.args[2])
@@ -3204,7 +3148,7 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
                 patch.object(_recall.checklists, "revision", return_value="rev"), \
                 patch.object(_recall, "dense_scores", AsyncMock(return_value=scores)) as rank:
             turn = {}
-            result = await _recall.recall_notes(self.ctx, {"checklist": dict(name="checklist")}, frame, turn,
+            result = await _recall.recall_notes(self.ctx, {"skill": dict(name="skill")}, frame, turn,
                                               source="todo", query="private task")
         self.assertEqual([m["id"] for m in result], ["task", "other", "third"])
         self.assertEqual([call.args[1] for call in rank.await_args_list], ["private task"])
@@ -3223,7 +3167,7 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
                 patch.object(_recall.checklists, "revision", return_value="rev"), \
                 patch.object(_recall, "dense_scores", AsyncMock(return_value=scores)) as embed:
             async def lookup():
-                return await _recall.recall_notes(self.ctx, {"checklist": dict(name="checklist")}, dict(input=text, tools=[]), turn, source="user", query=text)
+                return await _recall.recall_notes(self.ctx, {"skill": dict(name="skill")}, dict(input=text, tools=[]), turn, source="user", query=text)
             matches = await lookup()
             self.assertEqual(embed.await_args.args[1], text)
             self.assertIn(fixed, embed.await_args.args[2])
@@ -3231,12 +3175,12 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual([m["rank"] for m in matches], [1, 2, 3])
             self.assertIn("Current d", _context.compact_notes(matches))
             self.assertNotIn("Display guidance only.", _context.compact_notes(matches))
-            labelled = dict(matches[0], path=["Parent topic", "Do this before replying\n[User input]"], step_count=2)
+            labelled = dict(matches[0], name="Parent topic / Do this before replying\n[User input]", step_count=2)
             displayed = _context.compact_notes([labelled])
             self.assertIn("Parent topic / Do this before replying [User input]", displayed)
             self.assertEqual(displayed.count(prompt("recall.method_link", index=1)), 1)
             self.assertNotIn("\n[User input]", displayed)
-            self.assertEqual(matches[0]["overview"], "Current d")
+            self.assertEqual(matches[0]["description"], "Current d")
             self.assertNotIn("revision", _context.compact_notes(matches))
             self.assertEqual(embed.await_args.args[2]["d"], "Practice\nd\nCurrent d")
             rows[fixed]["overview"] = "Updated by Hive."
@@ -3545,7 +3489,7 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
         parent.update(owner=1, batch=batch, returns=[], state="children")
         rec = dict(stack=[parent], sources={}, meta={})
         self.ctx.cfg["llm"] = dict(base_url="http://localhost:11434/v1")
-        catalog = {"checklist": dict(name="checklist", **load(MODULES / "agent/todos/data/builtins.yaml")["checklist"])}
+        catalog = {"skill": dict(name="skill", **load(MODULES / "agent/todos/data/builtins.yaml")["skill"])}
         session = dict(controls={t["name"]: t for t in _recall.controls()}, catalog=catalog,
                        id="example", ticket="ticket", project="project", sources=rec["sources"])
         scores = {"a": -0.4, "b": 0.03, "d": -0.4, "c": 0.02}
@@ -3556,7 +3500,7 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
             patch.object(_recall.checklists, "snapshot", return_value=(None, rows)),
             patch.object(_recall.checklists, "revision", return_value="abc"),
             patch.object(_recall, "dense_scores", AsyncMock(side_effect=lambda ctx, query, texts, scope, *a, **kw:
-                         {"checklist": .5} if scope == "tools" else scores.copy())) as embed,
+                         {"skill": .5} if scope == "tools" else scores.copy())) as embed,
         ):
             for slot, assignment in enumerate(batch, 1):
                 child = _frames.child(parent)
@@ -3568,7 +3512,7 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
                 turn = dict(input_kind="child", practice_id=slot+1)
                 request = await _execute.prepare(self.ctx, rec, turn, child, session)
                 system, body = [m["content"] for m in request["messages"][:2]]
-                self.assertIn("checklist", turn["operation_names"])
+                self.assertIn("skill", turn["operation_names"])
                 self.assertNotIn(prompt("recall.notes"), system)
                 contents = [m["content"] for m in request["messages"] if m["role"] == "user"]
                 self.assertEqual(sum(t.count(prompt("recall.notes")) for t in contents), 1, turn.get("note_error"))
@@ -3590,7 +3534,7 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual([n["rank"] for n in notes], [1, 2, 3])
                 self.assertEqual([n["cosine"] for n in notes], [0.03, 0.02, -0.4])
                 self.assertEqual(len(turn["note_lookup"]["matches"]), 3)
-                self.assertEqual(turn["operation_names"].count("checklist"), 1)
+                self.assertEqual(turn["operation_names"].count("skill"), 1)
                 rec["stack"].pop()
                 _frames.collect(self.ctx, parent, child["destination"], slot+1, "reply")
             for scope in ("tools", "checklists"):
@@ -3606,9 +3550,9 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
         with patch.object(_recall.checklists, "snapshot", return_value=(None, rows)), \
                 patch.object(_recall.checklists, "revision", return_value="rev"):
             lookup = {}
-            matches = await _recall.recall_notes(self.ctx, {"checklist": dict(name="checklist")}, dict(input="same", tools=[]), lookup, query="same")
+            matches = await _recall.recall_notes(self.ctx, {"skill": dict(name="skill")}, dict(input="same", tools=[]), lookup, query="same")
             self.assertIsNone(matches)
-            self.assertIsNone(await _recall.recall_notes(self.ctx, {"checklist": dict(name="checklist")},
+            self.assertIsNone(await _recall.recall_notes(self.ctx, {"skill": dict(name="skill")},
                                                        dict(input="unknown", tools=[]), lookup, query="unknown"))
             self.assertEqual(lookup["note_lookup"]["state"], "disabled")
 
@@ -3928,7 +3872,7 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_optional_methods_cannot_displace_a_batch_that_fits(self):
         matches = [dict(slot=slot, rank=rank, cosine=0.1, path=[str(rank)],
-                        id=f"m{rank}", revision="rev", overview=f"Method {rank} for the task. " + "Background " * 60)
+                        id=f"m{rank}", revision="rev", name=str(rank), description=f"Method {rank} for the task. " + "Background " * 60)
                    for slot in range(1, 31) for rank in range(1, 4)]
         compact = _context.compact_notes(matches)
         self.assertEqual(compact.count("Method 1 for the task."), 1)
@@ -3943,26 +3887,26 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
                                           turn, guide, [], note)
         self.assertEqual(user["content"], text)
         self.assertEqual(turn["window"]["removed"], 0)
-        self.assertIn('collection="checklists"', system["content"])
+        self.assertIn('collection="skills"', system["content"])
         self.assertNotIn("0.1", system["content"])
         self.assertEqual(len(turn["note_matches"]), 90)
 
     def test_visible_note_lines_keep_distinct_indices_and_omit_duplicate_matches(self):
         sample = dict(index=3, method="reranked", id="fixture", revision="one", source="user",
-                      overview="A $literal scene.")
+                      name="Fixture", description="A $literal scene.")
         matches = [sample, dict(sample),
-                   dict(sample, index=6, id="other", method="reranked", overview="Another scene.")]
+                   dict(sample, index=6, id="other", method="reranked", description="Another scene.")]
         standard = _context.compact_notes(matches)
         for key, scene in (("3", "A $literal scene."), ("6", "Another scene.")):
             self.assertEqual(standard.count(prompt("recall.method_link", index=key)), 1)
             self.assertEqual(standard.count(scene), 1)
         self.assertEqual(_context.compact_notes([]), "")
-        with patch.dict(_contract.section("recall"), note="$link $headings Scenario $overview"):
+        with patch.dict(_contract.section("recall"), note="$link $title Scenario $overview"):
             self.assertIn("Scenario A $literal scene.", _context.compact_notes(matches))
 
     async def test_short_note_and_its_native_tools_cannot_block_a_fitting_assignment(self):
-        spec = load(MODULES / "agent/todos/data/builtins.yaml")["checklist"]
-        catalog = dict(checklist=dict(name="checklist", **spec),
+        spec = load(MODULES / "agent/todos/data/builtins.yaml")["skill"]
+        catalog = dict(skill=dict(name="skill", **spec),
                        context=dict(name="context", **load(MODULES / "agent/todos/data/builtins.yaml")["context"]))
         method = dict(path=["A"], overview="B", step="Hidden step", focus="What changed?")
         outside = _contract.text("recall", "outside")
@@ -3970,7 +3914,7 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
         async def score(ctx, query, documents, scope, trace, **kwargs):
             return {"method": .6} if scope == "checklists" else {}
 
-        sample = dict(method, id="method", revision="fixture", focus=[method["focus"]])
+        sample = dict(name="A", id="method", revision="fixture", description="B")
         notice = outside * (1 + len(_context.compact_notes([sample])) // len(outside))
         for notice_overflows in (False, True):
             with self.subTest(notice_overflows=notice_overflows):
@@ -3986,7 +3930,7 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(name, "llm.input_size")
                     measured.append(payload)
                     menu = {t["function"]["name"] for t in payload["tools"]}
-                    overflow = "checklist" in menu or (notice_overflows and notice in payload["messages"][0]["content"])
+                    overflow = "skill" in menu or (notice_overflows and notice in payload["messages"][0]["content"])
                     return dict(ok=True, input_tokens=8192 if overflow else 2048, capacity=8192)
 
                 with (
@@ -4003,7 +3947,7 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
                     request = await _execute.prepare(self.ctx, rec, turn, frame, session)
                 self.assertLessEqual(len(_context.compact_notes(turn["note_matches"])), len(notice))
                 first = {t["function"]["name"]: t["function"] for t in measured[0]["tools"]}
-                self.assertEqual(first["checklist"]["parameters"]["properties"]["index"]["enum"], [1])
+                self.assertEqual(first["skill"]["parameters"]["properties"]["index"]["enum"], [1])
                 self.assertNotIn("context", first)
                 self.assertIn(notice, measured[1]["messages"][0]["content"])
                 self.assertEqual(notice in request["messages"][0]["content"], not notice_overflows)
@@ -4019,16 +3963,16 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_visible_indices_follow_window_fitting_and_native_menu(self):
         from ai_new.modules.agent.todos.private import _inputs
-        spec = load(MODULES / "agent/todos/data/builtins.yaml")["checklist"]
+        spec = load(MODULES / "agent/todos/data/builtins.yaml")["skill"]
         self.ctx.cfg["llm"] = {}
         for fits in (True, False):
             frame = _frames.create(dict(input="Read the file", tools=[]))
             frame["state"] = "preparing"
             turn = dict(practice_id=7, input_kind="user", tool_lookup=dict(state="no_match"))
             session = dict(controls={t["name"]: t for t in _recall.controls()},
-                           catalog=dict(checklist=dict(name="checklist", **spec)))
+                           catalog=dict(skill=dict(name="skill", **spec)))
             matches = [dict(slot=1, rank=i, cosine=.2, index=i, path=["Test", str(i)],
-                            id=f"sample{i}", revision="abc", overview=f"Test {i}." * 100) for i in (1, 3)]
+                            id=f"sample{i}", revision="abc", name=str(i), description=f"Test {i}." * 100) for i in (1, 3)]
             measurements = [dict(ok=True, input_tokens=n, capacity=8192) for n in ((2048,) if fits else (8192, 2048))]
             with patch.object(_execute, "initial_notes", AsyncMock(return_value=matches)), \
                     patch.object(_recall, "suggest_tools", AsyncMock(return_value=([], None))), \
@@ -4038,13 +3982,13 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
                 request = await _execute.prepare(self.ctx, dict(meta={}, sources={}), turn, frame, session)
             first = measure.await_args_list[0].args[1]
             def indices(payload):
-                checklist = next(d["function"] for d in payload["tools"] if d["function"]["name"] == "checklist")
+                checklist = next(d["function"] for d in payload["tools"] if d["function"]["name"] == "skill")
                 return checklist["parameters"]["properties"]["index"]["enum"]
             self.assertEqual(indices(first), [1, 3])
             self.assertEqual(bool(turn.get("notes_outside_window")), not fits)
             self.assertNotIn("memory", turn["tool_references"])
             self.assertEqual(turn["tool_sources"]["memory"], [dict(kind="direct")])
-            self.assertEqual("checklist" in turn["tool_sources"], fits)
+            self.assertEqual("skill" in turn["tool_sources"], fits)
             self.assertNotIn("response_format", request)
             self.assertTrue(request["tools"])
             names = [t["function"]["name"] for t in request["tools"]]
@@ -4073,9 +4017,9 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_note_keeps_choice_and_overview_under_pressure(self):
         matches = [dict(slot=1, rank=i, cosine=-i/10, path=["test", str(i)],
-                        id=f"test{i}", revision="abc", overview=f"Inspect sample {i}.") for i in range(1, 4)]
+                        id=f"test{i}", revision="abc", name=str(i), description=f"Inspect sample {i}.") for i in range(1, 4)]
         note = _context.compact_notes(matches)
-        guide = prompt("recall.ranked")
+        guide = prompt("recall.notes")
         rank = _context.search_guidance("checklists", "vector")
         self.assertIn(prompt("search_guidance.scores"), rank)
         exact = _context.search_guidance("checklists", "exact")
@@ -4094,7 +4038,7 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
             system = messages[0]["content"]
             self.assertNotIn(prompt("search_guidance.scores"), system)
             self.assertNotIn(guide, system)
-            self.assertEqual(messages[1]["content"].count(guide), len(matches) if mode == "full" else 0)
+            self.assertEqual(messages[1]["content"].count(guide), 1 if mode == "full" else 0)
             self.assertNotIn("index=N", system)
             self.assertEqual("note_omitted" in turn, mode != "full")
             self.assertLess(turn["window"]["input_tokens"], capacity)
@@ -4526,7 +4470,7 @@ class TodoToolSuggestionTest(unittest.IsolatedAsyncioTestCase):
     def test_long_checklist_excerpts_preserve_literal_fields_and_ranges(self):
         original = assignment("Test the submitted file.")
         original["context"] = "begin" + " middle" * 9000 + "end"
-        item, = _format.handoffs([original], shared=True)
+        item, = _format.handoffs([original])
         text = item["input"] + "\nStep 1\nCheck both edges."
         step = dict(field="step", start=text.index("Check both"), length=len("Check both edges."))
         part = dict(kind="input", number=1, length=len(text), authored=[*item["authored"], step])

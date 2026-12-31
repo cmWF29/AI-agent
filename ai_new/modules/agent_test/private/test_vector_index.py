@@ -378,7 +378,7 @@ class VectorIndexTest(unittest.IsolatedAsyncioTestCase):
         directory = MODULES / "agent_common/demand_engine/data/demands"
         query = "Read. Write"
         docs = {k: dict(text=k, origin={}) for k in "zyxw"}
-        rows = {k: dict(path=[k]) for k in docs}
+        rows = {k: dict(path=[k], overview=k) for k in docs}
         # y and z tie only at display precision. x and w actually tie.
         scores = {"z": .99, "y": .9899999999, "x": -.4, "w": -.4}
         for count, depth in ((1, 2), (2, 3)):

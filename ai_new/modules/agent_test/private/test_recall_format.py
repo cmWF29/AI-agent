@@ -32,12 +32,7 @@ class RecallFormatTest(unittest.TestCase):
             with self.subTest(method=key):
                 self.assertTrue(method["overview"].strip(), "Missing situation")
                 self.assertEqual(len(method["overview"].splitlines()), 1)
-                questions = tickets.TicketFixture.method_focus(method)
-                self.assertEqual(len(questions), 1 + len(method.get("tree", [])), "Unreachable step or missing focus")
-                self.assertEqual(len(set(questions)), len(questions), "Repeated focus within one method")
-                for question in questions:
-                    self.assertTrue(question.endswith("?") and question[:-1].strip() and len(question.splitlines()) == 1,
-                                    f"Expected one plain question for this bundled step, got {question!r}")
+                self.assertTrue(" / ".join(method["path"]).strip(), "Missing Skill name")
 
         contract = formats()
         self.assertEqual(set(contract), {"notes", "tools", "memory", "knowledge"})
@@ -84,25 +79,20 @@ class RecallWireTest(tickets.TicketFixture):
             for item in lookup["shortlist"]:
                 m = self.methods[item["id"]]
                 self.assertIn("\n".join([*m["path"], m["overview"]]), self.embedding_inputs)
-        self.assertEqual([r["id"] for r in lookup.get("opened", [])], ["P.what"] if opened else [],
-                         "An opened Note keeps its own binding outside the new ranking")
-        ordered = [*lookup.get("opened", []), *matches, *retained]
-        expected = ["P.what", "P.how"]
-        self.assertEqual([r["id"] for r in ordered], expected, "Opened and ranked Note order")
+        ordered = [*matches, *retained]
+        self.assertEqual([r["id"] for r in ordered], ["P.what", "P.how"])
         bindings = [{k: r[k] for k in self.spec["notes"]["binding"]} for r in ordered]
-        self.assertEqual(bindings, row["origins"]["state"]["checklist_choices"], "Note execution bindings")
-        self.assert_optional_notes(wire, [1, 2], opened_ids=["P.what"] if opened else [])
+        self.assertEqual(bindings, row["origins"]["state"]["checklist_choices"])
+        menu = self.recorded_tools(wire)
+        self.assertNotIn("checklist", menu)
+        self.assertEqual(menu["skill"]["parameters"]["properties"]["index"]["enum"], [1, 2])
         lines = [prompt("recall.notes")]
         for index, match in enumerate(ordered, 1):
             method = self.methods[match["id"]]
-            heading = prompt("recall.opened" if opened and index == 1 else "recall.ranked")
-            points = self.method_focus(method)
-            self.assertEqual(match["focus"], points, "Note step order")
-            lines.append(prompt("recall.note", link=prompt("recall.method_link", index=index), headings=heading,
+            lines.append(prompt("recall.note", link=prompt("recall.method_link", index=index),
                                 title=" / ".join(method["path"]), overview=method["overview"]))
-            lines.extend(prompt("recall.focus", items=point) for point in points)
         actual = wire["messages"][1]["content"]
-        self.assertEqual(actual[actual.index(lines[0]):], "\n".join(lines), "Note situation, title or focus order")
+        self.assertEqual(actual[actual.index(lines[0]):], "\n".join(lines), "Skill description or name")
 
     def check_tools(self, row, wire, vector_inputs=None):
         menu = self.recorded_tools(wire)
@@ -116,7 +106,7 @@ class RecallWireTest(tickets.TicketFixture):
         lookup = row["tool_lookup"]
         self.assertNotIn("memory", lookup["shortlist"])
         self.assertIn("memory", menu)
-        for name in ("fetch_url", "checklist", "publish"):
+        for name in ("fetch_url", "skill", "publish"):
             self.assertIn(name, lookup["shortlist"])
             expected = name + "\n" + builtin(name)["desc"]
             self.assertTrue(any(doc.startswith(expected) for doc in self.embedding_inputs),
@@ -185,79 +175,62 @@ class RecallWireTest(tickets.TicketFixture):
         excerpt = body.partition(prompt("knowledge.begin"))[2].partition(prompt("knowledge.end").rstrip("\n"))[0]
         self.assertEqual(excerpt, "".join(quotes), "Knowledge source, location, ordering or verbatim text")
 
-    def test_run_uses_the_ordered_questions_and_four_explicit_fields(self):
+    def test_native_skill_is_read_only_until_the_model_chooses_an_action(self):
         key = "engineering.backend.batch_reads"
-        self.scripted_notes(key, "P.what")
+        self.scripted_notes(key)
         method = load(self.directory / "agent/todos/checklists.yaml")["checklists"][key]
-        questions = self.method_focus(method)
-        optional = [step["step"] for step in (method, *method["tree"])]
         self.invoke("projects-create", name="demo")
-        task = dict(goal="Compare the observed counts.", context="Use the recorded sample.",
-                    constraints="Leave files unchanged.", expected_output="Return the counts.")
         original = "Why is the customer list getting slower?"
-        answers = [f"FINDING-{i}" for i in range(len(questions))]
-        for selector in (dict(index=1), dict(checklist_id=key)):
-            with self.subTest(selector=selector):
-                args = dict(action="run", **selector)
-                legacy = dict(name="checklist", arguments=dict(args, assignment="current"))
-                submit = dict(name="checklist", arguments=dict(args, **task))
-                calls = [[legacy], [submit], *answers, "Reviewed"]
-                if "checklist_id" in selector:
-                    calls.insert(0, [tickets.lookup_method(key)])
-                start = len(calls) - len(answers) - 1
-                main, _ = self.provider_traffic(
-                    "local", iter([*calls, "Rebuilt"]),
-                    select_notes=lambda n: [" / ".join(method["path"])] if "index" in selector and n < start else [])
+        for selected in (True, False):
+            with self.subTest(selected=selected):
+                args = dict(index=1) if selected else dict(skill_id=key)
+                retired = dict(name="checklist", arguments=dict(action="run", index=1))
+                submit = dict(name="skill", arguments=dict(action="read", **args))
+                calls = [[retired], [submit], "Reviewed"]
+                if not selected:
+                    calls.insert(0, [dict(name="means", arguments=dict(query=key, collection="skills"))])
+                main, _ = self.provider_traffic("local", iter([*calls, "Rebuilt"]),
+                    select_notes=lambda n: [" / ".join(method["path"])] if selected else [])
                 ticket = self.invoke("ticket-create", project="demo", goal=original)
                 self.run_ticket(ticket["pm"])
                 self.assertEqual(len(main), len(calls))
                 turns = [self.invoke("ticket-replay", id=ticket["id"], number=n, pair=True)["detail"]
                          for n in range(1, len(main) + 1)]
                 self.assertEqual(main, [json.loads(row["wire"][0]["request"]) for row in turns])
-                rejected = turns[start - 2]
-                self.assertEqual(rejected["status"], "rejected")
-                self.assertFalse(rejected.get("observations"))
-                self.assertFalse(rejected.get("dispatch"))
-                correction = main[start - 1]["messages"][-1]["content"]
-                if "checklist_id" in selector:
-                    lookup, = turns[0]["observations"].values()
-                    self.assertTrue(lookup["ok"])
-                    self.assertIn(key, lookup["output"])
-                    choices = self.recorded_tools(main[start - 1])["checklist"]["parameters"]["properties"]
-                    self.assertEqual(choices["checklist_id"]["enum"], [key])
-                self.assertIn(prompt("repair.run_assignment"), correction)
-                self.assert_method_note(method, main[start - 1]["messages"][1]["content"], visible="index" in selector)
+                self.assertNotIn("checklist", self.recorded_tools(main[0]))
+                self.assertNotIn(method["step"], main[0]["messages"][1]["content"])
+                self.assertEqual(turns[-3]["status"], "rejected")
+                self.assertFalse(turns[-3].get("observations"))
+                self.assertFalse(turns[-3].get("dispatch"))
+                self.assert_no_automatic_recall(turns[-2])
                 self.assert_no_automatic_recall(turns[-1])
-                for i, question in enumerate(questions, start):
-                    text = main[i]["messages"][1]["content"]
-                    part, = [p for p in turns[i]["origins"]["parts"] if p["kind"] == "input"]
-                    source = text[part["prefix"]:]
-                    values = [(s["field"], source[s["start"]:s["start"] + s["length"]]) for s in part["authored"]]
-                    self.assertEqual(values, [*task.items(), ("step", question)], "Step differs from its Note")
-                    self.assertEqual(text.count(question), 1)
-                    for hidden in (original, *optional):
-                        self.assertNotIn(hidden, text, "Caller input or optional guidance leaked into a step")
-                    for choice in ("note_lookup", "tool_lookup", "memory_lookup"):
-                        self.assertEqual(turns[i][choice].get("query"), "\n\n".join([*task.values(), question]),
-                                         (i, choice, turns[i][choice]))
+                self.assertEqual(self.recorded_tools(main[-2])["skill"]["parameters"]["properties"]
+                                 [next(iter(args))]["enum"], list(args.values()))
                 sent, receipt = main[-1]["messages"][-2:]
                 call, = sent["tool_calls"]
                 self.assertEqual((call["function"], call["id"]), (submit, receipt["tool_call_id"]))
-                positions = [receipt["content"].index(a) for a in answers]
-                self.assertEqual(positions, sorted(positions))
+                self.assertIn("SKILL.md", receipt["content"])
+                self.assertIn(method["step"], receipt["content"])
+                observed, = turns[-2]["observations"].values()
+                body = json.loads(observed["output"])
+                self.assertEqual(body[next(iter(args))], next(iter(args.values())))
+                self.assertTrue(body["revision"])
+                self.assertIn("resources", body)
+                fields = self.recorded_tools(main[-1])["skill"]["parameters"]["properties"]
+                if selected:
+                    self.assertNotIn(key, str(main[-1]))
+                    self.assertNotIn("skill_id", fields)
+                    self.assertNotIn("checklist_hits", observed)
+                    self.assertEqual(fields["index"]["enum"], [1])
+                else:
+                    self.assertNotIn("index", body)
+                    self.assertEqual(fields["skill_id"]["enum"], [key])
+                    self.assertEqual(observed["checklist_hits"], {key: body["revision"]})
                 self.assertEqual(turns[-1]["delivery"]["output"], "Reviewed")
-                rebuilt = self.invoke("ticket-fork", id=ticket["id"], number=start, exchange=0, rebuild=True)
+                rebuilt = self.invoke("ticket-fork", id=ticket["id"], number=len(calls)-1, exchange=0, rebuild=True)
                 self.assertEqual(main[-1], rebuilt["request"])
-                self.assert_no_automatic_recall(turns[start - 1])
                 self.assert_no_automatic_recall(rebuilt)
-                original_messages, branch_messages = main[start - 1]["messages"], main[-1]["messages"]
-                self.assertEqual(branch_messages[1:], original_messages[1:])
-                offline = prompt("system.state.offline_commands")
-                self.assertEqual(branch_messages[0]["content"].count(offline), 1)
-                self.assertEqual(branch_messages[0]["content"].replace(offline + "\n", ""),
-                                 original_messages[0]["content"].replace(offline + "\n", ""))
-                self.assertEqual(self.recorded_tools(main[-1])["checklist"],
-                                 self.recorded_tools(main[start - 1])["checklist"])
+                self.assertEqual(main[-1]["messages"][1:], main[-3]["messages"][1:])
 
     def test_ranked_sources_reach_the_bound_provider_request(self):
         self.spec = formats()
@@ -293,12 +266,12 @@ class RecallWireTest(tickets.TicketFixture):
             results = [dict(index=i, relevance_score=score(doc)) for i, doc in enumerate(request["documents"])]
             return ranker_response(results)
 
-        calls = [dict(name="checklist", arguments=dict(action="open", index=1)),
+        calls = [dict(name="skill", arguments=dict(action="read", index=1)),
                  dict(name="exec", arguments=dict(argv=[sys.executable, "-c", "pass"]))]
         main, _ = self.provider_traffic("local", iter(["Claim A", reply, calls, "Answered", "Last"]),
                                         rerank_transport=rank)
         def embedding(text):
-            axis = {"fetch_url": 0, "checklist": .1, "what": 0, "how": .1}.get(text.splitlines()[0], .5)
+            axis = {"fetch_url": 0, "skill": .1, "what": 0, "how": .1}.get(text.splitlines()[0], .5)
             return [1., axis if text not in (original, goal, "Source B") else 0.]
         self.embedding_vector = embedding
         ticket = self.invoke("ticket-create", project="demo", goal=original)
@@ -310,17 +283,17 @@ class RecallWireTest(tickets.TicketFixture):
         first, second, history = rows
         self.assertEqual(main[2:], [json.loads(r["wire"][0]["request"]) for r in rows])
         receipts = list(first["observations"].values())
-        self.assertEqual([(r["operation"], r["ok"]) for r in receipts], [("checklist.open", True), ("exec", True)])
+        self.assertEqual([(r["operation"], r["ok"]) for r in receipts], [("skill.read", True), ("exec", True)])
         self.assertEqual(json.loads(receipts[-1]["output"])["out"], "", "Expected successful empty stdout")
-        self.assert_no_automatic_recall(second, opened=True)
+        self.assert_no_automatic_recall(second)
         self.assertEqual(first["origins"]["state"]["checklist_choices"], second["origins"]["state"]["checklist_choices"])
-        self.assertEqual(first["tool_lookup"]["matches"][:2], ["fetch_url", "checklist"])
+        self.assertEqual(first["tool_lookup"]["matches"][:2], ["fetch_url", "skill"])
         self.assertIn(goal, self.embedding_inputs)
         records = [(1, "user_input", original), (2, "model_output", reply)]
         self.assertIn(goal, main[3]["messages"][1]["content"])
         self.check_query(first, goal)
         self.check_notes(first, main[2], opened=False)
-        self.check_notes(second, main[3], opened=True, retained=first["note_lookup"]["matches"][1:])
+        self.assertEqual(main[2]["messages"][1], main[3]["messages"][1])
         self.check_memory(first, main[2], records)
         self.check_knowledge(first, main[2])
         self.check_tools(first, main[2])
@@ -356,7 +329,7 @@ class RecallWireTest(tickets.TicketFixture):
             with self.assertRaisesRegex(AssertionError, "Tool candidate fetch_url"):
                 self.check_tools(first, main[2], inputs)
         for before, after, error, check in (
-            (self.methods["P.what"]["overview"], "", "Note situation", lambda w: self.check_notes(first, w, False)),
+            (self.methods["P.what"]["overview"], "", "Skill description", lambda w: self.check_notes(first, w, False)),
             (original, reply, "Memory source", lambda w: self.check_memory(first, w, records)),
             (self.refs["beta.md"], self.refs["alpha.md"], "Knowledge source", lambda w: self.check_knowledge(first, w)),
         ):

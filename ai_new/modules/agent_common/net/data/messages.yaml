@@ -10,7 +10,10 @@ mcp_arguments: 'Invalid MCP arguments at $path. No call ran. Check the offered p
 timeout: Read or write timeout.
 connection_closed: Connection closed.
 bad_trailers: Incomplete HTTP trailers
-bad_header: Incomplete HTTP chunk header
+bad_header: Invalid or incomplete HTTP chunk header.
+bad_chunk_end: Expected CRLF after the HTTP chunk.
+bad_length: Invalid HTTP Content-Length.
+short_body: HTTP body ended before the declared length.
 bad_request: Provide a valid HTTP or HTTPS address, method, headers and timeout.
 no_url: Missing URL.
 bad_body: The request body must be text or bytes.

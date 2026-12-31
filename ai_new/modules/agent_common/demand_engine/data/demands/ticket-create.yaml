@@ -71,10 +71,10 @@ what:
     Limit qualifiers to the effective control parameters after applying the
     operation dependencies to this project's permitted tools. Reject an
     unavailable collection even if the owner enters the qualified name manually.
-    When the owner explicitly requires a qualified action such as checklist.run,
+    When the owner explicitly requires a qualified action such as skill.read,
     credit only its successful return. A lookup, preview or another action on the
     same tool cannot stand in for it. Leave ordinary tickets unconstrained.
-    Recalled Notes are optional on every ticket and need no confirmation.
+    Recalled Skills are optional on every ticket and need no confirmation.
     Accept optional positive limits on main rounds, executed tool slots, reported main tokens,
     active seconds and estimated main inference CNY. Omitted limits mean unlimited.
     Select the configured default profile for new drafts, falling back to the local alias.

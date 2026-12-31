@@ -34,6 +34,18 @@ class ExecutionMutations(unittest.TestCase):
                          ", ".join(case["demands"]), f"test_start.py --only {check} --case {owner}.{name}"):
             self.assertIn(fragment, report)
 
+    def test_delivery_hook_reordering_fails_the_provider_gate(self):
+        from ai_new.modules.agent.todos.private import _execute
+        prepare = _execute.delivery_batch
+
+        def reorder(ctx, frame, reply):
+            return prepare(ctx, frame, reply)[::-1]
+
+        with patch.object(_execute, "delivery_batch", reorder):
+            self.verify_failure("test_before_delivery_binds_installed_skills_once_per_root_and_survives_recovery",
+                                "Configured Skill order differs from the child request",
+                                check="ticket-path", owner="NativeProviderTicketTest")
+
     def test_dropping_prior_reasoning_fails_the_continuation_gate(self):
         from ai_new.modules.agent.todos.private import _frames
         load = _frames.load_reasoning
@@ -583,77 +595,52 @@ class ExecutionMutations(unittest.TestCase):
         manual = _recall.manual
 
         def report_completion(spec, action=None):
-            if action == "run":
+            if action == "read":
                 notes = spec["returns"]
                 spec = dict(spec, returns=dict(notes, manual=notes["summary"]))
             return manual(spec, action)
 
         with patch.object(_recall, "manual", report_completion):
             self.verify_failure("test_qualified_manuals_offer_only_selected_actions_with_original_call_ids",
-                                "Missing result description in checklist.run manual",
+                                "Missing Skill result description in the manual",
                                 check="ticket-path", owner="NativeProviderTicketTest")
 
-    def test_missing_or_reordered_step_points_fail_the_provider_gate(self):
-        from ai_new.modules.agent.todos.private import _context, _checklists, _recall, _schema
-        select, blocks = _recall.select_recall, _context._note_blocks
-        disclose = _schema.disclose
+    def test_missing_skill_descriptions_fail_the_provider_gate(self):
+        from ai_new.modules.agent.todos.private import _context, _recall, _schema
+        select, blocks, disclose = _recall.select_recall, _context._note_blocks, _schema.disclose
 
         def omit_discovery(*args, **options):
             return disclose(*args, **dict(options, discover=False))
 
-        def omit_implicit_reader(*args, **options):
-            if args[0]["name"] == "checklist" and not options.get("lookup") and not options.get("bindings"):
-                options["discover"] = False
-            return disclose(*args, **options)
-
-        with patch.object(_schema, "disclose", omit_discovery):
-            self.verify_failure("test_native_method_write_requires_complete_points_and_reaches_a_new_ticket",
-                                "Missing method discovery hint", check="ticket-path", owner="NativeProviderTicketTest")
-        with patch.object(_schema, "disclose", omit_implicit_reader):
-            self.verify_failure("test_step_and_delegated_method_receipt_offer_only_the_bound_actions",
-                                "Missing method discovery hint", check="ticket-path", owner="NativeProviderTicketTest")
-        with patch.object(_checklists, "require_focus", return_value=None):
-            self.verify_failure("test_method_focus_survives_library_edits_by_step_and_revision",
-                                "A method with missing step headings was accepted",
-                                check="ticket-path", owner="LibraryPathTest")
-
-        async def omit_focus(ctx, kind, query, descriptions, audit):
+        async def hide_description(ctx, kind, query, descriptions, audit, **kwargs):
             if kind == "notes":
-                for row in descriptions:
-                    row.pop("focus", None)
-            return await select(ctx, kind, query, descriptions, audit)
+                descriptions = [dict(row, description="Lost description") for row in descriptions]
+            return await select(ctx, kind, query, descriptions, audit, **kwargs)
 
-        def reorder(matches):
-            for match in matches:
-                if match.get("focus"):
-                    match["focus"] = list(reversed(match["focus"]))
-            yield from blocks(matches)
+        def hide_preview(matches):
+            for match, text in blocks(matches):
+                yield match, text.replace(match["description"], "")
 
-        def omit_situation(matches):
-            for match, note in blocks(matches):
-                yield match, note.replace(match["overview"], "") if match.get("focus") else note
-
-        case = "test_step_points_reach_the_selector_and_only_the_selected_note_in_execution_order"
-        with patch.object(_recall, "select_recall", omit_focus):
-            self.verify_failure(case, "Selector lost or reordered", check="ticket-path", owner="NativeProviderTicketTest")
-        with patch.object(_context, "_note_blocks", reorder):
-            self.verify_failure(case, "The Note lost or reordered", check="ticket-path", owner="NativeProviderTicketTest")
-        with patch.object(_context, "_note_blocks", omit_situation):
-            self.verify_failure(case, "The Note lost or exposed the wrong situation",
-                                check="ticket-path", owner="NativeProviderTicketTest")
+        for module, fn, mutation, message in (
+                (_schema, "disclose", omit_discovery, "Missing method discovery hint"),
+                (_recall, "select_recall", hide_description, "Skill description missing in selector"),
+                (_context, "_note_blocks", hide_preview, "Verify the Skill name and description")):
+            with self.subTest(fn=fn), patch.object(module, fn, mutation):
+                self.verify_failure("test_skill_descriptions_reach_the_selector_without_body_disclosure", message,
+                                    check="ticket-path", owner="NativeProviderTicketTest")
 
     def test_leaked_caller_receipt_fails_the_explicit_assignment_gate(self):
         from ai_new.modules.agent.todos.private import _frames
-        batch = _frames.checklist_batch
+        child = _frames.child
 
-        def copy_receipt(parent, item, *args, **kwargs):
-            result = batch(parent, item, *args, **kwargs)
-            result["batch"][0]["input"] += "\nCALLER-RECEIPT"
-            return result
+        def append_private(frame):
+            assigned = child(frame)
+            assigned["input"] += "\nRead the report in ROOT-PRIVATE"
+            return assigned
 
-        with patch.object(_frames, "checklist_batch", copy_receipt):
-            self.verify_failure("test_explicit_checklist_fields_and_note_questions_survive_recovery_and_fork",
-                                "The run copied unrelated context into a step",
+        with patch.object(_frames, "child", append_private):
+            self.verify_failure("test_shared_delegation_fields_follow_the_current_result_and_recipient",
+                                "Caller history leaked into an assigned Todo",
                                 check="ticket-path", owner="NativeProviderTicketTest")
 
     def test_ignoring_active_callers_fails_the_native_handoff_gate(self):
@@ -664,35 +651,19 @@ class ExecutionMutations(unittest.TestCase):
                                 check="ticket-path", owner="NativeProviderTicketTest")
 
     def test_lost_waiting_callers_and_repeated_briefs_fail_the_native_handoff_gate(self):
-        from ai_new.modules.agent.todos.private import _content, _frames
-        child, authored = _frames.child, _content.authored_inputs
+        from ai_new.modules.agent.todos.private import _frames
+        original = _frames.mark_repeated_brief
 
-        def forget_callers(frame):
-            recipient = child(frame)
+        def forget(frame, recipient):
+            result = original(frame, recipient)
             recipient.pop("waiting_callers", None)
-            return recipient
-
-        def include_shared(turn, parts, *, visible_briefs=()):
-            return authored(turn, parts)
-
-        for module, method, fault, expected in (
-                (_frames, "child", forget_callers, "The receiver must know how many callers"),
-                (_content, "authored_inputs", include_shared, "An inherited brief must not compete")):
-            with patch.object(module, method, fault):
-                self.verify_failure("test_repeated_brief_through_steps_resume_and_rebuild_keeps_the_current_work_distinct",
-                                    expected, check="ticket-path", owner="NativeProviderTicketTest")
-
-        batch = _frames.checklist_batch
-
-        def append_guide(*args, **kwargs):
-            result = batch(*args, **kwargs)
-            result["batch"][0]["input"] += "\nOptional guidance."
+            recipient.pop("assignment_source", None)
             return result
 
-        with patch.object(_frames, "checklist_batch", append_guide):
-            self.verify_failure("test_nested_runs_use_explicit_fields_and_only_the_matching_question",
-                                "A nested run inherited unrelated instructions",
-                                check="ticket-path", owner="NativeProviderTicketTest")
+        with patch.object(_frames, "mark_repeated_brief", forget):
+            self.verify_failure("test_self_handoff_distinguishes_new_fields_from_prior_receipts_and_sibling_returns",
+                                "Repeated Todo lost the live caller count", check="ticket-path",
+                                owner="NativeProviderTicketTest")
 
     def test_memory_layout_regressions_fail_the_provider_gate(self):
         from ai_new.modules.agent.todos.private import _contract, _rerank
@@ -889,10 +860,10 @@ class ExecutionMutations(unittest.TestCase):
                 wire["tools"] = deepcopy(tools)
                 for tool in wire["tools"]:
                     fn = tool["function"]
-                    if fn["name"] == "checklist":
-                        forms = fn["parameters"]["anyOf"]
+                    if fn["name"] == "skill":
+                        forms = fn["parameters"].get("anyOf", [fn["parameters"]])
                         for form in forms:
-                            if form["properties"]["action"]["enum"] == ["run"]:
+                            if "index" in form["required"]:
                                 form["required"].remove("index")
             return result
 
@@ -902,7 +873,7 @@ class ExecutionMutations(unittest.TestCase):
             for fault, case, evidence in (
                 ("selected", directory, "Unexpected or missing schemas in the main request"),
                 ("reference", directory, "Unexpected or missing schemas in the main request"),
-                ("signature", directory, "Missing native indexed run signature"),
+                ("signature", directory, "Missing native indexed read signature"),
                 ("manager", lookup, "The native menu must include the explicit search hits and exclude implied managers"),
                 ("lookup", lookup, "The native menu must include the explicit search hits and exclude implied managers"),
                 ("recent", lookup, "The next native menu must reflect only explicit lookups and active bindings"),
@@ -933,11 +904,11 @@ class ExecutionMutations(unittest.TestCase):
 
         def omit_one_heading(matches):
             for match, note in blocks(matches):
-                yield match, note.replace(prompt("recall.ranked"), "") if match["index"] == 2 else note
+                yield match, note.replace(match["description"], "") if match["index"] == 2 else note
 
         with patch.object(_context, "_note_blocks", omit_one_heading):
             self.verify_failure("test_visible_notes_allow_direct_text_and_native_actions",
-                                "Each automatic Note needs its own guidance and ordered questions",
+                                "Verify the Skill name and description",
                                 check="ticket-path", owner="NativeProviderTicketTest")
 
     def test_delivering_bare_parameter_lists_fails_the_correction_gate(self):
@@ -975,41 +946,30 @@ class ExecutionMutations(unittest.TestCase):
                                 "Unexpected delegation guidance for child with todo available=True",
                                 check="ticket-path", owner="NativeProviderTicketTest")
 
-    def test_missing_step_ids_hidden_by_a_title_error_fail_the_native_gate(self):
-        from ai_new.modules.agent.todos.private import _contract, _flat
-        original = _flat._check_columns
+    def test_missing_skill_markdown_fails_the_read_receipt_gate(self):
+        from ai_new.modules.agent.todos.private import _skill
+        operate = _skill.operate
 
-        def titles_first(args):
-            if "steps" in args and "step_ids" not in args:
-                raise ValueError(_contract.text("flat", "focus"))
-            original(args)
+        async def suppress(ctx, args, session=None):
+            result = await operate(ctx, args, session)
+            if args["action"] == "read":
+                result.pop("content", None)
+            return result
 
-        with patch.object(_flat, "_check_columns", titles_first):
-            self.verify_failure("test_native_method_column_diagnostics_and_corrected_retry",
-                                "The correction must distinguish an omitted column from an empty list",
-                                check="ticket-path", owner="NativeProviderTicketTest")
+        with patch.object(_skill, "operate", suppress):
+            self.verify_failure("test_read_skill_only_returns_its_document_to_the_caller",
+                                "Returned Skill receipt lost its Markdown",
+                                check="ticket-path", owner="DisclosurePathTest")
 
     def test_unclosed_caller_quote_and_premature_retry_reply_fail_the_provider_gate(self):
         from ai_new.modules.agent.todos.private import _contract
-        annotated = _contract.annotated
         assemble = _contract.assemble
-
-        def leave_open(group, key, fields, **values):
-            text, spans = annotated(group, key, fields, **values)
-            if (group, key) == ("checklist_run", "scope"):
-                span, = spans
-                text = text[:span["start"] + span["length"]]
-            return text, spans
 
         def release_on_retry(facts, values):
             if facts.get("pending_native") and facts.get("rejected"):
                 facts = dict(facts, native=True)
             return assemble(facts, values)
 
-        with patch.object(_contract, "annotated", leave_open):
-            self.verify_failure("test_explicit_checklist_fields_and_note_questions_survive_recovery_and_fork",
-                                "Close the caller's background before the active step",
-                                check="ticket-path", owner="NativeProviderTicketTest")
         with patch.object(_contract, "assemble", release_on_retry):
             self.verify_failure("test_recovered_retry_allows_a_new_operation_without_confirmation",
                                 "A retry correction cannot release a pending return",
@@ -1023,29 +983,23 @@ class ExecutionMutations(unittest.TestCase):
         async def grant_root(ctx, rec, policy, number, frame):
             return await environment(ctx, rec, policy, number, {})
 
-        def omit_step(facts, values):
-            return assemble(dict(facts, parent_step=False), values)
-
-        for owner, key, fault, message in (
-            (_execute, "environment", grant_root, "Non-root request offered ticket closure"),
-            (_contract, "assemble", omit_step, "Active step must follow its delegated descendants only"),
-        ):
-            with self.subTest(key=key), patch.object(owner, key, fault):
-                self.verify_failure("test_only_root_can_close_while_steps_and_children_can_deliver",
-                                    message, check="ticket-path", owner="NativeProviderTicketTest")
+        with patch.object(_execute, "environment", grant_root):
+            self.verify_failure("test_only_root_can_close_while_steps_and_children_can_deliver",
+                                "Non-root request offered ticket closure", check="ticket-path",
+                                owner="NativeProviderTicketTest")
 
     def test_expanding_the_bound_reader_fails_the_provider_gate(self):
         from ai_new.modules.agent.todos.private import _schema
         original = _schema.disclose
 
         def broaden(spec, requested=(), **options):
-            if spec["name"] == "checklist" and requested == ["open"]:
-                options["explicit"] = True
+            if spec["name"] == "skill" and options.get("hits"):
+                requested = [*requested, "save"]
             return original(spec, requested, **options)
 
         with patch.object(_schema, "disclose", broaden):
-            self.verify_failure("test_step_and_delegated_method_receipt_offer_only_the_bound_actions",
-                                "Reader expanded unrelated Checklist operations",
+            self.verify_failure("test_explicit_skill_search_offers_only_bound_reads_on_return_and_rebuild",
+                                "Explicit lookup cannot grant editing",
                                 check="ticket-path", owner="NativeProviderTicketTest")
 
     def test_lost_failure_entries_and_stale_entry_references_fail_the_provider_gate(self):
@@ -1080,12 +1034,12 @@ class ExecutionMutations(unittest.TestCase):
                                 "The resident lost the task prefix during tool lookup",
                                 check="ticket-path", owner="NativeProviderTicketTest")
 
-    def test_losing_an_opened_note_fails_the_provider_gate(self):
-        from ai_new.modules.agent.todos.private import _execute
-        with patch.object(_execute, "opened_notes", return_value=[]):
-            self.verify_failure("test_opened_note_keeps_its_index_on_return_and_rebuild",
-                                "Missing explicitly opened Note on return",
-                                check="ticket-path", owner="NativeProviderTicketTest")
+    def test_missing_skill_ids_fail_the_provider_gate(self):
+        from ai_new.modules.agent.todos.private import _schema
+        with patch.object(_schema, "checklist_addresses", return_value={}):
+            self.verify_failure("test_explicit_skill_search_offers_only_bound_reads_on_return_and_rebuild",
+                                "Missing Skill ID after explicit lookup", check="ticket-path",
+                                owner="NativeProviderTicketTest")
 
     def test_nested_catalog_arguments_fail_the_provider_gate(self):
         from ai_new.modules.agent.todos.private import _schema
@@ -1204,14 +1158,15 @@ class ExecutionMutations(unittest.TestCase):
 
     def test_reordered_step_replies_fail_at_the_callers_request(self):
         from ai_new.modules.agent.todos.private import _frames
-        collect = _frames.checklist_output
+        finish = _frames.complete
 
-        def reverse(ctx, frame):
-            return collect(ctx, dict(frame, returns=list(reversed(frame["returns"]))))
+        def reverse(frame):
+            frame["returns"].reverse()
+            return finish(frame)
 
-        with patch.object(_frames, "checklist_output", reverse):
+        with patch.object(_frames, "complete", reverse):
             self.verify_failure("test_one_revision_through_run_recovery_and_forks",
-                                "Initiating Checklist call collected replies out of order")
+                                "Two Todo replies returned out of order")
 
 
 class GateFeedback(unittest.TestCase):

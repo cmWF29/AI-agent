@@ -65,7 +65,7 @@ what:
     Verify that list against tracked module data in a Git checkout. A packaged release
     uses the same explicit list without Git. Reject links and paths outside the roots.
     Include only verified command and MCP defaults and the two named shared vector seeds.
-    On changed vector releases merge verified Tools and Checklist embeddings by
+    On changed vector releases merge verified Tools and Skill embeddings by
     exact index identity and digest. Use one transaction per existing index under
     the release lock. Keep row IDs, local documents and unlisted indexes.
     Skip unchanged releases. Retain

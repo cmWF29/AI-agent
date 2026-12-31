@@ -106,7 +106,7 @@ def checklist_sources(rows, *archives):
     """Keep one original per live digest through owner edits, tool writes and release merges."""
     originals = {}
     for row in rows.values():
-        for source in skill_sources(row):
+        for source in (*skill_sources(row), *(dict(source_sha256=v) for v in row.get("resources", {}).values())):
             if not (key := source.get("source_sha256")) or key in originals:
                 continue
             for archive in archives:

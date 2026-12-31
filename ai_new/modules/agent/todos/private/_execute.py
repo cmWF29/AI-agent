@@ -144,33 +144,9 @@ def practice_by_id(rec, number):
     return next(p for p in reversed(rec["practices"]) if p["practice_id"] == number)
 
 
-def opened_notes(rec, frame):
-    """Bind only indexed reads that returned successfully to this Todo in this batch."""
-    indices = {call["arguments"]["index"] for call, receipt in zip(frame["tools"], frame["results"], strict=True)
-               if call["name"] == "checklist" and call["arguments"].get("action") == "open"
-               and "index" in call["arguments"] and receipt.get("operation") == "checklist.open"
-               and contract.outcome(receipt) is True}
-    if not indices:
-        return []
-    prior = recall.decision_record(rec, frame["previous"])
-    choices = prior.get("input_map", {}).get("state", {}).get("checklist_choices", ())
-    return [row for row in choices if row["index"] in indices]
-
-
 def returned_notes(ctx, rec, turn, frame, catalog, prior, entry):
-    """Keep the entry's visible positions only while their exact methods remain accessible."""
-    bindings = {row["index"]: row for row in window.visible_notes(entry)}
-    opened = []
-    if "diagnostic" in frame:
-        indices = set(formatting.rejected_note_indices(prior))
-        bindings.update((row["index"], row) for row in window.visible_notes(prior) if str(row["index"]) in indices)
-    else:
-        opened = opened_notes(rec, frame)
-        bindings.update((row["index"], dict(row, source="opened", method="opened")) for row in opened)
-    matches = recall.bound_notes(ctx, catalog, turn, bindings.values())
-    if opened and (shown := [row for row in matches if row.get("source") == "opened"]):
-        turn["note_lookup"] = dict(state="opened", opened=shown)
-    return matches
+    """Revalidate only entry references. Reading a Skill cannot trigger another lookup."""
+    return recall.bound_notes(ctx, catalog, turn, window.visible_notes(entry))
 
 
 async def initial_notes(ctx, rec, turn, frame, catalog, query):
@@ -253,7 +229,7 @@ def lookup_entries(ctx, call, receipt, eligible):
         # A bare list of names proves no ranking grant. Only the explicit request
         # can identify an entry. Qualified actions have their own narrow binding.
         target = call["arguments"].get("query", "").strip()
-        exact = "checklist" if collection == "checklists" else target if collection == "tools" else None
+        exact = "skill" if collection == "skills" else target if collection == "tools" else None
         return [exact] if exact in eligible and exact in receipt["offered"] else []
     if (collection != "tools" or receipt.get("operation") != "means.tools"
             or receipt.get("call_fingerprint") != frames.fingerprint(call)
@@ -360,8 +336,7 @@ def bind_readers(frame, receipts, catalog, *, detached=False):
         if contract.publish_path(receipt):
             grant("ticket_read_doc", "published_file", receipt)
         elif (receipt.get("ok", True) and not receipt.get("outcome_unknown")
-              and receipt.get("operation") not in policy["receipt_actions"]
-              and receipt.get("operation") != policy["step_reader"]):
+              and receipt.get("operation") not in policy["receipt_actions"]):
             reader = tool.get("result_reader")
             target = policy["result_reader_actions"].get(receipt.get("operation"))
             if target:
@@ -447,7 +422,6 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
         turn["active_checklist"] = frame["step_method"]
     if frame.get("reflection"):
         turn["active_checklist"] = contract.text("recall", "reflection_method")
-        frame["available"].setdefault("checklist", number)
     turn.pop("result_sources", None)
     turn.pop("page_from", None)
     controls, catalog = dict(session["controls"]), session["catalog"]
@@ -458,10 +432,6 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
         for reason in reasons:
             if reason.get("action"):
                 request_action(frame, name, reason["action"])
-    if frame.get("step_method"):
-        tool_source(sources, "checklist", "active_checklist")
-    if frame.get("reflection"):
-        tool_source(sources, "checklist", "reflection")
     if "diagnostic" not in frame:
         previous_lookups = frame.pop("lookup_actions", ())
         if local_results and not current["history"] and all(
@@ -568,16 +538,11 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
     registered = {name: grant["invocation"] for name, grant in registrations.items()
                   if catalog.get(name, {}).get("binding", {}).get("revision") == grant["revision"]}
     continuations = contract.input_policy()["receipt_actions"]
-    step_reader = contract.input_policy()["step_reader"]
     for receipt in local_results:
         if contract.outcome(receipt) is not True:
             continue
         operation = receipt.get("operation")
         targets = continuations.get(operation, ())
-        if operation == step_reader:
-            name, _, action = step_reader.partition(".")
-            if receipt["name"] == name and receipt.get("disclosed_action") == dict(name=name, action=action):
-                targets = (step_reader,)
         for target in targets:
             name, _, action = target.partition(".")
             if name in eligible and action in _schema.actions(eligible[name]):
@@ -608,10 +573,6 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
         frame["available"].pop(name)
     names = dict.fromkeys([*direct, *frame["available"], *requested, *selections, *registered])
     entries = {*direct, *frame["available"], *registered}
-    if frame.get("step_method"):
-        names.setdefault("checklist", None)
-    if contract.completion_policy()["collection"] in required:
-        entries.add("checklist")
     restored = ()
     if turn["input_kind"] == "retry":
         calls = formatting.rejected_submission(prior)
@@ -802,7 +763,7 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
     # A correction can retain a complete lookup without treating it as a fresh result.
     method_sources = recall.input_receipts(current, receipts)
     previous_hits = prior.get("input_map", {}).get("state", {}).get("checklist_search_hits", ())
-    if previous_hits and "checklist" in eligible:
+    if previous_hits and "skill" in eligible:
         allowed = {hit["invocation"] for hit in previous_hits}
         method_sources = {key: row for key, row in recall.input_receipts(frame, frames.evidence(frame)).items()
                           if key in allowed}
@@ -859,9 +820,9 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
         else:
             state.pop("checklist_search_hits", None)
         if bindings:
-            offered.setdefault("checklist", catalog["checklist"])
+            offered.setdefault("skill", catalog["skill"])
             for binding in bindings:
-                tool_source(fitted, "checklist", "checklist_index", index=binding["index"])
+                tool_source(fitted, "skill", "skill_index", index=binding["index"])
         for name in focus["selected_tools"]:
             if name not in offered:
                 tool_source(fitted, name, selection_kind, search=lookup.get("search"),
@@ -870,13 +831,10 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
         flags, menu = recall.tool_facts(selection, offered.values())
         late = set(_inputs.native_tail_tools(offered, fitted))
         for name, spec in offered.items():
-            indexed_retry = name == "checklist" and bindings and name in restored
-            step_only = (name == "checklist" and frame.get("step_method")
-                         and name not in entries and name not in selections and name not in requested)
+            indexed_retry = name == "skill" and bindings and name in restored
             explicit = (name in entries
-                        or (name in original and name not in selections and not indexed_retry and not step_only))
-            actions = (contract.input_policy()["step_actions"] if step_only and not bindings
-                       else selections.get(name, ()))
+                        or (name in original and name not in selections and not indexed_retry))
+            actions = selections.get(name, ())
             if name == "context" and any(r["kind"] == "argument_reader" for r in fitted.get(name, ())):
                 actions = [*actions, "read"]
             if name in page_actions:
@@ -884,7 +842,7 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
             projected = _schema.disclose(spec, actions, explicit=explicit, lookup=name in late,
                                          discover=flags["tool_search"],
                                          issued=entry_actions, deferred=deferred,
-                                         bindings=bindings if name == "checklist" else (), hits=hits)
+                                         bindings=bindings if name == "skill" else (), hits=hits)
             if projected is not spec:
                 offered[name] = projected
         turn["deferred_actions"] = deferred
@@ -892,10 +850,10 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
         state["checklist_choices"] = bindings
         todo_available = "todo" in offered
         facts["organize"] = todo_available and not facts["reflection"]
-        if "checklist" in offered and {"save", "move", "remove"}.intersection(_schema.actions(offered["checklist"])):
-            spec = offered["checklist"]
+        if "skill" in offered and {"save", "remove"}.intersection(_schema.actions(offered["skill"])):
+            spec = offered["skill"]
             scope = "private_library" if journal.is_private() else "shared_library"
-            offered["checklist"] = dict(spec, desc=spec.get("desc", "") + " " + contract.text("recall", scope))
+            offered["skill"] = dict(spec, desc=spec.get("desc", "") + " " + contract.text("recall", scope))
         retry = current.get("diagnostic", {}).get("confirm_retry")
         if retry and retry["tool"] in offered:
             name = retry["tool"]
@@ -908,7 +866,10 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
         if flags["tool_search"]:
             references, state["tool_directory"], menu["names"] = tool_directory(
                 menu_catalog, offered, fitted, focus["parts"], focus["selected_tools"])
-        flags["pending_native" if required else "native"] = True
+        if not required and contract.delivery_hooks(frame):
+            flags.update(before_delivery=True, root=False)
+        else:
+            flags["pending_native" if required else "native"] = True
         if required:
             menu["required_forms"] = _schema.required_forms(required, offered)
         disclosed = [name for name in requested if name in offered and name not in restored]
@@ -1007,7 +968,7 @@ async def search(ctx, frame, session, args, invocation, *, shown=()):
         session["knowledge_result"] = evidence
         return returned
     catalog = session["catalog"]
-    lookup = _tool_search.eligible(session) if collection != "checklists" else catalog
+    lookup = _tool_search.eligible(session) if collection != "skills" else catalog
 
     def display(spec):
         # Only the issuing decision's guide can describe its temporary Memory reader.
@@ -1019,8 +980,6 @@ async def search(ctx, frame, session, args, invocation, *, shown=()):
     def selected(name, action):
         session["disclosed_actions"] = [dict(name=name, action=action)]
         session["offered_by_lookup"] = [name]
-        if f"{name}.{action}" == contract.completion_policy()["collection"]:
-            return contract.text("disclosure", "method_required")
         return contract.text("disclosure", "selected", name=name, action=action)
 
     if collection == "tools" and target not in lookup:
@@ -1180,8 +1139,8 @@ def rejection(turn, reason, *, truncated=False):
         # operation can request discovery but never manufacture an ID choice.
         args = formatting._submitted_arguments(fn, name)
         action = args.get("action")
-        if (name == "checklist" and action in ("open", "run") and "index" in args
-                and not args.keys() & {"checklist_id", "revision", "path"}):
+        if (name == "skill" and action == "read" and "index" in args
+                and not args.keys() & {"skill_id", "revision"}):
             continue
         if isinstance(action, str):
             request_action(diagnostic, name, action)
@@ -1222,29 +1181,29 @@ def decision_payload(turn):
             contract.codec().dumps(functions, sort_keys=True))
 
 
-def bind_checklist(item, turn):
+def bind_skill(item, turn):
     args = item["arguments"]
-    if item["name"] != "checklist":
+    if item["name"] != "skill":
         return item
     state = turn.get("input_map", {}).get("state", {})
     choices = state.get("checklist_choices", [])
     if "index" not in args:
-        if args.get("action") not in ("open", "run") or "checklist_id" not in args:
+        if args.get("action") != "read" or "skill_id" not in args:
             return item
         addresses = _schema.checklist_addresses(state.get("checklist_search_hits", ()))
-        revision = addresses.get(args["checklist_id"])
+        revision = addresses.get(args["skill_id"])
         if not revision:
             raise graph.Gap(contract.text("recall", "invalid_method"))
-        if args.get("revision", revision) != revision or "path" in args:
+        if args.get("revision", revision) != revision:
             raise graph.Gap(contract.text("recall", "conflicting_revision"))
         # Bind only the execution copy. The paired call keeps the submitted arguments.
         return dict(item, arguments=dict(args, revision=revision))
     index = args["index"]
     selected = [b for b in choices if b["index"] == index]
-    if (type(index) is not int or len(selected) != 1 or args.get("action") not in ("open", "run")
-            or args.keys() & {"checklist_id", "path", "revision"}):
+    if (type(index) is not int or len(selected) != 1 or args.get("action") != "read"
+            or args.keys() & {"skill_id", "revision"}):
         raise graph.Gap(contract.text("recall", "invalid_index"))
-    bound = dict(args, checklist_id=selected[0]["id"], revision=selected[0]["revision"])
+    bound = dict(args, skill_id=selected[0]["id"], revision=selected[0]["revision"])
     del bound["index"]
     return dict(item, arguments=bound)
 
@@ -1309,6 +1268,26 @@ def _record_visible_receipts(rec, turn, messages):
                     and (size > policy.recall.receipt_source_chars or receipt.get("operation") == "means.knowledge")):
                 visible = dict(request=turn["input_ref"], message=index, offset=offset)
                 receipt.setdefault("recall_preview", {}).setdefault("visible", visible)
+
+
+def delivery_batch(ctx, frame, reply):
+    """Resolve the configured methods once before reserving the first child."""
+    from . import _skill
+    briefs = []
+    for skill in contract.delivery_hooks(frame):
+        try:
+            document = _skill.document(ctx, skill)
+        except (KeyError, ValueError, OSError) as exc:
+            raise graph.Gap(contract.text("delivery_hooks", "missing", skill=skill)) from exc
+        if not isinstance(document, str) or not document.strip():
+            raise graph.Gap(contract.text("delivery_hooks", "missing", skill=skill))
+        briefs.append(dict(
+            goal=contract.text("delivery_hooks", "goal", skill=skill),
+            context=contract.text("delivery_hooks", "context", skill=skill, document=document,
+                                  assignment=frame["input"], reply=reply),
+            constraints=contract.text("delivery_hooks", "constraints"),
+            expected_output=contract.text("delivery_hooks", "expected_output")))
+    return formatting.handoffs(briefs) if briefs else []
 
 
 def interpret(ctx, rec, turn, result, request, session=None):
@@ -1393,7 +1372,7 @@ def interpret(ctx, rec, turn, result, request, session=None):
                     except ValueError as exc:
                         turn["format_error"] = True
                         raise graph.Gap(f"call[{index}].{name}.arguments: {exc}") from exc
-                bind_checklist(item, turn)
+                bind_skill(item, turn)
             for index, item in enumerate(items):
                 rejected_at = index
                 items[index] = recall.bind_memory(ctx, turn, item, session)
@@ -1452,7 +1431,8 @@ def interpret(ctx, rec, turn, result, request, session=None):
         if result.get("reasoning_blocks") and _messages.rejected_actions(frame["diagnostic"], turn):
             frames.save_reasoning(ctx, frame["diagnostic"], turn, result, session)
     else:
-        if done:
+        hooks = delivery_batch(ctx, frame, done["input"]) if done and len(rec["stack"]) == 1 else []
+        if done and not hooks:
             # A journal read can fail. Leave the request retryable until its entire return is available.
             receipts = frames.return_evidence(frame, number, lambda n: recall.decision_record(rec, n))
         frame.pop("diagnostic", None)
@@ -1471,7 +1451,11 @@ def interpret(ctx, rec, turn, result, request, session=None):
             submitted = {item["name"]: issued[item["name"]] for item in items if item["name"] in issued}
             if submitted:
                 frame["submissions"][-1]["entry_actions"] = submitted
-        if done:
+        if hooks:
+            frames.transition(frame, "before_delivery", practice=number, count=len(hooks))
+            frame.update(delivery_hook=number, owner=number, batch=hooks, returns=[])
+            turn.update(operation="before_delivery", dispatch=dict(slots=len(hooks)), status="waiting")
+        elif done:
             if calls:
                 turn["return_text"] = done["input"][:done.get("authored_chars")]
             turn.update(tool="done" if calls else "", operation="done" if calls else "text")
@@ -1623,12 +1607,11 @@ def collect_checklist(ctx, rec, frame, on_receipt):
     invocation = frames.collection_slot(parent, frame)
     if rec.get("pending_tool"):
         raise graph.Gap(contract.text("execute_slot", "mismatch"))
-    text = frames.checklist_output(ctx, frame)
-    catalog = {"checklist": dict(returns=dict(run=run["guidance"]))}
-    if run["context_reader"]:
-        catalog["context"] = {}
-    receive_slot(ctx, rec, parent, dict(catalog=catalog, controls={}), invocation,
-                 dict(ok=True, text=text), run["started"], collection=frame, on_receipt=on_receipt)
+    # Only persisted, pre-upgrade stacks can reach this return. Never claim completion.
+    receive_slot(ctx, rec, parent, dict(catalog={}, controls={}), invocation,
+                 dict(ok=False, error=contract.text("checklist_run", "retired")),
+                 run["started"], collection=frame, on_receipt=on_receipt)
+    frame["batch"] = frame["batch"][:len(frame["returns"])]
     frames.complete(frame)
     rec["stack"].pop()
 
@@ -1656,10 +1639,10 @@ def advance(rec, frame, ctx, *, on_receipt=None):
             frames.transition(frame, "run_local", practice=frame["owner"], count=len(calls))
             frame["local_owner"] = frame["owner"]
             frame["tools"].extend(calls)
-        elif position < len(frame["batch"]):
-            rec["stack"].append(frames.child(frame))
         elif "checklist_run" in frame:
             collect_checklist(ctx, rec, frame, on_receipt)
+        elif position < len(frame["batch"]):
+            rec["stack"].append(frames.child(frame))
         else:
             owner = practice_by_id(rec, frame["owner"])
             owner["dispatch"]["returns"] = frame["returns"]
@@ -1746,15 +1729,11 @@ async def execute_slot(ctx, rec, frame, session, invocation, ticket_path, starte
     item = frame["tools"][len(frame["results"])]
     name = item["name"]
     owner = slot_owner(rec, frame, invocation)
-    collection = operation == contract.completion_policy()["collection"]
     if started is not None:
         session["cancel"] = dict(id=rec["id"], since=started)
     session["invocation_id"] = invocation
     session["search_id"] = search_number(rec, number)
     session["offered"] = [*owner.get("offered", []), *owner.get("reused_contracts", [])]
-    if name == "checklist":
-        choices = owner.get("input_map", {}).get("state", {}).get("checklist_choices", ())
-        session["checklist_indices"] = [choice["index"] for choice in choices]
     current = session["catalog"].get(name) or {}
     journal.require_owner()
     try:
@@ -1770,18 +1749,11 @@ async def execute_slot(ctx, rec, frame, session, invocation, ticket_path, starte
         if name == native_batch().final:
             frames.check_completion(remaining(rec))
         with journal.record_recall(owner):
-            value = await invoke(ctx, rec, frame, session, bind_checklist(item, owner), invocation)
-        if collection and value.get("ok"):
-            batch = frames.checklist_batch(frame, item, value, session, began)
-            rec["stack"].append(batch)
-            rec.pop("pending_tool")
-            return None
+            value = await invoke(ctx, rec, frame, session, bind_skill(item, owner), invocation)
     except journal.WriteError:
         raise
     except Exception as exc:
         error = str(exc) or type(exc).__name__
-        if collection:
-            error = contract.text("checklist_run", "invalid", reason=error)
         value = dict(ok=False, error=error)
     closed = receive_slot(ctx, rec, frame, session, invocation, value, began, ticket_path, on_receipt=on_receipt)
     if closed:
@@ -1805,6 +1777,12 @@ def receive_slot(ctx, rec, frame, session, invocation, value, began, ticket_path
         owner.setdefault("execution_records", {})[invocation] = window.archive(ctx, encode(ctx, raw))
     ok = not isinstance(value, dict) or value.get("ok") is not False
     spec = session["controls"].get(name) or session["catalog"].get(name)
+    # Mirror the submitted address before archiving or deriving any future grants.
+    # bind_skill resolved this position only on the private execution copy.
+    if (name == "skill" and item["arguments"].get("action") == "read"
+            and "index" in item["arguments"] and isinstance(value, dict)):
+        value = {k: v for k, v in value.items() if k != "skill_id"}
+        value["index"] = item["arguments"]["index"]
     text = recall.observation(ctx, item, value, ok)
     closed = None
     if name == native_batch().final and ticket_path is not None and _inputs.is_root(frame):
@@ -1835,7 +1813,7 @@ def receive_slot(ctx, rec, frame, session, invocation, value, began, ticket_path
         receipt.update(contract.publication(dict(receipt, file=value["file"]), value))
         if attachment := session.get("attachments", {}).pop(invocation, None):
             receipt["attachment"] = attachment
-    if ok and isinstance(value, dict) and name in ("means", "checklist"):
+    if ok and isinstance(value, dict) and name in ("means", "skill"):
         hits = recall.method_receipt(receipt["operation"], value, contract.input_policy()["receipt_fields"].get(name))
         if hits:
             receipt["checklist_hits"] = hits

@@ -73,14 +73,17 @@ def install_skills(root, names):
     from hive_policy import skill_sources
 
     def normalized(row):
-        return dict(row, tree=_checklists.ordered_tree(row.get("tree", [])))
+        document = {k: v for k, v in row.items() if k not in ("ticket", "updated_by")}
+        return dict(document, provenance=row.get("provenance", {}), tree=_checklists.ordered_tree(row.get("tree", [])))
 
     def locate(state, method):
         matches = [(i, row) for i, row in enumerate(state["methods"], 1) if row["path"] == method["path"]]
         if not matches:
             return None
         position, row = matches[0]
-        if len(matches) != 1 or normalized(row) != method:
+        # The public list exposes only discovery metadata. Compare the stored document, including its sources.
+        _, installed = _checklists.snapshot(ctx)
+        if len(matches) != 1 or normalized(installed[row["id"]]) != method:
             raise ValueError(f"Existing method differs: {method['path']}")
         return position
 

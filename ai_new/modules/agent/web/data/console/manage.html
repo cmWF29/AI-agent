@@ -129,18 +129,18 @@
 <section id="forkPanel" hidden>
 <p>Each branch runs in its own workspace. Files, commands, call history and Checklist edits stay private. The original ticket is unchanged.</p>
 <label>Run <select id="forkStudy"><option value="control">Recorded input</option><option value="rebuild">Current prompts and recall</option><option value="selector">PC chat selector thinking · off / on</option><option value="layout">Tool receipt layout</option><option value="learn">Practice, reflect and repeat</option></select></label>
-<p id="forkSelector" hidden>Both branches use the PC chat selector for Tools, Notes and Memory, once with thinking off and once with it on. Main model settings stay unchanged. Candidates can change between rounds. Compare positions within the same shortlist.</p>
+<p id="forkSelector" hidden>Both branches use the PC chat selector for Tools, Skills and Memory, once with thinking off and once with it on. Main model settings stay unchanged. Candidates can change between rounds. Compare positions within the same shortlist.</p>
 <p id="forkLearning" hidden>Run the task, apply the reflection Checklist, then repeat from the same checkpoint. Only private Checklist changes carry over. No new files, messages or Memory carry over.</p>
 <div id="forkText"><p id="forkSource"></p>
-<details id="forkEdits"><summary>Compare prompt, Note or selection changes</summary>
+<details id="forkEdits"><summary>Compare prompt, reference or selection changes</summary>
 <p>Each filled field adds one branch to compare with the unedited input. The change applies at every decision.</p>
 <div class="comparison">
 <label>Prompt only · add to response rules<textarea id="forkPrompt" spellcheck="false" dir="auto"></textarea></label>
-<label>Note only · add after retrieved Notes<textarea id="forkNote" spellcheck="false" dir="auto"></textarea></label>
+<label>Reference text · add after retrieved Skills<textarea id="forkNote" spellcheck="false" dir="auto"></textarea></label>
 </div>
-<p id="forkVector" hidden>Tools and Notes use cosine similarity to the full query. Only the chat selector accepts a replacement selection instruction.</p>
+<p id="forkVector" hidden>Tools and Skills use cosine similarity to the full query. Only the chat selector accepts a replacement selection instruction.</p>
 <div id="forkCriterionEdit" hidden>
-<label>Compare relevance for <select id="forkCriterionCollection"><option value="notes">Notes</option><option value="tools">Tools</option></select></label>
+<label>Compare relevance for <select id="forkCriterionCollection"><option value="notes">Skills</option><option value="tools">Tools</option></select></label>
 <label>Replacement criterion<textarea id="forkNoteCriterion" spellcheck="false" dir="auto"></textarea></label>
 <p>One private branch replaces the selected collection's chat instruction. The control and shared prompts stay unchanged.</p>
 </div>

@@ -219,12 +219,12 @@ class ToolSourcesTest(TicketFixture):
         with patch.object(_recall.checklists, "snapshot", return_value=(None, {"internal_method": method})):
             turn, = self.decisions("Done")
         sources = turn["origins"]["tools"]
-        self.assertEqual(turn["tool_lookup"]["shortlist"][0], "checklist")
-        self.assertNotIn("checklist", turn["tool_references"])
-        self.assertEqual(sources["checklist"], [dict(kind="checklist_index", index=1)])
-        self.assertNotIn("list", self.offered[0]["checklist"]["parameters"]["properties"]["action"]["enum"])
+        self.assertIn("skill", turn["tool_lookup"]["shortlist"])
+        self.assertNotIn("skill", turn["tool_references"])
+        self.assertEqual(sources["skill"], [dict(kind="skill_index", index=1)])
+        self.assertNotIn("list", self.offered[0]["skill"]["parameters"]["properties"]["action"]["enum"])
         self.assertEqual(sources["exec"], [dict(kind="direct")])
-        self.assertIn("action", self.offered[0]["checklist"]["parameters"]["properties"])
+        self.assertIn("action", self.offered[0]["skill"]["parameters"]["properties"])
         self.assertNotIn("internal_method", str((sources, turn["tool_references"], self.turn_messages)))
 
     def test_note_selection_diagnostics_bind_facts_to_candidates_before_display_numbering(self):
@@ -247,7 +247,7 @@ class ToolSourcesTest(TicketFixture):
         self.assertIn("S1 · Assignment · Inspect the evidence", prompt)
         self.assertEqual(prompt.count(lookup["query"]), 1)
         rows = [json.loads(line) for line in prompt.splitlines() if line.startswith('{"number":')]
-        self.assertEqual(rows, [dict(number=i, name=row["path"][0], situation=row["overview"], focus=[row["focus"]])
+        self.assertEqual(rows, [dict(number=i, name=row["path"][0], description=row["overview"])
                                 for i, row in enumerate(methods.values(), 1)])
         self.assertNotIn("private_", prompt)
         self.assertNotIn("S1 · Assignment", str((self.turn_messages, lookup["matches"], lookup["query"])))

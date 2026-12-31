@@ -63,11 +63,6 @@ def search_key(number=""):
     return text("search_guidance", "archive_prefix") + str(number)
 
 
-def method_indices(indices):
-    values = ", ".join(text("repair", "method_index", value=i) for i in indices)
-    return text("repair", "method_indices", values=values) if values else ""
-
-
 def outcome(receipt):
     return None if receipt.get("outcome_unknown") else receipt.get("ok")
 
@@ -274,6 +269,15 @@ def tool_reference(spec):
     return text("directory", "item", name=name, purpose=purpose) if purpose else name
 
 
+def delivery_hooks(frame):
+    if frame.get("caller") or frame.get("reflection") or frame.get("delivery_hook"):
+        return ()
+    names = _active.get()[2]["hooks"]["before_delivery"]
+    if not isinstance(names, list) or not all(isinstance(v, str) and v.strip() for v in names):
+        raise ValueError("execution.yaml hooks.before_delivery requires a list of installed Skill IDs.")
+    return names
+
+
 def transitions():
     return _active.get()[2]["transitions"]
 
@@ -286,10 +290,6 @@ def completion_policy():
 def input_policy():
     active = _active.get(None)
     return (active[2] if active is not None else data_text("agent/todos", "execution.yaml"))["model_input"]
-
-
-def skill_options():
-    return _active.get()[2]["skill_preview"]
 
 
 class Applied(dict):
