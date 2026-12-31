@@ -2906,9 +2906,15 @@ checks:
   - test: test_deepseek_strict_batches_and_correction_survive_rebuild
     demands: [ticket-create, ticket-run, ticket-fork, todo-infer, todo-prompt, platform-contract]
     observes: [waiting_model.here, waiting_model.reject, slots.exec, slots.means, waiting_tool.result, returning.return]
-    asserts: The deployed DeepSeek protocol requests strict parameters on every tool. Preserve false and zero separately from omission, pair native batches and rejections on continuation and rebuild, and exclude reasoning when disabled.
+    asserts: The deployed DeepSeek protocol requests strict parameters on every tool. Preserve original arrays, explicit zero, receive positions and call IDs across continuation and rejection in both thinking modes. Verify strict forms on rebuild and exclude reasoning when disabled.
     on_failure: Compare the effective deployment, strict function shapes, original calls, receipt IDs and the private assistant channel.
     forbidden_fix: Never retry through a weaker protocol or populate absent task fields.
+  - test: test_deepseek_strict_publication_preserves_workspace_and_literal_text_on_replay
+    demands: [ticket-create, ticket-run, ticket-replay, ticket-files, ticket-download, todo-infer, todo-publish, todo-operation]
+    observes: [waiting_model.here, waiting_model.reject, slots.means, slots.tool, waiting_tool.result, returning.return]
+    asserts: Reject legacy and malformed optionals before any publication. Preserve path-only workspace bytes, literal words and lines through the registered Flash route, receipt IDs and downloads. Replay the exact provider requests through rejection, correction and continuation.
+    on_failure: Compare the raw strict fields with executed sources and downloaded bytes. Rerun py -3.13 -B test_start.py --only ticket-path --case test_deepseek_strict_publication_preserves_workspace_and_literal_text_on_replay.
+    forbidden_fix: Never infer absence from literal user text, discard an earlier call or replay a write.
   - test: test_messages_target_uses_its_own_window_and_output_cap_without_an_edit
     demands: [ticket-create, ticket-run, ticket-compare, ticket-fork, todo-infer, todo-prompt]
     asserts: A Messages target recomputes the reply reserve and caps the wire and recorded branch budget on comparison, fork and rebuild even without edits.

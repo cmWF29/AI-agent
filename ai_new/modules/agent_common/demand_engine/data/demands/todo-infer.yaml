@@ -269,7 +269,14 @@ what:
     For the official DeepSeek service, resolve the legacy deployment URL
     according to deepseek_protocol. The strict protocol uses beta Chat Completions
     and requests strict on every function. Use closed objects requiring all keys,
-    flat anyOf alternatives for optional values and reversible omission markers.
+    one-element arrays for supplied optional scalars and empty arrays for absence.
+    Keep arrays flat. Use a separate boolean presence flag when an explicit empty
+    array is legal. Preserve nullable values using a boolean or a list of null
+    positions, never reserved strings. Reject a malformed wire shape as a whole
+    batch before dispatch. Retain the original calls for correction and return
+    even without reasoning_content. Bind the complete wire arguments to this
+    Todo and protocol. Never send execution copies in their place or manufacture
+    a thought when thinking is disabled or absent.
     Keep action signatures visible. Validate lengths and cross-field variants on
     the original Hive contract after decoding. Do not submit a weaker request on
     schema failure. Keep reasoning_content with the original batch only when

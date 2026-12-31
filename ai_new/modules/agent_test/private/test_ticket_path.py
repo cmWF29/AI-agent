@@ -3457,13 +3457,14 @@ class NativeProviderTicketTest(TicketFixture):
         profile = dict(model="deepseek-flash", base_url=DEEPSEEK_MESSAGES, api_key="fixture")
         cfg = _loader.resolve({}, dict(llm=dict(profiles=dict(flash=profile))), {})
         self.assertEqual(cfg["llm"]["profiles"]["flash"]["base_url"], "https://api.deepseek.com/beta")
-        omission = load(MODULES / "agent_common/llm/data/messages.yaml")["strict_omit"]
-        args = dict(argv=[sys.executable, "-c", "print('STRICT-'+str(571))"], cwd=False,
-                    timeout=omission, max_out_chars=0)
+        args = dict(argv=[sys.executable, "-c", "print('STRICT-'+str(571))"], cwd=[],
+                    timeout=[], max_out_chars=[0])
         batch = [dict(name="exec", arguments=args), load_tool("context")]
-        invalid = [dict(name="todo", arguments=dict(assignment("Review"), handoff=omission, receive=[99])),
+        invalid = [dict(name="todo", arguments=dict(assignment("Review"), handoff=[], receive=[99],
+                                                   receive_present=True)),
                    load_tool("memory")]
-        main, _ = self.provider_traffic("local", iter([batch, invalid, "Checked", "Original", "Rebuilt", batch, "Done"]),
+        replies = [batch, invalid, "Checked", "Original", "Rebuilt", batch, invalid, "Done"]
+        main, _ = self.provider_traffic("local", iter(replies),
                                         select_notes=True, thinking=lambda i: f"PRIVATE-{i}")
         self.ctx.cfg["llm"]["profiles"].update(cfg["llm"]["profiles"])
         self.ctx.cfg["llm"]["deepseek_thinking"] = "enabled"
@@ -3474,22 +3475,31 @@ class NativeProviderTicketTest(TicketFixture):
         self.run_ticket(source["pm"])
         rebuilt = self.invoke("ticket-fork", id=source["id"], number=1, exchange=0, rebuild=True, target_profile="flash")
         self.assertEqual(main[4], rebuilt["request"])
-        issued, first, second, rejected, correction, other = main[2]["messages"][2:]
-        self.assertEqual(issued["reasoning_content"], "PRIVATE-1")
-        self.assertEqual(rejected["reasoning_content"], "PRIVATE-2")
-        self.assertEqual(other["tool_call_id"], rejected["tool_calls"][1]["id"])
-        self.assertEqual(json.loads(issued["tool_calls"][0]["function"]["arguments"]), args)
-        self.assertEqual(json.loads(rejected["tool_calls"][0]["function"]["arguments"]), invalid[0]["arguments"])
-        self.assertEqual([first["tool_call_id"], second["tool_call_id"]], [c["id"] for c in issued["tool_calls"]])
-        self.assertEqual(correction["tool_call_id"], rejected["tool_calls"][0]["id"])
-        self.assertIn("STRICT-571", first["content"])
-        self.assertNotIn("PRIVATE-", str([first, second, correction]))
         self.ctx.cfg["llm"]["deepseek_thinking"] = "disabled"
         ticket = self.invoke("ticket-create", project="demo", goal="Check", meta=dict(llm_profile="flash"))
         self.run_ticket(ticket["pm"])
-        self.assertEqual(len(main), 7)
+        self.assertEqual(len(main), len(replies))
         self.assertNotIn("PRIVATE-", str(main[5:]))
-        self.assertIn("STRICT-571", str(main[-1]["messages"]))
+        for start in (0, 5):
+            continuation = main[start + 1]["messages"][2:]
+            corrected = main[start + 2]["messages"][2:]
+            self.assertEqual(continuation, corrected[:3])
+            issued, first, second, rejected, correction, other = corrected
+            self.assertIn("STRICT-571", first["content"])
+            self.assertNotIn("PRIVATE-", str([first, second, correction, other]))
+            for number, message, receipts, expected in (
+                    (start + 1, issued, [first, second], batch),
+                    (start + 2, rejected, [correction, other], invalid)):
+                if start == 0:
+                    self.assertEqual(message["reasoning_content"], f"PRIVATE-{number}")
+                else:
+                    self.assertNotIn("reasoning_content", message)
+                calls = message["tool_calls"]
+                ids = [f"call-{i}-{number}" for i in range(len(expected))]
+                self.assertEqual([call["id"] for call in calls], ids)
+                self.assertEqual([receipt["tool_call_id"] for receipt in receipts], ids)
+                self.assertEqual([dict(name=c["function"]["name"], arguments=json.loads(c["function"]["arguments"]))
+                                  for c in calls], expected)
         for i, wire in enumerate(main[:3] + main[4:]):
             self.assertEqual(wire["thinking"]["type"], "enabled" if i < 4 else "disabled")
             self.assertNotIn("response_format", wire)
@@ -3505,6 +3515,68 @@ class NativeProviderTicketTest(TicketFixture):
                     for option in field.get("anyOf", [field]):
                         self.assertFalse(option.keys() & {"minLength", "maxLength", "minItems", "maxItems"})
                         self.assertNotIn(option["type"], ("object", "null"))
+
+    def test_deepseek_strict_publication_preserves_workspace_and_literal_text_on_replay(self):
+        from ai_new.modules.agent_common.config.private import _loader
+        from hive_policy import DEEPSEEK_MESSAGES
+
+        self.invoke("projects-create", name="demo")
+        profile = dict(model="deepseek-flash", base_url=DEEPSEEK_MESSAGES, api_key="fixture")
+        cfg = _loader.resolve({}, dict(llm=dict(profiles=dict(flash=profile))), {})
+        copy = dict(path="review.md", lines=[], text=[])
+        invalid = [dict(name="publish", arguments=dict(copy, path="unconfirmed.txt")),
+                   dict(name="publish", arguments=dict(copy, text="omit"))]
+        valid = [copy, dict(path="omit.txt", lines=[], text=["omit"]),
+                 dict(path="false.txt", lines=[], text=["false"]),
+                 dict(path="lines.txt", lines=["omit", "false", ""], text=[])]
+        batch = [dict(name="publish", arguments=args) for args in valid]
+        original = "\ufeff# Review\r\n\u590d\u6838\r\n".encode()
+        expected = [original, b"omit", b"false", b"omit\nfalse\n"]
+        legacy = [dict(name="publish", arguments=dict(copy, lines="omit", text="false"))]
+        replies = [[load_tool("publish")], legacy, invalid, batch, "Delivered"]
+        main, _ = self.provider_traffic("local", iter(replies))
+        self.ctx.cfg["llm"]["profiles"].update(cfg["llm"]["profiles"])
+        self.ctx.cfg["llm"]["deepseek_thinking"] = "enabled"
+        ticket = self.invoke("ticket-create", project="demo", goal="Publish the review.", meta=dict(llm_profile="flash"))
+        workspace = self.ctx.api.call("projects.workspace", dict(id="demo", ticket=ticket["id"]), caller=None)
+        root = Path(workspace["cwd"])
+        root.mkdir(parents=True, exist_ok=True)
+        (root / copy["path"]).write_bytes(original)
+        (root / "unconfirmed.txt").write_bytes(b"Do not publish")
+        self.run_ticket(ticket["pm"])
+        self.assertEqual(len(main), len(replies))
+        rounds = [self.invoke("ticket-replay", id=ticket["id"], number=n, pair=True)["detail"]
+                  for n in range(2, len(replies) + 1)]
+        for rejected in rounds[:2]:
+            self.assertEqual(rejected["status"], "rejected")
+            self.assertFalse(rejected.get("observations"))
+        accepted, delivered = rounds[2:]
+        self.assertEqual(delivered["delivery"]["output"], "Delivered")
+        self.assertEqual(self.invoke("ticket-files", id=ticket["id"])["total"], len(valid))
+        observations = list(accepted["observations"].values())
+        self.assertEqual([json.loads(row["output"])["source"] for row in observations],
+                         ["workspace", "text", "text", "lines"])
+        for args, data, row in zip(valid, expected, observations, strict=True):
+            self.assertTrue(row["ok"])
+            self.assertEqual(json.loads(row["output"])["size"], len(data))
+            download = self.invoke("ticket-download", id=ticket["id"], path=args["path"])
+            self.assertEqual(bytes.fromhex(download["hex"]), data)
+        for turn, wire in zip(rounds, main[1:], strict=True):
+            self.assertEqual(json.loads(turn["wire"][0]["request"]), wire)
+        for wire in main[1:-1]:
+            publish = next(t["function"] for t in wire["tools"] if t["function"]["name"] == "publish")
+            self.assertIs(publish["strict"], True)
+            schema = publish["parameters"]
+            self.assertCountEqual(schema["required"], copy)
+            for key in ("lines", "text"):
+                field = schema["properties"][key]
+                self.assertEqual((field["type"], field["items"]["type"]), ("array", "string"))
+        recorded = json.loads(delivered["wire"][0]["request"])
+        issued, *results = recorded["messages"][-len(batch)-1:]
+        self.assertEqual([json.loads(c["function"]["arguments"]) for c in issued["tool_calls"]], valid)
+        self.assertEqual([m["tool_call_id"] for m in results], [c["id"] for c in issued["tool_calls"]])
+        for result, receipt in zip(results, observations, strict=True):
+            self.assertIn(receipt["output"], result["content"])
 
     def test_messages_target_uses_its_own_window_and_output_cap_without_an_edit(self):
         import asyncio

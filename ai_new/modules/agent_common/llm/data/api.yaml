@@ -55,6 +55,7 @@ routes:
       finish: str?
       usage: TokenUsage?
       tool_calls: map[]?
+      argument_error: str?
       reasoning_blocks: map[]?
       parser_digest: str?
       generation_digest: str?

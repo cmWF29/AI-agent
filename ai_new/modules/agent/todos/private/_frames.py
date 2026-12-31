@@ -2,7 +2,7 @@
 
 from copy import deepcopy
 
-from hive_policy import DEEPSEEK_ENDPOINTS, native_batch, native_port, policy
+from hive_policy import DEEPSEEK_BETA, DEEPSEEK_ENDPOINTS, native_batch, native_port, policy
 
 from . import _context as window
 from . import _contract as contract, _checklists, _schema
@@ -660,8 +660,10 @@ def save_history(ctx, turn, focus):
 
 
 def requires_reasoning(ctx, cfg):
+    """Strict Chat also needs its route-bound original arguments without thinking."""
     endpoint = (cfg.get("base_url") or "").rstrip("/")
-    return endpoint in DEEPSEEK_ENDPOINTS and ctx.cfg["llm"].get("deepseek_thinking") != "disabled"
+    return endpoint == DEEPSEEK_BETA or (
+        endpoint in DEEPSEEK_ENDPOINTS and ctx.cfg["llm"].get("deepseek_thinking") != "disabled")
 
 
 def reasoning_route(ctx, session):

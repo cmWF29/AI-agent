@@ -328,6 +328,8 @@ def decision(result, request, turn):
     """Decode a completed native response the same way for execution and replay."""
     if result.get("ok") is False:
         raise graph.Gap(result.get("error") or contract.text("interpret", "incomplete"))
+    if result.get("argument_error"):
+        raise graph.Gap(result["argument_error"])
     calls = result.get("tool_calls") or []
     text = result.get("content")
     try:

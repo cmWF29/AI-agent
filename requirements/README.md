@@ -636,7 +636,8 @@ For the official DeepSeek service, the deployment default routes an existing
 `https://api.deepseek.com/anthropic` profile to [beta Chat Completions](https://api-docs.deepseek.com/guides/tool_calls/).
 Check Settings after restart and inspect the actual URL and each function's
 `strict: true`. This verifies the request only. Hive does not inspect the
-remote sampler. The adapter encodes optional fields with typed omission markers
+remote sampler. The adapter sends optional scalars as zero or one item,
+uses presence flags for lists that allow explicit empty values
 and retains the original calls with [reasoning_content](https://api-docs.deepseek.com/guides/thinking_mode/).
 Hive checks lengths and action combinations locally. A schema error never
 triggers a switch to a weaker protocol.

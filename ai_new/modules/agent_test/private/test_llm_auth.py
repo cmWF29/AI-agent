@@ -2132,15 +2132,16 @@ class LlmTest(unittest.TestCase):
         self.assertEqual(legacy["llm"]["base_url"], DEEPSEEK_MESSAGES)
         source = Path(__file__).resolve().parents[2] / "agent_common/llm/data/messages.yaml"
         messages = yaml.safe_load(source.read_bytes())
-        null, omit, prefix = (messages["strict_" + key] for key in ("null", "missing", "prefix"))
         scalar = dict(type=["string", "number", "boolean", "null"])
         fields = dict(values=dict(type="array", items=scalar), missing=scalar, empty=dict(type="string"),
-                      large=dict(type="string", maxLength=20000), enabled=dict(type="boolean"))
+                      large=dict(type="string", maxLength=20000), enabled=dict(type="boolean"),
+                      names=dict(type="array", items=dict(type="string")), text=dict(type="string"))
         params = dict(type="object", properties=fields, required=["values"], additionalProperties=False)
         tool = dict(type="function", function=dict(name="sample", parameters=params))
         payload = dict(messages=[dict(role="user", content="Read")], tools=[tool])
-        args = dict(values=[null, prefix + null, prefix + omit, 0, False, ""], missing=omit,
-                    empty="", large=messages["strict_omit"], enabled=False)
+        args = dict(values=["~null", "~omit", 0, False, ""], values_null_positions=[1, 3],
+                    missing=[], missing_is_null=False, empty=[""], large=["omit"], enabled=[False],
+                    names=[], names_present=True, text=["false"])
         call = dict(id="a", index=0, type="function", function=dict(name="sample", arguments=json.dumps(args)))
         events = [dict(choices=[dict(delta=dict(reasoning_content="one"))]),
                   dict(choices=[dict(delta=dict(reasoning_content="two", tool_calls=[call]), finish_reason="tool_calls")],
@@ -2154,21 +2155,44 @@ class LlmTest(unittest.TestCase):
         self.assertEqual(result["reasoning_blocks"][0]["thinking"], "onetwo")
         self.assertEqual(result["reasoning_blocks"][1]["input"], args)
         self.assertEqual(json.loads(result["tool_calls"][0]["function"]["arguments"]),
-                         dict(values=[None, null, omit, 0, False, ""], empty="", large=messages["strict_omit"], enabled=False))
+                         dict(values=[None, "~null", None, "~omit", 0, False, ""], empty="", large="omit",
+                              enabled=False, names=[], text="false"))
         wire = json.loads(net.call_args.args[0]["body"])
         large = wire["tools"][0]["function"]["parameters"]["properties"]["large"]
-        self.assertNotIn("pattern", large["anyOf"][0])
+        self.assertNotIn("pattern", large["items"])
+        self.assertIn(messages["strict_optional"].replace("$description", "").strip(), large["description"])
         self.assertIn(str(fields["large"]["maxLength"]), large["description"])
+        for mode in ("disabled", "enabled"):
+            with mock.patch.dict(ctx.cfg["llm"], deepseek_thinking=mode):
+                if mode == "enabled":
+                    for event in events:
+                        event["choices"][0]["delta"].pop("reasoning_content")
+                response = asyncio.run(llm._route_chat(ctx, payload))
+                self.assertEqual(response["reasoning_blocks"], result["reasoning_blocks"][1:])
+                prior = dict(role="assistant", content="", tool_calls=response["tool_calls"],
+                             reasoning_blocks=response["reasoning_blocks"])
+                continuation = dict(payload, messages=[*payload["messages"], prior,
+                                                        dict(role="tool", tool_call_id="a", content="OK")])
+                encoded = llm._encode_call(ctx, continuation, True)["payload"]["messages"][1]
+                self.assertNotIn("reasoning_content", encoded)
+                self.assertEqual(json.loads(encoded["tool_calls"][0]["function"]["arguments"]), args)
+        for change in (dict(text="false"), dict(text="omit"), dict(text=["one", "two"]),
+                       dict(names=["x"], names_present=False), dict(values_null_positions=[2, 1])):
+            call["function"]["arguments"] = json.dumps(dict(args, **change))
+            rejected = asyncio.run(llm._route_chat(ctx, payload))
+            self.assertIn("argument_error", rejected, change)
+            self.assertEqual(json.loads(rejected["tool_calls"][0]["function"]["arguments"]), dict(args, **change))
+        net.reset_mock()
         fields["large"]["maxLength"] += 1
         net.return_value = dict(ok=False, status=400, code="invalid_schema")
         result = asyncio.run(llm._route_chat(ctx, payload))
         self.assertFalse(result["ok"])
-        self.assertEqual(net.call_count, 2)
+        self.assertEqual(net.call_count, 1)
         self.assertIn(str(fields["large"]["maxLength"]), net.call_args.args[0]["body"])
         self.assertEqual(net.call_args.args[0]["url"], "https://api.deepseek.com/beta/chat/completions")
         fields["illegal"] = dict(type="object", properties={})
         self.assertFalse(asyncio.run(llm._route_chat(ctx, payload))["ok"])
-        self.assertEqual(net.call_count, 2)
+        self.assertEqual(net.call_count, 1)
 
     def test_deepseek_sizing_is_offline_and_only_generation_uses_network(self):
         ctx = self.ctx()
