@@ -2,7 +2,7 @@
 
 from copy import deepcopy
 
-from hive_policy import native_batch, policy
+from hive_policy import DEEPSEEK_ENDPOINTS, native_batch, native_port, policy
 
 from . import _context as window
 from . import _contract as contract, _checklists, _schema
@@ -465,13 +465,8 @@ def page_offer(ctx, frame, operations, turn, catalog):
         return None
     if retained:
         operations.append(reader)
-    fields = dict(reader=receipt["name"], id=receipt["invocation"], **page)
-    guidance = contract.text("receipt", "position", **fields)
-    params = [dict(p, desc=" ".join(filter(None, [p.get("desc"), guidance])))
-              if p["name"] == page["field"] else p for p in reader["params"]]
-    operations[operations.index(reader)] = dict(reader, params=params)
     turn["page_from"] = receipt["invocation"]
-    return dict(name="next_page", params=[], desc=contract.text("receipt", "next_page", **fields))
+    return dict(name="next_page", params=[], desc=contract.text("receipt", "next_page"))
 
 
 def bind_page(items, turn, frame, tools):
@@ -493,21 +488,11 @@ def bind_page(items, turn, frame, tools):
     return [deepcopy(resolved) if item["name"] == "next_page" else item for item in items]
 
 
-def receipt_notice(frame, turn):
-    if not frame["results"]:
-        return ""
-    receipt = frame["results"][-1]
-    key = receipt["invocation"]
-    lines = []
-    if receipt.get("repeat_of"):
-        lines.append(contract.text("receipt", "repeat_status", id=key, name=receipt["name"],
-                                   previous=receipt["repeat_of"]))
-    if turn.get("page_from"):
-        _, reader = _last_reader(frame)
-        if reader.get("invocation") == turn["page_from"]:
-            lines.append(contract.text("receipt", "page_status", id=reader["invocation"],
-                                       reader=reader["name"], **reader["cursor"]))
-    return "\n".join(lines)
+def receipt_notice(current):
+    if current["results"] and (receipt := current["results"][-1]).get("repeat_of"):
+        return contract.text("receipt", "repeat_status", id=receipt["invocation"], name=receipt["name"],
+                             previous=receipt["repeat_of"])
+    return ""
 
 
 def child_identity(caller, parent_path, slot):
@@ -638,7 +623,7 @@ def current_input(frame):
                 received=[])
 
 
-def continued_input(ctx, frame, current, previous, *, detached):
+def continued_input(ctx, frame, current, previous, *, detached, guides=None):
     """Append the returning batch to this Todo's fitted history, excluding old diagnostics."""
     if not frame.get("previous"):
         return assemble(ctx, current, detached=detached)
@@ -654,6 +639,8 @@ def continued_input(ctx, frame, current, previous, *, detached):
         boundary = parts[0]["length"]
         text = text[:boundary] + history["text"] + text[boundary:]
         parts[1:1] = history["parts"]
+        if guides is not None:
+            guides.extend(history.get("guides", ()))
     return text, parts
 
 
@@ -666,8 +653,57 @@ def save_history(ctx, turn, focus):
         parts.append({k: v for k, v in part.items() if k != "start"})
     start = focus["parts"][0]["length"]
     end = start + sum(part["length"] for part in parts)
-    turn["history_ref"] = (window.archive(ctx, window.encode(ctx, dict(text=focus["text"][start:end], parts=parts)))
-                           if parts else None)
+    history = dict(text=focus["text"][start:end], parts=parts)
+    if guides := focus.get("fitted_guides"):
+        history["guides"] = guides
+    turn["history_ref"] = window.archive(ctx, window.encode(ctx, history)) if parts or guides else None
+
+
+def requires_reasoning(ctx, cfg):
+    endpoint = (cfg.get("base_url") or "").rstrip("/")
+    return endpoint in DEEPSEEK_ENDPOINTS and ctx.cfg["llm"].get("deepseek_thinking") != "disabled"
+
+
+def reasoning_route(ctx, session):
+    """Only the local installation's default PC alias is also the PC replay target."""
+    profile = session.get("llm_profile", "default")
+    cfg = window.model_config(ctx, session)
+    llm = ctx.cfg["llm"]
+    model = cfg.get("model")
+    endpoint = (cfg.get("base_url") or "").rstrip("/")
+    if endpoint in DEEPSEEK_ENDPOINTS:
+        return fingerprint([profile, model, endpoint, llm.get("deepseek_thinking")])
+    if profile == "default" and ctx.cfg.get("pc_route") == "local":
+        profile = "pc"
+    return fingerprint([profile, model, endpoint, ctx.cfg.get("pc_route"), native_port(ctx.cfg, model),
+                        (llm.get("ollama_reasoning_effort") or {}).get(model)])
+
+
+def save_reasoning(ctx, submission, turn, result, session):
+    """One private source per paired batch. Never register it as an Archive reader source."""
+    if not result.get("reasoning_blocks") or not session:
+        return
+    source = dict(route=reasoning_route(ctx, session), ticket=session["ticket"], owner=turn["todo"]["id"],
+                  number=turn["practice_id"], count=len(turn["tool_calls"]), blocks=result["reasoning_blocks"])
+    submission["reasoning_ref"] = window.archive(ctx, window.encode(ctx, source))
+
+
+def load_reasoning(ctx, frame, focus, previous, session):
+    """Use only submissions still represented by this frame's fitted receipt history."""
+    through = previous.get("window", {}).get("reasoning_omitted_through", 0)
+    focus["reasoning_omitted_through"] = through
+    owners = {p.get("original", p).get("number") for p in focus["parts"][1:]}
+    sources = dict(focus["submissions"])
+    if focus.get("rejected_actions"):
+        sources[frame["previous"]] = frame["diagnostic"]
+    for number, submission in sources.items():
+        if number <= through or number not in owners or not (ref := submission.get("reasoning_ref")):
+            continue
+        source = contract.codec().loads(window.resolve(ctx, ref))
+        if (source["ticket"] == session["ticket"] and source["owner"] == frame["todo_id"] and source["number"] == number
+                and source["route"] == reasoning_route(ctx, session)):
+            focus.setdefault("reasoning", {})[number] = source["blocks"]
+            focus.setdefault("reasoning_counts", {})[number] = source["count"]
 
 
 def _timeline(frame):

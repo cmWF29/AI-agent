@@ -299,6 +299,7 @@ structures:
     ids: str[]
     content: str
     assignments: map[]
+    reasoning_ref: map?
     retry_fields: map?
     entry_actions: map?
   LocalGroup:
@@ -503,6 +504,7 @@ structures:
     phase: str?
     next_phase: str?
     memory_lookup: map?
+    retained_memory: map?
     notes: map[]?
     files: ForkFile[]?
     rebuilt: bool?
@@ -557,7 +559,7 @@ structures:
     tool_calls: map[]?
     tool_call_id: str?
     tool_name: str?
-    reasoning_content: str?
+    reasoning_blocks: map[]?
   RecallEvent:
     source: str
     state: str
@@ -826,7 +828,6 @@ structures:
     step_brief: bool?
     restored: bool?
     publication: bool?
-    failure: bool?
     unconfirmed: bool?
     ticket_files: bool?
     empty_files: bool?
@@ -853,7 +854,6 @@ structures:
     capacity: int?
     disclosed: str?
     publish_count: int?
-    failed_ids: str?
     unconfirmed_ids: str?
     file_count: int?
     prior_turns: int?

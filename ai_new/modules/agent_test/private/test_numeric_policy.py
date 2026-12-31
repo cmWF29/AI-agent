@@ -441,8 +441,9 @@ class NumericPolicy(unittest.TestCase):
         demand = hive_policy.policy
         self.assertNotIn("recall_selector", _loader.resolve({}, {}, profile)["todos"])
         self.assertEqual(demand.recall.candidates, 10)
-        self.assertEqual((demand.recall.automatic_tools, demand.recall.automatic_notes,
-                          demand.recall.automatic_memory), (3, 3, 3))
+        declared = yaml.safe_load((DEMANDS / "platform-contract.yaml").read_bytes())["settings"]["recall"]
+        for key in ("automatic_tools", "automatic_notes", "automatic_memory"):
+            self.assertEqual(getattr(demand.recall, key), declared[key])
         for route in ("local", "relay"):
             cfg = _loader.resolve({}, {"pc_route": route}, profile)
             self.assertEqual(cfg["todos"]["recall_selector"], {
@@ -493,6 +494,10 @@ class NumericPolicy(unittest.TestCase):
             settings["tickets"].update(title_chars=41, note_chars=43, history_note_chars=47)
             settings["defaults"]["runtime"]["session_workers"] = 11
             settings["pc"]["llm"]["profiles"]["pc"]["num_batch"] = 219
+            settings["model_windows"]["native"]["qwen3:14b-iq3"].update(
+                context_length=65536, yarn_original_context=16384)
+            settings["model_windows"]["deepseek"]["deepseek-flash"].update(
+                context_length=432100, max_output_tokens=123400)
             settings["pc"]["resident"].update(fit_target_mib=273, ubatch_size=112)
             settings["pc"]["todos"]["embedding_gpu_layers"] = 7
             config = directory.parent.parent / "config"
@@ -507,7 +512,7 @@ class NumericPolicy(unittest.TestCase):
             (directory / "settings-control.yaml").write_text(yaml.safe_dump(controls), encoding="utf8")
             code = """
 import json
-from hive_policy import policy, console_settings, tool_parameters
+from hive_policy import policy, console_settings, tool_parameters, DEEPSEEK_MESSAGES
 from scripts.pc_model import SETTINGS
 from ai_new.modules.agent.todos.private import _contract, _fork
 from ai_new.modules.agent_common.config.private import _loader
@@ -518,7 +523,14 @@ import yaml
 config = Path('ai_new/modules/agent_common/config/data')
 base = yaml.safe_load((config/'config.default.yaml').read_bytes())
 pc = yaml.safe_load((config/'pc-model.yaml').read_bytes())
-cfg = _loader.resolve(base, {'pc_route':'local'}, pc)
+remote = dict(base_url=DEEPSEEK_MESSAGES, model='deepseek-flash', context_length=8192)
+cfg = _loader.resolve(base, {'pc_route':'local','llm':dict(profiles=dict(remote=remote))}, pc)
+from ai_new.modules.agent_common import llm
+from types import SimpleNamespace
+import json as codec
+clock = SimpleNamespace(monotonic=lambda:dict(ts=0))
+ctx = SimpleNamespace(cfg=cfg, clock=clock, codec=codec)
+budget = llm._measure(ctx, dict(payload=dict(model=remote['model'])), dict(llm_profile='remote'))
 fields = yaml.safe_load(Path('ai_new/modules/agent_common/tools/data/builtins.yaml').read_bytes())
 arg = next(p for p in tool_parameters(fields['exec']['params']) if p['name']=='timeout')
 note = yaml.safe_load(Path('ai_new/modules/agent/tickets/data/builtins.yaml').read_bytes())['ticket_note']
@@ -532,7 +544,9 @@ print(json.dumps([web['file_page_items'],
                   policy.recall.candidates, policy.recall.checklists, policy.recall.query_chars,
                   SETTINGS["resident"]["fit_target_mib"], SETTINGS["resident"]["ubatch_size"],
                   cfg["todos"]["embedding_gpu_layers"], help_text,
-                  _contract.output_reserve(8), _contract.output_reserve(0)]))
+                  _contract.output_reserve(8), _contract.output_reserve(0),
+                  cfg["llm"]["context_length"], SETTINGS["warmup"]["options"]["num_ctx"],
+                  budget["capacity"], budget["max_output_tokens"]]))
 """
             reply = subprocess.run([sys.executable, "-B", "-c", code], cwd=ROOT, capture_output=True,
                                    text=True, env=dict(os.environ, AI_NEW_DATA=temp, PYTHONUTF8="1"),
@@ -540,10 +554,15 @@ print(json.dumps([web['file_page_items'],
             self.assertEqual(reply.returncode, 0, reply.stderr)
             notes = yaml.safe_load((ROOT/"ai_new/modules/agent/tickets/data/builtins.yaml").read_bytes())
             template = next(p["desc"] for p in notes["ticket_note"]["params"] if p["name"] == "text")
+            tools = yaml.safe_load((ROOT/"ai_new/modules/agent_common/tools/data/builtins.yaml").read_bytes())
+            timeout = next(p["desc"] for p in tools["exec"]["params"] if p["name"] == "timeout")
+            self.assertIn("{command.timeout_seconds}", timeout)
             self.assertEqual(json.loads(reply.stdout), [19, False, 13, 7, 803, 41, 43, 420, 337, 11, 219,
-                                                       "Timeout in seconds. Defaults to 67.", 67, 41, 37, 5, 617, 273, 112, 7,
+                                                       timeout.replace("{command.timeout_seconds}", "67"),
+                                                       67, 41, 37, 5, 617, 273, 112, 7,
                                                        template.replace("{tickets.history_note_chars}",
-                                                                        str(settings["tickets"]["history_note_chars"])), 3, 0])
+                                                                        str(settings["tickets"]["history_note_chars"])), 3, 0,
+                                                       65536, 65536, 432100, 123400])
             for group, field in (("tickets", "title_chars"), ("tickets", "note_chars"),
                                  ("tickets", "history_note_chars"),
                                  ("storage", "log_gzip_min_bytes"), ("storage", "log_gzip_level"),

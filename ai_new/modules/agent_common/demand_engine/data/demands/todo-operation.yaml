@@ -151,6 +151,19 @@ what:
     tool may return its own code and diagnostics. A nonzero process exit or termination fails even when its wrapper
     reports success. Keep structured exit status and diagnostics. Never parse status from arbitrary text
     or infer task completion from a zero exit. Carry that explanation beside the receipt. Preserve the raw output for Archive.
+    Apply max_out_chars to capture per stream. Omission or zero captures both streams
+    in full. Size the returning batch against available provider input space as
+    defined by todo-prompt. Keep exact archived text and present the workspace
+    file, size and line count without an excerpt for overflow. Apply the same
+    rule to delegated evidence, recovery and rebuilt requests.
+    Claim a file only when exec is available and the workspace copy succeeds.
+    Resolve exec cwd="hive://results" and the receipt writer through the same
+    private ticket workspace even with a configured project root. Keep the
+    process sandbox, bind only the private workspace there and preserve checkpoint
+    isolation. Reject missing ticket identity, linked workspaces or overlap with
+    the configured root. Delete private copies with their owning ticket.
+    Otherwise report the omission and retain the Archive original. Explain range
+    access only through a reader available in the final tool menu.
     In a network-enabled Linux workspace, keep the host DNS resolver usable when
     /etc/resolv.conf links into /run. Bind only its target file read-only, never
     the host runtime directory. Keep private checkpoint execution offline.

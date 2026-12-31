@@ -14,7 +14,9 @@ Every process sharing that root reads the override on startup. Reset removes an
 override on save. Restart affected Hive processes and reload the browser.
 Review the running column after restart. If a deployment change invalidates a profile
 reference, reconcile the override with the new deployment before starting.
-On upgrade, remove any saved `profile.<name>.schema_retry` entries from
+On upgrade, remove retired `sessions.context.tool_output_chars` overrides.
+The tool receipt budget now follows the active window and `policy.context.receipt_divisor`.
+Remove any saved `profile.<name>.schema_retry` entries from
 `console-overrides.yaml` before restarting. Unknown settings block startup.
 If you customized Memory settings, remove retired `todos.summary_profile`,
 `todos.summary_think`, `policy.recall.summary_*` and `profile.<name>.wire_schema`
@@ -44,6 +46,23 @@ call envelopes at the decoder boundary. Inspect generation and embedding status 
 [ticket-models](../ai_new/modules/agent_common/demand_engine/data/demands/ticket-models.yaml).
 An embedding change can require new indexes. A saved setting does not prove service
 availability or rebuild any index.
+
+### Check fixed model windows after upgrade
+
+Stage the same [platform contract](../ai_new/modules/agent_common/demand_engine/data/demands/platform-contract.yaml)
+on the node and resident. Under `settings.model_windows`, the managed
+[Qwen3-14B](https://huggingface.co/Qwen/Qwen3-14B#processing-long-texts)
+slot defaults to 16K tokens and uses YaRN only for windows larger than its
+native 32K context. The [DeepSeek models](https://api-docs.deepseek.com/api/list-models/)
+have a combined window and a separate output limit. The output allowance
+also respects remaining space and any smaller request limit.
+
+After restarting both services, compare **Settings**, the ticket model
+picker and the resident's per-slot `n_ctx`. Older deployment and console
+window overrides remain stored. The selected models use their read-only
+contract values automatically. Reset an inactive console override to discard
+it, or switch to an unlisted model to use it again. A custom PC copy can
+still choose a smaller logical budget within the physical slot.
 
 ## Check ranker compatibility
 
@@ -136,7 +155,13 @@ The model can save a method with `checklist.save`. That action only records
 the structured method and keeps an existing original on edit. A preview
 alone does not save its source. Check the method on reload or with
 `checklist.open`. Commands and dependencies remain separate
-project operations. Use an authorized project ticket for installation and verification.
+project operations. A Skill has no ownership of commands saved through
+`project_tool`, including commands registered while a step runs. Removing a
+method retires its Note and Checklist. Remove unwanted commands separately
+in **Library → Tools**. Method changes prune unused Checklist vectors and
+embed missing paths and situations. This does not train the model. A pending
+refresh can be retried through **Indexes**.
+Use an authorized project ticket for installation and verification.
 **Indexes → Sync and search** checks the active embedding service and retrieval order.
 For a release, `python scripts/local.py --refresh-seed tools` or
 `--refresh-seed checklists` runs the same Library operation on the packaged data.
@@ -186,9 +211,9 @@ Remove the retired argument, delegated receipt and repeat templates and the
 old selector labels for receipts, activity and rejection. Keep the main
 Todo's receipt and correction templates and Memory record format.
 For the main Todo, remove the old shared `system.tools.notes` instruction and
-merge `recall.ranked`, `recall.opened`, `recall.method_link`, `recall.note`
-and `recall.focus`. Each Note explains its use and each focus has its own
-line.
+merge `recall.notes`, `recall.ranked`, `recall.opened`, `recall.method_link`,
+`recall.note` and `recall.focus`. The shared heading explains how to use the
+Notes. Each focus has its own line.
 
 For workspace copies of oversized text, merge the `recall.overflow` variants,
 `recall.pointer`, `recall.pointer_unavailable`, `recall.assignment_source`,
@@ -205,8 +230,9 @@ Merge the current Todo control with both forms and its descriptions,
 `schema_errors.retired_handoff` and `journal_errors.handoff`. Compare the entire
 [execution contract](../ai_new/modules/agent/todos/data/execution.yaml) too.
 The `transitions.waiting_model.handoff` event must lead to `returned`.
-The four assignment parameter descriptions
-on `todo` also apply to `checklist.run`. Remove the old handoff confirmation block
+The four assignment fields share validation rules. Keep the separate
+`checklist.run` descriptions in `builtins.yaml` when merging updates.
+Remove the old handoff confirmation block
 and its validator messages. For Checklists merge the current
 `checklist_run` templates, run description, completion guide and argument
 diagnostics from `prompts.yaml`, including `schema_errors.retired_assignment`
@@ -432,8 +458,10 @@ The main reply has no whole-response schema. Independent local chat selectors
 and Skill previews keep their own output schemas.
 
 A Note shows its number, method path, situation and every `focus` question
-in execution order. The chat selector sees the same questions. Each suggestion
-explains that semantic rank reflects relevance and sets no priority. Its
+in execution order. The chat selector sees the same questions. Each automatic
+Note carries a semantic match label. The shared heading explains that rank
+estimates relevance and sets no priority. It asks the model to judge whether each situation holds for the
+current task and object, distinguishing evidence from hypotheses. Each Note's
 number is local to this request. The model may skip it, use the questions
 directly, or call checklist with action="run" and that index. Only a run
 assigns each question verbatim to one Todo at the displayed method revision.
@@ -531,9 +559,13 @@ Both vector and chat selection show each fitted tool reference once with
 its name and a brief purpose. The main Todo decides whether to load it via
 `means`. Use the exact name for the [entry actions](../ai_new/modules/agent/todos/data/execution.yaml)
 or a qualified name such as `checklist.save` for a specific action. A lookup
-does not execute a tool. On the resident Qwen decoder, definitions from an
-explicit lookup appear once in a system turn after the receipts. The same
-layout drives sizing and generation. External APIs keep their own tools array.
+does not execute a tool. The resident Qwen decoder puts directly granted
+tools with the leading rules. Conditional tools, including indexed Checklist
+forms and explicit lookups, appear once with current system guidance in a
+final system turn after the task and receipts. This keeps changes to the
+directory and receipt status outside the retained conversation prefix.
+The same layout drives sizing and generation. External APIs keep their own
+tools array and one system message.
 Saved commands show their purpose and how to supply extra arguments once
 loaded. Use the manual or command manager's show action for revision activity.
 Check `selected` for automatic references on entry and `entry_selection`
@@ -593,9 +625,36 @@ and their paired receipts in order. Compare the actual provider messages
 and native menu across turns to check prefix reuse. Only provider accounting
 can establish cache hits. A correction follows the retained batches and
 applies only to the rejected submission. It expires on replacement.
+
+When thinking is enabled, the originating Todo can continue a native call
+with its recorded assistant reasoning on the same model and route. The
+[Qwen3 template](https://huggingface.co/Qwen/Qwen3-14B/blob/main/tokenizer_config.json)
+places the thought before any public text and calls. The resident and the
+input counter use the same ChatML renderer.
+
+For the official DeepSeek service, the deployment default routes an existing
+`https://api.deepseek.com/anthropic` profile to [beta Chat Completions](https://api-docs.deepseek.com/guides/tool_calls/).
+Check Settings after restart and inspect the actual URL and each function's
+`strict: true`. This verifies the request only. Hive does not inspect the
+remote sampler. The adapter encodes optional fields with typed omission markers
+and retains the original calls with [reasoning_content](https://api-docs.deepseek.com/guides/thinking_mode/).
+Hive checks lengths and action combinations locally. A schema error never
+triggers a switch to a weaker protocol.
+
+To keep the legacy transport, explicitly set `deepseek_protocol: messages` on
+the original deployment profile before restart. [DeepSeek Messages](https://api-docs.deepseek.com/guides/anthropic_api/#returning-tool-results)
+receives the original thinking blocks and any signatures in order with
+the text and tool uses. The next user message contains the matching tool
+results. Hive never invents a missing block. Private reasoning stays out
+of replies, Memory, tool arguments and other Todos.
+
 Under window pressure Hive removes the oldest complete batches first.
 It reports their count and the first and last issuing practices.
-The original practices remain in Archive.
+If the remaining reasoning still prevents a fit, the managed Qwen3 adapter
+can omit a batch's reasoning while keeping its public calls and results.
+For a provider that requires the original reasoning, Hive can present
+the public evidence separately if the complete native pair cannot fit or
+the reasoning is unavailable. Archive retains the original public evidence.
 A child, Checklist step or handoff successor starts its own conversation.
 A caller resumes its prefix with the returned evidence under its original call.
 Explicit searches keep their own query and result. For example, a
@@ -788,6 +847,13 @@ open two fresh tickets, including a follow-up that requests a revised file.
 ```text
 python -B test_start.py --benchmark requirements/benchmark.json --base-url https://hive.example.org --project demo --profile pc --results <private-directory>/run.json
 ```
+
+Optionally add `--budget-cny 1` for a one-yuan estimated DeepSeek allowance
+per new ticket. The default leaves the budget blank. The driver uses **New
+ticket options → Resource limits** and checks the outgoing amount. Only main
+model requests count. A single operation can exceed the allowance before
+Hive pauses. A paused ticket records its visible reason and stops the case
+without granting another allowance. Keep the same option when reopening a batch.
 
 For a sign-in page set `HIVE_BENCHMARK_USER` and `HIVE_BENCHMARK_PASSWORD`
 in the process environment. Use `--allow-self-signed` only for a trusted test

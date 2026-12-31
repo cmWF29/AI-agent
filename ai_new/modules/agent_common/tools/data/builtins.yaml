@@ -16,13 +16,13 @@ exec:
     required: true
   - name: cwd
     type: string
-    desc: Existing directory, default workspace root.
+    desc: Existing directory. Defaults to the workspace root. Use hive://results for private receipt files.
     required: false
   - name: max_out_chars
     type: integer
     minimum: 0
     required: false
-    desc: Per stream. Omit or use zero for all.
+    desc: Capture limit per stream. Omit or use zero to capture all. Large receipts may return a file path.
   - name: timeout
     type: number
     minimum: 0

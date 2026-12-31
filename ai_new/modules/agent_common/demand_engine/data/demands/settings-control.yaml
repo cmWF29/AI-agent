@@ -26,6 +26,11 @@ what:
     a smaller input and output budget within the physical PC slot. Expose
     inactive saved overrides, allow reset and restore them on eligible models.
     Native residency follows the PC service lifetime.
+    Resolve the selected model before setting its window. Show a read-only
+    context length for a managed PC slot or DeepSeek model listed
+    in platform-contract.model_windows. Keep older overrides inactive until
+    reset or a switch to an unlisted model. Preserve smaller logical budgets
+    on custom copies sharing the PC slot.
     Restrict profile removal to names created by this console. Keep deployment-owned
     keys and the environment authoritative. Stage one validated revision atomically
     in the active configuration directory. Use it only after a fresh startup.
@@ -60,12 +65,15 @@ how:
 controls:
   providers:
     deepseek: DeepSeek Messages
+    deepseek_strict: DeepSeek Chat (strict tools requested)
     chat: Chat Completions
     env: Environment binding
     relay: Follows PC relay
     inactive: Follows PC relay (local override inactive)
     resident: Managed by the PC resident
     resident_inactive: Managed by the PC resident (saved override inactive)
+    fixed_window: Fixed by the model contract
+    fixed_window_inactive: Fixed by the model contract (saved override inactive)
   resident_window: {against: profile.pc.context_length, strict: false}
   inactive_override: "Your saved value ({value}) is inactive for this configuration. Reset it or switch to a compatible configuration."
   status:
@@ -110,7 +118,7 @@ controls:
       fields:
         profile.provider: {label: "Model provider", description: "Identifies the service bound to this profile. The address stays on the host."}
         profile.model: {label: "Model name", description: "A model identifier from this provider. Profiles with an unset model are unavailable in the ticket picker. PC relay copies follow the resident model."}
-        profile.context_length: {label: "Model context window", description: "Sets the combined input and output budget. Copies sharing the PC decoder can use a smaller budget within its per-slot window.", unit: "tokens"}
+        profile.context_length: {label: "Model context window", description: "Combined input and output capacity. Listed models use their fixed supported window. The provider can limit output separately. Copies sharing the PC decoder can use a smaller budget within its per-slot window.", unit: "tokens"}
         profile.timeout: {label: "Model response timeout", description: "Default read timeout for a model request. An explicit request timeout takes precedence.", unit: "seconds"}
         profile.think: {label: "Model thinking", description: "Use the reasoning option for this Ollama model. Profiles using the same model share this choice."}
     - section: Provider protocol
@@ -201,7 +209,7 @@ controls:
         policy.recall.index_page: {label: "Retrieval index page size", description: "Number of entries processed together while indexing.", unit: "entries"}
         policy.recall.embedding_batch: {label: "Embedding batch size", description: "Documents sent together to the embedding service.", unit: "documents"}
         policy.recall.embedding_dispatch_chars: {label: "Embedding dispatch size", description: "Characters per query segment or document batch. Longer documents run individually. Each dispatch rotates with other tickets.", unit: "characters"}
-        policy.recall.background_embedding_batch: {label: "Background range batch size", description: "Long input ranges sent in one background turn, capped by the embedding batch size.", unit: "ranges"}
+        policy.recall.background_embedding_batch: {label: "Background range batch size", description: "Short records and source ranges sent in one background turn, capped by the embedding batch size.", unit: "ranges"}
         policy.recall.score_decimals: {label: "Match score precision", description: "Number of decimal places used for retrieval scores.", unit: "decimal places"}
     - section: Recall pages
       advanced: true
@@ -219,7 +227,7 @@ controls:
     - section: Model behavior
       advanced: false
       fields:
-        llm.deepseek_thinking: {label: "DeepSeek thinking", description: "Choose whether the DeepSeek Messages adapter requests reasoning."}
+        llm.deepseek_thinking: {label: "DeepSeek thinking", description: "Choose whether the DeepSeek adapter requests reasoning."}
         policy.tickets.model_probe_seconds: {label: "Model inventory timeout", description: "How long an explicit availability check waits for the local model inventory.", unit: "seconds"}
         temperature: {label: "Generation temperature", description: "Chosen per request where supported by the provider."}
         pricing: {label: "DeepSeek usage estimates", description: "Configured rates estimate CNY for eligible remote DeepSeek requests with ticket limits. Actual invoices come from the provider."}
@@ -229,6 +237,7 @@ controls:
         policy.context.assignment_edge_chars: {label: "Long text excerpts", description: "Characters kept at each end of a shortened assignment field or authored return, including spaces and line breaks. Matching measures each fragment separately.", unit: "characters"}
         policy.context.output_reserve: {label: "Generation reserve", description: "Maximum number of context tokens reserved for model output.", unit: "tokens"}
         policy.context.reserve_divisor: {label: "Generation reserve divisor", description: "Divide the model window by this value to cap the generation reserve.", unit: "divisor"}
+        policy.context.receipt_divisor: {label: "Tool receipt budget divisor", description: "Divide the input space left after the retained prefix, call headers, tools and output reserve by this value. The returning batch shares that budget. Larger results use private files when available.", unit: "divisor"}
         policy.context.reader_divisor: {label: "Document reader divisor", description: "Divide the remaining token budget to set the default document read limit.", unit: "divisor"}
         policy.context.archive_divisor: {label: "Archive budget divisor", description: "Divide the remaining context budget to limit recalled archive material.", unit: "divisor"}
         policy.context.repetition_count: {label: "Repeated block threshold", description: "Minimum consecutive identical copies for native reasoning, tool calls and truncated reply diagnostics.", unit: "repetitions"}
@@ -254,7 +263,7 @@ controls:
     - section: Execution limits
       advanced: false
       fields:
-        sessions.context.tool_output_chars: {label: "Context read response size", description: "Limits the complete context.read JSON response, including metadata. A low limit can prevent even one character from being returned.", unit: "characters"}
+
         exec.error_chars: {label: "Command error excerpt", description: "Length of the trailing text returned in the error field when a command fails.", unit: "characters"}
         artifacts.max_bytes: {label: "Artifact read page size", description: "Limits the bytes of UTF-8 or Base64 text returned per artifact read page. Uploads, downloads and publication are unaffected.", unit: "bytes"}
         policy.command.output_chars: {label: "Command output per stream", description: "Default character limit for retained output. Standard output and standard error each get this allowance.", unit: "characters"}
@@ -424,7 +433,6 @@ controls:
       sessions.reconcile.enabled: bool
       sessions.reconcile.interval_s: timeout
     Execution and files:
-      sessions.context.tool_output_chars: size
       exec.error_chars: size
       artifacts.max_bytes: size
     Display and transfer:
@@ -469,6 +477,7 @@ controls:
       context.assignment_edge_chars: size
       context.output_reserve: size
       context.reserve_divisor: split
+      context.receipt_divisor: count
       context.reader_divisor: count
       context.archive_divisor: count
       context.repetition_count: split

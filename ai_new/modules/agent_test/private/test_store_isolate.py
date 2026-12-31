@@ -95,7 +95,29 @@ class WorkspaceExcerptTest(TicketFixture):
         self.assertFalse(live.exists())
         self.assertEqual(sibling_file.read_bytes(), b"sibling")
 
-    def test_excerpt_rejects_conflicts_links_changed_bytes_and_shared_roots(self):
+    def test_results_cwd_keeps_private_bytes_out_of_the_project(self):
+        sibling = self.invoke("ticket-create", project="demo", goal="Work separately")
+        private = Path(self.workspace(self.ticket["id"])["cwd"])
+        shared = self.directory / "shared"
+        shared.mkdir()
+        self.invoke("projects-set-root", id="demo", root=str(shared))
+        rel = _workspace.write_excerpt(self.ctx, self.session, self.digest, lambda: self.text)
+        self.assertEqual((private / rel).read_bytes(), self.text.encode())
+        self.assertEqual(Path(self.workspace(self.ticket["id"])["cwd"]), shared)
+        program = "import pathlib,sys; p=pathlib.Path(sys.argv[1]); print(p.read_bytes().hex() if p.exists() else '-')"
+        args = dict(argv=["python" if os.name == "nt" else "python3", "-c", program, rel], cwd="hive://results")
+        for ticket, expected in [(self.ticket, self.text.encode().hex()), (sibling, "-")]:
+            result = asyncio.run(self.ctx.tools.execute("exec", args, session=dict(self.session, ticket=ticket["id"])))
+            self.assertTrue(result["ok"], result)
+            self.assertEqual(result["out"].strip(), expected)
+        result = asyncio.run(self.ctx.tools.execute("exec", args, session=dict(project="demo")))
+        self.assertEqual(result["code"], "invalid_ticket")
+        self.assertEqual(list(shared.iterdir()), [])
+        self.invoke("ticket-delete", project="demo", ids=[self.ticket["id"]], permanent=True,
+                    owners={self.ticket["id"]: self.ticket["pm"]})
+        self.assertFalse((private / rel).exists())
+
+    def test_excerpt_rejects_conflicts_links_changed_bytes_and_overlapping_roots(self):
         root = Path(self.workspace(self.ticket["id"])["cwd"])
         target = root / _workspace.excerpt_path(self.digest)
         def refuse():
@@ -118,8 +140,7 @@ class WorkspaceExcerptTest(TicketFixture):
         os.link(other, target)
         refuse()
         self.assertEqual(other.read_bytes(), self.text.encode())
-        shared = self.directory / "shared"
-        shared.mkdir()
-        self.invoke("projects-set-root", id="demo", root=str(shared))
+        target.unlink()
+        self.invoke("projects-set-root", id="demo", root=str(root.parent))
         refuse()
-        self.assertFalse(list(shared.iterdir()))
+        self.assertFalse(target.exists())

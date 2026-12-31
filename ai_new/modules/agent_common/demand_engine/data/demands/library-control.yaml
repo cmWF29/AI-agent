@@ -90,8 +90,10 @@ what:
     originals by matching a URL. Reject a conflict or unknown source for the
     entire batch. Keep only originals referenced after a catalog mutation or
     release merge, including removals through the Checklist tool. Removing a
-    method retires its Note. Shared or independently registered tools remain
-    separate from the method catalog.
+    method retires its Note and invalidates that position. Keep other eligible
+    entry Notes at their original positions. A project_tool registration is
+    independent even when a Checklist step requested it. Imports have no
+    command ownership. Never infer ownership from names or invocation history.
     Require an author-supplied nonblank single-line focus on the root and each
     following step before installation or replacement. Each focus is the
     complete question shown in the Note and assigned on run. Invite authors

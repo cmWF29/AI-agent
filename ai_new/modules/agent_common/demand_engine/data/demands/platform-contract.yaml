@@ -41,6 +41,13 @@ what:
     with numeric-policy, including previously unconfigured defaults and model switches.
     For known context capacity, apply the configured output reserve range minimum
     to the divided capacity before capping it at context.output_reserve.
+    Resolve fixed windows after selecting the deployment model. For the named
+    managed decoder, allow positive per-slot windows up to the native context
+    without scaling. Larger slots require an integer YaRN multiple of the
+    native context. Apply it only to that model. Share the physical context across
+    PC startup and node configuration. For the listed DeepSeek
+    models, respect both the combined context and independent output ceiling.
+    Other models and embedding and ranking services retain their own settings.
     Use the same reserve for measurement, live fitting, replay and diagnostics.
     For native local main decisions only, interrupt reasoning or one native call
     when a consecutive run contains at least context.repetition_count exact
@@ -172,7 +179,11 @@ what:
     Keep live browser benchmarks separate from offline checks. Require an explicit
     console origin, dedicated project ID, profile, cases and private result file. Verify
     every UTF-8 prompt digest before opening the console. Submit each original
-    prompt alone through New ticket with the selected profile. Each request has
+    prompt alone through New ticket with the selected profile. Only an explicit
+    --budget-cny sets a per-ticket estimated cost allowance. Require a finite positive
+    amount, enter it through Resource limits, verify the outgoing limits and bind
+    the amount to the batch and submission receipts. Record a pause and its visible
+    reason as stopped without resuming or submitting a follow-up. Each request has
     prompt and sha256, optional answers for review and optional expect with
     reply_contains and files (path, optional contains, sha256 or pptx). A case can add
     a private marker from its input and ordered followups on the same ticket.
@@ -358,6 +369,7 @@ settings:
     assignment_edge_chars: 256
     output_reserve: 2048
     reserve_divisor: 4
+    receipt_divisor: 2
     reader_divisor: 8
     archive_divisor: 2
     repetition_count: 3
@@ -489,6 +501,20 @@ settings:
     worker_seconds: 2
     release_seconds: 4
     process_seconds: 10
+  model_windows:
+    # https://huggingface.co/Qwen/Qwen3-14B#processing-long-texts
+    native:
+      qwen3:14b-iq3:
+        context_length: 16384
+        yarn_original_context: 32768
+    # https://api-docs.deepseek.com/api/list-models/
+    # https://api-docs.deepseek.com/quick_start/pricing/
+    deepseek:
+      deepseek-flash: &deepseek_window
+        context_length: 1048576
+        max_output_tokens: 393216
+      deepseek-v4-flash: *deepseek_window
+      deepseek-v4-pro: *deepseek_window
   defaults:
     server:
       port: 8787
@@ -501,6 +527,7 @@ settings:
           lock_seconds: 900
           max_entries: 2000
     llm:
+      deepseek_protocol: strict
       context_length: 16384
       timeout: 120
       temperature: 0.3
@@ -513,8 +540,6 @@ settings:
       api_workers: 16
       future_timeout: 30
     sessions:
-      context:
-        tool_output_chars: 6000
       reconcile:
         interval_s: 900
     exec:
@@ -559,8 +584,8 @@ settings:
       embedding_batch_tokens: 256
       # Nonzero keeps longest-prefix selection enabled across long inputs.
       slot_prompt_similarity: 0.001
-      # WDDM can report allocations owned by the ranker as available.
-      fit_target_mib: 896
+      # Reserve VRAM for prompt processing with a 16K window because WDDM can count ranker allocations as available.
+      fit_target_mib: 1152
       ubatch_size: 128
       startup_attempts: 60
       startup_interval_ms: 500

@@ -40,9 +40,35 @@ def projection(frame, fresh):
                 receipts=[dict(id=r["invocation"], **contract.status_fields(r)) for r in fresh])
 
 
-def system(focus, prefix, notes):
+def project_updates(focus, sections, directory):
+    """Use the composer's exact boundaries, including multiline substitutions."""
+    offsets = dict(state=0, guidance=0)
+    stable = dict(state=[], guidance=[])
+    updates = dict(directory=directory.strip(), inventory="")
+    notices = []
+    for row in sections["fragments"]:
+        section, key = row["section"], row["key"]
+        if section not in offsets:
+            continue
+        start = offsets[section]
+        end = start + row["length"]
+        text = sections[section][start:end]
+        offsets[section] = end + 1
+        if key in ("ticket_files", "empty_files", "file_error"):
+            updates["inventory"] = text
+        elif key == "requirement_results" or section == "guidance" and key not in ("prior_history", "note_error"):
+            notices.append(text)
+        else:
+            stable[section].append(text)
+    focus["state"] = "".join("\n" + line for line in stable["state"])
+    focus["decision"] = "".join("\n" + line for line in stable["guidance"])
+    focus["updates"] = updates
+    focus["notices"] = notices
+
+
+def system(focus, prefix, notes, guide=""):
     state = focus.get("state", "")
-    guidance = focus.get("decision", "")
+    guidance = focus.get("decision", "") + guide
     if "prefix_ends" not in focus:
         return prefix + ("\n" + notes if notes else "") + state + guidance
     base, rules = focus["prefix_ends"]
@@ -68,13 +94,18 @@ def native_prefix(mapping):
 
 
 def native_tail_tools(names, sources):
-    """Place explicit search results after receipts while leaving direct tools in the prefix."""
+    """Identify grants from explicit search for follow-up disclosure and legacy layout."""
     tail = []
     for name in names:
         kinds = {reason["kind"] for reason in sources.get(name, ())}
         if "direct" not in kinds and kinds.intersection(("lookup", "lookup_action", "previous_lookup")):
             tail.append(name)
     return tail
+
+
+def resident_tail_tools(names, sources):
+    """Only directly granted tools form a stable menu. Layout grants no operations."""
+    return [name for name in names if not any(item["kind"] == "direct" for item in sources.get(name, ()))]
 
 
 def split_system(messages, focus, profile):
@@ -120,7 +151,7 @@ def check(messages, mapping, channel, *, recorded=None):
                 # replay may have sent them as a final user message instead.
                 trailing = parts[parts.index(part)+1:]
                 if (not expected_notes or not part["length"]
-                        or any(item["kind"] != "return_guide" for item in trailing)
+                        or any(item["kind"] not in ("return_guide", "ticket_paths") for item in trailing)
                         or index != user and not (exact_replay and index == len(messages)-1)):
                     raise ValueError(contract.text("input_errors", "checklist"))
                 expected_notes = False
@@ -180,7 +211,9 @@ def memory_origin(hit):
     if origin == "tool_receipt":
         source = contract.text("recall", "memory_receipt")
     elif origin == "model_output":
-        source = contract.text("recall", "memory_decision")
+        kind = hit.get("part", "").partition(".")[0]
+        source = contract.text("recall", {"submitted": "memory_submission", "commentary": "memory_commentary",
+                                          "rejected": "memory_rejected"}.get(kind, "memory_decision"))
     elif origin == "user_input" and hit.get("user_turn"):
         source = contract.text("recall", "memory_user", turn=hit["user_turn"])
     else:
@@ -325,7 +358,7 @@ def check_request(turn, request, *, recorded=None):
     definitions = request["tools"]
     names = [tool["function"]["name"] for tool in definitions]
     if recorded is None:
-        expected_tail = native_tail_tools(names, turn.get("tool_sources", {}))
+        expected_tail = resident_tail_tools(names, turn.get("tool_sources", {}))
     else:
         expected_tail = recorded.get("native_tail_tools", [])
     if request.get("native_tail_tools", []) != expected_tail:

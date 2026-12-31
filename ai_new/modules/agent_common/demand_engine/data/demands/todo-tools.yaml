@@ -60,19 +60,24 @@ what:
     bound to the latest local cursor-capable reader receipt at decision time. Unrelated
     operations, including failures, do not clear a cursor. A newer call to any cursor-capable
     reader supersedes it even if that call fails or ends the sequence. Never look past an
-    unclassified historical receipt. Show the receipt and position on the original reader
-    for the current decision. A position does not guarantee unchanged content. Keep direct reads.
+    unclassified historical receipt. Show the original reader, receipt and position
+    with the returning batch. Keep cursor values out of both native descriptions.
+    A position does not guarantee unchanged content. Keep direct reads.
     Never extract instructions from result text or change a model-selected argument.
     Resolve checklist.run assignment fields from the required todo parameters on
     registration and from the active prompt snapshot for each catalog. Keep their
-    types and help together. Require all four top-level assignment fields
+    validation rules shared. Use the receiving action's own parameter descriptions
+    wherever declared, including after refreshing the catalog. Require all four top-level assignment fields
     for every run. Reject assignment and nested input before dispatch.
     A Note grants only its fitted index. Resolve an index to the exact
     method ID and revision shown. Expose open and run by ID only for methods
     in this request's complete, successful list, open, read, save or explicit
     means.checklists receipts. Require an enum of the unambiguous IDs in each
     ID form. Exclude hidden rankings, archived pointers, collapsed duplicates,
-    ambiguous revisions and results from earlier requests. Bind the revision
+    ambiguous revisions and results from earlier batches. During correction,
+    retain only previously bound IDs whose complete original receipt still fits
+    in this Todo and matches the same invocation and revision. Do not count
+    retained receipts as fresh results. Bind the revision
     on the execution copy. Neither selector accepts a caller-supplied revision.
     Reject changes between selection and execution before any step starts.
     Keep open by path for category browsing with no method ID. Keep library
@@ -140,6 +145,9 @@ what:
     When a verified inventory has no files, omit candidates that
     require existing Ticket Files from automatic ranking only. Unknown inventory does
     not mean empty. Keep explicit discovery and receipt readers intact.
+    Record current Ticket Files access separately from the issuing publication.
+    The publication grant expires after its return. A nonempty inventory
+    continues to offer the eligible reader on later decisions.
     A missing read states its scope and absence without presuming another source.
     Require a nonblank source for context.read and context.match in every offered
     form and on correction. Identify the exact source field returned by context.list.
@@ -245,6 +253,7 @@ what:
     Do not require tool discovery or a matching Memory quote before using them.
     search and find require a query. Keep source, since, until and before optional
     on search, find and browse. Keep offsets for search and find separate from
+    browse's optional positive practice limit and exclusive before cursor and from
     character offsets in read. Keep user turn numbers distinct from practice numbers.
     Keep terminal names out of discovery while completion is pending.
     Scope the final ticket operation to root inputs, including follow-ups and

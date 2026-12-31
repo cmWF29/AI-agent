@@ -8,7 +8,7 @@ from . import _contract as contract
 def memory_identity():
     """Version the projection independently from the embedding model and journal."""
     return contract.fingerprint(dict(
-        format="timestamped-ranges-with-full-public-fields-and-nul-safe-postings", width=policy.recall.digest_chars,
+        format="public-submissions-and-timestamped-ranges-v2", width=policy.recall.digest_chars,
         readbacks=contract.input_policy()["memory_readbacks"],
         boundaries=contract.input_policy()["memory_passage_boundaries"],
         preview=contract.input_policy()["receipt_preview"], flags=contract.input_policy()["receipt_flags"],
@@ -592,3 +592,49 @@ def public_reply(turn):
         return join(text for text, calls in submitted_decisions(turn)
                     if not calls and contract.public_recall_text(text))
     return ""
+
+
+def model_fields(turn):
+    """Keep the submitted decision separate from receipt status and repaired arguments."""
+    if reply := public_reply(turn):
+        yield dict(view="output", origin="model_output", part="model_output", body=reply)
+    if turn.get("status") not in ("done", "rejected") or turn.get("decision_mode") == "json_schema":
+        return
+    rejected = turn["status"] == "rejected"
+    private = contract.input_policy()["receipt_preview"]["private_arguments"]
+    calls = submitted_calls(turn)
+    receipts = {receipt["submission_index"]: receipt for _, receipt in recorded_receipts(turn)
+                if type(receipt.get("submission_index")) is int}
+    published = []
+    for slot, item in enumerate(calls, 1):
+        fn = item.get("function", item)
+        name = fn.get("name")
+        if not name or not contract.public_recall_text(name):
+            continue
+        args = fn.get("arguments")
+        if isinstance(args, str):
+            try:
+                args = contract.codec().loads(args)
+            except (ValueError, RecursionError):
+                args = {}
+        if not isinstance(args, dict):
+            args = {}
+        # Accepted delegation and return text belong to their assignment and reply.
+        if not rejected and name in ("todo", "done"):
+            continue
+        receipt = receipts.get(slot - 1)
+        if (not rejected and receipt and contract.outcome(receipt) is True
+                and replayed_input({}, dict(receipt, kind="result", name=name, arguments=args))):
+            continue
+        fields = {k: v for k, v in _recall_arguments(name, args).items()
+                  if contract.public_recall_text(k) and k.casefold() not in private and _flat_value(v)}
+        kind = "rejected" if rejected else "submitted"
+        published.append(dict(view="output", origin="model_output", part=f"{kind}.{slot}",
+                              body=field_text(dict(name=name, arguments=fields))))
+    if published:
+        for position, message in enumerate(turn.get("messages") or ()):
+            text = message.get("content")
+            if (message.get("role") == "assistant" and message.get("tool_calls")
+                    and contract.public_recall_text(text) and text.strip()):
+                yield dict(view="output", origin="model_output", part=f"commentary.{position}", body=text)
+    yield from published

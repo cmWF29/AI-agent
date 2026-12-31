@@ -24,6 +24,22 @@ def bind(data, engine, execution, codec, clock):
         _active.reset(token)
 
 
+def indexing_context():
+    """Carry only the source projection, codec and clock into a journal worker."""
+    data, _, execution, codec, clock, storage = _active.get()
+
+    @contextmanager
+    def projection():
+        token = _active.set((data, None, execution, codec, clock, storage))
+        try:
+            with bind_messages(storage):
+                yield
+        finally:
+            _active.reset(token)
+
+    return projection
+
+
 def section(name):
     active = _active.get(None)
     return (active[0] if active is not None else data_text("agent/todos", "prompts.yaml"))[name]
@@ -41,6 +57,10 @@ def template_variables(spec):
 
 def text(group, key, /, **values):
     return template(group, key).substitute(values)
+
+
+def search_key(number=""):
+    return text("search_guidance", "archive_prefix") + str(number)
 
 
 def method_indices(indices):

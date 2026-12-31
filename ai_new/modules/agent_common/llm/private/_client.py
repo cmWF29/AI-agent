@@ -4,9 +4,61 @@ The net, codec and config modules handle networking, serialization and configura
 """
 from __future__ import annotations
 
-from hive_policy import module_text
+from hive_policy import DEEPSEEK_MESSAGES as DEEPSEEK, module_text
 
-DEEPSEEK = "https://api.deepseek.com/anthropic"
+
+def is_thinking(block):
+    return (isinstance(block, dict) and block.get("type") == "thinking"
+            and isinstance(block.get("thinking"), str) and (block.get("signature") is None
+                                                          or isinstance(block["signature"], str))
+            and not set(block) - {"type", "thinking", "signature"})
+
+
+def qwen_thought(history):
+    if len(history) != 1 or not is_thinking(history[0]) or "signature" in history[0]:
+        raise ValueError(module_text("agent_common/llm", "invalid_thinking"))
+    return history[0]["thinking"]
+
+
+def retain_reasoning(data, messages):
+    """Opt in only on a supporting transport, after sanitizing the public fields."""
+    if not data.get("tools"):
+        return
+    for item, source in zip(data["messages"], messages, strict=True):
+        history = source.get("reasoning_blocks")
+        if item["role"] == "assistant" and item.get("tool_calls") and history:
+            if "think" in data:
+                qwen_thought(history)
+            item["reasoning_blocks"] = history
+
+
+def _assistant_blocks(item, calls, thinking):
+    """Keep provider arguments with signed thinking, independent of the execution copy."""
+    text = item.get("content") or ""
+    history = item.get("reasoning_blocks") if thinking != "disabled" else None
+    if not history or all(is_thinking(block) for block in history):
+        visible = [dict(type="text", text=text)] if text else []
+        return [*(history or ()), *visible, *calls]
+    blocks = []
+    pos = used = 0
+    for block in history:
+        if is_thinking(block):
+            blocks.append(block)
+        elif (isinstance(block, dict) and block.get("type") == "tool_use"
+              and set(block) == {"type", "id", "name", "input"} and isinstance(block["input"], dict)
+              and isinstance(block["name"], str) and used < len(calls) and block["id"] == calls[used]["id"]):
+            blocks.append(block)
+            used += 1
+        elif (isinstance(block, dict) and block.get("type") == "text" and set(block) == {"type", "length"}
+              and type(block["length"]) is int and block["length"] >= 0):
+            end = pos + block["length"]
+            blocks.append(dict(type="text", text=text[pos:end]))
+            pos = end
+        else:
+            raise ValueError(module_text("agent_common/llm", "invalid_thinking"))
+    if pos != len(text) or used != len(calls):
+        raise ValueError(module_text("agent_common/llm", "invalid_thinking"))
+    return blocks
 
 
 def messages_payload(payload, decode, thinking=None):
@@ -25,7 +77,7 @@ def messages_payload(payload, decode, thinking=None):
             else:
                 messages.append(dict(role="user", content=[result]))
         elif item.get("tool_calls"):
-            blocks = [dict(type="text", text=item["content"])] if item.get("content") else []
+            calls = []
             for call in item["tool_calls"]:
                 fn = call["function"]
                 args = fn.get("arguments", {})
@@ -33,8 +85,8 @@ def messages_payload(payload, decode, thinking=None):
                     args = decode(args)
                 if not isinstance(args, dict):
                     raise ValueError(module_text("agent_common/llm", "recorded_arguments"))
-                blocks.append(dict(type="tool_use", id=call["id"], name=fn["name"], input=args))
-            messages.append(dict(role=role, content=blocks))
+                calls.append(dict(type="tool_use", id=call["id"], name=fn["name"], input=args))
+            messages.append(dict(role=role, content=_assistant_blocks(item, calls, thinking)))
         else:
             messages.append(item)
         previous_role = role
@@ -206,7 +258,7 @@ def decode(payload):
             "usage": usage_norm(payload.get("usage"))}
 
 
-def messages_events(items):
+def messages_events(items, history):
     usage, active, seen = {}, {}, set()
     finish = None
     stopped = False
@@ -220,15 +272,31 @@ def messages_events(items):
             usage.update(obj["message"].get("usage") or {})
         elif kind == "content_block_start":
             index, block = obj["index"], obj["content_block"]
+            if type(index) is not int or index < 0:
+                raise ValueError(module_text("agent_common/llm", "malformed_event"))
             if index in seen:
                 raise ValueError(module_text("agent_common/llm", "duplicate_block"))
             seen.add(index)
             active[index] = block["type"]
+            if block["type"] == "thinking":
+                history[index] = {}
+                for key in ("thinking", "signature"):
+                    if key not in block:
+                        continue
+                    if key == "signature" and block[key] is None:
+                        history[index][key] = []
+                    elif isinstance(block[key], str):
+                        history[index][key] = [block[key]]
+                    else:
+                        raise ValueError(module_text("agent_common/llm", "invalid_thinking"))
+            if block["type"] == "text":
+                history[index] = dict(type="text", length=len(block.get("text") or ""))
             if block["type"] == "text" and block.get("text"):
                 yield dict(choices=[dict(delta=dict(content=block["text"]))])
             if block["type"] == "tool_use":
                 if not block.get("id") or not block.get("name"):
                     raise ValueError(module_text("agent_common/llm", "tool_block"))
+                history[index] = dict(type="tool_use", id=block["id"], name=block["name"])
                 if block.get("input"):
                     raise ValueError(module_text("agent_common/llm", "initial_input"))
                 call = dict(index=index, id=block["id"], function=dict(name=block["name"]))
@@ -240,16 +308,27 @@ def messages_events(items):
             if delta["type"] == "text_delta":
                 if active[index] != "text":
                     raise ValueError(module_text("agent_common/llm", "text_block"))
+                history[index]["length"] += len(delta["text"])
                 yield dict(choices=[dict(delta=dict(content=delta["text"]))])
+            elif delta["type"] in ("thinking_delta", "signature_delta"):
+                key = delta["type"].removesuffix("_delta")
+                if active[index] != "thinking" or not isinstance(delta.get(key), str):
+                    raise ValueError(module_text("agent_common/llm", "invalid_thinking"))
+                history[index].setdefault(key, []).append(delta[key])
             elif delta["type"] == "input_json_delta":
                 if active[index] != "tool_use":
                     raise ValueError(module_text("agent_common/llm", "argument_block"))
                 call = dict(index=index, function=dict(arguments=delta["partial_json"]))
                 yield dict(choices=[dict(delta=dict(tool_calls=[call]))])
-            elif active[index] in ("text", "tool_use"):
+            elif active[index] in ("text", "tool_use", "thinking"):
                 raise ValueError(module_text("agent_common/llm", "unexpected_delta"))
         elif kind == "content_block_stop":
-            del active[obj["index"]]
+            index = obj["index"]
+            if active.pop(index) == "thinking":
+                if "thinking" not in history[index]:
+                    raise ValueError(module_text("agent_common/llm", "invalid_thinking"))
+                history[index] = dict(type="thinking", **{
+                    k: "".join(parts) if parts else None for k, parts in history[index].items()})
         elif kind == "message_delta":
             usage.update(obj.get("usage") or {})
             stop = obj["delta"].get("stop_reason")
@@ -348,7 +427,7 @@ _DELTA_FIELDS = _DECISION_FIELDS - {"content", "tool_calls"}
 _CALL_FIELDS = _DECISION_FIELDS - {"function"}
 
 
-def decode_sse(items):
+def decode_sse(items, *, decode_history=None):
     """SSE 事件列表（已由 codec 解析）→ 同样的对话结果。
 
     usage 藏在流尾事件里（如 DeepSeek 末块）：流式也不能把账丢了，逐事件拾取。
@@ -357,9 +436,10 @@ def decode_sse(items):
         return {"ok": False, "error": module_text("agent_common/llm", "invalid_stream"), "code": "llm_bad_payload"}
     if items and isinstance(items[0], dict) and "done" in items[0]:
         return _ollama(items)
+    history = {}
     if any(isinstance(e, dict) and e.get("type") == "message_start" for e in items):
         try:
-            items = list(messages_events(items))
+            items = list(messages_events(items, history))
         except (ValueError, KeyError, AttributeError, TypeError) as exc:
             return {"ok": False, "error": str(exc), "code": "llm_bad_payload"}
     content = []
@@ -463,6 +543,18 @@ def decode_sse(items):
               "finish": finish, "usage": usage_norm(usage)}
     if local_ids:
         result["local_id_indices"] = local_ids
+    if (decode_history and tool_calls and finish == "tool_calls"
+            and any(is_thinking(block) for block in history.values())):
+        for index, part in tool_parts.items():
+            try:
+                original = decode_history(part["args"] or "{}")
+            except (TypeError, ValueError, RecursionError):
+                # Keep the submission available for normal validation and correction.
+                return result
+            if not isinstance(original, dict):
+                return result
+            history[index]["input"] = original
+        result["reasoning_blocks"] = [block for _, block in sorted(history.items())]
     return result
 
 def wire(p):

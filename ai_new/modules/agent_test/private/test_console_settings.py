@@ -78,15 +78,14 @@ class ConsoleSettings(unittest.TestCase):
             "policy.storage.log_gzip_min_bytes": ("journal", "wire", "context", "bytes"),
             "policy.storage.log_gzip_level": ("gzip", "cpu"),
             "policy.context.active_ancestors": ("cache", "current frame", "journal", "frames"),
-            "sessions.context.tool_output_chars": ("context.read", "metadata", "one character"),
+            "policy.context.receipt_divisor": ("retained prefix", "output reserve", "batch", "private files"),
             "sessions.context.resume_on_boot": ("startup", "periodic", "cluster"),
             "sessions.reconcile.enabled": ("requires automatic ticket recovery",),
             "runtime.future_timeout": ("stop request", "pending"),
             "policy.recall.dialogue_page": ("user turns",),
             "policy.recall.query_chars": (
-                "retrieval", "reranking", "characters", "entry", "assignment", "continuation",
-                "only new direct returns", "call order", "public tool results", "authored",
-                "child todos", "checklist steps", "correction", "entry text plus rejection",
+                "retrieval", "reranking", "characters", "todo entry", "authored input fields",
+                "results", "corrections", "retries start no automatic search",
                 "explicit searches", "original text",
             ),
         }.items():
@@ -244,7 +243,8 @@ try:
     assert settings["native"] is active
     pc = ctx.cfg["llm"]["profiles"]["pc"]
     copy = ctx.cfg["llm"]["profiles"]["copy"]
-    assert copy["context_length"] == pc["context_length"] // 2
+    assert copy["context_length"] == int(sys.argv[2])
+    assert settings["warmup"]["options"]["num_ctx"] == pc["context_length"]
     assert copy["timeout"] == 87
     assert copy["model"] == ctx.cfg["llm"]["native_model"]
     address = copy["base_url"].removesuffix("/v1")
@@ -287,7 +287,7 @@ finally:
     ctx.http.server_close()
 """
         def restart(mode):
-            result = subprocess.run([sys.executable, "-B", "-c", code, mode], cwd=ROOT, capture_output=True,
+            result = subprocess.run([sys.executable, "-B", "-c", code, mode, str(limit)], cwd=ROOT, capture_output=True,
                                     text=True, timeout=policy.acceptance.startup_seconds)
             self.assertEqual(result.returncode, 0, result.stderr)
 
@@ -307,11 +307,44 @@ finally:
         self.save(**{"profile.pc.model": native})
         self.get(revision=self.view["revision"], changes=[dict(key="profile.copy.num_batch", reset=True)])
         self.assertFalse(self.fields["profile.copy.num_batch"]["override"])
-        self.save(**{"profile.pc.context_length": limit - 1})
-        self.assertEqual(self.fields["profile.copy.context_length"]["next"], limit - 1)
-        self.assertIn(str(limit), self.fields["profile.copy.context_length"]["description"])
-        self.save(**{"profile.pc.context_length": capacity})
+        self.assertEqual(self.fields["profile.pc.context_length"]["kind"], "read")
+        self.reject(revision=self.view["revision"], changes=[dict(key="profile.pc.context_length", value=limit - 1)])
         self.assertEqual(self.fields["profile.copy.context_length"]["next"], limit)
+
+    def test_model_windows_follow_selected_service_and_ignore_legacy_overrides(self):
+        import hive_policy
+
+        windows = yaml.safe_load((self.root / "agent_common/demand_engine/demands/platform-contract.yaml")
+                                 .read_bytes())["settings"]["model_windows"]
+        provider = dict(base_url=hive_policy.DEEPSEEK_MESSAGES, model="deepseek-v4-pro", context_length=8192,
+                        api_key="private-test")
+        self.file.write_text(yaml.safe_dump({"profile.deepseek.model": "deepseek-flash",
+                                           "profile.deepseek.context_length": 4096,
+                                           "profile.pc.context_length": 2048}))
+        self.start(pc_route="local", llm=dict(profiles=dict(
+            deepseek=provider, custom=dict(provider, base_url="https://gateway.invalid/v1"))))
+        pc = self.fields["profile.pc.model"]["current"]
+        local = windows["native"][pc]["context_length"]
+        remote = windows["deepseek"]["deepseek-flash"]["context_length"]
+        self.assertEqual(self.ctx.cfg["llm"]["context_length"], local)
+        for name, expected in (("pc", local), ("deepseek", remote)):
+            key = "profile." + name + ".context_length"
+            field = self.fields[key]
+            self.assertEqual((field["kind"], field["current"], field["next"]), ("read", expected, expected))
+            self.assertIn("inactive", field["source"])
+            self.reject(revision=self.view["revision"], changes=[dict(key=key, value=expected // 2)])
+            self.assertEqual(self.ctx.cfg["llm"]["profiles"][name]["context_length"], expected)
+        self.assertEqual(self.fields["profile.custom.context_length"]["current"], provider["context_length"])
+        result = self.ctx.demand_engine.run_callable("ticket-models", {})
+        self.assertTrue(result["ok"], result.get("failed"))
+        capacities = {item["profile"]: item["capacity"] for item in result["result"]["items"]}
+        self.assertEqual((capacities["pc"], capacities["deepseek"]), (local, remote))
+        self.save(**{"profile.deepseek.model": "other", "profile.pc.model": "other"})
+        self.assertEqual(self.fields["profile.deepseek.context_length"]["next"], 4096)
+        self.assertEqual(self.fields["profile.pc.context_length"]["next"], 2048)
+        self.save(**{"profile.deepseek.model": provider["model"], "profile.pc.model": pc})
+        self.assertEqual(self.fields["profile.deepseek.context_length"]["next"], remote)
+        self.assertEqual(self.fields["profile.pc.context_length"]["next"], local)
 
     def test_relay_copies_follow_the_pc_model_through_switch_and_restart(self):
         self.start(pc_route="relay")

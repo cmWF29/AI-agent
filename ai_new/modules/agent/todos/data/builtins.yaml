@@ -137,10 +137,20 @@ checklist:
     minLength: 1
     pattern: \S
     desc: For open or run select a returned ID from this request. For maintenance use the saved ID.
-  - {name: goal, from_control: todo}
-  - {name: context, from_control: todo}
-  - {name: constraints, from_control: todo}
-  - {name: expected_output, from_control: todo}
+  - name: goal
+    from_control: todo
+    desc: Identify one target or uncertainty these questions can resolve. Keep the overall task with you.
+  - name: context
+    from_control: todo
+    desc: >-
+      Steps do not inherit your conversation or receipts. Include just the sources, facts and gaps
+      needed to answer the questions independently. Memory may miss details.
+  - name: constraints
+    from_control: todo
+    desc: Preserve the limits and permissions relevant to this check, or write "none".
+  - name: expected_output
+    from_control: todo
+    desc: Specify the answers and supporting evidence you need from each step for your next decision.
   - name: step_index
     type: integer
     minimum: 0

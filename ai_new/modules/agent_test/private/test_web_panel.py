@@ -1026,10 +1026,11 @@ def browser_benchmark(case):
             saved = Path(directory, "results.json")
             source.write_text(json.dumps(cases), encoding="utf8")
             args = ["--benchmark", str(source), "--base-url", f"http://127.0.0.1:{case.ctx.http.server_address[1]}",
-                    "--project", "demo", "--profile", "pc", "--results", str(saved)]
+                    "--project", "demo", "--profile", "pc", "--budget-cny", "1", "--results", str(saved)]
             with patch.object(_benchmark, "collect", side_effect=ValueError("Browser interrupted")):
                 case.assertEqual(test_start.main(args), 1)
             run = json.loads(saved.read_text(encoding="utf8"))
+            case.assertEqual(run["budget_cny"], 1)
             ids = [row["ticket_id"] for row in run["cases"]]
             case.assertEqual(len(set(ids)), len(questions))
             for row in run["cases"]:
@@ -1113,6 +1114,8 @@ def browser_checkpoints(browser):
 def browser_checkpoint(page, case):
     """Submit a ticket, fork the recorded decision, then compare an explicit change."""
     from unittest.mock import patch
+    from hive_policy import workspace_excerpt_path
+    import hashlib
     import json
     from playwright.sync_api import expect
 
@@ -1135,10 +1138,18 @@ def browser_checkpoint(page, case):
 
     lookup = dict(name="means", arguments=dict(collection="manual", query="memory"))
 
-    replies = iter([[lookup], "Original reply", [lookup], "Private reply", "Rebuilt reply",
-                    "Current criterion", "Private criterion", "Current tool", "Private tool",
-                    "Control answer", "Variant answer"])
-    traffic, pc = case.provider_traffic("local", replies, select_notes=True)
+    private_files = []
+
+    def replies():
+        yield from [[lookup], "Original reply", [lookup]]
+        # Observe the private file before the branch returns and releases its workspace.
+        workspace = case.ctx.api.call("projects.workspace", dict(id="demo", ticket=origin["id"], cwd="hive://results"))
+        path = Path(workspace["cwd"]) / relative
+        private_files.append((path, path.read_bytes()))
+        yield from ["Private reply", "Rebuilt reply", "Current criterion", "Private criterion",
+                    "Current tool", "Private tool", "Control answer", "Variant answer"]
+    thought = "PRIVATE-CHECKPOINT-THOUGHT"
+    traffic, pc = case.provider_traffic("local", replies(), select_notes=True, thinking=lambda _: thought)
     case.ctx.cfg["llm"]["profiles"]["alternate"] = dict(pc, model="fixture-alternate")
 
     page.on("pageerror", lambda error: errors.append(str(error)))
@@ -1166,6 +1177,13 @@ def browser_checkpoint(page, case):
     following = case.invoke("ticket-replay", id=origin["id"], number=2, pair=True)["detail"]
     continued = json.loads(following["wire"][0]["request"])
     case.assertEqual(traffic, [recorded, continued])
+    receipt, = original["observations"].values()
+    data = receipt["output"].encode("utf8")
+    relative = workspace_excerpt_path(hashlib.sha256(data).hexdigest())
+    public_workspace = case.ctx.api.call("projects.workspace", dict(id="demo", ticket=origin["id"], cwd="hive://results"))
+    public_path = Path(public_workspace["cwd"]) / relative
+    case.assertEqual(public_path.read_bytes(), data)
+    case.assertIn(relative, continued["messages"][-1]["content"])
     indices = [choice["index"] for choice in original["origins"]["state"]["checklist_choices"]]
     case.assertTrue(indices)
     case.assert_optional_notes(recorded, indices)
@@ -1218,14 +1236,25 @@ def browser_checkpoint(page, case):
     branch, = trace()
     initial, final = branch["rows"]
     case.assertEqual(initial["request"], recorded)
-    case.assertEqual(traffic[2:], [initial["request"], final["request"]])
+    case.assertEqual(traffic[2], initial["request"])
+    public = json.loads(json.dumps(traffic[3]))
+    assistant, = (m for m in public["messages"] if m["role"] == "assistant")
+    case.assertIn(thought, str(assistant.pop("reasoning_blocks")))
+    case.assertEqual(public, final["request"])
+    case.assertNotIn(thought, json.dumps(branch))
+    case.assertNotIn("reasoning_blocks", json.dumps(branch))
     case.assertEqual([op["function"]["name"] for op in initial["calls"]], ["means"])
     case.assertEqual(len(initial["receipts"]), 1)
     case.assertEqual(initial["receipts"][0]["submission_index"], 0)
     case.assertEqual(initial["receipts"][0]["arguments"], lookup["arguments"])
     case.assertTrue(initial["receipts"][0]["ok"])
-    case.assertIn(initial["receipts"][0]["text"], "".join(
-        m["content"] for m in final["request"]["messages"] if m["role"] == "tool"))
+    case.assertEqual(initial["receipts"][0]["text"], receipt["output"])
+    submitted_call, returned = final["request"]["messages"][-2:]
+    case.assertEqual((returned["role"], returned["tool_call_id"]), ("tool", submitted_call["tool_calls"][0]["id"]))
+    case.assertEqual(returned["content"].count(relative), 1)
+    private_path, private_bytes = private_files[0]
+    case.assertNotEqual(private_path, public_path)
+    case.assertEqual(private_bytes, data)
     case.assertEqual(final["delivery"]["content"], "Private reply")
     case.assertTrue(page.locator("#compare").evaluate("el=>el.scrollWidth<=el.clientWidth"))
 
@@ -1299,7 +1328,8 @@ def browser_checkpoint(page, case):
     case.assertEqual(changed["request"]["messages"][1:], recorded["messages"][1:])
     case.assertEqual(changed["request"]["messages"][0]["content"].count(change), 1)
     case.assertEqual(changed["delivery"]["content"], "Variant answer")
-    case.assertEqual(traffic, [recorded, continued, initial["request"], final["request"],
+    displayed = [*traffic[:3], public, *traffic[4:]]
+    case.assertEqual(displayed, [recorded, continued, initial["request"], final["request"],
                                rebuilt["rows"][0]["request"], current_row["request"], private_row["request"],
                                tool_control["request"], tool_variant["request"],
                                control["rows"][0]["request"], changed["request"]])
@@ -1409,6 +1439,11 @@ def browser_receipt_boundary():
                 page.locator("#next").click()
                 expect(page.locator("#trace")).to_contain_text("Rejection reason")
                 expect(page.locator("#trace")).to_contain_text("Rejected submission")
+                # Correction preserves the assigned Todo without running another selector.
+                expect(page.locator("#trace [data-selections]")).to_have_count(0)
+                page.locator("#close").click()
+                page.locator(".receiptList li[data-state=failed] button").first.click()
+                expect(page.locator("#trace")).to_contain_text("Cannot launch MISSING_ONE")
                 page.locator("#trace [data-selections]").click()
                 expect(page.locator(".selectionTrace")).to_have_attribute("open", "")
                 expect(page.locator(".selectionTrace > summary")).to_be_in_viewport()
@@ -2129,12 +2164,12 @@ def browser_activity(page, case, errors, ticket):
 
 
 def browser_selector_comparison(page, case, first, profile):
-    """Compare the returning batch and the next decision when earlier practice becomes eligible."""
+    """Compare an assigned child, its tool return and its caller's resumed decision."""
     import json
-    from _prompt_fixture import selector_choices
+    from _prompt_fixture import prompt, selector_choices
     from playwright.sync_api import expect
 
-    page.locator("#round").fill("4")
+    page.locator("#round").fill("3")
     page.locator("#round").press("Enter")
     page.locator("#trace [data-compare]").first.click()
     page.locator("#forkMode").click()
@@ -2164,13 +2199,14 @@ def browser_selector_comparison(page, case, first, profile):
 
     original = dict(case.ctx.cfg["todos"]["recall_selector"])
     page.on("request", record)
-    case.steps = iter([first, first, "Control reply", "Experiment reply"])
+    case.steps = iter([first, first, "Child control", "Child experiment", "Control reply", "Experiment reply"])
     try:
         page.locator("#forkNew").click()
         expect(page.locator("#forkMore")).to_be_visible(timeout=policy.acceptance.fork_wait_ms)
         study.select_option("control")
         page.locator("#compareProfile").select_option("pc" if profile != "pc" else "alternate")
         expect(page.locator("#forkSelector")).to_be_hidden()
+        page.locator("#forkCount").fill("2")
         page.locator("#forkMore").click()
         expect(page.locator("#forkStatus")).to_contain_text("Branches stopped", timeout=policy.acceptance.fork_wait_ms)
     finally:
@@ -2178,15 +2214,15 @@ def browser_selector_comparison(page, case, first, profile):
     with page.expect_download() as saved:
         page.locator("#forkExport").click()
     trace = json.loads(saved.value.path().read_text("utf8"))
-    origin = dict(id=trace["origin"]["id"], number=4, exchange=0)
+    origin = dict(id=trace["origin"]["id"], number=3, exchange=0)
     target = {} if profile == "pc" else dict(target_profile=profile)
     edits = [dict(rebuild=True, selector_think=think, **target) for think in (False, True)]
     case.assertEqual(submissions[:2], [dict(origin, **edit) for edit in edits],
                      "Check checkpoint branch construction. Rerun py -3.13 -B test_start.py --only web-panel --browser.")
     case.assertEqual([branch["edit"] for branch in trace["branches"]], edits)
-    case.assertEqual(len(submissions), 4)
+    case.assertEqual(len(submissions), 6)
     cursors = [post["cursor"] for post in submissions[2:]]
-    case.assertEqual(len(set(cursors)), 2)
+    case.assertEqual(len(set(cursors)), 4)
     case.assertEqual(submissions[2:], [dict(origin, cursor=c, **target) for c in cursors])
     pair = page.locator("#forkResults.paired > section")
     expect(pair).to_have_count(2)
@@ -2195,7 +2231,17 @@ def browser_selector_comparison(page, case, first, profile):
         thinking = "thinking on" if index else "thinking off"
         expect(panel.locator("h2")).to_contain_text("PC chat selector " + thinking)
         expect(panel).to_contain_text("1 receipt")
-        case.assertEqual(len(branch["rows"]), 2)
+        case.assertEqual([row["depth"] for row in branch["rows"]], [1, 1, 0])
+        child, resumed, parent = branch["rows"]
+        entry = child["memory_lookup"]["shown"]
+        case.assertTrue(entry)
+        case.assertEqual(resumed["retained_memory"]["source"], child["number"])
+        case.assertEqual(resumed["retained_memory"]["shown"], entry)
+        case.assertEqual(parent["retained_memory"]["shown"], [])
+        case.assertEqual(child["request"]["messages"][1], resumed["request"]["messages"][1])
+        case.assertIn(prompt("recall.memory_title"), resumed["request"]["messages"][1]["content"])
+        case.assertNotIn(prompt("recall.memory_title"), parent["request"]["messages"][1]["content"])
+        case.assertIn("Child experiment" if index else "Child control", str(parent["request"]["messages"]))
         for step, row in enumerate(branch["rows"]):
             case.assertIs(row["selector_think"], bool(index))
             decision = panel.locator(":scope > details").nth(step)
@@ -2212,7 +2258,9 @@ def browser_selector_comparison(page, case, first, profile):
                 expect(visible).to_contain_text("1 Note shown" if shown == 1 else f"{shown} Notes shown")
             else:
                 expect(visible.locator(":scope > summary")).not_to_contain_text("Notes shown")
-            expect(visible).to_contain_text(f'Memory shown {len(row["memory_lookup"]["shown"])}')
+            expect(visible).to_contain_text(f'Memory shown {len(entry) if step < 2 else 0}')
+            if step == 1:
+                expect(visible).to_contain_text(f'Retained from round {child["number"]}')
             expect(visible).to_contain_text("Check receipts for execution")
             expect(visible).not_to_contain_text("undefined")
             expect(visible).not_to_have_attribute("open", "")
@@ -2233,24 +2281,16 @@ def browser_selector_comparison(page, case, first, profile):
             for source, key in (("tools", "tool_lookup"), ("notes", "note_lookup"), ("memory", "memory_lookup")):
                 result = records.locator(f'[data-source="{source}"]')
                 count = result.evaluate("d=>d.previousElementSibling.querySelector('small').textContent")
-                audit = row[key]
                 events = [event for event in row["recall_events"] if event["source"] == source]
-                if source == "memory" and step == 0:
-                    case.assertEqual(audit["state"], "no_new_text")
-                    case.assertCountEqual(
-                        [(hit["number"], hit["view"], hit["part"], hit["excluded"]) for hit in audit["candidates"]],
-                        [(1, "output", f"1/tool/{slot}", "returned_receipt") for slot in (1, 2)] +
-                        [(n, "input", "todo_assignment", "returning_batch") for n in (2, 3)] +
-                        [(n, "output", "model_output", "returning_batch") for n in (2, 3)])
-                    case.assertEqual(audit["shown"], [])
-                    case.assertNotIn("rerank", audit)
+                if step:
+                    case.assertNotIn(key, row)
                     case.assertEqual(events, [])
-                    case.assertEqual(count, "0 candidates")
-                    expect(result.locator("b")).to_have_text("No selection")
+                    case.assertEqual(count, "Count unavailable")
+                    expect(result.locator("b")).to_have_text("No selection record")
                     expect(result.locator("small")).to_have_text("No request sent")
-                    expect(visible.locator(".selectorInput, .selectorAnswer").filter(
-                        has_text=re.compile(r"^Memory (selector input|public answer)"))).to_have_count(0)
+                    expect(visible.locator(".selectorInput, .selectorAnswer")).to_have_count(0)
                     continue
+                audit = row[key]
                 case.assertEqual([event["state"] for event in events], ["answered"])
                 lookup = audit["rerank"]
                 case.assertEqual(count, "1 candidate" if lookup["shortlisted"] == 1 else f'{lookup["shortlisted"]} candidates')
@@ -2272,7 +2312,8 @@ def browser_selector_comparison(page, case, first, profile):
             visible.locator(":scope > summary").click()
     evidence, empty = page.evaluate("""() => {
         const request={local_think:true,reasoning_content:"private-marker",messages:[
-            {role:"assistant",thinking:"private-marker",content:[{type:"thinking",text:"private-marker"}]}]};
+            {role:"assistant",thinking:"private-marker",reasoning_blocks:[{type:"thinking",thinking:"private-marker"}],
+             content:[{type:"thinking",text:"private-marker"},{type:"text",text:"public-marker"}]}]};
         const row={number:1,request,calls:[],receipts:[],tool_sources:{example:[]},
             tool_lookup:{rerank:{state:"selected",selected:[],shortlisted:3,request,reused:true}},
             note_lookup:{rerank:{state:"unavailable",shortlisted:2,request,response:"private-marker"}},
@@ -2284,7 +2325,7 @@ def browser_selector_comparison(page, case, first, profile):
         return [forkTrace(row,true,true),selectorTrace({...row,recall_events:[],memory_lookup:{state:"no_history"},
             note_lookup:{rerank:{state:"no_candidates",shortlisted:0}},tool_lookup:{state:"disabled"}})];
     }""")
-    for label in ("Selected none", "No request sent · 1 reused", "Selection unavailable", "1 failed",
+    for label in ("public-marker", "Selected none", "No request sent · 1 reused", "Selection unavailable", "1 failed",
                   "7 total", "2 candidates", "Positions 2, 1", "2 requests · thinking on · 1 reused · 0 ms",
                   "15 (1/2) in / — out", "1 tool offered", "0 receipts", "No validated answer",
                   "Memory · Batch 3 selector input", "Reused"):

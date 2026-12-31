@@ -186,7 +186,7 @@ async def initial_notes(ctx, rec, turn, frame, catalog, query):
 
 def search_number(rec, number):
     candidate = max(number, rec["meta"].get("search_seq", 0) + 1)
-    while f"search/{candidate}" in rec["sources"]:
+    while contract.search_key(candidate) in rec["sources"]:
         candidate += 1
     return candidate
 
@@ -439,7 +439,8 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
     endpoint = (model_cfg.get("base_url") or "").rstrip("/")
     detached = endpoint in contract.input_policy()["detached_receipt_endpoints"]
     previous_turn = (prior or recall.decision_record(rec, frame["previous"])) if frame.get("previous") else {}
-    text, parts = frames.continued_input(ctx, frame, current, previous_turn, detached=detached)
+    guides = []
+    text, parts = frames.continued_input(ctx, frame, current, previous_turn, detached=detached, guides=guides)
     with_results = bool(current.get("received") or current["results"] or current["history"])
     turn["with_results"] = with_results
     if frame.get("step_method"):
@@ -527,12 +528,15 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
             frame["available"]["ticket_read_doc"] = number
             tool_source(sources, "ticket_read_doc", "inventory_error" if turn.get("file_error") else "ticket_files")
     focus = dict(first=number, input_kind=turn["input_kind"], text=text, parts=parts,
-                 calls=frame["tools"], receipts=frame["results"], previous=frame.get("previous"),
+                 guides=guides, calls=frame["tools"], receipts=frame["results"], previous=frame.get("previous"),
                  evicted_batches=dict(previous_turn.get("window", {}).get("evicted_batches", {})),
                  submissions={s["number"]: s for s in frame.get("submissions", [])},
+                 require_reasoning=frames.requires_reasoning(ctx, model_cfg),
                  detached_receipts=detached)
     if not detached and "diagnostic" in current:
         focus["rejected_actions"] = _messages.rejected_actions(current["diagnostic"], prior)
+    if not detached:
+        frames.load_reasoning(ctx, frame, focus, previous_turn, session)
     # Preserve lookup by receiving decision for historical Archive requests.
     returned = frame if previous_turn and "history_ref" not in previous_turn else current
     if returned["results"]:
@@ -546,7 +550,7 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
         focus["assignment_excerpt"] = window.assignment_excerpt(assignment, parts[0])
     state = _inputs.projection(current, receipts)
     state["assignment_number"] = focus["assignment_number"]
-    failed = [r for r in receipts if contract.outcome(r) is False]
+    focus["failed_ids"] = [r["invocation"] for r in receipts if contract.outcome(r) is False]
     begin = contract.now()
     eligible = _tool_search.eligible(session)
     direct = contract.direct_tools(eligible)
@@ -687,6 +691,9 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
             selection = {}
         matches = returned_notes(ctx, rec, turn, current, eligible, prior, selection)
         recall.retain_entry_quotes(ctx, focus, state, selection)
+        entry_state = selection.get("input_map", {}).get("state", {})
+        if "entry_notice" in entry_state:
+            focus["entry_notice"] = entry_state["entry_notice"]
         retrieval = selection.get("retrieval", {})
         # Reuse only references that survived fitting when this Todo opened. Recheck
         # the live catalog, access and signature before each new projection.
@@ -706,6 +713,8 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
     page_actions = {}
     if page:
         _, receipt = frames._last_reader(frame)
+        focus["page_notice"] = contract.text("receipt", "page_status", id=receipt["invocation"],
+                                             reader=receipt["name"], **receipt["cursor"])
         if action := receipt.get("operation", "").partition(".")[2]:
             page_actions[receipt["name"]] = action
         for name in (receipt["name"], "next_page"):
@@ -714,7 +723,7 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
         top.append(page)
     if matches:
         note = window.compact_notes(matches)
-    focus["receipt_notice"] = frames.receipt_notice(current, turn)
+    focus["receipt_notice"] = frames.receipt_notice(current)
     original = {spec["name"]: spec for spec in top}
     facts, values = {}, {}
     capacity = session["capacity_tokens"]
@@ -726,17 +735,15 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
         values["prior_turns"] = len(prior_turns)
     if receipts:
         uncertain = [r["invocation"] for r in receipts if r.get("outcome_unknown")]
-        fresh = [r["invocation"] for r in failed]
         publish_count = sum(bool(contract.publish_path(r)) for r in receipts)
-        facts.update(publication=bool(publish_count), failure=bool(fresh), unconfirmed=bool(uncertain))
-        values.update(unconfirmed_ids=", ".join(uncertain),
-                      publish_count=publish_count, failed_ids=", ".join(fresh))
+        facts.update(publication=bool(publish_count), unconfirmed=bool(uncertain))
+        values.update(unconfirmed_ids=", ".join(uncertain), publish_count=publish_count)
     facts.update(ticket_files=bool(turn.get("file_count")), file_error=bool(turn.get("file_error")),
                  empty_files=turn.get("file_count") == 0 and not turn.get("file_error"))
     values.update(file_count=turn.get("file_count", 0))
     facts.update(
         offline_commands=contract.offline_commands(),
-        note_error=bool(turn.get("note_error")),
+        note_error=bool(selection.get("note_error")),
         child=state["scope"] == "child", root=state["origin"] == "root",
         interrupt=state["scope"] == "interrupt",
         no_history=selection.get("memory_lookup", {}).get("state") == "no_history",
@@ -792,12 +799,35 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
     selection_number = None if selection is turn else selection.get("practice_id")
     positions = {name: i for i, name in enumerate(lookup.get("shortlist", ()), 1)}
     fitted, references, entry_actions = {}, {}, {}
-    has_methods = any(row.get("checklist_hits") for row in recall.input_receipts(current, receipts).values())
+    # A correction can retain a complete lookup without treating it as a fresh result.
+    method_sources = recall.input_receipts(current, receipts)
+    previous_hits = prior.get("input_map", {}).get("state", {}).get("checklist_search_hits", ())
+    if previous_hits and "checklist" in eligible:
+        allowed = {hit["invocation"] for hit in previous_hits}
+        method_sources = {key: row for key, row in recall.input_receipts(frame, frames.evidence(frame)).items()
+                          if key in allowed}
+    has_methods = any(row.get("checklist_hits") for row in method_sources.values())
+
+    def method_hits(mapping):
+        visible = recall.visible_checklist_hits({}, method_sources.values(), mapping)
+        return [hit for hit in visible if not prior or hit in previous_hits]
 
     def render(visible, overflow):
         nonlocal fitted, references, entry_actions
         fitted = {name: list(reasons) for name, reasons in sources.items()}
         offered = original.copy()
+        if (detached or focus.get("detached_owners")) and "context" in eligible:
+            # A correction has no fresh results, but a retained detached header
+            # still identifies the exact argument source until its batch leaves.
+            for mapped in focus["parts"]:
+                part = mapped.get("original", mapped)
+                part = part.get("single_receipt", part)
+                if part["kind"] != "result" or not (detached or part["number"] in focus["detached_owners"]):
+                    continue
+                receipt = frame["results"][part["slot"]]
+                if receipt.get("argument_source") and receipt["invocation"] == part.get("invocation"):
+                    offered.setdefault("context", eligible["context"])
+                    tool_source(fitted, "context", "argument_reader", receipt)
         for name, receipt in renewed.items():
             offered.setdefault(name, eligible[name])
             tool_source(fitted, name, "receipt_action", receipt)
@@ -821,7 +851,7 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
         if has_methods:
             parts = ([part for part, _ in _messages.visible_fragments(focus)] if focus.get("actions")
                      else focus["parts"])
-            hits = recall.visible_checklist_hits(current, receipts, dict(parts=parts))
+            hits = method_hits(dict(parts=parts))
         else:
             hits = []
         if hits:
@@ -837,7 +867,7 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
                 tool_source(fitted, name, selection_kind, search=lookup.get("search"),
                             number=selection_number, candidate=positions.get(name))
         deferred, entry_actions = {}, {}
-        flags, menu = recall.tool_facts(turn, offered.values())
+        flags, menu = recall.tool_facts(selection, offered.values())
         late = set(_inputs.native_tail_tools(offered, fitted))
         for name, spec in offered.items():
             indexed_retry = name == "checklist" and bindings and name in restored
@@ -847,6 +877,8 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
                         or (name in original and name not in selections and not indexed_retry and not step_only))
             actions = (contract.input_policy()["step_actions"] if step_only and not bindings
                        else selections.get(name, ()))
+            if name == "context" and any(r["kind"] == "argument_reader" for r in fitted.get(name, ())):
+                actions = [*actions, "read"]
             if name in page_actions:
                 actions = [*actions, page_actions[name]]
             projected = _schema.disclose(spec, actions, explicit=explicit, lookup=name in late,
@@ -871,7 +903,7 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
         top[:] = _schema.ordered(offered, direct, previous)
         if late:
             top.sort(key=lambda spec: spec["name"] in late)
-        focus["native_tail_tools"] = [spec["name"] for spec in top if spec["name"] in late]
+        focus["native_tail_tools"] = _inputs.resident_tail_tools((spec["name"] for spec in top), fitted)
         references, state["tool_directory"] = {}, []
         if flags["tool_search"]:
             references, state["tool_directory"], menu["names"] = tool_directory(
@@ -888,8 +920,7 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
         state["fragments"] = sections["fragments"]
         if prompt:
             rules += "\n" + contract.text("recall", "prompt_variant", text=prompt)
-        focus["state"] = "\n" + sections["state"]
-        focus["decision"] = "\n" + sections["guidance"] if sections["guidance"] else ""
+        _inputs.project_updates(focus, sections, menu["names"])
         focus["prefix_ends"] = [len(base), len(rules)]
         return rules + "\n" + sections["tools"]
 
@@ -904,6 +935,8 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
         elif diagnostic.get("truncated"):
             focus["retry_output"] = diagnostic.get("output_tokens", 0)
     await window.fit(ctx, session, focus, turn, "", top, note, render=render, select_memory=deferred_memory)
+    if fragments:
+        state["entry_notice"] = "" if focus.get("omit_memory_notice") else window._memory_notice(focus, turn)
     if "retained_knowledge" in state:
         state["retained_knowledge"]["shown"] = [row["ref"] for row in focus["knowledge"]]
     turn["retrieval_ms"] = {
@@ -935,8 +968,7 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
                  prompt_override=bool(prompt), note_override=bool(extra_note and extra_note in turn.get("inserted_note", "")))
     turn["input_map"] = dict(first=number, parts=focus["mapped_parts"], short_input=bool(focus.get("short_input")),
                              **focus.get("message_map", {}), **focus["system_map"], state=state)
-    if (has_methods and recall.visible_checklist_hits(current, receipts, turn["input_map"])
-            != state.get("checklist_search_hits", [])):
+    if has_methods and method_hits(turn["input_map"]) != state.get("checklist_search_hits", []):
         raise graph.Gap(contract.text("input_errors", "checklist"))
     _inputs.check_request(turn, request)
     frame["schema_order"] = actions
@@ -1048,7 +1080,8 @@ async def invoke(ctx, rec, frame, session, item, invocation):
         owner = recall.decision_record(rec, session["practice_id"])
         return await search(ctx, frame, session, args, invocation, shown=_inputs.memory_bindings(owner).get("shown", ()))
     if name == "publish" and name in session["controls"]:
-        source = "lines" if "lines" in args else "text" if "text" in args else "workspace"
+        source = contract.text("decision_text", "source_lines" if "lines" in args else
+                               "source_text" if "text" in args else "source_workspace")
         if "lines" in args:
             args["text"] = "\n".join(args.pop("lines"))
         request = dict(project=rec["project"], ticket=rec["ticket"], **args)
@@ -1416,6 +1449,8 @@ def interpret(ctx, rec, turn, result, request, session=None):
         if rejected_at is not None:
             frame["diagnostic"]["rejected_at"] = rejected_at
         turn.update(operation="rejected", status="rejected", error=str(exc))
+        if result.get("reasoning_blocks") and _messages.rejected_actions(frame["diagnostic"], turn):
+            frames.save_reasoning(ctx, frame["diagnostic"], turn, result, session)
     else:
         if done:
             # A journal read can fail. Leave the request retryable until its entire return is available.
@@ -1429,6 +1464,7 @@ def interpret(ctx, rec, turn, result, request, session=None):
                 number=number, ids=[str(call.get("id") or "") for call in calls],
                 content=(result.get("content") or "") if result.get("tool_calls") else "",
                 assignments=[op["arguments"] for op in items if op["name"] == "todo"]))
+            frames.save_reasoning(ctx, frame["submissions"][-1], turn, result, session)
             if retry_fields:
                 frame["submissions"][-1]["retry_fields"] = retry_fields
             issued = turn.get("issued_entries", {})
@@ -1834,7 +1870,7 @@ def receive_slot(ctx, rec, frame, session, invocation, value, began, ticket_path
     receipt["detail"] = detail or ""
     if detail:
         receipt["header"] += "\n" + detail
-    if "search_id" in session and f"search/{session['search_id']}" in rec["sources"]:
+    if "search_id" in session and contract.search_key(session['search_id']) in rec["sources"]:
         receipt["search"] = rec["meta"]["search_seq"] = session["search_id"]
     receipt["elapsed_ms"] = max(0, round(1000 * (contract.now() - began)))
     times = owner.setdefault("timings_ms", {})

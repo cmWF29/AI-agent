@@ -102,6 +102,7 @@ async def query_vector(ctx, scope, query, trace, identify):
     check_cancelled()
     if digest:
         cache[key] = (digest, vector)
+        cache["index_model"] = (digest, len(vector))
     return vector, digest
 
 
@@ -880,8 +881,8 @@ def inspection_menu(rec, turn, offered):
     for source, key in ((turn, "current_tool_search"), (prior, "previous_tool_search")):
         number = source.get("tool_lookup", {}).get("search")
         # Fitting reserves this decision's number before its final menu is saved.
-        if number and (source is turn or f"search/{number}" in sources):
-            guide.append(contract.text("disclosure", key, number=number))
+        if number and (source is turn or contract.search_key(number) in sources):
+            guide.append(contract.text("disclosure", key, source=contract.search_key(number)))
 
     # Loading a reader consumes the decision that showed the search receipt.
     # Use only its fitted, local result parts and the stored invocation bindings.
@@ -898,8 +899,8 @@ def inspection_menu(rec, turn, offered):
             receipt = owner.get("observations", {}).get(part["invocation"], {})
             number = receipt.get("search")
             shown = receipt.get("offered") if receipt.get("lookup_contracts") else receipt.get("discovered")
-            if shown and number and f"search/{number}" in sources:
-                guide.append(contract.text("disclosure", "source_search", number=number,
+            if shown and number and contract.search_key(number) in sources:
+                guide.append(contract.text("disclosure", "source_search", source=contract.search_key(number),
                                            invocation=part["invocation"], count=len(shown)))
     offered["context"] = dict(offered["context"], desc=" ".join(guide))
 
@@ -932,7 +933,7 @@ def controls(catalog=None):
 
 
 def option_type(param):
-    kind = param.get("type") or "value"
+    kind = param.get("type") or contract.text("tool_output", "unspecified_type")
     if isinstance(kind, list):
         kind = "|".join(kind)
     if kind in ("list", "array"):
@@ -1100,7 +1101,7 @@ def public_result(item, value, *, publish_failed=False):
         if value.get("ok") is not False:
             return body
         result = {key: body[key] for key in ("code", "error", "status") if key in body}
-        result.update(ok=False, scope="ticket")
+        result.update(ok=False, scope=contract.text("decision_text", "ticket_scope"))
         result.update({k: v for k, v in item["arguments"].items() if k in ("path", "pattern")})
         return result
     applied = isinstance(value, contract.Applied)
@@ -1111,7 +1112,7 @@ def public_result(item, value, *, publish_failed=False):
     if publish_failed:
         result.update(ok=False, path=item["arguments"]["path"])
         if applied or value.get("scope"):
-            result["scope"] = "ticket" if applied else value["scope"]
+            result["scope"] = contract.text("decision_text", "ticket_scope") if applied else value["scope"]
         result["error"] = value.get("error") or contract.text("invoke", "publish_failure")
         if not applied and value.get("workspace"):
             result["workspace"] = value["workspace"]
@@ -1217,8 +1218,11 @@ def observation(ctx, item, value, ok):
 
 
 def record(ctx, turn, request):
-    decision = {k: request[k] for k in ("messages", "tools", "native_prefix_chars", "native_tail_tools")
+    decision = {k: request[k] for k in ("messages", "tools", "native_prefix_chars", "native_tail_state", "native_tail_tools")
                 if k in request}
+    if any(m.get("reasoning_blocks") for m in request["messages"]):
+        from . import _frames
+        decision["reasoning_route"] = _frames.reasoning_route(ctx, request)
     turn["input_ref"] = window.archive(ctx, encode(ctx, decision))
 
 
@@ -1250,8 +1254,9 @@ def retain_entry_quotes(ctx, focus, state, entry):
             retained["vector_error"] = audit["vector_error"]
         if audit.get("fulltext", {}).get("error"):
             retained["fulltext"] = dict(error=audit["fulltext"]["error"])
-        if pending := audit.get("cache", {}).get("pending_ranges"):
-            retained["cache"] = dict(pending_ranges=pending)
+        if pending := {k: audit["cache"][k] for k in ("pending_ranges", "pending_practices")
+                       if audit.get("cache", {}).get(k)}:
+            retained["cache"] = pending
         state["retained_memory"] = focus["retained_memory"] = retained
     if knowledge := quotes["knowledge"]:
         focus["knowledge"] = knowledge
@@ -1362,6 +1367,64 @@ def _source_ranges(raw):
             intervals.extend(((first, mid), (mid, end)))
 
 
+def index_committed(ctx, head):
+    """Coalesce practice commits without retaining the writer or the live ticket."""
+    run = _run_queries.get()
+    if not run or _journal.is_private():
+        return
+    try:
+        ref = dict(head["journal"])
+        rec = {k: head[k] for k in ("project", "ticket", "id")}
+        if not (model := run[0].get("index_model")):
+            # A recovered continuation does not run retrieval. Reuse only the
+            # embedding identity of its committed root, checked again in the worker.
+            if not settings(ctx):
+                return
+            root = next((m["root_round"] for m in reversed(head["messages"]) if m.get("root_round")), 1)
+            log = ctx.storage.journal("agent/logs", ref)
+            turn = log.read("practice", root).get(str(root), {})
+            caches = (turn.get(k, {}).get("cache", {}) for k in ("memory_lookup", "tool_lookup", "note_lookup"))
+            model = next(((c["model_digest"], c["dimensions"]) for c in caches
+                          if c.get("model_digest") and c.get("dimensions")), None)
+            if not model:
+                return
+            run[0]["index_model"] = model
+        digest, dimensions = model
+        scope = [rec["project"], rec["ticket"], rec["id"]]
+        index = _vector_store(ctx, scope, {}, dimensions, digest, ref["id"])
+        if run[0].get("index_ready") != index.identity:
+            # Only the claimed writer initializes a file. Never recreate a
+            # deleted or superseded index from a delayed background page.
+            with index as db:
+                if db.disabled:
+                    return
+            run[0]["index_ready"] = index.identity
+        index.existing = True
+        projection = contract.indexing_context()
+        next_page = None
+
+        async def advance(stopped):
+            nonlocal next_page
+            if stopped():
+                return False
+            if next_page is None:
+                with projection(), run_queries(stopped):
+                    cache = dict(model_digest=digest, hits=0, indexed=0)
+                    await verify_model(ctx, cache)
+                    check_cancelled()
+                    log = ctx.storage.journal("agent/logs", ref)
+                    snapshot = dict(rec, practices=_journal.Practices(log, ref))
+                    with index as db:
+                        if db.disabled:
+                            return False
+                        next_page = await sync_memory(ctx, snapshot, db, cache, worker=True)
+            return await next_page(stopped) if next_page else False
+
+        ctx.runtime.defer_index(rec["id"], advance, identity=index.identity, endpoint=embedding_endpoint(ctx))
+    except Exception as exc:
+        logging.getLogger(__name__).warning("Memory scheduling paused for %s (%s)", head["id"], type(exc).__name__)
+
+
 async def stage_input(ctx, rec, turn):
     """Warm the current user field. Keep its completion frontier independent of cache residency."""
     raw = content.user_message(turn)
@@ -1410,7 +1473,8 @@ def memory_documents(ctx, rec, turns, view, filters, *, snapshot=False, browse=F
         tool = filters.get("tool")
         if tool and tool != turn.get("tool") and tool not in turn.get("executed", []):
             continue
-        for source in window.memory_sources(ctx, rec["id"], turn, view, sources=rec.get("sources"), log=log):
+        for source in window.memory_sources(ctx, rec["id"], turn, view, sources=rec.get("sources"), log=log,
+                                            origin_filter=filters.get("origin")):
             side, part = source["view"], source["part"]
             stamp = window.observation_time(turn, side)
             if not literal.matches(source["origin"], stamp, filters):
@@ -1438,7 +1502,7 @@ def memory_documents(ctx, rec, turns, view, filters, *, snapshot=False, browse=F
     return docs
 
 
-def _pending_page(ctx, db, revision, digest, remaining, pending, *, staging=None):
+def _pending_page(ctx, db, revision, digest, remaining, pending, *, staging=None, promote=False):
     """A finite snapshot. The queue owns no live frame, journal, lease or model call."""
     def profile():
         return settings(ctx), embedding_window(ctx.cfg["todos"])
@@ -1468,6 +1532,10 @@ def _pending_page(ctx, db, revision, digest, remaining, pending, *, staging=None
             # Content is immutable across journal revisions. Even a superseded binding
             # can safely pass this batch to the newer snapshot of the same index.
             vectors = dict(zip(missing, embeddings, strict=True))
+        if promote:
+            rows = [row for token in batch for row in remaining[token][1]]
+            db.promote(vectors, rows, revision)
+            return batch
         if staging:
             staging["count"] += len(batch)
         if vectors or staging:
@@ -1493,7 +1561,7 @@ def _pending_page(ctx, db, revision, digest, remaining, pending, *, staging=None
             raise
         if not batch:
             return False
-        if revision is None:
+        if revision is None or promote:
             return bool(batches)
         rows = [row for token in batch for row in remaining[token][1]]
         after = pending.copy()
@@ -1556,13 +1624,16 @@ def _advance(value, used):
     raise ValueError(contract.text("vector_messages", "lookup_failed"))
 
 
-def _ordered_ranges(ctx, db, docs, resuming, positions=None):
+def _ordered_ranges(ctx, db, docs, resuming, positions=None, *, include_short=False):
     """Stable coordinates count from the end, independent of cache residency."""
     owners = {}
-    for key, doc in docs.items():
-        if doc["origin"].get("excerpt"):
-            owner = str(doc["origin"]["number"])
-            owners.setdefault(owner, {}).setdefault(db.content_key(vector_key_text(ctx, doc["text"])), []).append(key)
+    # Advance all occurrences of a digest together, even when a short record
+    # repeats a longer field's excerpt. The frontier counts consecutive offsets.
+    for key, doc in sorted(docs.items(), key=lambda item: bool(item[1]["origin"].get("excerpt"))):
+        owner = str(doc["origin"]["number"])
+        if include_short or owner in resuming or doc["origin"].get("excerpt"):
+            token = db.content_key(vector_key_text(ctx, doc["retrieval"]))
+            owners.setdefault(owner, {}).setdefault(token, []).append(key)
     entries = {}
     for owner, keyed in owners.items():
         offsets = [k for group in keyed.values() for k in group]
@@ -1573,7 +1644,7 @@ def _ordered_ranges(ctx, db, docs, resuming, positions=None):
             pending = resuming[owner]
             offsets = (offsets[-pending:] if isinstance(pending, int) else
                        [key for hi, lo in pending["intervals"] for key in offsets[size-hi:size-lo+1]])
-        entries.update({k: docs[k]["text"] for k in offsets})
+        entries.update({k: docs[k]["retrieval"] for k in offsets})
     return entries
 
 
@@ -1598,16 +1669,16 @@ def _processed(ctx, db, rec, log, cursor, changes, docs, resuming, pending, stag
             if not old:
                 continue
             original = memory_documents(ctx, rec, old.values(), "exchange", {}, log=previous)
-            unprocessed = _ordered_ranges(ctx, db, original, pending) if owner in pending else {}
+            unprocessed = _ordered_ranges(ctx, db, original, pending, include_short=True) if owner in pending else {}
             for key, doc in original.items():
                 if key not in unprocessed and key in docs and doc["retrieval"] == docs[key]["retrieval"]:
                     completed.add(key)
     return completed
 
 
-async def sync_memory(ctx, rec, db, cache, *, view="exchange", filters=None, automatic=False):
+async def sync_memory(ctx, rec, db, cache, *, view="exchange", filters=None, automatic=False, worker=False):
     while True:
-        result = await _sync_page(ctx, rec, db, cache, view=view, filters=filters, automatic=automatic)
+        result = await _sync_page(ctx, rec, db, cache, view=view, filters=filters, automatic=automatic, worker=worker)
         if result is not _PROGRESS_CHANGED:
             return result
         cache["concurrent"] = True
@@ -1616,11 +1687,13 @@ async def sync_memory(ctx, rec, db, cache, *, view="exchange", filters=None, aut
 _PROGRESS_CHANGED = object()
 
 
-async def _sync_page(ctx, rec, db, cache, *, view, filters, automatic):
+async def _sync_page(ctx, rec, db, cache, *, view, filters, automatic, worker):
     turns = rec["practices"]
     log = getattr(turns, "log", None)
     revision = log.revision if log is not None else 0
     cursor, unfinished, failure, staging = db.progress(include_failure=True, include_staging=True)
+    if worker and cursor > revision:
+        return
     resuming = {}
     if not automatic or log is None or db.private or db.transient:
         failure = None
@@ -1640,20 +1713,21 @@ async def _sync_page(ctx, rec, db, cache, *, view, filters, automatic):
         cache.update(revision=revision, changed=len(changes))
         if cursor == revision and not changes and not failure:
             return
-        docs = memory_documents(ctx, rec, changes.values(), "exchange", {})
-    positions = {}
-    ranges = _ordered_ranges(ctx, db, docs, resuming, positions)
-    completed = _processed(ctx, db, rec, log, cursor, changes, docs, resuming, unfinished, staging)
-    short = {k: v.get("retrieval", v["text"]) for k, v in docs.items()
-             if not v["origin"].get("excerpt") and str(v["origin"]["number"]) not in resuming}
-    reused = {k: db.content_key(vector_key_text(ctx, short.pop(k))) for k in completed if k in short}
-    keys = await index_documents(ctx, db, short, cache)
-    keys.update(reused)
+        docs = memory_documents(ctx, rec, changes.values(), "exchange", {}, log=log)
     defer = getattr(getattr(ctx, "runtime", None), "defer_index", None)
     if db.private or db.transient or log is None:
         defer = None
+    live = bool(defer and _run_queries.get() is not None)
+    positions = {}
+    ranges = _ordered_ranges(ctx, db, docs, resuming, positions, include_short=live)
+    completed = _processed(ctx, db, rec, log, cursor, changes, docs, resuming, unfinished, staging)
+    short = {k: v.get("retrieval", v["text"]) for k, v in docs.items()
+             if k not in ranges and not v["origin"].get("excerpt") and str(v["origin"]["number"]) not in resuming}
+    reused = {k: db.content_key(vector_key_text(ctx, short.pop(k))) for k in completed if k in short}
+    keys = await index_documents(ctx, db, short, cache)
+    keys.update(reused)
     if ranges:
-        background = cache.get("concurrent") or defer and _run_queries.get() is not None
+        background = cache.get("concurrent") or live
         tokens, known = await _range_batch(ctx, db, ranges, cache, background=background, completed=completed)
         keys.update(tokens)
     intervals, remaining = {}, {}
@@ -1677,6 +1751,7 @@ async def _sync_page(ctx, rec, db, cache, *, view, filters, automatic):
             rows.append(row)
     pending = {k: _frontier(v) for k, v in intervals.items()}
     # Rebuild only a genuinely changed owner. A resumed suffix must not erase its completed prefix.
+    check_cancelled()
     if db.update({}, expected=cursor, revision=revision, owners=[int(k) for k in changes if k not in resuming],
                  passages=rows, expected_pending=unfinished, pending=pending, observe_progress=True,
                  seen_failure=failure, expected_staging=staging):
@@ -1688,7 +1763,30 @@ async def _sync_page(ctx, rec, db, cache, *, view, filters, automatic):
         return docs
     if defer and (pending or unfinished):
         page = _pending_page(ctx, db, log.revision, cache["model_digest"], remaining, pending) if pending else None
+        if worker:
+            return page
         defer(rec["id"], page, identity=db.identity, endpoint=embedding_endpoint(ctx))
+
+
+def _ready_snapshot(ctx, rec, log, db, cache, page, automatic):
+    """Invalidate stale owners by key. Never open historical source bodies during live vector lookup."""
+    cursor, pending, failure = db.progress(include_failure=True)
+    changed = log.changes("practice", cursor, keys_only=True)
+    page["_through"] = log.revision
+    cache.update(revision=log.revision, indexed_revision=cursor, changed=len(changed))
+    if failure and automatic:
+        cache["range_failure"] = True
+        db.update({}, expected=cursor, revision=cursor, seen_failure=failure)
+    if changed:
+        page["_changed"] = [int(k) for k in changed]
+        cache["pending_practices"] = len(changed)
+    counts = {k: v if isinstance(v, int) else v["count"] for k, v in pending.items() if k not in changed}
+    if counts:
+        cache.update(pending_ranges=sum(counts.values()), pending_owners=counts)
+    if changed or pending:
+        _run_queries.get()[0]["index_ready"] = db.identity
+        index_committed(ctx, dict(rec, journal=dict(id=log.uid, revision=log.revision)))
+    return cursor
 
 
 async def search_memory(ctx, rec, args, view, trace):
@@ -1701,7 +1799,7 @@ async def search_memory(ctx, rec, args, view, trace):
         if not settings(ctx):
             raise graph.Gap(contract.text("vector_messages", "missing_model"))
         started = contract.now()
-        # Reserve the gap between query and fresh short-record embeddings.
+        # Keep the foreground query and ready snapshot together.
         # Selection and main inference run outside this scope.
         with _foreground(ctx):
             target, index = await memory_query(ctx, query, scope, trace, log.uid if log is not None else None)
@@ -1710,15 +1808,20 @@ async def search_memory(ctx, rec, args, view, trace):
             if log is not None:
                 trace["journal"] = dict(id=log.uid, revision=revision)
             with index as db:
-                if db.disabled:
+                if db.disabled or (db.transient and log is not None and _run_queries.get() is not None):
                     trace["cache"]["hot_unavailable"] = True
                     raise graph.Gap(contract.text("lookup", "partial"))
-                docs = await sync_memory(ctx, rec, db, trace["cache"], view=view,
-                                         filters=args, automatic=trace.get("automatic"))
                 automatic = trace.get("automatic")
                 exact = "" if automatic else query.strip()
                 take = max(policy.recall.index_page, policy.recall.candidates, policy.recall.archive)
                 page = dict(args, _take=take, _skip=args.get("offset", 0))
+                if (log is not None and not db.private and _run_queries.get() is not None
+                        and getattr(ctx.runtime, "defer_index", None)):
+                    docs = None
+                    revision = _ready_snapshot(ctx, rec, log, db, trace["cache"], page, automatic)
+                else:
+                    docs = await sync_memory(ctx, rec, db, trace["cache"], view=view,
+                                             filters=args, automatic=automatic)
                 if automatic and (db.transient or db.private):
                     page.pop("_take")
                 count, hits = db.ranking(target, view, page, exact, revision)
@@ -1763,32 +1866,36 @@ async def search_memory(ctx, rec, args, view, trace):
 
 async def browse_memory(ctx, rec, args, view, trace):
     """List latest whole practices without asking the embedding index for a query."""
-    docs = memory_documents(ctx, rec, rec.get("practices") or [], view, args, snapshot=True, browse=True)
+    turns = rec.get("practices") or []
+    if isinstance(turns, _journal.Practices):
+        last = min(turns.last, args.get("before", turns.last + 1) - 1)
+        recent = (turns.get(number) for number in range(last, 0, -1))
+    else:
+        recent = reversed(turns)
     grouped = {}
-    for key, doc in docs.items():
-        origin = doc["origin"]
-        grouped.setdefault(origin["number"], []).append((key, doc))
-    numbers = sorted(grouped)
-    selected, count = [], 0
-    for number in reversed(numbers):
-        rows = grouped[number]
-        rows.sort(key=lambda item: 0 if item[1]["origin"]["view"] == "input" else 1)
-        if selected and count + len(rows) > policy.recall.memory_list:
+    count = 0
+    for turn in recent:
+        if not turn:
+            continue
+        docs = memory_documents(ctx, rec, [turn], view, args, snapshot=True, browse=True)
+        if not docs:
+            continue
+        if grouped and (len(grouped) >= args.get("limit", policy.recall.memory_list)
+                        or count + len(docs) > policy.recall.memory_list):
+            trace["next_before"] = next(reversed(grouped))
             break
-        selected.insert(0, number)
-        count += len(rows)
-        if count >= policy.recall.memory_list:
-            break
+        grouped[turn["practice_id"]] = list(docs.items())
+        count += len(docs)
+    selected = list(reversed(grouped))
     chosen = [item for number in selected for item in grouped[number]]
     ranking = []
     for rank, (key, doc) in enumerate(chosen, 1):
         origin = doc["origin"]
         row = dict(origin, candidate=key, rank=rank, text=doc["text"], exact=True)
         ranking.append(row)
-    trace.update(collection="practices", ranking_kind="listing", population=len(docs), selected=selected,
+    trace.update(collection="practices", ranking_kind="listing",
+                 population=None if "next_before" in trace else count, selected=selected,
                  ranking=ranking)
-    if selected and numbers and selected[0] > numbers[0]:
-        trace["next_before"] = selected[0]
 
 
 def matching_lines(raw, term, start, limit):
@@ -1991,7 +2098,7 @@ async def _reheat(ctx, rec, page, trace, matches, audit):
     keys = [f"practice/{r['number']}/{r['view']}/{r['part']}/{r['offset']}" for r in matches]
     audit["reheated"] = db.warm(keys, revision)
     cache = trace["cache"]
-    if not cache.get("evicted") or audit["reheated"] == len(keys):
+    if cache.get("pending_practices") or not cache.get("evicted") or audit["reheated"] == len(keys):
         return
     cold = {row["candidate"]: row for row in trace["ranking"]
             if "lexical_rank" in row and "vector_rank" not in row}
@@ -2009,6 +2116,16 @@ async def _reheat(ctx, rec, page, trace, matches, audit):
         operations = [turn.get("tool"), *turn.get("executed", [])]
         passages.append((key, row["number"], token, row["view"], True, operations, origin))
     if passages:
+        if _run_queries.get() is not None and getattr(ctx.runtime, "defer_index", None):
+            # Promotion is opportunistic. Let a fresh staging request supersede it.
+            remaining = {}
+            for row in passages:
+                token = row[2]
+                remaining.setdefault(token, (values[token], []))[1].append(row)
+            page = _pending_page(ctx, db, revision, cache["model_digest"], remaining, {}, promote=True)
+            ctx.runtime.defer_index(rec["id"], page, identity=db.identity, staging=True, endpoint=embedding_endpoint(ctx))
+            audit["promotion_queued"] = len(passages)
+            return
         known = db.existing_known(values)
         missing = [token for token in values if token not in known]
         vectors = {}
@@ -2063,18 +2180,19 @@ async def active_memory(ctx, rec, turn, query, *, parts=(), current_text=""):
         present = {part["invocation"] for part in parts if part["kind"] in ("result", "evidence") and part.get("invocation")}
         audit["ranked"] = len(trace["ranking"])
         considered = {}
+        covered = set()
         for hit, row in _memory_nominations(trace["ranking"], considered, page[2] if page else None):
             if hit.get("origin") == "model_output" and hit["number"] in returning:
                 row["excluded"] = "returning_batch"
-                continue
-            if hit["view"] == "output" and hit.get("status") not in (None, "done"):
-                row["excluded"] = "unfinished"
-                audit["omitted_submissions"] = audit.get("omitted_submissions", 0) + 1
                 continue
             try:
                 original = window.candidate(ctx, hit, trace, record=record)
                 source = record.get("turn") if record.get("number") == str(hit["number"]) else None
                 source = source or decision_record(rec, hit["number"])
+                if hit["view"] == "output" and source.get("status", hit.get("status")) != "done":
+                    row["excluded"] = "unfinished"
+                    audit["omitted_submissions"] = audit.get("omitted_submissions", 0) + 1
+                    continue
                 passage = automatic_quote(original, source, present, assignments)
             except (graph.Gap, KeyError) as exc:
                 row.update(excluded="unavailable", error=str(exc))
@@ -2122,14 +2240,33 @@ async def active_memory(ctx, rec, turn, query, *, parts=(), current_text=""):
                            status=hit.get("status") or source.get("status") or contract.text("memory_labels", "unknown"))
             preview = dict(origin=passage["origin"], practice=hit["number"], scope=passage["scope"],
                            description=passage.get("tool_record", text))
+            if passage["origin"] == "model_output" and passage["part"] != "model_output":
+                preview["part"] = passage["part"]
             if passage.get("excerpt") or ("limit" in passage and "chars" in passage
                                           and passage["limit"] < passage["chars"]):
                 passage["excerpt"] = True
                 preview.update(offset=hit["offset"], chars=hit["chars"])
             descriptions.append(preview)
             candidates.append(passage)
+            if hit.get("covers_submission"):
+                covered.add((hit["number"], hit["covers_submission"]))
             if len(candidates) >= policy.recall.candidates:
                 break
+        if covered:
+            # Only an admitted receipt carrying the very same public arguments
+            # can replace the corresponding submitted call, regardless of rank.
+            positions = {}
+            for index, candidate in enumerate(candidates, 1):
+                if (candidate["number"], candidate["part"]) not in covered:
+                    candidate["position"] = positions[index] = len(positions) + 1
+            candidates = [candidates[i-1] for i in positions]
+            descriptions = [descriptions[i-1] for i in positions]
+            for row in considered.values():
+                if position := row.pop("position", None):
+                    if position in positions:
+                        row["position"] = positions[position]
+                    else:
+                        row["excluded"] = "duplicate"
         audit["ranked"] = len(trace["ranking"])
         audit["candidates"] = [considered[index] for index in sorted(considered)]
         if not candidates:
@@ -2168,8 +2305,8 @@ async def conversation(ctx, rec, args, *, session=None):
     filters = dict(query=page["query"], before=rows[-1]["practice"])
     try:
         await search_memory(ctx, rec, filters, "input", trace)
-        if pending := trace.get("cache", {}).get("pending_ranges"):
-            page["indexing"] = contract.text("recall", "pending_ranges", count=pending)
+        if notice := window.indexing_notice(trace):
+            page["indexing"] = notice
         if trace.get("vector_error"):
             page["related_error"] = contract.text("vector_messages", "unavailable")
             return page
@@ -2213,7 +2350,8 @@ async def lookup(ctx, rec, args, session, invocation):
     view = args.pop("view", "exchange")
     if view not in ("exchange", "input", "output"):
         raise graph.Gap(contract.text("lookup", "view"))
-    extra = sorted(set(args) - {"query", "before", "tool", "source", "since", "until", "offset"})
+    extra = sorted(set(args) - {"query", "before", "tool", "source", "since", "until",
+                                "offset" if "query" in args else "limit"})
     if extra:
         raise graph.Gap(contract.text("lookup", "unknown_fields", fields=", ".join(extra)))
     query = args.get("query", "")
@@ -2242,8 +2380,8 @@ async def lookup(ctx, rec, args, session, invocation):
         end = args.get("offset", 0) + len(info["matches"])
         info["population"] = trace["passages"]
         info["next_offset"] = end if end < info["population"] else None
-    if pending := trace.get("cache", {}).get("pending_ranges"):
-        info["indexing"] = contract.text("recall", "pending_ranges", count=pending)
+    if notice := window.indexing_notice(trace):
+        info["indexing"] = notice
     if trace.get("next_before"):
         info["next_before"] = trace["next_before"]
         info["read"] = contract.text("lookup", "more", before=trace["next_before"])
@@ -2255,11 +2393,11 @@ async def lookup(ctx, rec, args, session, invocation):
         except Exception:
             info["related_error"] = contract.text("vector_messages", "unavailable")
     if trace.get("vector_error") or any(trace.get("cache", {}).get(k)
-                                      for k in ("pending_ranges", "range_failure", "evicted")):
+                                      for k in ("pending_ranges", "pending_practices", "range_failure", "evicted")):
         info["observation"] = contract.text("lookup", "partial")
     elif not trace.get("ranking") and trace.get("passages"):
         info["observation"] = contract.text("lookup", "end")
-    elif not trace.get("population"):
+    elif trace.get("population") == 0:
         info["observation"] = contract.text("lookup", "no_match" if query.strip() else "no_records")
     return info
 
@@ -2316,7 +2454,8 @@ def bind_memory(ctx, turn, item, session):
         raise graph.Gap(contract.text("read_archive", "stale_index"))
     args.setdefault("view", row["view"])
     if (args.get("view") == row.get("view") and row.get("part") and
-            (row["part"] in ("user_input", "todo_assignment", "model_output") or row.get("invocation"))):
+            (row["part"] in ("user_input", "todo_assignment") or row.get("origin") == "model_output"
+             or row.get("invocation"))):
         args["part"] = row["part"]
     reference = {k: v for k, v in item["arguments"].items() if k in ("search", "index", "view")}
     return dict(item, arguments=dict(args, number=number), memory_reference=reference)
@@ -2406,6 +2545,7 @@ def archive_source(ctx, rec, args):
                         origin="tool_receipt", invocation=part,
                         receipt_status=contract.receipt_status(receipt)), window.resolve(ctx, receipt["ref"])
         if (part in ("user_input", "todo_assignment", "model_output")
+                or part.startswith(("submitted.", "rejected.", "commentary."))
                 or any(part.startswith(key + "/") for key, _ in content.recorded_receipts(turn))):
             for item in window.memory_sources(ctx, rec["id"], turn, view, sources=rec.get("sources")):
                 if item["part"] == part:

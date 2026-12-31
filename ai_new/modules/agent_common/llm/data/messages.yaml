@@ -19,7 +19,8 @@ initial_input: Unexpected nonempty initial tool input in the stream.
 outside_block: Delta outside a stream block.
 text_block: Text outside a text block.
 argument_block: Arguments outside a tool block.
-unexpected_delta: Unexpected delta in a text or tool block.
+unexpected_delta: Unexpected delta for this content block.
+invalid_thinking: Invalid thinking block or mismatched assistant history. No operation ran.
 stop_conflict: Conflicting stop reasons.
 malformed_event: Malformed message event.
 incomplete: Incomplete message. No tool call can be executed.
@@ -88,6 +89,7 @@ qwen_generate: "<|im_start|>assistant\n"
 qwen_think_start: '<think>'
 qwen_think_end: '</think>'
 qwen_thinking_off: "${opening}\n\n${closing}\n\n"
+qwen_thinking_history: "${opening}\n${thought}\n${closing}\n\n${body}"
 qwen_receipt: "<tool_response>\n${body}\n</tool_response>"
 qwen_call: "${start}\n${body}\n${end}"
 qwen_tools: |-
@@ -99,6 +101,11 @@ qwen_tools: |-
   ${example}
 qwen_tail_tools: |-
   Additional tools loaded by means for this turn:
+  <tools>
+  ${definitions}
+  </tools>
+qwen_dynamic_tools: |-
+  Additional tools for this turn:
   <tools>
   ${definitions}
   </tools>
@@ -122,6 +129,15 @@ qwen_nonblank: 'text'
 qwen_shared_mark: '…$index'
 qwen_shared_fields: '$mark = flat keys here: $fields'
 provider_forms: 'Forms (? optional) $calls'
+strict_bounds: '$description Hive checks $limits.'
+strict_optional: '$description Use $marker to omit this field, including when outside the chosen form.'
+strict_omit: omit
+strict_null: '~null'
+strict_missing: '~omit'
+strict_prefix: '~'
+strict_null_usage: '$description Use "$marker" for null.'
+strict_escape: '$description Double an initial "$prefix" in literal strings.'
+strict_unsupported: 'Unsupported DeepSeek strict tool schema at $field. Check the registered parameter types and constraints.'
 qwen_grammar_invalid: 'Unsupported or invalid native parameter constraint: $field.'
 qwen_grammar_item: '(separator $item)'
 qwen_grammar_optional_line: 'line?'

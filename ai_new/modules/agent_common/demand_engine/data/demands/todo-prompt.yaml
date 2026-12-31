@@ -59,7 +59,7 @@ what:
     Render missing Memory and lookup metadata using the configured fallback labels.
     Reject unmapped sections and unpaired native calls before inference.
     Record the end of the leading identity and rules for the resident tool
-    menu. Keep optional Note guidance with each Note. Never parse
+    menu. Keep optional Note guidance with the visible Notes. Never parse
     rendered text to find the insertion point.
     Keep optional Hive Checklist Notes with the first user message after the
     assignment and its entry references. Revalidate retained indices against the
@@ -69,11 +69,14 @@ what:
     Keep each assistant call batch adjacent to its results. Measure and submit
     the same order across providers, recovery and rebuilt checkpoints.
     Preserve the original layout on exact replay of older recordings.
-    Explain semantic retrieval beside each automatic Note. Its ranking estimates
-    relevance without assigning priority or requiring action. Keep the choice with
-    each Note, outside the system message. The model decides what helps this Todo,
+    Label each automatic Note as a semantic match. Once per visible group,
+    outside the system message, explain that semantic ranking estimates relevance
+    without assigning priority, requiring action or establishing applicability.
+    The model compares each situation with the immediate
+    assignment, the actual object of the work and the evidence, distinguishing
+    what is hypothetical. It decides what helps this Todo,
     may skip the Note or use individual questions directly, and can invoke all
-    steps in order with the native checklist run action and this request's Note
+    steps in order on one issue with the native checklist run action and this request's Note
     number as index. It can disregard every Note, return plain text
     or use an available operation without answering any Note. Only explicit
     owner requirements can withhold a return. Never infer activity from recall.
@@ -81,6 +84,8 @@ what:
     Its visible index stays bound to that version on return, including rebuild.
     Let provider adapters render alternatives from the shared parameter schema.
     Do not append a second signature list to the common description.
+    Within a tool, show shared argument notes once across its alternatives.
+    Keep each tool self-contained, including when another tool has an identical field.
     Record the source key and rendered size of each selected prompt fragment.
     Record substitutions of delegated fields and Checklist steps as character ranges.
     Quote the four submitted fields as background, identifying the issuing practice.
@@ -95,6 +100,14 @@ what:
     recorded names in order. Use the pre-adapter source map for providers which split
     the system role from messages or merge consecutive tool results. Preserve raw wire data.
     Keep the stable preamble to identity, responsibility, scope and call mechanics.
+    Bind entry lookup notices once, including partial Memory indexing with no quotes.
+    Label return_guide sections by practice outside the assignment and tool output
+    bodies. Record initial tool references and inventory before optional Notes, then append
+    changes with the receiving batch. Recheck access, signatures, forms and fresh
+    receipts independently. A historical notice cannot grant an operation.
+    Keep fitted notices with their original batches through continuation, recovery and
+    rebuilt checkpoints. Remove them with evicted batches. Drop a rejection's diagnostics
+    after correction. Preserve all spans on layout changes.
     Explain that an accepted batch fixes all arguments before execution. Calls run
     in submission order, including after tool errors. The issuing Todo can use
     the receipts to choose new arguments when it resumes after the batch.
@@ -147,12 +160,14 @@ what:
     field or reference, its valid domain and any effects. It does not select a record,
     prescribe another operation or propose a strategy. A stored procedure belongs to
     a Checklist. Keep claims and receipt evidence attributed to their sources.
-    When the fitted menu includes todo, identify the model as manager of the
-    current Todo at every level, including children and Checklist steps.
-    Let the model judge whether it can produce the requested result here with the
-    information and tools available, what smaller part it could delegate and how
-    it would use the reply. Rewording the assignment or adding background alone
-    does not divide the work. Require no written justification. The caller keeps
+    Define a Todo as an independent assignment whose recipient owns its result.
+    When the fitted menu includes todo, explain delegation at every level,
+    including children and Checklist steps. The caller briefs a fresh agent
+    on a self-contained part and resumes its own task after the batch returns.
+    Leave strategy to the model. Explain that paging here accumulates text and
+    rounds, a script can reduce the output before return, and separate Todos can
+    inspect distinct portions when only conclusions are needed. Disclose returned
+    tool receipts alongside replies. Require no written justification. The caller keeps
     responsibility for the whole and supplies context and an expected result
     for each delegated part. Describe returning separately, only when available.
     The same tool can transfer responsibility for all remaining work to a
@@ -188,10 +203,18 @@ what:
     internal interfaces. Ask the user for missing decisions, never for protocol fields.
     A requested output describes what to return. It cannot establish a result.
     Use the same field definition for native calls, compact signatures and corrections.
-    Use the same field meanings for todo and checklist.run. The fields describe the
-    delegated task, its evidence and limits, and the result needed by its caller.
-    Keep the broader purpose with the caller. Show a method's shared assignment
-    as background and the current step as the work to return. Present an accepted
+    Use the same field meanings for todo and checklist.run. Ask the caller to
+    specify the outcome, identify the target and sources precisely, explain
+    relevant progress, evidence and gaps, preserve applicable boundaries and
+    state the result needed. Each recipient works independently of the caller's
+    conversation. Recall cannot guarantee missing details. The model decides
+    what is relevant and sufficient. Never infer or fill any field.
+    For checklist.run, guide the caller to match the questions to one target or
+    uncertainty and retain responsibility for the larger task. Supply the objective,
+    just enough relevant facts, sources and limits for independent answers, and
+    the answers and evidence needed for the caller's decision. Give this background
+    once without repeating the questions. Hive appends one exact focus question
+    per Todo. Only that question is the step's assignment. Present an accepted
     assignment in ordinary language, ending with the result due to the caller.
     Preserve the four literal fields and their offsets without showing call keys.
     On an exact handoff, identify how many upstream callers with the same brief
@@ -281,18 +304,24 @@ what:
     the scope of capability discovery and the effect of a reply during correction.
     With reader access, take one current Ticket Files snapshot whenever preparing a
     new request, including child entry, tool and child returns, corrections and recovery.
-    Disclose the count once, including a confirmed zero. Report a failed lookup as unknown.
+    Disclose the count on entry and when it changes, including a confirmed zero.
+    Report a failed lookup as unknown.
     Preserve the prepared snapshot on replay and rebuild. Never use a child reply as inventory.
     Without reader access disclose neither inventory nor paths.
     Bind the reader for a nonempty or unavailable inventory. Keep file contents private until read.
     Only on correction, show the complete nonempty list of relative paths as JSON data
-    in the first user message before optional Notes. Map it separately as ticket_paths. Omit the list
+    after the correction. Map it separately as ticket_paths. Omit the list
     when incomplete, larger than recall.inline_chars or under window pressure. Leave the
     count and reader in place. Keep paths out of recall queries and the assignment.
     After a confirmed publication keep the reader available for inspection. Do not claim completeness
     or relevance from an attachment count, a byte size, a saved file or a model's reply.
     Disclose calls from the available tool definitions. Each tool owns its receipt descriptions.
-    Surface an available page cursor and exact repeated receipt content beside the task.
+    Surface an available page cursor and exact repeated receipt content beside the
+    returning batch. Keep the reader and next_page descriptions independent of cursor
+    values. Offer next_page only for a verified live reader and bind the recorded
+    invocation, original arguments and new cursor again at execution. When fitting
+    evicts the batch carrying the still-live position, append it to the current tail.
+    Do not repeat it while the same notice remains visible.
     Compare by tool, status and archived content digest. This says nothing about the effects,
     task completion or the merit of repeating an action. Keep these notices out of Memory
     and retrieval queries. Keep repeated calls and their original results in the archive.
@@ -312,10 +341,29 @@ what:
     Include this on every prepared Todo decision, even without delegation,
     through tool and child returns, correction, recovery and checkpoint rebuild.
     Omit unknown capacities. Keep these facts out of retrieval and selection.
-    Measure the final messages including call arguments before admission. Under window pressure
+    When less than one more output reserve would fit after the current one,
+    show the estimated space left for generation before the notice. Append it
+    at the end of the final message, outside authored input and result bodies.
+    This estimate expires with this request.
+    Only when todo is callable, distinguish delegating for a reply from handing
+    off the remaining work without resuming. Both require authored background.
+    The model chooses whether and when to do either. Measure again with the
+    notice and omit it if it would displace evidence or consume the reserve.
+    Keep failure IDs with their receipts. Only restore missing IDs at the tail
+    when a combined Archive reference replaced individual failure headings.
+    Measure the final messages including call arguments and any supported
+    same-Todo assistant reasoning blocks before admission. Under window pressure
     first retire the oldest complete prior batches in issue order, including
-    their calls and all paired results. Record the omitted practices and keep
-    originals readable through Archive. Then, if needed, retire earlier actions
+    their reasoning, calls and all paired results. Record the omitted practices
+    and keep the original public evidence readable through Archive. If the
+    remaining reasoning still prevents a fit, omit it by whole issuing practice,
+    oldest first. Preserve the public call and result pair where the provider
+    accepts this. On a route requiring the original reasoning with native
+    calls, try compact receipt references first. If that still cannot fit,
+    retain the batch as attributed evidence without a native assistant turn.
+    Record this boundary across
+    continuations and rebuilds. Never turn reasoning into visible text, files
+    or Memory. Then, if needed, retire earlier actions
     in the returning batch in order. A reference replaces an entire call and result together.
     Preserve receipt IDs and Archive locations. Report the count and first and last
     issuing practices of omitted batches without asking the Todo to read them.
@@ -423,10 +471,17 @@ what:
     room for the reply reserve, resume fitting with that count. Reuse counts
     only for an identical rendering within this decision. Preserve the output
     reserve and record the final sizing method and count.
+    Measure the new batch together against the provider window. Keep the system,
+    retained prefix, native calls, receipt headers, menus and generation reserve
+    outside its budget. Divide the remaining tokens by context.receipt_divisor.
+    Keep authored Checklist replies in the prefix and count their nested tool
+    evidence with other receipts. Keep bodies that fit. Replace large receipts first with private workspace
+    files or readable Archive ranges, then measure again with the actual notices.
+    When the prefix itself cannot fit, apply normal history eviction first.
     Archive blocks that exceed the entire input budget on their own before displacing smaller blocks.
-    For an oversized result, excerpted assignment or omitted span, explain
-    that the text did not fit the window. Give the relative path and character
-    count of its text file in the ticket workspace.
+    For an oversized result, excerpted assignment or omitted span, give the relative path and character
+    count of its text file in the ticket workspace. Include the exact exec cwd
+    for private files once in the file guidance, including with project roots.
     Save the original assignment for an excerpt. For a range of assembled
     history save just that range and identify its offset in the original input.
     Preserve the exact UTF-8 text. Only expose files readable through exec in
@@ -459,7 +514,7 @@ what:
     The file holds the saved response itself. Never replace it with instructions
     to repeat the operation or search Memory.
     Preserve the receipt identity, status, argument references, saved character
-    count and known losses. Omit paging directions for invisible result bodies.
+    count and known losses. A file pointer never grants paging access.
     Only the model decides whether to use a method, issue another Todo or return.
     Plain text ends the current task without creating or publishing files. Fenced code is displayed.
     A reply records what the model said. Only tool receipts carry operation status.
@@ -511,7 +566,7 @@ what:
     messages by their recorded provenance. No message has a machine-assigned verdict.
     On a ticket with no earlier practice, expose the empty scope and skip only the automatic
     Note candidates declared to require history. Keep manual discovery available.
-    The current rejection belongs to its live correction. Never quote a rejected submission as Memory.
+    The current rejection belongs to its live correction. Never quote a rejected submission in automatic Memory.
     Index the mapped authored input of the first practice independently of the response.
     Retain its origin and practice number after rejection, interruption or failure,
     even without usage or a reply. Follow the frame predecessor or the recorded retry
@@ -571,8 +626,9 @@ what:
     Preserve literal native prose and the authored text of done without copied
     receipt suffixes. Read older archived decisions according to their recorded
     format. Never reconstruct argument lists from reply text.
-    Omit rejected, interrupted or failed decisions and replayed exchanges from
-    Memory. Classify historical readbacks from their recorded reader or operation
+    Omit interrupted or failed decisions and replayed exchanges from Memory.
+    Keep rejected native calls available only for explicit lookup without their
+    correction diagnostic. Classify historical readbacks from their recorded reader or operation
     in execution.yaml, including receipts without a separate name. Do not index
     successful copies as new results in either vector or full text projections.
     Identify a recorded project command by its binding or process flag even if
@@ -611,9 +667,13 @@ what:
     failure. An explicit lookup or private fork cannot consume that marker.
     An explicit original read needs no
     embedding. Use at most recall.background_embedding_batch ranges per
-    background turn, capped by recall.embedding_batch. Prioritize the active
-    query through indexing its short records, then allow background work
-    during selection and inference. Coalesce refreshed snapshots by session
+    background turn, capped by recall.embedding_batch. Queue changed practices
+    after successful journal publication, including continuations and returns.
+    Recover the root's embedding identity on restart and verify the digest.
+    Live vector queries read changed keys and ready bindings only. Exclude
+    changed owners until publication and distinguish unprocessed practices
+    from pending ranges. Process short records and long ranges in the same
+    background queue. Coalesce refreshed snapshots by session
     and index. Recheck ready hashes on handoff. Stop on cancellation, error,
     owner change or model change. Resume unfinished owners on subsequent
     lookups. Detached forks and synchronous callers without live scheduling
@@ -640,7 +700,16 @@ what:
     Inputs and outputs of one practice keep separate ranks. Explicit search returns at
     most recall.archive hits immediately. Keep the ranked page readable by search number
     and return next_offset for another page. Browse reads original sources independent of
-    embeddings. Scope search, browse and find by source and zoned observation times,
+    embeddings. Scan backwards to one additional matching practice, respecting
+    the requested practice limit and recall.memory_list field budget without
+    splitting a practice. Return pages oldest first with next_before and null
+    population when the remaining population has not been counted.
+    Keep model replies, accompanying public text and submitted or rejected native
+    calls addressable separately under assistant. Record only public flat arguments.
+    A submission is never confirmation. Keep actual results and errors under tool.
+    Omit successful history readbacks and never copy private reasoning. Avoid
+    automatic duplication of submitted calls already covered by their receipts.
+    Scope search, browse and find by source and zoned observation times,
     including since and excluding until. Report pending ranges, eviction and unavailable
     vectors separately from a complete search without matches.
     Maintain compressed searchable projections and SQLite FTS5 postings inside the same
@@ -778,7 +847,7 @@ what:
     or prepared request cannot qualify it. Keep status and recorded public
     facts available independently of the body.
     Invalidate cached vectors when the projection, labels,
-    field definitions or budgets change. Exclude accompanying model claims. Keep
+    field definitions or budgets change. Keep accompanying model claims separate from receipts. Keep
     incoming evidence, copied history and receipts already present in this
     batch out of the record. Only a selected output may carry its own outcomes.
     Show a confirmed publication's status, recorded file name and receipt position
@@ -1192,10 +1261,6 @@ how:
     do:
     - append: selected
       value: {section: guidance, key: publication, template: {get: input.text.guidance.publication}}
-  - when: {get: input.facts.failure}
-    do:
-    - append: selected
-      value: {section: guidance, key: failure, template: {get: input.text.guidance.failure}}
   - when: {get: input.facts.unconfirmed}
     do:
     - append: selected

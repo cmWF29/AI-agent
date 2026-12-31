@@ -173,7 +173,8 @@ class ToolSourcesTest(TicketFixture):
         self.assertTrue(published["observations"][key]["ok"])
         sources = searched["origins"]["tools"]
         self.assertEqual(sources["ticket_read_doc"],
-                         [dict(kind="published_file", operation="publish", number=1, invocation=key)])
+                         [dict(kind="published_file", operation="publish", number=1, invocation=key),
+                          dict(kind="ticket_files")])
         key, = searched["observations"]
         self.assertTrue(searched["observations"][key]["ok"])
         search = searched["observations"][key]["search"]
@@ -183,7 +184,9 @@ class ToolSourcesTest(TicketFixture):
             self.assertIn(expected, inspected["origins"][group][name])
             self.assertNotIn(expected, end["origins"][group].get(name, []))
         self.assertIn(dict(kind="direct"), end["origins"]["tools"]["memory"])
-        self.assertNotIn("ticket_read_doc", inspected["origins"]["tools"])
+        for later in (inspected, end):
+            self.assertEqual(later["origins"]["tools"]["ticket_read_doc"], [dict(kind="ticket_files")])
+            self.assertIn("ticket_read_doc", later["offered"])
         self.assertNotIn("published_file", str(self.turn_messages))
 
     def test_explicit_lookup_failed_call_and_correction_preserve_their_own_round(self):

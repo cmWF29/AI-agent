@@ -206,6 +206,8 @@ Use one Ollama server per PC. The Windows resident starts Ollama for embedding
 and inventory. For the native model in the PC profile it runs the installed
 GGUF once through the bundled llama-server and a loopback chat adapter.
 Use a bundle that supports `--fit`, `--fit-ctx`, `--fit-target` and `--ubatch-size`.
+The managed Qwen3-14B slot also requires `--rope-scaling yarn`, `--rope-scale`
+and `--yarn-orig-ctx`. [Check the fixed windows after upgrade](requirements/README.md#check-fixed-model-windows-after-upgrade).
 The default uses a Q4 KV cache for the native decoder and resident CPU embeddings.
 The [platform contract](ai_new/modules/agent_common/demand_engine/data/demands/platform-contract.yaml)
 sets the GPU memory margin, physical microbatch and independent native and

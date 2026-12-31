@@ -250,9 +250,10 @@ def receipt_facts(ctx, source):
     yield from content.project_receipts(rows)
 
 
-def memory_sources(ctx, sid, turn, view, *, sources=None, log=None):
+def memory_sources(ctx, sid, turn, view, *, sources=None, log=None, origin_filter=None):
     """Only originating authored material, plus each invocation's own public evidence."""
-    if (view != "output" and not content.previous_practice(turn)
+    if (view != "output" and origin_filter not in ("model_output", "tool_receipt")
+            and not content.previous_practice(turn)
             and turn.get("input_kind") not in ("resume", "retry", "reflection")):
         parts = {}
         if not content.user_message(turn):
@@ -273,16 +274,30 @@ def memory_sources(ctx, sid, turn, view, *, sources=None, log=None):
         if entry := content.memory_input(turn, parts):
             origin, text = entry
             yield dict(view="input", origin=origin, part=origin, body=text)
-    if view == "input" or turn.get("status") != "done":
+    if view == "input" or origin_filter in ("user_input", "todo_assignment"):
         return
-    if text := content.public_reply(turn):
-        yield dict(view="output", origin="model_output", part="model_output", body=text)
-    positions = {key: i for i, (key, _) in enumerate(content.recorded_receipts(turn), 1)}
+    model = {}
+    if origin_filter != "tool_receipt":
+        for row in content.model_fields(turn):
+            model[row["part"]] = row["body"]
+            yield row
+    if turn.get("status") != "done" or origin_filter == "model_output":
+        return
+    recorded = dict(content.recorded_receipts(turn))
+    positions = {key: i for i, key in enumerate(recorded, 1)}
     for row in receipt_facts(ctx, turn):
         key = row["invocation"]
         label = content.memory_receipt(row, positions[key])
         source = dict(view="output", origin="tool_receipt", operation=row["operation"], invocation=key)
-        yield dict(source, part=key, body=label, retrieval=row["indexed"])
+        entry = dict(source, part=key, body=label, retrieval=row["indexed"])
+        receipt = recorded[key]
+        index = receipt.get("submission_index")
+        if type(index) is int and not any(k.startswith("arguments.") for k in row["passages"]):
+            part = f"submitted.{index + 1}"
+            inline = dict(name=receipt.get("name"), arguments=row["fields"].get("arguments", {}))
+            if model.get(part) == content.field_text(inline):
+                entry["covers_submission"] = part
+        yield entry
         for item, body in row.get("knowledge", ()):
             if contract.public_recall_text(body):
                 heading = contract.text("knowledge", "source", ref=item["ref"], name=item["name"])
@@ -317,7 +332,7 @@ async def source_text(ctx, session, key):
     index = session["sources"]
     if isinstance(key, str) and key.strip() and key in index:
         return resolve(ctx, index[key])
-    raise ValueError(contract.text("source_text", "unknown"))
+    raise ValueError(contract.text("source_text", "unknown", prefix=contract.search_key()))
 
 
 def profile_config(ctx, name):
@@ -350,12 +365,12 @@ def match_call(source, rank):
 async def match(ctx, session, args):
     key = args.get("source")
     rank = number(args, "rank", 0, 1)
-    if not isinstance(key, str) or not key.startswith("search/"):
-        raise ValueError(contract.text("match", "source"))
+    if not isinstance(key, str) or not key.startswith(contract.search_key()):
+        raise ValueError(contract.text("match", "source", prefix=contract.search_key()))
     raw = await source_text(ctx, session, key)
     trace = call(ctx, "codec.json_decode", text=raw)["value"]
     if (trace.get("ticket") != session["ticket"] or trace.get("session") != session["id"]
-            or trace.get("project") != session["project"] or key != f"search/{trace.get('search')}"):
+            or trace.get("project") != session["project"] or key != contract.search_key(trace.get('search'))):
         raise ValueError(contract.text("match", "ownership"))
     rows = trace["ranking"]
     if not rows:
@@ -390,16 +405,9 @@ async def operate(ctx, args, session=None):
         text = await source_text(ctx, session, key)
         out = dict(ok=True, source=key, **describe(text))
         page = slice_text(text, dict(offset=offset, limit=limit))
-        threshold = call(ctx, "config.get", key="sessions.context.tool_output_chars")["value"]
-        while True:
-            end = offset + len(page)
-            out.update(offset=offset, text=page, next_offset=end if end < len(text) else None)
-            size = len(encode(ctx, out))
-            if not threshold or size <= threshold:
-                return out
-            if len(page) <= 1:
-                raise ValueError(contract.text("context_messages", "threshold"))
-            page = page[:max(1, len(page) * threshold // size)]
+        end = offset + len(page)
+        out.update(offset=offset, text=page, next_offset=end if end < len(text) else None)
+        return out
     except (KeyError, TypeError, ValueError) as exc:
         return dict(ok=False, error=str(exc), code="context")
 
@@ -461,7 +469,7 @@ def _file_binding(focus, part, number):
             return file
     digest = contract.codec().digest(text)["hex"]
     if digest not in focus["unavailable"]:
-        file.update(digest=digest, path=_workspace.excerpt_path(digest))
+        file.update(digest=digest, path=_workspace.excerpt_path(digest), **describe(text))
     return file
 
 
@@ -470,7 +478,7 @@ def _notice(focus, part, file=None, *, paired=False):
         file = _file_binding(focus, part, focus["first"])
     fields = dict(chars=file["chars"])
     if file.get("path"):
-        fields["path"] = file["path"]
+        fields.update(path=file["path"], lines=file["lines"], bytes=file["bytes"])
     if part["kind"] == "input":
         key = "assignment_source" if "path" in fields else "assignment_unavailable"
         return "\n\n" + contract.text("recall", key, **fields)
@@ -599,7 +607,7 @@ def assignment_excerpt(text, part):
     return "".join(chunks), spans
 
 
-def _replace(focus, first, end, source):
+def _replace(focus, first, end, source, *, force=False):
     text, parts = focus["text"], focus["parts"]
     size = sum(p["length"] for p in parts[first:end])
     item = source.get("single_receipt", source)
@@ -626,7 +634,7 @@ def _replace(focus, first, end, source):
         for part in parts[first:end]:
             if action := _messages.action_for(focus, part):
                 overhead += len(contract.codec().dumps(action, ensure_ascii=False)) + policy.context.action_overhead
-    if len(notice) >= size + overhead:
+    if not force and len(notice) >= size + overhead:
         return False
     offset = sum(p["length"] for p in parts[:first])
     focus["text"] = text[:offset] + notice + text[offset+size:]
@@ -646,7 +654,7 @@ def _refresh_files(focus):
             file = part.pop("workspace_file", None)
             if file and (not focus["workspace"] or file["digest"] in focus["unavailable"]):
                 file = dict(chars=file["chars"])
-            if not file:
+            if not file or file.get("path") and "lines" not in file:
                 number = part.get("source_number", part.get("number"))
                 file = _file_binding(focus, item, number)
             if file.get("path"):
@@ -733,13 +741,14 @@ def _evict_oldest(focus):
     stop = start + sum(p["length"] for p in parts[first:end])
     focus["text"] = focus["text"][:start] + focus["text"][stop:]
     del parts[first:end]
+    focus.get("reasoning", {}).pop(owner, None)
     evicted = focus.setdefault("evicted_batches", {})
     evicted.setdefault("first", owner)
     evicted.update(last=owner, count=evicted.get("count", 0) + 1)
     return True
 
 
-def _reduce(focus, *, only=None):
+def _reduce(focus, *, only=None, keep_batch=False):
     parts = focus["parts"]
     _ranges(focus)
 
@@ -799,6 +808,8 @@ def _reduce(focus, *, only=None):
         return True
     if _group_outputs(focus) or _archive_span(focus, 1, latest+1):
         return True
+    if keep_batch:
+        return False
     if focus.get("actions"):
         for owner, first, end in _batches(parts):
             if _archive_span(focus, first, end, batch=owner):
@@ -861,10 +872,6 @@ def input_text(focus):
     text, parts = _dialogue.present(focus["text"], parts)
     rendered, prefix, suffix = contract.input_block(origin, text[:boundary])
     parts[0].update(length=len(rendered), prefix=prefix, suffix=suffix)
-    if focus.get("input_kind") == "resume" and len(parts) > 1 and focus.get("receipt_notice"):
-        notice = "\n\n" + focus["receipt_notice"]
-        parts.append(dict(kind="return_guide", number=focus["first"], length=len(notice)))
-        text += notice
     return rendered + text[boundary:], parts
 
 
@@ -915,7 +922,16 @@ def _quoted_body(index, hit):
     return "\n".join(lines)
 
 
+def indexing_notice(lookup):
+    cache = lookup.get("cache", {})
+    for key in ("pending_practices", "pending_ranges"):
+        if count := cache.get(key):
+            return contract.text("recall", key, count=count)
+
+
 def _memory_notice(focus, turn):
+    if "entry_notice" in focus:
+        return focus["entry_notice"]
     lookup = turn.get("memory_lookup") or focus.get("retained_memory") or {}
     state = lookup.get("state")
     if state == "unavailable":
@@ -925,8 +941,8 @@ def _memory_notice(focus, turn):
         notices.append(contract.text("recall", "memory_vector_error"))
     elif lookup.get("fulltext", {}).get("error"):
         notices.append(contract.text("recall", "memory_fulltext_error"))
-    if pending := lookup.get("cache", {}).get("pending_ranges"):
-        notices.append(contract.text("recall", "pending_ranges", count=pending))
+    if notice := indexing_notice(lookup):
+        notices.append(notice)
     if state == "selection_unavailable":
         notices.append(contract.text("recall", "memory_selection_error"))
     return "\n".join(notices)
@@ -1021,6 +1037,91 @@ def _ticket_paths(turn):
     return "\n\n" + contract.text("user", "ticket_paths", paths=paths)
 
 
+def _archived_failures(focus):
+    """A grouped Archive pointer can replace the last visible copy of a failure ID."""
+    if not focus.get("failed_ids"):
+        return ""
+    visible = set()
+    for part in focus["parts"]:
+        source = part.get("original", part)
+        visible.add(source.get("single_receipt", source).get("invocation"))
+    missing = [key for key in focus["failed_ids"] if key not in visible]
+    return "\n\n" + contract.text("receipt", "archived_failures", failed_ids=", ".join(missing)) if missing else ""
+
+
+async def _pressure_notice(ctx, measure, counts, size, remaining, reserve, sections):
+    """Measure a transient tail advisory without displacing fitted evidence."""
+    if not 0 < remaining - reserve < reserve:
+        return None
+    output = min(remaining, size.get("max_output_tokens", remaining))
+    extra = "\n" + contract.text("recall", "pressure", remaining=output)
+    if any(tool["function"]["name"] == "todo" for tool in measure["tools"]):
+        extra += " " + contract.text("recall", "pressure_todo")
+    messages = measure["messages"]
+    last = dict(messages[-1], content=messages[-1]["content"] + extra)
+    trial = dict(measure, messages=[*messages[:-1], last])
+    size = await contract.measure(ctx, trial, counts=counts)
+    if not size.get("ok") or "input_tokens" not in size:
+        return None
+    size = await contract.verify_count(ctx, trial, size, counts=counts)
+    if size["capacity"] - size["input_tokens"] < reserve:
+        return None
+    messages[-1] = last
+    list(sections.values())[-1].append(dict(kind="return_guide", length=len(extra)))
+    return size
+
+
+async def _page_batch(ctx, focus, measure, sections, size, budget, counts):
+    """Charge only the visible bodies of the returning batch against free input space."""
+    parts = focus["parts"]
+    first, end = 0, len(parts)
+    if latest := focus.get("previous"):
+        batch = next((row for row in _batches(parts) if row[0] == latest), None)
+        if not batch:
+            return False
+        _, first, end = batch
+    candidates = {part["invocation"]: index for index, part in enumerate(parts[first:end], first)
+                  if part["kind"] in ("result", "evidence") and part.get("invocation")
+                  and not part.get("step_practices")}
+    if not candidates:
+        return False
+    messages = list(measure["messages"])
+    shift = int(messages[1]["role"] == "system")
+    widths = {}
+    for key, spans in sections.items():
+        index = int(key.split(".")[1]) + shift
+        text = messages[index]["content"]
+        offset = 0
+        pieces = []
+        for span in spans:
+            end = offset + span["length"]
+            invocation = span.get("invocation")
+            if invocation in candidates and span["kind"] in ("result", "evidence"):
+                start = offset + span.get("prefix", 0)
+                stop = end - span.get("suffix", 0)
+                widths[candidates[invocation]] = len(text[start:stop].encode("utf-8"))
+                pieces.extend((text[offset:start], text[stop:end]))
+            else:
+                pieces.append(text[offset:end])
+            offset = end
+        messages[index] = dict(messages[index], content="".join(pieces))
+    divisor = policy.context.receipt_divisor
+    if not widths or sum(widths.values()) * (divisor - 1) <= budget - size["input_tokens"]:
+        return False
+    prefix = dict(measure, messages=messages)
+    base = await contract.measure(ctx, prefix, counts=counts)
+    if not base.get("ok"):
+        raise graph.Gap(base.get("error") or contract.text("fit", "measure"))
+    size = await contract.verify_count(ctx, measure, size, counts=counts)
+    base = await contract.verify_count(ctx, prefix, base, counts=counts)
+    free = budget - base["input_tokens"]
+    if free < 0 or size["input_tokens"] - base["input_tokens"] <= free // divisor:
+        return False
+    _ranges(focus)
+    return any(_replace(focus, i, i+1, focus["parts"][i])
+               for i in sorted(widths, key=widths.get, reverse=True))
+
+
 async def fit(ctx, session, focus, turn, system, tools, note=None, *, render=None, select_memory=None):
     capacity = session.get("capacity_tokens")
     counts = {}
@@ -1030,13 +1131,30 @@ async def fit(ctx, session, focus, turn, system, tools, note=None, *, render=Non
                  original_text=focus["text"], written=set(), unavailable=set())
 
     def archive_guidance(has_workspace_file):
+        notes = []
         if has_workspace_file:
             if not any(tool["name"] == "todo" for tool in tools):
-                return contract.text("recall", "overflow_local")
-            return contract.text("recall", "overflow_short" if compact_archive else "overflow")
-        if any(p["kind"] == "pointer" and not p.get("shared_failure") or p.get("excerpt") for p in focus["parts"]):
-            return contract.text("recall", "overflow_unavailable")
-        return ""
+                notes.append(contract.text("recall", "overflow_local"))
+            else:
+                notes.append(contract.text("recall", "overflow_short" if compact_archive else "overflow"))
+        omitted = [p["original"].get("single_receipt", p["original"]) for p in focus["parts"]
+                   if (p["kind"] == "pointer" or p.get("excerpt"))
+                   and not p.get("shared_failure") and not p.get("workspace_file")]
+        if omitted and not has_workspace_file:
+            notes.append(contract.text("recall", "overflow_unavailable"))
+        if any(p["kind"] in ("result", "evidence") and p.get("invocation") for p in omitted):
+            for tool in tools:
+                if tool["name"] == "memory" and any(
+                        "read" in form.get("enum", {}).get("action", ())
+                        and "output" in form["enum"].get("view", ())
+                        and {"number", "part", "offset", "limit"} <= _schema.form_fields(form)
+                        for form in tool.get("forms", ())):
+                    notes.append(contract.text("recall", "overflow_memory"))
+                    break
+                if tool["name"] == "context" and "read" in _schema.actions(tool):
+                    notes.append(contract.text("recall", "overflow_context"))
+                    break
+        return "\n".join(notes)
 
     deferred = ""
     held = level = None
@@ -1060,9 +1178,9 @@ async def fit(ctx, session, focus, turn, system, tools, note=None, *, render=Non
     compact_archive = False
     while True:
         has_workspace_file = any(part.get("workspace_file") for part in focus["parts"])
-        archive_note = archive_guidance(has_workspace_file)
         visible = [] if deferred else list(turn.get("note_matches", ()))
         configuration = (bool(deferred), has_workspace_file, focus.get("evicted_batches", {}).get("last"),
+                         tuple(sorted(focus.get("detached_owners", ()))),
                          len(focus.get("memories", ())),
                          len(focus.get("recent_tools", ())), len(focus.get("selected_tools", ())),
                          tuple((p.get("invocation"), p["length"], p.get("archived"))
@@ -1073,11 +1191,13 @@ async def fit(ctx, session, focus, turn, system, tools, note=None, *, render=Non
                 system = render(visible, has_workspace_file)
             schemas = _schema.native_signatures(tools)
             tool_cost = estimate(encode(ctx, schemas))
+        archive_note = archive_guidance(has_workspace_file)
         candidates = note if visible else ""
         variant = focus.get("note_variant")
-        notices = "\n".join(n for n in (variant, note if not candidates else "", archive_note) if n)
+        notices = "\n".join(n for n in (variant, note if not candidates else "") if n)
+        guide = _archived_failures(focus)
         background = _inputs.system(focus, system, notices)
-        if focus.get("actions") or focus.get("rejected_actions"):
+        if focus.get("actions") or focus.get("rejected_actions") or focus.get("detached_owners"):
             messages, mapped = _messages.compose(focus, background)
             sections = focus["message_map"]["message_parts"]
         else:
@@ -1088,20 +1208,19 @@ async def fit(ctx, session, focus, turn, system, tools, note=None, *, render=Non
             from . import _knowledge
             _knowledge.quotes(focus, messages, mapped)
         memory_quotes(focus, turn, messages, mapped, tools)
-        if ticket_paths:
-            messages[1]["content"] += ticket_paths
-            mapped.append(dict(kind="ticket_paths", length=len(ticket_paths)))
-        if candidates:
-            _messages.append_notes(messages, sections, "\n\n" + candidates)
         if evicted := focus.get("evicted_batches"):
             omitted = "\n\n" + contract.text("recall", "evicted", **evicted)
             messages[1]["content"] += omitted
             mapped.append(dict(kind="return_guide", length=len(omitted)))
+        _messages.append_guides(focus, messages, sections, _batches, ticket_paths, archive_note, guide)
+        if candidates:
+            _messages.append_notes(messages, sections, "\n\n" + candidates)
         if schemas:
             _inputs.split_system(messages, focus, session.get("llm_profile"))
         measure = dict(messages=messages, tools=schemas)
         if schemas and (boundary := _inputs.native_prefix(focus.get("system_map"))):
             measure["native_prefix_chars"] = boundary
+            measure["native_tail_state"] = True
         if schemas and focus.get("native_tail_tools"):
             measure["native_tail_tools"] = focus["native_tail_tools"]
         if "llm_profile" in session:
@@ -1116,9 +1235,18 @@ async def fit(ctx, session, focus, turn, system, tools, note=None, *, render=Non
         if capacity:
             reserve = contract.output_reserve(capacity)
             fits = used < capacity and capacity - used >= reserve
+            if ("input_tokens" in size and level is None
+                    and await _page_batch(ctx, focus, measure, sections, size, capacity - reserve, counts)):
+                continue
         else:
             fits = True
         if not fits and _evict_oldest(focus):
+            continue
+        paired_reasoning = focus.get("reasoning") and any(m.get("reasoning_blocks") for m in messages)
+        if not fits and paired_reasoning and not focus.get("require_reasoning"):
+            owner = min(focus["reasoning"])
+            del focus["reasoning"][owner]
+            focus["reasoning_omitted_through"] = owner
             continue
         if not fits and ticket_paths:
             ticket_paths = ""
@@ -1184,6 +1312,11 @@ async def fit(ctx, session, focus, turn, system, tools, note=None, *, render=Non
                 _refresh_files(focus)
                 level = None
                 continue
+            if capacity:
+                advised = await _pressure_notice(ctx, measure, counts, size, capacity-used, reserve,
+                                                 sections)
+                if advised:
+                    size, used = advised, advised["input_tokens"]
             if deferred:
                 turn["notes_outside_window"] = True
                 turn["note_omitted"] = contract.text("fit", "note_full")
@@ -1199,7 +1332,16 @@ async def fit(ctx, session, focus, turn, system, tools, note=None, *, render=Non
         if deferred and note:
             note = ""
             continue
-        if not _reduce(focus):
+        if not _reduce(focus, keep_batch=paired_reasoning):
+            if paired_reasoning:
+                # Some providers reject a replayed native call without its reasoning.
+                # Keep the entire return as history when even its compact form is too large.
+                owner = min(focus["reasoning"])
+                _messages.detach(focus, owner)
+                focus["reasoning_omitted_through"] = owner
+                if any(p["kind"] == "pointer" for p in focus["parts"]):
+                    _refresh_files(focus)
+                continue
             if archive_note and not compact_archive:
                 compact_archive = True
                 continue
@@ -1227,10 +1369,14 @@ async def fit(ctx, session, focus, turn, system, tools, note=None, *, render=Non
                           first=focus["first"])
     if evicted:
         turn["window"]["evicted_batches"] = dict(evicted)
+    if cutoff := focus.get("reasoning_omitted_through"):
+        turn["window"]["reasoning_omitted_through"] = cutoff
     if size.get("method"):
         turn["window"]["method"] = size["method"]
     if capacity:
-        turn["window"].update(output_tokens=capacity-used, reserved=reserve, truncated_at=focus.get("retry_output", 0))
+        remaining = capacity - used
+        turn["window"].update(output_tokens=min(remaining, size.get("max_output_tokens", remaining)),
+                              reserved=reserve, truncated_at=focus.get("retry_output", 0))
     combined = "\n".join(n for n in (notices, candidates) if n)
     if combined:
         turn["inserted_note"] = combined

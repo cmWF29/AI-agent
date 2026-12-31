@@ -46,13 +46,13 @@ def ranked_entries(rows):
 
 
 def record_search(ctx, session, trace, number, invocation):
-    if type(number) is not int or number < 1 or f"search/{number}" in session["sources"]:
+    key = contract.search_key(number)
+    if type(number) is not int or number < 1 or key in session["sources"]:
         raise ValueError(contract.text("search_guidance", "invalid_id"))
     trace.update(search=number, invocation=invocation, project=session["project"],
                  ticket=session["ticket"], session=session["id"])
     kind = trace["ranking_kind"]
     trace["method"] = contract.text("ranking_labels", kind)
-    key = "search/" + str(number)
     # A saved search is itself readable by the model. Keep provider diagnostics on the turn.
     if "vector_error" in trace:
         trace = dict(trace, vector_error=contract.text("vector_messages", "unavailable"))
@@ -92,7 +92,7 @@ def record_search(ctx, session, trace, number, invocation):
 def inspect_search(ctx, session, number):
     if type(number) is not int or number < 1:
         raise ValueError(contract.text("search_guidance", "search_number"))
-    source = session.get("sources", {}).get("search/" + str(number))
+    source = session.get("sources", {}).get(contract.search_key(number))
     if not source:
         raise ValueError(contract.text("search_guidance", "search_unknown"))
     text = window.resolve(ctx, source)

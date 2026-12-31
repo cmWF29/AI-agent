@@ -230,10 +230,10 @@ class RemoteJournal(JournalCursor):
             return {}
         return self._call("read", bucket=bucket, key=key)
 
-    def changes(self, bucket, after):
+    def changes(self, bucket, after, *, keys_only=False):
         if not self.has_changes(after):
             return {}
-        return self._call("changes", bucket=bucket, after=after)
+        return self._call("changes", bucket=bucket, after=after, keys_only=keys_only)
 
     def _numbered(self, bucket, first, last, fields):
         return self._call("read", bucket=bucket, first=first, last=last, fields=list(fields))
@@ -673,7 +673,7 @@ def _serve(ctx, route, payload):
         return log.read(payload["bucket"], payload.get("key"))
     if route == "cluster.store.journal.changes":
         log = _journal(ctx, payload["module"], payload["uid"], payload["revision"])
-        return log.changes(payload["bucket"], payload["after"])
+        return log.changes(payload["bucket"], payload["after"], keys_only=payload.get("keys_only", False))
     if route == "cluster.store.journal.lookup_text":
         log = _journal(ctx, payload["module"], payload["uid"], payload["revision"])
         return log.lookup_text(payload["identity"], **payload["request"])
@@ -731,7 +731,8 @@ def _serve(ctx, route, payload):
                 return db.update(vectors, **options)
         # Pagination and diagnostics may arrive after the foreground lookup
         # exited. Read the same persisted snapshot without creating an empty one.
-        existing = payload["collection"] == "memory" and (op == "ranking" or payload.get("evicted"))
+        existing = payload["collection"] == "memory" and (
+            op == "ranking" or payload.get("evicted") or payload.get("existing"))
         with (index._reopen() if existing else index) as db:
             if op == "cursor":
                 if payload.get("disabled"):

@@ -399,6 +399,8 @@ class VectorIndex:
         with self.db:
             self.db.execute("BEGIN IMMEDIATE")
             if expected is not None and self.cursor() != expected:
+                if observe_progress and expected < self.cursor() <= revision:
+                    return dict(advanced=self.cursor())
                 raise ValueError(module_text("agent_common/store", "cursor_race"))
             if observe_progress and expected_staging != self.progress(include_staging=True)[-1]:
                 return dict(staging_changed=True)
@@ -512,12 +514,16 @@ class VectorIndex:
                 return db.ranking(target, view, filters, exact, revision)
         with self.db:
             self.db.execute("BEGIN")
-            if revision is not None and self.cursor() != revision:
+            # Changed owners are excluded across this entire journal interval.
+            if revision is not None and not revision <= self.cursor() <= filters.get("_through", revision):
                 raise ValueError(module_text("agent_common/store", "index_advanced"))
             return self._rank_snapshot(target, view, filters, exact)
 
     def _rank_snapshot(self, target, view, filters, exact):
         where, args = [], []
+        if filters.get("_changed"):
+            where.append("owner NOT IN (SELECT value FROM json_each(?))")
+            args.append(json.dumps(filters["_changed"]))
         if view != "exchange":
             where.append("side=?")
             args.append(view)

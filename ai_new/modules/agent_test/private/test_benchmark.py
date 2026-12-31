@@ -86,11 +86,48 @@ class BenchmarkTest(unittest.TestCase):
             for opt in ("browser", "smoke"):
                 self.assertEqual(main(options + ["--" + opt], extra={opt: None}), 2)
             self.assertEqual(main(["--allow-self-signed"]), 2)
+            self.assertEqual(main(["--budget-cny", "1"]), 2)
+            for amount in ("nan", "inf", "0", "-1"):
+                self.assertEqual(main(options + ["--budget-cny", amount]), 2)
             run.assert_not_called()
             self.assertEqual(main(options), 0)
+            self.assertIsNone(run.call_args.args[0].budget_cny)
+            self.assertEqual(main(options + ["--budget-cny", "0.5"]), 0)
+            self.assertEqual(run.call_args.args[0].budget_cny, 0.5)
             self.assertFalse(run.call_args.args[0].allow_self_signed)
             self.assertEqual(main(options + ["--allow-self-signed"]), 0)
             self.assertTrue(run.call_args.args[0].allow_self_signed)
+
+    def test_budget_binds_acknowledgement_and_stops_on_pause(self):
+        import asyncio
+        from unittest.mock import AsyncMock, MagicMock
+
+        self.args.budget_cny = 1.0
+        cases, run = self.prepare()
+        row = run["cases"][0]
+        row.update(status="submitted", ticket_id="T-20261201-0001", request_id="first",
+                   submitted_at=_benchmark.now(), acknowledged_at=_benchmark.now())
+        row["receipt"] = _benchmark.receipt(run, row)
+        page = MagicMock()
+        page.locator.return_value.first.wait_for = AsyncMock()
+        page.locator.return_value.count = AsyncMock(return_value=0)
+        page.locator.return_value.get_attribute = AsyncMock(return_value="Paused")
+        page.locator.return_value.inner_text = AsyncMock(return_value="Cost limit reached")
+        with patch.object(_benchmark, "conversation", AsyncMock()):
+            asyncio.run(_benchmark.collect(page, run, row, [row]))
+        self.assertEqual((row["status"], row["phase"], row["pause_reason"]),
+                         ("stopped", "Paused", "Cost limit reached"))
+        page.locator.return_value.click.assert_not_called()
+        self.assertEqual(_benchmark.report(self.args, cases, run), 1)
+        self.assertEqual(self.prepare()[1]["cases"][0], row)
+        for amount in (None, 2.0):
+            self.args.budget_cny = amount
+            with self.assertRaisesRegex(ValueError, "budget"):
+                self.prepare()
+        run["budget_cny"] = self.args.budget_cny
+        _benchmark.save(self.args.results, run)
+        with self.assertRaisesRegex(ValueError, "acknowledgement"):
+            self.prepare()
 
     def test_benchmark_checks_every_prompt_before_admission(self):
         source = Path(__file__).resolve().parents[4] / "requirements/benchmark.json"

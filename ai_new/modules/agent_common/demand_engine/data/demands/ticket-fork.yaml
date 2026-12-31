@@ -31,6 +31,11 @@ what:
     Identify prompt and Note variations by source and update the recorded boundaries
     after insertion. Validate current request mappings after layout changes. Preserve
     exact unedited provider requests. Require the archived input and its mapped sections.
+    Reuse private tool reasoning only with the issuing Todo's original service,
+    profile, model and thinking setting. The local default aliases PC. A rebuild
+    fits the same retained batches as normal execution. Drop incompatible private
+    blocks on a new target. Require a rebuild when unsigned tool history cannot
+    be sent to a target without converting it to detached evidence.
     Distinguish Checklist candidates from visible Notes in the branch trace.
     Report visibility counts only when every candidate has a recorded shown flag.
     Measure reordered receipts with the target model, using its configured window
@@ -82,6 +87,9 @@ what:
     By default preserve the recorded first input. On request, reassemble that decision with
     the current prompts, tools and retrieved Notes from the same frame. Keep its practice number,
     assignment and recorded ticket inventory. Never read a newer inventory to reconstruct it.
+    Recompute the reply reserve and available generation budget for a target
+    with a measured output cap. Record the smaller of its remaining context
+    and that cap on the branch without changing the original checkpoint.
     List Ticket Files from the latest recorded user or correction path and size snapshot, with the same
     filters and offsets as the live reader. A recorded count of zero proves an empty list.
     Return a diagnostic for an unknown inventory. A successful or unconfirmed publish
@@ -137,12 +145,18 @@ what:
     Export the explicit override on each step, actual local_think in each selector
     request, measured usage and elapsed time, failures, reuse, displayed Note and
     Memory positions and separate reasons for native tools and discovery references.
+    On a continuation show retained Memory positions from the fitted input
+    with their entry round separately from fresh lookup records. An empty
+    continuation and a missing recording are distinct. Never synthesize a
+    selector call from the presence of an earlier quote.
     Report names of revalidated contracts reused by the submitted calls in
     reused_contracts, separate from the definitions in this request.
     Preserve recorded forms on exact replay. Recheck the submitted lookup on
     rebuild even when an older receipt offered its entire ranking. Count only calls made
     during the step. A recorded selection on exact replay adds no new call.
     Keep private reasoning and unvalidated selector responses out of the export.
+    Apply the same public projection to the displayed model input and each
+    downloaded request. Preserve the complete original in the internal audit.
     Show visible Note positions and preserve the situation and ordered focus
     titles from each decision's fitted method revision. Keep unshown
     guidance out of the visible Note list. Rebuild from the branch's own catalog.

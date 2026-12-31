@@ -153,7 +153,8 @@ def _archive(ctx, turn, rec, *, input_only=False, pair=False):
             else:
                 detail["delivery"] = dict(delivery, output=output)
         raw_input = detail.get("input") or {}
-        kept = {k: raw_input[k] for k in ("messages", "tools", "native_prefix_chars", "native_tail_tools", "response_format")
+        kept = {k: raw_input[k] for k in ("messages", "tools", "native_prefix_chars", "native_tail_state", "native_tail_tools",
+                                          "response_format", "reasoning_route")
                 if k in raw_input}
         kept["messages"] = raw_input.get("messages", [])
         detail["input"] = kept

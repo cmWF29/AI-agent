@@ -75,7 +75,8 @@ def _request(ctx, payload, *, rebuild=False):
             or "response_format" in recorded or body["tools"] != wire_tools(recorded.get("tools"))):
         raise ValueError("The recorded native tool definitions do not match the archived request.")
     boundary = recorded.get("native_prefix_chars") if "native" in body else None
-    if body.get("native_prefix_chars") != boundary:
+    tail_state = recorded.get("native_tail_state") if "native" in body else None
+    if body.get("native_prefix_chars") != boundary or body.get("native_tail_state") != tail_state:
         raise ValueError("The recorded tool menu boundary does not match the archived request.")
     tail = recorded.get("native_tail_tools") if "native" in body else None
     if body.get("native_tail_tools") != tail:
@@ -84,6 +85,9 @@ def _request(ctx, payload, *, rebuild=False):
         # Only the model anchors a rebuild. The fitted request supplies fresh tools and syntax.
         return dict(llm_profile="pc", model=body.get("model"))
     if "native" in body and (payload.get("target_profile") or "pc") == "pc":
+        if (any(m.get("reasoning_blocks") for m in request["messages"])
+                and recorded.get("reasoning_route") != _frames.reasoning_route(ctx, request)):
+            raise ValueError("The private reasoning belongs to another model configuration. Rebuild the checkpoint.")
         _check_sampling(ctx.codec, wires[index], body)
     request["tools"] = deepcopy(recorded["tools"])
     names = payload.get("operation_names")
@@ -101,10 +105,14 @@ def _request(ctx, payload, *, rebuild=False):
         if field is body["messages"][0]:
             # A free-form system replacement has no archived section spans.
             body.pop("native_prefix_chars", None)
+            if body.pop("native_tail_state", None):
+                body.pop("native_tail_tools", None)
         field[key] = edit["text"]
     if "native_prefix_chars" in body:
         request["native_prefix_chars"] = body["native_prefix_chars"]
-    if "native_tail_tools" in recorded:
+        if "native_tail_state" in body:
+            request["native_tail_state"] = body["native_tail_state"]
+    if "native_tail_tools" in recorded and (not tail_state or "native_tail_state" in body):
         request["native_tail_tools"] = recorded["native_tail_tools"]
     body["tools"] = wire_tools(request["tools"])
     request["replay_request"] = body
@@ -118,6 +126,11 @@ def target(ctx, payload, request):
     config = _context.model_config(ctx, dict(llm_profile=profile))
     if not config.get("model") or not config.get("base_url"):
         raise ValueError("The selected model profile is not configured.")
+    if "messages" in request:
+        if _frames.requires_reasoning(ctx, config) and any(m.get("tool_calls") for m in request["messages"]):
+            raise ValueError("The target requires its own tool reasoning. Rebuild the checkpoint.")
+        for message in request["messages"]:
+            message.pop("reasoning_blocks", None)
     # The target supplies sampling options. Retain the fitted layout for
     # profiles sharing a decoder. Only the native adapter puts it on the wire.
     request.pop("model", None)
@@ -134,13 +147,15 @@ async def layout_budget(ctx, request, turn, candidate=None):
                    tools=request["tools"], llm_profile=profile)
     if "native_prefix_chars" in request:
         measure["native_prefix_chars"] = request["native_prefix_chars"]
+        if "native_tail_state" in request:
+            measure["native_tail_state"] = request["native_tail_state"]
     if "native_tail_tools" in request:
         measure["native_tail_tools"] = request["native_tail_tools"]
     size = await ctx.api.acall("llm.input_size", measure, caller=None)
-    # A different provider supplies its own options. Only the sizing route
-    # can identify a target sharing the managed local decoder.
+    # A target may share the resident or declare a smaller generation limit.
     local = bool(size.get("local_count_key"))
-    if candidate is None and not local and "replay_request" not in request:
+    bounded = local or "max_output_tokens" in size
+    if candidate is None and not bounded and "replay_request" not in request:
         return None
     size = await _contract.verify_count(ctx, measure, size)
     window = (turn or {}).get("window") or {}
@@ -158,7 +173,8 @@ async def layout_budget(ctx, request, turn, candidate=None):
     if capacity - used < reserve:
         return _contract.text("fit", "replay_reserve", used=used, capacity=capacity, reserve=reserve)
     available = capacity - used
-    if local or "output_tokens" in request or "replay_request" in request:
+    available = min(available, size.get("max_output_tokens", available))
+    if bounded or "output_tokens" in request or "replay_request" in request:
         available = request["output_tokens"] = min(request.get("output_tokens", available), available)
         if "replay_request" in request:
             request["replay_request"]["options"]["num_predict"] = available

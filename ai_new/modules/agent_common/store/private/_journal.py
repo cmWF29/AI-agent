@@ -167,10 +167,14 @@ class Journal(JournalCursor):
                               "USING(name,rev) WHERE bucket=?", (bucket, self.revision, bucket))
             return {name: decode(body) for name, body in rows}
 
-    def changes(self, bucket, after):
+    def changes(self, bucket, after, *, keys_only=False):
         if not self.has_changes(after):
             return {}
         with closing(self._connect()) as db:
+            if keys_only:
+                rows = db.execute("SELECT DISTINCT name FROM rows INDEXED BY by_revision "
+                                  "WHERE bucket=? AND rev>? AND rev<=?", (bucket, after, self.revision))
+                return {key: None for key, in rows}
             rows = db.execute("SELECT name,body FROM rows JOIN "
                               "(SELECT name,MAX(rev) AS rev FROM rows INDEXED BY by_revision "
                               "WHERE bucket=? AND rev>? AND rev<=? GROUP BY name) "

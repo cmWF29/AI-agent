@@ -36,7 +36,7 @@ skill_preview:
 
 # Project the same frame transitions into the next model request. No text matching.
 model_input:
-  detached_receipt_endpoints: [https://api.deepseek.com/anthropic]
+  detached_receipt_endpoints: []
   receipt_fields:
     ticket_note: [ok, ticket, project, note, history_count, code, error]
   # Confirmed public booleans qualify the result of a successful operation.
@@ -126,7 +126,7 @@ model_input:
   messages:
     user: [memory_quote, knowledge_quote, input, received, pointer, result, assignment, evidence, done, return_guide, diagnostic, ticket_paths, checklist_notes]
     assistant: [submission]
-    tool: [result, evidence, done, pointer, return_guide, diagnostic]
+    tool: [result, evidence, done, pointer, return_guide, diagnostic, ticket_paths]
   channels: [native]
 
 tool_access:

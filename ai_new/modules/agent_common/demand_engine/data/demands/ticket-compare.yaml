@@ -40,8 +40,13 @@ what:
     effective sampling parameters, including the repeat penalty. Never infer a missing
     default from today's configuration. An explicit different target uses
     its own provider encoding, model options and window. When this target shares
+    a service with the original profile, still omit private reasoning from the
+    original calls. If that target requires reasoning for native history, direct
+    the operator to rebuild the checkpoint. When the new target shares
     the local resident, count its final rendering once and bound generation by
-    its own logical window. Never send a tokenizer probe to another provider.
+    its own logical window. When offline sizing reports a provider output cap,
+    apply the target's reply reserve and cap even without a layout edit.
+    Never send a tokenizer probe to another provider.
     Require the original
     PC options, archived messages and matching native tool definitions before sampling.
     Compare the exact recorded tool names, order and argument schemas before changing

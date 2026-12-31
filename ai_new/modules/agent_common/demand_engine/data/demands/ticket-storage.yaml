@@ -18,7 +18,10 @@ what:
     the same constraint to a failed page marker. Keep the marker in the
     owning Memory index across node changes and acknowledge only the exact
     failure observed at the next live automatic update. Apply
-    the same check on the storage node and in local SQLite. If a worker
+    the same check on the storage node and in local SQLite. For live vector
+    reads fetch changed practice keys without their bodies. Exclude all those
+    owners even when the index advances within the observed journal interval.
+    Reject publication or ranking outside the caller's revision. If a worker
     completes ranges while a foreground lookup embeds, reconcile only a
     strictly smaller backlog at that cursor. Reuse the completed vectors
     without embedding the foreground batch again or dropping ready records.
@@ -30,7 +33,8 @@ what:
     controlling the initial eviction batch. Keep distinct passage positions
     even when they share a vector. Preserve journal originals and searchable
     full text independently of eviction. Promote a text hit only at its journal
-    revision, without changing progress. Filter and page scores in SQLite.
+    revision, without changing progress. Live promotion shares the background
+    staging queue and may be superseded by fresh input. Filter and page scores in SQLite.
     Retire older same-owner versions on rebuild, including other models.
     A late worker cannot recreate deleted indexes. Fork writes stay private.
     Scope Archive sources to the owning journal. Delete them only with that

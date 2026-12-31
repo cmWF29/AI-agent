@@ -51,7 +51,7 @@ def reset_preparation(rec, frame, saved):
     restore_grants(frame, saved)
     meta = rec["meta"]
     if meta.get("search_seq") != saved["search_seq"]:
-        key = f"search/{meta['search_seq']}"
+        key = contract.search_key(meta['search_seq'])
         rec["sources"].pop(key, None)
         if isinstance(rec["sources"], Sources):
             rec["sources"].pending.pop(key, None)
@@ -260,6 +260,9 @@ class Batch(dict):
                 schema = "Frame" if kind == "frame" else "PreparedDecision"
                 ctx.api.structures.validate(schema, value, f"journal.{kind}[{index}]")
         result = ctx.storage.publish("agent/logs", path, self.log, before, dict(self), self.changes)
+        if result.get("ok") and any(kind == "practice" for kind, _, _ in self.changes):
+            from . import _recall
+            _recall.index_committed(ctx, self)
         return result, dict(self)
 
 

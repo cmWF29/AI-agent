@@ -34,6 +34,20 @@ class ExecutionMutations(unittest.TestCase):
                          ", ".join(case["demands"]), f"test_start.py --only {check} --case {owner}.{name}"):
             self.assertIn(fragment, report)
 
+    def test_dropping_prior_reasoning_fails_the_continuation_gate(self):
+        from ai_new.modules.agent.todos.private import _frames
+        load = _frames.load_reasoning
+
+        def latest_only(ctx, frame, focus, previous, session):
+            load(ctx, frame, focus, previous, session)
+            if len(history := focus.get("reasoning", {})) > 1:
+                del history[min(history)]
+
+        with patch.object(_frames, "load_reasoning", latest_only):
+            self.verify_failure("test_todo_keeps_entry_memory_and_appends_batches_through_recovery_and_rebuild",
+                                "Lost the private channel for a retained native batch",
+                                check="ticket-path", owner="NativeProviderTicketTest")
+
     def test_dropping_repeated_reasoning_identity_fails_the_recovery_gate(self):
         from ai_new.modules.agent.todos.private import _execute
         identify = _execute.decision_payload
@@ -82,21 +96,24 @@ class ExecutionMutations(unittest.TestCase):
                                 "The single trigger vector was reweighted", check="vectors", owner="VectorIndexTest")
 
     def test_losing_entry_memory_or_removing_the_first_batch_fails_the_provider_gate(self):
-        from ai_new.modules.agent_common.llm.private import _client
+        from ai_new.modules.agent_common import llm
         from ai_new.modules.agent_test.private._prompt_fixture import prompt
-        sanitize = _client._sanitize
+        encode = llm._encode_request
 
-        def omit(messages, local=False):
-            clean = sanitize(messages, local)
-            if clean and [m["role"] for m in clean] == ["system", "user"] + ["assistant", "tool"] * depth:
+        def omit(ctx, payload, stream, cfg, **options):
+            # Mutate complete native messages after the provider pairs their reasoning.
+            result = encode(ctx, payload, stream, cfg, **options)
+            wire = result.get("payload", {})
+            clean = wire.get("messages", ())
+            if stream and wire.get("tools") and [m["role"] for m in clean] == ["system", "user"] + ["assistant", "tool"] * depth:
                 if depth == 1:
                     clean[1]["content"] = clean[1]["content"].partition(prompt("recall.memory_title"))[0]
                 else:
                     del clean[2:4]
-            return clean
+            return result
 
         for depth, diagnosis in ((1, "Lost entry Memory on continuation"), (2, "Missing earlier batch in same Todo")):
-            with patch.object(_client, "_sanitize", omit):
+            with patch.object(llm, "_encode_request", omit):
                 self.verify_failure("test_todo_keeps_entry_memory_and_appends_batches_through_recovery_and_rebuild",
                                     diagnosis, check="ticket-path", owner="NativeProviderTicketTest")
 
@@ -154,6 +171,7 @@ class ExecutionMutations(unittest.TestCase):
                                 check="ticket-path", owner="TicketPathTest")
 
     def test_repeated_flat_fields_fail_the_native_menu_gate(self):
+        from copy import deepcopy
         from ai_new.modules.agent_common.llm.private import _tool_grammar
         signatures = _tool_grammar._signatures
 
@@ -176,6 +194,24 @@ class ExecutionMutations(unittest.TestCase):
         with patch.object(_tool_grammar, "module_text", omit_detail):
             self.verify_failure("test_native_template_matches_window_and_receipt_channels",
                                 "Show each parameter description beside its field in a single form",
+                                check="model-boundary", owner="RelayTest")
+
+        menu = _tool_grammar.menu
+
+        def share_across_tools(tools, serialize):
+            tools = [deepcopy(tool) for tool in tools]
+            seen = set()
+            for tool in tools:
+                for name, field in tool["function"]["parameters"]["properties"].items():
+                    note = name, field.get("description")
+                    if note in seen:
+                        field.pop("description", None)
+                    seen.add(note)
+            return menu(tools, serialize)
+
+        with patch.object(_tool_grammar, "menu", share_across_tools):
+            self.verify_failure("test_native_template_matches_window_and_receipt_channels",
+                                "A second tool must explain its own arguments",
                                 check="model-boundary", owner="RelayTest")
 
     def test_skipping_resident_tokenization_fails_the_selector_gate(self):
@@ -338,8 +374,10 @@ class ExecutionMutations(unittest.TestCase):
         documents = _recall.memory_documents
 
         def discard(ctx, rec, turns, *args, **kwargs):
-            kept = [turn for turn in turns if turn.get("status") != "rejected"]
-            return documents(ctx, rec, kept, *args, **kwargs)
+            # Keep the rejected calls indexable. Only the authored input disappears.
+            rows = documents(ctx, rec, turns, *args, **kwargs)
+            return {key: row for key, row in rows.items()
+                    if not (row["origin"]["status"] == "rejected" and row["origin"]["origin"] == "user_input")}
 
         with patch.object(_recall, "memory_documents", discard):
             self.verify_failure("test_rejected_first_decision_preserves_one_authored_request_for_later_selection",
@@ -431,12 +469,24 @@ class ExecutionMutations(unittest.TestCase):
                                 check="ticket-path", owner="NativeProviderTicketTest")
 
     def test_unconfirmed_retry_and_duplicate_failure_bodies_fail_the_provider_gate(self):
-        from ai_new.modules.agent.todos.private import _frames, _context
+        from ai_new.modules.agent.todos.private import _frames, _messages
         with patch.object(_frames, "repeat_confirmation", return_value=None):
             self.verify_failure("test_identical_failed_calls_require_an_explicit_retry_on_live_and_rebuilt_decisions",
                                 "An unchanged third proposal must wait for explicit retry",
                                 check="ticket-path", owner="NativeProviderTicketTest")
-        with patch.object(_context, "_share_failed_evidence", return_value=None):
+        render = _messages.visible_fragments
+
+        def duplicate(focus):
+            rows = render(focus)
+            evidence = {part["invocation"]: text for part, text in rows
+                        if part["kind"] == "evidence" and part.get("invocation")}
+            for index, (part, text) in enumerate(rows):
+                if (latest := part.get("shared_failure")) in evidence:
+                    value = text + evidence[latest]
+                    rows[index] = dict(part, length=len(value)), value
+            return rows
+
+        with patch.object(_messages, "visible_fragments", duplicate):
             self.verify_failure("test_delegated_retry_chain_shares_failed_evidence_and_keeps_latest_success",
                                 "A caller must see one copy of a repeated failure",
                                 check="ticket-path", owner="NativeProviderTicketTest")
@@ -475,6 +525,16 @@ class ExecutionMutations(unittest.TestCase):
 
         with patch.object(_context, "_notice", wrong_file):
             self.verify_failure("test_oversized_memory_result_stays_readable_by_exec_after_correction_and_rebuild",
+                                "workspace file wrong-receipt.txt", "workspace file .hive-results/",
+                                check="ticket-path", owner="NativeProviderTicketTest")
+
+    def test_ignored_receipt_limit_fails_the_provider_gate(self):
+        from ai_new.modules.agent.todos.private import _context
+        async def unlimited(*args, **kwargs):
+            return False
+
+        with patch.object(_context, "_page_batch", unlimited):
+            self.verify_failure("test_provider_space_sizes_returning_receipts_on_return_and_rebuild",
                                 "Missing workspace path for the original receipt on the provider request",
                                 check="ticket-path", owner="NativeProviderTicketTest")
 
@@ -482,10 +542,10 @@ class ExecutionMutations(unittest.TestCase):
         from ai_new.modules.agent.todos.private import _context, _messages
         replace, compose = _context._replace, _messages.compose
 
-        def corrupt(focus, first, end, source):
+        def corrupt(focus, first, end, source, **options):
             if source.get("evidence_count"):
                 source = dict(source, length=sum(p["length"] for p in focus["parts"][first:end]))
-            return replace(focus, first, end, source)
+            return replace(focus, first, end, source, **options)
 
         def detach(focus, system):
             parts = []
@@ -542,7 +602,7 @@ class ExecutionMutations(unittest.TestCase):
             return disclose(*args, **dict(options, discover=False))
 
         def omit_implicit_reader(*args, **options):
-            if not options.get("lookup") and not options.get("bindings"):
+            if args[0]["name"] == "checklist" and not options.get("lookup") and not options.get("bindings"):
                 options["discover"] = False
             return disclose(*args, **options)
 
@@ -690,7 +750,7 @@ class ExecutionMutations(unittest.TestCase):
         from ai_new.modules.agent.todos.private import _context
         with patch.object(_context, "_memory_notice", return_value=None):
             self.verify_failure("test_partial_user_index_shows_the_pending_count_and_can_read_an_unindexed_range",
-                                "A partial search must identify unindexed user ranges",
+                                "A partial search must identify the pending practice without decoding its source",
                                 check="ticket-path", owner="NativeProviderTicketTest")
 
     def test_ignoring_foreground_embeddings_fails_the_vector_gate(self):
@@ -812,14 +872,18 @@ class ExecutionMutations(unittest.TestCase):
             elif fault == "reference":
                 extra = dict(name="ticket_note", parameters=dict(type="object", properties={}))
                 wire["tools"] = [*tools, dict(type="function", function=extra)]
-            elif fault == "manager" and "means" in issued and "aa_report" in names:
+            elif fault == "manager" and issued == {"means"} and "aa_report" in names:
                 manager = dict(name="project_tool", parameters=dict(type="object", properties={}))
                 wire["tools"] = [*tools, dict(type="function", function=manager)]
             elif fault == "recent" and "context" in names and "aa_report" not in names:
                 stale = dict(name="aa_report", parameters=dict(type="object", properties={}))
                 wire["tools"] = [*tools, dict(type="function", function=stale)]
-            elif fault == "lookup":
+            elif fault == "lookup" and "aa_report" in names:
                 wire["tools"] = [tool for tool in tools if tool["function"]["name"] != "aa_report"]
+                # Keep the placement list valid so the public menu check sees the omission.
+                tail = [name for name in wire.pop("native_tail_tools", ()) if name != "aa_report"]
+                if tail:
+                    wire["native_tail_tools"] = tail
             elif fault == "signature":
                 from copy import deepcopy
                 wire["tools"] = deepcopy(tools)
@@ -1011,9 +1075,9 @@ class ExecutionMutations(unittest.TestCase):
     def test_losing_the_explicit_lookup_tail_fails_the_provider_gate(self):
         from ai_new.modules.agent.todos.private import _inputs
 
-        with patch.object(_inputs, "native_tail_tools", return_value=[]):
+        with patch.object(_inputs, "resident_tail_tools", return_value=[]):
             self.verify_failure("test_automatic_context_reference_requires_explicit_lookup",
-                                "Explicit lookup must reach the resident tail",
+                                "The resident lost the task prefix during tool lookup",
                                 check="ticket-path", owner="NativeProviderTicketTest")
 
     def test_losing_an_opened_note_fails_the_provider_gate(self):

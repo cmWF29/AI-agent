@@ -130,7 +130,8 @@ class RecallWireTest(tickets.TicketFixture):
         self.assertIn("fetch_url", row["tool_references"])
         directory = load(self.directory / "agent/todos/prompts.yaml")["directory"]
         marker = prompt("directory.item", name="fetch_url", purpose=directory["briefs"]["fetch_url"])
-        self.assertIn(marker, wire["messages"][0]["content"], "Missing the ranked brief")
+        self.assertNotIn(marker, wire["messages"][0]["content"])
+        self.assertEqual(wire["messages"][1]["content"].count(marker), 1, "Missing the ranked brief")
         self.assertEqual(len(lookup["matches"]), tickets._recall.policy.recall.automatic_tools)
 
     def check_memory(self, row, wire, records):
@@ -202,9 +203,11 @@ class RecallWireTest(tickets.TicketFixture):
                 submit = dict(name="checklist", arguments=dict(args, **task))
                 calls = [[legacy], [submit], *answers, "Reviewed"]
                 if "checklist_id" in selector:
-                    calls.insert(0, [tickets.load_tool("checklist.run")])
+                    calls.insert(0, [tickets.lookup_method(key)])
                 start = len(calls) - len(answers) - 1
-                main, _ = self.provider_traffic("local", iter(calls), select_notes=lambda n: [" / ".join(method["path"])] if n < start else [])
+                main, _ = self.provider_traffic(
+                    "local", iter([*calls, "Rebuilt"]),
+                    select_notes=lambda n: [" / ".join(method["path"])] if "index" in selector and n < start else [])
                 ticket = self.invoke("ticket-create", project="demo", goal=original)
                 self.run_ticket(ticket["pm"])
                 self.assertEqual(len(main), len(calls))
@@ -215,9 +218,15 @@ class RecallWireTest(tickets.TicketFixture):
                 self.assertEqual(rejected["status"], "rejected")
                 self.assertFalse(rejected.get("observations"))
                 self.assertFalse(rejected.get("dispatch"))
-                correction = main[start - 1]["messages"][1]["content"]
+                correction = main[start - 1]["messages"][-1]["content"]
+                if "checklist_id" in selector:
+                    lookup, = turns[0]["observations"].values()
+                    self.assertTrue(lookup["ok"])
+                    self.assertIn(key, lookup["output"])
+                    choices = self.recorded_tools(main[start - 1])["checklist"]["parameters"]["properties"]
+                    self.assertEqual(choices["checklist_id"]["enum"], [key])
                 self.assertIn(prompt("repair.run_assignment"), correction)
-                self.assert_method_note(method, main[start - 1]["messages"][-1]["content"], visible="index" in selector)
+                self.assert_method_note(method, main[start - 1]["messages"][1]["content"], visible="index" in selector)
                 self.assert_no_automatic_recall(turns[-1])
                 for i, question in enumerate(questions, start):
                     text = main[i]["messages"][1]["content"]
@@ -237,6 +246,18 @@ class RecallWireTest(tickets.TicketFixture):
                 positions = [receipt["content"].index(a) for a in answers]
                 self.assertEqual(positions, sorted(positions))
                 self.assertEqual(turns[-1]["delivery"]["output"], "Reviewed")
+                rebuilt = self.invoke("ticket-fork", id=ticket["id"], number=start, exchange=0, rebuild=True)
+                self.assertEqual(main[-1], rebuilt["request"])
+                self.assert_no_automatic_recall(turns[start - 1])
+                self.assert_no_automatic_recall(rebuilt)
+                original_messages, branch_messages = main[start - 1]["messages"], main[-1]["messages"]
+                self.assertEqual(branch_messages[1:], original_messages[1:])
+                offline = prompt("system.state.offline_commands")
+                self.assertEqual(branch_messages[0]["content"].count(offline), 1)
+                self.assertEqual(branch_messages[0]["content"].replace(offline + "\n", ""),
+                                 original_messages[0]["content"].replace(offline + "\n", ""))
+                self.assertEqual(self.recorded_tools(main[-1])["checklist"],
+                                 self.recorded_tools(main[start - 1])["checklist"])
 
     def test_ranked_sources_reach_the_bound_provider_request(self):
         self.spec = formats()
@@ -306,7 +327,14 @@ class RecallWireTest(tickets.TicketFixture):
         evidence = [r for r in history["memory_lookup"]["shown"] if r["origin"] == "tool_receipt"]
         self.assertEqual([r["observations"] for r in evidence], [[r["invocation"]] for r in receipts])
         for position, (r, hit) in enumerate(zip(receipts, evidence, strict=True), 1):
-            self.assertIn(memory_result(r["operation"], position, "success"), hit["tool_record"])
+            if r["operation"] == "exec":
+                self.assertEqual(json.loads(r["output"])["code"], 0)
+                expected = memory_result(r["operation"], position, "process_returned")
+                self.assertIn(expected, hit["tool_record"])
+                self.assertIn(prompt("memory_labels.process_exit", code=0), hit["tool_record"])
+                self.assertNotIn(memory_result(r["operation"], position, "success"), hit["tool_record"])
+            else:
+                self.assertIn(memory_result(r["operation"], position, "success"), hit["tool_record"])
             self.assertNotIn(r["invocation"], hit["tool_record"], "Internal invocation leaked into Memory")
         self.check_memory(history, main[-1], [records[1], *((3, "tool_receipt", r["tool_record"]) for r in evidence)])
 

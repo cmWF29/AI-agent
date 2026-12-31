@@ -53,6 +53,8 @@ class TicketJournalTest(unittest.TestCase):
         from ai_new.modules.agent import tickets
         from ai_new.modules.agent.tickets.private import _pure
         ctx = Mock(cfg=load(MODULES / "agent_common/config/data/config.default.yaml"))
+        close = load(MODULES / "agent/tickets/data/builtins.yaml")["ticket_close"]
+        ctx.tools.parameter.return_value = next(p for p in close["params"] if p["name"] == "verdict")
         ticket = dict(id="T", project="P", pm="S", status="running", history=[])
         owner = dict(id="S", project="P", ticket="T", meta=dict(todo_owner=True))
 
@@ -77,6 +79,7 @@ class TicketJournalTest(unittest.TestCase):
                 patch.object(tickets, "_project_state", return_value={}), \
                 patch.object(tickets, "_msg_tpl", return_value={}):
             out = _route_close(ctx, dict(id="T", session="S", verdict="accepted"))
+        ctx.tools.parameter.assert_called_once_with("ticket_close", "verdict")
         self.assertEqual(out["status"], "closed")
         self.assertEqual(ticket["verdict"], "accepted")
         self.assertEqual([entry["event"] for entry in ticket["history"]], ["closed"])
@@ -129,8 +132,6 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(hashlib.sha256(p["text"].encode()).hexdigest(), p["digest"])
                 self.excerpts[path] = p["text"]
             return dict(state="ready", path=path) if path in self.excerpts else dict(state="missing")
-        if route == "config.get":
-            return dict(value=6000)
         if route == "clock.now":
             return dict(ts=10)
         if route == "projects.workspace":
@@ -220,6 +221,12 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.excerpts[path], text)
         self.assertEqual(message.count(path), 1)
         return path
+
+    def entry_guide(self, number):
+        refs = [prompt("directory.item", name=name, purpose=purpose)
+                for name, purpose in prompt("deferred_tools").items()]
+        directory = prompt("directory.list", tools=prompt("directory.separator").join(refs))
+        return "\n\n" + prompt("receipt.snapshot", number=number) + directory
 
     def assert_assignment_copy(self, text, message):
         path = self.assert_workspace_copy(text, message)
@@ -337,9 +344,12 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
                             for k, parts in mapping.items()))
         self.assertGreater(turn["window"]["removed"], 0)
         raw = _execute.window.resolve(self.ctx, self.rec["sources"]["input/5"])
-        self.assertEqual(turn["window"]["evicted_batches"], dict(count=1, first=1, last=1))
-        for index in range(3):
-            self.assertNotIn(f"observation-{index} ", current)
+        self.assertNotIn("evicted_batches", turn["window"])
+        for body in self.results[:3]:
+            self.assertEqual(current.count(body), 1, "Paging child evidence must preserve the earlier fitting batch")
+        for body in self.results[3:]:
+            if body not in current:
+                self.assert_workspace_copy(body, current)
         for index in range(36):
             self.assertEqual(raw.count(f"observation-{index} "), 1)
 
@@ -371,7 +381,11 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(retry["window"]["truncated_at"], truncated["usage"]["completion_tokens"])
         parts = [part for group in retry["input_map"]["message_parts"].values() for part in group]
         self.assertEqual(sum(p["length"] for p in parts), len(message))
-        self.assertEqual([p["kind"] for p in parts], ["input"] + ["result"] * len(calls) + ["diagnostic"])
+        self.assertEqual([p["kind"] for p in parts],
+                         ["input", "return_guide"] + ["result"] * len(calls) + ["diagnostic", "return_guide"])
+        self.assertEqual([p["number"] for p in parts if p["kind"] == "return_guide"], [1, 22])
+        self.assertEqual(message[parts[0]["length"]:parts[0]["length"] + parts[1]["length"]], self.entry_guide(1))
+        self.assertTrue(message[-parts[-1]["length"]:].startswith("\n\n" + prompt("receipt.snapshot", number=22)))
         self.assertNotIn("memory_lookup", retry)
         self.assertNotIn(prompt("recall.memory_vector_error"), message)
         self.assertNotIn("result_sources", retry)
@@ -530,7 +544,7 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("child report", self.prompts[3])
         self.assertEqual(self.rec["practices"][4]["memory_lookup"]["state"], "no_new_text")
         self.assertEqual(self.prompts[4], prompt("user.input", origin=prompt("user.root"), text="updated requirement")
-                         + "\n\n" + prompt("recall.memory_vector_error"))
+                         + "\n\n" + prompt("recall.memory_vector_error") + self.entry_guide(5))
 
     async def test_oversize_input_and_new_root(self):
         self.rec["meta"]["request"] = "input" * 7000 + "end"
@@ -541,7 +555,7 @@ class FrameWindowTest(unittest.IsolatedAsyncioTestCase):
         await self.simulate(self.done("second"))
         self.assertEqual(self.rec["practices"][1]["memory_lookup"]["state"], "no_new_text")
         self.assertEqual(self.prompts[1], prompt("user.input", origin=prompt("user.root"), text="new goal")
-                         + "\n\n" + prompt("recall.memory_vector_error"))
+                         + "\n\n" + prompt("recall.memory_vector_error") + self.entry_guide(2))
         self.assertIn("end", (await self.page(1, view="input", offset=34900))["text"])
 
     async def test_current_long_input_survives_page_changes_and_correction(self):

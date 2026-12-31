@@ -2,14 +2,14 @@
 
 encode maps messages, tools and connection parameters to
 {url, headers, payload}. decode maps a parsed response object
-to {content, tool_calls, finish, usage}. decode_sse produces
+to {content, tool_calls, finish, usage} and optional, private reasoning_blocks. decode_sse produces
 the same structure from a list of parsed SSE events.
 
 The net module sends requests, codec parses JSON and config reads configuration.
 """
 from __future__ import annotations
 
-from hive_policy import (listener_slot, module_text, native_model, native_port, periodic_suffix, policy, provider_tools,
+from hive_policy import (DEEPSEEK_ENDPOINTS, listener_slot, model_window, module_text, native_model, native_port, periodic_suffix, policy, provider_tools,
                          resident_options, resident_sampling)
 
 from contextlib import contextmanager, nullcontext
@@ -17,7 +17,7 @@ from contextvars import ContextVar
 from functools import lru_cache
 from itertools import groupby
 
-from .private import _client, _tool_grammar
+from .private import _client, _strict, _tool_grammar
 
 
 _counts = ContextVar("resident_counts", default=None)
@@ -40,6 +40,8 @@ def thinking_markers():
 
 def _native_prefix(request):
     boundary = request.get("native_prefix_chars")
+    if request.get("native_tail_state") and boundary is None:
+        raise ValueError(module_text("agent_common/llm", "native_prefix"))
     if boundary is not None:
         messages = request.get("messages")
         if (type(boundary) is not int or not request.get("tools") or not messages
@@ -78,17 +80,19 @@ def native_prompt(request, markers, codec):
     initial_tools, loaded_tools = [], []
     for tool in request.get("tools") or ():
         (loaded_tools if tool["function"]["name"] in late else initial_tools).append(tool)
-    shown = set()
     header = []
+    appendix = []
     if boundary:
         header.append(messages[0]["content"][:boundary])
     if initial_tools:
         header.append(module_text("agent_common/llm", "qwen_tools",
-                                  definitions=_tool_grammar.menu(initial_tools, serialize, shown=shown),
+                                  definitions=_tool_grammar.menu(initial_tools, serialize),
                                   example=wrap(module_text("agent_common/llm", "qwen_example"))))
     if messages and messages[0]["role"] == "system":
         system = messages.pop(0)["content"]
-        if boundary:
+        if request.get("native_tail_state"):
+            appendix.append(system[boundary:])
+        elif boundary:
             header[-1] += system[boundary:]
         else:
             header.append(system)
@@ -112,15 +116,24 @@ def native_prompt(request, markers, codec):
                         args = codec.loads(args)
                     lines.append(wrap(serialize(dict(name=fn["name"], arguments=args))))
                 body = "\n".join(lines)
+                if request.get("think") and request.get("tools") and (history := item.get("reasoning_blocks")):
+                    opening, closing = thinking_markers()
+                    body = module_text("agent_common/llm", "qwen_thinking_history",
+                                       opening=opening, closing=closing,
+                                       thought=_client.qwen_thought(history).strip("\n"), body=body.lstrip("\n"))
             parts.append(turn(role, body))
     if loaded_tools:
-        definitions = _tool_grammar.menu(loaded_tools, serialize, shown=shown)
-        if initial_tools:
+        definitions = _tool_grammar.menu(loaded_tools, serialize)
+        if initial_tools and request.get("native_tail_state"):
+            loaded = module_text("agent_common/llm", "qwen_dynamic_tools", definitions=definitions)
+        elif initial_tools:
             loaded = module_text("agent_common/llm", "qwen_tail_tools", definitions=definitions)
         else:
             loaded = module_text("agent_common/llm", "qwen_tools", definitions=definitions,
                                  example=wrap(module_text("agent_common/llm", "qwen_example")))
-        parts.append(turn(module_text("agent_common/llm", "qwen_system"), loaded))
+        appendix.insert(0, loaded)
+    if appendix:
+        parts.append(turn(module_text("agent_common/llm", "qwen_system"), "\n".join(appendix)))
     parts.append(module_text("agent_common/llm", "qwen_generate"))
     if request.get("think") is False:
         opening, closing = thinking_markers()
@@ -225,6 +238,8 @@ def _route_encode(ctx, payload):
 
             encoded["url"] = _client.DEEPSEEK + "/v1/messages"
             encoded["headers"]["anthropic-version"] = "2023-06-01"
+            if config.get("deepseek_thinking") != "disabled":
+                _client.retain_reasoning(encoded["payload"], payload["messages"])
             encoded["payload"] = _client.messages_payload(
                 encoded["payload"], decode, config.get("deepseek_thinking"))
         elif encoded.get("ok") and not _client.is_ollama(payload["base_url"], config.get("ollama_ports", ())):
@@ -239,6 +254,9 @@ def _route_encode(ctx, payload):
                         args = ctx.codec.dumps(args, ensure_ascii=False, separators=(",", ":"))
                     calls.append(dict(call, function=dict(fn, arguments=args)))
                 message["tool_calls"] = calls
+            if encoded["url"] == _strict.URL:
+                encoded["omissions"] = _strict.prepare(
+                    encoded["payload"], payload["messages"], config.get("deepseek_thinking"), ctx.codec)
         return encoded
     except (KeyError, TypeError, ValueError) as exc:
         return {"ok": False, "error": str(exc), "code": "llm_bad_payload"}
@@ -247,7 +265,8 @@ def _route_encode(ctx, payload):
 
 
 def _route_decode_sse(ctx, payload):
-    return _client.decode_sse(payload.get("items") or [])
+    decode = ctx.codec.loads if payload.get("retain_messages") else None
+    return _client.decode_sse(payload.get("items") or [], decode_history=decode)
 
 
 def _limit(ctx, payload):
@@ -303,7 +322,7 @@ def _encode_request(ctx, payload, stream, cfg, *, local_think=None):
         for key in ("base_url", "api_key", "model"):
             if payload.get(key):
                 cfgv[key] = payload[key]
-    if (cfgv.get("base_url") or "").rstrip("/") == _client.DEEPSEEK and not cfgv.get("api_key"):
+    if (cfgv.get("base_url") or "").rstrip("/") in DEEPSEEK_ENDPOINTS and not cfgv.get("api_key"):
         cfgv["api_key"] = ctx.api.call("config.get", {"key": "llm.deepseek_api_key", "profile": payload.get("llm_profile", "default")}, caller=None).get("value")
         if not cfgv["api_key"]:
             return dict(ok=False, code="llm_not_configured", error=module_text("agent_common/llm", "missing_credential"))
@@ -365,8 +384,12 @@ def _encode_request(ctx, payload, stream, cfg, *, local_think=None):
             enc["payload"]["think"] = False if effort == "none" else effort
         if managed:
             try:
+                if enc["payload"].get("think"):
+                    _client.retain_reasoning(enc["payload"], payload["messages"])
                 if boundary := _native_prefix(payload):
                     enc["payload"]["native_prefix_chars"] = boundary
+                    if payload.get("native_tail_state"):
+                        enc["payload"]["native_tail_state"] = True
                 if tail := _native_tail(payload):
                     enc["payload"]["native_tail_tools"] = tail
                 enc["payload"]["native"] = native_sampling(
@@ -465,6 +488,11 @@ async def _measure_input(ctx, payload, *, verify_local_count=None):
     if payload.get("local_only"):
         vocabulary = ctx.oss_encoding() if hasattr(ctx, "oss_encoding") else None
         return _oss_size(cfg, payload, vocabulary, None, ctx.codec)
+    if str(cfg.get("base_url") or "").rstrip("/") in DEEPSEEK_ENDPOINTS:
+        enc = _encode_request(ctx, payload, True, cfg)
+        if not enc.get("ok"):
+            return enc
+        return _measure(ctx, enc, payload)
     if cfg.get("input_estimator") == "o200k_base":
         vocabulary = ctx.oss_encoding() if hasattr(ctx, "oss_encoding") else None
         if vocabulary is not None:
@@ -479,12 +507,7 @@ async def _measure_input(ctx, payload, *, verify_local_count=None):
         definitions = ctx.api.call("codec.json_encode", {"value": tools}, caller=None)["text"] if tools else ""
         vocab = ctx.oss_encoding() if hasattr(ctx, "oss_encoding") else None
         return _oss_size(cfg, payload, vocab, definitions, ctx.codec)
-    if str(cfg.get("base_url") or "").rstrip("/") != _client.DEEPSEEK:
-        return dict(ok=True, exact=False)
-    enc = _encode_request(ctx, payload, True, cfg)
-    if not enc.get("ok"):
-        return enc
-    return _measure(ctx, enc, payload)
+    return dict(ok=True, exact=False)
 
 
 async def _prepare_call(ctx, payload):
@@ -498,7 +521,7 @@ async def _prepare_call(ctx, payload):
         if (key := measured.get("local_count_key")) and (
                 measured["input_tokens"] + (payload.get("output_tokens") or 1) > measured["capacity"]):
             measured = await _measure_input(ctx, payload, verify_local_count=key)
-    elif enc["url"] == _client.DEEPSEEK + "/v1/messages":
+    elif enc["url"] in (_client.DEEPSEEK + "/v1/messages", _strict.URL):
         measured = _measure(ctx, enc, payload)
     else:
         return enc
@@ -511,6 +534,8 @@ async def _prepare_call(ctx, payload):
         return dict(ok=False, code="context_length_exceeded",
                     error=module_text("agent_common/llm", "context_exceeded", basis=basis, used=used, limit=limit))
     available = min(limit - used, payload.get("output_tokens") or limit - used)
+    if "max_output_tokens" in measured:
+        available = min(available, measured["max_output_tokens"])
     if "native" in wire:
         wire["options"]["num_predict"] = available
         return enc
@@ -563,10 +588,15 @@ def _measure(ctx, enc, payload):
     limit = cfg.get("context_length", policy.defaults.llm.context_length)
     if type(limit) is not int or limit < 1:
         return dict(ok=False, code="bad_context_length", error=module_text("agent_common/llm", "invalid_context"))
+    window = model_window(dict(base_url=_client.DEEPSEEK, model=enc["payload"]["model"]), policy)
+    output = {}
+    if window:
+        limit = min(limit, window["context_length"])
+        output["max_output_tokens"] = window["max_output_tokens"]
     start = ctx.clock.monotonic()["ts"]
     tokenizer = _offline_tokenizer(cfg.get("tokenizer_path"))
     used = _estimate_input(enc["payload"], tokenizer, ctx.codec)
-    return dict(ok=True, exact=False, capacity=limit, input_tokens=used,
+    return dict(ok=True, exact=False, capacity=limit, input_tokens=used, **output,
                 method="local_tokenizer" if tokenizer is not None else "local_estimate",
                 count_ms=round(1000 * (ctx.clock.monotonic()["ts"] - start), 2))
 
@@ -834,12 +864,23 @@ async def _route_chat(ctx, payload):
                     or decoder.get("prompt") != native_prompt(enc["payload"], profile["tool_delimiters"], ctx.codec)):
                 return dict(ok=False, wire=wire, code="native_prompt_mismatch", usage=out.get("usage"),
                             error=module_text("agent_common/llm", "native_prompt_mismatch"))
+            if data.get("think") and out.get("tool_calls") and out.get("finish") == "stop":
+                parts = [item["message"]["thinking"] for item in items if "thinking" in item["message"]]
+                if not all(isinstance(piece, str) for piece in parts):
+                    return dict(ok=False, wire=wire, code="llm_bad_payload", usage=out.get("usage"),
+                                error=module_text("agent_common/llm", "invalid_thinking"))
+                if thought := "".join(parts):
+                    out["reasoning_blocks"] = [dict(type="thinking", thinking=thought)]
         if out.get("code") == "ollama_tool_parse":
             out["parser_digest"] = _parser_digest(ctx.codec, items)
         if guard and guard.tokens and guard.complete_ids and out.get("finish") == "length" and not out.get("content"):
             out["generation_digest"] = guard.digest()
     else:
-        out = _route_decode_sse(ctx, {"items": items})
+        keep = (enc["url"] == _client.DEEPSEEK + "/v1/messages" and bool(data.get("tools"))
+                and data.get("thinking", {}).get("type") != "disabled")
+        out = _route_decode_sse(ctx, {"items": items, "retain_messages": keep})
+        if enc["url"] == _strict.URL and data.get("tools"):
+            _strict.unpack(out, enc["omissions"], items, data.get("thinking", {}).get("type") != "disabled", ctx.codec)
     return _result(ctx, out, wire)
 
 

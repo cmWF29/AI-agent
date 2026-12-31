@@ -61,6 +61,16 @@ def amend(request, turn, prompt, note):
                     request["replay_request"]["native_prefix_chars"] = request["native_prefix_chars"]
 
 
+def _split_notes(records, content):
+    """Separate the recorded Note span without moving adjacent return guidance."""
+    for index, part in enumerate(records):
+        if part["kind"] == "checklist_notes":
+            start = sum(row["length"] for row in records[:index])
+            end = start + part["length"]
+            return records[:index] + records[index+1:], content[:start] + content[end:], [part], content[start:end]
+    return records, content, [], ""
+
+
 async def receipt_layout(ctx, request, turn, frame, layout):
     """Reorder only local receipts whose boundaries and submitted arguments are known."""
     if layout not in ("task_first", "native"):
@@ -92,13 +102,11 @@ async def receipt_layout(ctx, request, turn, frame, layout):
                 content = content[:end] + line + content[end:]
                 records = [dict(part, prefix=end+len(line), length=part["length"]+len(line),
                                 submitted_chars=len(line)), *records[1:]]
-            if records[-1]["kind"] == "checklist_notes":
+            records, content, found, value = _split_notes(records, content)
+            if found:
                 if role != "user" or notes or index not in (user, len(messages)-1):
                     return "The recorded Note has no matching task."
-                notes = records[-1:]
-                records = records[:-1]
-                boundary = len(content) - notes[0]["length"]
-                content, suffix = content[:boundary], content[boundary:]
+                notes, suffix = found, value
             merged.append(content)
             sections.extend(records)
         candidate = [*messages[:user], dict(role="user", content="".join(merged) + suffix)]
@@ -108,15 +116,10 @@ async def receipt_layout(ctx, request, turn, frame, layout):
         mapping.pop("message_parts")
         mapping.update(parts=sections + notes, history=[])
         return None
-    notes = parts[-1:] if parts and parts[-1]["kind"] == "checklist_notes" else []
-    if notes:
-        parts = parts[:-1]
     if (len(messages) != user + 1 or messages[user]["role"] != "user" or not parts
             or parts[0]["kind"] != "input" or not any(p["kind"] == "result" for p in parts)):
         return "No separate local results to move."
-    content = messages[user]["content"]
-    text = content[:-notes[0]["length"]] if notes else content
-    suffix = content[len(text):]
+    parts, text, notes, suffix = _split_notes(parts, messages[user]["content"])
     if sum(p["length"] for p in parts) != len(text):
         return "The recorded input has different section boundaries."
     entry = parts[0]
@@ -124,13 +127,20 @@ async def receipt_layout(ctx, request, turn, frame, layout):
         return "The recorded assignment differs from the checkpoint."
     if layout == "task_first":
         return None
-    first = next(i for i, p in enumerate(parts) if p["kind"] not in ("input", "memory_quote", "knowledge_quote"))
+    if _frames.requires_reasoning(ctx, _context.model_config(ctx, request)):
+        return "The target requires original reasoning with its own tool calls."
+    first = next(i for i, p in enumerate(parts)
+                 if p["kind"] not in ("input", "memory_quote", "knowledge_quote", "return_guide"))
     task_map = parts[:first]
     start = sum(p["length"] for p in task_map)
     task = text[:start]
-    guide = parts[-1:] if parts[-1]["kind"] == "return_guide" else []
     pages = []
-    for section in parts[first:len(parts)-len(guide)]:
+    for section in parts[first:]:
+        if section["kind"] == "return_guide" and pages:
+            end = start + section["length"]
+            pages[-1][-1].append((section, text[start:end]))
+            start = end
+            continue
         part = section.get("original", section)
         if part["kind"] != "result" or (section["kind"] == "pointer" and not part.get("same_content")):
             return "This input includes a non-local or paged result."
@@ -150,10 +160,11 @@ async def receipt_layout(ctx, request, turn, frame, layout):
         elif receipt.get("argument_source") or receipt.get("visible_args", {}) != item["arguments"]:
             return "Full call arguments could not be verified."
         end = start + section["length"]
-        pages.append((section, part, item, text[start:end]))
+        pages.append((section, part, item, text[start:end], []))
         start = end
     additions, sources = [], {}
-    for section, part, item, page in pages:
+    sections = {f"messages.{user}.user": task_map}
+    for section, part, item, page, guides in pages:
         function = (dict(name="next_page", arguments={}) if item.get("continued_from")
                     else dict(name=item["name"], arguments=item["arguments"]))
         call = dict(id=part["invocation"], type="function", function=function)
@@ -164,13 +175,12 @@ async def receipt_layout(ctx, request, turn, frame, layout):
             section = dict(section, prefix=end-size, length=len(page))
             del section["submitted_chars"]
         additions.append(dict(role="assistant", content="", tool_calls=[call]))
-        sources[f"messages.{len(messages)+len(additions)}.tool"] = section
+        key = f"messages.{len(messages)+len(additions)}.tool"
+        sources[key] = section
+        sections[key] = [section, *(span for span, _ in guides)]
+        page += "".join(value for _, value in guides)
         additions.append(dict(role="tool", tool_call_id=part["invocation"], tool_name=function["name"], content=page))
     candidate = [*messages[:user], dict(messages[user], content=task), *additions]
-    sections = {f"messages.{user}.user": task_map, **{k: [p] for k, p in sources.items()}}
-    if guide:
-        candidate[-1]["content"] += text[start:]
-        sections[f"messages.{len(candidate)-1}.tool"].extend(guide)
     if notes:
         _messages.append_notes(candidate, sections, suffix)
     if reason := await _compare.layout_budget(ctx, request, turn, candidate):
@@ -344,6 +354,10 @@ class Branch:
                     "timings_ms", "retrieval_ms"):
             if key in turn:
                 row[key] = turn[key]
+        if "memory_lookup" not in turn and turn.get("input_map", {}).get("parts"):
+            retained = _inputs.memory_bindings(turn)
+            row["retained_memory"] = {k: retained[k] for k in ("source", "shown") if k in retained}
+            row["retained_memory"].setdefault("shown", [])
         candidates = list(turn.get("note_matches", []))
         if candidates:
             visible = _context.visible_notes(turn)

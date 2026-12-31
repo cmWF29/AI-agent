@@ -3,27 +3,28 @@
 # The system prefix precedes the current user or parent input. History is never selected here.
 system:
   base:
-    always: You are Hive. Work on the current Todo.
+    always: You are Hive. A Todo is an independent assignment. You are responsible for its result.
     window_note: >-
-      Your context window holds $capacity tokens for input and output combined.
-      Earlier batches in this Todo stay in order while they fit.
+      This Todo has $capacity tokens for input and output together.
+      Calls stay paired with results in order. Prior reasoning carries over here
+      when supported and space permits. The oldest batches drop first.
   rules:
     organize: >-
-      You own the result. Compare child replies and tool results with your goal. What remains?
-      Work here, delegate a smaller part whose reply you need, or hand off all remaining work
-      to a fresh Todo. Rewording or adding background alone does not split the work.
+      You can work here or delegate distinct parts. If you need only conclusions from a large source,
+      child Todos can examine separate sections in their own windows. Their replies and tool receipts
+      return here. Judge what remains from the evidence.
     batch: >-
-      Batch arguments are fixed before execution. Calls run one at a time in order, even after tool errors.
-      For a returning batch you get all results together next turn.
-      Only then can you use a tool result in new arguments.
-    native: Only native tool calls execute. Reply text runs nothing.
+      A batch fixes all arguments up front. Calls run in order even after tool errors.
+      If the batch returns, you get all results together next turn. Only then can new arguments use them.
+      Where available, paging through everything here adds turns and text. Scripts can filter or summarize at the source when supported.
+    native: Only native tool calls execute. Reply text runs nothing. Earlier notices describe their own practice. The current tool menu determines what is callable.
     reply: >-
       You can answer directly when ready. Your reply ends this Todo.
       Use Markdown in the assignment's language without raw HTML.
     pending_native: Only native tool calls are available until the requirements below are met.
   tools:
     search: >-
-      To load a tool for the next turn, call means(query="<name, tool.action or capability>", collection="tools").$names
+      To load a tool for the next turn, call means(query="<name, tool.action or capability>", collection="tools").
     lookup_failed: Automatic lookup is $lookup_status.
   state:
     offline_commands: Commands in this private workspace have no external network access.
@@ -34,8 +35,8 @@ system:
     interrupt: The message that opened this Todo replaced the previous task. Earlier operations may have taken effect.
     no_history: This ticket had no earlier practices when this Todo started.
     step: >-
-      Your task is the current question. You can report what you checked and any gaps in the evidence.
-      Your reply completes this step and advances the Checklist. Starting a nested Checklist leaves this step waiting.
+      Use the shared background to answer your assigned question. You can report what you checked and any evidence gaps.
+      Your reply completes this step and advances the Checklist. A nested run leaves this step waiting.
     parent_step: >-
       Your caller is on step $step_position/$step_count of Checklist $method.
       Another run starts a nested Checklist.
@@ -58,19 +59,20 @@ system:
     prior_history: 'Earlier user turns: $prior_turns.'
     no_calls: No new tool receipts for calls issued by this Todo.
     publication: 'New confirmed publish calls: $publish_count. Destination: Ticket Files.'
-    failure: 'New failed receipts: $failed_ids.'
     unconfirmed: 'New receipts with unconfirmed outcomes: $unconfirmed_ids.'
     note_error: Checklist lookup incomplete. Explicit lookup remains available.
     disclosed: 'Requested tools now callable here: $disclosed. Their current definitions apply.'
     rejected: Correcting a rejected submission. Earlier receipts still stand.
 receipt:
+  archived_failures: 'Failed receipts in archived ranges: $failed_ids.'
   returned: returned
   failed: failed
   unknown: outcome unknown
   same_body: Same returned content as receipt $id.
   same_failure: '[Receipt $id · $name failed · same call and result as $latest, apart from timing]'
-  position: 'Next for receipt $id: $field=$value. Omission uses the default.'
-  next_page: Reuse $reader arguments from receipt $id with $field=$value.
+  next_page: Reuse the reader and arguments in the latest page notice with the indicated cursor. Omitting the cursor on a direct reader call uses its default.
+  snapshot: '[Hive - practice $number]'
+  directory_empty: 'No separate tool directory for this practice.'
   page_status: '[Receipt $id · $reader] next_page() continues at $field=$value.'
   repeat_status: '[Receipt $id · $name] Same content as receipt $previous.'
   stale_page: No matching page in this Todo. The cursor belongs to its original source and offset. No operation ran.
@@ -87,13 +89,13 @@ user:
     Expected output
     $expected_output
   shared_brief: |-
-    Overall goal
+    Issue to check
     $goal
     Context
     $context
     Constraints
     $constraints
-    Expected output of the whole Checklist
+    Answer needed from each step
     $expected_output
   reflection: Private Checklist practice
   root: User input
@@ -224,7 +226,7 @@ recall:
   note_variant: |-
     [Checkpoint · optional Note]
     $text
-  ranked: Semantic retrieval ranks by relevance only. It sets no priority or requirement.
+  ranked: '[Semantic match]'
   reflection_method: practice.reflect
   reflection_input: |-
     [Private activity record · practices $first through $last]
@@ -249,6 +251,9 @@ recall:
     read: 'read by quote index for the original'
   memory_actions: 'For more, use memory actions: $actions.'
   memory_decision: 'model reply · claim'
+  memory_submission: 'submitted call · execution unverified'
+  memory_commentary: 'text accompanying calls · claim'
+  memory_rejected: 'rejected call · not executed'
   memory_range: 'Excerpt at offset $offset of $chars characters.'
   memory_user: 'user turn $turn'
   memory_origins:
@@ -284,30 +289,40 @@ recall:
   memory_vector_error: '[Memory] Partial search. Only full-text retrieval was available.'
   memory_fulltext_error: '[Memory] Partial search. Only vector retrieval was available.'
   pending_ranges: '[Memory] Partial search. $count source ranges await indexing. Read a known practice with memory(action="read", number=P) or user turns with action="conversation".'
+  pending_practices: '[Memory] Partial search. Changes to $count practices await indexing. Read a known practice with memory(action="read", number=P) or user turns with action="conversation".'
   memory_selection_error: '[Memory] Automatic selection unavailable.'
   private_library: This branch has a private Checklist library. Project tools and execution records also stay in this
     branch.
   shared_library: Changes affect future Notes across all projects.
   opened: '[Opened in this batch]'
-  notes: '[Hive · optional Checklist Notes]'
+  notes: |-
+    [Hive · optional Checklist Notes]
+    Semantic rank estimates relevance only. It sets no priority or requirement and does not establish that a situation holds.
+    Judge each situation against your immediate assignment, what you are working on and the evidence. Distinguish what is known from what is hypothetical.
+    You can skip all Notes, use individual questions directly, or call checklist with action="run" and a Note's number as index to run all its steps in order on one issue. Numbers apply only to this request.
   note: |-
     $link $title
     $headings
-    This number is only an index for this request. Decide what helps this Todo. Skip this Note, use points directly, or call checklist with this index and action="run" for all steps in order.
     When it might help · $overview
   focus: '• $items'
   method_link: '[Note $index]'
   evicted: >-
     Omitted $count earlier batches for space. First issuing practice $first. Last issuing practice $last.
+  pressure: '[Hive · Low context space · About $remaining tokens left for generation before this notice.]'
+  pressure_todo: >-
+    A child returns here. A sole todo with handoff=true replaces you.
+    Supply the needed background in either case.
   overflow: >-
-    A result may be one line of JSON. You can use exec to search the file or read ranges,
-    or give each child Todo the same path, a distinct range and what to return.
-  overflow_short: You can search or read via exec, or give child Todos the path and sections to report on.
-  overflow_local: A result may be one line of JSON. You can use exec to search the file or read ranges.
-  overflow_unavailable: Some text did not fit. No workspace copy is available here.
+    A result may be one line of JSON. You can search or read ranges with exec using cwd="hive://results",
+    or give each child Todo the same cwd and path, a distinct range and what to return.
+  overflow_short: Search or read with exec using cwd="hive://results", or give child Todos the cwd, path and sections to report on.
+  overflow_local: A result may be one line of JSON. You can search or read ranges with exec using cwd="hive://results".
+  overflow_unavailable: Some text was omitted. No workspace copy is available here.
+  overflow_memory: For an omitted receipt, memory action=read accepts view=output, part=the full receipt ID and number=the integer before its first slash. Use offset and a small character limit.
+  overflow_context: For an omitted receipt, context action=read accepts source=result/ followed by the full receipt ID. Use offset and a small character limit.
   outside: Optional candidates exceeded this window. The method catalog is indexed under collection="checklists".
-  pointer: '[$label · Did not fit this window · $chars characters saved in workspace file $path]'
-  pointer_unavailable: '[$label · $chars characters omitted]'
+  pointer: '[$label · $chars characters · $bytes bytes · $lines lines · workspace file $path]'
+  pointer_unavailable: '[$label · $chars characters omitted · no workspace file]'
   assignment_source: '[Current input excerpted to fit this window · All $chars characters saved in workspace file $path]'
   assignment_unavailable: '[Current input excerpted · $chars characters in original]'
   assignment_gap: '[Current input omitted from offset $start for $length characters]'
@@ -334,10 +349,10 @@ checklist_run:
   invalid: Cannot start this Checklist. $reason No step ran.
 descriptions:
   todo: &todo_description >-
-    By default assign a distinct part to a child. The next call waits for it to finish.
-    You receive its reply and receipts next turn. With handoff=true a successor replaces you
-    in the same role. Its reply goes to your caller, or to the user for a root task.
-    Either Todo can recall ticket Memory and delegate again.
+    Assign an independent part to a fresh Todo. Later calls wait for it.
+    Its reply and receipts return with the batch. With handoff=true a successor
+    takes over all remaining work and replies to your caller or the root user.
+    Both can recall ticket Memory and delegate further.
   done: &done_description Return your final text as the only call in this batch.
     Optionally set deliver=true or append a receipt if offered.
   receive: &todo_receive >-
@@ -368,11 +383,12 @@ controls:
     This ticket only. search ranks cached vectors. A miss does not imply absence.
     find matches literal text across earlier records, including cold ones. Both exclude this assignment.
     For matching lines use read with the field's number, view, part and keyword.
-    browse lists recent practices. conversation reads user turns and delivered replies.
+    browse lists recent practices. Read a search or browse hit with search and index.
+    conversation reads user turns and delivered replies.
   forms:
   - {enum: {action: [search]}, required: [query], optional: [source, since, until, view, before, tool, offset]}
   - {enum: {action: [find]}, required: [query], optional: [source, since, until, before, offset, limit]}
-  - {enum: {action: [browse]}, optional: [source, since, until, view, before, tool]}
+  - {enum: {action: [browse]}, optional: [source, since, until, view, before, tool, limit]}
   - {enum: {action: [conversation]}, required: [turns]}
   - {enum: {action: [conversation]}, optional: [start, limit, query]}
   - {enum: {action: [read]}, required: [search, index], optional: [view, keyword, offset, limit]}
@@ -421,7 +437,10 @@ controls:
   - name: source
     type: string
     enum: [user, assistant, todo, tool, all]
-    desc: Source type. Default all.
+    desc: >-
+      Default all. assistant covers replies, commentary and submitted or rejected calls with public arguments.
+      Submissions prove no execution. tool covers recorded receipts including results and errors.
+      Successful history reads are excluded.
   - name: since
     type: string
     pattern: &zoned_time '^[0-9]{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12][0-9]|3[01])T(?:[01][0-9]|2[0-3]):[0-5][0-9](?::[0-5][0-9](?:[.][0-9]+)?)?(?:Z|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])$'
@@ -438,7 +457,7 @@ controls:
     type: string
     minLength: 1
     pattern: \S
-    desc: Filter practices by exact tool name.
+    desc: Filter practices by exact recorded tool name. Use source=assistant to inspect submissions.
   - name: turns
     minItems: 1
     type: list
@@ -466,7 +485,7 @@ controls:
     - exchange
     - input
     - output
-    desc: input includes the request, output the reply and receipts. read defaults to current input, quoted side for an index, or both for a number.
+    desc: input includes the request, output public model text, calls and receipts. read defaults to current input, quoted side for an index, or both for a number.
   - name: part
     minLength: 1
     type: string
@@ -486,7 +505,7 @@ controls:
   - name: limit
     minimum: 1
     type: integer
-    desc: Max turns for conversation, rows for find, characters for read. Ranges default to {recall.page_chars}.
+    desc: Max turns for conversation, practices for browse, fields for find, characters for read. Read defaults to {recall.page_chars}.
 - name: todo
   desc: *todo_description
   forms:
@@ -498,25 +517,27 @@ controls:
     type: string
     minLength: 1
     pattern: \S
-    desc: Specific task to perform, including any remaining work when handing off.
+    desc: Outcome to achieve. For a handoff, cover all remaining work.
   - name: context
     required: true
     type: string
     minLength: 1
     pattern: \S
-    desc: Supply needed facts, sources and progress. No conversation is inherited.
+    desc: >-
+      No conversation carries over. Give the target, sources, relevant facts, progress and gaps
+      needed to work independently. Memory may be incomplete.
   - name: constraints
     required: true
     type: string
     minLength: 1
     pattern: \S
-    desc: Limits on this task, or "none".
+    desc: Preserve the applicable limits and permissions, or write "none".
   - name: expected_output
     required: true
     type: string
     minLength: 1
     pattern: \S
-    desc: Result or evidence to return.
+    desc: What to return and in what form, such as a conclusion with supporting locations.
   - name: receive
     type: list
     items:
@@ -647,7 +668,7 @@ lookup:
   time: Use ISO 8601 with a time zone. The interval includes since and excludes until. Set since earlier than until.
   page: Use positive integers for before and limit, and a nonnegative offset.
   find_scope: >-
-    Case-sensitive literal search of prior user messages, Todo assignments, public replies and public tool fields.
+    Case-sensitive literal search of prior user messages, Todo assignments, public model text, calls and public tool fields.
     One preview per matching field. Total counts fields, not occurrences. Use memory action=read with number,
     view, part and keyword for matching lines. Follow next_offset for more.
   text_failed: Literal retrieval is incomplete. No conclusion about missing records is available. Retry find.
@@ -722,6 +743,7 @@ directory:
     ticket_close: close this ticket permanently
     fetch_url: read a URL
 search_guidance:
+  archive_prefix: search/
   search_scope: "The saved search belongs to another scope."
   search_unknown: "No record for this search. Use a search number in this ticket."
   search_number: "Use a positive search number from a search result."
@@ -738,7 +760,7 @@ search_guidance:
   scores: Similarity rank is a suggestion, never success probability. Even the closest match can be weak.
   exact: An exact identifier establishes identity only.
   fallback: The match has no recorded suitability judgment.
-  listing: Oldest first on this page. search and index identify an original record. next_before is the boundary for older records.
+  listing: Oldest first on this page. Read with search and index. Use before=next_before for older practices. A null population means the total was not counted.
 transition:
   root: root
   invalid: Unexpected ${event} in ${state} at ${value}.
@@ -847,9 +869,9 @@ decode:
   native_invalid: Invalid tool call at index $index. Supply a function name and one argument object. Nothing ran.
   receive: Omitted optional null receive
 disclosure:
-  current_tool_search: 'Current automatic tool search: source=search/$number.'
-  previous_tool_search: 'Previous automatic tool search in this Todo: source=search/$number.'
-  source_search: 'Receipt $invocation · source=search/$number ($count ranks shown).'
+  current_tool_search: 'Current automatic tool search: source=$source.'
+  previous_tool_search: 'Previous automatic tool search in this Todo: source=$source.'
+  source_search: 'Receipt $invocation · source=$source ($count ranks shown).'
   directory: 'Via means, query one of: $actions.'
   method_reader:
     path: Ordered categories for browsing.
@@ -863,8 +885,10 @@ disclosure:
       list: List pages through method IDs and paths. Returned IDs enable open and run in the next request.
       adapt: Adapt drafts a method and prerequisites from SKILL.md.
       open: open previews the questions and optional guidance without running them.
-      run: run starts one Todo per focus question with the four task fields you supply.
-        It returns their replies and tool receipts in order.
+      run: >-
+        run starts one Todo per step in order. Match the questions to one issue and supply
+        the four shared fields once. Hive adds each exact question for you.
+        You receive all replies and tool receipts together in step order.
       read: Read returns one question in focus and optional guidance in text from a known revision.
       save: >-
         Save creates a method or updates it with both ID and revision.
@@ -945,9 +969,9 @@ number:
 slice_text:
   offset: Offset is beyond the end of the saved text.
 source_text:
-  unknown: Unknown source in this ticket. Use context(action="list") and copy an exact items[].source. For match, choose a search/ source.
+  unknown: Unknown source in this ticket. Use context(action="list") and copy an exact items[].source. For match, choose a $prefix source.
 match:
-  source: Use context(action="list") and copy an items[].source beginning with search/ for a saved ranking.
+  source: Use context(action="list") and copy an items[].source beginning with $prefix for a saved ranking.
   ownership: The ranking does not belong to this ticket and search.
   empty: No ranked entries in this search.
   rank: Choose a rank from 1 through ${value}.
@@ -1063,7 +1087,7 @@ flat:
   remote_invalid: "The service rejects $path. $reason"
   remote_extra: "Unknown parameter $name. Use a listed parameter or the additional field paths."
 context_messages:
-  threshold: "Increase sessions.context.tool_output_chars to fit one source character."
+
   action: "Choose status, list, match or read."
   session: "Open a ticket session to access its named sources."
   profile: "Ticket model profile $name is unavailable. Select a configured model before sending."
@@ -1088,6 +1112,7 @@ vector_messages:
   local: "Set todos.embedding_url to a local Ollama /api/embed endpoint."
   stop: "Embedding interrupted by a stop request."
 tool_output:
+  unspecified_type: value
   lookup_disabled: disabled
   lookup_unavailable: unavailable
   stored_definitions: "Tool definitions saved for this practice before provider formatting. Availability may have changed."
@@ -1145,6 +1170,10 @@ ranking_labels:
   exact: Exact ID
   listing: Listing
 decision_text:
+  ticket_scope: ticket
+  source_lines: lines
+  source_text: text
+  source_workspace: workspace
   todo: "Delegation $position"
   unconfirmed: "Unconfirmed execution. "
   practice: "Practice $number. $reason"

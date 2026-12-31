@@ -824,6 +824,15 @@ class Decisions(unittest.TestCase):
             self.assertIn(prompt("recall.pointer_unavailable", label=status, chars=1200), focus["text"])
             pointer = focus["parts"][1]
             self.assertEqual((pointer["number"], pointer["original"]["start"]), (9, 4))
+        focus = dict(first=9, text="task" + "x"*2400, failed_ids=["4/1/0", "4/1/1"],
+                     parts=[dict(kind="input", length=4),
+                            *[dict(part, invocation=f"4/1/{i}", ok=False) for i in range(2)]])
+        self.assertFalse(_context._archived_failures(focus))
+        self.assertTrue(_context._reduce(focus, only=1))
+        self.assertFalse(_context._archived_failures(focus))
+        self.assertTrue(_context._archive_span(focus, 1, 3))
+        self.assertEqual(_context._archived_failures(focus).strip(),
+                         prompt("receipt.archived_failures", failed_ids="4/1/0, 4/1/1"))
 
     def test_child_is_not_a_replayed_root(self):
         data, _, _ = fixture()
@@ -837,10 +846,11 @@ class Decisions(unittest.TestCase):
         from string import Template
         child = Template(data["system"]["state"]["child"]).substitute(values)
         self.assertIn(child, parts["state"])
-        returning = _contract.assemble(dict(root=True, failure=True), dict(values, failed_ids="2/1"))
+        returning = _contract.assemble(dict(root=True, unconfirmed=True), dict(values, unconfirmed_ids="2/1"))
         self.assertIn(data["system"]["state"]["root"], returning["state"])
         self.assertNotIn(child, returning["state"])
-        self.assertIn(prompt("system.guidance.failure", failed_ids="2/1"), returning["guidance"])
+        self.assertIn(prompt("system.guidance.unconfirmed", unconfirmed_ids="2/1"), returning["guidance"])
+        self.assertNotIn("failure", data["system"]["guidance"])
         self.assertNotIn("New receipts:", returning["guidance"])
 
     def test_missing_text_or_binding_stops_assembly(self):

@@ -25,7 +25,7 @@ if __name__ == "__main__" and sys.argv[1:2] == ["--resident"] and os.environ.get
     # profile before importing hive_policy, which pins its revision at import.
     from ai_new.modules.agent_common.boot.private._release import sync_root
     sync_root(Path(os.environ["AI_NEW_DATA"]))
-from hive_policy import (demand_directory, embedding_request, pc_ports, policy, resident_options, settings_path,
+from hive_policy import (demand_directory, embedding_request, model_window, pc_ports, policy, resident_options, settings_path,
                          startup_settings)
 
 
@@ -48,9 +48,12 @@ def resident_settings():
     config["ports"] = pc_ports({**policy.pc.ports.values(), **config["ports"]})
     for group in ("resident", "relay"):
         config[group].update(getattr(policy.pc, group).values())
+    native = pc["model"] == config["resident"]["native_model"]
+    if native and (window := model_window(pc, policy, managed=True)):
+        pc["context_length"] = window["context_length"]
     return {
         "ports": config["ports"],
-        "native": pc["model"] == config["resident"]["native_model"],
+        "native": native,
         "tool_delimiters": pc.get("tool_delimiters") or {},
         "resident": config["resident"],
         "reranker": policy.reranker.values(),
@@ -121,10 +124,17 @@ def decoder_command(ollama, models, settings):
     options = warmup["options"]
     slots, batch = resident["parallel"], options["num_batch"]
     total_context = str(options["num_ctx"] * slots)
+    scaling = []
+    if settings["native"] and (window := model_window(warmup, policy, managed=True)):
+        original = window["yarn_original_context"]
+        if options["num_ctx"] > original:
+            scaling = ["--rope-scaling", "yarn", "--rope-scale", str(window["context_length"] // original),
+                       "--yarn-orig-ctx", str(original)]
     command = [
         "--model", str(blob), "--host", "127.0.0.1", "--port", str(settings["ports"]["decoder"]),
         "--offline", "--no-webui", "--no-jinja", "--chat-template", "chatml",
         "--ctx-size", total_context, "--parallel", str(slots),
+        *scaling,
         *(["--cont-batching", "--no-kv-unified", "--slots"] if slots > 1 else []),
         "--slot-prompt-similarity", str(resident["slot_prompt_similarity"]),
         "--fit", "on", "--fit-ctx", total_context, "--fit-target", str(resident["fit_target_mib"]),

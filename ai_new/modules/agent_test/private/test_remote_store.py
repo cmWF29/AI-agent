@@ -546,6 +546,7 @@ class StorageNodeTest(unittest.TestCase):
         self.assertEqual(journal.reference(), local.reference())
         for storage, current in ((self.host.storage, local), (self.storage, reopened)):
             self.assertEqual(current.reference(), dict(id=journal.uid, revision=2))
+            self.assertEqual(current.changes("practice", 0, keys_only=True), {"1": None})
             for after in (-1, 2, "0", False, None):
                 with self.assertRaises(ValueError):
                     current.changes("practice", after)

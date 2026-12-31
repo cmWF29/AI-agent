@@ -95,7 +95,8 @@ what:
     this view or put usage diagnostics into model input.
     Round details show document vector hits and insertions for Tools, Checklist and Memory
     separately from selector calls, reuse, inference time and reported token usage.
-    Never copy reasoning channels into retrieval diagnostics.
+    Never copy reasoning channels into retrieval diagnostics or comparison text
+    views. Preserve original private fields only in the request and response audit.
     In Diagnostics, show separate Tools, Notes and Memory selections with elapsed time, the
     actual independent request text and the candidate numbers chosen.
     Identify selector timing separately from query embedding. Show queue wait and transport

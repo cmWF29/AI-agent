@@ -68,9 +68,8 @@ def _fields(ctx, rec, turn, layer):
     for item in window.memory_sources(ctx, rec["id"], turn, "input", sources=rec.get("sources")):
         yield dict(view="input", origin=item["origin"], part=item["part"],
                    source_time=window.observation_time(turn, "input"), body=item["body"])
-    if reply := content.public_reply(turn):
-        yield dict(view="output", origin="model_output", part="model_output",
-                   source_time=window.observation_time(turn, "output"), body=reply)
+    for item in content.model_fields(turn):
+        yield dict(item, source_time=window.observation_time(turn, "output"))
 
 
 def _terms(query, width):
@@ -94,7 +93,7 @@ def _terms(query, width):
 
 def lookup(ctx, rec, args, source_ranges, *, automatic):
     turns = rec["practices"]
-    log = getattr(turns, "log", None)
+    log = turns.log if isinstance(turns, _journal.Practices) else None
     detached = _journal.is_private() or not log or not log.revision
     identity = content.memory_identity()
     if not detached:

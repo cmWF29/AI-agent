@@ -41,8 +41,20 @@ class TicketExecution(TicketFixture):
                 if barrier is not None:
                     barrier.abort()
 
-        with patch.object(_core, "_cas_doc", observe), patch.object(runtime, "_run_demand", record), runtime._session_pool:
+        with patch.object(_core, "_cas_doc", observe), patch.object(runtime, "_run_demand", record):
             yield
+            # Keep admission open while sessions enqueue their last private index pages.
+            # Waiting tickets share an embedding lane and may have no future of their own.
+            while True:
+                with runtime._lock:
+                    pending = [f for f in runtime._runs.values() if not f.done()]
+                    if not pending:
+                        pending = [job["future"] for job in runtime._index_busy.values()]
+                    if not pending:
+                        self.assertFalse(runtime._indexing, "Private index pages were left without a worker")
+                        break
+                for future in pending:
+                    future.result(timeout=policy.acceptance.join_seconds)
         self.assertFalse(lease_errors, lease_errors)
         self.assertEqual(set(completed), set(owners), "Missing result from a dispatched worker")
         for owner, (demand, result) in completed.items():
@@ -141,7 +153,6 @@ class TicketExecution(TicketFixture):
         self.assertEqual((restored["revision"], restored["output"]), (revision, "first private reply"))
         self.assertEqual(self.invoke("ticket-replay", id=tid), current)
 
-    @scripted_tools("checklist")
     def test_one_revision_through_run_recovery_and_forks(self):
         # Observe the actual producer and consumer on every entry. A syntactically
         # present call in a dead branch cannot satisfy this check.
@@ -163,11 +174,11 @@ class TicketExecution(TicketFixture):
         self.enterContext(patch.object(_contract, "run", observe_demand))
         runner = self.enterContext(patch.object(_runner, "run", wraps=_runner.run))
         consumer = self.enterContext(patch.object(_execute, "interpret", wraps=_execute.interpret))
-        self.ctx.cfg["todos"]["embedding_model"] = ""
+        self.scripted_notes("test.sequence", rounds={1})
         self.invoke("projects-create", name="demo")
         ticket = self.invoke("ticket-create", project="demo", goal="Inspect both sources.")
         tid, owner = ticket["id"], ticket["pm"]
-        run = dict(name="checklist", arguments=dict(action="run", checklist_id="test.sequence",
+        run = dict(name="checklist", arguments=dict(action="run", index=1,
                                                      **assignment("Inspect the sources.")))
         failed = dict(name="memory", arguments=dict(action="conversation", turns=[99]))
         replies = [dict(here=[failed]), "first observation", "second observation", "collected"]
@@ -222,7 +233,8 @@ class TicketExecution(TicketFixture):
         restarted = type(self)(self._testMethodName)
         self.addCleanup(restarted.doCleanups)
         restarted.setUp()
-        restarted.ctx.cfg["todos"]["embedding_model"] = ""
+        restarted.addCleanup(restarted.ctx.runtime.shutdown)
+        restarted.scripted_notes("test.sequence", rounds=set())
         shutil.copytree(snapshot, restarted.directory / "agent", dirs_exist_ok=True)
         wait = restarted.ctx.api.call("tickets.journal", dict(id=owner))["value"]
         self.assertEqual(wait["journal"], decision["journal"])
@@ -339,16 +351,22 @@ class TicketExecution(TicketFixture):
                 detail = self.invoke("ticket-replay", id=tid, number=4, pair=True)["detail"]
                 audit = detail["memory_lookup"]
                 self.assertEqual(audit["query"], "Recall the earlier reply.")
-                expected = [(1, "user_input"), (1, "1/0"), (1, "1/1"), (3, "model_output")]
-                self.assertEqual([(r["rank"], r["position"], r["number"], r["part"]) for r in audit["candidates"]],
-                                 [(i, i, n, part) for i, (n, part) in enumerate(expected, 1)])
+                expected = [(1, "user_input"), (1, "1/0"), (1, "1/1"), (1, "submitted.1"), (3, "model_output")]
+                # The read receipt already includes its arguments. Its duplicate keeps
+                # a vector rank but consumes no selector position.
+                self.assertEqual([(r["rank"], r.get("position"), r["number"], r["part"], r.get("excluded"))
+                                  for r in audit["candidates"]],
+                                 [(1, 1, 1, "user_input", None), (2, 2, 1, "1/0", None), (3, 3, 1, "1/1", None),
+                                  (4, 4, 1, "submitted.1", None), (5, None, 1, "submitted.2", "duplicate"),
+                                  (6, 5, 3, "model_output", None)])
                 selector = audit["rerank"]
                 message, = selector["request"]["messages"]
                 offered = [json.loads(line) for line in message["content"].splitlines() if line.startswith('{"number":')]
                 self.assertEqual([(row["number"], row["practice"]) for row in offered],
                                  [(i, n) for i, (n, _) in enumerate(expected, 1)])
                 self.assertIn(marker, offered[2]["description"])
-                self.assertEqual((offered[3]["origin"], offered[3]["description"]), ("model_output", marker))
+                self.assertEqual(json.loads(offered[3]["description"]), publish)
+                self.assertEqual((offered[4]["origin"], offered[4]["description"]), ("model_output", marker))
                 selected = list(range(1, len(expected) + 1))[-policy.recall.automatic_memory:]
                 self.assertEqual(json.loads(selector["response"])["selected"], selected)
                 self.assertEqual([(r["position"], r["number"], r["part"]) for r in audit["shown"]],

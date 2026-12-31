@@ -29,7 +29,7 @@ window.openSettings=async function(){
     const changes=new Map(),errors=new Map(),descriptions={
         "Host and routing":"Managed PC routes use the local listener or the deployed relay. Restart each affected service. Network addresses, authentication and certificates stay with deployment.",
         "Recall":"The configured selector evaluates Tools, Notes and Memory independently. A selection executes no action. Changing embeddings may require new indexes.",
-        "Inference":"Model settings apply to new requests after restart. Replay keeps recorded parameters. DeepSeek thinking applies only to its Messages adapter.",
+        "Inference":"Model settings apply to new requests after restart. Replay keeps recorded parameters. DeepSeek thinking applies to both official adapters.",
         "Recovery":"Automatic recovery checks eligible tickets at startup. Periodic checks also require automatic recovery to be on.",
         "Execution and files":"Output limits affect future receipts and file reads. Changing a limit does not rewrite history.",
         "Display and transfer":"These settings control display length, refresh timing and compression of HTTP responses. Folding a long reply leaves the original content intact.",

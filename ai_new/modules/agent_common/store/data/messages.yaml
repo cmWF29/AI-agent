@@ -66,6 +66,8 @@ unsafe_root: The project root cannot be a filesystem root.
 root_relative: Use an absolute project root.
 workspace_escape: 'Directory resolves outside the project root: $name'
 workspace_link: The ticket workspace must not be a link.
+results_ticket: Accessing private results requires a valid ticket.
+results_overlap: The private ticket workspace overlaps the configured project root. Choose a separate project directory.
 bwrap_ready: The namespace probe passed. The project root is mounted at /workspace.
 bwrap_failed: The namespace probe did not pass. Only path boundaries apply.
 independent_uid: Separate UID execution is not active in this installation.

@@ -264,6 +264,8 @@ class RelayTest(unittest.TestCase):
         call = [(begin, []), ('{"name":"done","arguments":{}}', [11]), (end, [])]
         invoked = generate([*prefix, tail, *call])
         self.assertEqual(invoked["content"], "")
+        self.assertEqual(invoked["reasoning_blocks"], [dict(type="thinking", thinking="\ufffdprivate")])
+        self.assertNotIn("reasoning_blocks", recovered)
         self.assertEqual(invoked["tool_calls"][0]["function"]["name"], "done")
         for pieces in [answer, [*answer, (closing[:1], [11]), (closing[1:], [12])],
                        [("quote " + closing, [12])], [*answer, (closing, [12])]]:
@@ -564,6 +566,7 @@ class RelayTest(unittest.TestCase):
         for changed in (False, True):
             if changed:
                 catalog.update(qwen_tools="BOUNDARY " + catalog["qwen_tools"],
+                               qwen_thinking_history="HISTORY " + catalog["qwen_thinking_history"],
                                qwen_tail_tools="TAIL " + catalog["qwen_tail_tools"],
                                qwen_parameter="PARAM $key $detail", qwen_argument="ARG $field $detail",
                                qwen_array="LIST($item)",
@@ -582,6 +585,20 @@ class RelayTest(unittest.TestCase):
             current = turn("system", menu + "\n\n" + system["content"]) + turn("user", task["content"])
             evidence = turn("user", section("qwen_receipt", body=receipt["content"]))
             self.assertEqual(rendered["prompt"], current + prior + evidence + suffix)
+            history = [dict(type="thinking", thinking="\nprivate $body\n")]
+            for visible in ("\n\n", "\n\nPreface", ""):
+                prior_call = dict(action, content=visible, reasoning_blocks=history)
+                with bind_messages(mock.Mock(message_catalog=lambda _: catalog)):
+                    continued = request([system, task, prior_call, receipt, same], tools=tools)
+                public = "\n".join(filter(None, [visible.lstrip("\n"), call, call]))
+                joined = section("qwen_thinking_history", opening=catalog["qwen_think_start"],
+                                 closing=catalog["qwen_think_end"], thought="private $body", body=public)
+                self.assertEqual(continued["prompt"], current + turn("assistant", joined) + record + suffix)
+                self.assertEqual(continued["grammar"], rendered["grammar"])
+                self.assertIn(catalog["qwen_think_end"] + "\n\n" + public, continued["prompt"])
+            with mock.patch.dict(ctx.cfg["llm"]["ollama_reasoning_effort"], {config["model"]: False}):
+                no_think = request([system, task, prior_call, receipt, same], tools=tools)
+                self.assertNotIn("private", no_think["prompt"])
             stable = system["content"]
             for extra in ("\nCurrent state", "\nChanged state"):
                 mapped = dict(system, content=stable + extra)
@@ -591,6 +608,12 @@ class RelayTest(unittest.TestCase):
                 leading = turn("system", stable + "\n\n" + menu + extra)
                 self.assertEqual(fitted["prompt"], leading + turn("user", task["content"]) + prior + record + suffix)
                 self.assertEqual(fitted["grammar"], rendered["grammar"])
+                with bind_messages(mock.Mock(message_catalog=lambda _: catalog)):
+                    split = request([mapped, task, action, receipt, same], tools=tools,
+                                    native_prefix_chars=len(stable), native_tail_state=True)
+                entry = turn("system", stable + "\n\n" + menu) + turn("user", task["content"])
+                self.assertEqual(split["prompt"], entry + prior + record + turn("system", extra) + suffix)
+                self.assertEqual(split["grammar"], fitted["grammar"])
             self.assertEqual(json.dumps(tools), snapshot)
             if not changed:
                 grammar = rendered["grammar"]
@@ -602,15 +625,15 @@ class RelayTest(unittest.TestCase):
             field = section("qwen_argument", field='mode:"open"|"run"', detail=props["mode"]["description"])
             self.assertIn(f'single(\n {field}\n text?:{nonblank}\n)', mixed["prompt"],
                           "Show each parameter description beside its field in a single form")
-            self.assertEqual(mixed["prompt"].count(props["mode"]["description"]), 1)
-            self.assertIn(definitions.removesuffix("\n" + notes), mixed["prompt"])
-            self.assertNotIn(notes, mixed["prompt"])
+            self.assertIn(definitions, mixed["prompt"],
+                          "A second tool must explain its own arguments even when another tool shares them")
+            self.assertEqual(mixed["prompt"].count(props["mode"]["description"]), 2)
             with bind_messages(mock.Mock(message_catalog=lambda _: catalog)):
                 loaded = request([system, task, action, receipt], tools=[one, *tools], native_tail_tools=["example"])
-            appendix = section("qwen_tail_tools", definitions=definitions.removesuffix("\n" + notes))
+            appendix = section("qwen_tail_tools", definitions=definitions)
             self.assertEqual(loaded["grammar"], mixed["grammar"])
             self.assertTrue(loaded["prompt"].endswith(prior + evidence + turn("system", appendix) + suffix))
-            self.assertEqual(loaded["prompt"].count(props["mode"]["description"]), 1)
+            self.assertEqual(loaded["prompt"].count(props["mode"]["description"]), 2)
             self.assertEqual(loaded["prompt"].count("example\n(mode:"), 1)
             self.assertLess(loaded["prompt"].index("single("), loaded["prompt"].index(task["content"]))
             other_mode = dict(props["mode"], description="A different use for mode.")
@@ -762,6 +785,25 @@ class RelayTest(unittest.TestCase):
 
         result = submit()
         self.assertEqual(result["content"], "preface")
+        self.assertEqual(result["reasoning_blocks"], [dict(type="thinking", thinking="private")])
+        with mock.patch.dict(expected, segments=[think, "\npri", "vate\n", closed, "\n\n", begin, first, end]):
+            batch = submit()
+            self.assertEqual(batch["content"], "\n\n")
+            self.assertEqual(batch["reasoning_blocks"], [dict(type="thinking", thinking="\nprivate\n")])
+            assistant = dict(role="assistant", content=batch["content"], tool_calls=batch["tool_calls"],
+                             reasoning_blocks=batch["reasoning_blocks"])
+            followup = [*payload["messages"], assistant, dict(role="tool", content="returned", tool_name="exec")]
+            with mock.patch.dict(payload, messages=followup):
+                resumed = submit()
+                wire = json.loads(resumed["wire"]["request"])
+                self.assertEqual(wire["messages"][1], assistant)
+                rendered = json.loads(resumed["wire"]["response"].splitlines()[0])["decoder_request"]["prompt"]
+                self.assertIn(think + "\nprivate\n" + closed + "\n\n" + begin, rendered)
+                self.assertEqual(rendered.count("private"), 1)
+                with mock.patch.dict(ctx.cfg["llm"]["ollama_reasoning_effort"], {cfg["model"]: False}):
+                    self.assertNotIn("reasoning_blocks", llm._encode_call(ctx, payload, True)["payload"]["messages"][1])
+        with mock.patch.dict(expected, segments=[think, "private", closed, "preface"]):
+            self.assertNotIn("reasoning_blocks", submit())
         self.assertEqual([fn["function"]["arguments"] for fn in result["tool_calls"]], rows)
         self.assertEqual(result["usage"]["cache_hit_tokens"], 6)
         for cached, used, visible in ((0, 24, 0), (7, None, 7), (3, 18, None)):
@@ -770,6 +812,7 @@ class RelayTest(unittest.TestCase):
             self.assertEqual(metrics.get("prompt_eval_cached_count"), visible)
         with mock.patch.dict(expected, segments=[think, begin, first, end]):
             rejected = submit()
+            self.assertNotIn("reasoning_blocks", rejected)
             self.assertIn(module_text("agent_common/llm", "native_thought"), rejected["error"])
             self.assertFalse(rejected.get("tool_calls"))
             with mock.patch.dict(expected, stop="limit"):
@@ -967,6 +1010,7 @@ class RelayTest(unittest.TestCase):
         import yaml
         import hive_policy
         from copy import deepcopy
+        from unittest.mock import patch
         from scripts import pc_model
 
         settings = deepcopy(pc_model.SETTINGS)
@@ -974,11 +1018,29 @@ class RelayTest(unittest.TestCase):
         options = settings["warmup"]["options"]
         contract = yaml.safe_load((hive_policy.demand_directory() / "platform-contract.yaml").read_bytes())
         declared = contract["settings"]["pc"]["resident"]
+        context = contract["settings"]["model_windows"]["native"][settings["warmup"]["model"]]
+        self.assertEqual(options["num_ctx"], context["context_length"])
+        original = context["yarn_original_context"]
         self.assertEqual(resident["parallel"], declared["parallel"])
         self.assertEqual(resident["fit_target_mib"], declared["fit_target_mib"],
                          "Pass the configured WDDM headroom to chat fitting alongside the rank server.")
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
+            (root / "ticket-fork.yaml").write_bytes((hive_policy.demand_directory() / "ticket-fork.yaml").read_bytes())
+            path = root / "platform-contract.yaml"
+            policies = {}
+            for size in (original // 2, original - 1, original, original * 2, original + 1):
+                context["context_length"] = size
+                path.write_text(yaml.safe_dump(contract), encoding="utf8")
+                if size == original + 1:
+                    with self.assertRaisesRegex(ValueError, "multiple"):
+                        hive_policy.load_policy(root, overrides={})
+                    continue
+                resolved = hive_policy.load_policy(root, overrides={})
+                actual = hive_policy.model_window(settings["warmup"], resolved, managed=True)
+                self.assertEqual(actual, context)
+                policies[size] = resolved
+            context["context_length"] = options["num_ctx"]
             exe = root / "ollama.exe"
             exe.touch()
             server = root / resident["decoder_binary"]
@@ -997,10 +1059,20 @@ class RelayTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "incomplete model"):
                 pc_model.decoder_command(exe, root, settings)
             blob.write_bytes(b"GGUF")
+            for size, policy in policies.items():
+                trial = deepcopy(settings)
+                trial["warmup"]["options"]["num_ctx"] = size
+                with patch.object(pc_model, "policy", policy):
+                    args = pc_model.decoder_command(exe, root, trial)["arguments"]
+                if size > original:
+                    self.assertIn(f"--rope-scaling yarn --rope-scale {size // original} --yarn-orig-ctx {original}", args)
+                else:
+                    self.assertNotIn("--rope-scaling", args)
             for slots, window, batch, micro, target, kv, port in (
                     (resident["parallel"], options["num_ctx"], options["num_batch"],
                      resident["ubatch_size"], resident["fit_target_mib"], resident["kv_cache"],
-                     settings["ports"]["decoder"]), (3, 8192, 237, 96, 311, "f16", 23009),
+                     settings["ports"]["decoder"]), (2, options["num_ctx"], 237, 96, 311, "f16", 23009),
+                    (3, 8192, 237, 96, 311, "f16", 23009),
                     (1, 4096, 64, 256, 480, "q8_0", 23010)):
                 resident.update(parallel=slots, ubatch_size=micro, fit_target_mib=target, kv_cache=kv)
                 if port in (23009, 23010):
@@ -1015,6 +1087,11 @@ class RelayTest(unittest.TestCase):
                 self.assertNotIn("--gpu-layers", args)
                 self.assertNotIn("--no-host", args)
                 self.assertNotIn("--op-offload", args)
+                if window > context["yarn_original_context"]:
+                    scale = context["context_length"] // context["yarn_original_context"]
+                    self.assertIn(f'--rope-scaling yarn --rope-scale {scale} --yarn-orig-ctx {context["yarn_original_context"]}', args)
+                else:
+                    self.assertNotIn("--rope-scaling", args)
                 for flag in ("--cont-batching", "--no-kv-unified", "--slots"):
                     self.assertEqual(flag in args.split(), slots > 1,
                                      "Only override the backend's default slot options for parallel contexts.")
@@ -1486,8 +1563,6 @@ class Ctx:
                 return {"value": {"session": "auth/{token}.yaml"}}
             if p.get("key") == "logs.paths":
                 return {"value": {"tool": "projects/{project}/logs/{fid}.txt"}}
-            if p.get("key") == "sessions.context.tool_output_chars":
-                return {"value": 10}
             if p.get("key") == "sessions.react_cap":
                 return {"value": 0}
             return {"value": None}
@@ -1685,6 +1760,9 @@ class LlmTest(unittest.TestCase):
         self.assertEqual(remote[1]["content"][-1], dict(type="tool_use", id="c1", name="example", input=args))
         self.assertEqual(remote[2]["content"][0], dict(type="tool_result", tool_use_id="c1", content="full body"))
         self.assertEqual(fn["arguments"], args)
+        messages[2]["reasoning_blocks"] = [dict(type="thinking", thinking="private")]
+        for base in ("http://localhost:11435/v1", "https://example.invalid/v1"):
+            self.assertNotIn("private", json.dumps(send(base)))
 
     def test_ollama_structured_output_keeps_thinking_and_original_messages(self):
         ctx = self.ctx()
@@ -2042,6 +2120,56 @@ class LlmTest(unittest.TestCase):
             self.assertEqual((row["cache_hit_tokens"], row["cache_miss_tokens"]), expected)
         self.assertIsNone(_client.usage_norm(dict(input_tokens=40))["cache_hit_tokens"])
 
+    def test_deepseek_strict_omission_is_distinct_from_null_and_literal_values(self):
+        import yaml
+        from ai_new.modules.agent_common.config.private import _loader
+        from hive_policy import DEEPSEEK_MESSAGES
+
+        ctx = self.ctx()
+        base = dict(base_url=DEEPSEEK_MESSAGES, model="deepseek-flash", api_key="fixture")
+        ctx.cfg = _loader.resolve({}, dict(llm=base), {})
+        legacy = _loader.resolve({}, dict(llm=dict(base, deepseek_protocol="messages")), {})
+        self.assertEqual(legacy["llm"]["base_url"], DEEPSEEK_MESSAGES)
+        source = Path(__file__).resolve().parents[2] / "agent_common/llm/data/messages.yaml"
+        messages = yaml.safe_load(source.read_bytes())
+        null, omit, prefix = (messages["strict_" + key] for key in ("null", "missing", "prefix"))
+        scalar = dict(type=["string", "number", "boolean", "null"])
+        fields = dict(values=dict(type="array", items=scalar), missing=scalar, empty=dict(type="string"),
+                      large=dict(type="string", maxLength=20000), enabled=dict(type="boolean"))
+        params = dict(type="object", properties=fields, required=["values"], additionalProperties=False)
+        tool = dict(type="function", function=dict(name="sample", parameters=params))
+        payload = dict(messages=[dict(role="user", content="Read")], tools=[tool])
+        args = dict(values=[null, prefix + null, prefix + omit, 0, False, ""], missing=omit,
+                    empty="", large=messages["strict_omit"], enabled=False)
+        call = dict(id="a", index=0, type="function", function=dict(name="sample", arguments=json.dumps(args)))
+        events = [dict(choices=[dict(delta=dict(reasoning_content="one"))]),
+                  dict(choices=[dict(delta=dict(reasoning_content="two", tool_calls=[call]), finish_reason="tool_calls")],
+                       usage=dict(prompt_tokens=120, completion_tokens=12, total_tokens=132))]
+        net = ctx.routes["net"] = mock.Mock(return_value=dict(ok=True, status=200, items=events))
+        measured = asyncio.run(llm._input_size(ctx, payload))
+        net.assert_not_called()
+        result = asyncio.run(llm._route_chat(ctx, payload))
+        self.assertTrue(result["ok"], result)
+        self.assertEqual(result["wire"]["budget"]["input_tokens"], measured["input_tokens"])
+        self.assertEqual(result["reasoning_blocks"][0]["thinking"], "onetwo")
+        self.assertEqual(result["reasoning_blocks"][1]["input"], args)
+        self.assertEqual(json.loads(result["tool_calls"][0]["function"]["arguments"]),
+                         dict(values=[None, null, omit, 0, False, ""], empty="", large=messages["strict_omit"], enabled=False))
+        wire = json.loads(net.call_args.args[0]["body"])
+        large = wire["tools"][0]["function"]["parameters"]["properties"]["large"]
+        self.assertNotIn("pattern", large["anyOf"][0])
+        self.assertIn(str(fields["large"]["maxLength"]), large["description"])
+        fields["large"]["maxLength"] += 1
+        net.return_value = dict(ok=False, status=400, code="invalid_schema")
+        result = asyncio.run(llm._route_chat(ctx, payload))
+        self.assertFalse(result["ok"])
+        self.assertEqual(net.call_count, 2)
+        self.assertIn(str(fields["large"]["maxLength"]), net.call_args.args[0]["body"])
+        self.assertEqual(net.call_args.args[0]["url"], "https://api.deepseek.com/beta/chat/completions")
+        fields["illegal"] = dict(type="object", properties={})
+        self.assertFalse(asyncio.run(llm._route_chat(ctx, payload))["ok"])
+        self.assertEqual(net.call_count, 2)
+
     def test_deepseek_sizing_is_offline_and_only_generation_uses_network(self):
         ctx = self.ctx()
         decoder = mock.patch.object(llm, "_route_decode_sse", side_effect=lambda _, p: ctx.routes["llm.decode_sse"](p))
@@ -2113,6 +2241,8 @@ class LlmTest(unittest.TestCase):
         net.assert_not_called()
 
     def test_deepseek_window(self):
+        import yaml
+        import hive_policy
         ctx = self.ctx()
         ctx.cfg["llm"].update(base_url=_client.DEEPSEEK, context_length=8192, model="deepseek-v4-pro")
         events = [
@@ -2148,6 +2278,98 @@ class LlmTest(unittest.TestCase):
         self.assertEqual(result["tool_calls"][0]["function"]["arguments"], '{"id":1}')
         self.assertEqual(result["wire"]["headers"]["Authorization"], "***")
         self.assertFalse(_client.decode_sse(events[:-1])["ok"])
+        contract = yaml.safe_load((hive_policy.demand_directory() / "platform-contract.yaml").read_bytes())
+        models = contract["settings"]["model_windows"]["deepseek"]
+        self.assertTrue({"deepseek-flash", "deepseek-v4-flash", "deepseek-v4-pro"}.issubset(models))
+        llm.setup(ctx)
+        handlers = {call.args[0]: call.args[1] for call in ctx.api.register.call_args_list}
+        for name, window in models.items():
+            self.assertEqual((window["context_length"], window["max_output_tokens"]), (1048576, 393216))
+            ctx.cfg["llm"].update(model=name, context_length=window["context_length"] * 2)
+            ask = dict(messages=payload["messages"], tools=[tool])
+            size = asyncio.run(handlers["llm.input_size"](ctx, ask))
+            self.assertEqual((size["capacity"], size["max_output_tokens"]),
+                             (window["context_length"], window["max_output_tokens"]))
+            for allowance in (window["context_length"], 123):
+                result = asyncio.run(handlers["llm.chat"](ctx, dict(ask, output_tokens=allowance)))
+                self.assertTrue(result["ok"])
+                self.assertEqual(requests[-1]["max_tokens"], min(allowance, window["max_output_tokens"]))
+                self.assertEqual(result["wire"]["budget"]["capacity"], window["context_length"])
+            with mock.patch.object(llm, "_estimate_input", return_value=window["context_length"]-17):
+                asyncio.run(handlers["llm.chat"](ctx, ask))
+            self.assertEqual(requests[-1]["max_tokens"], 17)
+
+    def test_deepseek_thinking_round_trips_only_on_enabled_tool_continuations(self):
+        ctx = self.ctx()
+        ctx.cfg["llm"].update(base_url=_client.DEEPSEEK, context_length=8192,
+                              model="deepseek-v4-pro", deepseek_thinking="enabled", input_estimator="o200k_base")
+        requests = []
+        events = []
+
+        def stream(request):
+            requests.append(json.loads(request["body"]))
+            return dict(ok=True, items=events, raw=json.dumps(events))
+
+        ctx.routes["net"] = stream
+        llm.setup(ctx)
+        handlers = {call.args[0]: call.args[1] for call in ctx.api.register.call_args_list}
+        tools = [dict(type="function", function=dict(name="read", parameters=dict(type="object")))]
+        task = dict(role="user", content="Read.")
+        payload = dict(messages=[task], tools=tools)
+        thought = dict(type="thinking", thinking="private\n", signature="signed")
+        text = dict(type="text", text="Public.")
+        calls = [dict(type="tool_use", name="read", id=key, input={"key": key}) for key in ("a", "b")]
+        for blocks in ([thought, *calls], [dict(thought, signature=None), *calls], [thought, text, *calls],
+                       [text, thought, calls[0], dict(type="thinking", thinking="more"), text, calls[1]]):
+            events[:] = [dict(type="message_start", message=dict(usage=dict(input_tokens=128)))]
+            for index, block in enumerate(blocks):
+                start = dict(block)
+                if block["type"] == "thinking":
+                    start["thinking"] = block["thinking"][:1]
+                    deltas = [dict(type="thinking_delta", thinking=block["thinking"][1:])]
+                    if start.get("signature"):
+                        start["signature"] = None
+                        deltas.extend(dict(type="signature_delta", signature=part) for part in ("sig", "ned"))
+                elif block["type"] == "text":
+                    start["text"] = block["text"][:2]
+                    deltas = [dict(type="text_delta", text=block["text"][2:])]
+                else:
+                    start["input"] = {}
+                    deltas = [dict(type="input_json_delta", partial_json=json.dumps(block["input"]))]
+                events.append(dict(type="content_block_start", index=index, content_block=start))
+                events.extend(dict(type="content_block_delta", index=index, delta=delta) for delta in deltas)
+                events.append(dict(type="content_block_stop", index=index))
+            events.extend([dict(type="message_delta", delta=dict(stop_reason="tool_use"), usage=dict(output_tokens=8)),
+                           dict(type="message_stop")])
+            result = asyncio.run(handlers["llm.chat"](ctx, payload))
+            self.assertEqual(result["content"], "".join(b.get("text", "") for b in blocks))
+            self.assertNotIn("private", json.dumps(result["tool_calls"]))
+            self.assertIn(next(b for b in blocks if b["type"] == "thinking"), result["reasoning_blocks"])
+            assistant = dict(role="assistant", content=result["content"], tool_calls=result["tool_calls"],
+                             reasoning_blocks=result["reasoning_blocks"])
+            receipts = [dict(role="tool", tool_call_id=b["id"], content="got " + b["id"]) for b in calls]
+            followup = dict(payload, messages=[task, assistant, *receipts])
+            measured = asyncio.run(handlers["llm.input_size"](ctx, followup))
+            again = asyncio.run(handlers["llm.chat"](ctx, followup))
+            self.assertTrue(again["ok"])
+            self.assertEqual(requests[-1]["messages"], [task, dict(role="assistant", content=blocks),
+                dict(role="user", content=[dict(type="tool_result", tool_use_id=r["tool_call_id"], content=r["content"])
+                                           for r in receipts])])
+            self.assertEqual(requests[-1]["max_tokens"], measured["capacity"] - measured["input_tokens"])
+            with mock.patch.dict(ctx.cfg["llm"], deepseek_thinking="disabled"):
+                off = asyncio.run(handlers["llm.chat"](ctx, followup))
+                self.assertNotIn("reasoning_blocks", off)
+                self.assertEqual(requests[-1]["thinking"], dict(type="disabled"))
+                self.assertNotIn("private", json.dumps(requests[-1]))
+                self.assertEqual(requests[-1]["messages"][1]["content"][-2:], calls)
+                self.assertGreater(requests[-1]["max_tokens"], measured["capacity"] - measured["input_tokens"])
+        events.pop()
+        incomplete = asyncio.run(handlers["llm.chat"](ctx, payload))
+        self.assertFalse(incomplete["ok"])
+        self.assertFalse(incomplete.get("tool_calls") or incomplete.get("reasoning_blocks"))
+        invalid = dict(assistant, reasoning_blocks=[dict(type="redacted_thinking", data="opaque")])
+        rejected = llm._encode_call(ctx, dict(payload, messages=[task, invalid, *receipts]), True)
+        self.assertFalse(rejected["ok"])
 
     def test_deepseek_rejects_unavailable_or_full_window(self):
         ctx = self.ctx()

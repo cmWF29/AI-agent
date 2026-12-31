@@ -6,6 +6,7 @@ from concurrent.futures.process import BrokenProcessPool
 from contextlib import redirect_stderr, redirect_stdout
 from dataclasses import dataclass, field
 import hashlib
+import math
 from io import StringIO
 import multiprocessing
 import os
@@ -368,6 +369,7 @@ def main(argv=None, *, extra=None):
     live.add_argument("--base-url", help="Hive console origin, including the scheme.")
     live.add_argument("--project", help="Project ID for every case.")
     live.add_argument("--profile", help="Model profile ID for every case.")
+    live.add_argument("--budget-cny", type=float, help="Pause each new ticket at this estimated main-model cost in CNY.")
     live.add_argument("--results", metavar="RUN.json", type=Path, help="Save this batch or resume its acknowledged submissions.")
     live.add_argument("--allow-self-signed", action="store_true", help="Ignore TLS certificate errors for this run.")
     for name in extra:
@@ -379,7 +381,10 @@ def main(argv=None, *, extra=None):
     additional = [key for key in extra if getattr(args, key)]
     offline = args.only or args.case or additional or args.jobs is not None
     required = (args.benchmark, args.base_url, args.project, args.profile, args.results)
-    if any(value is not None for value in required) or args.allow_self_signed:
+    if args.budget_cny is not None and (not math.isfinite(args.budget_cny) or args.budget_cny <= 0):
+        print("--budget-cny requires a finite positive amount.")
+        return 2
+    if any(value is not None for value in required) or args.allow_self_signed or args.budget_cny is not None:
         if not all(required) or offline or args.inspect_demand is not None:
             print("Use --benchmark CASES.json --base-url URL --project ID --profile PROFILE --results RUN.json "
                   "separately from offline checks. Use --allow-self-signed only for a trusted test endpoint.")

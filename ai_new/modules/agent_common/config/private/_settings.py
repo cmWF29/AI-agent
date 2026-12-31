@@ -30,8 +30,10 @@ def _provider(row, config, names):
     if url in {f"http://{host}:{port}/v1" for port in config.get("ollama_ports", ())
                for host in ("localhost", "127.0.0.1")}:
         return "Ollama"
-    if url == "https://api.deepseek.com/anthropic":
+    if url == boot.DEEPSEEK_MESSAGES:
         return names["deepseek"]
+    if url == boot.DEEPSEEK_BETA:
+        return names["deepseek_strict"]
     return names["chat"]
 
 
@@ -106,13 +108,13 @@ class Snapshot:
         if (values.get("pc_route") == "local" and "pc_route" not in self.local
                 and (overlay.get("llm", {}).get("api_key") or "llm.base_url" in self.env)):
             raise Invalid("The default provider is pinned by deployment. Keep the existing route.")
-        self.cfg = _loader.resolve(self.base, overlay, self.pc, node_overlay=bool(self.local), settings=settings)
+        self.cfg = _loader.deployment(self.base, overlay, self.pc, node_overlay=bool(self.local), settings=settings)
         self.cfg.setdefault("server", {})
         _loader._apply_env(self.cfg)
         self.fields = {}
         self.resident_fields = set()
         self.custom = {k.removeprefix("source."): v for k, v in values.items() if k.startswith("source.")}
-        self._profiles()
+        self._profiles(settings)
         # The managed local mirror can replace the default URL. Environment bindings win last.
         _loader._apply_env(self.cfg)
         self._fields()
@@ -155,7 +157,7 @@ class Snapshot:
         self.fields[key] = field
         return field["next"]
 
-    def _profiles(self):
+    def _profiles(self, settings):
         config = self.cfg["llm"]
         local = self.cfg.get("pc_route") == "local"
         profiles = config.setdefault("profiles", {})
@@ -166,6 +168,7 @@ class Snapshot:
             if (not _profile_name(name) or name in deployed or name == "pc" or source not in self.sources):
                 raise Invalid("Choose an unused profile name and a configured service.")
         efforts = config.setdefault("ollama_reasoning_effort", {})
+        unbound = {}
         for name in [*deployed, *self.custom]:
             if name in self.custom:
                 profiles[name] = deepcopy({k: v for k, v in deployed[self.custom[name]].items()
@@ -193,7 +196,8 @@ class Snapshot:
             previous_model = row.get("model")
             if provider == "Ollama":
                 rules.update(self.rules["local"])
-            for key, rule in rules.items():
+            for key in sorted(rules, key=lambda key: key != "model"):
+                rule = rules[key]
                 if managed and key == "think" and row["model"] != previous_model:
                     efforts.setdefault(row["model"], efforts.get(previous_model))
                 value = efforts.get(row.get("model")) if key == "think" else row.get(key)
@@ -219,6 +223,18 @@ class Snapshot:
                 resident = (provider == "Ollama" and row.get("model")
                             and row["model"] == boot.native_model(self.cfg))
                 shared = resident and self.custom.get(name) == "pc"
+                if key == "context_length":
+                    window = boot.model_window(row, settings, managed=managed and resident)
+                    if window:
+                        unbound[name] = value
+                        row[key] = window["context_length"]
+                        self.resident_fields.add(prefix + key)
+                        self._field(prefix + key, group, row[key], self.rules["providers"]["fixed_window"], pinned=True)
+                        if prefix + key in self.values:
+                            self._inactive(self.fields[prefix + key], source="fixed_window_inactive")
+                        continue
+                    if self.custom.get(name) in unbound and row["model"] != previous_model:
+                        value = row[key] = unbound[self.custom[name]]
                 if (resident and key == "keep_alive") or (shared and key == "num_batch"):
                     # The copy already holds the resolved PC value. Preserve any
                     # saved Ollama setting for a later switch away from the decoder.
@@ -243,8 +259,8 @@ class Snapshot:
             if managed and local:
                 config.update(row)
 
-    def _inactive(self, field):
-        field["source"] = self.rules["providers"]["resident_inactive"]
+    def _inactive(self, field, *, source="resident_inactive"):
+        field["source"] = self.rules["providers"][source]
         field["description"] += " " + self.rules["inactive_override"].format(value=self.values[field["key"]])
 
     def _fields(self):

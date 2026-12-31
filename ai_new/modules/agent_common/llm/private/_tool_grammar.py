@@ -281,15 +281,14 @@ def _signatures(name, forms):
     return [name, *calls, *definitions]
 
 
-def menu(tools, serialize, *, shown=None):
-    """Show only the fitted forms. Share argument notes across alternatives."""
+def menu(tools, serialize):
+    """Share argument notes across forms of the same tool only."""
     validators = {}
     lines = []
     signature_only = set(module_text("agent_common/llm", "qwen_signature_only").split())
     described = set(module_text("agent_common/llm", "qwen_described_patterns").split())
-    if shown is None:
-        shown = set()
     for tool in tools:
+        shown = set()
         fn = tool["function"]
         params = fn["parameters"]
         forms = params.get("anyOf", [params])

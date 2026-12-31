@@ -6,6 +6,7 @@ from . import _contract as contract
 def bind(focus):
     """Bind each action to its recorded position before any window reductions."""
     positions = {}
+    incomplete = set()
     for mapped in focus["parts"]:
         part = mapped.get("original", mapped)
         if part["kind"] not in ("result", "assignment") or not part.get("invocation"):
@@ -18,10 +19,12 @@ def bind(focus):
         if part["kind"] == "assignment":
             assignments = submission.get("assignments", [])
             if part["slot"] >= len(assignments):
+                incomplete.add(owner)
                 continue
             function = dict(name="todo", arguments=assignments[part["slot"]])
         else:
             if part["slot"] >= len(focus.get("calls", [])):
+                incomplete.add(owner)
                 continue
             item = focus["calls"][part["slot"]]
             args = item["arguments"]
@@ -35,6 +38,31 @@ def bind(focus):
         action = dict(function=function, id=ids[position] if position < len(ids) else "",
                       text=submission.get("content", "") if not position else "")
         focus.setdefault("actions", {})[part["invocation"]] = action
+    if focus.get("require_reasoning"):
+        if focus.get("rejected_actions"):
+            positions[focus["previous"]] = len(focus["rejected_actions"])
+        # A signed call cannot be renamed. Keep the latest complete owner of each ID.
+        used = set()
+        for owner in sorted(positions, reverse=True):
+            blocks = focus.get("reasoning", {}).get(owner)
+            ids = {block["id"] for block in blocks or () if block["type"] == "tool_use"}
+            if (owner in incomplete or not blocks or positions[owner] != focus["reasoning_counts"][owner]
+                    or used.intersection(ids)):
+                detach(focus, owner)
+            else:
+                used.update(ids)
+
+
+def detach(focus, owner):
+    """Keep incompatible batches as mapped evidence, with no fabricated assistant turn."""
+    focus.setdefault("detached_owners", set()).add(owner)
+    focus.get("reasoning", {}).pop(owner, None)
+    if owner == focus.get("previous"):
+        focus.pop("rejected_actions", None)
+    for mapped in focus["parts"]:
+        part = mapped.get("original", mapped)
+        if part.get("number") == owner and part["kind"] in ("result", "assignment"):
+            focus.get("actions", {}).pop(part.get("invocation"), None)
 
 
 def rejected_actions(diagnostic, prior):
@@ -57,6 +85,8 @@ def rejected_actions(diagnostic, prior):
         if not isinstance(args, dict):
             return []
         actions.append(dict(id=call.get("id") or "", function=dict(name=fn["name"], arguments=args), text=""))
+    if actions and prior.get("messages"):
+        actions[0]["text"] = prior["messages"][-1].get("content") or ""
     return actions
 
 
@@ -80,6 +110,14 @@ def fragments(focus):
 
 def visible_fragments(focus):
     rows = list(fragments(focus))
+    if detached := focus.get("detached_owners"):
+        for i, (part, text) in enumerate(rows):
+            if part["kind"] == "result" and part["number"] in detached:
+                receipt = focus["receipts"][part["slot"]]
+                if receipt.get("header"):
+                    prefix = "\n\n" + receipt["header"] + "\n"
+                    text = prefix + text[part["prefix"]:]
+                    rows[i] = dict(part, prefix=len(prefix), length=len(text)), text
     # A correction follows completed batches. If either diagnostic was paged,
     # retain its Archive reference rather than re-expanding it.
     if actions := focus.get("rejected_actions"):
@@ -124,6 +162,7 @@ def compose(focus, system):
     sections, origins, used = {}, [], set()
     batch = None
     assistant = None
+    submissions = {}
     pending = None
 
     def add(role, text, part, *, owner=None, **fields):
@@ -158,6 +197,7 @@ def compose(focus, system):
                 batch = owner
                 assistant = dict(role="assistant", content=action["text"], tool_calls=[])
                 messages.append(assistant)
+                submissions[owner] = assistant
                 origins.append(dict(number=owner, count=1))
             key = action["id"]
             if not key or key in used:
@@ -184,11 +224,62 @@ def compose(focus, system):
         else:
             batch = None
             add("user", value, part, owner=part.get("number"))
-    if focus.get("receipt_notice"):
-        message = messages[-1]
-        extra = "\n\n" + focus["receipt_notice"]
-        message["content"] += extra
-        sections[f"messages.{len(messages)-1}.{message['role']}"].append(
-            dict(kind="return_guide", length=len(extra)))
+    for owner, message in submissions.items():
+        blocks = focus.get("reasoning", {}).get(owner)
+        if blocks and len(message["tool_calls"]) == focus["reasoning_counts"][owner]:
+            message["reasoning_blocks"] = blocks
     focus["message_map"] = dict(history=origins, message_parts=sections)
     return messages, sections["messages.1.user"]
+
+
+def append_guides(focus, messages, sections, batches, ticket_paths, archive, failures):
+    """Replay already sent notices at their original boundaries. Only changes go at the tail."""
+    positions = [(index, i, part) for index, message in enumerate(messages)
+                 for i, part in enumerate(sections.get(f"messages.{index}.{message['role']}", ()))]
+    spans = [part for _, _, part in positions]
+    # A paired delegation has no assignment span in the request. Its result
+    # and all nested evidence still belong to the issuing assistant batch.
+    origins = focus.get("message_map", {}).get("history", ())
+    bound = [dict(kind="result", number=origins[index-2]["number"])
+             if messages[index]["role"] == "tool" and "rejection_index" not in part else part
+             for index, _, part in positions]
+    groups = list(batches(bound))
+    anchors = {owner: end-1 for owner, _, end in groups}
+    first = groups[0][1] if groups else next((i for i, part in enumerate(spans)
+                                             if part.get("original", part)["kind"] == "diagnostic"), len(spans))
+    anchors[None] = first-1
+    updates = {}
+    fitted = focus["fitted_guides"] = []
+    for guide in focus.get("guides", ()):
+        if guide["owner"] in anchors:
+            fitted.append(guide)
+            updates.update(guide["changes"])
+
+    # Work backwards so an insertion into detached user history cannot shift a later anchor.
+    for guide in reversed(fitted):
+        index, i, _ = positions[anchors[guide["owner"]]]
+        message = messages[index]
+        parts = sections[f"messages.{index}.{message['role']}"]
+        offset = sum(part["length"] for part in parts[:i+1])
+        text = guide["text"]
+        message["content"] = message["content"][:offset] + text + message["content"][offset:]
+        parts.insert(i+1, dict(kind="return_guide", number=guide["number"], length=len(text)))
+
+    current = dict(focus.get("updates", {}), archive=archive, page=focus.get("page_notice", ""))
+    changes = {key: value for key, value in current.items() if value != updates.get(key, "")}
+    lines = [value or contract.text("receipt", "directory_empty") for key, value in changes.items()
+             if value or key == "directory"]
+    lines.extend(focus.get("notices", ()))
+    lines.extend(value for value in (focus.get("receipt_notice"), failures.strip()) if value)
+    message = messages[-1]
+    parts = sections[f"messages.{len(messages)-1}.{message['role']}"]
+    if lines:
+        number = focus["first"]
+        text = "\n\n" + "\n".join([contract.text("receipt", "snapshot", number=number), *lines])
+        message["content"] += text
+        parts.append(dict(kind="return_guide", number=number, length=len(text)))
+        if not any(part.get("original", part)["kind"] == "diagnostic" for part in spans):
+            fitted.append(dict(number=number, owner=groups[-1][0] if groups else None, changes=changes, text=text))
+    if ticket_paths:
+        message["content"] += ticket_paths
+        parts.append(dict(kind="ticket_paths", length=len(ticket_paths)))

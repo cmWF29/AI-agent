@@ -14,6 +14,7 @@ batch:
 input:
   messages: Message[]
   native_prefix_chars: int?
+  native_tail_state: bool?
   native_tail_tools: str[]?
   tools: map[]
   llm_profile: str?
@@ -42,8 +43,10 @@ what:
     Activate the grammar at the reserved tool-start token. The managed Qwen3
     adapter uses ChatML with a separate JSON envelope per native call and
     ordered tool responses for the next decision. For the resident renderer,
-    move definitions loaded via means to a separate system turn after receipts
-    and before generation. Preserve the other definitions at the front. Use the
+    keep directly granted tools with the leading rules. Place conditional
+    definitions and the variable system suffix together in a final system
+    turn after the task and all completed batches, before generation.
+    Keep each tool's grants independent of this placement. Use the
     same layout for sizing and generation. Reject duplicate, missing or reordered
     names in the placement list. Compile all fitted definitions together once.
     Other providers receive only their ordinary tools array. Keep the native template
@@ -60,13 +63,14 @@ what:
     place in every form. Group adjacent fields only if all variants preserve
     that adjacency and order. Keep variant requirements and literal choices
     distinct. This display must never change the wire schemas or grammar.
-    Insert the initial menu between the stable rules and variable state in
-    the same ChatML system turn, using the fitted character boundary for
-    both sizing and sampling. Keep this field off other providers' wires.
+    Split only at the fitted system boundary for both sizing and sampling.
+    Carry the layout flag through recording, comparisons and replay. With
+    no flag, preserve the legacy single system turn around the initial menu
+    and any recorded means appendix. Keep layout fields off other providers' wires.
     Enable prompt caching on the decoder request. Explain the delegated
-    task and requested result. Share identical name and explanation pairs
-    across forms and tools, omitting
-    redundant parameter glosses listed in the adapter catalog. Keep all choices
+    task and requested result. Show each argument explanation once per tool,
+    even when a different tool in the same menu or the leading menu shares it.
+    Omit only redundant parameter glosses listed in the adapter catalog. Keep all choices
     and exact constraints in the full schema. Never infer cache hits from shared
     text. Preserve decoder errors without re-encoding string messages. Reject
     invalid parameter patterns as contract errors. Check the configured request
@@ -140,7 +144,7 @@ what:
     replay and comparison.
     A correction must never reintroduce a terminal branch absent from the request.
     A Todo return is a new decision with the current assignment and its latest receipts.
-    For DeepSeek Messages, present detached receipts and rejections through the
+    For detached batches, present receipts and rejections through the
     mapped input path. Preserve assignment, selected references and fresh evidence
     in that order, with optional Notes last. Keep the rejected proposal distinct
     from the model's current assignment. State that the batch did not execute.
@@ -211,8 +215,8 @@ what:
     Leave paired examples, inline quotations and unmatched nonterminal end tokens
     as text. Never inspect thinking or infer a call from prose. Preserve truncation
     handling and the behavior of profiles without configured delimiters.
-    Send the same ordered system sections to every profile. Profiles may not split the
-    system message into a provider-specific layout. Measure and archive the exact messages
+    Send the same ordered system sections to every profile. Keep the logical system
+    message whole until resident rendering. Measure and archive the exact messages
     sent for inference. Preserve the user, call and receipt positions in replay.
     Budget messages and native tool definitions locally. Include the native call objects and
     receipt identifiers even when a message has no text. Use a model-specific vocabulary when available
@@ -262,11 +266,40 @@ what:
     choices available, subject to the owner's explicit completion requirements.
     Send the same selected signatures and public field descriptions to every provider.
     Use function.parameters for Ollama and Chat Completions and input_schema for Messages.
+    For the official DeepSeek service, resolve the legacy deployment URL
+    according to deepseek_protocol. The strict protocol uses beta Chat Completions
+    and requests strict on every function. Use closed objects requiring all keys,
+    flat anyOf alternatives for optional values and reversible omission markers.
+    Keep action signatures visible. Validate lengths and cross-field variants on
+    the original Hive contract after decoding. Do not submit a weaker request on
+    schema failure. Keep reasoning_content with the original batch only when
+    thinking is enabled. Include the same transformed tools and channel in sizing.
+    A strict request does not establish server acceptance or sampler behavior.
     Include the offered variants, required and optional fields, enum choices and array
     item types. Expose each tool argument at the top level as a scalar or a one-dimensional
     array of scalars. Never require JSON text to transport a nested argument.
     Remove private annotations. Check arguments locally.
-    On return, transport only this Todo's latest completed calls and matching results in order.
+    On return, transport this Todo's fitted completed calls and matching results in order.
+    Preserve private reasoning once on its original assistant call batch, including
+    the latest complete proposal paired with a rejection. Keep the visible text,
+    call order and receipt IDs. For managed Qwen3, render the separate thinking
+    channel before that batch in both sizing and generation. For DeepSeek Messages,
+    preserve the ordered thinking blocks and signatures with text and tool_use.
+    Replay the original tool name and argument object from the provider on
+    every paired continuation. Apply validated format repairs to execution
+    separately. Never replace signed input with the normalized arguments.
+    If separate signed batches reuse a tool ID, retain the latest compatible
+    batch unchanged. Present the earlier conflicting batch as public evidence
+    without its private blocks. Never rename signed calls or split the batch.
+    Keep omitted and null signatures distinct. Join any signature fragments
+    in stream order. For DeepSeek models listed in platform-contract, constrain
+    max_tokens by the model's output limit, remaining context and the requested
+    allowance. Return the independent output ceiling with the input estimate.
+    With thinking enabled on DeepSeek Messages, present a
+    batch without compatible reasoning as detached evidence with its argument
+    previews and readers. Keep ordinary native pairing when thinking is disabled.
+    Never manufacture reasoning or recover it from visible text, intercepted,
+    incomplete or unparsable proposals. Never send it as a correction message.
     Send argument objects to Ollama and tool names on its result messages. Use JSON strings
     for Chat Completions arguments and paired tool_use and tool_result blocks for Messages.
     Return a malformed decision or bare tool-shaped text to the same frame for correction.
@@ -335,6 +368,7 @@ how:
     with:
       messages: {get: input.messages}
       native_prefix_chars: {get: input.native_prefix_chars}
+      native_tail_state: {get: input.native_tail_state}
       native_tail_tools: {get: input.native_tail_tools}
       tools: {get: input.tools}
       llm_profile: {get: input.llm_profile}

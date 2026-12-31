@@ -13,6 +13,7 @@ routes:
       llm_profile: str?
       messages: Message[]
       native_prefix_chars: int?
+      native_tail_state: bool?
       native_tail_tools: str[]?
       tools: map[]?
       tool_choice: str|map?
@@ -21,6 +22,7 @@ routes:
       ok: bool
       exact: bool
       capacity: int?
+      max_output_tokens: int?
       input_tokens: int?
       count_ms: number?
       method: str?
@@ -41,6 +43,7 @@ routes:
       timeout: number?
       messages: Message[]
       native_prefix_chars: int?
+      native_tail_state: bool?
       native_tail_tools: str[]?
       temperature: number?
       tool_choice: str|map?
@@ -52,6 +55,7 @@ routes:
       finish: str?
       usage: TokenUsage?
       tool_calls: map[]?
+      reasoning_blocks: map[]?
       parser_digest: str?
       generation_digest: str?
       interruption: value?

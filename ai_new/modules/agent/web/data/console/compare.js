@@ -169,7 +169,7 @@ function comparePrompts(id,detail,exchange,runFork=false){
             const sample=await api("ticket-compare",{id,number,exchange,target_profile:target.value,edits:promptEdits(fields,"baseline")});
             if(dialog.comparison!==session)return;
             status.textContent=sample.target_profile+" · "+sampleLabel(sample);
-            results.innerHTML=sampleOutput(sample)+(sample.request?piece("Submitted request","",sample.request,"",false):"");
+            results.innerHTML=sampleOutput(sample)+(sample.request?piece("Submitted request","",publicRequest(sample.request),"",false):"");
         }catch(e){
             if(dialog.comparison===session)status.textContent="Replay interrupted. "+e.message;
         }finally{
@@ -198,7 +198,7 @@ function comparePrompts(id,detail,exchange,runFork=false){
                     const label=sampleLabel(sample);
                     counts[side].set(label,(counts[side].get(label)||0)+1);
                     group.lastElementChild.children[side].innerHTML="<strong>"+sides[side]+" · "+esc(label)+"</strong>"+sampleOutput(sample)+
-                        (sample.request?piece("Submitted request",sample.target_profile,sample.request,"",false):"");
+                        (sample.request?piece("Submitted request",sample.target_profile,publicRequest(sample.request),"",false):"");
                     samples++;
                 }
             }
@@ -214,22 +214,24 @@ function comparePrompts(id,detail,exchange,runFork=false){
     if(runFork)fork.start();
 }
 
+function publicRequest(request){
+    if(!request)return request;
+    const publicFields=({reasoning_content,reasoning_details,reasoning_blocks,...fields})=>{
+        for(const key of ["thinking","reasoning"])if(typeof fields[key]==="string")delete fields[key];
+        return fields;
+    };
+    const copy=publicFields(request);
+    if(Array.isArray(copy.messages))copy.messages=copy.messages.map(message=>{
+        const fields=publicFields(message);
+        if(Array.isArray(fields.content))fields.content=fields.content.filter(
+            part=>!["thinking","redacted_thinking","reasoning"].includes(part.type));
+        return fields;
+    });
+    return copy;
+}
+
 function selectorTrace(row){
     const events=Array.isArray(row.recall_events)?row.recall_events:null;
-    function publicRequest(request){
-        const publicFields=({reasoning_content,reasoning_details,...fields})=>{
-            for(const key of ["thinking","reasoning"])if(typeof fields[key]==="string")delete fields[key];
-            return fields;
-        };
-        const copy=publicFields(request);
-        if(Array.isArray(copy.messages))copy.messages=copy.messages.map(message=>{
-            const fields=publicFields(message);
-            if(Array.isArray(fields.content))fields.content=fields.content.filter(
-                part=>!["thinking","redacted_thinking","reasoning"].includes(part.type));
-            return fields;
-        });
-        return copy;
-    }
     const details=row.request?[piece("Model input","",publicRequest(row.request),"forkInput",false)]:[];
     function selection(source,label,lookup){
         const trace=lookup?.rerank, batches=trace?.batches||[trace];
@@ -281,12 +283,13 @@ function selectorTrace(row){
         return '<dt>'+label+'<small>'+count+'</small></dt><dd data-source="'+source+'"><b'+(picks?' class="selected"':'')+'>'+esc(result)+
             '</b><small>'+esc(activity.join(" · "))+'</small>'+(calls.length?'<small>Tokens · '+measured+'</small>':'')+'</dd>';
     }
-    const offered=row.tool_sources&&Object.keys(row.tool_sources), memory=row.memory_lookup?.shown;
+    const offered=row.tool_sources&&Object.keys(row.tool_sources), memory=row.memory_lookup?.shown??row.retained_memory?.shown;
     const references=Object.keys(row.tool_references||{});
     const notes=row.notes?.filter(n=>n.shown);
     const visible=[offered?plural(offered.length,"tool")+" offered":"Offers not recorded",
         references.length?plural(references.length,"reference"):"",
-        notes?plural(notes.length,"Note")+" shown":"", memory?"Memory shown "+memory.length:""].filter(Boolean);
+        notes?plural(notes.length,"Note")+" shown":"", memory?"Memory shown "+memory.length:"",
+        row.retained_memory?.source?"Retained from round "+row.retained_memory.source:""].filter(Boolean);
     const candidate=(lookup,n)=>selectedPosition(lookup,n)?" (candidate "+n+")":"";
     const menu=[offered?.join(", "),references.length?"References · "+references.join(", "):"",
         notes?.map(n=>"Note "+n.index+
@@ -312,7 +315,7 @@ function forkTrace(row,selector=false){
         if(r.repeat_of)status.push("Same content as "+r.repeat_of);
         if(r.cursor)status.push("Next "+r.cursor.field+" "+r.cursor.value);
     }
-    let html=selector?selectorTrace(row):piece("Model input","",row.request,"",false)+selectorActions(row,true);
+    let html=selector?selectorTrace(row):piece("Model input","",publicRequest(row.request),"",false)+selectorActions(row,true);
     if(!selector){
         for(const [label,lookup] of [["Tools",row.tool_lookup],["Notes",row.note_lookup]]){
             if(lookup?.rerank?.backend==="vector")
@@ -512,7 +515,9 @@ function checkpointFork(dialog,session,origin,runFork,rebuildOnly){
     start.onclick=()=>run(true);more.onclick=()=>run(false);
     stop.onclick=()=>{stopping=true;stop.disabled=true;};
     save.onclick=()=>{
-        const trace={origin,branches:branches.map(({name,edit,rows,error})=>({name,edit,rows,error}))};
+        const trace={origin,branches:branches.map(({name,edit,rows,error})=>({
+            name,edit,error,rows:rows.map(row=>({...row,request:publicRequest(row.request)}))
+        }))};
         const a=document.createElement("a");
         a.href=URL.createObjectURL(new Blob([JSON.stringify(trace,null,2)],{type:"application/json"}));
         a.download=origin.id+"-round-"+origin.number+"-fork.json";a.click();

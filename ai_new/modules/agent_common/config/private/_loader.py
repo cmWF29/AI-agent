@@ -8,7 +8,8 @@ create a dependency cycle because store needs ctx first.
 """
 from __future__ import annotations
 
-from hive_policy import DEFAULT_PASSWORD, pc_ports, policy
+from hive_policy import (DEFAULT_PASSWORD, DEEPSEEK_BETA, DEEPSEEK_ENDPOINTS, DEEPSEEK_MESSAGES,
+                         model_window, native_model, pc_ports, policy)
 
 import copy
 from functools import cache
@@ -58,8 +59,27 @@ def _oss_encoding():
 
 
 def resolve(base, overlay, profile, *, node_overlay=False, settings=policy):
+    """Resolve a configuration without console model overrides."""
+    cfg = deployment(base, overlay, profile, node_overlay=node_overlay, settings=settings)
+    llm = cfg["llm"]
+    for name, row in [("default", llm), *llm.get("profiles", {}).items()]:
+        managed = name == "pc" or name == "default" and cfg.get("pc_route") == "local"
+        if window := model_window(row, settings, managed=managed and bool(native_model(cfg))):
+            row["context_length"] = window["context_length"]
+    return cfg
+
+
+def deployment(base, overlay, profile, *, node_overlay=False, settings=policy):
     """Bind the node role to a shared deployment profile before any module starts."""
     cfg = _deep_merge(_deep_merge(settings.defaults.values(), base), overlay)
+    llm = cfg["llm"]
+    for row in (llm, *llm.get("profiles", {}).values()):
+        if (row.get("base_url") or "").rstrip("/") == DEEPSEEK_MESSAGES:
+            protocol = row.get("deepseek_protocol", llm["deepseek_protocol"])
+            if protocol == "strict":
+                row["base_url"] = DEEPSEEK_BETA
+            elif protocol != "messages":
+                raise ValueError("Choose strict or messages for the DeepSeek protocol.")
     if profile:
         profile = _deep_merge(settings.pc.values(), profile)
     route = cfg.get("pc_route")
@@ -209,11 +229,10 @@ def _route_get(ctx, payload):
         profile = payload.get("profile", "default")
         if profile != "default":
             cfg = cfg.get("profiles", {}).get(profile) or {}
-        host = "https://api.deepseek.com/anthropic"
         token = ""
-        if cfg.get("use_deepseek_env") is True and (cfg.get("base_url") or "").rstrip("/") == host:
+        if cfg.get("use_deepseek_env") is True and (cfg.get("base_url") or "").rstrip("/") in DEEPSEEK_ENDPOINTS:
             token = os.environ.get("DEEPSEEK_API_KEY", "")
-            if not token and os.environ.get("ANTHROPIC_BASE_URL", "").rstrip("/") == host:
+            if not token and os.environ.get("ANTHROPIC_BASE_URL", "").rstrip("/") == DEEPSEEK_MESSAGES:
                 token = os.environ.get("ANTHROPIC_AUTH_TOKEN", "")
         return {"key": key, "value": token}
     if key == "nodes.node_token" and os.environ.get("AI_NEW_NODE_TOKEN"):

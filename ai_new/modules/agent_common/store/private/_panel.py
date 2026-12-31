@@ -1255,6 +1255,9 @@ def _private_workspace_root(ctx, ws):
     return root
 
 
+_RESULTS_CWD = "hive://results"
+
+
 def _route_workspace_excerpt(ctx, payload):
     """Validate or create a private UTF-8 copy. Never write to the publication store."""
     unavailable = dict(state="unavailable")
@@ -1263,7 +1266,7 @@ def _route_workspace_excerpt(ctx, payload):
         rel = workspace_excerpt_path(digest)
         if not rel:
             return unavailable
-        ws = ctx.api.call("projects.workspace", dict(id=project, ticket=ticket), caller=None)
+        ws = ctx.api.call("projects.workspace", dict(id=project, ticket=ticket, cwd=_RESULTS_CWD), caller=None)
         if not ws.get("ok") or ws.get("ticket") != ticket or ws["project"]["id"] != project:
             return unavailable
         root = _private_workspace_root(ctx, ws)
@@ -1363,8 +1366,25 @@ def _workspace_snapshot(ctx, ws):
 def _route_workspace(ctx, payload):
     """只读：解析项目工作区（含 ticket 子目录）各层绝对目录并做越界校验；不写盘。"""
     space = _branch.active.get()
+    results = payload.get("cwd") == _RESULTS_CWD
+    project_root = payload.get("root")
+    if results:
+        ticket = payload.get("ticket")
+        if not ticket or _isolate._seg(ticket) != ticket or Path(ticket).name != ticket:
+            return dict(ok=False, code="invalid_ticket", error=module_text("agent_common/store", "results_ticket"))
+        payload = dict(payload, root="", cwd="")
     workspace = (space.resolve(payload) if space else
                  _isolate.resolve_workspace(payload, lambda module: _dir_of(module, ctx.data_root), cfg=ctx.cfg))
+    if results and workspace.get("ok"):
+        private = _private_workspace_root(ctx, workspace)
+        if private is None:
+            return dict(ok=False, code="escape", error=module_text("agent_common/store", "workspace_link"))
+        if project_root and not space:
+            shared = Path(project_root).resolve()
+            if private.is_relative_to(shared) or shared.is_relative_to(private):
+                return dict(ok=False, code="escape", error=module_text("agent_common/store", "results_overlap"))
+            # Keep the project's process isolation, mounting only this ticket's workspace.
+            workspace["sandbox"] = _isolate._sandbox_info(private, {}, "", private)
     if payload.get("snapshot") and workspace.get("ok"):
         workspace["snapshot"] = _workspace_snapshot(ctx, workspace)
     return workspace

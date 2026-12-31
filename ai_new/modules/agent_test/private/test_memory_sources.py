@@ -131,6 +131,78 @@ class MemorySourcesTest(unittest.IsolatedAsyncioTestCase):
             left = head + "~"
             self.assertEqual(list(_recall._source_ranges(left + tail)), [(0, left), (len(left), tail)])
 
+    async def test_browse_stops_at_next_matching_practice(self):
+        log = self.ctx.storage.journal("agent/logs")
+        practices = _journal.Practices(log, {"last": 7})
+        loaded = []
+        def get(number):
+            loaded.append(number)
+            return plain_turn(number) if number != 6 else dict(plain_turn(number), status="failed")
+        with patch.object(practices, "get", get):
+            trace = {}
+            await _recall.browse_memory(self.ctx, dict(id="s", practices=practices),
+                                        dict(limit=1, origin="model_output"), "exchange", trace)
+        self.assertEqual(loaded, [7, 6, 5])
+        self.assertEqual((trace["next_before"], trace["population"], trace["selected"]), (7, None, [7]))
+
+    async def test_only_matching_admitted_receipts_cover_their_submissions(self):
+        source = turn(1)
+        receipt = source["observations"]["1"]
+        receipt.update(name="exec", submission_index=0)
+        rec = dict(id="s", practices=[source])
+        async def search(ctx, rec, filters, view, trace):
+            docs = _recall.memory_documents(ctx, rec, [source], "output", {})
+            trace["ranking"] = [dict(doc["origin"], text=doc["text"], candidate=key, rank=i)
+                                for i, (key, doc) in enumerate(docs.items(), 1) if i <= count]
+        with patch.object(_context, "experience", return_value=parts(source)), patch.object(
+                _recall, "search_memory", search):
+            for count, argument, expected in ((1, "ls", ["submitted.1"]), (2, "ls", ["1/0"]),
+                                              (2, "changed", ["submitted.1", "1/0"])):
+                receipt["visible_args"] = dict(command=argument)
+                current = dict(practice_id=2)
+                kept = await _recall.active_memory(self.ctx, rec, current, "Comparison")
+                self.assertEqual([row["part"] for row in kept], expected, current)
+
+    async def test_lexical_only_rejected_call_is_explicit_without_automatic_selection(self):
+        source = turn(1)
+        source.update(status="rejected", observations={}, responded_at=1700000000)
+        message = source["messages"][-1]
+        message.update(content="Accompanying text", thinking="PRIVATE_THOUGHT")
+        message["tool_calls"][0]["function"]["arguments"] = json.dumps(
+            dict(command="Kestrel398", token="PRIVATE_VALUE"))
+        rec = dict(id="s", practices=[source])
+        current = dict(practice_id=2)
+        async def pending(ctx, rec, filters, view, trace):
+            trace.update(ranking=[], cache=dict(pending_ranges=1))
+        with patch.object(_context, "experience", return_value=parts(source)), patch.object(
+                _recall, "search_memory", pending):
+            kept = await _recall.active_memory(self.ctx, rec, current, "Kestrel398")
+            self.assertEqual(kept, [])
+            self.assertEqual(self.api.selections, [])
+            hit, = current["memory_lookup"]["candidates"]
+            self.assertEqual((hit["part"], hit["lexical_rank"], hit["excluded"]), ("rejected.1", 1, "unfinished"))
+            result = await _recall.find_memory(self.ctx, rec, dict(query="Kestrel398", source="assistant"), current)
+            explicit, = result["matches"]
+            self.assertEqual(explicit["part"], "rejected.1")
+            fields = {item["part"]: item["body"] for item in _content.model_fields(source)}
+            self.assertEqual(fields["commentary.1"], message["content"])
+            self.assertEqual(json.loads(fields["rejected.1"]), dict(name="exec", arguments=dict(command="Kestrel398")))
+            self.assertNotIn("PRIVATE", str(fields))
+
+    def test_mixed_calls_keep_public_commentary_and_failed_read_arguments(self):
+        source = turn(1)
+        message = source["messages"][-1]
+        message.update(content="Inspect both", thinking="PRIVATE_TRACE")
+        for index, ok in enumerate((True, False), 1):
+            fn = dict(name="memory", arguments=dict(action="read", number=index))
+            message["tool_calls"].append(dict(function=fn))
+            source["observations"][f"1/{index}"] = dict(name="memory", ok=ok, submission_index=index)
+        fields = {row["part"]: row["body"] for row in _content.model_fields(source)}
+        self.assertEqual(set(fields), {"commentary.1", "submitted.1", "submitted.3"})
+        self.assertEqual(fields["commentary.1"], message["content"])
+        self.assertEqual(json.loads(fields["submitted.3"]), fn)
+        self.assertNotIn("PRIVATE_TRACE", str(fields))
+
     def test_public_receipt_excludes_private_fields_and_replayed_sources(self):
         raw = json.dumps(dict(text="literal  value", internal="SAMPLE_PLAN"))
         ref = dict(chars=len(raw), digest="example")

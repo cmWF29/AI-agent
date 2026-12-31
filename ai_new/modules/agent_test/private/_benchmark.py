@@ -42,6 +42,8 @@ def receipt(run, row):
     """Bind the console acknowledgement to this submission and any preceding request."""
     fields = [run["batch_id"], run["base_url"], run["project"], run["profile"], row["sha256"],
               row["request_id"], row["submitted_at"], row["ticket_id"], row["acknowledged_at"]]
+    if "budget_cny" in run:
+        fields.append(dict(budget_cny=run["budget_cny"]))
     if "previous" in row:
         fields.append(row["previous"])
     return digest(json.dumps(fields))
@@ -226,12 +228,15 @@ def prepare(args):
     if not isinstance(cases, list) or not cases:
         raise ValueError("Expected a nonempty JSON array of cases.")
     run = dict(base_url=args.base_url.rstrip("/"), project=args.project, profile=args.profile)
+    if getattr(args, "budget_cny", None) is not None:
+        run["budget_cny"] = args.budget_cny
     previous = None
     if args.results.exists():
         previous = json.loads(args.results.read_text(encoding="utf-8"))
-        if (not isinstance(previous, dict) or any(previous.get(k) != v for k, v in run.items())
+        if (not isinstance(previous, dict) or previous.get("budget_cny") != run.get("budget_cny")
+                or any(previous.get(k) != v for k, v in run.items())
                 or not isinstance(previous.get("cases"), list) or len(previous["cases"]) != len(cases)):
-            raise ValueError("The saved run has a different destination or case count.")
+            raise ValueError("The saved run has a different destination, budget or case count.")
         batch_id = previous.get("batch_id")
         if not isinstance(batch_id, str) or str(UUID(batch_id)) != batch_id:
             raise ValueError("The saved run needs its original batch ID.")
@@ -317,6 +322,14 @@ async def submit(page, run, row, prompt, persist, prefix):
     if await page.locator("#project").input_value() != run["project"]:
         raise ValueError("The selected project is unavailable.")
     await page.locator("#model").select_option(run["profile"])
+    meta = dict(llm_profile=run["profile"])
+    if not previous and "budget_cny" in run:
+        meta["limits"] = dict(cny=run["budget_cny"])
+        await page.locator("#ticketOptions").click()
+        await page.locator("#change details summary").first.click()
+        await page.locator('#change [name="cny"]').fill(str(run["budget_cny"]))
+        await page.locator('#change [type="submit"]').click()
+        await page.locator("#editor").wait_for(state="hidden")
     await page.locator("#message").fill(prompt)
     if await page.locator("#message").input_value() != prompt:
         raise ValueError("The composer changed the submitted text.")
@@ -332,7 +345,8 @@ async def submit(page, run, row, prompt, persist, prefix):
                 id=previous["ticket_id"], text=prompt, llm_profile=run["profile"], interrupt=False, request_id=key)
         else:
             valid = (body["id"] == "ticket-create" and data.get("goal") == prompt
-                     and data.get("project") == run["project"] and data.get("meta") == dict(llm_profile=run["profile"])
+                     and data.get("project") == run["project"] and data.get("meta") == meta
+                     and ("limits" not in meta or type(data["meta"]["limits"]["cny"]) in (int, float))
                      and not data.keys() - {"goal", "project", "title", "meta", "request_id"})
         if (row["status"] != "pending" or not valid or not literals([key])
                 or any(t.get("request_id") == key for case in run["cases"] for t in turns(case))):
@@ -430,8 +444,11 @@ async def collect(page, run, row, prefix):
     await conversation(page, run, row["ticket_id"], prefix)
     phase = await page.locator("#status").get_attribute("data-phase")
     row.update(phase=phase, observed_at=now())
+    row.pop("pause_reason", None)
     if phase != "Ready":
         row["status"] = "stopped"
+        if phase == "Paused":
+            row["pause_reason"] = await page.locator("#pauseReason").inner_text()
         return
     replies = page.locator("#messages > .bubble").last.locator("xpath=following-sibling::article[@data-message]")
     count = await replies.count()
@@ -550,7 +567,7 @@ def report(args, cases, run):
             statuses.append(result["status"])
             lines.extend(["", f"### Request {n} · {row['status']} · {result['status']}", ""])
             fields = dict(prompt=turn["prompt"], **{k: row[k] for k in (
-                "phase", "error", "submitted_at", "observed_at", "partials", "reply", "answers", "expect") if k in row})
+                "phase", "pause_reason", "error", "submitted_at", "observed_at", "partials", "reply", "answers", "expect") if k in row})
             fields["observations"] = result
             for name, value in fields.items():
                 text = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)

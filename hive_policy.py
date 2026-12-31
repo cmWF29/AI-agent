@@ -480,6 +480,22 @@ def native_model(cfg):
         return installed
 
 
+DEEPSEEK_MESSAGES = "https://api.deepseek.com/anthropic"
+DEEPSEEK_BETA = "https://api.deepseek.com/beta"
+DEEPSEEK_ENDPOINTS = (DEEPSEEK_MESSAGES, DEEPSEEK_BETA)
+
+
+def model_window(profile, settings, *, managed=False):
+    """Match a physical decoder or a specific provider. A name alone cannot select a window."""
+    if managed:
+        windows = settings.model_windows.native
+    elif (profile.get("base_url") or "").rstrip("/") in DEEPSEEK_ENDPOINTS:
+        windows = settings.model_windows.deepseek
+    else:
+        return None
+    return windows.values().get(profile.get("model"))
+
+
 def resident_options(pc):
     """Map PC startup settings to the options verified by the resident."""
     return dict(num_ctx=pc["context_length"], num_batch=pc["num_batch"])
@@ -606,7 +622,7 @@ def data_text(module, filename):
 def _text_catalog(path):
     data = yaml.safe_load(path.read_bytes())
     if not isinstance(data, dict):
-        raise ValueError(f"Expected a text catalog in {path}")
+        raise ValueError(path)
     return data
 
 
@@ -657,6 +673,9 @@ def _validate(values, prefix=""):
         key = prefix + name
         if isinstance(value, dict):
             _validate(value, key + ".")
+        elif key == "defaults.llm.deepseek_protocol":
+            if value not in ("strict", "messages"):
+                raise ValueError("Choose strict or messages for the DeepSeek protocol.")
         elif key == "reranker.backend":
             if value not in ("reranker", "chat"):
                 raise ValueError("Choose reranker or chat for reranker.backend.")
@@ -769,6 +788,13 @@ def load_policy(directory, overrides=None):
                     raise ValueError("Unknown policy field.")
                 parent[leaf] = value
     _validate(groups)
+    for window in groups["model_windows"]["native"].values():
+        size, original = window["context_length"], window["yarn_original_context"]
+        if size > original and size % original:
+            raise ValueError("An expanded window must be a multiple of the original YaRN context.")
+    for window in groups["model_windows"]["deepseek"].values():
+        if window["max_output_tokens"] > window["context_length"]:
+            raise ValueError("The DeepSeek output ceiling cannot exceed the combined context.")
     groups["reranker_model"] = platform["reranker_model"]
     result = Settings(groups)
     rank = result.reranker
@@ -828,8 +854,8 @@ def tool_parameters(params, *, controls=None):
                           if field["name"] == value["name"] and field.get("required")]
                 if len(fields) != 1 or "from_control" in fields[0]:
                     raise ValueError(f"Invalid shared parameter {source}.{value['name']}")
-                # The receiving action decides when the field is required.
-                value = dict(fields[0], from_control=source)
+                # The receiving action owns its usage guidance and requiredness.
+                value = dict(fields[0], from_control=source, desc=value.get("desc", fields[0]["desc"]))
                 value.pop("required")
             return {key: render(v) for key, v in value.items()}
         if isinstance(value, list):

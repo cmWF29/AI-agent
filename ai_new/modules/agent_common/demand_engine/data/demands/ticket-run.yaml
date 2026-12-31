@@ -29,6 +29,11 @@ what:
     Atomically publish the open ticket, its history, the prepared decision, the
     active stack and the inbox cursor with the waiting_model checkpoint. Preserve
     new messages by position and update only those assigned or superseded.
+    Keep one private source reference per native submission in its own Todo.
+    Restore reasoning only on that Todo's retained complete call batches for
+    the same profile, service, model and thinking setting, including recovery.
+    Keep it out of user replies, readable Archive sources, Memory, lookups,
+    child assignments, Checklist steps, handoffs and returns to callers.
     After publishing an admitted long root input, let the bounded worker pool
     precompute user ranges during inference. Check ownership before dispatch.
     Do not wait for range embeddings or mutate the prepared model input.

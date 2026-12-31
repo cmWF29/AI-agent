@@ -34,6 +34,11 @@ what:
     Use resident.kv_cache for both keys and values. Keep the decoder's
     minimum and requested context equal to the per-slot window times the
     number of parallel slots. Do not trim the window to fit GPU memory.
+    When the active managed model has a native entry in model_windows,
+    resolve its slot size before startup. Only for a window larger than the
+    original context, apply YaRN at the integer per-slot expansion ratio. Never
+    scale the ratio by parallelism. Keep other models unchanged.
+    Report the effective contract capacity for named DeepSeek models.
     Use the same decoder for tool calls, ordinary replies and structured local work.
     Probe the native adapter for generation residency and Ollama for embedding inventory.
     Keep the default embedding window and batch separate from chat. Use the same
