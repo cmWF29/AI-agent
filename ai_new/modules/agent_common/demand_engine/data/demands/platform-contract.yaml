@@ -179,7 +179,7 @@ what:
     Keep live browser benchmarks separate from offline checks. Require an explicit
     console origin, dedicated project ID, profile, cases and private result file. Verify
     every UTF-8 prompt digest before opening the console. Submit each original
-    prompt alone through New ticket with the selected profile. Only an explicit
+    prompt alone through New chat with the selected profile. Only an explicit
     --budget-cny sets a per-ticket estimated cost allowance. Require a finite positive
     amount, enter it through Resource limits, verify the outgoing limits and bind
     the amount to the batch and submission receipts. Record a pause and its visible
@@ -304,7 +304,6 @@ settings:
     project_name_chars: 100
     workspace_chars: 1024
     confirmation_chars: 180
-    summary_chars: 1000
     note_rows: 3
     composer_rows: 1
     panel_px: 650

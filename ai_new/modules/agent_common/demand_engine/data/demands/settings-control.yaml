@@ -117,7 +117,7 @@ controls:
       advanced: false
       fields:
         profile.provider: {label: "Model provider", description: "Identifies the service bound to this profile. The address stays on the host."}
-        profile.model: {label: "Model name", description: "A model identifier from this provider. Profiles with an unset model are unavailable in the ticket picker. PC relay copies follow the resident model."}
+        profile.model: {label: "Model name", description: "A model identifier from this provider. Profiles with an unset model are unavailable in the model picker. PC relay copies follow the resident model."}
         profile.context_length: {label: "Model context window", description: "Combined input and output capacity. Listed models use their fixed supported window. The provider can limit output separately. Copies sharing the PC decoder can use a smaller budget within its per-slot window.", unit: "tokens"}
         profile.timeout: {label: "Model response timeout", description: "Default read timeout for a model request. An explicit request timeout takes precedence.", unit: "seconds"}
         profile.think: {label: "Model thinking", description: "Use the reasoning option for this Ollama model. Profiles using the same model share this choice."}
@@ -154,7 +154,7 @@ controls:
         policy.nodes.heartbeat_seconds: {label: "Heartbeat interval", description: "Time between node status updates. Keep it shorter than the node expiry interval.", unit: "seconds"}
         policy.nodes.ttl_seconds: {label: "Node expiry interval", description: "How long a missing heartbeat can be tolerated. Keep it above the heartbeat interval and within the lease lifetime.", unit: "seconds"}
         policy.nodes.lease_ttl_seconds: {label: "Worker lease lifetime", description: "How long a worker can hold a lease without renewal. Must cover the node expiry interval.", unit: "seconds"}
-        policy.nodes.poll_seconds: {label: "Scheduler polling interval", description: "Time between checks for scheduled ticket messages and interrupted tickets. Only recovery requires automatic ticket recovery to be on.", unit: "seconds"}
+        policy.nodes.poll_seconds: {label: "Scheduler polling interval", description: "Time between checks for scheduled chat messages and interrupted chats. Only recovery requires automatic chat recovery to be on.", unit: "seconds"}
         policy.nodes.cas_retries: {label: "Concurrent update attempts", description: "Limits attempts to update shared records when workers race.", unit: "attempts"}
         policy.nodes.event_limit: {label: "Recent node events", description: "Number of cluster event records to retain in the recent history.", unit: "events"}
         policy.nodes.renew_min_seconds: {label: "Minimum claim renewal interval", description: "Lower bound on the renewal delay. Cannot exceed the maximum renewal interval.", unit: "seconds"}
@@ -208,7 +208,7 @@ controls:
         todos.embedding_url: {label: "Embedding endpoint", description: "Indicates whether the deployment has bound a vector service."}
         policy.recall.index_page: {label: "Retrieval index page size", description: "Number of entries processed together while indexing.", unit: "entries"}
         policy.recall.embedding_batch: {label: "Embedding batch size", description: "Documents sent together to the embedding service.", unit: "documents"}
-        policy.recall.embedding_dispatch_chars: {label: "Embedding dispatch size", description: "Characters per query segment or document batch. Longer documents run individually. Each dispatch rotates with other tickets.", unit: "characters"}
+        policy.recall.embedding_dispatch_chars: {label: "Embedding dispatch size", description: "Characters per query segment or document batch. Longer documents run individually. Each dispatch rotates with other chats.", unit: "characters"}
         policy.recall.background_embedding_batch: {label: "Background range batch size", description: "Short records and source ranges sent in one background turn, capped by the embedding batch size.", unit: "ranges"}
         policy.recall.score_decimals: {label: "Match score precision", description: "Number of decimal places used for retrieval scores.", unit: "decimal places"}
     - section: Recall pages
@@ -230,7 +230,7 @@ controls:
         llm.deepseek_thinking: {label: "DeepSeek thinking", description: "Choose whether the DeepSeek adapter requests reasoning."}
         policy.tickets.model_probe_seconds: {label: "Model inventory timeout", description: "How long an explicit availability check waits for the local model inventory.", unit: "seconds"}
         temperature: {label: "Generation temperature", description: "Chosen per request where supported by the provider."}
-        pricing: {label: "DeepSeek usage estimates", description: "Configured rates estimate CNY for eligible remote DeepSeek requests with ticket limits. Actual invoices come from the provider."}
+        pricing: {label: "DeepSeek usage estimates", description: "Configured rates estimate CNY for eligible remote DeepSeek requests with chat limits. Actual invoices come from the provider."}
     - section: Context budgeting
       advanced: true
       fields:
@@ -250,10 +250,10 @@ controls:
     - section: Startup and workers
       advanced: false
       fields:
-        sessions.context.resume_on_boot: {label: "Automatic ticket recovery", description: "Recover eligible interrupted tickets at startup. Turning this off also prevents recovery during periodic and cluster checks."}
-        sessions.reconcile.enabled: {label: "Periodic recovery checks", description: "Schedule additional local checks for interrupted tickets. Requires automatic ticket recovery. Cluster polling is scheduled separately."}
+        sessions.context.resume_on_boot: {label: "Automatic chat recovery", description: "Recover eligible interrupted chats at startup. Turning this off also prevents recovery during periodic and cluster checks."}
+        sessions.reconcile.enabled: {label: "Periodic recovery checks", description: "Schedule additional local checks for interrupted chats. Requires automatic chat recovery. Cluster polling is scheduled separately."}
         sessions.reconcile.interval_s: {label: "Local recovery interval", description: "Wait between local recovery checks when periodic checks are on.", unit: "seconds"}
-        runtime.session_workers: {label: "Ticket workers", description: "Limits concurrent ticket sessions on this process.", unit: "workers"}
+        runtime.session_workers: {label: "Chat workers", description: "Limits concurrent chat sessions on this process.", unit: "workers"}
         runtime.api_workers: {label: "Synchronous API workers", description: "Limits threads used to run synchronous API handlers from the event loop.", unit: "workers"}
         runtime.future_timeout: {label: "Worker stop timeout", description: "How long a stop request waits for a running worker to finish. If it is still active, the stop remains pending.", unit: "seconds"}
     - section: Session journal
@@ -297,16 +297,16 @@ controls:
         policy.storage.retry_multiplier: {label: "Storage retry multiplier", description: "Scales the delay after a failed file operation.", unit: "multiplier"}
         policy.storage.sqlite_seconds: {label: "Vector index lock timeout", description: "How long the vector index connection waits for a busy SQLite database.", unit: "seconds"}
         policy.storage.mmap_bytes: {label: "Vector index memory mapping", description: "Requested size of the SQLite memory map for a vector index.", unit: "bytes"}
-        policy.storage.memory_hot_bytes: {label: "Vector file per ticket", description: "Maximum size of the Memory SQLite file, including vectors, metadata and indexes. Full text and originals stay in the journal. A budget smaller than the schema disables the vector file.", unit: "bytes"}
+        policy.storage.memory_hot_bytes: {label: "Vector file per chat", description: "Maximum size of the Memory SQLite file, including vectors, metadata and indexes. Full text and originals stay in the journal. A budget smaller than the schema disables the vector file.", unit: "bytes"}
         policy.storage.memory_release_divisor: {label: "Memory eviction divisor", description: "Divide the number of stored vectors by this value for the first eviction batch. Larger values retain more vectors per pass.", unit: "divisor"}
-    - section: Ticket display
+    - section: Chat display
       advanced: false
       fields:
-        policy.tickets.title_chars: {label: "Ticket title limit", description: "Longest title allowed when creating or editing a ticket.", unit: "characters"}
-        policy.tickets.note_chars: {label: "Workspace note limit", description: "Maximum length of the Workspace note in ticket details. Ticket history has a separate limit.", unit: "characters"}
-        policy.console.title_preview_chars: {label: "Automatic ticket title length", description: "Amount of the request used as a title, within the ticket title limit.", unit: "characters"}
+        policy.tickets.title_chars: {label: "Chat title limit", description: "Longest title allowed when creating or editing a chat.", unit: "characters"}
+        policy.tickets.note_chars: {label: "Workspace note limit", description: "Maximum length of the Workspace note in chat details. Chat history has a separate limit.", unit: "characters"}
+        policy.console.title_preview_chars: {label: "Automatic chat title length", description: "Amount of the request used as a title, within the chat title limit.", unit: "characters"}
         policy.console.composer_rows: {label: "Message box height", description: "Initial number of visible text rows in the composer.", unit: "rows"}
-        policy.console.file_page_items: {label: "Ticket files per page", description: "Default number of file names shown on the Files tab.", unit: "files"}
+        policy.console.file_page_items: {label: "Chat files per page", description: "Default number of file names shown on the Files tab.", unit: "files"}
         policy.console.file_page_chars: {label: "Text preview page size", description: "Amount of text loaded per file preview page.", unit: "characters"}
         policy.console.timeline_page: {label: "Activity page size", description: "Number of rounds per timeline or dependency page.", unit: "rounds"}
     - section: HTTP transfer
@@ -329,14 +329,13 @@ controls:
         policy.console.project_name_chars: {label: "Project name limit", description: "Longest project name accepted by the console form.", unit: "characters"}
         policy.console.workspace_chars: {label: "Workspace path limit", description: "Longest workspace path accepted by the console form.", unit: "characters"}
         policy.console.confirmation_chars: {label: "Confirmation text limit", description: "Length allowed in confirmation fields.", unit: "characters"}
-        policy.console.summary_chars: {label: "Closing summary limit", description: "Length allowed in a ticket closing summary.", unit: "characters"}
-        policy.console.note_rows: {label: "Workspace note editor height", description: "Initial height of the ticket note editor.", unit: "rows"}
+        policy.console.note_rows: {label: "Workspace note editor height", description: "Initial height of the chat note editor.", unit: "rows"}
     - section: Refresh and animation timing
       advanced: true
       fields:
         policy.console.quick_refresh_ms: {label: "Fast refresh period after sending", description: "Duration of faster updates immediately after a submission.", unit: "milliseconds"}
-        policy.console.active_ms: {label: "Active ticket refresh", description: "Time between updates while work is active.", unit: "milliseconds"}
-        policy.console.idle_ms: {label: "Idle ticket refresh", description: "Time between updates when the ticket is idle.", unit: "milliseconds"}
+        policy.console.active_ms: {label: "Active chat refresh", description: "Time between updates while work is active.", unit: "milliseconds"}
+        policy.console.idle_ms: {label: "Idle chat refresh", description: "Time between updates when the chat is idle.", unit: "milliseconds"}
         policy.console.poll_ms: {label: "Refresh scheduler interval", description: "Time between checks for a due console update.", unit: "milliseconds"}
         policy.console.flash_ms: {label: "Notification display time", description: "How long a temporary notification remains visible.", unit: "milliseconds"}
         policy.console.model_refresh_ms: {label: "Model list refresh", description: "Time between checks for changed profiles and project lists.", unit: "milliseconds"}
@@ -352,12 +351,12 @@ controls:
         policy.console.panel_px: {label: "Compact form width", description: "Stack form controls below this viewport width.", unit: "pixels"}
         policy.console.mobile_px: {label: "Mobile sidebar width threshold", description: "Switch from a persistent sidebar to a drawer at this viewport width.", unit: "pixels"}
         policy.console.medium_px: {label: "Overlay inspector threshold", description: "Overlay the round inspector instead of sharing horizontal space at this width.", unit: "pixels"}
-        policy.console.timeline_px: {label: "Ticket date visibility threshold", description: "Hide secondary date labels at this viewport width.", unit: "pixels"}
-        policy.console.narrow_px: {label: "Narrow list threshold", description: "Simplify project and ticket rows at this viewport width.", unit: "pixels"}
+        policy.console.timeline_px: {label: "Chat date visibility threshold", description: "Hide secondary date labels at this viewport width.", unit: "pixels"}
+        policy.console.narrow_px: {label: "Narrow list threshold", description: "Simplify project and chat rows at this viewport width.", unit: "pixels"}
         policy.console.compact_px: {label: "Compact controls threshold", description: "Reduce spacing in toolbars and the model selector at this width.", unit: "pixels"}
         policy.console.reduced_px: {label: "Inspector sidebar threshold", description: "Hide the sidebar to make room for a side-by-side inspector at this width.", unit: "pixels"}
         policy.console.dialog_px: {label: "Compact dialog threshold", description: "Stack dialog controls and simplify navigation at this width.", unit: "pixels"}
-        policy.console.phone_px: {label: "Small phone threshold", description: "Use tighter controls in the ticket header and round inspector at this width.", unit: "pixels"}
+        policy.console.phone_px: {label: "Small phone threshold", description: "Use tighter controls in the chat header and round inspector at this width.", unit: "pixels"}
         policy.console.short_px: {label: "Short viewport threshold", description: "Hide secondary controls when the viewport height falls below this value.", unit: "pixels"}
         policy.console.dense_px: {label: "Compact activity threshold", description: "Reduce secondary activity information at this viewport width.", unit: "pixels"}
     - section: Comparison defaults
@@ -376,7 +375,7 @@ controls:
     - section: Storage paths
       advanced: true
       fields:
-        tickets.paths: {label: "Ticket paths", description: "Configured templates for ticket records.", unit: "templates"}
+        tickets.paths: {label: "Chat paths", description: "Configured templates for chat records.", unit: "templates"}
         projects.paths: {label: "Project paths", description: "Configured templates for project records.", unit: "templates"}
         artifacts.paths: {label: "Artifact paths", description: "Configured templates for stored files.", unit: "templates"}
         logs.paths: {label: "Journal paths", description: "Configured templates for session journals.", unit: "templates"}
@@ -560,7 +559,6 @@ controls:
       console.project_name_chars: size
       console.workspace_chars: size
       console.confirmation_chars: size
-      console.summary_chars: size
       console.note_rows: count
       console.composer_rows: count
       console.model_refresh_ms: refresh

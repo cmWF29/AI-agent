@@ -121,7 +121,7 @@ async function locate(initialCatalog){
         if(route!==pendingRoute)return;
         if(id&&!state.tickets.some(t=>t.id===id)){
             await showPage("project",undefined,route);
-            if(route===pendingRoute)flash("This ticket is no longer available.");
+            if(route===pendingRoute)flash("This chat is no longer available.");
         }else{
             await openTicket(id,route);
             if(id)await restoreTicket(route);
@@ -141,16 +141,16 @@ function updateShell(){
     $("up").setAttribute("aria-label",over?"Back to projects":"Back to project");
     $("crumb").hidden=home;
     $("crumb").textContent=over?"Projects":p?.name||"Projects";
-    $("ticketNo").textContent=state.id?"#"+state.id.replace(/^T-/,""):"";
+    $("ticketNo").textContent=state.id?(state.timeline?.archived?"Archived · ":"")+"#"+state.id.replace(/^T-/,""):"";
     $("ticketNo").hidden=!state.id;
-    $("ticketNo").title="Copy ticket ID";
-    $("ticketNo").setAttribute("aria-label","Copy ticket ID "+state.id);
+    $("ticketNo").title="Copy chat ID";
+    $("ticketNo").setAttribute("aria-label","Copy chat ID "+state.id);
     $("overview").disabled=!p;
     $("project").title=p?.name||"Select a project";
     $("projects").classList.toggle("on",home);
     $("overview").classList.toggle("on",over);
     $("new").disabled=!p||!!p.archived;
-    $("new").title=p?.archived?"Archived projects are read-only":"Start a new ticket";
+    $("new").title=p?.archived?"Archived projects are read-only":"Start a new chat";
     if(state.page){
         $("title").textContent=home?"Projects":p?.name||"Project";
         document.title=$("title").textContent+" · Hive";
@@ -173,19 +173,18 @@ async function showPage(page,initialCatalog,route){
     if(!projects.length||!projects.some(p=>p.id===chosen))state.page="projects";
     state.project=project();
     state.all=listed.items;
-    state.tickets=listed.items.filter(t=>t.project===project()).sort((a,b)=>b.id.localeCompare(a.id));
+    state.tickets=listed.items.filter(t=>t.project===project()).sort(chatOrder);
     paintTickets();updateShell();
     if(!route)routeURL();
     const home=state.page==="projects",p=currentProject();
     const rows=home?projects:state.tickets;
-    const total=home?listed.items.length:rows.filter(t=>ticketStatus(t)!=="Closed").length;
     $("collection").innerHTML='<section class="library"><div class="libtop"><div><h2>'+esc(home?"Your projects":p.name)+'</h2><p>'+
-        esc(home?plural(projects.length,"project")+" · "+plural(total,"ticket"):(p.archived?"Archived":total+" open")+" · "+rows.length+" total")+'</p></div><div class="actions">'+
-        (home?action("create","New project","plus","primary"):action("settings","Settings","settings","quiet")+(p.archived?"":action("new","New ticket","new","primary")))+'</div></div>'+
+        esc(home?plural(projects.length,"project")+" · "+plural(listed.items.length,"chat"):chatCounts(rows,p))+'</p></div><div class="actions">'+
+        (home?action("create","New project","plus","primary"):action("settings","Settings","settings","quiet")+(p.archived?"":action("new","New chat","new","primary")))+'</div></div>'+
         (home?"":'<div class="root">'+icon("folder")+'<span>'+esc(p.root||"Default Hive workspace")+'</span></div>')+
         '<div class="filters"><label class="lookup">'+icon("search")+'<input type="search" id="lookup" aria-label="Filter list" placeholder="'+
-        (home?"Search projects or paths":"Search tickets in this project")+'"></label><select id="scopeFilter" aria-label="Filter status">'+
-        (home?["All projects","Active","Archived"]:["All activity","Working","Ready","Needs attention","Open","Paused","Queued","Starting","Interrupting…","Pausing…","Closed"]).map(x=>'<option>'+x+'</option>').join("")+'</select>'+
+        (home?"Search projects or paths":"Search chats in this project")+'"></label><select id="scopeFilter" aria-label="Filter status">'+
+        (home?["All projects","Active","Archived"]:["Chats","Archived","Working","Ready","Needs attention","Open","Paused","Queued","Starting","Interrupting…","Pausing…","Closed"]).map(x=>'<option>'+x+'</option>').join("")+'</select>'+
         '</div>'+
         '<div id="results"></div>'+(home?'<details id="storage"><summary>Model activity &amp; history</summary><div id="counts"></div></details>':'')+'</section>';
     if(home){
@@ -197,9 +196,9 @@ async function showPage(page,initialCatalog,route){
         if(!element||!$("storage").open)return;
         element.textContent="Checking ownership…";
         const {counts,review}=await api("ticket-storage");
-        const labels={inference:"Live model calls",embeddings:"Live embeddings",unbound_calls:"Calls without a ticket owner",queued_runs:"Queued sessions",
-            active_sessions:"Active ticket sessions",tickets:"Tickets",sessions:"Ticket sessions",unfinished_requests:"Saved in-flight requests",
-            detached_sessions:"Detached ticket sessions",memory_indexes:"Ticket Memory indexes",memory_passages:"Indexed passages",
+        const labels={inference:"Live model calls",embeddings:"Live embeddings",unbound_calls:"Calls without a chat owner",queued_runs:"Queued sessions",
+            active_sessions:"Active chat sessions",tickets:"Chats",sessions:"Chat sessions",unfinished_requests:"Saved in-flight requests",
+            detached_sessions:"Detached chat sessions",memory_indexes:"Chat Memory indexes",memory_passages:"Indexed passages",
             orphan_memory:"Unowned Memory indexes",unreadable_indexes:"Unreadable indexes",orphan_journals:"Unowned journals",
             orphan_archives:"Unowned archive directories",orphan_wire:"Unowned raw exchanges",detached_archives:"Unowned session archives",unbound:"Unbound unnamed sessions",record_notes:"Ownership notes"};
         element.innerHTML='<dl>'+Object.entries(labels).map(([key,title])=>pairRow(title,String(counts[key]))).join("")+
@@ -212,7 +211,7 @@ async function showPage(page,initialCatalog,route){
             const affected={unbound:"Unbound unnamed sessions",detached_sessions:"Detached sessions",orphan_wire:"Unowned raw exchange directories",
                 detached_archives:"Unowned session archives"};
             const rows=Object.entries(affected).filter(([key])=>counts[key]).map(([key,title])=>pairRow(title,String(counts[key]))).join("");
-            editForm("Permanently remove unowned history?",form('<dl>'+rows+'</dl><p>Removes only this reviewed batch on this server, including private history of detached sessions. Current tickets, project files and referenced archives stay intact. This cannot be undone.</p>',"Delete permanently","cancel","Cancel",true),async()=>{
+            editForm("Permanently remove unowned history?",form('<dl>'+rows+'</dl><p>Removes only this reviewed batch on this server, including private history of detached sessions. Current chats, project files and referenced archives stay intact. This cannot be undone.</p>',"Delete permanently","cancel","Cancel",true),async()=>{
                 await api("ticket-history-cleanup",{review});
                 $("editor").close();
                 await loadHistory();
@@ -232,22 +231,31 @@ async function showPage(page,initialCatalog,route){
     $("collection").scrollTop=saved.scroll||0;
     $("collection").onscroll=()=>{if($("lookup"))remember();};
 }
+function chatCounts(rows,p){
+    const hidden=rows.filter(t=>t.archived).length;
+    return (p.archived?"Archived project · ":"")+plural(rows.length-hidden,"chat")+(hidden?" · "+hidden+" archived":"");
+}
 function showRows(){
     const home=state.page==="projects",key=$("lookup").value.trim().toLowerCase(),filter=$("scopeFilter");
     const data=home?projects:state.tickets;
     const status=item=>home?(item.archived?"Archived":"Active"):ticketStatus(item);
-    const visible=data.filter(item=>(!filter.selectedIndex||filter.value===status(item))&&(!key||matchingField(item,key)));
+    const visible=data.filter(item=>{
+        if(key&&!matchingField(item,key))return false;
+        if(home)return !filter.selectedIndex||filter.value===status(item);
+        if(filter.value==="Archived")return item.archived;
+        return !item.archived&&(!filter.selectedIndex||filter.value===status(item));
+    });
     const rows=visible.map((item,index)=>{
         const tag=status(item);
         const group=home?state.all.filter(t=>t.project===item.id):[];
         const active=group.filter(busyTicket).length;
-        const meta=home?plural(group.length,"ticket")+(active?" · "+active+" running":""):item.id+(item.rounds?" · "+plural(item.rounds,"round"):"");
-        return '<div class="entry"><button data-open="'+esc(item.id)+'" title="'+esc(home?item.name:item.title)+'">'+icon(home?"folder":"file")+'<span><b>'+ticketLabel(item,key,visible,index)+'</b><small>'+esc(meta)+'</small></span>'+(home?"":'<small class="when">'+esc(dateLabel(item.updated||item.created))+'</small>')+statusTag(tag)+'</button>'+
-            '<button class="dots" aria-label="'+(home?"Project settings ":"Ticket details ")+esc(item.id)+'" data-settings="'+esc(item.id)+'">'+icon("more")+'</button></div>';
+        const meta=home?plural(group.length,"chat")+(active?" · "+active+" running":""):item.id+(item.rounds?" · "+plural(item.rounds,"round"):"");
+        return '<div class="entry"><button data-open="'+esc(item.id)+'" title="'+esc(home?item.name:item.title)+'">'+icon(home?"folder":"chat")+'<span><b>'+ticketLabel(item,key,visible,index)+'</b><small>'+esc(meta)+'</small></span>'+(home?"":'<small class="when">'+esc(dateLabel(item.updated||item.created))+'</small>')+statusTag(tag)+'</button>'+
+            '<button class="dots" aria-label="'+(home?"Project settings ":"Chat details ")+esc(item.id)+'" data-settings="'+esc(item.id)+'">'+icon("more")+'</button></div>';
     });
     const filtered=data.length;
-    const content=rows.join("")||'<div class="blank">'+icon(home?"folder":"file")+'<h3>'+(filtered?"No matches":home?"Create your first project":"No tickets yet")+'</h3><p>'+
-        (filtered?"Try a different search or filter.":home?"Give your work a name and choose where Hive can work.":"Start a ticket to see its conversation and rounds here.")+'</p></div>';
+    const content=rows.join("")||'<div class="blank">'+icon(home?"folder":"chat")+'<h3>'+(filtered?"No matches":home?"Create your first project":"No chats yet")+'</h3><p>'+
+        (filtered?"Try a different search or filter.":home?"Give your work a name and choose where Hive can work.":"Start a chat to see its conversation and rounds here.")+'</p></div>';
     if($("results").innerHTML!==content)$("results").innerHTML=content;
 }
 async function refreshList(){
@@ -256,12 +264,11 @@ async function refreshList(){
     const r=await api("ticket-list");
     if(version!==state.version||!state.page||!$("results"))return;
     state.all=r.items;
-    state.tickets=r.items.filter(t=>t.project===project()).sort((a,b)=>b.id.localeCompare(a.id));
+    state.tickets=r.items.filter(t=>t.project===project()).sort(chatOrder);
     const over=state.page==="project";
     const p=currentProject();
-    const total=state.tickets.filter(t=>ticketStatus(t)!=="Closed").length;
     const description=document.querySelector(".libtop p");
-    if(description)description.textContent=over?(p.archived?"Archived":total+" open")+" · "+state.tickets.length+" total":plural(projects.length,"project")+" · "+plural(state.all.length,"ticket");
+    if(description)description.textContent=over?chatCounts(state.tickets,p):plural(projects.length,"project")+" · "+plural(state.all.length,"chat");
     paintTickets();
     showRows();
 }
@@ -330,7 +337,7 @@ async function ticketOptions(){
         '<p>The final reply waits for evidence of each selected operation. These checks cover execution only.</p>'+
         '<label class="field">Add operation<select id="requiredTool"><option value="">Loading suggestions…</option></select></label>'+
         '</details><button type="button" id="resetOptions">Clear options</button>';
-    editForm("New ticket options",form(body,"Apply options"),async values=>{
+    editForm("New chat options",form(body,"Apply options"),async values=>{
         const required=[...new Set(values.before_done.split(/[,\n]/).map(v=>v.trim()).filter(Boolean))];
         const caps=Object.fromEntries(Object.keys(limitLabels).filter(k=>values[k]).map(k=>[k,Number(values[k])]));
         if(Object.values(caps).some(v=>!Number.isFinite(v)||v<=0))throw Error("Use positive limits or leave blank.");
@@ -373,13 +380,14 @@ async function ticketOptions(){
     }
 }
 function deleteText(id,count,whole){
-    const list=plural(count,"ticket");
+    const list=plural(count,"chat");
     return (whole?"Permanently remove project "+id+" and "+list:"Permanently remove "+list+" from "+id)+
-        ".\n\nRemoved\nConversations, rounds, ticket memory, notes and Hive-managed ticket files."+
+        ".\n\nRemoved\nConversations, rounds, chat memory, notes and Hive-managed chat files."+
         (whole?" Project records, project commands, knowledge, logs and managed artifacts are also removed.":"")+
-        "\n\nKept\n"+(whole?"":"The project and other tickets. ")+"Workspace files, including program outputs, shared tools and Skills.\n\nPause running tickets first. This cannot be undone.";
+        "\n\nKept\n"+(whole?"":"The project and other chats. ")+"Workspace files, including program outputs, shared tools and Skills.\n\nPause running chats first. This cannot be undone.";
 }
 async function goProject(id){
+    state.showArchived=false;
     $("project").value=id;localStorage.setItem("hive.project",id);
     $("filter").value="";
     await showPage("project");
@@ -408,13 +416,12 @@ function projectEditor(p){
     selectionVersion++;
     selectedProject=p;
     const rows=state.all.filter(t=>t.project===p.id);
-    const open=rows.filter(t=>ticketStatus(t)!=="Closed");
-    editor("Project settings",'<dl>'+pairRow("Name",p.name)+pairRow("Project ID",p.id)+pairRow("Created",dateLabel(p.created))+pairRow("Workspace",p.root||"Default Hive workspace")+pairRow("Tickets",rows.length+" total · "+open.length+" not closed")+'</dl>'+
+    editor("Project settings",'<dl>'+pairRow("Name",p.name)+pairRow("Project ID",p.id)+pairRow("Created",dateLabel(p.created))+pairRow("Workspace",p.root||"Default Hive workspace")+pairRow("Chats",chatCounts(rows,p))+'</dl>'+
         (p.archived?'<p>Archived projects are read-only.</p>':
         '<div class="actions">'+action("rename","Rename","new","quiet")+action("folder","Change workspace","folder","quiet")+'</div>')+
-        '<section><p>Archiving keeps files and tickets. Restore to use this project again.</p>'+action("archive",p.archived?"Restore project":"Archive project","folder","quiet")+'</section>'+
+        '<section><p>Archiving keeps files and chats. Restore to use this project again.</p>'+action("archive",p.archived?"Restore project":"Archive project","folder","quiet")+'</section>'+
         '<section class="risk">'+
-        '<h3>Delete project</h3><p>Removes the project and its '+plural(rows.length,"ticket")+'. Workspace files stay on disk.</p>'+action("removeProject","Review deletion","","destructive")+'</section>');
+        '<h3>Delete project</h3><p>Removes the project and its '+plural(rows.length,"chat")+'. Workspace files stay on disk.</p>'+action("removeProject","Review deletion","","destructive")+'</section>');
 }
 function projectAction(key){
     const p=selectedProject;
@@ -429,18 +436,18 @@ function projectAction(key){
         await afterProject(r.id,"Project created");
     });
     const back=["projectBack","Back to settings"];
-    if(key==="archive")return editForm(p.archived?"Restore project?":"Archive project?",form("<p>"+esc(p.name)+" · Tickets and files stay in place. Paused tickets stay paused.</p>",p.archived?"Restore":"Archive",...back),async()=>{
+    if(key==="archive")return editForm(p.archived?"Restore project?":"Archive project?",form("<p>"+esc(p.name)+" · Chats and files stay in place. Paused chats stay paused.</p>",p.archived?"Restore":"Archive",...back),async()=>{
         await api("projects-archive",{id:p.id,archived:!p.archived});
         await afterProject(p.id,p.archived?"Project restored":"Project archived");
     });
     if(key==="rename")return editForm("Rename project",form(field("name","Display name",p.name,hiveSettings.project_name_chars,true)+
-        '<p>The project ID, ticket links and files stay in place.</p>',"Save name",...back),async v=>{
+        '<p>The project ID, chat links and files stay in place.</p>',"Save name",...back),async v=>{
         if(!v.name.trim())throw Error("Enter a name.");
         await api("projects-rename",{id:p.id,name:v.name.trim()});
         await afterProject(p.id,"Project renamed");
     });
     if(key==="folder")return editForm("Change workspace",form(field("root","Absolute workspace path",p.root,hiveSettings.workspace_chars)+
-        '<p>Future workspace access uses this folder. Existing files are not copied or moved. Leave blank to return to the default folder. Pause running tickets before switching.</p>',"Save workspace",...back),async v=>{
+        '<p>Future workspace access uses this folder. Existing files are not copied or moved. Leave blank to return to the default folder. Pause running chats before switching.</p>',"Save workspace",...back),async v=>{
         await api("projects-set-root",{id:p.id,root:v.root.trim()});
         await afterProject(p.id,"Workspace updated");
     });
@@ -448,7 +455,7 @@ function projectAction(key){
         const rows=state.all.filter(t=>t.project===p.id);
         editForm("Delete project?",form('<p>'+esc(deleteText(p.id,rows.length,true))+'</p>'+
             '<dl>'+pairRow("Workspace kept",p.root||"Default Hive workspace")+'</dl>'+
-            (rows.length?fold("Affected tickets",String(rows.length),rows.map(t=>'<p>'+esc(t.id+" · "+t.title)+'</p>').join("")):"")+
+            (rows.length?fold("Affected chats",String(rows.length),rows.map(t=>'<p>'+esc(t.id+" · "+t.title)+'</p>').join("")):"")+
             field("confirm","Type "+p.id+" to confirm","",hiveSettings.confirmation_chars,true),"Delete permanently",...back,true),async v=>{
                 if(v.confirm!==p.id)throw Error("The project ID does not match.");
                 const result=await api("projects-delete",{id:p.id,purge:true,confirm:v.confirm,owners:owners(rows)});
@@ -463,7 +470,7 @@ function projectAction(key){
 }
 async function ticketEditor(id){
     const key=++selectionVersion;
-    editor("Ticket details",'<p class="reading" role="status">Loading ticket details…</p>');
+    editor("Chat details",'<p class="reading" role="status">Loading chat details…</p>');
     let detail;
     try{detail=await api("ticket-get",{id});}
     catch(error){if(key===selectionVersion)$("editor").close();throw error;}
@@ -475,7 +482,7 @@ async function ticketEditor(id){
     selectedTicket=t;
     const editable=t.status!=="closed"&&!currentProject()?.archived;
     const pausedNow=!!detail.frozen&&(tr?tr.status==="frozen":t.status!=="closed");
-    const facts='<dl>'+pairRow("Ticket ID",id)+pairRow("Project",currentProject()?.name)+pairRow("Status",tr?phase(tr):ticketStatus(t))+
+    const facts='<dl>'+pairRow("Chat ID",id)+pairRow("Project",currentProject()?.name)+pairRow("Status",tr?phase(tr):ticketStatus(t))+
         pairRow("Tool catalog",accessLabel(detail.options?.tool_access))+
         pairRow("Required operations",detail.options?.before_done?.join(", ")||"None")+
         (tr?.limits?pairRow("Resource use",resourceSummary(tr)):"")+(pausedNow?pairRow("Paused",dateLabel(detail.frozen.at))+pairRow("Pause reason",pauseReason(detail.frozen.reason)||"Manual pause"):"")+
@@ -484,57 +491,76 @@ async function ticketEditor(id){
     const body=facts+goal+field("title","Title",t.title,hiveSettings.title_chars,true)+
         '<label class="field">Workspace note<textarea name="note" rows="'+hiveSettings.note_rows+'" maxlength="'+hiveSettings.note_chars+'" placeholder="Add context for your own reference">'+esc(t.workspace_note)+'</textarea></label>'+
         '<p>These edits organize your workspace. To change the task, send a follow-up in the conversation. The original request stays intact.</p>';
-    const remove=currentProject()?.archived?"":'<section class="risk">'+action("removeTicket","Delete ticket…","","destructive")+'</section>';
+    const remove=currentProject()?.archived?"":'<section class="risk">'+action("removeTicket","Delete chat…","","destructive")+'</section>';
     const schedule=t.status==="closed"?"":action("schedule","Schedule follow-up","clock","quiet");
-    if(!editable)return editor("Ticket details",facts+goal+(t.verdict?'<dl>'+pairRow("Verdict",t.verdict)+pairRow("Summary",t.summary)+'</dl>':"")+'<p>'+esc(t.workspace_note)+'</p><p>Read only</p>'+schedule+remove);
-    const canClose=["Ready","Paused"].includes(tr?phase(tr):ticketStatus(t));
-    const activeWork=tr&&["running","open"].includes(tr.status)&&!currentProject()?.archived;
-    const pause=activeWork?action("pauseTicket","Pause ticket","","quiet"):"";
-    const close=canClose?action("finishTicket","Close ticket…","","quiet"):"";
-    const controls='<div class="actions">'+schedule+pause+close+'</div>';
-    const closeHint=canClose?"":'<p>Pause active work before closing a ticket.</p>';
-    editForm("Ticket details",form(body,"Save changes")+controls+closeHint+remove,async v=>{
+    const archive=currentProject()?.archived?"":t.archived?action("restoreChat","Restore chat","","quiet"):action("archiveChat","Archive chat","","quiet");
+    const pause=tr&&["running","open"].includes(tr.status)&&!currentProject()?.archived?
+        action("pauseTicket","Pause chat","","quiet"):"";
+    const controls='<div class="actions">'+archive+schedule+pause+'</div>'+
+        (archive?'<p class="archiveHint">'+(t.archived?"Restoring moves this chat back to Chats.":"Archived chats stay searchable under Archived. Running work and scheduled messages continue.")+'</p>':"");
+    if(!editable)return editor("Chat details",controls+facts+goal+(t.verdict?'<dl>'+pairRow("Verdict",t.verdict)+pairRow("Summary",t.summary)+'</dl>':"")+'<p>'+esc(t.workspace_note)+'</p><p>Read only</p>'+remove);
+    editForm("Chat details",controls+form(body,"Save changes")+remove,async v=>{
         await api("ticket-edit",{id,project:t.project,owner:t.pm,version:t.edit_version||0,title:v.title,note:v.note});
         $("editor").close();
-        if(state.page)await showPage(state.page);else{await tickets();await refresh();}
+        await refreshChatHistory(t.project);
         flash("Changes saved");
     });
 }
-function bulkAction(close){
-    const ids=checked(),pid=project(),verb=close?"Close":"Pause";
+function setChatArchive(t,archived){
+    return api("ticket-edit",{id:t.id,project:t.project,owner:t.pm,version:t.edit_version||0,archived});
+}
+async function refreshChatHistory(pid){
+    if(pid!==project())return;
+    if(state.page)await showPage(state.page);
+    else{
+        await tickets();
+        await refresh();
+    }
+}
+async function toggleChatArchive(t){
+    const form=$("change");
+    if(form&&["title","note"].some(name=>{
+        const field=form.elements.namedItem(name);
+        return field.value!==field.defaultValue;
+    }))
+        throw Error("Save your changes before moving this chat.");
+    await setChatArchive(t,!t.archived);
+    $("editor").close();
+    await refreshChatHistory(t.project);
+    flash(t.archived?"Chat restored":"Chat archived");
+}
+function bulkAction(operation){
+    const verb={pause:"Pause",archive:"Archive",restore:"Restore"}[operation];
+    const ids=checked(),pid=project(),rows=state.tickets.filter(t=>ids.includes(t.id));
     $("manager").close();
-    const detail=close?'Closing is permanent. These tickets cannot resume or receive messages. Scheduled follow-ups stop.':'You can resume each paused ticket separately.';
-    const fields=close?'<label class="field">Verdict<select name="verdict" required><option value="">Choose a verdict</option><option value="accepted">Accepted</option><option value="rejected">Rejected</option></select></label>'+field("summary","Closing summary","",hiveSettings.summary_chars,true):field("reason","Pause reason (optional)","");
-    editForm(verb+" selected tickets",form("<p>"+detail+"</p><p>"+esc(ids.join(", "))+"</p>"+fields,verb+" selected"),async values=>{
+    const pausing=operation==="pause";
+    const detail=pausing?"You can resume each paused chat separately.":operation==="archive"?
+        "Chats move to Archived. Work and scheduled messages continue.":"Restored chats return to the sidebar. Their activity stays unchanged.";
+    const fields=pausing?field("reason","Pause reason (optional)",""):"";
+    editForm(verb+" selected chats",form("<p>"+detail+"</p><p>"+esc(ids.join(", "))+"</p>"+fields,verb+" selected"),async values=>{
         const failed=[];
-        for(const id of ids){
-            try{await api(close?"ticket-close":"ticket-freeze",{id,...values});}
-            catch(error){failed.push(id+" · "+error.message);}
+        for(const row of rows){
+            try{
+                if(pausing)await api("ticket-freeze",{id:row.id,...values});
+                else await setChatArchive(row,operation==="archive");
+            }
+            catch(error){failed.push(row.id+" · "+error.message);}
         }
         $("editor").close();
-        if(pid===project()){await tickets();if(state.page)await showPage(state.page);else if(state.id)await refresh();}
-        if(failed.length)editor("Some tickets did not change","<p>"+failed.map(esc).join("<br>")+"</p>");
-        else flash((close?"Closed ":"Paused ")+plural(ids.length,"ticket"));
-    });
-}
-function finishTicket(){
-    const t=selectedTicket;
-    editForm("Close ticket?",form('<p>'+esc(t.id)+' · '+esc(t.title)+'</p><p>Closing ends this ticket permanently. Its history and files remain available. Scheduled follow-ups stop. You cannot resume it or send more messages.</p><label class="field">Verdict<select name="verdict" required><option value="">Choose a verdict</option><option value="accepted">Accepted</option><option value="rejected">Rejected</option></select></label>'+field("summary","Closing summary","",hiveSettings.summary_chars,true),"Close ticket","ticketBack","Back to details"),async v=>{
-        await api("ticket-close",{id:t.id,...v});
-        $("editor").close();
-        if(state.page)await showPage(state.page);else{await tickets();await refresh();}
-        flash("Ticket closed");
+        await refreshChatHistory(pid);
+        if(failed.length)editor("Some chats did not change","<p>"+failed.map(esc).join("<br>")+"</p>");
+        else flash(verb+"d "+plural(rows.length,"chat"));
     });
 }
 function reviewTicket(){
     const t=selectedTicket;
-    editForm("Delete ticket?",form('<dl>'+pairRow("Ticket",t.id)+pairRow("Title",t.title)+'</dl><p>'+esc(deleteText(t.project,1,false))+'</p>',
+    editForm("Delete chat?",form('<dl>'+pairRow("Chat",t.id)+pairRow("Title",t.title)+'</dl><p>'+esc(deleteText(t.project,1,false))+'</p>',
         "Delete permanently","ticketBack","Back to details",true),async()=>{
         const r=await api("ticket-delete",{project:t.project,ids:[t.id],permanent:true,owners:owners([t])});
         if(r.deleted?.[0]!==t.id)throw Error("Deletion was not confirmed. Refresh the list.");
         $("editor").close();
         await goProject(t.project);drafts.delete(t.id);
-        flash("Ticket deleted");
+        flash("Chat deleted");
     });
     blockBusy([t]);
 }
@@ -548,7 +574,7 @@ function setupWorkspace(){
     $("ticketNo").onclick=handle(async()=>{
         try{
             await navigator.clipboard.writeText(state.id);
-            flash("Ticket ID copied");
+            flash("Chat ID copied");
         }catch{
             window.getSelection().selectAllChildren($("ticketNo"));
             flash("Clipboard access unavailable. Copy the selected number.");
@@ -580,7 +606,7 @@ function setupWorkspace(){
                 $("editor").close();
                 $("pause").click();
             }
-            else if(key==="finishTicket")finishTicket();
+            else if(key==="archiveChat"||key==="restoreChat")await toggleChatArchive(selectedTicket);
             else if(key==="removeTicket")reviewTicket();
             else if(key==="ticketBack")await ticketEditor(selectedTicket.id);
             else await projectAction(key);
@@ -738,10 +764,10 @@ function resetMonitor(){
 }
 function recentTicket(){
     const btn=$("recent");
-    const last=state.tickets[0];
+    const last=state.tickets.find(t=>!t.archived);
     btn.hidden=!!state.id||!!state.page||!last;
     if(btn.hidden)return;
-    btn.innerHTML='<button data-id="'+esc(last.id)+'">'+icon("file")+'<span><small>Recent ticket · '+esc(ticketStatus(last))+
+    btn.innerHTML='<button data-id="'+esc(last.id)+'">'+icon("chat")+'<span><small>Recent chat · '+esc(ticketStatus(last))+
         '</small><b>'+esc(last.title||last.id)+'</b></span>'+icon("forward")+'</button>';
 }
 function monitor(tr){
@@ -764,7 +790,7 @@ function monitor(tr){
     $("sync").classList.toggle("stale",!!state.stale);
     $("sync").classList.toggle("loading",!state.stale&&(!state.synced||!!state.syncing));
     $("sync").title=state.stale?"Refresh failed. Try again.":"Last successful refresh. Click to refresh now.";
-    $("sync").setAttribute("aria-label","Refresh ticket · "+label);
+    $("sync").setAttribute("aria-label","Refresh chat · "+label);
     if(view==="activity")drawHistory();
     if(view==="files")drawFiles();
 }
@@ -840,7 +866,7 @@ async function loadFiles(){
 }
 function drawFiles(){
     const page=state.files;
-    const message=state.fileError||(!page?"Loading files…":page.items.length?"":page.total?"Offset exceeds the available files.":state.fileQuery.pattern?"No matching files.":"Files saved to this ticket will appear here.");
+    const message=state.fileError||(!page?"Loading files…":page.items.length?"":page.total?"Offset exceeds the available files.":state.fileQuery.pattern?"No matching files.":"Files saved to this chat will appear here.");
     const paging=!!(page?.offset||page?.has_more);
     $("fileRange").textContent=!page?message:(paging&&page.items.length?(page.offset+1)+"–"+(page.offset+page.items.length)+" of ":"")+plural(page.total,"file");
     $("fileListPages").hidden=!paging;
@@ -1106,7 +1132,7 @@ function setupMonitor(){
     $("jumpForm").onsubmit=handle(()=>{
         const n=Number($("round").value);
         if(!state.timeline.turns.some(t=>t.number===n)){
-            $("round").setCustomValidity("Round not found in this ticket.");
+            $("round").setCustomValidity("Round not found in this chat.");
             $("round").reportValidity();return;
         }
         $("round").blur();$("goRound").hidden=true;

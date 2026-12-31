@@ -1,5 +1,5 @@
 id: ticket-edit
-title: Edit the title and workspace note of an open ticket
+title: Organize a conversation or edit its title and workspace note
 tags: [ticket, write]
 enabled: true
 callable: true
@@ -8,13 +8,20 @@ input:
   id: str
   project: str
   owner: str
-  title: str
-  note: str
+  title: str?
+  note: str?
+  archived: bool?
   version: int
 what:
-  claim: Edit only ticket metadata, preserving the original goal and all recorded inputs.
-  promise: Hold the ticket claim against deletion, reject stale edits and never dispatch a model request.
+  claim: Change only conversation metadata, preserving the original goal and all recorded inputs.
+  promise: >-
+    Hold the ticket claim against deletion, reject stale edits and never dispatch a model request.
     Recheck the active project under project admission at the metadata write.
+    Accept either the title and workspace note of an open chat together or a standalone
+    archive flag. Both use the same owner and edit revision. Archive and restore change
+    history visibility only. Preserve the conversation ID, session, replies, files, execution,
+    pending messages and schedules. Archiving never pauses or closes a conversation.
+    Restoring a closed conversation leaves it closed. Neither action requires a verdict.
 how:
   do:
   - call: tickets.edit
@@ -25,6 +32,7 @@ how:
       version: {get: input.version}
       title: {get: input.title}
       note: {get: input.note}
+      archived: {get: input.archived}
     as: out
   expect:
     given:

@@ -43,7 +43,8 @@ ticket_changed: The ticket changed. Refresh before saving.
 invalid_journal: The ticket needs its recorded settings and a valid journal checkpoint after execution starts.
 invalid_before_done: meta.before_done expects a list of operation names.
 invalid_page: Use a nonnegative offset and a positive file count.
-edit_unavailable: Ticket changed or is read-only. Reopen its details.
+edit_unavailable: This chat changed or is read-only. Reopen its details.
+edit_fields: Send either a title and workspace note together or an archive flag by itself.
 edit_size: Use a title of 1 to $title characters and a note of up to $note.
 invalid_schedule: Supply a nonblank message, a configured profile and positive whole seconds.
 schedule_changed: The schedule changed. Reload before saving or cancelling.

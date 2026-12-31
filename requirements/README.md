@@ -1,4 +1,15 @@
-# Direct ticket system
+# Hive conversations
+
+Start a new chat in the selected project or continue an existing conversation.
+Each chat keeps its original ticket ID and session for messages, files, Memory,
+activity and recovery. Archive hides a chat from recent history. Restore returns
+it to that history. Both leave running work and scheduled messages alone.
+Use Pause to stop work temporarily. Previously closed chats remain read-only.
+Deleting a conversation permanently removes its private data.
+
+The console uses the existing ticket operations for conversations.
+The [metadata contract](../ai_new/modules/agent_common/demand_engine/data/demands/ticket-edit.yaml)
+uses the same ownership and revision checks for organizing and renaming a chat.
 
 [Console operations](../ai_new/modules/agent_common/demand_engine/data/console.yaml) and [startup recovery](../ai_new/modules/agent_common/boot/data/profiles.yaml) are the entry points. [Demand YAML](../ai_new/modules/agent_common/demand_engine/data/demands) defines intent, ordered steps, expected calls and allowed effects. The model chooses the work. Hive preserves the input, executes the selected operation and returns its receipt.
 
@@ -764,8 +775,8 @@ python -B test_start.py --benchmark requirements/benchmark.json --base-url https
 ```
 
 Optionally add `--budget-cny 1` for a one-yuan estimated DeepSeek allowance
-per new ticket. The default leaves the budget blank. The driver uses **New
-ticket options → Resource limits** and checks the outgoing amount. Only main
+per new chat. The default leaves the budget blank. The driver uses **New
+chat options → Resource limits** and checks the outgoing amount. Only main
 model requests count. A single operation can exceed the allowance before
 Hive pauses. A paused ticket records its visible reason and stops the case
 without granting another allowance. Keep the same option when reopening a batch.
@@ -792,7 +803,7 @@ carry the following local review material.
 | `expect.files` | Nonempty list of attachments. Match each relative `path` and the download's filename. Optional `contains` lists UTF-8 fragments. Optional `sha256` checks exact original bytes. All criteria for one file must match the same download. |
 
 The driver opens a separate headless browser with isolated sessions and drafts.
-It starts cases concurrently through **New ticket** with the selected profile.
+It starts cases concurrently through **New chat** with the selected profile.
 Only the original prompt goes into the composer. Keep tool choices, execution
 steps and answer keys out of that text. The driver checks each outgoing request,
 waits for the root in **Conversation** without following rounds or imposing a

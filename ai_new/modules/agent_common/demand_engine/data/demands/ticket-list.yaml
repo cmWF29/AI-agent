@@ -1,5 +1,5 @@
 id: ticket-list
-title: List tickets
+title: List conversations
 tags:
 - ticket
 - read
@@ -11,8 +11,13 @@ input:
   project: str?
   status: str?
 what:
-  claim: List tickets
+  claim: List conversations, including their archive state.
   promise: >-
+    Open with a chat composer and a conversation history. New chat starts an independent
+    conversation on first send. Sending another message within a chat keeps its owner,
+    previous messages and files. Return the archive flag independently of execution status.
+    Records without the flag belong to active history. Offer access to archived history,
+    restore and explicit deletion. Keep archived chats addressable by ID.
     Match tickets.paths.record at its declared depth, including historical lowercase
     ticket IDs. Omit records whose project or ticket ID disagrees with the path
     and continue listing independent records. Never discover records inside private workspaces. Return the requested
@@ -37,14 +42,16 @@ what:
     active work. Keep the node list, activity, inspector and return controls reachable
     on a phone without horizontal page scrolling. Switching views must preserve unsent text.
     Resolve the displayed state from closure, pause, issues, queue and live journal phase
-    in that order for lists, filters and detail. Show open and total counts and dated IDs.
+    in that order for lists, filters and detail. Show counts in the current history scope,
+    filtered match counts and dated IDs. Offer bulk archive and restore using the listed
+    owner and revision of each chat and report individual conflicts.
     Keep storage status available only to explicit API filters. Show the pause reason,
     consumption and recovery action in Conversation. Download Markdown by recorded round.
     Start the inspector collapsed and allow a developer to expand the original evidence.
     Batch journal header and pause lease reads at the storage node. Project only the
     requested state fields and validate each ticket, owner and project before presenting them.
     Never transfer conversation bodies to build a listing.
-    Support bulk pause and permanent close with individual results and a shared verdict and summary.
+    Keep bulk management and distinguish reversible history changes from permanent deletion.
     Highlight the original matching passage in sidebar and project ticket lists even when
     case conversion changes its length. Keep whole characters, including emoji, and up to
     console.search_context_chars characters of surrounding text on either side.

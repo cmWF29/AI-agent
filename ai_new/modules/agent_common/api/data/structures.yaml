@@ -167,6 +167,7 @@ structures:
     frozen: map?
     workspace_note: str?
     edit_version: int?
+    archived: bool?
   HeadRequest:
     path: str
     claim: str?
@@ -192,6 +193,7 @@ structures:
     frozen: map?
     workspace_note: str?
     edit_version: int?
+    archived: bool
     phase: str?
     rounds: int?
     profile: str?
@@ -431,6 +433,7 @@ structures:
     pausing: bool
     workspace_note: str?
     edit_version: int
+    archived: bool
     profile: str
     model: str?
     capacity: int?

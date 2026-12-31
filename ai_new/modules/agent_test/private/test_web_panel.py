@@ -202,7 +202,7 @@ def browser_note_sources(page, case):
         titles = [pieces[0][0], "Task and receipts"]
         if state == "correction":
             paths = '["🗂.txt"]'
-            case.assertEqual(pieces[-2], ["Ticket Files · paths at request start", paths])
+            case.assertEqual(pieces[-2], ["Chat Files · paths at request start", paths])
             prefix += paths
             titles.append(pieces[-2][0])
         else:
@@ -315,7 +315,7 @@ def browser_acceptance():
                 page.evaluate("""async()=>showAccount(await api("auth-status"))""")
                 page.locator("#scopeFilter").select_option(label="Closed")
                 expect(page.locator("#results")).to_contain_text("No matches")
-                page.locator("#scopeFilter").select_option(label="All activity")
+                page.locator("#scopeFilter").select_option(label="Chats")
                 expect(page.locator("#results")).to_contain_text("Mixed")
                 case.assertTrue(page.locator(".filters").evaluate("el=>el.scrollWidth<=el.clientWidth"))
                 case.assertEqual(page.evaluate("""() => {
@@ -931,12 +931,96 @@ def browser_acceptance():
                 page.close()
             browser_navigation(browser, case, delivery[0])
             browser_schedule(browser, case, scheduled["id"])
+            browser_chat_history(browser, case)
             browser_checkpoints(browser)
             browser.close()
         browser_benchmark(case)
         browser_receipt_boundary()
     finally:
         case.doCleanups()
+
+
+def browser_chat_history(browser, case):
+    """Archive a conversation, retrieve it and continue before deleting it."""
+    from unittest.mock import patch
+    from playwright.sync_api import expect
+
+    root = f"http://127.0.0.1:{case.ctx.http.server_address[1]}/#"
+    runtime = case.ctx.runtime
+    errors = []
+    page = browser.new_page(viewport=dict(width=1280, height=800))
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.set_default_timeout(policy.acceptance.browser_ms)
+    reason = ("Archive must hide only the selected chat and permit a follow-up after restoring it. "
+              "Inspect ticket-edit, the sidebar filters and workspace.js. "
+              "Rerun py -3.13 -B test_start.py --only web-panel --browser.")
+    case.steps = iter(["Original response", "Follow-up response"])
+
+    def submit(text):
+        page.locator("#model").select_option("pc")
+        page.locator("#message").fill(text)
+        page.locator("#submit").click()
+
+    def edit(action):
+        page.locator("#info").click()
+        control = page.locator(f'#editor [data-action="{action}"]')
+        expect(control).to_be_visible()
+        expect(page.locator('#editor [name="verdict"]')).to_have_count(0)
+        control.click()
+        expect(page.locator("#editor"), reason).to_be_hidden()
+
+    def overview():
+        page.goto(root + "project/demo")
+        page.reload()
+        expect(page.locator("#scopeFilter")).to_be_visible()
+
+    with patch.object(runtime, "dispatch", type(runtime).dispatch.__get__(runtime)):
+        overview()
+        page.locator("#new").click()
+        expect(page.locator("#title")).to_have_text("New chat")
+        submit("Original message for archived history")
+        expect(page.locator(".reply .prose")).to_have_text("Original response")
+        chat = page.url.split("#")[-1]
+        row = page.locator(f'#tickets [data-id="{chat}"]')
+        expect(row).to_be_visible()
+        edit("archiveChat")
+        expect(row, reason).to_have_count(0)
+        overview()
+        entry = page.locator(f'#results [data-open="{chat}"]')
+        expect(entry, reason).to_have_count(0)
+        page.locator("#scopeFilter").select_option(label="Archived")
+        expect(entry, reason).to_be_visible()
+        page.locator("#archivedChats").click()
+        expect(row, reason).to_be_visible()
+        row.click()
+        expect(page.locator(".reply .prose"), reason).to_have_text("Original response")
+        page.set_viewport_size(dict(width=375, height=730))
+        edit("restoreChat")
+        overview()
+        expect(entry, reason).to_be_visible()
+        entry.click()
+        expect(page, reason).to_have_url(root + chat)
+        submit("Continue this restored chat")
+        expect(page.locator(".reply .prose"), reason).to_have_text(["Original response", "Follow-up response"])
+        page.reload()
+        expect(page.locator("#messages > .bubble"), reason).to_have_text(
+            ["Original message for archived history", "Continue this restored chat"])
+        expect(page, reason).to_have_url(root + chat)
+        page.locator("#info").click()
+        page.locator('#editor [data-action="removeTicket"]').click()
+        expect(page.locator("#editorTitle")).to_have_text("Delete chat?")
+        expect(page.locator("#editor")).to_contain_text(chat)
+        page.locator('#change [type="submit"]').click()
+        expect(page.locator("#editor")).to_be_hidden()
+        expect(page.locator("#scopeFilter")).to_be_visible()
+        page.reload()
+        expect(page.locator("#scopeFilter")).to_be_visible()
+        expect(entry).to_have_count(0)
+        page.locator("#scopeFilter").select_option(label="Archived")
+        expect(entry).to_have_count(0)
+        case.assertNotIn(chat, [item["id"] for item in case.invoke("ticket-list", project="demo")["items"]])
+    page.close()
+    case.assertFalse(errors, errors)
 
 
 def browser_benchmark(case):
@@ -1400,7 +1484,7 @@ def browser_receipt_boundary():
                        "Rerun py -3.13 -B test_start.py --only web-panel --browser.").to_have_count(2)
                 expect(excerpts.first).to_contain_text(marker)
                 expect(excerpts.last).to_contain_text("MICA-26Y2")
-                page.locator("#scopeFilter").select_option(label="All activity")
+                page.locator("#scopeFilter").select_option(label="Chats")
                 page.locator("#lookup").fill("hive")
                 expect(page.locator("#results mark"), "Case folding must not shift offsets into the original title. "
                        "Check highlightedExcerpt and rerun the web-panel browser gate.").to_have_text("Hive")
@@ -1754,7 +1838,7 @@ def browser_schedule(browser, case, ticket):
         expect(page.locator("#scheduleState")).to_have_text(
             "Off · One-time message sent", timeout=policy.console.model_refresh_ms + policy.acceptance.browser_ms)
         expect(page.locator("#scheduleTimes time")).to_have_attribute("datetime", sent["last_at"])
-        expect(page.locator("#scheduleTimes")).to_contain_text("Last sent to ticket")
+        expect(page.locator("#scheduleTimes")).to_contain_text("Last sent to chat")
         expect(page.locator("#scheduleDeliveryError")).to_be_hidden()
         expect(page.locator("#scheduleCancel")).to_be_hidden()
         page.keyboard.press("Escape")
@@ -2480,7 +2564,7 @@ def browser_ticket_options(page, case):
     expect(page.locator("#title")).to_have_text("Options test")
     expect(page.locator("#messages")).to_contain_text("Independent task")
     page.locator("#info").click()
-    expect(page.locator("#editorTitle")).to_have_text("Ticket details")
+    expect(page.locator("#editorTitle")).to_have_text("Chat details")
     expect(page.locator('#editor [data-action="pauseTicket"]')).to_be_visible()
     expect(page.locator("#editor")).to_contain_text("Read tools and context")
     expect(page.locator("#editor")).to_contain_text("memory.conversation")
@@ -2490,7 +2574,7 @@ def browser_ticket_options(page, case):
     page.locator('#change [type="submit"]').click()
     expect(page.locator("#pause")).to_have_text("Resume")
     page.locator("#info").click()
-    expect(page.locator("#editorTitle")).to_have_text("Ticket details")
+    expect(page.locator("#editorTitle")).to_have_text("Chat details")
     expect(page.locator("#editor")).to_contain_text("Review input")
     page.keyboard.press("Escape")
     page.locator("#new").click()
@@ -2508,7 +2592,7 @@ def browser_ticket_options(page, case):
     page.locator('#change [type="submit"]').click()
     expect(page.locator("#draftOptions")).to_contain_text("Draft title")
     page.reload()
-    expect(page.locator("#title")).to_have_text("New ticket")
+    expect(page.locator("#title")).to_have_text("New chat")
     expect(page.locator("#message")).to_have_value("Draft before reload")
     expect(page.locator("#model")).to_have_value("alternate")
     expect(page.locator("#draftOptions")).to_contain_text("Draft title")

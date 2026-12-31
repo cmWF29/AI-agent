@@ -83,7 +83,7 @@ function modelText(value){
 }
 const fromRound=n=>n?"Round "+n+" · ":"";
 const checklistNoteTitle="Skills · optional references";
-const ticketPathsTitle="Ticket Files · paths at request start";
+const ticketPathsTitle="Chat Files · paths at request start";
 function systemSections(d,value,index){
     const o=d.origins||{};
     const ends=o.system_ends,order=o.system_order;
@@ -120,7 +120,7 @@ const toolReasonLabels={
     search_reader:"Read search results",argument_reader:"Read archived arguments",
     manager:"Manage a returned tool",result_reader:"Read a tool result",
     published_file:"Reader for a published file",cursor:"Continue a paged result",memory_search:"Reader for a Memory receipt",
-    ticket_files:"Ticket files at request start",inventory_error:"File listing unavailable",conversation:"Read prior turns",
+    ticket_files:"Chat files at request start",inventory_error:"File listing unavailable",conversation:"Read prior turns",
     conversation_index:"Read a visible conversation index",memory_index:"Read visible Memory",window:"Read archived input",
     registered:"Bound command receipt",correction:"Kept for correction",requested:"Named in a rejected call",
     requested_action:"Requested action",rejection:"Inspect a rejection",required:"Required before completion",
@@ -461,13 +461,25 @@ function ticketLabel(t,q,peers,index){
     }
     return compact?'<i class="excerpt">'+compact+'</i><i class="fullTitle">'+esc(title)+'</i>':esc(title);
 }
+function chatOrder(a,b){
+    return String(b.updated||b.created).localeCompare(String(a.updated||a.created))||b.id.localeCompare(a.id);
+}
+function selectHistory(archived){
+    state.showArchived=archived;
+    paintTickets();
+}
 function paintTickets(){
     const selected=$("tickets").querySelector(".ticket.on")?.dataset.id;
     const expanded=new Set([...$("tickets").querySelectorAll('.revealTitle[aria-expanded="true"]')].map(el=>el.previousElementSibling.dataset.id));
     const q=$("filter").value.trim().toLowerCase();
-    const matched=state.tickets.filter(t=>!q||matchingField(t,q));
-    $("count").textContent=q?matched.length+" of "+state.tickets.length+" tickets":
-        state.tickets.filter(t=>phase(t)!=="Closed").length+" open · "+state.tickets.length+" total";
+    const archived=!!state.showArchived;
+    $("recentChats").setAttribute("aria-pressed",String(!archived));
+    $("archivedChats").setAttribute("aria-pressed",String(archived));
+    $("filter").placeholder=archived?"Search archived chats":"Search chats";
+    $("filter").setAttribute("aria-label",$("filter").placeholder+" in this project");
+    const scope=state.tickets.filter(t=>!!t.archived===archived);
+    const matched=scope.filter(t=>!q||matchingField(t,q));
+    $("count").textContent=q?matched.length+" of "+scope.length:String(scope.length);
     $("manage").disabled=!state.tickets.length||!!currentProject()?.archived;
     const html=matched.map((t,index)=>{
         const active=t.id===state.id;
@@ -476,7 +488,7 @@ function paintTickets(){
         return '<div class="ticketRow"><button class="ticket '+(active?"on":"")+'" data-id="'+esc(t.id)+'" aria-current="'+(active?"page":"false")+'" title="'+esc(t.id+" · "+status+" · "+t.title)+'">'+
            '<span>'+ticketLabel(t,q,matched,index)+'</span><small data-phase="'+esc(status)+'">'+esc(status)+'</small><small class="short">'+number+'</small></button>'+
            '<button class="revealTitle" aria-label="'+(open?"Collapse":"Show full title of")+' '+number+'" aria-expanded="'+open+'">'+icon("chevron")+'</button></div>';
-    }).join("")||"<p>"+(q?"No matching tickets":"No tickets yet")+"</p>";
+    }).join("")||"<p>"+(q?"No matching chats":archived?"No archived chats":"No chats yet")+"</p>";
     if(state.sidebarHTML!==html){
         const focus=document.activeElement,row=focus.closest(".ticketRow");
         const id=row?.querySelector(".ticket").dataset.id;
@@ -492,7 +504,7 @@ async function tickets(){
     if(!name){state.tickets=[];paintTickets();return;}
     const r=await api("ticket-list",{project:name});
     if(key!==listVersion||project()!==name)return;
-    state.tickets=r.items.sort((a,b)=>String(b.created).localeCompare(String(a.created))||b.id.localeCompare(a.id));
+    state.tickets=r.items.sort(chatOrder);
     paintTickets();
 }
 function phase(tr){
@@ -524,7 +536,7 @@ function pauseReason(value){
     return reason==="manual_freeze"?"":reason;
 }
 function pausedText(tr){
-    if(tr.pausing)return "Pausing. Waiting for the current operation to release the ticket.";
+    if(tr.pausing)return "Pausing. Waiting for the current operation to release the chat.";
     const reason=pauseReason(tr.pause_reason);
     if(tr.exceeded){
         const key=tr.exceeded;
@@ -653,10 +665,10 @@ function disclosureKey(el){
 }
 function workspaceSnapshot({workspace},privateRun){
     if(!workspace)return "";
-    const scope={checkpoint:"Checkpoint workspace",private:"Ticket workspace",project:"Project workspace",unknown:"Workspace"}[workspace.scope];
+    const scope={checkpoint:"Checkpoint workspace",private:"Chat workspace",project:"Project workspace",unknown:"Workspace"}[workspace.scope];
     const state={absent:"Absent",complete:plural(workspace.files.length,"file"),partial:"Partial listing",unavailable:"Unavailable"}[workspace.state];
     return fold(scope+" at reply",state,'<p>Files visible at this point may predate the request. '+
-        (privateRun?"Branch files stay private.":"Only published attachments appear in Ticket Files.")+'</p>'+
+        (privateRun?"Branch files stay private.":"Only published attachments appear in Chat Files.")+'</p>'+
         '<ul>'+workspace.files.map(f=>'<li>'+esc(f.path)+' · '+esc(byteSize.format(f.size))+
             fileChecksum(f)+'</li>').join("")+'</ul>',"workspaceSnapshot");
 }
@@ -793,8 +805,8 @@ function composer(){
     $("send").hidden=!!locked;
     const picker=$("model");
     picker.disabled=!!locked||sending;
-    picker.title=state.id?"Model for your next message":"Model for this ticket";
-    $("message").placeholder=state.id?"Send a follow-up…":"Ask Hive to do something…";
+    picker.title=state.id?"Model for your next message":"Model for this chat";
+    $("message").placeholder=state.id?"Send a follow-up…":"Message Hive…";
     const options=!state.id?draftOptions.get(project()):undefined;
     $("ticketOptions").hidden=!!state.id;
     $("ticketOptions").disabled=sending;
@@ -869,12 +881,12 @@ function paint(tr){
         if(!$("title").firstElementChild)$("title").innerHTML='<button type="button"></button>';
         const button=$("title").firstElementChild;
         button.textContent=tr.title;
-        button.title=tr.status==="closed"||currentProject()?.archived?"Ticket details":"Edit ticket title";
+        button.title=tr.status==="closed"||currentProject()?.archived?"Chat details":"Edit chat title";
         button.onclick=handle(async()=>{
             await ticketEditor(state.id);
             $("editor").querySelector("[name=title]")?.focus();
         });
-    }else $("title").textContent=state.id?"Loading…":"New ticket";
+    }else $("title").textContent=state.id?"Loading…":"New chat";
     $("title").title=tr?.title||"";
     document.title=$("title").textContent+" · Hive";
     $("status").textContent=tr?(phase(tr)==="Ready"?"Ready to chat":phase(tr)):(state.id?"Loading…":"");
@@ -920,7 +932,7 @@ async function refresh(){
         if(version!==state.version||key!==revision)return;
         state.stale=true;
         if(state.timeline)monitor(state.timeline);
-        throw Error("Could not refresh this ticket. "+e.message);
+        throw Error("Could not refresh this chat. "+e.message);
     }
     if(version!==state.version||key!==revision)return;
     if(state.stale)banner();
@@ -937,6 +949,7 @@ async function openTicket(id="",route){
     state.version++;
     state.page="";
     state.id=id;
+    state.showArchived=!!(id&&state.tickets.find(row=>row.id===id)?.archived);
     state.project=project();
     if(!id)$("model").value=draftModel(null);
     $("message").value=drafts.get(draftKey())?.text||"";
@@ -1392,8 +1405,8 @@ async function inspect(number,update=false,route){
     const top=$("trace").scrollTop;
     $("trace").innerHTML=roundView(r.detail,t);
     for(const button of $("trace").querySelectorAll("[data-compare],[data-fork]")){
-        const ticket=state.id;
-        button.onclick=handle(()=>comparePrompts(ticket,r.detail,Number(button.dataset.fork??button.dataset.compare),
+        const chat=state.id;
+        button.onclick=handle(()=>comparePrompts(chat,r.detail,Number(button.dataset.fork??button.dataset.compare),
             button.hasAttribute("data-fork")));
     }
     [...$("trace").querySelectorAll("details")].forEach((el,i)=>{el.open=i<open.length?open[i]:$("roundMode").getAttribute("aria-pressed")==="true"&&el.open;});
@@ -1446,11 +1459,11 @@ async function submit(interrupt=false){
             request_id=Array.from(crypto.getRandomValues(new Uint32Array(hiveSettings.request_id_words)),n=>n.toString(16).padStart(8,"0")).join("");
             saved.pending.push({signature,key:request_id});
         }
-        if(!persistDrafts())banner("Draft storage is unavailable. Check the ticket before retrying after a reload.");
+        if(!persistDrafts())banner("Draft storage is unavailable. Check the chat before retrying after a reload.");
         const result=await api(id?"ticket-message":"ticket-create",{...input,request_id});
         if(!id){
             created=result.id||result.rec?.id;
-            if(!created)throw Error("Creation was not acknowledged. Refresh tickets.");
+            if(!created)throw Error("Creation was not acknowledged. Refresh chats.");
         }
         const current=drafts.get(draft);
         if(current?.pending===saved.pending){
@@ -1478,23 +1491,26 @@ function selection(){
     $("all").checked=n>0&&n===boxes().length;
     const rows=state.tickets.filter(t=>checked().includes(t.id));
     $("bulkPause").disabled=!n||rows.some(t=>!["Working","Starting","Queued","Needs attention"].includes(phase(t)));
-    $("bulkClose").disabled=!n||rows.some(t=>!["Ready","Paused"].includes(phase(t)));
+    $("bulkArchive").disabled=!n||rows.some(t=>t.archived);
+    $("bulkRestore").disabled=!n||rows.some(t=>!t.archived);
     $("review").disabled=!n;
     $("review").textContent=n?"Delete selected ("+n+")":"Delete selected";
 }
 let removal;
 async function manage(){
     await tickets();
-    $("scope").textContent=currentProject()?.name+" · "+plural(state.tickets.length,"ticket");
+    const archived=state.tickets.filter(t=>t.archived).length;
+    $("scope").textContent=currentProject()?.name+" · "+plural(state.tickets.length,"chat")+
+        (archived?" including "+archived+" archived":"");
     $("selection").innerHTML=state.tickets.map(t=>'<label><input type="checkbox" value="'+esc(t.id)+'"><span>'+
-        esc(t.title)+'<small>'+esc(t.id)+" · "+esc(ticketStatus(t))+'</small></span></label>').join("");
+        esc(t.title)+'<small>'+esc(t.id)+(t.archived?" · Archived":"")+" · "+esc(ticketStatus(t))+'</small></span></label>').join("");
     selection();
     $("manager").showModal();
 }
 function review(){
     removal={project:project(),ids:checked(),owners:owners(state.tickets.filter(t=>checked().includes(t.id))),permanent:true};
     const n=removal.ids.length;
-    $("question").textContent="Permanently delete "+n+" ticket"+(n===1?"":"s")+"?";
+    $("question").textContent="Permanently delete "+n+" chat"+(n===1?"":"s")+"?";
     $("warning").textContent=deleteText(removal.project,n,false);
     const active=state.tickets.filter(t=>removal.ids.includes(t.id)&&busyTicket(t));
     $("erase").disabled=!!active.length;
@@ -1506,12 +1522,12 @@ async function erase(){
     $("erase").disabled=true;
     try{
         const r=await api("ticket-delete",removal);
-        if(r.deleted?.length!==removal.ids.length)throw Error("Deletion not confirmed. Refresh the ticket list.");
+        if(r.deleted?.length!==removal.ids.length)throw Error("Deletion not confirmed. Refresh the chat list.");
         $("confirm").close();
         $("manager").close();
         if(removal.ids.includes(state.id))await showPage("project");
         for(const id of removal.ids){drafts.delete(id);}persistDrafts();
-        await tickets();if(state.page)await showPage(state.page);flash("Deleted "+plural(removal.ids.length,"ticket"));
+        await tickets();if(state.page)await showPage(state.page);flash("Deleted "+plural(removal.ids.length,"chat"));
     }catch(e){if($("confirm").open)$("problem").textContent=e.message;else banner(e.message);}
     finally{$("erase").disabled=false;}
 }
@@ -1545,16 +1561,16 @@ function paintCluster(result){
             actions.push('<button data-node-action="offline" data-node-id="'+esc(n.id)+'">Take offline</button>');
         if(n.removable)
             actions.push('<button class="danger" data-node-action="remove" data-node-id="'+esc(n.id)+'">Remove</button>');
-        const tickets=(Array.isArray(n.leases)?n.leases:[]).map(l=>esc(l.ticket||l.owner)).join(", ");
+        const chats=(Array.isArray(n.leases)?n.leases:[]).map(l=>esc(l.ticket||l.owner)).join(", ");
         const load=n.load||{},event=n.last_event;
         return '<section class="intent"><small>'+esc(nodeLabels[n.state]||n.state)+(n.is_self?" · this node":"")+
             '</small><h2>'+esc(n.name||n.id)+'</h2><p><code>'+esc(n.id)+'</code>'+
             (n.endpoint?' · '+esc(n.endpoint):'')+'</p><small>Heartbeat '+esc(nodeTime(n.last_seen))+
-            ' · active tickets '+esc(n.active_tickets)+' · sessions '+esc(load.active_sessions??"")+'</small>'+
+            ' · active chats '+esc(n.active_tickets)+' · sessions '+esc(load.active_sessions??"")+'</small>'+
             '<small>Desired · '+esc(nodeLabels[n.desired_state]||n.desired_state)+' · '+(n.alive?"Alive":"Not alive")+
             ' · heartbeat age '+esc(n.heartbeat_age_s==null?"unknown":Math.ceil(n.heartbeat_age_s)+" s")+'</small>'+
             '<p>Last event · '+(event?esc(event.action)+" · "+esc(nodeTime(event.at))+(event.reason?" · "+esc(event.reason):""):"None")+'</p>'+
-            (tickets?'<p>Tickets: '+tickets+'</p>':'')+
+            (chats?'<p>Chats: '+chats+'</p>':'')+
             (n.reason?'<small>'+esc(n.reason)+'</small>':'')+
             (actions.length?'<label class="field">Reason for state change (optional)<input name="reason"></label><div class="line">'+actions.join("")+'</div>':'')+'</section>';
     }).join("");
@@ -1611,8 +1627,11 @@ async function start(){
         }
     };
     $("manage").onclick=handle(manage);
-    $("bulkPause").onclick=()=>bulkAction(false);
-    $("bulkClose").onclick=()=>bulkAction(true);
+    $("bulkPause").onclick=()=>bulkAction("pause");
+    $("bulkArchive").onclick=()=>bulkAction("archive");
+    $("bulkRestore").onclick=()=>bulkAction("restore");
+    $("recentChats").onclick=()=>selectHistory(false);
+    $("archivedChats").onclick=()=>selectHistory(true);
     $("cluster").onclick=handle(showCluster);
     $("clusterRefresh").onclick=handle(refreshCluster);
     $("clusterList").onclick=e=>{
@@ -1632,6 +1651,7 @@ async function start(){
         localStorage.setItem("hive.project",project());
         $("filter").value="";
         state.tickets=[];
+        state.showArchived=false;
         await showPage("project");
     });
     $("tickets").onclick=handle(e=>{
@@ -1651,7 +1671,7 @@ async function start(){
         if(!el)return;
         const {path,fileReply:reply}=el.dataset;
         const row=reply!=null?replyAttachments(state.timeline.messages.filter(m=>m.kind==="delivery")[Number(reply)]).find(f=>f.path===path):{path};
-        if(!row)throw Error("Attachment unavailable. Refresh this ticket to check the reply.");
+        if(!row)throw Error("Attachment unavailable. Refresh this chat to check the reply.");
         if(el.hasAttribute("data-download"))return downloadOriginal(state.id,path,row.revision);
         return previewFile(path,row.revision,reply);
     });
@@ -1849,7 +1869,7 @@ async function start(){
     $("pause").onclick=handle(()=>{
         const id=state.id;
         if(state.timeline.status==="frozen")return changePause(id,true);
-        editForm("Pause ticket?",form('<p>'+esc(state.timeline.title)+'</p><label class="field">Pause reason (optional)<input name="reason"></label>',"Pause ticket"),
+        editForm("Pause chat?",form('<p>'+esc(state.timeline.title)+'</p><label class="field">Pause reason (optional)<input name="reason"></label>',"Pause chat"),
             values=>changePause(id,false,values.reason.trim()||undefined));
     });
     $("logout").onclick=handle(async()=>{

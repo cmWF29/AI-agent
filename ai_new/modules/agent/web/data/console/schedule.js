@@ -96,7 +96,7 @@ const followUp=(()=>{
             row.last_at?"Off · One-time message sent":"Off";
         const timestamp=(label,value)=>value?'<div>'+label+' <time datetime="'+esc(value)+'">'+
             esc(displayTime(value))+'</time></div>':"";
-        $("scheduleTimes").innerHTML=timestamp("Next due",row.due_at)+timestamp("Last sent to ticket",row.last_at);
+        $("scheduleTimes").innerHTML=timestamp("Next due",row.due_at)+timestamp("Last sent to chat",row.last_at);
         const option=[...model.options].find(o=>o.value===row.llm_profile);
         $("scheduleSaved").innerHTML=row.text?'<div>Profile · '+esc(option?.text||row.llm_profile+" (unavailable)")+
             '</div><div class="scheduledText" dir="auto" tabindex="0">'+esc(row.text)+'</div>':"";
@@ -198,7 +198,7 @@ const followUp=(()=>{
         $("scheduleDeliveryError").hidden=true;
         $("scheduleRules").textContent=panel.archived?
             "This project is archived. Delivery is suspended. You can still cancel the schedule.":
-            "Hive sends the message when the ticket is idle. Closing the ticket stops future sends. Cancelling leaves messages already sent in place.";
+            "Hive sends the message when the chat is idle. Archiving a chat does not stop scheduled messages. Cancelling leaves messages already sent in place.";
         controls();
         dialog.showModal();
         dialog.scrollTop=0;

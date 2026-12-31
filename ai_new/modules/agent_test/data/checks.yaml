@@ -2298,7 +2298,7 @@ checks:
     asserts: An explicit retry completes only missing first writes with the same ticket. Purging removes pending and complete reservations, and rejects delayed writes.
   - test: test_ticket_writers_recheck_project_at_commit_and_do_not_resume_after_archive
     demands: [projects-archive, ticket-edit, ticket-note, ticket-close, ticket-freeze, ticket-unfreeze]
-    asserts: A late ticket mutation is rejected at the authoritative writer after archive. Neither ticket nor journal changes and no work is dispatched.
+    asserts: The authoritative writer rejects late edits, including conversation visibility changes, after project archival. Neither ticket nor journal changes and no work is dispatched.
     on_failure: Compare the remote plan with project admission and the on-disk project at each writer. Rerun py -3.13 -B test_start.py --only storage-mutations --case test_ticket_writers_recheck_project_at_commit_and_do_not_resume_after_archive.
   - test: test_idle_project_never_bypasses_project_admission
     demands: [projects-archive, ticket-delete, ticket-message, ticket-note, ticket-due]
@@ -3161,6 +3161,11 @@ checks:
   - test: test_skill_saves_cannot_embed_tool_bindings
     demands: [ticket-run, todo-tools, todo-operation]
     asserts: Saving Skill Markdown cannot register a tool binding or accept unknown fields.
+  - test: test_conversation_archive_is_a_reversible_metadata_edit
+    demands: [projects-create, projects-archive, ticket-create, ticket-edit, ticket-get, ticket-list, ticket-message, ticket-run, ticket-replay, ticket-close]
+    asserts: Archive and restore preserve the owner, work, history, follow-ups and finality. Reject stale, mixed, wrong-owner and inactive-project writes.
+    on_failure: Compare ticket-edit with the original session, timeline, dispatch count, edit revision and project admission.
+    forbidden_fix: Never close, clone, pause or redispatch a conversation just to organize history.
   - test: test_record_templates_bind_admission_recovery_library_and_fork
     demands: [projects-create, projects-list, projects-archive, library-control, ticket-create, ticket-run, ticket-recover, ticket-get, ticket-edit, ticket-list, ticket-schedule, ticket-fork, todo-tools]
     asserts: Changing both record templates before startup moves admission, Library exclusion edits, scheduling, recovery and private checkpoint receipts together. A conflicting default-path file stays unchanged.
@@ -4428,6 +4433,8 @@ checks:
   - settings-control
   - library-control
   - ticket-create
+  - ticket-edit
+  - ticket-delete
   - ticket-message
   - ticket-schedule
   - ticket-due
@@ -4440,7 +4447,8 @@ checks:
   - ticket-fork
   expect: >-
     Without --browser verify registration and asset assembly. Run py -3.13 -B test_start.py --only web-panel --browser
-    to check vector, full-text and mixed Memory rankings including zero and absent cosine scores,
+    to archive and restore a chat, send a follow-up in the same chat, and delete that chat through the console.
+    Check vector, full-text and mixed Memory rankings including zero and absent cosine scores,
     the exact project operation choices at every access level, manual option retention,
     persistent field errors and staging, retries of multiple unconfirmed drafts across
     edits and reloads, Markdown code layout and copying, per-reply tool results and rejections

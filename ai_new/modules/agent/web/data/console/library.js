@@ -131,7 +131,7 @@ window.openLibrary=async function(){
     function knowledge(){
         const rows=data.result.sources, archived=data.result.archived;
         content.innerHTML='<div class="lib-editor"><h2>Project documents</h2>'+
-            '<p>Tickets in this project can retrieve original excerpts. Replacing or removing a document changes current references. Existing ticket records keep past excerpts.</p>'+
+            '<p>Chats in this project can retrieve original excerpts. Replacing or removing a document changes current references. Existing chats keep past excerpts.</p>'+
             (archived?'<p>Archived project · read only</p>':
                 '<label>Import UTF-8 text or Markdown<input type="file" accept=".txt,.md"></label>'+btn("upload","Import and index"))+
             (rows.length?rows.map((row,i)=>'<p><strong>'+esc(row.name)+'</strong> · '+row.chars.toLocaleString()+' characters '+
@@ -410,7 +410,7 @@ window.openLibrary=async function(){
     function memory(){
         const options=state.tickets.filter(t=>t.project===pid).map(t=>
             '<option value="'+esc(t.id)+'" '+(t.id===ticket?"selected":"")+'>'+esc(t.id+" · "+t.title)+'</option>').join("");
-        const selector='<label>Ticket<select name="bound"><option value="">Select a ticket</option>'+options+'</select></label>';
+        const selector='<label>Chat<select name="bound"><option value="">Select a chat</option>'+options+'</select></label>';
         browser(data.records.map(r=>({title:"Practice "+r.number+" · "+r.view+(r.part?" · "+r.part:"")+
             (r.offset!=null&&r.chars>r.limit?" · offset "+r.offset:""),detail:r.text,r})),({title,r})=>{
             const link=n=>'<button type="button" data-practice="'+n+'">Round '+n+'</button>';
@@ -429,7 +429,7 @@ window.openLibrary=async function(){
                 if(state.id!==ticket||state.page)await openTicket(ticket);
                 if(state.id===ticket)await inspect(number);
             });
-        },selector,ticket?"No completed Memory records.":"Select a ticket in this project to view its Memory.");
+        },selector,ticket?"No completed Memory records.":"Select a chat in this project to view its Memory.");
         get('[name="bound"]').onchange=()=>{
             ticket=val("bound")||undefined;
             load();

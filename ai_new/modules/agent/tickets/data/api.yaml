@@ -20,8 +20,9 @@ routes:
       id: str
       project: str
       owner: str
-      title: str
-      note: str
+      title: str?
+      note: str?
+      archived: bool?
       version: int
       now: str
     out: Ticket
@@ -30,8 +31,9 @@ routes:
       id: str
       project: str
       owner: str
-      title: str
-      note: str
+      title: str?
+      note: str?
+      archived: bool?
       version: int
     out:
       id: str
@@ -49,6 +51,7 @@ routes:
       frozen: map?
       workspace_note: str?
       edit_version: int?
+      archived: bool
       phase: str?
       rounds: int?
       profile: str?
@@ -99,6 +102,7 @@ routes:
       frozen: map?
       workspace_note: str?
       edit_version: int?
+      archived: bool
       phase: str?
       rounds: int?
       profile: str?
@@ -129,6 +133,7 @@ routes:
       frozen: map?
       workspace_note: str?
       edit_version: int?
+      archived: bool
       phase: str?
       rounds: int?
       profile: str?
@@ -213,6 +218,7 @@ routes:
       frozen: map?
       workspace_note: str?
       edit_version: int?
+      archived: bool
       phase: str?
       rounds: int?
       profile: str?
@@ -250,6 +256,7 @@ routes:
       frozen: map?
       workspace_note: str?
       edit_version: int?
+      archived: bool
       phase: str?
       rounds: int?
       profile: str?

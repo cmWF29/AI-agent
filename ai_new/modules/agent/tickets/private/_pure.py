@@ -222,6 +222,7 @@ def view(p):
     for field in ("created", "updated", "closed"):
         base[field] = iso(base.get(field))
     base["history"] = _shape_history(rec.get("history"), iso)
+    base["archived"] = rec.get("archived", False)
     return base
 
 
@@ -406,11 +407,19 @@ USAGE_KEYS = ("prompt_tokens", "completion_tokens", "total_tokens",
 
 def edit_record(p):
     rec = p["rec"]
+    organizing = p.get("archived") is not None
     if (rec.get("id") != p["id"] or rec.get("project") != p["project"] or rec.get("pm") != p.get("owner")
-            or rec.get("status") == "closed" or rec.get("edit_version", 0) != p["version"]):
+            or rec.get("edit_version", 0) != p["version"] or (not organizing and rec.get("status") == "closed")):
         return dict(ok=False, error=module_text("agent/tickets", "edit_unavailable"))
-    title = p["title"].strip()
-    note = p["note"].strip()
-    if not title or len(title) > policy.tickets.title_chars or len(note) > policy.tickets.note_chars:
-        return dict(ok=False, error=module_text("agent/tickets", "edit_size", title=policy.tickets.title_chars, note=policy.tickets.note_chars))
-    return dict(rec, title=title, workspace_note=note, edit_version=p["version"] + 1, updated=p["now"])
+    if organizing:
+        if type(p["archived"]) is not bool or p.get("title") is not None or p.get("note") is not None:
+            return _bad("invalid_edit", 400, module_text("agent/tickets", "edit_fields"))
+        changes = dict(archived=p["archived"])
+    else:
+        if p.get("title") is None or p.get("note") is None:
+            return _bad("invalid_edit", 400, module_text("agent/tickets", "edit_fields"))
+        title, note = p["title"].strip(), p["note"].strip()
+        if not title or len(title) > policy.tickets.title_chars or len(note) > policy.tickets.note_chars:
+            return dict(ok=False, error=module_text("agent/tickets", "edit_size", title=policy.tickets.title_chars, note=policy.tickets.note_chars))
+        changes = dict(title=title, workspace_note=note)
+    return dict(rec, **changes, edit_version=p["version"] + 1, updated=p["now"])

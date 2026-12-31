@@ -13,11 +13,15 @@
 <button id="veil" aria-label="Close sidebar" hidden></button>
 <nav id="side" aria-label="Workspace">
 <div class="line brand"><strong><i data-icon="hive"></i>Hive</strong><button id="menu" aria-label="Collapse sidebar" data-icon="side"></button></div>
-<button id="new"><i data-icon="new"></i>New ticket</button>
-<label class="search"><i data-icon="search"></i><input id="filter" type="search" autocomplete="off" placeholder="Search tickets" aria-label="Search tickets" aria-keyshortcuts="Control+k Meta+k"><kbd aria-hidden="true" id="searchKey">Ctrl K</kbd></label>
+<button id="new"><i data-icon="new"></i>New chat</button>
+<label class="search"><i data-icon="search"></i><input id="filter" type="search" autocomplete="off" placeholder="Search chats" aria-label="Search chats in this project" aria-keyshortcuts="Control+k Meta+k"><kbd aria-hidden="true" id="searchKey">Ctrl K</kbd></label>
 <button id="projects"><i data-icon="grid"></i>Projects</button>
 <div class="projectRow"><label class="project"><i data-icon="folder"></i><select id="project" aria-label="Project"></select></label><button id="overview" aria-label="Project overview" title="Project overview" data-icon="forward"></button></div>
-<div class="line"><h2>Tickets <span id="count"></span></h2><button id="manage" aria-label="Manage tickets" title="Manage tickets" data-icon="list"></button></div>
+<div class="line chatHistory">
+<div role="group" aria-label="Chat history">
+<button id="recentChats" aria-pressed="true" aria-controls="tickets">Chats</button>
+<button id="archivedChats" aria-pressed="false" aria-controls="tickets">Archived</button>
+</div><span id="count" role="status"></span><button id="manage" aria-label="Manage chats" title="Manage chats" data-icon="list"></button></div>
 <div id="tickets"></div>
 <div class="line" id="admin"><button id="open-library"><i data-icon="books"></i>Library</button><button id="open-settings"><i data-icon="settings"></i>Settings</button></div>
 <footer><button id="cluster"><i data-icon="nodes"></i>Nodes</button><button id="refresh" data-icon="refresh" aria-label="Refresh workspace" title="Refresh workspace"></button></footer>
@@ -26,23 +30,23 @@
 </nav>
 <main>
 <div class="topbar">
-<header><button id="open" aria-label="Open sidebar" aria-controls="side" data-icon="side"></button><button id="up" data-icon="back" aria-label="Back to project"></button><div class="heading"><div class="trailName"><button id="crumb"></button><button type="button" id="ticketNo" hidden></button></div><h1 id="title">New ticket</h1></div><span id="status"></span><button id="pause" hidden></button><button hidden id="info" data-icon="more" title="Ticket details" aria-label="Ticket details"></button></header>
+<header><button id="open" aria-label="Open sidebar" aria-controls="side" data-icon="side"></button><button id="up" data-icon="back" aria-label="Back to project"></button><div class="heading"><div class="trailName"><button id="crumb"></button><button type="button" id="ticketNo" hidden></button></div><h1 id="title">New chat</h1></div><span id="status"></span><button id="pause" hidden></button><button hidden id="info" data-icon="more" title="Chat details" aria-label="Chat details"></button></header>
 <div id="views" hidden>
-<div role="group" aria-label="Ticket views">
+<div role="group" aria-label="Chat views">
 <button data-view="chat"><i data-icon="chat"></i>Conversation</button>
 <button data-view="activity"><i data-icon="pulse"></i>Activity <span id="roundCount"></span></button>
 <button data-view="files"><i data-icon="file"></i>Files <span id="fileCount"></span></button>
 </div>
 <span class="latestSlot"><button id="latest" type="button" aria-label="Scroll to latest" title="Scroll to latest" aria-controls="scroll" hidden data-icon="down"></button></span>
 <button id="openSchedule" aria-label="Schedule follow-up" aria-haspopup="dialog" title="Schedule follow-up"><i data-icon="clock"></i><span id="scheduleLabel">Schedule</span></button>
-<button id="sync" title="Refresh ticket"><i data-icon="refresh"></i><span id="syncLabel"></span></button>
+<button id="sync" title="Refresh chat"><i data-icon="refresh"></i><span id="syncLabel"></span></button>
 </div>
 </div>
 <div id="collection" hidden></div>
 <div id="authWarning" role="alert" hidden></div>
 <div role="status" hidden id="flash"></div><div id="banner" role="alert" hidden></div>
 <div id="attention" hidden><button id="issueDetail"><i data-icon="alert"></i><span id="issueText"></span><i data-icon="forward"></i></button></div>
-<section id="history" hidden aria-label="Ticket activity">
+<section id="history" hidden aria-label="Chat activity">
 <div id="activityToolbar">
 <div role="group" aria-label="Activity format"><button id="treeMode" aria-pressed="true">Todo tree</button><button id="timeMode" aria-pressed="false">Timeline</button><button id="graphMode" aria-pressed="false">Dependencies</button></div>
 <button id="checkpoint" title="Checkpoint and model services">Run details</button>
@@ -53,8 +57,8 @@
 <div id="activityList"></div>
 <div id="pages"><button id="older" aria-label="Earlier rounds"><i data-icon="back"></i>Earlier</button><span id="range" role="status"></span><button id="newer" aria-label="Later rounds">Later<i data-icon="forward"></i></button></div>
 </section>
-<section id="files" hidden aria-label="Ticket files">
-<div class="fileShelf"><div class="line"><h2>Ticket files</h2><span id="fileRange" role="status"></span></div>
+<section id="files" hidden aria-label="Chat files">
+<div class="fileShelf"><div class="line"><h2>Chat files</h2><span id="fileRange" role="status"></span></div>
 <p class="fileScope">Published attachments only. Open a reply’s activity to check its workspace snapshot when recorded.</p>
 <details id="fileFilters"><summary>Filter files and adjust page size</summary>
 <form id="fileListFilter">
@@ -74,17 +78,17 @@
 </section>
 </div></div>
 <div id="bottom">
-<div id="meter" hidden><button id="allRounds" title="Ticket activity" aria-label="Ticket activity" data-icon="list"></button><button id="lastRound"></button><button id="roundIssues"></button></div><form id="send">
-<textarea id="message" rows="{{composer_rows}}" aria-label="Message Hive" placeholder="Ask Hive to do something…" dir="auto"></textarea>
+<div id="meter" hidden><button id="allRounds" title="Chat activity" aria-label="Chat activity" data-icon="list"></button><button id="lastRound"></button><button id="roundIssues"></button></div><form id="send">
+<textarea id="message" rows="{{composer_rows}}" aria-label="Message Hive" placeholder="Message Hive…" dir="auto"></textarea>
 <div class="line">
-<button id="ticketOptions" type="button" aria-label="New ticket options" title="New ticket options" aria-haspopup="dialog"><i data-icon="settings"></i>Options</button>
+<button id="ticketOptions" type="button" aria-label="New chat options" title="New chat options" aria-haspopup="dialog"><i data-icon="settings"></i>Options</button>
 <label id="chooser"><i data-icon="model"></i><select id="model" aria-label="Model"></select><i data-icon="chevron"></i></label><span id="context"></span>
 <button id="redirect" type="button" hidden>Interrupt &amp; send</button><button id="submit" aria-label="Send" data-icon="up"></button></div>
 </form><div id="draftOptions" hidden></div><div id="hint"></div><div id="recent" hidden></div>
 </div>
 </main>
 <aside id="detail" aria-label="Round inspector" hidden>
-<header><button id="roundBack" title="Back to ticket" aria-label="Back to ticket"><i data-icon="back"></i>Ticket</button><button id="prev" aria-label="Previous round" data-icon="back"></button><form id="jumpForm"><label>Round <input id="round" aria-label="Inspect round" inputmode="numeric" pattern="[0-9]+" required autocomplete="off" size="5"></label><button id="goRound" type="submit" hidden>Go</button></form><button id="next" aria-label="Next round" data-icon="forward"></button><button id="follow" aria-pressed="false" title="Track the newest recorded round">Follow</button><button id="close" aria-label="Close inspector" data-icon="close"></button></header>
+<header><button id="roundBack" title="Back to chat" aria-label="Back to chat"><i data-icon="back"></i>Chat</button><button id="prev" aria-label="Previous round" data-icon="back"></button><form id="jumpForm"><label>Round <input id="round" aria-label="Inspect round" inputmode="numeric" pattern="[0-9]+" required autocomplete="off" size="5"></label><button id="goRound" type="submit" hidden>Go</button></form><button id="next" aria-label="Next round" data-icon="forward"></button><button id="follow" aria-pressed="false" title="Track the newest recorded round">Follow</button><button id="close" aria-label="Close inspector" data-icon="close"></button></header>
 <div id="roundBar"><button data-section="input">Input</button><button data-section="output">Output</button><button data-section="effects">Execution</button><button id="roundMode" aria-pressed="false">Developer</button><button id="expandRound">Expand all</button></div>
 <div id="trace" tabindex="0"></div></aside>
 <dialog id="editor" aria-labelledby="editorTitle"><div class="line"><h1 id="editorTitle"></h1><button data-dismiss data-icon="close" aria-label="Close details"></button></div><div id="panel"></div><p role="alert" id="editorError" hidden></p></dialog>
@@ -106,7 +110,7 @@
 <fieldset id="scheduleFields" hidden>
 <label class="field">Follow-up message<textarea id="scheduleText" dir="auto" required></textarea></label>
 <label class="field">Model profile<select id="scheduleModel" required aria-describedby="scheduleCost"></select></label>
-<small id="scheduleCost">Each run uses this profile’s current model. The provider receives ticket context and may charge for each run.</small>
+<small id="scheduleCost">Each run uses this profile’s current model. The provider receives chat context and may charge for each run.</small>
 <div class="scheduleCadence">
 <label class="field">First delay (seconds)<input id="scheduleAfter" inputmode="numeric" autocomplete="off" required></label>
 <label class="field">Frequency<select id="scheduleMode"><option value="once">Once</option><option value="repeat">Repeat</option></select></label>
@@ -127,10 +131,10 @@
 <div id="recordedOutput"></div>
 <div class="line" id="compareModes"><button id="singleMode" aria-pressed="true">Single decision</button><button id="forkMode" aria-pressed="false">Fork checkpoint</button></div>
 <section id="forkPanel" hidden>
-<p>Each branch runs in its own workspace. Files, commands, call history and Checklist edits stay private. The original ticket is unchanged.</p>
+<p>Each branch runs in its own workspace. Files, commands, call history and Skill edits stay private. The original chat is unchanged.</p>
 <label>Run <select id="forkStudy"><option value="control">Recorded input</option><option value="rebuild">Current prompts and recall</option><option value="selector">PC chat selector thinking · off / on</option><option value="layout">Tool receipt layout</option><option value="learn">Practice, reflect and repeat</option></select></label>
 <p id="forkSelector" hidden>Both branches use the PC chat selector for Tools, Skills and Memory, once with thinking off and once with it on. Main model settings stay unchanged. Candidates can change between rounds. Compare positions within the same shortlist.</p>
-<p id="forkLearning" hidden>Run the task, apply the reflection Checklist, then repeat from the same checkpoint. Only private Checklist changes carry over. No new files, messages or Memory carry over.</p>
+<p id="forkLearning" hidden>Run the task, reflect on the run, then repeat from the same checkpoint. Only private Skill changes carry over. No new files, messages or Memory carry over.</p>
 <div id="forkText"><p id="forkSource"></p>
 <details id="forkEdits"><summary>Compare prompt, reference or selection changes</summary>
 <p>Each filled field adds one branch to compare with the unedited input. The change applies at every decision.</p>
@@ -170,18 +174,18 @@
 <button id="sampleOnce">Replay A once</button>
 <button id="samplePrompts" class="primary">Run comparison</button><button id="stopSamples" hidden>Stop after sample</button>
 </div>
-<small>Both sides start from the recording. Single decisions never execute tools or change the ticket.</small>
+<small>Both sides start from the recording. Single decisions never execute tools or change the chat.</small>
 <p role="status" id="compareStatus"></p>
 <div id="compareResults"></div>
 </section>
 </dialog>
 <dialog id="clusterDialog" aria-labelledby="clusterTitle"><div class="line"><h1 id="clusterTitle">Cluster nodes</h1><button data-dismiss aria-label="Close" data-icon="close"></button></div>
-<p>Every node shares this data root. Online admits new tickets, drain finishes current tickets, and offline interrupts local runs so another node can recover them.</p>
+<p>Every node shares this data root. Online admits new chats, drain finishes current chats, and offline interrupts local runs so another node can recover them.</p>
 <p role="alert" id="clusterError" hidden></p>
 <div id="clusterList"></div>
 <footer><button id="clusterRefresh">Refresh</button><button data-dismiss>Close</button></footer></dialog>
-<dialog id="manager"><div class="line"><h1>Manage tickets</h1><button data-dismiss aria-label="Close" data-icon="close"></button></div>
-<p id="scope"></p><label><input type="checkbox" id="all">Select all</label><div id="selection"></div><footer><button data-dismiss>Cancel</button><button id="bulkPause">Pause selected</button><button id="bulkClose">Close selected</button><button class="danger" id="review">Delete selected</button></footer></dialog>
+<dialog id="manager"><div class="line"><h1>Manage chats</h1><button data-dismiss aria-label="Close" data-icon="close"></button></div>
+<p id="scope"></p><label><input type="checkbox" id="all">Select all</label><div id="selection"></div><footer><button data-dismiss>Cancel</button><button id="bulkPause">Pause selected</button><button id="bulkArchive">Archive selected</button><button id="bulkRestore">Restore selected</button><button class="danger" id="review">Delete selected</button></footer></dialog>
 <dialog id="confirm"><h1 id="question"></h1><p id="warning"></p><p id="problem" role="alert"></p><footer><button data-dismiss>Cancel</button><button class="danger" id="erase">Delete permanently</button></footer></dialog>
 <dialog id="preview" aria-labelledby="filename"><div class="line"><h1 id="filename"></h1><button data-dismiss aria-label="Close" data-icon="close"></button></div>
 <div id="fileVersionLabel"></div>

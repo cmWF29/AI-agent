@@ -73,6 +73,8 @@ class ConsoleSettings(unittest.TestCase):
         self.assertNotEqual(self.fields["policy.storage.read_bytes"]["label"],
                             self.fields["policy.command.read_bytes"]["label"])
         self.assertTrue(self.fields["policy.storage.read_bytes"]["advanced"])
+        self.assertNotIn("policy.console.summary_chars", self.fields)
+        recovery_label = self.fields["sessions.context.resume_on_boot"]["label"].lower()
         for key, terms in {
             "artifacts.max_bytes": ("read page", "bytes", "downloads"),
             "policy.storage.log_gzip_min_bytes": ("journal", "wire", "context", "bytes"),
@@ -80,7 +82,7 @@ class ConsoleSettings(unittest.TestCase):
             "policy.context.active_ancestors": ("cache", "current frame", "journal", "frames"),
             "policy.context.receipt_divisor": ("retained prefix", "output reserve", "batch", "private files"),
             "sessions.context.resume_on_boot": ("startup", "periodic", "cluster"),
-            "sessions.reconcile.enabled": ("requires automatic ticket recovery",),
+            "sessions.reconcile.enabled": ("requires " + recovery_label,),
             "runtime.future_timeout": ("stop request", "pending"),
             "policy.recall.dialogue_page": ("user turns",),
             "policy.recall.query_chars": (

@@ -1265,11 +1265,12 @@ with _xlock.claim(sys.argv[1]) as granted:
         for name, args in (
             ("ticket-note", dict(id=tid, text="Late note")),
             ("ticket-edit", dict(id=tid, project="demo", owner=sid, version=0, title="Late", note="")),
+            ("ticket-edit", dict(id=tid, project="demo", owner=sid, version=0, archived=True)),
             ("ticket-close", dict(id=tid, verdict="accepted")),
             ("ticket-freeze", dict(id=tid)),
             ("ticket-unfreeze", dict(id=pending["id"])),
         ):
-            with self.subTest(action=name):
+            with self.subTest(action=name, archive=args.get("archived")):
                 target = args["id"]
                 before = self.invoke("ticket-get", id=target)
                 journal = self.ctx.api.call("tickets.journal", dict(id=before["pm"]))["value"]
