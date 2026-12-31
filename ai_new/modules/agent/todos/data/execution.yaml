@@ -33,7 +33,7 @@ completion:
   lookup_errors: [vector_error, catalog_error]
   terminal: [done, ticket_close]
 
-direct_tools: [todo, means, exec, memory]
+direct_tools: [exec, means, memory, todo]
 
 # Project the same frame transitions into the next model request. No text matching.
 model_input:

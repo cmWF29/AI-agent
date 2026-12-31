@@ -2347,7 +2347,7 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
         background = system["content"][:ends[0]]
         self.assertEqual(background.strip(), base.strip())
         decision = system["content"][ends[0]:ends[1]]
-        for rule in ("organize", "batch", "native", "reply"):
+        for rule in ("batch", "native", "reply"):
             self.assertEqual(decision.count(prompt(f"system.rules.{rule}")), 1, rule)
         for phrase in ("Meaning develops", "Memory retrieval", "Matched tools", "[Current practice"):
             self.assertNotIn(phrase, system["content"])
@@ -2373,7 +2373,7 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(task["content"].split(prompt("receipt.snapshot", number=7))[0],
                              prompt("user.input", origin=prompt("user.root"), text=text) + "\n\n")
             functions = {t["function"]["name"]:t["function"] for t in request["tools"]}
-            self.assertEqual([t["function"]["name"] for t in request["tools"]], ["todo", "means", "memory"])
+            self.assertEqual([t["function"]["name"] for t in request["tools"]], ["means", "memory", "todo"])
             menus.append(request["tools"])
             self.assertIsNotNone(_format.envelope_error('done({"input":"x"})', request["tools"]))
             for literal in ('Explain done({"input":"x"})', 'read()', 'Text only', '```done({"input":"x"})```'):
@@ -3955,7 +3955,7 @@ class TodoNoteTest(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(task["role"], "user")
                 self.assertEqual(task["content"][:turn["input_map"]["parts"][0]["length"]], user_input("Keep the assignment"))
                 self.assertEqual(request["tools"], measured[-1]["tools"])
-                self.assertEqual(turn["offered"], ["todo", "means", "memory"])
+                self.assertEqual(turn["offered"], ["means", "memory", "todo"])
                 self.assertTrue(turn["notes_outside_window"])
                 self.assertFalse(_context.visible_notes(turn))
                 self.assertEqual(turn["window"]["removed"], 0)
@@ -4236,7 +4236,7 @@ class TodoToolSuggestionTest(unittest.IsolatedAsyncioTestCase):
             self.assertIn("done", scores.await_args.args[2])
             self.assertNotIn("memory", scores.await_args.args[2])
             self.assertIn("memory", self.session["controls"])
-            self.assertEqual(turn["operation_names"][:4], ["todo", "means", "exec", "memory"])
+            self.assertEqual(turn["operation_names"][:4], ["exec", "means", "memory", "todo"])
             self.assertEqual(rec["sources"]["search/5"], "existing")
             self.assertEqual(json.loads(rec["sources"]["search/6"])["query"], "Read")
             self.assertEqual(turn["retrieval"]["offered"], [])

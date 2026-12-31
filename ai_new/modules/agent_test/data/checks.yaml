@@ -453,7 +453,7 @@ checks:
     forbidden_fix: Do not auto-offer an unselected candidate or treat the menu as a record of execution.
   - test: test_root_request_has_source_without_copying_schemas_into_background
     demands: [todo-prompt]
-    asserts: Preserve the raw assignment, delegation guidance and native menu across routes. Report known capacity in state and omit only the context Note when capacity is unknown.
+    asserts: Preserve the raw assignment, native Todo contract and menu across routes. Report known capacity in state and omit only the context Note when capacity is unknown.
     on_failure: Inspect the state section and the capacity supplied by the active profile before rendering.
     forbidden_fix: Never guess an unavailable capacity or add a delegation requirement.
   - test: test_empty_and_tool_shaped_text_request_a_decision_without_running_it
@@ -2563,7 +2563,7 @@ checks:
   cases:
   - test: test_default_ticket_uses_only_native_tool_parameters_on_entry_and_continuation
     demands: [ticket-create, ticket-run, todo-prompt, todo-infer]
-    asserts: Default native requests supply delegation guidance and the active context window once on entry and return without granting Skill indices or requiring a Todo call. Parameter help stays in each tool contract.
+    asserts: Default native requests supply delegation through the native Todo form and show the active context window once on entry and return without granting Skill indices or requiring a Todo call. Parameter help stays in each tool contract.
     on_failure: Compare the selected profile and provider num_ctx with the system state before and after the first receipt.
     forbidden_fix: Never add a whole-output format or wrap a plain reply in a synthetic JSON object.
 
@@ -2652,7 +2652,7 @@ checks:
     forbidden_fix: Never collapse equal text, edit Archive records or discard unrelated parts of a selected input.
   - test: test_recursive_delegation_survives_direct_tool_use_and_each_return
     demands: [ticket-create, ticket-run, ticket-replay, todo-prompt, todo-infer, todo-tools, todo-operation]
-    asserts: Every request from root through grandchild and back opens with the Todo definition exactly once and shows delegation guidance before the call rules, the current recipient and the native Todo fields. The grandchild can use a tool directly. Its receipt and each child reply reach their own caller.
+    asserts: Every request from root through grandchild and back opens with the current assignment responsibility exactly once and shows the batch, native call and reply rules, current recipient and native Todo fields. Keep delegation in the tool contract alone. The grandchild can use a tool directly. Its receipt and each child reply reach their own caller.
     on_failure: Compare the fitted Todo menu, rules and caller in each recorded request with the active YAML, submitted arguments and paired tool result.
     forbidden_fix: Never restrict delegation guidance to the root, infer completion from a receipt or force a call or reply in the runtime.
   - test: test_root_handoffs_replace_the_frame_keep_files_and_recall_only_new_fields
@@ -3145,7 +3145,7 @@ checks:
     forbidden_fix: Never execute text, reject arbitrary JSON arrays, infer intent from prose or treat a rejected submission as a receipt.
   - test: test_native_provider_preserves_optional_notes_through_recovery_and_fork
     demands: [ticket-create, ticket-run, ticket-replay, ticket-recover, ticket-fork, todo-infer, todo-prompt, todo-tools]
-    asserts: Registered provider requests preserve thinking, flat forms, the context window and optional Skill indices. Correction carries the latest rejection, the child sees its own assignment and the resumed parent receives ordered receipts. Rebuild picks up edited delegation guidance and native Todo descriptions throughout.
+    asserts: Registered provider requests preserve thinking, flat forms, the context window and optional Skill indices. Correction carries the latest rejection, the child sees its own assignment and the resumed parent receives ordered receipts. Rebuild picks up edited native Todo descriptions throughout.
     on_failure: Compare network payloads, raw call order, child input, receipt identities, interrupted checkpoint and delivery.
     forbidden_fix: Never replace the chat handler, bypass ticket admission, fabricate receipts or add a whole-response format.
   - test: test_repeated_action_rejections_keep_only_current_grants_and_named_tools
@@ -5094,9 +5094,9 @@ checks:
   - test: test_echoing_rejected_reply_text_fails_the_correction_gate
     demands: [ticket-run, ticket-fork, todo-infer, todo-prompt]
     asserts: Echoing a rejected text call in a correction must report the unexpected example, repair boundary and rerun command.
-  - test: test_root_only_delegation_guidance_fails_the_recursive_provider_gate
+  - test: test_duplicate_todo_guidance_fails_the_recursive_provider_gate
     demands: [ticket-run, todo-infer, todo-prompt]
-    asserts: Removing delegation guidance from child requests must identify the affected recipient, menu availability, repair boundary and rerun command.
+    asserts: Repeating the native Todo description in child system rules must identify the affected recipient, repair boundary and rerun command.
   - test: test_missing_skill_markdown_fails_the_read_receipt_gate
     demands: [todo-tools, todo-infer, todo-operation]
     asserts: Removing Markdown from the Skill receipt fails the registered read path before a successful tool status can mask the missing document.

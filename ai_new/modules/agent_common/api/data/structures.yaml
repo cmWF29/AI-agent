@@ -812,7 +812,6 @@ structures:
     since: number
   PromptFacts:
     before_delivery: bool?
-    organize: bool?
     window_note: bool?
     offline_commands: bool?
     disclosed: bool?

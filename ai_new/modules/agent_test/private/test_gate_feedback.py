@@ -932,18 +932,19 @@ class ExecutionMutations(unittest.TestCase):
                                 "A correction must omit the rejected reply text",
                                 check="ticket-path", owner="NativeProviderTicketTest")
 
-    def test_root_only_delegation_guidance_fails_the_recursive_provider_gate(self):
+    def test_duplicate_todo_guidance_fails_the_recursive_provider_gate(self):
         from ai_new.modules.agent.todos.private import _contract
         assemble = _contract.assemble
 
-        def root_only(facts, values):
+        def repeat_description(facts, values):
+            system = assemble(facts, values)
             if facts.get("child"):
-                facts = dict(facts, organize=False)
-            return assemble(facts, values)
+                system["rules"] += "\n" + _contract.text("descriptions", "todo")
+            return system
 
-        with patch.object(_contract, "assemble", root_only):
+        with patch.object(_contract, "assemble", repeat_description):
             self.verify_failure("test_recursive_delegation_survives_direct_tool_use_and_each_return",
-                                "Unexpected delegation guidance for child with todo available=True",
+                                "Todo contract leaked into child system rules",
                                 check="ticket-path", owner="NativeProviderTicketTest")
 
     def test_missing_skill_markdown_fails_the_read_receipt_gate(self):

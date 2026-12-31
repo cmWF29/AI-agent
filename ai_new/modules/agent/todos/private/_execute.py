@@ -848,8 +848,6 @@ async def prepare(ctx, rec, turn, frame, session, *, prompt="", extra_note="", r
         turn["deferred_actions"] = deferred
         recall.inspection_menu(rec, turn, offered)
         state["checklist_choices"] = bindings
-        todo_available = "todo" in offered
-        facts["organize"] = todo_available and not facts["reflection"]
         if "skill" in offered and {"save", "remove"}.intersection(_schema.actions(offered["skill"])):
             spec = offered["skill"]
             scope = "private_library" if journal.is_private() else "shared_library"

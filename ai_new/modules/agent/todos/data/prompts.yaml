@@ -3,16 +3,12 @@
 # The system prefix precedes the current user or parent input. History is never selected here.
 system:
   base:
-    always: You are Hive. A Todo is an independent assignment. You are responsible for its result.
+    always: You are Hive. You are responsible for the current assignment.
     window_note: >-
       This Todo has $capacity tokens for input and output together.
       Calls stay paired with results in order. Prior reasoning carries over here
       when supported and space permits. The oldest batches drop first.
   rules:
-    organize: >-
-      You can work here or delegate distinct parts. If you need only conclusions from a large source,
-      child Todos can examine separate sections in their own windows. Their replies and tool receipts
-      return here. Judge what remains from the evidence.
     batch: >-
       A batch fixes all arguments up front. Calls run in order even after tool errors.
       If the batch returns, you get all results together next turn. Only then can new arguments use them.
@@ -281,21 +277,15 @@ recall:
   shared_library: Changes affect future Skill matches across all projects.
   notes: |-
     [Optional Skills]
-    These matches are references, not assignments. To read SKILL.md, call skill(action="read", index=N) with a number below.
-    Reading starts no procedure. Decide what to apply yourself or delegate as a Todo.
+    To read a reference, call skill(action="read", index=N) with its number below.
+    Reading returns SKILL.md without running it.
   note: '$link $title - $overview'
   method_link: '[Skill $index]'
   evicted: >-
     Omitted $count earlier batches for space. First issuing practice $first. Last issuing practice $last.
   pressure: '[Hive · Low context space · About $remaining tokens left for generation before this notice.]'
-  pressure_todo: >-
-    A child returns here. A sole todo with handoff=true replaces you.
-    Supply the needed background in either case.
-  overflow: >-
-    A result may be one line of JSON. You can search or read ranges with exec using cwd="hive://results",
-    or give each child Todo the same cwd and path, a distinct range and what to return.
-  overflow_short: Search or read with exec using cwd="hive://results", or give child Todos the cwd, path and sections to report on.
-  overflow_local: A result may be one line of JSON. You can search or read ranges with exec using cwd="hive://results".
+  overflow: A result may be one line of JSON. You can search or read ranges with exec using cwd="hive://results".
+  overflow_short: Search or read ranges with exec using cwd="hive://results".
   overflow_unavailable: Some text was omitted. No workspace copy is available here.
   overflow_memory: For an omitted receipt, memory action=read accepts view=output, part=the full receipt ID and number=the integer before its first slash. Use offset and a small character limit.
   overflow_context: For an omitted receipt, context action=read accepts source=result/ followed by the full receipt ID. Use offset and a small character limit.
@@ -315,10 +305,10 @@ checklist_run:
   evidence: '[Step $position · practice $number · tool evidence]'
 descriptions:
   todo: &todo_description >-
-    Assign an independent part to a fresh Todo. Later calls wait for it.
-    Its reply and receipts return with the batch. With handoff=true a successor
-    takes over all remaining work and replies to your caller or the root user.
-    Both can recall ticket Memory and delegate further.
+    A Todo runs a self-contained assignment in a separate window. Later calls wait.
+    Its reply and tool receipts return to you with the batch. With handoff=true
+    a successor takes over and replies to your caller or the root user.
+    Both can recall ticket Memory and call todo.
   done: &done_description Return your final text as the only call in this batch.
     Optionally set deliver=true or append a receipt if offered.
   receive: &todo_receive >-
@@ -490,7 +480,7 @@ controls:
     minLength: 1
     pattern: \S
     desc: >-
-      No conversation carries over. Give the target, sources, relevant facts, progress and gaps
+      No conversation carries over. Supply the identifiers, sources, facts, progress and gaps
       needed to work independently. Memory may be incomplete.
   - name: constraints
     required: true
@@ -753,7 +743,7 @@ validate:
     To retry this same call once, set $field=true.
   unchanged_handoff: >-
     No call ran. All four task fields match this Todo or a waiting caller, even for a handoff.
-    Work here, delegate a distinct part, or describe the remaining work in a new handoff.
+    A Todo needs a distinct assignment or a new sibling reply via receive. A handoff cannot use receive.
   self_reference: references itself
   empty: A decision requires a nonblank reply or an available tool call. No action ran.
   receive: ${label}.receive must be an array of earlier Todo positions. Use [] for none.

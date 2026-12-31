@@ -1051,8 +1051,6 @@ async def _pressure_notice(ctx, measure, counts, size, remaining, reserve, secti
         return None
     output = min(remaining, size.get("max_output_tokens", remaining))
     extra = "\n" + contract.text("recall", "pressure", remaining=output)
-    if any(tool["function"]["name"] == "todo" for tool in measure["tools"]):
-        extra += " " + contract.text("recall", "pressure_todo")
     messages = measure["messages"]
     last = dict(messages[-1], content=messages[-1]["content"] + extra)
     trial = dict(measure, messages=[*messages[:-1], last])
@@ -1129,10 +1127,7 @@ async def fit(ctx, session, focus, turn, system, tools, note=None, *, render=Non
     def archive_guidance(has_workspace_file):
         notes = []
         if has_workspace_file:
-            if not any(tool["name"] == "todo" for tool in tools):
-                notes.append(contract.text("recall", "overflow_local"))
-            else:
-                notes.append(contract.text("recall", "overflow_short" if compact_archive else "overflow"))
+            notes.append(contract.text("recall", "overflow_short" if compact_archive else "overflow"))
         omitted = [p["original"].get("single_receipt", p["original"]) for p in focus["parts"]
                    if (p["kind"] == "pointer" or p.get("excerpt"))
                    and not p.get("shared_failure") and not p.get("workspace_file")]

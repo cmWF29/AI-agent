@@ -149,16 +149,13 @@ what:
     field or reference, its valid domain and any effects. It does not select a record,
     prescribe another operation or propose a strategy. A stored procedure belongs to
     a Skill. Keep claims and receipt evidence attributed to their sources.
-    Define a Todo as an independent assignment whose recipient owns its result.
-    When the fitted menu includes todo, explain delegation at every level,
-    including children. The caller briefs a fresh agent
-    on a self-contained part and resumes its own task after the batch returns.
-    Leave strategy to the model. Explain that paging here accumulates text and
-    rounds, a script can reduce the output before return, and separate Todos can
-    inspect distinct portions when only conclusions are needed. Disclose returned
-    tool receipts alongside replies. Require no written justification. The caller keeps
-    responsibility for the whole and supplies context and an expected result
-    for each delegated part. Describe returning separately, only when available.
+    Keep the fixed menu stable in the order declared by direct_tools, alphabetical by default.
+    Explain delegation only in the native todo definition and its fields at every level.
+    Keep the system rules, Skill discovery and pressure notices neutral. Describe Skill
+    reading as document access only. Preserve direct work and direct replies when eligible.
+    The caller briefs a separate window on a self-contained assignment. Later calls wait.
+    Return the reply and tool receipts to the caller with the batch. The caller supplies
+    context and an expected result. Describe returning separately, only when available.
     The same tool can transfer responsibility for all remaining work to a
     fresh Todo. Explain that a sole handoff ends the issuing Todo with no
     return to it. A root successor answers the user. A child or step successor
@@ -321,9 +318,7 @@ what:
     show the estimated space left for generation before the notice. Append it
     at the end of the final message, outside authored input and result bodies.
     This estimate expires with this request.
-    Only when todo is callable, distinguish delegating for a reply from handing
-    off the remaining work without resuming. Both require authored background.
-    The model chooses whether and when to do either. Measure again with the
+    Report available space without recommending a transfer. Measure again with the
     notice and omit it if it would displace evidence or consume the reserve.
     Keep failure IDs with their receipts. Only restore missing IDs at the tail
     when a combined Archive reference replaced individual failure headings.
@@ -461,8 +456,7 @@ what:
     directory, replace conflicting content or publish a file by creating it.
     With a file reference, explain the options once per request, including in
     the compact version. The model can skip the file, search or read sections
-    with local tools through exec, or give child Todos the same path, distinct
-    sections and the information to return when delegation is available.
+    with local tools through exec. Keep the guidance independent of delegation.
     A result may occupy one line of JSON. Never prescribe a command,
     repeat this guidance per receipt or include it in the standing instructions.
     If workspace inspection is unavailable, mark omissions without promising
@@ -1080,10 +1074,6 @@ how:
     do:
     - append: selected
       value: {section: base, key: window_note, template: {get: input.text.base.window_note}}
-  - when: {get: input.facts.organize}
-    do:
-    - append: selected
-      value: {section: rules, key: organize, template: {get: input.text.rules.organize}}
   - append: selected
     value: {section: rules, key: batch, template: {get: input.text.rules.batch}}
   - when: {get: input.facts.native}

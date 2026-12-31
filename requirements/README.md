@@ -203,17 +203,21 @@ the release. Do not restore per-question execution prompts.
 For workspace copies of oversized text, merge the `recall.overflow` variants,
 `recall.pointer`, `recall.pointer_unavailable`, `recall.assignment_source`,
 `recall.assignment_unavailable`, `notice.reference`, `notice.arguments` and `notice.result`.
-Remove `recall.archive_page` and `notice.size`.
+Remove `recall.archive_page`, `notice.size`, `recall.pressure_todo` and `recall.overflow_local`.
 
 For Todo delegation, compare the whole local prompt file with the release.
+Remove `system.rules.organize`. Keep delegation mechanics in the native Todo
+definition alone. Merge `system.base.always` and `recall.notes` for neutral
+assignment and Skill discovery text.
 Merge the current Todo control with both forms and its descriptions,
 `system.base.window_note` (moved from `state`), `system.state.no_history`, `recall.evicted`,
-`system.rules.organize`, `system.rules.batch`, `system.state.same_brief`,
+`system.rules.batch`, `system.state.same_brief`,
 `user.brief`, `user.handoff`, `recall.memory_handoff`, `directory.briefs.todo`,
 `requirements.guides.todo`, `requirements.guides["todo.delegate"]`,
 `validate.handoff_exclusive`, `validate.unchanged_handoff`,
 `schema_errors.retired_handoff` and `journal_errors.handoff`. Compare the entire
 [execution contract](../ai_new/modules/agent/todos/data/execution.yaml) too.
+The fixed `direct_tools` list now defaults to alphabetical order.
 The `transitions.waiting_model.handoff` event must lead to `returned`.
 The four assignment fields share validation rules. Compare the installed
 Skill contract in `agent/todos/builtins.yaml` and rebuild archived inputs

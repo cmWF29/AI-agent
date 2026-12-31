@@ -2775,8 +2775,8 @@ class NativeProviderTicketTest(TicketFixture):
     def assert_todo_contract(self, wire, scope, source, *, available=True):
         system = wire["messages"][0]["content"]
         definition = source["system"]["base"]["always"]
-        self.assertTrue(system.startswith(definition + "\n"), f"Missing opening Todo definition for {scope}")
-        self.assertEqual(system.count(definition), 1, f"Repeated Todo definition for {scope}")
+        self.assertTrue(system.startswith(definition + "\n"), f"Missing opening assignment responsibility for {scope}")
+        self.assertEqual(system.count(definition), 1, f"Repeated assignment responsibility for {scope}")
         state = source["system"]["state"]
         rules = source["system"]["rules"]
         todo = self.recorded_tools(wire).get("todo")
@@ -2784,12 +2784,14 @@ class NativeProviderTicketTest(TicketFixture):
         for role in ("root", "step"):
             self.assertEqual(system.count(state[role]), int(scope == role), scope)
         self.assertEqual(len(re.findall(prompt_pattern("system.state.child"), system)), int(scope == "child"), scope)
-        self.assertEqual(system.count(rules["organize"]), int(available),
-                         f"Unexpected delegation guidance for {scope} with todo available={available}")
+        spec = next(tool for tool in source["controls"] if tool["name"] == "todo")
+        self.assertNotIn(spec["desc"], system, f"Todo contract leaked into {scope} system rules")
+        advice = r"(?i)\b(?:delegat\w*|hand[ -]?off|child Todos?|subagents?)\b"
+        for block in (system, *(source["recall"][key] for key in ("pressure", "overflow", "overflow_short"))):
+            self.assertNotRegex(block, advice, f"Unexpected delegation advice outside the Todo form for {scope}")
+        self.assertEqual(system.count(rules["batch"]), 1, scope)
         if not available:
             return
-        self.assertLess(system.index(rules["organize"]), system.index(rules["batch"]))
-        spec = next(tool for tool in source["controls"] if tool["name"] == "todo")
         self.assertEqual(todo["description"].count(spec["desc"]), 1)
         fields = todo["parameters"]["properties"]
         self.assertEqual({name: field["description"] for name, field in fields.items()},
@@ -3861,7 +3863,7 @@ class NativeProviderTicketTest(TicketFixture):
         visible = main[2]["messages"][3]["content"]
         path = workspace_excerpt_path(hashlib.sha256(output.encode()).hexdigest())
         advertised, = re.findall(r'cwd="([^"]+)"', visible)
-        for key in ("overflow", "overflow_short", "overflow_local"):
+        for key in ("overflow", "overflow_short"):
             self.assertEqual(re.findall(r'cwd="([^"]+)"', prompt("recall." + key)), [advertised], key)
         params = load(MODULES / "agent_common/tools/data/builtins.yaml")["exec"]["params"]
         cwd_help = next(field["desc"] for field in params if field["name"] == "cwd")
@@ -4287,14 +4289,14 @@ class NativeProviderTicketTest(TicketFixture):
         self.invoke("projects-create", name="demo")
         path = self.directory / "agent/todos/prompts.yaml"
         source = load(path)
-        source["recall"].update(pressure="ROOM($remaining)", pressure_todo="DELEGATE_OR_HAND_OFF")
+        source["recall"]["pressure"] = "ROOM($remaining)"
         path.write_text(yaml.safe_dump(source, allow_unicode=True, sort_keys=False), encoding="utf8")
         call = dict(name="memory", arguments=dict(action="conversation", turns=[5]))
         main, pc = self.provider_traffic("local", iter([[call], "Done", "Tight", "Rebuilt", "Direct"]))
         capacity = pc["context_length"]
         reserve = _contract.output_reserve(capacity)
         available = reserve + reserve // 2
-        extra = f"ROOM({available}) DELEGATE_OR_HAND_OFF"
+        extra = f"ROOM({available})"
 
         def tokens(text):
             if "tight-window" in text:
@@ -4340,7 +4342,6 @@ class NativeProviderTicketTest(TicketFixture):
         restricted = self.invoke("ticket-create", project="demo", goal="local-only")
         self.run_ticket(restricted["pm"])
         self.assertNotIn("todo", self.recorded_tools(main[-1]))
-        self.assertNotIn("DELEGATE_OR_HAND_OFF", str(main[-1]))
         self.assertTrue(main[-1]["messages"][-1]["content"].endswith(f"ROOM({available})"))
 
     def test_final_resident_count_can_reopen_window_fitting(self):
@@ -5163,7 +5164,6 @@ class NativeProviderTicketTest(TicketFixture):
                 data = load(path)
                 if recover:
                     data["validate"]["unchanged_handoff"] = "HANDOFF-REJECTION-MARKER"
-                    data["system"]["rules"]["organize"] = "HANDOFF-CHOICE-MARKER"
                     todo = next(tool for tool in data["controls"] if tool["name"] == "todo")
                     todo["desc"] = data["descriptions"]["todo"] = "HANDOFF-TOOL-MARKER"
                     for param in todo["params"]:
@@ -5413,7 +5413,7 @@ class NativeProviderTicketTest(TicketFixture):
             state = turn["origins"]["state"]
             self.assertEqual(state.get("caller"), caller, number)
             fragments = [part["key"] for part in state["fragments"] if part["section"] == "rules"]
-            self.assertEqual(fragments.count("organize"), 1, number)
+            self.assertEqual(fragments, ["batch", "native", "reply"], number)
             system = wire["messages"][0]["content"]
             if caller:
                 self.assertIn(prompt("system.state.child", caller=caller, position=1, received=0), system)
@@ -5645,7 +5645,6 @@ class NativeProviderTicketTest(TicketFixture):
         source = load(path)
         source["system"]["rules"]["reply"] = "REPLY_MARKER"
         source["system"]["base"]["window_note"] = "WINDOW_MARKER($capacity)"
-        source["system"]["rules"]["organize"] = "ORGANIZE_MARKER"
         source["system"]["rules"]["batch"] = "BATCH_MARKER"
         todo = next(row for row in source["controls"] if row["name"] == "todo")
         todo["desc"] = "DELEGATE_MARKER"
@@ -5694,7 +5693,7 @@ class NativeProviderTicketTest(TicketFixture):
         self.assertTrue(selectors, "Missing independent selector requests before the main provider call")
         for wire in selectors:
             self.assertNotIn("WINDOW_MARKER", str(wire))
-            self.assertNotIn("ORGANIZE_MARKER", str(wire))
+            self.assertNotIn("DELEGATE_MARKER", str(wire))
 
         execution_path = self.directory / "agent/todos/execution.yaml"
         execution = load(execution_path)
@@ -5749,7 +5748,7 @@ class NativeProviderTicketTest(TicketFixture):
         self.assertNotIn("project_tool", self.recorded_tools(main[4]))
         self.assertIn("manager", [r["kind"] for r in turns[-1]["tool_references"]["project_tool"]])
         direct = load(self.directory / "agent/todos/execution.yaml")["direct_tools"]
-        self.assertEqual(direct, ["todo", "means", "exec", "memory"])
+        self.assertEqual(direct, sorted({"todo", "means", "exec", "memory"}))
 
         def check_hits(wire, row):
             self.assert_no_automatic_recall(row)
@@ -8956,7 +8955,6 @@ class NativeProviderTicketTest(TicketFixture):
         self.assertEqual(returned["delivery"]["output"], "Returned")
         path = self.directory / "agent/todos/prompts.yaml"
         original, edited = load(path), load(path)
-        edited["system"]["rules"]["organize"] = "FORK_ORGANIZE"
         todo = next(row for row in edited["controls"] if row["name"] == "todo")
         todo["desc"] = edited["descriptions"]["todo"] = "FORK_TODO"
         for field in todo["params"]:
@@ -10284,6 +10282,10 @@ class DisclosurePathTest(TicketFixture):
         ticket = self.run_steps(dict(here=[dict(name="skill", arguments=args)]), "Finish without delegation")
         self.assertEqual(len(self.offered), 2)
         self.assertEqual(self.turn_messages[1][-1]["role"], "tool")
+        guide = prompt("recall.notes")
+        self.assertNotRegex(guide, r"(?i)\b(?:todo|delegat\w*|handoff)\b")
+        for messages in self.turn_messages:
+            self.assertEqual(messages[1]["content"].count(guide), 1)
         source = _skill.document(self.ctx, "practice.respond")
         self.assertTrue(json.dumps(source, ensure_ascii=False)[1:-1] in self.turn_messages[1][-1]["content"],
                         "Returned Skill receipt lost its Markdown")
@@ -10317,7 +10319,8 @@ class DisclosurePathTest(TicketFixture):
         self.steps = iter(steps)
         self.run_ticket(ticket["pm"])
         self.assertEqual(len(self.offered), len(steps))
-        self.assertEqual(list(self.offered[0])[:4], ["todo", "means", "exec", "memory"])
+        direct = load(self.directory / "agent/todos/execution.yaml")["direct_tools"]
+        self.assertEqual(list(self.offered[0])[:len(direct)], direct)
         self.assertFalse({"archive", "session_recall", "done", "publish"} & self.offered[0].keys())
         return ticket
 
@@ -11976,7 +11979,7 @@ class TicketPathTest(TicketFixture):
         self.assertEqual((first["phase"], first["next_phase"]), ("practice", "reflection"))
         reflection = self.invoke("ticket-fork", **origin, cursor=first["cursor"])
         self.assertEqual(reflection["phase"], "reflection")
-        self.assertNotIn(prompt("system.rules.organize"), reflection["request"]["messages"][0]["content"])
+        self.assertNotIn(prompt("descriptions.todo"), reflection["request"]["messages"][0]["content"])
         reflection_text = "\n".join(str(m.get("content") or "") for m in reflection["request"]["messages"])
         self.assertIn("Private self-reflection", reflection_text)
         self.assertNotIn("practice.reflect", [n["id"] for n in reflection.get("notes", [])])
