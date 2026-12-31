@@ -24,12 +24,25 @@ class TicketExecution(TicketFixture):
         completed = {}
         run = runtime._run_demand
         lease_errors = []
+        acquired = {}
         write = _core._cas_doc
+
+        def same_holder(first, second):
+            return bool(first and second and all(first.get(k) == second.get(k)
+                        for k in ("owner", "node", "epoch", "token", "project", "ticket")))
 
         def observe(ctx, path, before, value):
             result = write(ctx, path, before, value)
-            if not result.get("ok"):
-                lease_errors.append((path, result))
+            owner = value.get("owner")
+            if result.get("ok"):
+                if owner in owners and value["state"] == "held" and (not before or before["state"] != "held"):
+                    if owner in acquired:
+                        lease_errors.append((path, "unexpected reacquisition"))
+                    acquired[owner] = value
+            elif not (result.get("conflict") and owner in owners and same_holder(before, value)
+                      and same_holder(value, result.get("current"))):
+                # CAS can race a heartbeat during release. Never print a lease token.
+                lease_errors.append((path, result.get("code")))
             return result
 
         def record(demand, data):
@@ -56,6 +69,12 @@ class TicketExecution(TicketFixture):
                 for future in pending:
                     future.result(timeout=policy.acceptance.join_seconds)
         self.assertFalse(lease_errors, lease_errors)
+        self.assertEqual(set(acquired), set(owners), "Each worker must acquire its own execution lease")
+        for owner, held in acquired.items():
+            released = _core._read_doc(runtime.ctx, _core._lease_path(owner))
+            self.assertTrue(same_holder(held, released) and released["state"] == "released",
+                            f"{owner} did not release the original lease after execution")
+            self.assertFalse(runtime.ctx.cluster.owns(owner, held["token"]), owner)
         self.assertEqual(set(completed), set(owners), "Missing result from a dispatched worker")
         for owner, (demand, result) in completed.items():
             self.assertEqual(demand, "ticket-run")
